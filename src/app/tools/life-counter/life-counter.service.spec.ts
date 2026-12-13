@@ -240,6 +240,28 @@ describe('LifeCounterService', () => {
     expect(LifeCounterService.worstCommanderDamage(seatAt(0))).toBe(0);
   });
 
+  it('never brings back a seat sign-in that was signed out', () => {
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'revoked'));
+    sut.adjustLife(seatAt(1).id, -3);
+    sut.signOut(seatAt(0).id);
+
+    sut.undo();
+
+    expect(seatAt(1).life).toBe(40);
+    expect(seatAt(0).account).toBeNull();
+  });
+
+  it('keeps a sign-in made after the move being undone', () => {
+    sut.adjustLife(seatAt(1).id, -3);
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'live'));
+
+    sut.undo();
+
+    expect(seatAt(1).life).toBe(40);
+    expect(seatAt(0).account?.token).toBe('live');
+    expect(sut.canUndo()).toBeFalse();
+  });
+
   // ---- Accounts ----------------------------------------------------------------------------------------
 
   it('knows whether anyone at the table is signed in', () => {

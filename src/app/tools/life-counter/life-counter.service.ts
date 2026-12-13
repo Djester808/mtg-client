@@ -275,17 +275,25 @@ export class LifeCounterService {
     else this.writeArt(seatId, art);
   }
 
+  /**
+   * Sign-ins are not moves in the game, so they are not undoable: a seat token lives on the
+   * server, and undo must never bring back one the seat signed out of (see `undo`).
+   */
   signIn(seatId: string, account: SeatAccount): void {
-    this.updateSeat(seatId, (seat) => ({
-      ...seat,
-      account,
-      // The account's name is the one that will end up on the record, so the seat wears it.
-      name: account.username,
-    }));
+    this.updateSeat(
+      seatId,
+      (seat) => ({
+        ...seat,
+        account,
+        // The account's name is the one that will end up on the record, so the seat wears it.
+        name: account.username,
+      }),
+      { undoable: false },
+    );
   }
 
   signOut(seatId: string): void {
-    this.updateSeat(seatId, (seat) => ({ ...seat, account: null }));
+    this.updateSeat(seatId, (seat) => ({ ...seat, account: null }), { undoable: false });
   }
 
   /** True when this account already holds another seat — one player, one seat per game. */
@@ -308,20 +316,34 @@ export class LifeCounterService {
 
   // ---- Undo ------------------------------------------------------------------------------------
 
+  /**
+   * Steps the table back one move. Each seat keeps the sign-in it has now: a signed-out or
+   * spent seat token is dead on the server, so restoring it would only show a player as signed
+   * in and fail the filing on that seat.
+   */
   undo(): void {
     const previous = this.undoStack.pop();
     if (!previous) return;
     this.undoDepth.set(this.undoStack.length);
-    this.state.set(previous);
-    this.persist(previous);
+    const accounts = new Map(this.state().seats.map((seat) => [seat.id, seat.account]));
+    const restored = {
+      ...previous,
+      seats: previous.seats.map((seat) => ({ ...seat, account: accounts.get(seat.id) ?? null })),
+    };
+    this.state.set(restored);
+    this.persist(restored);
   }
 
   // ---- Plumbing ----------------------------------------------------------------------------------
 
-  private updateSeat(seatId: string, change: (seat: Seat) => Seat): void {
+  private updateSeat(
+    seatId: string,
+    change: (seat: Seat) => Seat,
+    opts: { undoable?: boolean } = {},
+  ): void {
     const current = this.state();
     const seats = current.seats.map((seat) => (seat.id === seatId ? change(seat) : seat));
-    this.commit({ ...current, seats });
+    this.commit({ ...current, seats }, opts);
   }
 
   private commit(next: LifeCounterState, opts: { undoable?: boolean } = {}): void {
