@@ -10,9 +10,9 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
-import { GameApiService } from '../../services/game-api.service';
+import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
-import { CardDto, PrintingDto } from '../../models/game.models';
+import { CardDto, PrintingDto } from '../../models/card.models';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -80,7 +80,7 @@ export class CardScannerComponent implements OnDestroy {
   private scanInFlight = false;
 
   constructor(
-    private gameApi: GameApiService,
+    private gameApi: CardApiService,
     private printingsApi: PrintingsService,
     private cdr: ChangeDetectorRef,
     private host: ElementRef<HTMLElement>,

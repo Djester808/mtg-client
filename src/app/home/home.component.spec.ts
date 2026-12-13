@@ -5,12 +5,12 @@ import { ElementRef, ChangeDetectorRef } from '@angular/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { of, Subject } from 'rxjs';
 import { HomeComponent } from './home.component';
-import { GameApiService } from '../services/game-api.service';
+import { CardApiService } from '../services/card-api.service';
 import { PrintingsService } from '../services/printings.service';
 import { ManaCostComponent } from '../components/mana-cost/mana-cost.component';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { makeCard } from '../testing/test-factories';
-import { CardDto } from '../models/game.models';
+import { CardDto } from '../models/card.models';
 
 function makeCards(n: number): CardDto[] {
   return Array.from({ length: n }, (_, i) =>
@@ -21,11 +21,11 @@ function makeCards(n: number): CardDto[] {
 describe('HomeComponent — search flags', () => {
   let component: HomeComponent;
   let fixture: ComponentFixture<HomeComponent>;
-  let gameApi: jasmine.SpyObj<GameApiService>;
+  let gameApi: jasmine.SpyObj<CardApiService>;
   let searchSpy: jasmine.Spy;
 
   beforeEach(async () => {
-    gameApi = jasmine.createSpyObj('GameApiService', ['searchCards', 'getSets']);
+    gameApi = jasmine.createSpyObj('CardApiService', ['searchCards', 'getSets']);
     gameApi.getSets.and.returnValue(of([]));
     gameApi.searchCards.and.returnValue(of([]));
 
@@ -38,7 +38,7 @@ describe('HomeComponent — search flags', () => {
       imports: [HomeComponent, CommonModule, ReactiveFormsModule, FormsModule],
       providers: [
         provideMockStore({ initialState: { game: { cards: {} } } }),
-        { provide: GameApiService, useValue: gameApi },
+        { provide: CardApiService, useValue: gameApi },
         { provide: PrintingsService, useValue: printings },
         { provide: ElementRef, useValue: { nativeElement: document.createElement('div') } },
         ChangeDetectorRef,
@@ -221,10 +221,10 @@ describe('HomeComponent — search flags', () => {
 describe('HomeComponent — query builder', () => {
   let component: HomeComponent;
   let fixture: ComponentFixture<HomeComponent>;
-  let gameApi: jasmine.SpyObj<GameApiService>;
+  let gameApi: jasmine.SpyObj<CardApiService>;
 
   beforeEach(async () => {
-    gameApi = jasmine.createSpyObj('GameApiService', ['searchCards', 'getSets']);
+    gameApi = jasmine.createSpyObj('CardApiService', ['searchCards', 'getSets']);
     gameApi.getSets.and.returnValue(of([]));
     gameApi.searchCards.and.returnValue(of([]));
     const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get']);
@@ -236,7 +236,7 @@ describe('HomeComponent — query builder', () => {
       imports: [HomeComponent, CommonModule, ReactiveFormsModule, FormsModule],
       providers: [
         provideMockStore({ initialState: { game: { cards: {} } } }),
-        { provide: GameApiService, useValue: gameApi },
+        { provide: CardApiService, useValue: gameApi },
         { provide: PrintingsService, useValue: printings },
         { provide: ElementRef, useValue: { nativeElement: document.createElement('div') } },
         ChangeDetectorRef,
@@ -310,7 +310,7 @@ describe('HomeComponent — query builder', () => {
 describe('HomeComponent — flip', () => {
   let component: HomeComponent;
   let fixture: ComponentFixture<HomeComponent>;
-  let gameApi: jasmine.SpyObj<GameApiService>;
+  let gameApi: jasmine.SpyObj<CardApiService>;
 
   const DFC = makeCard({
     cardId: 'dfc-1',
@@ -324,7 +324,7 @@ describe('HomeComponent — flip', () => {
   });
 
   beforeEach(async () => {
-    gameApi = jasmine.createSpyObj('GameApiService', ['searchCards', 'getSets']);
+    gameApi = jasmine.createSpyObj('CardApiService', ['searchCards', 'getSets']);
     gameApi.getSets.and.returnValue(of([]));
     gameApi.searchCards.and.returnValue(of([]));
     const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get']);
@@ -336,7 +336,7 @@ describe('HomeComponent — flip', () => {
       imports: [HomeComponent, CommonModule, ReactiveFormsModule, FormsModule],
       providers: [
         provideMockStore({ initialState: { game: { cards: {} } } }),
-        { provide: GameApiService, useValue: gameApi },
+        { provide: CardApiService, useValue: gameApi },
         { provide: PrintingsService, useValue: printings },
         { provide: ElementRef, useValue: { nativeElement: document.createElement('div') } },
         ChangeDetectorRef,

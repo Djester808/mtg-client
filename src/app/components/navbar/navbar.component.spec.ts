@@ -112,17 +112,6 @@ describe('NavbarComponent', () => {
     expect(rules!.label).toBe('Rules');
   });
 
-  it('offers playing a game as a destination', () => {
-    // The game shipped with routes and no way in — reachable only by typing the URL, which is
-    // not a feature anybody finds. The destination is /lobby, which is the route the board had
-    // before the engine UI was removed and has again.
-    const fixture = TestBed.createComponent(NavbarComponent);
-    const play = fixture.componentInstance.navLinks.find((l) => l.path === '/lobby');
-
-    expect(play).withContext('nav must reach the lobby').toBeDefined();
-    expect(play!.label).toBe('Play');
-  });
-
   it('offers the tools as a destination', () => {
     const fixture = TestBed.createComponent(NavbarComponent);
     const tools = fixture.componentInstance.navLinks.find((l) => l.path === '/tools');

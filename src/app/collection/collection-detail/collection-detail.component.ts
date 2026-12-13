@@ -31,7 +31,7 @@ import {
   CollectionDto,
   PrintingDto,
   CardDto,
-} from '../../models/game.models';
+} from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { SetIconComponent } from '../../components/set-icon/set-icon.component';

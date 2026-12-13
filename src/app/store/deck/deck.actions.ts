@@ -3,7 +3,7 @@ import {
   CollectionCardDto,
   AddCardToCollectionRequest,
   UpdateCollectionCardRequest,
-} from '../../models/game.models';
+} from '../../models/card.models';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 
 export const DeckActions = createActionGroup({

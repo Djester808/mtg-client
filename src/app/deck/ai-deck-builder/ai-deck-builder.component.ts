@@ -21,7 +21,7 @@ import { AiBuilderApiService } from '../../services/ai-builder-api.service';
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { PrintingsService } from '../../services/printings.service';
-import { CardDto, PrintingDto } from '../../models/game.models';
+import { CardDto, PrintingDto } from '../../models/card.models';
 import { DeckApiService } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { AiBuildPlan, CommanderSuggestion, PlannedCard } from '../../models/ai-builder.models';

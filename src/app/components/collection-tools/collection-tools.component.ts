@@ -1,7 +1,7 @@
 import { CollectionInsightsComponent } from '../collection-insights/collection-insights.component';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, signal } from '@angular/core';
-import { CollectionDetailDto } from '../../models/game.models';
+import { CollectionDetailDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { describeHttpError } from '../../utils/http-error.utils';

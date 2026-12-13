@@ -1,5 +1,5 @@
 import { CardTileComponent } from './card-tile.component';
-import { CollectionCardDto, CardType } from '../../models/game.models';
+import { CollectionCardDto, CardType } from '../../models/card.models';
 
 function card(details: Record<string, unknown> | null = {}): CollectionCardDto {
   return {

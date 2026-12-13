@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { DeckDetailDto } from './deck-api.service';
-import { CardDto } from '../models/game.models';
+import { CardDto } from '../models/card.models';
 
 export interface ExploreEntry {
   kind?: string;

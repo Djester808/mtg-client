@@ -1,4 +1,4 @@
-import { PrintingDto } from '../models/game.models';
+import { PrintingDto } from '../models/card.models';
 import { SelectMenuOption } from '../components/select-menu/select-menu.component';
 
 /**

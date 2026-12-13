@@ -19,7 +19,7 @@ import {
   MoveCardsResultDto,
   MergeCollectionsRequest,
   MergeCollectionsResultDto,
-} from '../models/game.models';
+} from '../models/card.models';
 
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {

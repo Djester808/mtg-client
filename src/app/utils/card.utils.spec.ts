@@ -1,5 +1,5 @@
 import { colorIdentityViolations } from './card.utils';
-import { ManaColor } from '../models/game.models';
+import { ManaColor } from '../models/card.models';
 
 describe('colorIdentityViolations', () => {
   it('returns the colors outside the commander identity', () => {

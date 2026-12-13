@@ -15,8 +15,6 @@ const path = require('path');
 const { By, until, Key } = require('selenium-webdriver');
 const { buildDriver } = require('./helpers/driver');
 const { armAiBuildReplay, paceAiBuildReplay } = require('./helpers/ai-build-replay');
-const { armGameReplay } = require('./helpers/game-replay');
-const { roomyFixture, abilityFixture, GAME_ID: ABILITY_GAME_ID } = require('./fixtures/ability-board');
 const { baseUrl, username, password } = require('./config');
 const DEVICES = require('./devices');
 
@@ -124,25 +122,6 @@ async function ensureSignedIn(d) {
 }
 
 /**
- * Signs in if this machine has credentials, and shrugs if it does not.
- *
- * The game states use this rather than ensureSignedIn because they have a second way in: the
- * replay helper seeds a session of its own. A real sign-in has to be attempted first — the seed
- * only fills an empty slot, and a fake token that outlives the game states logs the browser out
- * of everything that follows — but it must not be the thing that stops the state running.
- */
-async function trySignIn(d) {
-  if (!username || !password) return false;
-  try {
-    await ensureSignedIn(d);
-    return true;
-  } catch {
-    console.log('  (no session: sign-in failed, falling back to the replay stub)');
-    return false;
-  }
-}
-
-/**
  * Drives the builder to its shortlist, from recorded server output.
  *
  * See helpers/ai-build-replay.js for why this is replayed rather than run: a live journey
@@ -221,152 +200,32 @@ async function openSeatSheet(d, tab = 'Counters') {
   await sleep(600);
 }
 
-/**
- * Opens the board on a game whose permanents actually have abilities.
- *
- * `game-view.json` is a board with nothing to activate on it, so the whole activation path had
- * never been photographed — which is how the ability list and the {X} prompt could both be
- * missing without a single capture saying so. `fixtures/ability-board.js` bolts the two shapes
- * that matter onto it and nothing else, so the rest of the board stays the board every other
- * capture is measured against.
- */
-async function toAbilityBoard(d) {
-  await trySignIn(d);
-  await armGameReplay(d, abilityFixture());
-  await d.get(baseUrl + '/game/' + ABILITY_GAME_ID);
-  await d.wait(until.elementLocated(By.css('.board')), 20000);
-  await d.wait(until.elementLocated(By.css('.battlefield .card-name')), 20000);
-  await sleep(900);
-}
-
-/** Taps the named permanent on the local battlefield. */
-async function tapPermanent(d, name) {
-  const selectFromList = async () => {
-    for (const card of await d.findElements(By.css('.self-table dialog[open] .list-card'))) {
-      if ((await card.findElement(By.css('strong')).getText()).trim() === name) {
-        await card.click();
-        return true;
-      }
-    }
-    return false;
-  };
-  for (const card of await d.findElements(By.css('.self-table .flat-card'))) {
-    if ((await card.findElement(By.css('.card-name')).getText()).trim() !== name) continue;
-    await card.click();
-    if ((await d.findElements(By.css('.self-table dialog[open]'))).length) {
-      if (!await selectFromList()) throw Error('Missing permanent in opened pile: ' + name);
-    }
-    await sleep(500);
-    return;
-  }
-  // Compact battlefields group every land into a Lands chip; other overflow uses More.
-  for (const more of await d.findElements(By.css('.self-table .land-chip, .self-table .more-permanents'))) {
-    await more.click();
-    if (await selectFromList()) { await sleep(500); return; }
-    await d.findElement(By.css('.self-table dialog[open] [aria-label="Close permanent list"]')).click();
-  }
-  console.error('PERMANENT LOOKUP', name, await d.executeScript(`return [...document.querySelectorAll('.self-table button')].map(b=>({text:b.innerText, class:b.className, label:b.getAttribute('aria-label')}))`));
-  fs.writeFileSync(path.join(__dirname, 'screenshots', 'board-permanent-lookup-failure.png'), await d.takeScreenshot(), 'base64');
-  throw Error('Not on battlefield, in its Lands pile or overflow list: ' + name);
-}
-
 async function toOwnedCollection(d,needsCards=false){
  await ensureSignedIn(d);
  const id=process.env.E2E_COLLECTION_ID || await d.executeAsyncScript("const needs=arguments[0],done=arguments[arguments.length-1];fetch('/api/collections',{headers:{Authorization:'Bearer '+(sessionStorage.getItem('auth_token')||localStorage.getItem('auth_token'))}}).then(r=>{if(!r.ok)throw Error('Could not load collections');return r.json()}).then(rows=>done((needs?rows.find(c=>c.cardCount>0):rows[0])?.id || null)).catch(()=>done(null))",needsCards);
  if(!id)throw Error('Collection state needs E2E_COLLECTION_ID or an owned collection with cards.');
  await d.get(baseUrl+'/collection/'+id);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('app-collection-tools')),15000);
 }
-
-/** Each state: navigate, drive it open, then audit the named root element. */
-
-const ROOMY_AUDIT = `return {
-  documentFits:document.documentElement.scrollWidth === innerWidth,
-  playerPanelFits:[...document.querySelectorAll(".player-panel")].every(e=>e.scrollHeight<=e.clientHeight+1),
-  cutOffNames:[...document.querySelectorAll('.flat-card .card-name')].filter(e=>{const r=e.getBoundingClientRect(),p=e.closest('.flat-card').getBoundingClientRect();return e.scrollHeight>e.clientHeight+1||e.scrollWidth>e.clientWidth+1||r.left<p.left-1||r.right>p.right+1||r.top<p.top-1||r.bottom>p.bottom+1;}).map(e=>e.textContent),
-  outOfBounds:[...document.querySelectorAll('.opponent-plate,.flat-card,.more-permanents,.stack-toggle')].filter(e=>{const r=e.getBoundingClientRect();return r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight;}).map(e=>e.getAttribute('aria-label')||e.textContent),
-  smallPrimaryTargets:[...document.querySelectorAll('.rail-step,.opponent-plate,.view-switch button,.stack-priority button,.life-controls button,.zone-rail button,.more-permanents')].filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44;}).map(e=>e.getAttribute('aria-label')||e.textContent)
-};`;
-async function toRoomyBoard(d,seats,crowded=false) {
- await armGameReplay(d,roomyFixture(seats,crowded));
- await d.get(baseUrl+'/game/'+ABILITY_GAME_ID);
- await d.wait(until.elementLocated(By.css('.self-table .flat-card')),20000);
- await d.actions().move({origin:await d.findElement(By.css('.top-bar'))}).perform();
- await d.wait(() => d.executeScript("return [...document.querySelectorAll('.hand-art,.permanent-art')].every(i=>i.complete && i.naturalWidth>0)"),15000);
- await sleep(500);
-}
-
-
-async function openRoomyZone(d, zone='graveyard') {
-  await toRoomyBoard(d,4);
-  await d.findElement(By.css('.self-table [data-zone="'+zone+'"]')).click();
-  await d.wait(until.elementLocated(By.css('.viewer-backdrop[open]')),5000);
+async function trySignIn(d) {
+  if (!username || !password) return false;
+  try { await ensureSignedIn(d); return true; } catch { return false; }
 }
 const STATES = [
-  ...['mulligan', 'bottom', 'search'].map(kind => ({
-    id: 'board-library-' + kind, label: 'Library ' + kind, root: '.board',
-    async drive(d) {
-      const view = roomyFixture(4);
-      view.choice = { id: 'library-choice', playerId: view.viewer, kind, prompt: kind === 'mulligan' ? 'Keep this hand, or take a mulligan?' : kind === 'bottom' ? 'Choose two cards in bottom order.' : 'Search your library for a card.', minPicks: kind === 'search' ? 0 : kind === 'bottom' ? 2 : 1, maxPicks: kind === 'bottom' ? 2 : 1, isOrdering: kind === 'bottom', isDivision: false, totalToDivide: 0, options: kind === 'mulligan' ? [{id:'keep',label:'Keep'},{id:'mulligan',label:'Mulligan'}] : view.players[0].hand.map((card,i) => ({id: String(i), label: card.name})) };
-      await armGameReplay(d, view);
-      await d.get(baseUrl + '/game/' + ABILITY_GAME_ID);
-      await d.wait(until.elementLocated(By.css('app-choice-controls')),20000);
-      if(kind === 'bottom') { const options = await d.findElements(By.css('app-choice-controls .choice')); await options[1].click(); await options[0].click(); }
-      await sleep(400);
-    }
-  })),
-  ...['payment','targets','review','x'].map(stage => ({id:'board-casting-'+stage,label:'Pending spell '+stage,root:'.board',
-    async drive(d){const view=roomyFixture(2);view.activePlayerId=view.viewer;view.stack=[];const card=view.players[0].hand[0];card.targetCount=1;card.oracleText='Lightning Bolt deals 3 damage to any target.';if(stage==='payment')view.players[0].manaPool={};if(stage==='x'){card.manaCost='{X}{R}';card.announcesVariable=true;}
-      await armGameReplay(d,view);await d.get(baseUrl+'/game/'+ABILITY_GAME_ID);await d.wait(until.elementLocated(By.css('.hand-card-wrapper')),20000);
-      const raise=await d.findElement(By.css('.hand-collapse'));if(await d.executeScript('return innerHeight <= 480'))await raise.click();
-      await d.findElement(By.css('.hand-card-wrapper')).click();await d.wait(until.elementLocated(By.css('.cast-prompt')),5000);
-      if(stage==='targets'||stage==='review'){await d.findElement(By.css('.cast-next')).click();await d.wait(until.elementLocated(By.css('.player-targets')),5000);}
-      if(stage==='review'){const targets=await d.findElements(By.css('.player-targets button'));await targets[1].click();await d.wait(until.elementLocated(By.css('.cast-submit')),5000);}
-      await sleep(400);
-    }})),
-  {id:'board-roomy-hover',label:'Quick card inspection during play',root:'.board',extra:ROOMY_AUDIT,
-    async drive(d){await toRoomyBoard(d,2); if(await d.executeScript('return innerHeight <= 480')) return; const card=await d.findElement(By.css('.self-table .flat-card')); await d.actions().move({origin:card}).perform(); await d.wait(until.elementLocated(By.css('.quick-card img')),5000); await sleep(600);}},
-  {id:'board-roomy-text',label:'Board with enlarged text',root:'.board',extra:ROOMY_AUDIT,
-    async drive(d){await toRoomyBoard(d,4);await d.executeScript('document.documentElement.style.setProperty("--text-scale","1.6")');}},
-  {id:'board-roomy-hand-options',label:'Hand card options',root:'.board',
-    async drive(d){await toRoomyBoard(d,4);await d.findElement(By.css('.hand-collapse')).click();
-      await d.findElement(By.css('.hand-card-wrapper')).sendKeys(Key.chord(Key.SHIFT,Key.F10));
-      await d.wait(until.elementLocated(By.css('[role="menu"]')),5000);}},
-
-  {id:'board-portrait',label:'Turn phone sideways',root:'.portrait-notice',async drive(d){await armGameReplay(d,roomyFixture(4));await d.get(baseUrl+'/game/'+ABILITY_GAME_ID);await d.wait(until.elementLocated(By.css('.portrait-notice')),20000);}},
-  {id:'board-roomy-zone',label:'Public zone, newest first',root:'.viewer-panel',
-    async drive(d){await openRoomyZone(d);}},
-  {id:'board-roomy-library',label:'Private library count',root:'.viewer-panel',
-    async drive(d){await openRoomyZone(d);await d.findElement(By.css('.viewer-tabs [data-zone="library"]')).click();
-      if(await d.findElements(By.css('.zone-card')).then(x=>x.length))throw Error('Library exposed cards');}},
-  {id:'board-roomy-exile',label:'Exile tab',root:'.viewer-panel',
-    async drive(d){await openRoomyZone(d);await d.findElement(By.css('.viewer-tabs [data-zone="exile"]')).click();}},
-  {id:'board-roomy-details',label:'Details over zone modal',root:'.card-preview-panel',
-    async drive(d){await openRoomyZone(d);await d.findElement(By.css('.zone-card')).click();
-      await d.wait(until.elementLocated(By.css('.card-preview-panel[open]')),5000);
-      if(!await d.findElement(By.css('.viewer-backdrop')).getAttribute('open'))throw Error('Zone closed during inspection');}},
-  {id:'board-roomy-zone-return',label:'Escape restores focus to zone pile',root:'.board',extra:ROOMY_AUDIT,
-    async drive(d){await openRoomyZone(d);await d.actions().sendKeys(Key.ESCAPE).perform();
-      await d.wait(async()=>!(await d.findElements(By.css('.viewer-backdrop'))).length,5000);
-      if(!await d.executeScript('return document.activeElement.matches(".self-table [data-zone=graveyard]")'))throw Error('Pile focus not restored');}},
-  {id:'board-roomy-hand-raised',label:'Raised hand, keyboard and pointer reorder',root:'.board',extra:ROOMY_AUDIT,
-    async drive(d){await toRoomyBoard(d,4);await d.findElement(By.css('.hand-collapse')).click();
-      const first=await d.findElement(By.css('.hand-card-wrapper')).getAttribute('aria-label');
-      await d.findElement(By.css('.hand-card-wrapper')).sendKeys(Key.chord(Key.ALT,Key.ARROW_RIGHT));
-      if(await d.findElement(By.css('.hand-card-wrapper')).getAttribute('aria-label')===first)throw Error('Keyboard reorder failed');
-      await d.executeScript('const cards=[...document.querySelectorAll(".hand-card-wrapper")];const a=cards[0].getBoundingClientRect(),b=cards[1].getBoundingClientRect();cards[0].dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0,pointerId:1,clientX:a.x+10,clientY:a.y+10}));document.dispatchEvent(new PointerEvent("pointermove",{bubbles:true,pointerId:1,clientX:b.x+10,clientY:b.y+10}));document.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:1}));');
-      if(await d.findElement(By.css('.hand-card-wrapper')).getAttribute('aria-label')!==first)throw Error('Pointer reorder failed');
-    }},
-
-
-  ...[[2,'focus'],[3,'focus'],[4,'focus'],[3,'table'],[4,'table']].map(([seats,mode])=>({
-    id:'board-roomy-'+seats+'-'+mode, label:'Roomy board '+seats+' players '+mode,root:'.board',
-    extra:ROOMY_AUDIT,
-    async drive(d){await toRoomyBoard(d,seats);if(mode==='table' && await d.executeScript('return innerHeight>480'))await d.findElement(By.css('.view-switch button:nth-child(2)')).click();}
-  })),
-  {id:'board-roomy-stack-hidden',label:'Roomy hidden stack with Pass',root:'.board',extra:ROOMY_AUDIT,
-    async drive(d){await toRoomyBoard(d,4);await d.findElement(By.css('.stack-toggle')).click();}},
-  {id:'board-roomy-more',label:'Roomy battlefield overflow list',root:'.board',extra:ROOMY_AUDIT,
-    async drive(d){await toRoomyBoard(d,4,true);await d.findElement(By.css('.self-table .land-chip, .self-table .more-permanents')).click();}},
+  { id: 'card-prices', label: 'Card prices', root: 'app-card-prices-panel', async drive(d) {
+    await STATES.find(state => state.id === 'card-modal').drive(d);
+    await d.findElement(By.xpath('//button[normalize-space(.)="Prices"]')).click();
+    await d.wait(until.elementLocated(By.css('app-card-prices-panel')), 10000);
+  } },
+  { id: 'deck-cover-picker', label: 'Deck cover picker', root: 'app-cover-picker-modal', async drive(d) {
+    await ensureSignedIn(d);
+    const id = process.env.E2E_DECK_ID;
+    if (!id) throw new Error('Deck cover capture requires E2E_DECK_ID');
+    await d.get(baseUrl + '/deck/' + id);
+    await skipFeatureIntro(d);
+    const cover = await d.wait(until.elementLocated(By.css('[title="Change cover image"]')), 15000);
+    await d.executeScript('arguments[0].click()', cover);
+    await d.wait(until.elementLocated(By.css('app-cover-picker-modal')), 10000);
+  } },
 
  {id:'explore-directory',label:'Commander directory filters',root:'app-commander-directory',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/community/explore');await skipFeatureIntro(d);await d.wait(until.elementLocated(By.xpath('//summary[normalize-space(.)="Browse the full commander directory"]')),20000);await d.findElement(By.xpath('//summary[normalize-space(.)="Browse the full commander directory"]')).click();await d.wait(until.elementLocated(By.css('app-commander-directory .directory-rows a')),60000);}},
  {id:'explore-insights',label:'Detailed community insights',root:'app-explore-insights',async drive(d){await ensureSignedIn(d);const id=await d.executeAsyncScript("const done=arguments[0];fetch('/api/cards/by-name?name=Atraxa%2C%20Praetors%27%20Voice',{headers:{Authorization:'Bearer '+localStorage.getItem('auth_token')}}).then(r=>r.json()).then(c=>done(c.oracleId)).catch(()=>done(null))");if(!id)throw Error('Commander fixture unavailable');await d.get(baseUrl+'/explore/commanders/'+id);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('app-explore-insights summary')),60000);await d.findElement(By.css('app-explore-insights summary')).click();}},
@@ -380,242 +239,10 @@ const STATES = [
   { id:'settings-accessibility',label:'Settings — accessibility',root:'.settings-page',async drive(d){await d.get(baseUrl+'/settings');await d.wait(until.elementLocated(By.css('.settings-page')),15000);} },
   { id:'deck-type-pie',label:'Deck type breakdown',root:'app-pie-chart',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/deck/'+process.env.E2E_DECK_ID);const stats=await d.wait(until.elementLocated(By.css('button[title="Stats"]')),15000);await skipFeatureIntro(d);await d.executeScript('arguments[0].scrollIntoView({block:"center"})',stats);await stats.click();const pie=await d.wait(until.elementLocated(By.css('.stats-section button[title="Pie chart"]')),5000);await d.executeScript('arguments[0].scrollIntoView({block:"center"})',pie);await pie.click();await d.wait(until.elementLocated(By.css('app-pie-chart')),5000);} },
   { id:'profile-format-menu',label:'Profile format menu',root:'app-select-menu',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/account');await d.wait(until.elementLocated(By.css('app-select-menu')),15000);} },
-  // ---- The board ------------------------------------------------------------------------
-  //
-  // Three states, and they are the first captures this board has ever had. Until the replay
-  // helper could complete a hub connection, opening /game/:id rendered the board from the REST
-  // seed and then routed away inside the second: a socket that fails to open is dispatched as
-  // a `connectionError`, and that effect clears the session and navigates home.
-  {
-    id: 'board',
-    label: 'Game board — a permanent with abilities on it',
-    root: '.board',
-    extra: `return {
-      permanents: document.querySelectorAll('.self-table [data-area="creatures"] .card').length,
-      lands: document.querySelectorAll('.self-table [data-area="lands"] .card').length,
-      handCards: document.querySelectorAll('.hand-cards .card').length,
-      zoneLabels: [...document.querySelectorAll('.zone-label')].map((z) => z.textContent.trim()),
-      statusActions: [...document.querySelectorAll('.status-actions button')].map((b) =>
-        b.textContent.trim().replace(/\\s+/g, ' '),
-      ),
-    };`,
-    async drive(d) {
-      await toAbilityBoard(d);
-    },
-  },
-  {
-    id: 'board-ability-menu',
-    label: 'Game board — which of two abilities',
-    root: '.status-bar',
-    // What this measures is whether the engine's own sentence is on the button. A permanent
-    // with two abilities used to answer a tap by doing nothing at all, and before r25-43 the
-    // two would have read identically had there been anywhere at all to read them.
-    extra: `return {
-      abilityButtons: [...document.querySelectorAll('.action-btn.ability')].map((b) =>
-        b.textContent.trim().replace(/\\s+/g, ' '),
-      ),
-      message: (document.querySelector('.status-message') || {}).textContent.trim(),
-    };`,
-    async drive(d) {
-      await toAbilityBoard(d);
-      await tapPermanent(d, 'Prodigal Pyromancer');
-    },
-  },
-  {
-    id: 'board-announce-x',
-    label: 'Game board — naming X for a cost',
-    root: '.status-bar',
-    extra: `const field = document.querySelector('.announce-input');
-      const box = field && field.getBoundingClientRect();
-      return {
-        hasNumberField: !!field,
-        fieldBox: box ? { w: Math.round(box.width), h: Math.round(box.height) } : null,
-        message: (document.querySelector('.status-message') || {}).textContent.trim(),
-      };`,
-    async drive(d) {
-      await toAbilityBoard(d);
-      // A storage land: one ability charges it, the other asks for a number (CR 601.2b), so
-      // the menu comes first and the prompt after it.
-      await tapPermanent(d, 'Calciform Pools');
-      await d.executeScript(
-        `[...document.querySelectorAll('.action-btn.ability')]
-           .find((b) => b.textContent.includes('Remove X')).click();`,
-      );
-      await sleep(600);
-    },
-  },
-  {
-    id: 'board-card-options',
-    label: 'Game board — a card’s options menu',
-    root: '.card-options',
-    // The menu is placed at the pointer, so what can go wrong is the edge: opened on a card at
-    // the right of the hand it has to stay on the screen, and both items must stay touchable.
-    extra: `const menu = document.querySelector('app-card-options-menu .card-options');
-      const box = menu && menu.getBoundingClientRect();
-      return {
-        items: [...document.querySelectorAll('.card-options [role=menuitem]')].map((b) =>
-          b.textContent.trim(),
-        ),
-        menuBox: box ? { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) } : null,
-        onScreen: !!box && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
-      };`,
-    async drive(d) {
-      await toAbilityBoard(d);
-      await d.executeScript(
-        `const cards = document.querySelectorAll('.hand-cards .hand-card-wrapper');
-         const card = cards[cards.length - 1];
-         if (!card) throw new Error('no card in hand to open options on');
-         const r = card.getBoundingClientRect();
-         card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.right - 4, clientY: r.top + 8 }));`,
-      );
-      await d.wait(until.elementLocated(By.css('app-card-options-menu .card-options')), 5000);
-      await sleep(300);
-    },
-  },
-  // ---- The honour system ------------------------------------------------------------------
-  //
-  // The controls for a card the engine does not play: move it to a zone, tap it, count its
-  // counters, move a life total. Two states, because the panel and its open move menu are two
-  // layouts and the menu is the one that can leave the screen.
-  //
-  // The game is a desktop surface (CARD_ENGINE_PLAN.md, 2026-09-06), so these are judged at
-  // `--devices=desktop` and carry a phone-audit exemption recorded in tools/check-ui-states.js
-  // rather than being left out of the harness. They are registered here for both, because the
-  // audit reporting a phone number for them is better than the harness not knowing they exist —
-  // which is the exact hole check-ui-states.js was written for.
-  {
-    id: 'board-manual-controls',
-    label: 'Game board — honour-system controls',
-    root: '.manual-panel',
-    extra: `return {
-      objects: [...document.querySelectorAll('.mp-object .mp-name')].map((n) => n.textContent.trim()),
-      honourBadges: document.querySelectorAll('.mp-badge.is-honour').length,
-      // Both admissions are badged on the card itself, and they have to be different badges.
-      cardHonour: document.querySelectorAll('.card-admission.is-honour').length,
-      cardEnforced: document.querySelectorAll('.card-admission.is-enforced').length,
-      lifeRows: [...document.querySelectorAll('.mp-life .mp-life-name')].map((n) =>
-        n.textContent.trim(),
-      ),
-      counterKind: (document.querySelector('.mp-kind-input') || {}).value,
-    };`,
-    async drive(d) {
-      await toAbilityBoard(d);
-      await d.findElement(By.css('.manual-dock > summary')).click();
-      await d.wait(until.elementIsVisible(await d.findElement(By.css('.manual-panel'))), 5000);
-    },
-  },
-  {
-    id: 'board-manual-move-menu',
-    label: 'Game board — where a card is being put by hand',
-    root: '.manual-panel',
-    extra: `return {
-      zones: [...document.querySelectorAll('.mp-menu-item')].map((b) => b.textContent.trim()),
-      // The list being in the DOM is not the list being reachable. The panel is a scroller, and
-      // a scroller cannot reach anything above its own origin, so a menu that opened upward
-      // clipped Hand, Battlefield and Graveyard off the top with no way to scroll back to them —
-      // and the names above still read out in full. This is how many are actually gettable.
-      zonesUnreachable: (() => {
-        const panel = document.querySelector('.manual-panel');
-        if (!panel) return null;
-        const top = panel.getBoundingClientRect().top;
-        return [...document.querySelectorAll('.mp-menu-item')].filter(
-          (b) => b.getBoundingClientRect().top - top + panel.scrollTop < 0,
-        ).length;
-      })(),
-    };`,
-    async drive(d) {
-      await toAbilityBoard(d);
-      await d.findElement(By.css('.manual-dock > summary')).click();
-      await d.wait(until.elementIsVisible(await d.findElement(By.css('.manual-panel'))), 5000);
-      await d.findElement(By.css('.mp-move-btn')).click();
-      await d.executeScript(`const panel=document.querySelector('.manual-panel'), item=panel.querySelector('.mp-menu-item'); if(!item) throw Error('Move menu did not open'); panel.scrollTop += item.getBoundingClientRect().top-panel.getBoundingClientRect().top-8;`);
-      await sleep(400);
-    },
-  },
-  // ---- The dispute queue --------------------------------------------------------------
-  //
-  // Two readings of one card, side by side, with the line they first differ at marked. Desktop
-  // like the board (CARD_ENGINE_PLAN.md, 2026-09-06): two JSON documents read against each
-  // other is a two-column layout by nature, so it is judged at `--devices=desktop` and carries
-  // a phone-audit exemption recorded in tools/check-ui-states.js. Registered here for both,
-  // because the audit reporting a phone number for it is better than the harness not knowing
-  // the screen exists — which is the exact hole check-ui-states.js was written for.
-  {
-    id: 'card-disputes',
-    label: 'Card disputes — two readings of one card',
-    root: '.cd-shell',
-    extra: `return {
-      // One card's readings are on screen; the rest of the queue is names in the picker. The
-      // first spelling rendered all 105, which measured 120,772px tall at 375px.
-      queued: document.querySelectorAll('.cd-pick').length,
-      card: (document.querySelector('.cd-card-name') || {}).textContent,
-      readings: document.querySelectorAll('.cd-reading').length,
-      // The line the whole screen is about. Zero of these while a card is on screen means the
-      // highlight stopped landing, and no screenshot of pretty-printed JSON would show it. It
-      // read zero on every card for as long as the client looked the server's excerpt up as a
-      // path, which the server has never sent.
-      highlighted: document.querySelectorAll('.cd-line.is-diff').length,
-      differenceAt: (document.querySelector('.cd-path code') || {}).textContent,
-      // Marking the line and showing it are two different things: a definition runs 200 lines
-      // inside a 420px scroller, so a mark nobody scrolls to is a mark nobody sees. This is
-      // whether the difference is inside each panel's visible band.
-      diffOnScreen: [...document.querySelectorAll('.cd-json')].map((p) => {
-        const line = p.querySelector('.cd-line.is-diff');
-        if (!line) return null;
-        return line.offsetTop >= p.scrollTop && line.offsetTop < p.scrollTop + p.clientHeight;
-      }),
-      empty: !!document.querySelector('.empty-state'),
-    };`,
-    async drive(d) {
-      await trySignIn(d);
-      await d.get(baseUrl + '/tools/card-disputes');
-      // The shell paints before the queue arrives, and a shot taken in that gap measures a page
-      // with nothing on it and reports it as a layout — one Pixel 8 pass recorded queued:0 on a
-      // queue of 105. Wait for the queue itself, or for the page saying there is none.
-      await d.wait(until.elementLocated(By.css('.cd-pick, .empty-state')), 20000);
-      await sleep(700);
-    },
-  },
-  // ---- The coverage dashboard ----------------------------------------------------------
-  //
-  // Counts by status, the vocabulary backlog ranked by cards blocked, and the last verification
-  // run. Desktop beside the queue above and exempted the same way (tools/check-ui-states.js);
-  // registered here so the harness knows the screen exists at all.
-  {
-    id: 'card-coverage',
-    label: 'Card coverage — where the corpus is',
-    root: '.cc-shell',
-    extra: `return {
-      // The row has to be complete: five labels, five counts. Four means a status the server
-      // stopped naming quietly dropped out of the row rather than reading zero.
-      statuses: [...document.querySelectorAll('.cc-figure-label')].map((n) => n.textContent.trim()),
-      counts: [...document.querySelectorAll('.cc-figure-count')].map((n) => n.textContent.trim()),
-      // The ranking is the screen's claim, so capture it in order: the next vocabulary round is
-      // chosen off the top of this list, and a screenshot of a bar chart would not show a
-      // mis-sort.
-      backlog: [...document.querySelectorAll('.cc-backlog-line')].map((li) => ({
-        reason: li.querySelector('.cc-reason').textContent.trim(),
-        blocked: li.querySelector('.cc-blocked').textContent.trim(),
-      })),
-      run: [...document.querySelectorAll('.cc-run-figure .cc-run-count')].map((n) =>
-        n.textContent.trim(),
-      ),
-      empty: !!document.querySelector('.empty-state'),
-    };`,
-    async drive(d) {
-      await trySignIn(d);
-      await d.get(baseUrl + '/tools/card-coverage');
-      // The counts, not the shell — see the note on the dispute queue above.
-      await d.wait(until.elementLocated(By.css('.cc-figure-count, .empty-state')), 20000);
-      await sleep(700);
-    },
-  },
   {
     id: 'nav-drawer',
     label: 'Navigation drawer',
-    // Where a phone finds anything at all. It had no state of its own, which is how the game
-    // came to have routes and no way in: nothing captured the one surface that would have
-    // shown a destination missing.
+    // The navigation drawer exposes the retained app destinations on phones.
     root: '.mobile-nav',
     extra: `return {
       destinations: [...document.querySelectorAll('.mobile-nav-link')].map((a) =>
@@ -768,31 +395,6 @@ const STATES = [
       await d.get(baseUrl + '/tools');
       await d.wait(until.elementLocated(By.css('.tool-card')), 20000);
       await sleep(500);
-    },
-  },
-  {
-    id: 'game-lobby',
-    label: 'Play — start a game',
-    root: '.gl-page',
-    extra: `return {
-      decks: document.querySelectorAll('.gl-select option').length,
-      invites: document.querySelectorAll('.gl-invite').length,
-      // An option whose value is empty looks perfectly fine on screen and addresses nobody.
-      // The picker read the public directory, which carries no user id, so every option here
-      // was worth undefined and no invitation could be sent at all.
-      opponentsWithoutAnId: (() => {
-        const select = document.querySelector('select[name="opponent"]');
-        if (!select) return null;
-        // The first option is the "Choose a player…" placeholder, empty on purpose.
-        return [...select.options].slice(1).filter((o) => !o.value || o.value === 'undefined').length;
-      })(),
-    };`,
-    async drive(d) {
-      await trySignIn(d);
-      await armGameReplay(d);
-      await d.get(baseUrl + '/play');
-      await d.wait(until.elementLocated(By.css('.gl-page')), 20000);
-      await sleep(900);
     },
   },
   {
@@ -1264,7 +866,7 @@ const STATES = [
 ];
 
 function parseArgs(argv) {
-  const out = { dpr: 1, devices: ['iphone-se', 'pixel-8', 'board-landscape', 'board-desktop'], only: null };
+  const out = { dpr: 1, devices: ['iphone-se', 'pixel-8', 'desktop'], only: null };
   for (const a of argv.slice(2)) {
     const m = /^--([a-z]+)=(.*)$/.exec(a);
     if (!m) continue;
@@ -1283,16 +885,13 @@ function parseArgs(argv) {
 
 async function freshStateDriver(device,dpr) {
     const d = await buildDriver({ device, dpr });
-    if(device.id === 'board-desktop') await d.sendDevToolsCommand('Emulation.setDeviceMetricsOverride', {
-      width:device.width,height:device.height,deviceScaleFactor:dpr ?? device.dpr,mobile:false
-    });
     // Each document opens the branded intro and makes its application content inert.
     // Finish that transition before a state types into or clicks its controls.
     const navigate=d.get.bind(d);
     d.get=async (url) => {
       await navigate(url);
       if(url.startsWith(baseUrl)) {
-        await d.wait(until.elementLocated(By.css('app-navbar,.intro-skip,.board')),15000);
+        await d.wait(until.elementLocated(By.css('app-navbar,.intro-skip')),15000);
         await skipFeatureIntro(d);
       }
     };
@@ -1319,13 +918,6 @@ async function freshStateDriver(device,dpr) {
     let d = await freshStateDriver(device,args.dpr);
     try {
       for (const state of states) {
-        // Gameplay is landscape-only on phones. Photograph the portrait notice there,
-        // and exercise every interactive board state on landscape + desktop instead.
-        const boardDevice = device.id.startsWith('board-');
-        const portraitPhone = device.width <= 640 && device.height > 480;
-        if (state.id === 'board-portrait' && !portraitPhone) continue;
-        if (state.id.startsWith('board') && state.id !== 'board-portrait' && portraitPhone) continue;
-        if (!state.id.startsWith('board') && boardDevice) continue;
         // Draft restoration is real behavior. Each builder fixture uses a fresh temporary
         // Chrome profile so it starts from its own stage without deleting saved drafts.
         if(state.id.startsWith('ai-build-')) {await d.quit();d=await freshStateDriver(device,args.dpr);}

@@ -2,7 +2,7 @@ import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionToolsComponent } from './collection-tools.component';
-import { CollectionDetailDto } from '../../models/game.models';
+import { CollectionDetailDto } from '../../models/card.models';
 import { UI_PREFERENCES_KEY, UiPreferencesService } from '../../services/ui-preferences.service';
 describe('Collection value and exports', () => {
   let http: HttpTestingController;

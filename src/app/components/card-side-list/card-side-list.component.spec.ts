@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CardSideListComponent } from './card-side-list.component';
-import { CollectionCardDto } from '../../models/game.models';
+import { CollectionCardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
 function makeEntry(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {

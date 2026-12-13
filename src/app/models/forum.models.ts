@@ -1,4 +1,4 @@
-import { CollectionCardDto } from './game.models';
+import { CollectionCardDto } from './card.models';
 
 export interface ForumPostSummary {
   id: string;

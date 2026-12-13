@@ -1,7 +1,7 @@
 import { ownedPattern } from '../utils/owned-query';
 import { escapeRegExp } from '../utils/regex.utils';
 import { Injectable } from '@angular/core';
-import { CollectionCardDto, CardType, ManaColor } from '../models/game.models';
+import { CollectionCardDto, CardType, ManaColor } from '../models/card.models';
 import { CardFilterState } from '../models/card-filters';
 import { SelectMenuOption } from '../components/select-menu/select-menu.component';
 import { matchesColorSelection } from '../utils/color-filter';

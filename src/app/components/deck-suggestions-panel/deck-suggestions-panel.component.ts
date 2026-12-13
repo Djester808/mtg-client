@@ -14,8 +14,8 @@ import { trigger, transition, query, stagger, style, animate } from '@angular/an
 import { Subject } from 'rxjs';
 import { takeUntil, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
-import { CandidateCardDto, CardDto, PrintingDto } from '../../models/game.models';
-import { GameApiService } from '../../services/game-api.service';
+import { CandidateCardDto, CardDto, PrintingDto } from '../../models/card.models';
+import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import {
@@ -176,7 +176,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
 
   constructor(
     private deckApi: DeckApiService,
-    private gameApi: GameApiService,
+    private gameApi: CardApiService,
     private printings: PrintingsService,
     private cdr: ChangeDetectorRef,
   ) {}

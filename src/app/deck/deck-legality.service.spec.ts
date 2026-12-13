@@ -1,5 +1,5 @@
 import { DeckLegalityService } from './deck-legality.service';
-import { CollectionCardDto, ManaColor } from '../models/game.models';
+import { CollectionCardDto, ManaColor } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
 import { makeCard } from '../testing/test-factories';
 

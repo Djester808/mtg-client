@@ -40,11 +40,11 @@ import {
   PrintingDto,
   SetSummaryDto,
   SynergyScore,
-} from '../../models/game.models';
+} from '../../models/card.models';
 import { CardType } from '../../models/enums';
 import { buildTypeLine, colorIdentityViolations } from '../../utils/card.utils';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { GameApiService } from '../../services/game-api.service';
+import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { CardModalComponent } from '../card-modal/card-modal.component';
@@ -279,7 +279,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   readonly breakpoints = inject(BreakpointsService);
 
   constructor(
-    private api: GameApiService,
+    private api: CardApiService,
     private printings: PrintingsService,
     private cdr: ChangeDetectorRef,
     private elRef: ElementRef,

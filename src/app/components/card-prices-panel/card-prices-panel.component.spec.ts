@@ -2,8 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, SimpleChange } from '@angular/core';
 import { of } from 'rxjs';
 import { CardPricesPanelComponent } from './card-prices-panel.component';
-import { CardPricesDto, PrintingDto } from '../../models/game.models';
-import { GameApiService } from '../../services/game-api.service';
+import { CardPricesDto, PrintingDto } from '../../models/card.models';
+import { CardApiService } from '../../services/card-api.service';
 import { makeCard } from '../../testing/test-factories';
 
 function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
@@ -45,16 +45,16 @@ function prices(
 describe('CardPricesPanelComponent', () => {
   let component: CardPricesPanelComponent;
   let fixture: ComponentFixture<CardPricesPanelComponent>;
-  let api: jasmine.SpyObj<GameApiService>;
+  let api: jasmine.SpyObj<CardApiService>;
 
   beforeEach(async () => {
-    api = jasmine.createSpyObj<GameApiService>('GameApiService', ['getPriceHistory']);
+    api = jasmine.createSpyObj<CardApiService>('CardApiService', ['getPriceHistory']);
     api.getPriceHistory.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
       imports: [CardPricesPanelComponent],
       schemas: [NO_ERRORS_SCHEMA],
-      providers: [{ provide: GameApiService, useValue: api }],
+      providers: [{ provide: CardApiService, useValue: api }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CardPricesPanelComponent);

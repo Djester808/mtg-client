@@ -8,7 +8,7 @@ const { By, until } = require('selenium-webdriver');
 const { buildDriver } = require('./helpers/driver');
 const { baseUrl, username } = require('./config');
 const DEVICES = require('./devices');
-const { sleep, signInThroughTheForm } = require('./helpers/board-driver');
+const { sleep, signInThroughTheForm } = require('./helpers/app-driver');
 
 const A = { username: 'restart-check-a', password: 'restart-check-a-pw' };
 

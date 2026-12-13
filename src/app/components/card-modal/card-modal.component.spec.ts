@@ -5,8 +5,8 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import { CardModalComponent } from './card-modal.component';
-import { CardType, CollectionCardDto, PrintingDto, RulingDto } from '../../models/game.models';
-import { GameApiService } from '../../services/game-api.service';
+import { CardType, CollectionCardDto, PrintingDto, RulingDto } from '../../models/card.models';
+import { CardApiService } from '../../services/card-api.service';
 import { makeCard } from '../../testing/test-factories';
 
 function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
@@ -44,7 +44,7 @@ describe('CardModalComponent', () => {
   });
 
   beforeEach(async () => {
-    const gameApi = jasmine.createSpyObj<GameApiService>('GameApiService', [
+    const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
       'getCardRulings',
       'getPriceHistory',
     ]);
@@ -58,7 +58,7 @@ describe('CardModalComponent', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: GameApiService, useValue: gameApi },
+        { provide: CardApiService, useValue: gameApi },
       ],
     }).compileComponents();
 
@@ -76,7 +76,7 @@ describe('CardModalComponent', () => {
   it('cancels stale rulings when switching cards and resets loading for a cleared card', () => {
     const first = new Subject<RulingDto[]>();
     const second = new Subject<RulingDto[]>();
-    const api = TestBed.inject(GameApiService) as jasmine.SpyObj<GameApiService>;
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     api.getCardRulings.and.returnValues(first, second);
     fixture.componentRef.setInput('card', makeCard({ oracleId: 'first' }));
     fixture.detectChanges();
@@ -96,7 +96,7 @@ describe('CardModalComponent', () => {
 
   it('cancels rulings when the modal is destroyed', () => {
     const response = new Subject<RulingDto[]>();
-    const api = TestBed.inject(GameApiService) as jasmine.SpyObj<GameApiService>;
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     api.getCardRulings.and.returnValue(response);
     fixture.componentRef.setInput('card', makeCard({ oracleId: 'pending' }));
     fixture.detectChanges();
@@ -106,14 +106,6 @@ describe('CardModalComponent', () => {
 
   it('embeds the community information with the card details', () => {
     expect(fixture.nativeElement.querySelector('app-card-community')).not.toBeNull();
-  });
-  it('keeps gameplay details free of collection and printing panels', () => {
-    fixture.componentRef.setInput('gameplay', true);
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('app-card-community')).toBeNull();
-    expect(fixture.nativeElement.querySelector('app-owned-card-badge')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.modal-printings-section')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.modal-card-name')).not.toBeNull();
   });
   it('creates the component', () => {
     expect(component).toBeTruthy();

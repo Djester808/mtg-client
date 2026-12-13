@@ -1,6 +1,6 @@
 import { DeckStatsService } from './deck-stats.service';
 import { DeckLegalityService } from './deck-legality.service';
-import { CardType, CollectionCardDto } from '../models/game.models';
+import { CardType, CollectionCardDto } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
 import { makeCard } from '../testing/test-factories';
 function row(id: string, board = 'main', text = '', land = false): CollectionCardDto {

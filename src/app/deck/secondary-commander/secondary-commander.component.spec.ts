@@ -3,7 +3,7 @@ import { By } from '@angular/platform-browser';
 import { SecondaryCommanderComponent } from './secondary-commander.component';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { DeckDetailDto } from '../../services/deck-api.service';
-import { CollectionCardDto } from '../../models/game.models';
+import { CollectionCardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 import { DeckCommanders } from '../deck-commanders';
 

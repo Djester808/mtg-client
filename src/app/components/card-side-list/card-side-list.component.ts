@@ -8,7 +8,7 @@ import {
   OnDestroy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { CollectionCardDto } from '../../models/game.models';
+import { CollectionCardDto } from '../../models/card.models';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 
 /**

@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CollectionListComponent } from './collection-list.component';
 import { CollectionActions } from '../../store/collection/collection.actions';
-import { CollectionDto } from '../../models/game.models';
+import { CollectionDto } from '../../models/card.models';
 
 function makeCol(overrides: Partial<CollectionDto> = {}): CollectionDto {
   return {

@@ -1,4 +1,4 @@
-import { PricePointDto } from '../models/game.models';
+import { PricePointDto } from '../models/card.models';
 
 /**
  * Pure geometry for the price-history line chart. Kept out of the component so the

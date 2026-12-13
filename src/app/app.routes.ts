@@ -85,23 +85,6 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./tools/life-counter/life-counter.component').then((m) => m.LifeCounterComponent),
   },
-  // The card pipeline's dispute queue: cards two models translated differently, with both
-  // readings side by side so a person can say which one is right. A desktop surface
-  // (CARD_ENGINE_PLAN.md, 2026-09-06) — two JSON documents read against each other is a
-  // two-column layout by nature.
-  {
-    path: 'tools/card-disputes',
-    loadComponent: () =>
-      import('./tools/card-disputes/card-disputes.component').then((m) => m.CardDisputesComponent),
-  },
-  // How far along the card programme is: counts by status, the vocabulary backlog ranked by the
-  // cards each missing primitive blocks, and the last verification run. A maintainer's dashboard,
-  // desktop like the queue beside it (CARD_ENGINE_PLAN.md, 2026-09-06).
-  {
-    path: 'tools/card-coverage',
-    loadComponent: () =>
-      import('./tools/card-coverage/card-coverage.component').then((m) => m.CardCoverageComponent),
-  },
   {
     path: 'collection',
     loadComponent: () =>
@@ -193,25 +176,6 @@ export const routes: Routes = [
     path: 'account',
     loadComponent: () =>
       import('./profile/profile-edit/profile-edit.component').then((m) => m.ProfileEditComponent),
-    canActivate: [authGuard],
-  },
-  // Starting a game: your decks, who to invite, and who has invited you.
-  {
-    path: 'play',
-    loadComponent: () =>
-      import('./game/game-lobby/game-lobby.component').then((m) => m.GameLobbyComponent),
-    canActivate: [authGuard],
-  },
-  // The lobby and the board, restored to the routes they had before the engine UI was
-  // removed. Both are lazy so the game slice is not paid for on every other page.
-  {
-    path: 'lobby',
-    redirectTo: 'play',
-    pathMatch: 'full',
-  },
-  {
-    path: 'game/:gameId',
-    loadComponent: () => import('./board/game-board.component').then((m) => m.GameBoardComponent),
     canActivate: [authGuard],
   },
   {

@@ -9,7 +9,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { ExplorePage } from '../../services/explore-api.service';
 import { ExploreInsightsService, ExploreInsights } from '../../services/explore-insights.service';
-import { CardDto } from '../../models/game.models';
+import { CardDto } from '../../models/card.models';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 @Component({
   selector: 'app-explore-insights',

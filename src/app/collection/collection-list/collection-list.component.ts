@@ -23,7 +23,7 @@ import {
   selectCollections,
   selectCollectionLoading,
 } from '../../store/collection/collection.selectors';
-import { CollectionDto } from '../../models/game.models';
+import { CollectionDto } from '../../models/card.models';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { flyCardGhost } from '../../shared/fly-card';

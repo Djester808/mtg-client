@@ -1,7 +1,7 @@
 const assert = require('assert/strict');
 const fs = require('fs');
 const {By, until} = require('selenium-webdriver');
-const {api, signIn} = require('./helpers/board-driver');
+const {api, signIn} = require('./helpers/app-driver');
 const {buildDriver} = require('./helpers/driver');
 const {loginAs} = require('./helpers/auth');
 const {baseUrl, username, password} = require('./config');

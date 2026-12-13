@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core';
-import { CollectionCardDto } from '../../models/game.models';
+import { CollectionCardDto } from '../../models/card.models';
 import {
   CollectionInsight,
   CollectionInsightsService,

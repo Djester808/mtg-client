@@ -1,5 +1,5 @@
 import { CollectionInsightsService } from './collection-insights.service';
-import { CollectionCardDto, CardType, ManaColor } from '../models/game.models';
+import { CollectionCardDto, CardType, ManaColor } from '../models/card.models';
 import { makeCard } from '../testing/test-factories';
 describe('Collection insights', () => {
   it('counts actual copies, leaves unpriced cards out of value, and measures price changes from recorded snapshots', () => {

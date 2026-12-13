@@ -10,8 +10,8 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Subscription } from 'rxjs';
-import { CardHistoryEntryDto, CardHistoryEventType } from '../../models/game.models';
-import { GameApiService } from '../../services/game-api.service';
+import { CardHistoryEntryDto, CardHistoryEventType } from '../../models/card.models';
+import { CardApiService } from '../../services/card-api.service';
 import { absoluteTime, timeAgo } from '../../utils/time';
 
 /** One entry plus everything the template needs, computed once instead of per binding. */
@@ -72,7 +72,7 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
   private reloadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
-    private gameApi: GameApiService,
+    private gameApi: CardApiService,
     private cdr: ChangeDetectorRef,
   ) {}
 

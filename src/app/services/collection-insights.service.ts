@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { CollectionCardDto } from '../models/game.models';
+import { CollectionCardDto } from '../models/card.models';
 export interface CollectionInsight {
   title: string;
   money?: boolean;

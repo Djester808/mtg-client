@@ -1,4 +1,4 @@
-const { api, signIn } = require('./helpers/board-driver');
+const { api, signIn } = require('./helpers/app-driver');
 const { username, password } = require('./config');
 (async () => {
   const token = await signIn({username, password});

@@ -1,5 +1,5 @@
 import { printingOption, printingOptions, setCodeOption } from './printing-options';
-import { PrintingDto } from '../models/game.models';
+import { PrintingDto } from '../models/card.models';
 
 function printing(over: Partial<PrintingDto> = {}): PrintingDto {
   return {
