@@ -1,6 +1,7 @@
 # Dependabot version updates for the client. The API repo (MtgEngine) has its own
-# file for NuGet and the .NET SDK. Security updates are switched on in the
-# repository settings and are not limited by the ignore rules below.
+# file for NuGet and the .NET SDK. The ignore rules below also apply to security
+# updates: a fix that only ships in an ignored major or minor gets no bot PR and
+# has to be taken with the Angular upgrade.
 #
 # Angular majors are not bot PRs: they go through `ng update`, which runs the
 # migrations. Everything Angular 17 pins moves with that upgrade, so its majors
