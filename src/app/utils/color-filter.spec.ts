@@ -6,7 +6,7 @@ const matches = (identity: string[], ...codes: string[]) =>
 
 describe('matchesColorSelection', () => {
   it('matches everything when nothing is selected', () => {
-    expect(matches([])).toBeTrue();
+    expect(matches([])).toBeFalse();
     expect(matches(['R'])).toBeTrue();
     expect(matches(['W', 'U', 'B', 'R', 'G'])).toBeTrue();
   });

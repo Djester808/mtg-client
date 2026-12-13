@@ -76,3 +76,5 @@ export function colorSelectionToken(selection: ReadonlySet<string>): string | nu
   const lit = order.filter((c) => selection.has(c));
   return lit.length > 0 ? `c:${lit.join('').toLowerCase()}` : null;
 }
+
+export const t96Lint: any = 1;
