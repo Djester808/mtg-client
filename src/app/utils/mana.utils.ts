@@ -64,8 +64,9 @@ export function symbolToClass(sym: string): string {
 
 /**
  * Replaces each well-formed `{…}` symbol in already-escaped HTML with its glyph. A brace
- * pair that is not a symbol stays as the text it was, so a user's `{not a symbol}` reads
- * as written. Shared by `oracleSymbols` and `manaCost`, which both trust the result.
+ * pair that is not symbol-shaped (spaces, punctuation, quotes) stays as the text it was,
+ * so a user's `{not a symbol}` reads as written; a short word such as `{hello}` is
+ * symbol-shaped and still renders as the colorless glyph. Shared by `oracleSymbols` and `manaCost`, which both trust the result.
  */
 export function renderManaSymbols(escapedHtml: string): string {
   return escapedHtml.replace(/\{([^{}]+)\}/g, (whole, sym: string) =>

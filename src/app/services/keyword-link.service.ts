@@ -47,8 +47,9 @@ export class KeywordLinkService {
    * Wraps every known keyword in `html` in an anchor to its knowledge base entry.
    *
    * The input is already-escaped HTML that may contain mana-symbol `<i>` tags, so the
-   * expression alternates between "a complete tag" (passed through untouched) and "a
-   * keyword" — matching inside a tag would rewrite an attribute rather than a word.
+   * expression alternates between "a complete tag or entity" (passed through untouched)
+   * and "a keyword" — matching inside a tag would rewrite an attribute rather than a word,
+   * and matching inside `&quot;` would show the reader the raw entity.
    */
   linkify(html: string): string {
     if (!this.pattern) {
@@ -96,6 +97,6 @@ export class KeywordLinkService {
     // punctuation — "For Mirrodin!" and "Start Your Engines!" both do, and a trailing
     // `\b` after "!" demands a word character next, so neither would ever match.
     // `(?<!=)` keeps a term that is already part of an href out of the match.
-    this.pattern = new RegExp(`(<[^>]+>)|((?<!=)(?<!\\w)(?:${terms})(?!\\w))`, 'gi');
+    this.pattern = new RegExp(`(<[^>]+>|&[#\\w]+;)|((?<!=)(?<!\\w)(?:${terms})(?!\\w))`, 'gi');
   }
 }

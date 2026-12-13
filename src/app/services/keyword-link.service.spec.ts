@@ -85,6 +85,18 @@ describe('KeywordLinkService', () => {
     expect(html).toContain('>Council&#39;s dilemma</a>');
   });
 
+  it('never links inside an HTML entity', () => {
+    // Quotes are escaped before linking, so a term that is also an entity name would
+    // otherwise split `&quot;` and show the reader the raw entity.
+    load([
+      { match: 'quot', keyword: 'quot' },
+      { match: '#39', keyword: '#39' },
+    ]);
+    const html = service.linkify('say &quot;hi&quot; it&#39;s');
+
+    expect(html).toBe('say &quot;hi&quot; it&#39;s');
+  });
+
   it('does not send the reader to a new tab', () => {
     // target="_blank" opened a second tab with no history, so the knowledge base's back
     // control had nowhere to return to and the card was left behind. The sheet
