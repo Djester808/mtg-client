@@ -16,6 +16,7 @@ describe('MatchApiService', () => {
 
   it('posts a finished game with its seats', () => {
     const request = {
+      clientMatchId: 'game-1',
       startingLife: 40,
       startedAt: '2026-08-22T10:00:00.000Z',
       seats: [
@@ -45,18 +46,21 @@ describe('MatchApiService', () => {
     req.flush({ matchId: 'm1', attributedUsernames: ['Nissa'] });
   });
 
-  it('reads the caller’s own record', () => {
-    let record: number | undefined;
-    sut.myRecord().subscribe((r) => (record = r.wins));
+  it('signs a seat in without touching the app session', () => {
+    sut.seatSignIn('nissa', 'hunter2222').subscribe();
 
-    http.expectOne('/api/matches/me').flush({
-      played: 3,
-      wins: 2,
-      losses: 1,
-      winRate: 0.667,
-      recent: [],
-    });
+    const req = http.expectOne('/api/auth/seat-token');
+    expect(req.request.body).toEqual({ username: 'nissa', password: 'hunter2222' });
+    // No credentials mode: the endpoint sets no cookie and must not be handed the device's.
+    expect(req.request.withCredentials).toBeFalse();
+    req.flush({});
+  });
 
-    expect(record).toBe(2);
+  it('withdraws a seat sign-in by its token', () => {
+    sut.seatSignOut('seat-jwt').subscribe();
+
+    const req = http.expectOne('/api/auth/seat-token/revoke');
+    expect(req.request.body).toEqual({ token: 'seat-jwt' });
+    req.flush(null);
   });
 });

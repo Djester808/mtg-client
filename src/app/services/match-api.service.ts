@@ -8,7 +8,7 @@ export interface RecordMatchSeat {
   seat: number;
   displayName: string;
   /**
-   * The token that seat's player got by signing in on the counter, or omitted for a guest.
+   * The seat token that seat's player got from `seatSignIn`, or omitted for a guest.
    *
    * This is what makes the record mean anything: the server writes a seat against an account
    * only when it holds that account's own token, so a device cannot post losses onto a
@@ -21,6 +21,8 @@ export interface RecordMatchSeat {
 }
 
 export interface RecordMatchRequest {
+  /** The game's id; filing the same id twice returns the first filing. */
+  clientMatchId: string;
   startingLife: number;
   startedAt: string;
   seats: RecordMatchSeat[];
@@ -50,43 +52,48 @@ export interface PlayerRecord {
   recent: MatchSummary[];
 }
 
-/** Games played at a real table, filed from the life counter. */
+/** What `POST /api/auth/seat-token` returns. Mirrors `SeatTokenResponse`. */
+export interface SeatSignIn {
+  /** Files one game, nothing else; spent when that game is filed. */
+  token: string;
+  /** The server's spelling: sign-in takes an email address too. */
+  username: string;
+  expiresAt: string;
+  record: PlayerRecord;
+}
+
+/** Games played at a real table, filed from the life counter, and the seats that sign in to them. */
 @Injectable({ providedIn: 'root' })
 export class MatchApiService {
   private readonly base = '/api/matches';
+  private readonly seatBase = '/api/auth/seat-token';
   private readonly http = inject(HttpClient);
 
   /**
    * Files a finished game.
    *
-   * `callerToken` is for the table where nobody signed in to the app itself — four friends
-   * around one phone, two of whom signed in at their own seats. The endpoint needs an
-   * authenticated caller so a stream of records has an owner, and a seat's token is a
-   * perfectly good one; requiring a *separate* app session on top would block the exact
-   * case the per-seat sign-in exists for.
-   *
-   * `authInterceptor` leaves an explicitly-set `Authorization` alone, so this is what the
-   * request goes up as.
+   * Each signed-in seat proves itself with its seat token in the body. The request itself
+   * goes up as whoever the app is signed in as (`authInterceptor` adds that), or as nobody —
+   * the server files a table with no app session on its seat sign-ins alone, because a seat
+   * token cannot authenticate a request.
    */
-  record(request: RecordMatchRequest, callerToken?: string): Observable<MatchRecorded> {
-    return this.http.post<MatchRecorded>(
-      this.base,
-      request,
-      callerToken ? { headers: { Authorization: `Bearer ${callerToken}` } } : {},
-    );
+  record(request: RecordMatchRequest): Observable<MatchRecorded> {
+    return this.http.post<MatchRecorded>(this.base, request);
   }
 
   /**
-   * One player's record.
+   * Signs a player in at one seat.
    *
-   * `seatToken` is required to read a *seat's* record rather than the browser's own: several
-   * people share this device, and without it the answer would be about whoever the app is
-   * signed in as, quietly and with no way to tell.
+   * Deliberately not `AuthService.login`: that sets the device's refresh cookie, and the
+   * device belongs to whoever opened the app. This sets no cookie, opens no session, and the
+   * token it returns can file a game and nothing else.
    */
-  myRecord(seatToken?: string): Observable<PlayerRecord> {
-    return this.http.get<PlayerRecord>(
-      `${this.base}/me`,
-      seatToken ? { headers: { Authorization: `Bearer ${seatToken}` } } : {},
-    );
+  seatSignIn(username: string, password: string): Observable<SeatSignIn> {
+    return this.http.post<SeatSignIn>(this.seatBase, { username, password });
+  }
+
+  /** Withdraws a seat sign-in on the server. Holding the token is the authority. */
+  seatSignOut(token: string): Observable<void> {
+    return this.http.post<void>(`${this.seatBase}/revoke`, { token });
   }
 }

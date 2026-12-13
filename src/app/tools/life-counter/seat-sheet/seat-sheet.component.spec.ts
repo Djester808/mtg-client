@@ -5,6 +5,8 @@ import { SeatSheetComponent } from './seat-sheet.component';
 import { LifeCounterService } from '../life-counter.service';
 import { Seat, commanderKey } from '../../../models/life-counter.models';
 import { PlayerRecord } from '../../../services/match-api.service';
+import { AuthService } from '../../../services/auth.service';
+import { makeSeatAccount } from '../../../testing/test-factories';
 
 /**
  * The controls that do not fit on a panel.
@@ -36,8 +38,20 @@ describe('SeatSheetComponent', () => {
     ...over,
   });
 
+  const seatSignIn = (
+    username = 'Nissa',
+    token = 'seat-jwt',
+    over: Partial<PlayerRecord> = {},
+  ) => ({
+    token,
+    username,
+    expiresAt: new Date(Date.now() + 12 * 3600_000).toISOString(),
+    record: record(over),
+  });
+
   beforeEach(async () => {
     localStorage.clear();
+    sessionStorage.clear();
 
     await TestBed.configureTestingModule({
       imports: [HttpClientTestingModule, SeatSheetComponent],
@@ -56,6 +70,7 @@ describe('SeatSheetComponent', () => {
   afterEach(() => {
     http.verify();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   // ---- Commander damage ----------------------------------------------------------------
@@ -131,33 +146,67 @@ describe('SeatSheetComponent', () => {
 
   // ---- Signing in --------------------------------------------------------------------------
 
-  it('signs a player in at this seat and keeps their token there', () => {
+  it('signs a seat in through the seat-token endpoint and never the app login', () => {
+    // The app login sets the device's refresh cookie: a seat signing in through it made the
+    // owner's next silent refresh sign the app in as the seat's player.
+    const login = spyOn(TestBed.inject(AuthService), 'login').and.callThrough();
+    localStorage.setItem('auth_token', 'owner-token');
+    component.username = 'nissa';
+    component.password = 'hunter2222';
+    component.submitSignIn();
+
+    http.expectOne('/api/auth/seat-token').flush(seatSignIn());
+
+    expect(login).not.toHaveBeenCalled();
+    expect(localStorage.getItem('auth_token')).toBe('owner-token');
+  });
+
+  it('signs a player in at this seat and keeps the seat sign-in there', () => {
     component.username = 'nissa@example.com';
     component.password = 'hunter2222';
     component.submitSignIn();
 
-    const req = http.expectOne('/api/auth/login');
+    const req = http.expectOne('/api/auth/seat-token');
     expect(req.request.body).toEqual({ username: 'nissa@example.com', password: 'hunter2222' });
-    req.flush({ token: 'jwt-for-nissa', username: 'Nissa' });
-    http.expectOne('/api/matches/me').flush(record());
+    const response = seatSignIn('Nissa', 'seat-for-nissa', { played: 9, wins: 4, losses: 5 });
+    req.flush(response);
 
-    expect(seats()[0].account).toEqual({ username: 'Nissa', token: 'jwt-for-nissa' });
-    // The account's name, not the typed one: login takes an email, and the record will carry
-    // the username.
+    expect(seats()[0].account).toEqual(response);
+    // The account's name, not the typed one: sign-in takes an email, and the record will
+    // carry the username.
     expect(seats()[0].name).toBe('Nissa');
   });
 
-  it('refuses an account that is already sitting at the table', () => {
-    counter.signIn(seats()[1].id, { username: 'Nissa', token: 'jwt' });
+  it('shows the record that came with the sign-in, without asking the server again', () => {
+    component.username = 'nissa';
+    component.password = 'hunter2222';
+    component.submitSignIn();
+    http
+      .expectOne('/api/auth/seat-token')
+      .flush(seatSignIn('Nissa', 'jwt', { played: 9, wins: 4 }));
+    component.section = 'seat';
+    render();
+
+    // A seat token can file a game and nothing else, so there is no record request to make.
+    http.expectNone('/api/matches/me');
+    const cells = fixture.nativeElement.querySelectorAll('.record-cell dd');
+    expect(cells[1].textContent.trim()).toBe('4');
+  });
+
+  it('refuses an account that is already sitting at the table, and withdraws its sign-in', () => {
+    counter.signIn(seats()[1].id, makeSeatAccount('Nissa', 'jwt'));
     render();
 
     component.username = 'nissa@example.com';
     component.password = 'hunter2222';
     component.submitSignIn();
-    http.expectOne('/api/auth/login').flush({ token: 'another-jwt', username: 'Nissa' });
+    http.expectOne('/api/auth/seat-token').flush(seatSignIn('Nissa', 'another-jwt'));
 
     expect(component.signInError).toContain('already sitting');
     expect(seats()[0].account).toBeNull();
+    const revoke = http.expectOne('/api/auth/seat-token/revoke');
+    expect(revoke.request.body).toEqual({ token: 'another-jwt' });
+    revoke.flush(null);
   });
 
   it('says the password was wrong rather than "please sign in again"', () => {
@@ -166,7 +215,7 @@ describe('SeatSheetComponent', () => {
     component.submitSignIn();
 
     http
-      .expectOne('/api/auth/login')
+      .expectOne('/api/auth/seat-token')
       .flush({ detail: 'Invalid credentials' }, { status: 401, statusText: 'Unauthorized' });
 
     expect(component.signInError).toBe('That username or password is not right.');
@@ -176,8 +225,7 @@ describe('SeatSheetComponent', () => {
     component.username = 'nissa';
     component.password = 'hunter2222';
     component.submitSignIn();
-    http.expectOne('/api/auth/login').flush({ token: 'jwt', username: 'Nissa' });
-    http.expectOne('/api/matches/me').flush(record());
+    http.expectOne('/api/auth/seat-token').flush(seatSignIn());
 
     expect(component.password).toBe('');
   });
@@ -188,71 +236,41 @@ describe('SeatSheetComponent', () => {
     component.submitSignIn();
     component.submitSignIn();
 
-    http.expectOne('/api/auth/login').flush({ token: 'jwt', username: 'Nissa' });
-    http.expectOne('/api/matches/me').flush(record());
+    http.expectOne('/api/auth/seat-token').flush(seatSignIn());
+    expect(seats()[0].account).not.toBeNull();
   });
 
-  it('drops the token when the seat signs out', () => {
-    counter.signIn(seats()[0].id, { username: 'Nissa', token: 'jwt' });
+  it('drops the sign-in here and withdraws it on the server when the seat signs out', () => {
+    counter.signIn(seats()[0].id, makeSeatAccount('Nissa', 'jwt'));
     render();
-    http.expectOne('/api/matches/me').flush(record());
 
     component.signOut();
+
     expect(seats()[0].account).toBeNull();
-    expect(component.record).toBeNull();
-  });
-
-  // ---- The record ------------------------------------------------------------------------
-
-  it('reads the record as the seat, not as the browser', () => {
-    component.username = 'nissa';
-    component.password = 'hunter2222';
-    component.submitSignIn();
-    http.expectOne('/api/auth/login').flush({ token: 'jwt-nissa', username: 'Nissa' });
-
-    const req = http.expectOne('/api/matches/me');
-    // Four people share this device. Without the seat's own token the answer would be about
-    // whoever the app is signed in as, quietly and with no way to tell.
-    expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-nissa');
-    req.flush(record({ played: 9, wins: 4, losses: 5, winRate: 0.444 }));
-
-    expect(component.record?.wins).toBe(4);
-  });
-
-  it('asks once per account, however often the sheet is re-rendered', () => {
-    counter.signIn(seats()[0].id, { username: 'Nissa', token: 'jwt' });
-    render();
-    http.expectOne('/api/matches/me').flush(record());
-
-    render();
-    render();
-    http.expectNone('/api/matches/me');
-  });
-
-  it('says nothing rather than looking like the sign-in failed when the record cannot be read', () => {
-    counter.signIn(seats()[0].id, { username: 'Nissa', token: 'jwt' });
-    render();
-
-    http.expectOne('/api/matches/me').flush(null, { status: 500, statusText: 'Server Error' });
-
-    expect(component.record).toBeNull();
+    const revoke = http.expectOne('/api/auth/seat-token/revoke');
+    expect(revoke.request.body).toEqual({ token: 'jwt' });
+    // Best effort: a failed withdrawal must not surface as an error on the sheet.
+    revoke.flush(null, { status: 500, statusText: 'Server Error' });
     expect(component.signInError).toBeNull();
   });
-  it('drops an earlier account record request when that seat signs out', () => {
-    counter.signIn(seats()[0].id, { username: 'Nissa', token: 'jwt' });
-    render();
-    const pending = http.expectOne((r) => r.url.includes('/matches'));
-    component.loadRecord(null);
-    expect(pending.cancelled).toBeTrue();
-    expect(component.record).toBeNull();
-    expect(component.recordFor).toBeNull();
+
+  it('opens on the sign-in when filing sent this seat back to sign in', () => {
+    fixture.componentRef.setInput('signInPrompt', 'The sign-in for seat 1 is no longer valid.');
+    fixture.detectChanges();
+
+    expect(component.section).toBe('seat');
+    expect(component.signInOpen).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.signin-form input[aria-label]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.form-error[role="alert"]').textContent).toContain(
+      'The sign-in for seat 1 is no longer valid.',
+    );
   });
 
   it('cancels seat sign-in when the sheet closes', () => {
     component.username = 'Nissa';
     component.password = 'secret';
     component.submitSignIn();
-    const pending = http.expectOne((r) => r.url.endsWith('/login'));
+    const pending = http.expectOne('/api/auth/seat-token');
     fixture.destroy();
     expect(pending.cancelled).toBeTrue();
     expect(seats()[0].account).toBeNull();

@@ -90,7 +90,7 @@
         [flipped]="isFlipped(i)"
         [dense]="dense()"
         (lifeChange)="adjustLife(seat, $event)"
-        (openSeat)="openSeatId.set(seat.id)"
+        (openSeat)="openSheet(seat.id)"
       ></app-player-panel>
     </div>
 
@@ -108,7 +108,7 @@
 
         <!--
           Offered on the strength of the seats alone. The device itself does not have to be
-          signed in — a seat's own token authenticates the call, which is the point of
+          signed in — the server files a table on its seat sign-ins, which is the point of
           signing in at a seat in the first place.
         -->
         <button
@@ -123,7 +123,8 @@
 
         <span class="result-note" *ngIf="recorded()">Recorded.</span>
 
-        <span class="result-note" *ngIf="!hasAccounts()">
+        <!-- Not after filing: the filed game spent the seats' sign-ins, so none are left. -->
+        <span class="result-note" *ngIf="!hasAccounts() && !recorded()">
           Nobody signed in at a seat, so there is no record to write.
         </span>
       </div>
@@ -134,6 +135,7 @@
     *ngIf="openSeat() as seat"
     [seat]="seat"
     [allSeats]="seats()"
+    [signInPrompt]="signInPrompt()?.seatId === seat.id ? signInPrompt()!.reason : null"
     (closed)="openSeatId.set(null)"
   ></app-seat-sheet>
 </div>

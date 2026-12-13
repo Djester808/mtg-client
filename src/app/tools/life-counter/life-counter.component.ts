@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import {
   MAX_PLAYERS,
@@ -64,6 +65,12 @@ export class LifeCounterComponent {
   /** Which seat's sheet is open, by id. */
   readonly openSeatId = signal<string | null>(null);
   readonly openSeat = computed(() => this.seats().find((s) => s.id === this.openSeatId()) ?? null);
+
+  /**
+   * The seat whose sheet should open on its sign-in after filing refused that seat, with the
+   * server's reason. The reason is shown on the sheet because the sheet covers the toast.
+   */
+  readonly signInPrompt = signal<{ seatId: string; reason: string } | null>(null);
 
   /** The setup form. Shown when there is no table, or when one is asked for. */
   readonly settingUp = signal(false);
@@ -155,15 +162,16 @@ export class LifeCounterComponent {
   /**
    * Sends the finished game to the server.
    *
-   * Each signed-in seat's own token rides along, which is what lets the server write that
-   * seat against that account; a guest's seat is stored as a name and counts for nobody.
+   * Each signed-in seat's own seat token rides along in the body, which is what lets the
+   * server write that seat against that account; a guest's seat is stored as a name and
+   * counts for nobody. The request goes up as the app's own user when there is one, and as
+   * nobody otherwise — four people around somebody's phone with its owner signed out is the
+   * normal case, and the server files that table on its seat sign-ins alone.
    *
-   * The endpoint also wants an authenticated *caller*, and a seat supplies it. That is not a
-   * detail: the case this whole feature is for is four people around somebody's phone, and it
-   * is entirely normal for the person holding it to be signed out while two players sign in
-   * at their seats. `authInterceptor` leaves an explicitly-set header alone, so the game is
-   * filed by a player who was actually at the table rather than by whoever the browser
-   * happens to be signed in as.
+   * The game's id makes a retry safe, and a filed game spends its seats' sign-ins. When the
+   * server refuses one seat's sign-in (expired, or used up by an earlier game), that seat is
+   * signed out and its sheet opened on the sign-in; the game itself stays on screen, unfiled,
+   * so nothing is lost.
    */
   recordResult(): void {
     if (this.filing() || this.recorded()) return;
@@ -182,17 +190,23 @@ export class LifeCounterComponent {
     });
 
     this.filing.set(true);
-
-    // Any seat will do as the caller; they have all consented by signing in here.
-    const callerToken = state.seats.find((s) => s.account)?.account?.token;
+    const spent = state.seats.flatMap((seat) => (seat.account ? [seat.account.token] : []));
 
     this.matches
-      .record({ startingLife: state.startingLife, startedAt: state.startedAt, seats }, callerToken)
+      .record({
+        clientMatchId: state.clientMatchId,
+        startingLife: state.startingLife,
+        startedAt: state.startedAt,
+        seats,
+      })
       .subscribe({
         next: (result) => {
           this.filing.set(false);
+          this.counter.spendSignIns(spent);
           // A rematch may have begun while the previous result was being filed.
-          if (this.counter.snapshot().startedAt === state.startedAt) this.counter.markRecorded();
+          if (this.counter.snapshot().clientMatchId === state.clientMatchId) {
+            this.counter.markRecorded();
+          }
           this.toasts.show(
             result.attributedUsernames.length > 0
               ? `Recorded for ${result.attributedUsernames.join(', ')}.`
@@ -202,11 +216,36 @@ export class LifeCounterComponent {
         },
         error: (err: unknown) => {
           this.filing.set(false);
+          this.promptSeatSignIn(err, state.seats);
           // The server's ProblemDetails is written for the person reading it — "the sign-in
           // for seat 3 is no longer valid" is exactly what they need to act on, so it is
           // shown rather than replaced with a generic failure.
           this.toasts.show(describeHttpError(err, 'Could not record that game.'), 'error');
         },
       });
+  }
+
+  /**
+   * When filing was refused for one seat's sign-in, sends that player back through it.
+   *
+   * The server names the seat in its ProblemDetails (`seat`, zero-based, in the order the
+   * seats were sent). That seat's token is dead, so it is dropped, and the seat's sheet opens
+   * on the sign-in form. The rest of the table — and the game — is left exactly as it was.
+   */
+  private promptSeatSignIn(err: unknown, sent: readonly Seat[]): void {
+    if (!(err instanceof HttpErrorResponse) || err.status !== 400) return;
+    const index = (err.error as { seat?: unknown } | null)?.seat;
+    const seat = typeof index === 'number' ? sent[index] : undefined;
+    if (!seat) return;
+
+    this.counter.signOut(seat.id);
+    this.signInPrompt.set({ seatId: seat.id, reason: describeHttpError(err) });
+    this.openSeatId.set(seat.id);
+  }
+
+  /** Opens a seat's sheet on its usual first tab. */
+  openSheet(seatId: string): void {
+    this.signInPrompt.set(null);
+    this.openSeatId.set(seatId);
   }
 }
