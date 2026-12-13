@@ -1,0 +1,27 @@
+<div class="confirm-overlay" (click)="cancelled.emit()">
+  <div
+    class="confirm-modal"
+    appDialogFocus
+    role="alertdialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="headingId"
+    [attr.aria-describedby]="descriptionId"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="confirm-header">
+      <h2 [id]="headingId">{{ heading }}</h2>
+    </div>
+    <div class="confirm-body">
+      <div [id]="descriptionId">
+        <p class="confirm-subject" *ngIf="subject">{{ subject }}</p>
+        <p class="confirm-lead">{{ message }}</p>
+      </div>
+      <div class="confirm-actions">
+        <button type="button" class="confirm-cancel" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" class="confirm-ok" (click)="confirmed.emit()">
+          {{ confirmLabel }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
