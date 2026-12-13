@@ -7,10 +7,10 @@ import {
   Input,
   OnChanges,
   Output,
+  SimpleChanges,
   inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -26,8 +26,7 @@ import {
   SeatAccount,
   commanderKey,
 } from '../../../models/life-counter.models';
-import { AuthService } from '../../../services/auth.service';
-import { MatchApiService, PlayerRecord } from '../../../services/match-api.service';
+import { MatchApiService } from '../../../services/match-api.service';
 import { LifeCounterService } from '../life-counter.service';
 import { BackgroundPickerComponent } from '../background-picker/background-picker.component';
 
@@ -57,9 +56,7 @@ interface CommanderSource {
 })
 export class SeatSheetComponent implements OnChanges {
   private readonly destroyRef = inject(DestroyRef);
-  private recordRequest?: Subscription;
   private readonly counter = inject(LifeCounterService);
-  private readonly auth = inject(AuthService);
   private readonly matches = inject(MatchApiService);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -67,6 +64,13 @@ export class SeatSheetComponent implements OnChanges {
 
   /** Every seat at the table, so commander damage can list the other players. */
   @Input({ required: true }) allSeats: readonly Seat[] = [];
+
+  /**
+   * Why this seat has to sign in again. Set when filing the game was refused because this
+   * seat's sign-in had run out: the sheet opens straight onto the sign-in with the reason
+   * shown, so the player is one tap from fixing it.
+   */
+  @Input() signInPrompt: string | null = null;
 
   @Output() closed = new EventEmitter<void>();
 
@@ -87,22 +91,13 @@ export class SeatSheetComponent implements OnChanges {
   signingIn = false;
   signInError: string | null = null;
 
-  /**
-   * This seat's win/loss record, once it has been asked for.
-   *
-   * Read with the *seat's* token, not the browser's — several people share this device, and
-   * the whole reason to sign in at a seat is to see and move your own numbers.
-   */
-  record: PlayerRecord | null = null;
-  recordFor: string | null = null;
-
-  /**
-   * Not `ngOnInit`: at init the seat usually has no account yet, and the sheet stays mounted
-   * while somebody signs in at it. `seat` is replaced on every change to the table, so this
-   * is the hook that sees a sign-in arrive; `loadRecord` is what keeps it to one request.
-   */
-  ngOnChanges(): void {
-    this.loadRecord();
+  ngOnChanges(changes: SimpleChanges): void {
+    const reason = changes['signInPrompt']?.currentValue as string | null | undefined;
+    if (reason) {
+      this.section = 'seat';
+      this.signInOpen = true;
+      this.signInError = reason;
+    }
   }
 
   get out(): boolean {
@@ -204,10 +199,10 @@ export class SeatSheetComponent implements OnChanges {
   /**
    * Signs a player in **at this seat only**.
    *
-   * Deliberately not the app's own session: four people share this device for an evening and
-   * whoever opened it is still the one whose collection and decks it shows. The token goes to
-   * the seat, is used for exactly one thing — proving to the server that this player agreed to
-   * have the game counted — and is dropped when the seat signs out.
+   * Deliberately not the app's own session, and not `AuthService.login`: that sets the
+   * device's refresh cookie, and the owner's next silent refresh would then sign the app in as
+   * this player. The seat token this gets can file one game and nothing else; it is spent when
+   * the game is filed, and withdrawn when the seat signs out.
    */
   submitSignIn(): void {
     const username = this.username.trim();
@@ -218,8 +213,8 @@ export class SeatSheetComponent implements OnChanges {
     this.cdr.markForCheck();
 
     const seatId = this.seat.id;
-    this.auth
-      .login(username, this.password)
+    this.matches
+      .seatSignIn(username, this.password)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
@@ -228,20 +223,24 @@ export class SeatSheetComponent implements OnChanges {
           if (this.seat.id !== seatId) return;
 
           if (this.counter.isSeated(response.username, this.seat.id)) {
-            // The server's spelling, not what was typed: login takes an email address too, so
-            // the same account can reach two seats looking like two different people.
+            // The server's spelling, not what was typed: sign-in takes an email address too, so
+            // the same account can reach two seats looking like two different people. The
+            // token is withdrawn rather than left live on the server for twelve hours.
             this.signInError = `${response.username} is already sitting at this table.`;
+            this.withdraw(response.token);
             this.cdr.markForCheck();
             return;
           }
 
-          const account = { username: response.username, token: response.token };
+          const account: SeatAccount = {
+            username: response.username,
+            token: response.token,
+            expiresAt: response.expiresAt,
+            record: response.record,
+          };
           this.counter.signIn(this.seat.id, account);
           this.signInOpen = false;
           this.username = '';
-          // Passed in rather than read back off `this.seat`: the input still holds the seat as
-          // it was a moment ago, and the service replaces seats rather than mutating them.
-          this.loadRecord(account);
           this.cdr.markForCheck();
         },
         error: (err: HttpErrorResponse) => {
@@ -258,38 +257,19 @@ export class SeatSheetComponent implements OnChanges {
       });
   }
 
+  /** Signs the seat out here and withdraws its sign-in on the server. */
   signOut(): void {
+    const token = this.seat.account?.token;
     this.counter.signOut(this.seat.id);
-    this.record = null;
-    this.recordFor = null;
+    if (token) this.withdraw(token);
   }
 
   /**
-   * Fetches the record for whoever is sitting here, once per account.
-   *
-   * `recordFor` keeps it to one request per account: the record only moves when a game is
-   * filed, and re-opening the sheet mid-game should not go back to the server for it.
+   * Best effort and not tied to the sheet: the seat is already signed out locally, and the
+   * request should finish even if the sheet closes. A failure leaves a token that can file at
+   * most one game and dies within twelve hours, so it is not worth an error on screen.
    */
-  loadRecord(account: SeatAccount | null = this.seat.account): void {
-    if (account && this.recordFor === account.username) return;
-    this.recordRequest?.unsubscribe();
-    this.record = null;
-    this.recordFor = account?.username ?? null;
-    if (!account) return;
-    this.recordRequest = this.matches
-      .myRecord(account.token)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (record) => {
-          this.record = record;
-          this.cdr.markForCheck();
-        },
-        // Silent: a record is a nicety on this screen, and a failed fetch must not look like
-        // the sign-in itself went wrong.
-        error: () => {
-          this.recordFor = null;
-          this.cdr.markForCheck();
-        },
-      });
+  private withdraw(token: string): void {
+    this.matches.seatSignOut(token).subscribe({ error: () => undefined });
   }
 }

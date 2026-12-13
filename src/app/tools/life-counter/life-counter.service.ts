@@ -19,6 +19,14 @@ const STATE_KEY = 'mtg.life-counter.state.v1';
 /** One seat's backdrop, written only when it changes. See the note on `persist`. */
 const ART_KEY = 'mtg.life-counter.art.v1.';
 
+/**
+ * Seat sign-ins, by seat id. **sessionStorage**, not localStorage: they survive a reload of
+ * this tab mid-game, and go when the tab or browser closes. A seat token can only file a game
+ * and lasts at most twelve hours, but it is still somebody else's credential on this device,
+ * so it is kept no longer than the table plausibly needs it.
+ */
+const SIGN_IN_KEY = 'mtg.life-counter.seat-sign-ins.v1';
+
 /** Deep enough to walk back out of a misread combat, not so deep it holds a session of art. */
 const UNDO_DEPTH = 60;
 
@@ -128,6 +136,7 @@ export class LifeCounterService {
         seats,
         startedAt: new Date().toISOString(),
         recorded: false,
+        clientMatchId: newGameId(),
       },
       { undoable: false },
     );
@@ -141,6 +150,22 @@ export class LifeCounterService {
   /** Marks the result filed, so the counter stops offering to file it again. */
   markRecorded(): void {
     this.commit({ ...this.state(), recorded: true }, { undoable: false });
+  }
+
+  /**
+   * Signs out every seat whose sign-in a filed game spent.
+   *
+   * The server spends a seat token when it files the game, so keeping it would only make the
+   * next game fail on that seat. By token rather than by seat: a rematch may have been dealt
+   * while the filing was in flight, and a seat that signed in again since keeps its new one.
+   */
+  spendSignIns(tokens: readonly string[]): void {
+    const spent = new Set(tokens);
+    const current = this.state();
+    const seats = current.seats.map((seat) =>
+      seat.account && spent.has(seat.account.token) ? { ...seat, account: null } : seat,
+    );
+    this.commit({ ...current, seats }, { undoable: false });
   }
 
   // ---- Life -------------------------------------------------------------------------------
@@ -250,17 +275,25 @@ export class LifeCounterService {
     else this.writeArt(seatId, art);
   }
 
+  /**
+   * Sign-ins are not moves in the game, so they are not undoable: a seat token lives on the
+   * server, and undo must never bring back one the seat signed out of (see `undo`).
+   */
   signIn(seatId: string, account: SeatAccount): void {
-    this.updateSeat(seatId, (seat) => ({
-      ...seat,
-      account,
-      // The account's name is the one that will end up on the record, so the seat wears it.
-      name: account.username,
-    }));
+    this.updateSeat(
+      seatId,
+      (seat) => ({
+        ...seat,
+        account,
+        // The account's name is the one that will end up on the record, so the seat wears it.
+        name: account.username,
+      }),
+      { undoable: false },
+    );
   }
 
   signOut(seatId: string): void {
-    this.updateSeat(seatId, (seat) => ({ ...seat, account: null }));
+    this.updateSeat(seatId, (seat) => ({ ...seat, account: null }), { undoable: false });
   }
 
   /** True when this account already holds another seat — one player, one seat per game. */
@@ -283,20 +316,34 @@ export class LifeCounterService {
 
   // ---- Undo ------------------------------------------------------------------------------------
 
+  /**
+   * Steps the table back one move. Each seat keeps the sign-in it has now: a signed-out or
+   * spent seat token is dead on the server, so restoring it would only show a player as signed
+   * in and fail the filing on that seat.
+   */
   undo(): void {
     const previous = this.undoStack.pop();
     if (!previous) return;
     this.undoDepth.set(this.undoStack.length);
-    this.state.set(previous);
-    this.persist(previous);
+    const accounts = new Map(this.state().seats.map((seat) => [seat.id, seat.account]));
+    const restored = {
+      ...previous,
+      seats: previous.seats.map((seat) => ({ ...seat, account: accounts.get(seat.id) ?? null })),
+    };
+    this.state.set(restored);
+    this.persist(restored);
   }
 
   // ---- Plumbing ----------------------------------------------------------------------------------
 
-  private updateSeat(seatId: string, change: (seat: Seat) => Seat): void {
+  private updateSeat(
+    seatId: string,
+    change: (seat: Seat) => Seat,
+    opts: { undoable?: boolean } = {},
+  ): void {
     const current = this.state();
     const seats = current.seats.map((seat) => (seat.id === seatId ? change(seat) : seat));
-    this.commit({ ...current, seats });
+    this.commit({ ...current, seats }, opts);
   }
 
   private commit(next: LifeCounterState, opts: { undoable?: boolean } = {}): void {
@@ -338,9 +385,14 @@ export class LifeCounterService {
     try {
       const light = {
         ...state,
-        seats: state.seats.map((seat) => ({ ...seat, art: null })),
+        // Sign-ins are held back too, for a different reason: see SIGN_IN_KEY.
+        seats: state.seats.map((seat) => ({ ...seat, art: null, account: null })),
       };
       localStorage.setItem(STATE_KEY, JSON.stringify(light));
+      const signIns = Object.fromEntries(
+        state.seats.filter((seat) => seat.account).map((seat) => [seat.id, seat.account]),
+      );
+      sessionStorage.setItem(SIGN_IN_KEY, JSON.stringify(signIns));
     } catch {
       // A private-mode browser with no storage should still count life.
     }
@@ -372,6 +424,7 @@ export class LifeCounterService {
       seats: [],
       startedAt: new Date().toISOString(),
       recorded: false,
+      clientMatchId: newGameId(),
     };
 
     try {
@@ -386,11 +439,13 @@ export class LifeCounterService {
       if (!Array.isArray(parsed?.seats)) return empty;
 
       const startingLife = parsed.startingLife ?? 40;
+      const signIns = this.readSignIns();
 
       return {
         startingLife,
         startedAt: parsed.startedAt ?? empty.startedAt,
         recorded: parsed.recorded === true,
+        clientMatchId: parsed.clientMatchId ?? empty.clientMatchId,
         seats: parsed.seats.slice(0, MAX_PLAYERS).map((seat, i) => {
           const blank = this.blankSeat(i, startingLife, undefined);
           return {
@@ -399,11 +454,33 @@ export class LifeCounterService {
             counters: { ...blank.counters, ...seat.counters },
             commanderDamage: seat.commanderDamage ?? {},
             art: seat.id ? this.readArt(seat.id) : null,
+            account: (seat.id && signIns[seat.id]) || null,
           };
         }),
       };
     } catch {
       return empty;
+    }
+  }
+
+  /** Stored seat sign-ins still inside their lifetime. Anything unreadable is no sign-in. */
+  private readSignIns(): Record<string, SeatAccount> {
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(SIGN_IN_KEY) ?? '{}') as Record<
+        string,
+        Partial<SeatAccount>
+      >;
+      const now = Date.now();
+      return Object.fromEntries(
+        Object.entries(stored).filter(
+          (entry): entry is [string, SeatAccount] =>
+            typeof entry[1]?.token === 'string' &&
+            typeof entry[1].username === 'string' &&
+            Date.parse(entry[1].expiresAt ?? '') > now,
+        ),
+      );
+    } catch {
+      return {};
     }
   }
 
@@ -420,6 +497,11 @@ export class LifeCounterService {
 type StoredState = Partial<Omit<LifeCounterState, 'seats'>> & {
   seats?: (Partial<Omit<Seat, 'counters'>> & { counters?: Partial<Record<CounterKind, number>> })[];
 };
+
+/** A fresh id per game, so a retried filing is recognised as the same game. */
+function newGameId(): string {
+  return crypto.randomUUID();
+}
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, Math.round(value)));

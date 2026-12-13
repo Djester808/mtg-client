@@ -10,6 +10,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { selectIsLoggedIn } from '../../store/auth/auth.selectors';
 import { RecordMatchRequest } from '../../services/match-api.service';
 import { signal } from '@angular/core';
+import { makeSeatAccount } from '../../testing/test-factories';
 
 /**
  * The table, and what happens when the game ends.
@@ -29,6 +30,7 @@ describe('LifeCounterComponent', () => {
 
   beforeEach(async () => {
     localStorage.clear();
+    sessionStorage.clear();
 
     await TestBed.configureTestingModule({
       imports: [HttpClientTestingModule, LifeCounterComponent],
@@ -56,6 +58,7 @@ describe('LifeCounterComponent', () => {
   afterEach(() => {
     http.verify();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   function startTable(count = 4): void {
@@ -180,8 +183,8 @@ describe('LifeCounterComponent', () => {
   it('sends each signed-in seat its own token, and a guest none', () => {
     startTable(3);
     const seats = counter.seats();
-    counter.signIn(seats[0].id, { username: 'Nissa', token: 'jwt-nissa' });
-    counter.signIn(seats[1].id, { username: 'Jace', token: 'jwt-jace' });
+    counter.signIn(seats[0].id, makeSeatAccount('Nissa', 'jwt-nissa'));
+    counter.signIn(seats[1].id, makeSeatAccount('Jace', 'jwt-jace'));
 
     counter.adjustLife(seats[1].id, -40);
     counter.adjustCounter(seats[2].id, 'poison', 10);
@@ -193,6 +196,7 @@ describe('LifeCounterComponent', () => {
     const body = req.request.body as RecordMatchRequest;
 
     expect(body.startingLife).toBe(40);
+    expect(body.clientMatchId).toBe(counter.snapshot().clientMatchId);
     expect(body.seats.map((s) => s.token)).toEqual(['jwt-nissa', 'jwt-jace', undefined]);
     expect(body.seats.map((s) => s.won)).toEqual([true, false, false]);
     // The reason comes from the numbers, not from a guess.
@@ -201,11 +205,18 @@ describe('LifeCounterComponent', () => {
 
     req.flush({ matchId: 'm1', attributedUsernames: ['Nissa', 'Jace'] });
     expect(component.recorded()).toBeTrue();
+    // Filing spends the seat sign-ins on the server, so they go here too.
+    expect(counter.seats().map((s) => s.account)).toEqual([null, null, null]);
+    // Spent sign-ins are not "nobody signed in": the footer must not contradict the filing.
+    fixture.detectChanges();
+    const footer = fixture.nativeElement.querySelector('.lc-result').textContent;
+    expect(footer).toContain('Recorded.');
+    expect(footer).not.toContain('no record to write');
   });
 
   it('does not offer to file the same game twice', () => {
     startTable(2);
-    counter.signIn(counter.seats()[0].id, { username: 'Nissa', token: 'jwt' });
+    counter.signIn(counter.seats()[0].id, makeSeatAccount('Nissa', 'jwt'));
     counter.adjustLife(counter.seats()[1].id, -40);
     fixture.detectChanges();
 
@@ -222,16 +233,17 @@ describe('LifeCounterComponent', () => {
     store.overrideSelector(selectIsLoggedIn, false);
     store.refreshState();
     startTable(2);
-    counter.signIn(counter.seats()[0].id, { username: 'Nissa', token: 'jwt-nissa' });
+    counter.signIn(counter.seats()[0].id, makeSeatAccount('Nissa', 'jwt-nissa'));
     counter.adjustLife(counter.seats()[1].id, -40);
     fixture.detectChanges();
 
     component.recordResult();
 
     const req = http.expectOne('/api/matches');
-    // A seat's token authenticates the call. The interceptor overwrites this whenever the
-    // app does hold a session, so it never displaces a real one.
-    expect(req.request.headers.get('Authorization')).toBe('Bearer jwt-nissa');
+    // A seat token proves the seat and nothing else: it never goes up as the caller, so it
+    // can never stand in for, or displace, the device's own session.
+    expect(req.request.headers.has('Authorization')).toBeFalse();
+    expect(req.request.body.seats[0].token).toBe('jwt-nissa');
     req.flush({ matchId: 'm1', attributedUsernames: ['Nissa'] });
 
     expect(component.recorded()).toBeTrue();
@@ -239,27 +251,48 @@ describe('LifeCounterComponent', () => {
 
   it('leaves the game unfiled and shows the server’s reason when it refuses', () => {
     startTable(2);
-    counter.signIn(counter.seats()[0].id, { username: 'Nissa', token: 'stale' });
+    counter.signIn(counter.seats()[0].id, makeSeatAccount('Nissa', 'stale'));
     counter.adjustLife(counter.seats()[1].id, -40);
     fixture.detectChanges();
 
     component.recordResult();
-    http
-      .expectOne('/api/matches')
-      .flush(
-        { detail: 'The sign-in for seat 1 is no longer valid. Have that player sign in again.' },
-        { status: 400, statusText: 'Bad Request' },
-      );
+    http.expectOne('/api/matches').flush(
+      {
+        detail: 'The sign-in for seat 1 is no longer valid. Have that player sign in again.',
+        seat: 0,
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
 
     expect(component.filing()).toBeFalse();
     expect(component.recorded()).toBeFalse();
+    // That seat goes back through the sign-in; the game is still on the table.
+    expect(counter.seats()[0].account).toBeNull();
+    expect(counter.seats()[1].life).toBe(0);
+    expect(component.openSeatId()).toBe(counter.seats()[0].id);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-seat-sheet .signin-form')).not.toBeNull();
+    // The sheet covers the toast, so the reason has to be on the sheet itself.
+    expect(
+      fixture.nativeElement.querySelector('app-seat-sheet .form-error[role="alert"]')?.textContent,
+    ).toContain('The sign-in for seat 1 is no longer valid');
+  });
+
+  it('opens a seat normally once the sign-in prompt has been answered', () => {
+    startTable(2);
+    component.signInPrompt.set({ seatId: counter.seats()[0].id, reason: 'Sign in again.' });
+
+    component.openSheet(counter.seats()[1].id);
+
+    expect(component.signInPrompt()).toBeNull();
+    expect(component.openSeatId()).toBe(counter.seats()[1].id);
   });
 
   // ---- Between games ----------------------------------------------------------------------------
 
   it('plays again with the same people at full life', () => {
     startTable(3);
-    counter.signIn(counter.seats()[0].id, { username: 'Nissa', token: 'jwt' });
+    counter.signIn(counter.seats()[0].id, makeSeatAccount('Nissa', 'jwt'));
     counter.adjustLife(counter.seats()[1].id, -40);
 
     component.rematch();
@@ -287,10 +320,9 @@ describe('LifeCounterComponent', () => {
     counter.adjustLife(counter.seats()[1].id, -40);
     component.recordResult();
     const pending = http.expectOne('/api/matches');
-    const oldStarted = counter.snapshot().startedAt;
-    spyOn(Date.prototype, 'toISOString').and.returnValue('2099-01-01T00:00:00.000Z');
+    const oldGame = counter.snapshot().clientMatchId;
     component.rematch();
-    expect(counter.snapshot().startedAt).not.toBe(oldStarted);
+    expect(counter.snapshot().clientMatchId).not.toBe(oldGame);
     pending.flush({ matchId: 'old', attributedUsernames: [] });
     expect(counter.recorded()).toBeFalse();
   });
