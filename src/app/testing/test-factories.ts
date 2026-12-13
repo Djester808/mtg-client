@@ -22,7 +22,6 @@ export function makeCard(overrides: Partial<CardDto> = {}): CardDto {
     imageUriSmall: null,
     imageUriArtCrop: null,
     colorIdentity: [ManaColor.Green],
-    ownerId: 'p1',
     flavorText: null,
     artist: null,
     setCode: null,

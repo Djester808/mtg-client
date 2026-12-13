@@ -1,74 +1,23 @@
-@use '../../../styles/breakpoints' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/dialog' as *;
 
-// Prefixed class names + keyframes: emulated encapsulation does not scope keyframes,
-// so an unprefixed `fade-in` here would fight the ones in global.scss.
+// Prefixed class names: the frame itself comes from styles/_dialog.scss.
 :host {
   display: contents;
 }
 
 .picker-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(3px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1200;
-  animation: picker-fade-in 0.15s ease;
+  @include dialog-overlay;
 }
 
 .picker-modal {
-  width: min(460px, 92vw);
-  max-height: 88vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-deep);
-  border: 1px solid var(--border-dim);
-  border-radius: 14px;
-  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.8);
-  overflow: hidden;
-  animation: picker-modal-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  @include dialog-panel;
 }
 
-@keyframes picker-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes picker-modal-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
+@include dialog-keyframes;
 
 .picker-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px 12px;
-  background: var(--bg-raised);
-  border-bottom: 1px solid var(--border-dim);
-
-  h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: calc(13px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-  }
+  @include dialog-header;
 }
 
 .picker-close {
@@ -92,15 +41,7 @@
 }
 
 .picker-lead {
-  font-family: var(--font-body);
-  font-size: calc(13px * var(--text-scale, 1));
-  line-height: 1.5;
-  color: var(--text-secondary);
-  margin: 0 0 14px;
-
-  strong {
-    color: var(--text-primary);
-  }
+  @include dialog-lead;
 }
 
 .picker-search {
@@ -244,50 +185,20 @@
 }
 
 .picker-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 18px;
+  @include dialog-actions;
 }
 
 .picker-cancel,
 .picker-confirm {
-  min-height: $tap-min;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 7px 16px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s;
+  @include dialog-action-btn;
 }
 
 .picker-cancel {
-  background: none;
-  border: 1px solid var(--border-subtle);
-  color: var(--text-dim);
-
-  &:hover {
-    color: var(--text-secondary);
-    border-color: var(--border-lit);
-  }
+  @include dialog-cancel;
 }
 
 .picker-confirm {
-  background: var(--gold);
-  border: 1px solid var(--gold);
-  color: #1a1a12;
-
-  &:hover:not(:disabled) {
-    filter: brightness(1.1);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+  @include dialog-confirm;
 }
 
 .picker-field {
