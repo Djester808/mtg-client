@@ -88,7 +88,7 @@ describe('check-new-coverage', { concurrency: true }, () => {
     repo.write('src/app/old.ts', 'export const x = 2;\n');
     repo.commit('change a file');
 
-    repo.coverage({ 'src/app/old.ts': 5 });
+    repo.coverage({ 'src/app/old.ts': 12.5 });
     const exercised = repo.run('--base', repo.base);
     assert.equal(exercised.status, 0);
     assert.match(exercised.out, /1 changed file\(s\)/);

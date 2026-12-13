@@ -12,7 +12,7 @@
     "format": "prettier --write \"src/**/*.{ts,html,scss}\"",
     "format:check": "prettier --check \"src/**/*.{ts,html,scss}\"",
     "test:tools": "node --test tools/check-new-coverage.test.js",
-    "verify": "npm run format:check && ng lint && npm run test:tools && node tools/check-dead-styles.js && node tools/check-shared-treatments.js && node tools/check-ui-states.js && ng test --watch=false --browsers=ChromeHeadless --code-coverage && node tools/check-new-coverage.js && ng build --configuration production",
+    "verify": "npm run format:check && ng lint --max-warnings 14 && npm run test:tools && node tools/check-dead-styles.js && node tools/check-shared-treatments.js && node tools/check-ui-states.js && ng test --watch=false --browsers=ChromeHeadless --code-coverage && node tools/check-new-coverage.js && ng build --configuration production && npm audit --omit=dev --audit-level=critical",
     "verify:ui": "cd e2e && node shoot.js --dpr=1 && node shoot-states.js && node shoot-states.js --devices=desktop --only=commander-charts,settings-accessibility,deck-type-pie,profile-format-menu && node verify-same.js && node sheet.js && cd .. && node tools/check-ui-audit.js && npm run verify:brand && npm run verify:parity-port && npm run verify:collection-scale && npm run verify:explore-port && npm run verify:draft-port",
     "verify:ui:update": "node tools/check-ui-audit.js --update",
     "verify:brand": "node e2e/verify-brand.js",
