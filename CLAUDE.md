@@ -11,6 +11,9 @@ surrounding code disagree, the rule wins — fix the code, don't copy it.
 - Unit tests: `ng test --watch=false --browsers=ChromeHeadless` (701+ specs).
 - **Stale Karma/node processes** cause "Found 1 load error" / port 9876 conflicts.
   Kill node processes older than ~2 min under this repo before re-running.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm PRs but never
+  an Angular major: those go through `ng update`. TypeScript and zone.js stay inside
+  the ranges Angular 17 accepts (`>=5.2 <5.5`, `~0.14`); move them with the upgrade.
 - The e2e/characterization scripts run through Selenium with
   `NODE_PATH=c:/Users/John/Documents/Projects/mtg-client/e2e/node_modules`.
 
@@ -203,6 +206,10 @@ npm run verify        # format:check · lint · dead styles · shared treatments
 npm run verify:ui     # with 4200 + 7001 up: phone captures, contact sheet, audit ratchet
 ```
 
+CI (`.github/workflows/ci.yml`) runs every `verify` gate on each pull request and push to
+master, scoped to the change, plus `npm audit --omit=dev` at critical. Lint fails on errors and
+on any warning past the 14 already on master. `verify:ui` is not in CI yet (MtgEngine#98).
+
 | Rule | What actually stops you |
 |---|---|
 | Formatting | `prettier/prettier` as a lint **error** |
@@ -329,6 +336,32 @@ Two habits that would have caught all of this session's misses:
 - SSE consumers normalize line endings (`/\r\n?/g` → `\n`), flush the trailing
   frame, and dispatch `AuthActions.logout()` on 401. See
   `services/deck-api.service.ts`.
+
+## Tests must earn their place
+
+A test exists to catch a regression. One that cannot fail, or fails for the wrong reason, is worse than none: it
+reports green while the behaviour is broken. A deep review found two of those in MtgEngine#156, recorded in
+MtgEngine#172 (they passed on the base because the API's deny-by-default auth returned the same 401).
+
+- **Test real behaviour.** Call the real function, endpoint, service or component through its public surface and
+  assert on what a caller or user sees. Fake only the boundary you do not own (network, clock, AI, file system).
+  Asserting that a mock returned what it was told, restating the implementation, or only checking that something
+  "was called" or "is truthy" does not count.
+- **Prove it can fail.** Show every new test red against the base or with the fix reverted, and put the red output
+  in the PR. When a test could pass for another reason, assert the specific reason (the error text the user
+  sees, the action dispatched, the request that must not be sent).
+- **Mutation-resistant.** Changing the code under test must break a test: a flipped condition, a moved boundary,
+  a dropped statement, a swapped return value. Run StrykerJS, which is installed and configured here
+  (`stryker.config.json`: Karma runner, Angular CLI project, ChromeHeadless). Scope it to the changed lines:
+  `npx stryker run --mutate "src/app/x.ts:120-135"`. The range is in lines, one file per range, and cannot be
+  combined with a glob; pass several with commas. A bare file path mutates the whole file.
+  Report the mutation score of the changed code; kill every surviving mutant with an assertion or explain it.
+  This matches the coverage gate above: neither asks you to pay down a whole file for a two-line change.
+- **Worth having around.** One distinct behaviour per test, a name that states it, deterministic and fast, and
+  missed if deleted. No duplicate, tautological or framework-only tests (getters, DI wiring, "should create").
+  Delete the ones a change makes redundant.
+
+The pre-merge reviewer checks each of these and treats a weak test as a should-fix.
 
 ## Before you commit
 
