@@ -11,6 +11,9 @@ surrounding code disagree, the rule wins — fix the code, don't copy it.
 - Unit tests: `ng test --watch=false --browsers=ChromeHeadless` (701+ specs).
 - **Stale Karma/node processes** cause "Found 1 load error" / port 9876 conflicts.
   Kill node processes older than ~2 min under this repo before re-running.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm PRs but never
+  an Angular major: those go through `ng update`. TypeScript and zone.js stay inside
+  the ranges Angular 17 accepts (`>=5.2 <5.5`, `~0.14`); move them with the upgrade.
 - The e2e/characterization scripts run through Selenium with
   `NODE_PATH=c:/Users/John/Documents/Projects/mtg-client/e2e/node_modules`.
 
