@@ -30,14 +30,20 @@ jobs:
       - name: Install
         run: npm ci
 
-      # The commit the diff-scoped gates compare against: the target branch for a pull
-      # request, the previous tip for a push. Without one they diff against HEAD, see an
-      # empty change and pass whatever the branch adds.
+      # The commit the diff-scoped gates compare against. Without one they diff against
+      # HEAD, see an empty change and pass whatever the branch adds.
+      # - Pull request: HEAD is the test merge, so its first parent is the exact target tip.
+      # - Push: the previous tip, unless it is all zeros (new branch) or gone (force-push).
       - name: Resolve diff base
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+          if [ "$EVENT" = "pull_request" ]; then
+            BASE=$(git rev-parse HEAD^1)
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            BASE=$BEFORE
+          else
             BASE=$(git rev-parse HEAD~1)
           fi
           echo "DIFF_BASE=$BASE" >> "$GITHUB_ENV"
