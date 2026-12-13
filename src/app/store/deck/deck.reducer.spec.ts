@@ -214,18 +214,50 @@ describe('deckReducer', () => {
       decks: [makeDeckDto({ id: 'deck-1', name: 'Old' })],
       activeDeck: makeDeckDetail({ id: 'deck-1', name: 'Old' }),
     };
-    const state = deckReducer(
-      base,
-      DeckActions.updateDeckMeta({
-        id: 'deck-1',
-        name: 'New',
-        coverUri: null,
-        format: 'commander',
-        commanderOracleId: null,
-      }),
-    );
+    const state = deckReducer(base, DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New' }));
     expect(state.decks[0].name).toBe('New');
     expect(state.activeDeck!.name).toBe('New');
+  });
+
+  it('applies a partial meta patch without blanking the fields it did not send', () => {
+    const base: DeckState = {
+      ...initialState(),
+      decks: [
+        makeDeckDto({
+          id: 'deck-1',
+          coverUri: 'cover.jpg',
+          commanderOracleId: 'first',
+          secondaryCommanderOracleId: 'second',
+        }),
+      ],
+      activeDeck: makeDeckDetail({
+        id: 'deck-1',
+        coverUri: 'cover.jpg',
+        commanderOracleId: 'first',
+        secondaryCommanderOracleId: 'second',
+        tags: ['combo'],
+        notes: 'keep',
+      }),
+    };
+    const state = deckReducer(
+      base,
+      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New', notes: undefined }),
+    );
+    expect(state.decks[0]).toEqual({ ...base.decks[0], name: 'New' });
+    expect(state.activeDeck).toEqual({ ...base.activeDeck!, name: 'New' });
+  });
+
+  it('applies an explicit null in a meta patch as a clear', () => {
+    const base: DeckState = {
+      ...initialState(),
+      decks: [makeDeckDto({ id: 'deck-1', coverUri: 'cover.jpg' })],
+      activeDeck: makeDeckDetail({ id: 'deck-1', coverUri: 'cover.jpg', tags: ['combo'] }),
+    };
+    const state = deckReducer(base, DeckActions.updateDeckMeta({ id: 'deck-1', coverUri: null }));
+    expect(state.decks[0].coverUri).toBeNull();
+    expect(state.activeDeck!.coverUri).toBeNull();
+    expect(state.activeDeck!.tags).toEqual(['combo']);
+    expect('tags' in state.decks[0]).toBeFalse();
   });
 
   it('removes a deck on deleteDeckSuccess and stores error on deleteDeckFailure', () => {

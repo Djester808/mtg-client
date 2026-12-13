@@ -166,15 +166,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   submitFormat(): void {
     const deck = this.formatModalDeck;
     if (!deck) return;
-    this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: deck.id,
-        name: deck.name,
-        coverUri: deck.coverUri ?? null,
-        format: this.formatDraft,
-        commanderOracleId: deck.commanderOracleId ?? null,
-      }),
-    );
+    this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, format: this.formatDraft }));
     this.closeFormatModal();
   }
 
@@ -217,15 +209,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   commitRename(deck: DeckDto): void {
     const name = this.renameDraft.trim();
     if (name && name !== deck.name) {
-      this.store.dispatch(
-        DeckActions.updateDeckMeta({
-          id: deck.id,
-          name,
-          coverUri: deck.coverUri ?? null,
-          format: deck.format ?? null,
-          commanderOracleId: deck.commanderOracleId ?? null,
-        }),
-      );
+      this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, name }));
     }
     this.renamingDeckId = null;
     this.cdr.markForCheck();
@@ -308,15 +292,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   onCoverSelected(deck: DeckDto, uri: string | null): void {
-    this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: deck.id,
-        name: deck.name,
-        coverUri: uri,
-        format: deck.format ?? null,
-        commanderOracleId: deck.commanderOracleId ?? null,
-      }),
-    );
+    this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, coverUri: uri }));
     this.closeCoverPicker();
   }
 
