@@ -374,7 +374,6 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
       imageUriSmall: this.profile.imageUri,
       imageUriArtCrop: this.profile.imageUriArtCrop,
       colorIdentity: this.profile.colorIdentity.map((c) => c as ManaColor),
-      ownerId: '',
       flavorText: null,
       artist: null,
       setCode: null,

@@ -39,7 +39,6 @@ function makePostDetail(overrides: Partial<ForumPostDetail> = {}): ForumPostDeta
   return {
     id: 'post-1',
     deckId: 'deck-1',
-    authorId: 'user-1',
     authorUsername: 'player1',
     deckName: 'My Deck',
     deckCoverUri: null,
@@ -60,7 +59,6 @@ function makePostDetail(overrides: Partial<ForumPostDetail> = {}): ForumPostDeta
 function makeComment(overrides: Partial<ForumComment> = {}): ForumComment {
   return {
     id: 'comment-1',
-    authorId: 'user-1',
     authorUsername: 'player1',
     content: 'Great deck!',
     createdAt: '2024-01-01T00:00:00Z',
