@@ -53,6 +53,10 @@ import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.
 })
 export class AppComponent {
   readonly introVisible = signal(true);
+
+  ngOnInit(): void {
+    this.introVisible.set(true);
+  }
   readonly preferences = inject(UiPreferencesService);
   private readonly router = inject(Router);
 
