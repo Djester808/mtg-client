@@ -6,7 +6,7 @@ import {
   OnChanges,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { PricePointDto } from '../../models/game.models';
+import { PricePointDto } from '../../models/card.models';
 import {
   buildPriceChart,
   ChartModel,

@@ -1,4 +1,3 @@
-import { GameEffects } from './store/game/game.effects';
 import { ApplicationConfig, APP_INITIALIZER, isDevMode } from '@angular/core';
 import { provideRouter, RouteReuseStrategy } from '@angular/router';
 import { DetailRouteReuseStrategy } from './shared/detail-route-reuse.strategy';
@@ -39,7 +38,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
     provideAnimations(),
     provideStore(appReducers, { metaReducers: appMetaReducers }),
-    provideEffects([GameEffects, CollectionEffects, AuthEffects, DeckEffects, ForumEffects]),
+    provideEffects([CollectionEffects, AuthEffects, DeckEffects, ForumEffects]),
     // Dev builds only: devtools keeps 50 deep state snapshots and re-enters the
     // zone per message — none of which belongs in production.
     ...(isDevMode()

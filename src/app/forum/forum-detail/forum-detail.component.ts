@@ -20,7 +20,7 @@ import {
 } from '../../store/forum/forum.selectors';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { ForumPostDetail, ForumComment } from '../../models/forum.models';
-import { CollectionCardDto, CardType, PrintingDto } from '../../models/game.models';
+import { CollectionCardDto, CardType, PrintingDto } from '../../models/card.models';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import {
   StatsChartComponent,

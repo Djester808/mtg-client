@@ -1,6 +1,6 @@
 import { FormControl } from '@angular/forms';
 import { BehaviorSubject, Subject } from 'rxjs';
-import { CardDto, SetSummaryDto } from '../models/game.models';
+import { CardDto, SetSummaryDto } from '../models/card.models';
 import { CardFilters } from '../models/card-filters';
 import {
   CMC_CHIPS,

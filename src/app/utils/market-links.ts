@@ -1,4 +1,4 @@
-import { CardPricesDto } from '../models/game.models';
+import { CardPricesDto } from '../models/card.models';
 
 /**
  * Listing links for the marketplaces behind Scryfall's daily prices: USD prices are

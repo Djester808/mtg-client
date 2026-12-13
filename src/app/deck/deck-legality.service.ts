@@ -1,6 +1,6 @@
 import { DeckCommanders } from './deck-commanders';
 import { Injectable } from '@angular/core';
-import { CollectionCardDto, CardType } from '../models/game.models';
+import { CollectionCardDto, CardType } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
 import { colorIdentityViolations as identityViolations } from '../utils/card.utils';
 

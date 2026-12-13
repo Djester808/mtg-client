@@ -88,42 +88,8 @@ function harnessText() {
     .join('\n');
 }
 
-/**
- * Surfaces the phone audit does not judge, and why.
- *
- * The phone requirement was removed for the game on 2026-09-06 (CARD_ENGINE_PLAN.md, "The game
- * is a desktop surface"): the board, the dispute queue and the coverage dashboard are judged at
- * desktop width. That is an exemption from the *audit*, not from the harness — a screen nothing
- * in e2e/ mentions is still unregistered, and still fails, because the whole reason this check
- * exists is that a feature can ship with no capture at all and every gate stay green.
- *
- * It is written down here rather than left as a habit for the same reason: a skip nobody can see
- * is indistinguishable from a screen everybody forgot. The audit's own ratchet
- * (e2e/ui-baseline.json) is what carries the numbers; this list is what says the numbers for
- * these routes are not a verdict.
- */
-const DESKTOP_ONLY = [
-  {
-    prefix: 'src/app/tools/card-disputes/',
-    reason:
-      'two readings of one card read against each other is a two-column layout by nature ' +
-      '(CARD_ENGINE_PLAN.md, 2026-09-06) — captured with shoot-states.js --devices=desktop; ' +
-      'a phone number for it is not a verdict',
-  },
-  {
-    prefix: 'src/app/tools/card-coverage/',
-    reason:
-      "a maintainer's dashboard for the card pipeline, read beside the corpus and the run logs " +
-      '(CARD_ENGINE_PLAN.md, 2026-09-06) — captured with shoot-states.js --devices=desktop; ' +
-      'a phone number for it is not a verdict',
-  },
-  {
-    prefix: 'src/app/board/',
-    reason:
-      'the game is a desktop surface (CARD_ENGINE_PLAN.md, 2026-09-06) — captured with ' +
-      'shoot-states.js --devices=desktop; a phone number for it is not a verdict',
-  },
-];
+// All remaining surfaces participate in the phone audit.
+const DESKTOP_ONLY = [];
 
 const desktopOnly = (file) => DESKTOP_ONLY.find((d) => file.startsWith(d.prefix)) ?? null;
 

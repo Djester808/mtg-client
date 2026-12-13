@@ -15,7 +15,7 @@ import {
   SimilarCommander,
 } from '../../models/commander.models';
 import { CommandersApiService } from '../../services/commanders-api.service';
-import { CardType } from '../../models/game.models';
+import { CardType } from '../../models/card.models';
 import { ManaCostPipe } from '../../pipes/mana-cost.pipe';
 
 type CurveMode = 'bar-v' | 'bar-h';

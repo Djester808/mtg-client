@@ -15,7 +15,7 @@ import {
   UpdateCollectionCardRequest,
   CardDto,
   SynergyScore,
-} from '../models/game.models';
+} from '../models/card.models';
 
 export interface DeckDto {
   id: string;
@@ -98,7 +98,7 @@ export interface SuggestedCardDto {
   reason: string;
   score: number;
   scryfallId: string | null;
-  card: import('../models/game.models').CardDto | null;
+  card: import('../models/card.models').CardDto | null;
 }
 
 export interface RecentSetDto {

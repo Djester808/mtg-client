@@ -42,7 +42,7 @@ describe('Auth', () => {
   test('unauthenticated user is redirected to login from protected route', async () => {
     // Clear session by navigating to login (Angular auth guard should kick in on a fresh nav)
     await driver.manage().deleteAllCookies();
-    await loginPage.navigate('/lobby');
+    await loginPage.navigate('/collection');
     await loginPage.waitForUrlToContain('/login', 5000);
     const url = await loginPage.getCurrentUrl();
     expect(url).toContain('/login');

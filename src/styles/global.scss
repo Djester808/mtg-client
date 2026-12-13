@@ -58,18 +58,8 @@
   --text-secondary: #c4b8a8;
   --text-dim: #9a8f7c;
 
-  // Card dimensions — scale with viewport so the board always fits
-  --card-w: clamp(60px, 8.5vmin, 100px);
-  --card-h: clamp(84px, 12vmin, 140px);
-  --card-w-hand: clamp(53px, 7.5vmin, 88px);
-  --card-h-hand: clamp(74px, 10.5vmin, 123px);
+  // Shared card corners
   --card-radius: clamp(12px, 1.8vmin, 20px);
-
-  // Glow effects
-  --glow-priority: 0 0 0 2px #b800e0, 0 0 20px rgba(184, 0, 224, 0.4);
-  --glow-attack: 0 0 0 2px #e74c3c, 0 0 18px rgba(231, 76, 60, 0.45);
-  --glow-select: 0 0 0 2px #b800e0, 0 0 16px rgba(184, 0, 224, 0.35);
-  --glow-castable: 0 0 0 1px rgba(39, 174, 96, 0.5), 0 0 12px rgba(39, 174, 96, 0.2);
 
   // Typography
   --font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

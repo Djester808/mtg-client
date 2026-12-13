@@ -21,8 +21,8 @@ import {
   of,
   concatMap,
 } from 'rxjs';
-import { CardDto, PrintingDto, SetSummaryDto } from '../models/game.models';
-import { GameApiService } from '../services/game-api.service';
+import { CardDto, PrintingDto, SetSummaryDto } from '../models/card.models';
+import { CardApiService } from '../services/card-api.service';
 import { PrintingsService } from '../services/printings.service';
 import { ManaCostComponent } from '../components/mana-cost/mana-cost.component';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
@@ -69,7 +69,7 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   constructor(
-    private api: GameApiService,
+    private api: CardApiService,
     private printings: PrintingsService,
     private cdr: ChangeDetectorRef,
     private elRef: ElementRef,

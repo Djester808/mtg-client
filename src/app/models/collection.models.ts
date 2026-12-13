@@ -1,4 +1,4 @@
-import { CardDto } from './game.models';
+import { CardDto } from './card.models';
 
 export interface CollectionDto {
   id: string;
@@ -216,5 +216,5 @@ export interface PrintingDto {
   prices?: CardPricesDto | null;
 }
 
-// SetSummaryDto lives in game.models.ts. A second, narrower copy here used to shadow
-// it through game.models' re-export — which shape you got depended on the import path.
+// SetSummaryDto lives in card.models.ts. A second, narrower copy here used to shadow
+// it through card.models' re-export — which shape you got depended on the import path.

@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { CollectionPickerDialogComponent } from './collection-picker-dialog.component';
-import { CollectionDto } from '../../models/game.models';
+import { CollectionDto } from '../../models/card.models';
 
 function col(id: string, name = id, cardCount = 0): CollectionDto {
   return {

@@ -10,11 +10,11 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDetailComponent } from './collection-detail.component';
-import { GameApiService } from '../../services/game-api.service';
+import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionActions } from '../../store/collection/collection.actions';
-import { CollectionDetailDto, CollectionCardDto } from '../../models/game.models';
+import { CollectionDetailDto, CollectionCardDto } from '../../models/card.models';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -47,7 +47,7 @@ const INITIAL_STATE = {
 };
 
 async function setupTestBed() {
-  const gameApi = jasmine.createSpyObj<GameApiService>('GameApiService', [
+  const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
     'searchCards',
     'getSets',
   ]);
@@ -85,7 +85,7 @@ async function setupTestBed() {
           undo: () => of(undefined),
         },
       },
-      { provide: GameApiService, useValue: gameApi },
+      { provide: CardApiService, useValue: gameApi },
       { provide: PrintingsService, useValue: printings },
       { provide: PreferencesApiService, useValue: preferencesApi },
       { provide: Router, useValue: { navigate: jasmine.createSpy() } },

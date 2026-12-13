@@ -1,5 +1,5 @@
 import { cardhoarderUrl, cardmarketUrl, tcgplayerUrl } from './market-links';
-import { CardPricesDto } from '../models/game.models';
+import { CardPricesDto } from '../models/card.models';
 
 function prices(overrides: Partial<CardPricesDto> = {}): CardPricesDto {
   return {

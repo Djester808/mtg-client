@@ -1,4 +1,4 @@
-import { CardDto, ManaColor } from '../models/game.models';
+import { CardDto, ManaColor } from '../models/card.models';
 
 /** Formats the type line for a card, e.g. "Basic Land — Forest" or "Creature — Beast". */
 /**

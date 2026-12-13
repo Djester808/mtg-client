@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { CollectionCardDto, CardType } from '../models/game.models';
+import { CollectionCardDto, CardType } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
 
 export interface DeckStats {

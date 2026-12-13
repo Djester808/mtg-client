@@ -2,8 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { of } from 'rxjs';
 import { CoverPickerModalComponent } from './cover-picker-modal.component';
-import { GameApiService } from '../../services/game-api.service';
-import { CardDto } from '../../models/game.models';
+import { CardApiService } from '../../services/card-api.service';
+import { CardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
 function makeCardDto(overrides: Partial<CardDto> = {}): CardDto {
@@ -16,13 +16,13 @@ function makeCardDto(overrides: Partial<CardDto> = {}): CardDto {
 }
 
 async function setup(currentCoverUri: string | null = null) {
-  const gameApi = jasmine.createSpyObj<GameApiService>('GameApiService', ['searchCards']);
+  const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', ['searchCards']);
   gameApi.searchCards.and.returnValue(of([]));
 
   await TestBed.configureTestingModule({
     imports: [CoverPickerModalComponent],
     schemas: [NO_ERRORS_SCHEMA],
-    providers: [{ provide: GameApiService, useValue: gameApi }],
+    providers: [{ provide: CardApiService, useValue: gameApi }],
   }).compileComponents();
 
   const fixture = TestBed.createComponent(CoverPickerModalComponent);

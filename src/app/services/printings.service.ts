@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { catchError, shareReplay, tap } from 'rxjs/operators';
-import { PrintingDto } from '../models/game.models';
+import { PrintingDto } from '../models/card.models';
 
 /**
  * The single owner of printings loading and caching.

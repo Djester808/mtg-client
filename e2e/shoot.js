@@ -49,15 +49,6 @@ const ROUTES = [
   },
   { id: 'collection', path: '/collection', auth: true, label: 'Collection list' },
   { id: 'deck', path: '/deck', auth: true, label: 'Deck list' },
-  // The account-bound lobby renders existing tables and the create-table form. Wait
-  // for its Refresh control to enable after the initial decks/tables load completes.
-  {
-    id: 'lobby',
-    path: '/lobby',
-    auth: true,
-    label: 'Play — start a game',
-    ready: '.gl-page > .gl-btn:not([disabled])',
-  },
   // A public profile needs a real user to point at, so it rides on the same credentials
   // the auth routes use — not because the page needs a login (it does not), but because
   // that is the one username this harness knows exists. `auth: true` is what makes it get
@@ -305,8 +296,7 @@ async function settle(driver) {
 
 (async () => {
   const args = parseArgs(process.argv);
-  // Dedicated board profiles are exercised by shoot-states; ordinary routes use the five general devices.
-  const devices = DEVICES.filter((d) => args.devices ? args.devices.includes(d.id) : !d.id.startsWith('board-'));
+  const devices = DEVICES.filter((d) => args.devices ? args.devices.includes(d.id) : true);
   const haveCreds = Boolean(username && password);
   const routes = ROUTES.filter((r) => !args.routes || args.routes.includes(r.id)).filter(
     (r) => !r.auth || haveCreds,

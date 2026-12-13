@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { of, throwError } from 'rxjs';
 import { ManaSuggestPanelComponent } from './mana-suggest-panel.component';
 import { DeckApiService, DeckDetailDto, ManaFineTuneDto } from '../../services/deck-api.service';
-import { CollectionCardDto, CardType } from '../../models/game.models';
+import { CollectionCardDto, CardType } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
 // ── Factories ─────────────────────────────────────────────────────────────────

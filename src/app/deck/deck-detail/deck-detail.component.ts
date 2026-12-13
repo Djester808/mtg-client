@@ -25,7 +25,7 @@ import { Observable, Subject, switchMap, takeUntil, of, catchError, map, filter,
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { selectActiveDeck, selectDeckLoading } from '../../store/deck/deck.selectors';
-import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/game.models';
+import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/card.models';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
 import {
   AvailableFacets,
@@ -52,7 +52,6 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { flyCardGhost, FlightSource } from '../../shared/fly-card';
 import { ReorderMotionDirective, motionReduced } from '../../shared/reorder-motion.directive';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
-import { AdmissionBadgeComponent } from '../../components/admission-badge/admission-badge.component';
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { CardSideListComponent } from '../../components/card-side-list/card-side-list.component';
@@ -101,7 +100,6 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     CommonModule,
     FormsModule,
     ManaCostComponent,
-    AdmissionBadgeComponent,
     CardModalComponent,
     CardSearchPanelComponent,
     CardSideListComponent,

@@ -6,16 +6,12 @@ import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { PrintingsService } from '../../services/printings.service';
-import { GameApiService } from '../../services/game-api.service';
+import { CardApiService } from '../../services/card-api.service';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
-import { CollectionCardDto, CardType, ManaColor } from '../../models/game.models';
+import { CollectionCardDto, CardType, ManaColor } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
-import {
-  CardImplementationApiService,
-  CardImplementationApiStub,
-} from '../../services/card-implementation-api.service';
 
 function makeDeckCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -65,7 +61,7 @@ async function setup() {
   printings.has.and.returnValue(false);
   printings.get.and.returnValue(of([]));
 
-  const gameApi = jasmine.createSpyObj<GameApiService>('GameApiService', [
+  const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
     'searchCards',
     'getSets',
   ]);
@@ -104,14 +100,10 @@ async function setup() {
     providers: [
       provideMockStore({ initialState: INITIAL_STATE }),
       { provide: PrintingsService, useValue: printings },
-      { provide: GameApiService, useValue: gameApi },
+      { provide: CardApiService, useValue: gameApi },
       { provide: DeckApiService, useValue: deckApi },
       { provide: PreferencesApiService, useValue: preferencesApi },
       { provide: CollectionApiService, useValue: collectionApi },
-      // The admission badge on every list row is a real child component, so it resolves this
-      // seam out of the injector and would otherwise drag HttpClient into every deck spec.
-      // The stub is the one C2 wrote for exactly this, and it is typed against the service.
-      { provide: CardImplementationApiService, useClass: CardImplementationApiStub },
       { provide: Router, useValue: { navigate: jasmine.createSpy() } },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'deck-1' } } } },
     ],
@@ -3788,69 +3780,6 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     expect(el.querySelector('.cp-empty-actions'))
       .withContext('and nothing else is offered alongside it')
       .toBeNull();
-  });
-});
-
-// ── Admission badge on a deck row ─────────────────────────────────────────────
-//
-// The badge went in beside `list-name`, which only exists under `textStyle` — a mode that is
-// off until somebody turns it on. So for three commits the deck list carried the badge on no
-// screen anyone lands on, and the capture harness was written to let its wait for the badge
-// time out quietly. These assert the default thumbnail row, which is the one that has to
-// carry it.
-
-describe('DeckDetailComponent — admission badge', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  async function listOf(
-    cards: CollectionCardDto[],
-    arrange?: (stub: CardImplementationApiStub) => void,
-  ) {
-    const { component, fixture, store } = await setup();
-    arrange?.(TestBed.inject(CardImplementationApiService) as unknown as CardImplementationApiStub);
-    store.setState({
-      ...INITIAL_STATE,
-      deck: { decks: [], activeDeck: makeDeck(cards), loading: false, error: null },
-    });
-    component.viewMode = 'list';
-    component.textStyle = false;
-    fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
-  }
-
-  it('badges every row of the default thumbnail list, not only the text style', async () => {
-    const el = await listOf([
-      makeDeckCard({ id: 'c1', oracleId: 'oracle-1' }),
-      makeDeckCard({ id: 'c2', oracleId: 'oracle-2' }),
-    ]);
-
-    const rows = el.querySelectorAll('.card-row');
-    expect(rows.length).withContext('two cards, two rows').toBe(2);
-    expect(el.querySelectorAll('app-admission-badge').length)
-      .withContext('every row says which admission its card reaches a table under')
-      .toBe(rows.length);
-  });
-
-  it('badges each row from its own card, not from the first one it drew', async () => {
-    const el = await listOf(
-      [
-        makeDeckCard({ id: 'c1', oracleId: 'oracle-a' }),
-        makeDeckCard({ id: 'c2', oracleId: 'oracle-b' }),
-      ],
-      (stub) => {
-        stub.implementations.set('oracle-a', { oracleId: 'oracle-a', status: 'Verified' });
-        stub.implementations.set('oracle-b', {
-          oracleId: 'oracle-b',
-          status: 'Excluded',
-          exclusionReason: 'Needs a primitive the language cannot say yet',
-        });
-      },
-    );
-
-    const glyphs = Array.from(el.querySelectorAll('.card-row')).map((row) =>
-      row.querySelector('.admission-badge')?.textContent?.trim(),
-    );
-    expect(glyphs).withContext('enforced, then refused').toEqual(['⚙', '⛔']);
   });
 });
 

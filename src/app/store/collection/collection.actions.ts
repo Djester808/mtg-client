@@ -10,7 +10,7 @@ import {
   MoveCardResultDto,
   MoveCardsResultDto,
   MergeCollectionsResultDto,
-} from '../../models/game.models';
+} from '../../models/card.models';
 
 export const CollectionActions = createActionGroup({
   source: 'Collection',

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { PrintingsService } from './printings.service';
-import { PrintingDto } from '../models/game.models';
+import { PrintingDto } from '../models/card.models';
 
 function makePrinting(scryfallId: string): PrintingDto {
   return {

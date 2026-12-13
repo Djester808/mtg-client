@@ -13,7 +13,7 @@ import { HttpClient } from '@angular/common/http';
 import { Subject, timer, of, EMPTY, catchError, switchMap, takeUntil } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { CardDto } from '../../../models/game.models';
+import { CardDto } from '../../../models/card.models';
 import { selectIsLoggedIn } from '../../../store/auth/auth.selectors';
 import { SearchInputComponent } from '../../../components/search-input/search-input.component';
 import { prepareImage } from '../../../utils/avatar-image';

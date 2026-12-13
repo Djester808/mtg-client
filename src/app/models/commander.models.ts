@@ -1,4 +1,4 @@
-import { CardDto } from './game.models';
+import { CardDto } from './card.models';
 
 export interface CommanderSummary {
   oracleId: string;

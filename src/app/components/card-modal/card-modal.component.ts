@@ -25,14 +25,14 @@ import {
   CollectionCardDto,
   PrintingDto,
   RulingDto,
-} from '../../models/game.models';
+} from '../../models/card.models';
 import { CardHistoryPanelComponent } from '../card-history-panel/card-history-panel.component';
 import { CardPricesPanelComponent } from '../card-prices-panel/card-prices-panel.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { buildTypeLine } from '../../utils/card.utils';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { GameApiService } from '../../services/game-api.service';
+import { CardApiService } from '../../services/card-api.service';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { cardArtWindow } from '../../shared/fly-card';
 
@@ -116,8 +116,6 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
   /** Set to false to suppress the full-screen backdrop overlay (e.g. when the modal is embedded
    *  in a panel and click-outside is handled by the parent). */
   @Input() showOverlay = true;
-  /** Show rules and artwork without collection/market panels during a game. */
-  @Input() gameplay = false;
   @Input() isBanned = false;
 
   // Position / size — managed internally, centred on first render
@@ -164,7 +162,7 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
   private static readonly CLOSE_MS = 240;
 
   constructor(
-    private gameApi: GameApiService,
+    private gameApi: CardApiService,
     private host: ElementRef<HTMLElement>,
     private cdr: ChangeDetectorRef,
   ) {}

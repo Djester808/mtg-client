@@ -8,12 +8,12 @@ import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { Observable, of, Subject } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { CardSearchPanelComponent, setMenuPlacement } from './card-search-panel.component';
-import { GameApiService } from '../../services/game-api.service';
+import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { CardModalComponent } from '../card-modal/card-modal.component';
 import { makeCard } from '../../testing/test-factories';
-import { CardDto, CollectionCardDto } from '../../models/game.models';
+import { CardDto, CollectionCardDto } from '../../models/card.models';
 import { PrintingDto } from '../../models/collection.models';
 
 /**
@@ -70,13 +70,13 @@ function makePrinting(scryfallId: string, setCode = 'lea'): PrintingDto {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-function buildModule(gameApi: jasmine.SpyObj<GameApiService>, printings: PrintingsStub) {
+function buildModule(gameApi: jasmine.SpyObj<CardApiService>, printings: PrintingsStub) {
   return TestBed.configureTestingModule({
     imports: [CardSearchPanelComponent, CommonModule, ReactiveFormsModule, FormsModule],
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
-      { provide: GameApiService, useValue: gameApi },
+      { provide: CardApiService, useValue: gameApi },
       { provide: PrintingsService, useValue: printings },
     ],
   })
@@ -87,7 +87,7 @@ function buildModule(gameApi: jasmine.SpyObj<GameApiService>, printings: Printin
 }
 
 function makeSpies() {
-  const gameApi = jasmine.createSpyObj<GameApiService>('GameApiService', [
+  const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
     'searchCards',
     'getSets',
   ]);
@@ -190,7 +190,7 @@ describe('CardSearchPanelComponent — search flags (state)', () => {
 describe('CardSearchPanelComponent — search flags (API args)', () => {
   let fixture: ComponentFixture<CardSearchPanelComponent>;
   let component: CardSearchPanelComponent;
-  let gameApi: jasmine.SpyObj<GameApiService>;
+  let gameApi: jasmine.SpyObj<CardApiService>;
 
   beforeEach(async () => {
     const spies = makeSpies();
@@ -255,7 +255,7 @@ describe('CardSearchPanelComponent — search flags (API args)', () => {
 describe('CardSearchPanelComponent — pagination', () => {
   let fixture: ComponentFixture<CardSearchPanelComponent>;
   let component: CardSearchPanelComponent;
-  let gameApi: jasmine.SpyObj<GameApiService>;
+  let gameApi: jasmine.SpyObj<CardApiService>;
 
   beforeEach(async () => {
     const spies = makeSpies();
@@ -343,7 +343,7 @@ describe('CardSearchPanelComponent — pagination', () => {
 describe('CardSearchPanelComponent — eager printing load & auto-select', () => {
   let fixture: ComponentFixture<CardSearchPanelComponent>;
   let component: CardSearchPanelComponent;
-  let gameApi: jasmine.SpyObj<GameApiService>;
+  let gameApi: jasmine.SpyObj<CardApiService>;
   let printings: PrintingsStub;
 
   beforeEach(async () => {

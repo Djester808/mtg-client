@@ -18,8 +18,8 @@ import {
   takeUntil,
 } from 'rxjs/operators';
 import { of } from 'rxjs';
-import { CardDto } from '../../models/game.models';
-import { GameApiService } from '../../services/game-api.service';
+import { CardDto } from '../../models/card.models';
+import { CardApiService } from '../../services/card-api.service';
 
 @Component({
   selector: 'app-cover-picker-modal',
@@ -43,7 +43,7 @@ export class CoverPickerModalComponent implements OnDestroy {
   private destroy$ = new Subject<void>();
 
   constructor(
-    private api: GameApiService,
+    private api: CardApiService,
     private cdr: ChangeDetectorRef,
   ) {
     this.search$

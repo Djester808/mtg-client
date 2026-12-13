@@ -2,7 +2,7 @@ import { Subject, of } from 'rxjs';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { DeckSuggestionsPanelComponent } from './deck-suggestions-panel.component';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
-import { GameApiService } from '../../services/game-api.service';
+import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { makeCard } from '../../testing/test-factories';
 
@@ -55,8 +55,8 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
           ]),
         },
         {
-          provide: GameApiService,
-          useValue: jasmine.createSpyObj<GameApiService>('GameApiService', [
+          provide: CardApiService,
+          useValue: jasmine.createSpyObj<CardApiService>('CardApiService', [
             'searchCards',
             'getCandidates',
           ]),
@@ -75,7 +75,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('replaces an in-flight pool request when its filter changes', () => {
-    const api = TestBed.inject(GameApiService) as jasmine.SpyObj<GameApiService>;
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     const oldPage = new Subject<any>();
     api.getCandidates.and.returnValues(oldPage, of({ cards: [], total: 0 }));
     component.commanderCard = makeCard();

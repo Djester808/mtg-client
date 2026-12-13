@@ -9,8 +9,8 @@ import { provideMockStore } from '@ngrx/store/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { ForumDetailComponent } from './forum-detail.component';
 import { ForumPostDetail } from '../../models/forum.models';
-import { CollectionCardDto } from '../../models/game.models';
-import { CardType } from '../../models/game.models';
+import { CollectionCardDto } from '../../models/card.models';
+import { CardType } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {

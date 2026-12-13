@@ -13,7 +13,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { EMPTY, Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
-import { CollectionCardDto, CardType } from '../../models/game.models';
+import { CollectionCardDto, CardType } from '../../models/card.models';
 import {
   DeckDetailDto,
   DeckApiService,

@@ -1,5 +1,5 @@
 import { createReducer, on } from '@ngrx/store';
-import { CollectionDto, CollectionDetailDto } from '../../models/game.models';
+import { CollectionDto, CollectionDetailDto } from '../../models/card.models';
 import { CollectionActions } from './collection.actions';
 
 export interface CollectionState {

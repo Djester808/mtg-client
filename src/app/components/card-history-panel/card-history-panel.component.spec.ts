@@ -2,8 +2,8 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { NO_ERRORS_SCHEMA, SimpleChange } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { CardHistoryPanelComponent } from './card-history-panel.component';
-import { CardHistoryEntryDto, CardHistoryEventType } from '../../models/game.models';
-import { GameApiService } from '../../services/game-api.service';
+import { CardHistoryEntryDto, CardHistoryEventType } from '../../models/card.models';
+import { CardApiService } from '../../services/card-api.service';
 
 function entry(overrides: Partial<CardHistoryEntryDto> = {}): CardHistoryEntryDto {
   return {
@@ -30,16 +30,16 @@ function entry(overrides: Partial<CardHistoryEntryDto> = {}): CardHistoryEntryDt
 describe('CardHistoryPanelComponent', () => {
   let component: CardHistoryPanelComponent;
   let fixture: ComponentFixture<CardHistoryPanelComponent>;
-  let api: jasmine.SpyObj<GameApiService>;
+  let api: jasmine.SpyObj<CardApiService>;
 
   beforeEach(async () => {
-    api = jasmine.createSpyObj<GameApiService>('GameApiService', ['getCardHistory']);
+    api = jasmine.createSpyObj<CardApiService>('CardApiService', ['getCardHistory']);
     api.getCardHistory.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
       imports: [CardHistoryPanelComponent],
       schemas: [NO_ERRORS_SCHEMA],
-      providers: [{ provide: GameApiService, useValue: api }],
+      providers: [{ provide: CardApiService, useValue: api }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CardHistoryPanelComponent);

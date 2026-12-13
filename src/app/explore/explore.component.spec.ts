@@ -5,7 +5,7 @@ import { provideMockStore } from '@ngrx/store/testing';
 import { ExploreComponent } from './explore.component';
 import { ExploreApiService, ExploreEntry, ExplorePage } from '../services/explore-api.service';
 import { DeckApiService, DeckDetailDto } from '../services/deck-api.service';
-import { CardDto, CollectionCardDto } from '../models/game.models';
+import { CardDto, CollectionCardDto } from '../models/card.models';
 
 describe('Explore', () => {
   it('keeps the latest submitted search when responses arrive out of order', () => {

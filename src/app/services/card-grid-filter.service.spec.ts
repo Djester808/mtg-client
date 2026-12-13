@@ -1,6 +1,6 @@
 import { CardGridFilterService, CardGroupMode } from './card-grid-filter.service';
 import { CardFilterState, EMPTY_FILTER } from '../models/card-filters';
-import { CollectionCardDto, CardType, ManaColor } from '../models/game.models';
+import { CollectionCardDto, CardType, ManaColor } from '../models/card.models';
 
 function card(over: Partial<CollectionCardDto> = {}, details: Record<string, unknown> = {}) {
   return {

@@ -1,5 +1,5 @@
 import { buildPriceChart, formatUsd, SERIES_FOIL_COLOR, SERIES_USD_COLOR } from './price-chart';
-import { PricePointDto } from '../models/game.models';
+import { PricePointDto } from '../models/card.models';
 
 function point(date: string, usd: number | null, usdFoil: number | null = null): PricePointDto {
   return { date, usd, usdFoil, eur: null, tix: null };

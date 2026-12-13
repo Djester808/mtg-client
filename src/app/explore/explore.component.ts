@@ -22,7 +22,7 @@ import { combineLatest, of, Subject, debounceTime, Subscription } from 'rxjs';
 import { catchError, switchMap, tap, startWith, distinctUntilChanged } from 'rxjs/operators';
 import { ExploreApiService, ExploreEntry, ExplorePage } from '../services/explore-api.service';
 import { DeckApiService, DeckDto } from '../services/deck-api.service';
-import { CardDto } from '../models/game.models';
+import { CardDto } from '../models/card.models';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { DialogFocusDirective } from '../shared/dialog-focus.directive';

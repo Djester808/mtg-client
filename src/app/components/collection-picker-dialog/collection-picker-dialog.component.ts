@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CollectionDto } from '../../models/game.models';
+import { CollectionDto } from '../../models/card.models';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 
 /**

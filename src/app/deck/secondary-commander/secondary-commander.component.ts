@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DeckDetailDto } from '../../services/deck-api.service';
-import { CollectionCardDto } from '../../models/game.models';
+import { CollectionCardDto } from '../../models/card.models';
 import {
   SelectMenuComponent,
   SelectMenuOption,

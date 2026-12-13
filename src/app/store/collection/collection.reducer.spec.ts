@@ -1,6 +1,6 @@
 import { collectionReducer, CollectionState } from './collection.reducer';
 import { CollectionActions } from './collection.actions';
-import { CollectionDetailDto, CollectionCardDto, CollectionDto } from '../../models/game.models';
+import { CollectionDetailDto, CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
 function initialState(): CollectionState {

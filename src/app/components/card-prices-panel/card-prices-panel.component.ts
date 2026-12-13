@@ -12,8 +12,8 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Subscription } from 'rxjs';
-import { CardDto, CardPricesDto, PricePointDto, PrintingDto } from '../../models/game.models';
-import { GameApiService } from '../../services/game-api.service';
+import { CardDto, CardPricesDto, PricePointDto, PrintingDto } from '../../models/card.models';
+import { CardApiService } from '../../services/card-api.service';
 import { cardhoarderUrl, cardmarketUrl, tcgplayerUrl } from '../../utils/market-links';
 import { PriceHistoryChartComponent } from '../price-history-chart/price-history-chart.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
@@ -61,7 +61,7 @@ export class CardPricesPanelComponent implements OnInit, OnChanges, OnDestroy {
   private sub: Subscription | null = null;
 
   constructor(
-    private gameApi: GameApiService,
+    private gameApi: CardApiService,
     private cdr: ChangeDetectorRef,
   ) {}
 

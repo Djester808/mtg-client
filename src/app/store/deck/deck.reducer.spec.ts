@@ -1,7 +1,7 @@
 import { deckReducer, DeckState } from './deck.reducer';
 import { DeckActions } from './deck.actions';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
-import { CollectionCardDto } from '../../models/game.models';
+import { CollectionCardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
 function initialState(): DeckState {

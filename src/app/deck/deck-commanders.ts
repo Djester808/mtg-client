@@ -1,4 +1,4 @@
-import { CollectionCardDto } from '../models/game.models';
+import { CollectionCardDto } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
 
 /** Shared selection identity for every deck view; eligibility is validated by the API. */
