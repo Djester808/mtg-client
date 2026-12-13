@@ -206,6 +206,10 @@ npm run verify        # format:check · lint · dead styles · shared treatments
 npm run verify:ui     # with 4200 + 7001 up: phone captures, contact sheet, audit ratchet
 ```
 
+CI (`.github/workflows/ci.yml`) runs every `verify` gate on each pull request and push to
+master, scoped to the change, plus `npm audit --omit=dev` at critical. Lint fails on errors and
+on any warning past the 14 already on master. `verify:ui` is not in CI yet (MtgEngine#98).
+
 | Rule | What actually stops you |
 |---|---|
 | Formatting | `prettier/prettier` as a lint **error** |
