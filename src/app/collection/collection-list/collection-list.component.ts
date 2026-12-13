@@ -20,13 +20,16 @@ import { Observable, Subject, take } from 'rxjs';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import {
+  CollectionListView,
+  selectCollectionListView,
   selectCollections,
-  selectCollectionLoading,
+  selectCollectionsLoading,
 } from '../../store/collection/collection.selectors';
 import { CollectionDto } from '../../models/card.models';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { flyCardGhost } from '../../shared/fly-card';
 
 @Component({
@@ -39,6 +42,7 @@ import { flyCardGhost } from '../../shared/fly-card';
     CoverPickerModalComponent,
     CollectionPickerDialogComponent,
     ConfirmDialogComponent,
+    LoadErrorComponent,
   ],
   templateUrl: './collection-list.component.html',
   styleUrls: ['./collection-list.component.scss'],
@@ -47,6 +51,8 @@ import { flyCardGhost } from '../../shared/fly-card';
 export class CollectionListComponent implements OnInit, OnDestroy {
   collections$: Observable<CollectionDto[]>;
   loading$: Observable<boolean>;
+  /** Which of failed / loading / empty / grid is showing. */
+  view$: Observable<CollectionListView>;
 
   showCreateForm = false;
   createForm: FormGroup;
@@ -79,7 +85,8 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     private host: ElementRef<HTMLElement>,
   ) {
     this.collections$ = this.store.select(selectCollections);
-    this.loading$ = this.store.select(selectCollectionLoading);
+    this.loading$ = this.store.select(selectCollectionsLoading);
+    this.view$ = this.store.select(selectCollectionListView);
     this.createForm = this.fb.group({
       name: ['', [Validators.required, Validators.maxLength(256)]],
       description: ['', Validators.maxLength(1000)],
@@ -87,6 +94,11 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.store.dispatch(CollectionActions.loadCollections());
+  }
+
+  /** The error panel's Try again. The panel stays up, busy, until the load settles. */
+  retry(): void {
     this.store.dispatch(CollectionActions.loadCollections());
   }
 

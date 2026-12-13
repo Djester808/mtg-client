@@ -7,8 +7,10 @@ function initialState(): CollectionState {
   return {
     collections: [],
     activeCollection: null,
-    loading: false,
-    error: null,
+    listLoading: false,
+    listError: null,
+    detailLoading: false,
+    detailError: null,
   };
 }
 
@@ -55,51 +57,117 @@ function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): Collect
 describe('collectionReducer', () => {
   // ---- loadCollections ----------------------------------------
 
-  it('sets loading on loadCollections', () => {
+  it('sets the list loading flag on loadCollections and leaves the detail flag alone', () => {
     const state = collectionReducer(initialState(), CollectionActions.loadCollections());
-    expect(state.loading).toBeTrue();
-    expect(state.error).toBeNull();
+    expect(state.listLoading).toBeTrue();
+    expect(state.detailLoading).toBeFalse();
+    expect(state.listError).toBeNull();
   });
 
-  it('stores collections and clears loading on success', () => {
+  it('stores collections and clears the list flag and error on success', () => {
     const collections = [makeCollectionDto()];
     const state = collectionReducer(
-      { ...initialState(), loading: true },
+      { ...initialState(), listLoading: true, listError: { status: 0 } },
       CollectionActions.loadCollectionsSuccess({ collections }),
     );
-    expect(state.loading).toBeFalse();
+    expect(state.listLoading).toBeFalse();
+    expect(state.listError).toBeNull();
     expect(state.collections).toEqual(collections);
   });
 
-  it('stores error and clears loading on failure', () => {
+  it('stores the list failure status and clears the list flag on failure', () => {
     const state = collectionReducer(
-      { ...initialState(), loading: true },
-      CollectionActions.loadCollectionsFailure({ error: 'network error' }),
+      { ...initialState(), listLoading: true },
+      CollectionActions.loadCollectionsFailure({ status: 503 }),
     );
-    expect(state.loading).toBeFalse();
-    expect(state.error).toBe('network error');
+    expect(state.listLoading).toBeFalse();
+    expect(state.listError).toEqual({ status: 503 });
+  });
+
+  it('keeps the list error while a retry is in flight so the panel stays and goes busy', () => {
+    const state = collectionReducer(
+      { ...initialState(), listError: { status: 0 } },
+      CollectionActions.loadCollections(),
+    );
+    expect(state.listLoading).toBeTrue();
+    expect(state.listError).toEqual({ status: 0 });
+  });
+
+  it('does not let a list load settle the detail load (both fire on the detail page)', () => {
+    let state = collectionReducer(
+      initialState(),
+      CollectionActions.loadCollection({ id: 'col-1' }),
+    );
+    state = collectionReducer(state, CollectionActions.loadCollections());
+    state = collectionReducer(
+      state,
+      CollectionActions.loadCollectionFailure({ id: 'col-1', status: 0 }),
+    );
+    state = collectionReducer(state, CollectionActions.loadCollectionsSuccess({ collections: [] }));
+    expect(state.detailError).toEqual({ id: 'col-1', status: 0 });
+    expect(state.detailLoading).toBeFalse();
   });
 
   // ---- loadCollection ----------------------------------------
 
-  it('clears active collection and sets loading on loadCollection', () => {
+  it('clears active collection and sets the detail flag on loadCollection', () => {
     const base: CollectionState = {
       ...initialState(),
       activeCollection: makeCollectionDetail(),
     };
     const state = collectionReducer(base, CollectionActions.loadCollection({ id: 'col-1' }));
-    expect(state.loading).toBeTrue();
+    expect(state.detailLoading).toBeTrue();
+    expect(state.listLoading).toBeFalse();
     expect(state.activeCollection).toBeNull();
   });
 
-  it('stores active collection on loadCollectionSuccess', () => {
+  it('stores active collection and clears the detail flag and error on loadCollectionSuccess', () => {
     const detail = makeCollectionDetail({ id: 'col-2', name: 'Loaded' });
     const state = collectionReducer(
-      { ...initialState(), loading: true },
+      { ...initialState(), detailLoading: true, detailError: { id: 'col-2', status: 0 } },
       CollectionActions.loadCollectionSuccess({ collection: detail }),
     );
-    expect(state.loading).toBeFalse();
+    expect(state.detailLoading).toBeFalse();
+    expect(state.detailError).toBeNull();
     expect(state.activeCollection).toEqual(detail);
+  });
+
+  it('records the failed collection id and status on loadCollectionFailure', () => {
+    const state = collectionReducer(
+      { ...initialState(), detailLoading: true },
+      CollectionActions.loadCollectionFailure({ id: 'col-1', status: 404 }),
+    );
+    expect(state.detailLoading).toBeFalse();
+    expect(state.detailError).toEqual({ id: 'col-1', status: 404 });
+    expect(state.activeCollection).toBeNull();
+  });
+
+  it('keeps the detail error across a retry of the same collection', () => {
+    const state = collectionReducer(
+      { ...initialState(), detailError: { id: 'col-1', status: 0 } },
+      CollectionActions.loadCollection({ id: 'col-1' }),
+    );
+    expect(state.detailLoading).toBeTrue();
+    expect(state.detailError).toEqual({ id: 'col-1', status: 0 });
+  });
+
+  it('clears the detail error when a different collection is loaded', () => {
+    const state = collectionReducer(
+      { ...initialState(), detailError: { id: 'col-1', status: 0 } },
+      CollectionActions.loadCollection({ id: 'col-2' }),
+    );
+    expect(state.detailError).toBeNull();
+  });
+
+  it('keeps the collection on screen and sets no load error when a refresh fails', () => {
+    const base: CollectionState = { ...initialState(), activeCollection: makeCollectionDetail() };
+    const state = collectionReducer(
+      base,
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500 }),
+    );
+    expect(state.activeCollection).toBe(base.activeCollection);
+    expect(state.detailError).toBeNull();
+    expect(state.listError).toBeNull();
   });
 
   // ---- createCollection ----------------------------------------
@@ -355,29 +423,29 @@ describe('collectionReducer', () => {
 
   // ---- failure actions ----------------------------------------
 
-  it('stores error on addCardFailure', () => {
-    const state = collectionReducer(
-      initialState(),
-      CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'conflict' }),
-    );
-    expect(state.error).toBe('conflict');
-  });
-
-  it('stores error on updateCardFailure', () => {
-    const state = collectionReducer(
-      initialState(),
-      CollectionActions.updateCardFailure({ collectionId: 'col-1', error: 'not found' }),
-    );
-    expect(state.error).toBe('not found');
-  });
-
-  it('stores error on removeCardFailure', () => {
-    const state = collectionReducer(
-      initialState(),
-      CollectionActions.removeCardFailure({ collectionId: 'col-1', error: 'server error' }),
-    );
-    expect(state.error).toBe('server error');
-  });
+  // Mutations toast their own failure (notifyFailure$). Writing a load error here would
+  // put the "didn't load" panel over a page that loaded fine.
+  for (const [name, action] of [
+    ['addCardFailure', CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'x' })],
+    [
+      'updateCardFailure',
+      CollectionActions.updateCardFailure({ collectionId: 'col-1', error: 'x' }),
+    ],
+    [
+      'removeCardFailure',
+      CollectionActions.removeCardFailure({ collectionId: 'col-1', error: 'x' }),
+    ],
+    ['deleteCollectionFailure', CollectionActions.deleteCollectionFailure({ error: 'x' })],
+  ] as const) {
+    it(`sets no load error on ${name}`, () => {
+      const base: CollectionState = {
+        ...initialState(),
+        activeCollection: makeCollectionDetail(),
+      };
+      const state = collectionReducer(base, action);
+      expect(state).toEqual(base);
+    });
+  }
 
   // ---- moveCard -----------------------------------------------
 

@@ -2,12 +2,12 @@
   <app-account-nav />
   <div class="pe-loading" *ngIf="loading">Loading your profile…</div>
 
-  <div class="pe-empty" *ngIf="!loading && error">
-    <i class="bi bi-person-exclamation empty-icon"></i>
-    <p class="empty-title">Profile unavailable</p>
-    <p class="empty-sub">{{ error }}</p>
-    <button type="button" class="pe-btn pe-btn-primary" (click)="load()">Try again</button>
-  </div>
+  <app-load-error
+    *ngIf="!loading && error"
+    heading="Profile unavailable"
+    [message]="error"
+    (action)="load()"
+  />
 
   <ng-container *ngIf="!loading && me as loaded">
     <header class="pe-header">

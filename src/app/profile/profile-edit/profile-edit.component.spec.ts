@@ -247,5 +247,15 @@ describe('ProfileEditComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.error).toBe('Please sign in again');
+
+    // The shared load-error state, not a hand-drawn copy of it.
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('app-load-error');
+    expect(panel).not.toBeNull();
+    expect(panel!.querySelector('.empty-title')!.textContent!.trim()).toBe('Profile unavailable');
+    expect(panel!.querySelector('.empty-sub')!.textContent!.trim()).toBe('Please sign in again');
+    panel!.querySelector<HTMLButtonElement>('button')!.click();
+    http.expectOne('/api/profile/me').flush(makeMe());
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-load-error')).toBeNull();
   });
 });

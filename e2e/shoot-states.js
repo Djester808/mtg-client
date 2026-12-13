@@ -200,11 +200,22 @@ async function openSeatSheet(d, tab = 'Counters') {
   await sleep(600);
 }
 
-async function toOwnedCollection(d,needsCards=false){
- await ensureSignedIn(d);
+async function ownedCollectionId(d,needsCards=false){
  const id=process.env.E2E_COLLECTION_ID || await d.executeAsyncScript("const needs=arguments[0],done=arguments[arguments.length-1];fetch('/api/collections',{headers:{Authorization:'Bearer '+(sessionStorage.getItem('auth_token')||localStorage.getItem('auth_token'))}}).then(r=>{if(!r.ok)throw Error('Could not load collections');return r.json()}).then(rows=>done((needs?rows.find(c=>c.cardCount>0):rows[0])?.id || null)).catch(()=>done(null))",needsCards);
  if(!id)throw Error('Collection state needs E2E_COLLECTION_ID or an owned collection with cards.');
+ return id;
+}
+async function toOwnedCollection(d,needsCards=false){
+ await ensureSignedIn(d);
+ const id=await ownedCollectionId(d,needsCards);
  await d.get(baseUrl+'/collection/'+id);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('app-collection-tools')),15000);
+}
+// Load-error states: fail the request in Chrome itself (status 0, as offline does), wait for the
+// panel, then unblock at once — the panel stays, since nothing refetches, and no later state
+// inherits a blocked API.
+async function withBlockedUrls(d,urls,fn){
+ await d.sendDevToolsCommand('Network.enable',{});await d.sendDevToolsCommand('Network.setBlockedURLs',{urls});
+ try{await fn();}finally{await d.sendDevToolsCommand('Network.setBlockedURLs',{urls:[]});}
 }
 async function trySignIn(d) {
   if (!username || !password) return false;
@@ -236,6 +247,9 @@ const STATES = [
  {id:'collection-delete-confirm',label:'Delete collection confirmation',root:'app-confirm-dialog .confirm-modal',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/collection');await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('.collection-card .menu-btn')),15000);await d.findElement(By.css('.collection-card .menu-btn')).click();await d.wait(until.elementLocated(By.css('.col-menu .menu-item-danger')),5000);await d.findElement(By.css('.col-menu .menu-item-danger')).click();await d.wait(until.elementLocated(By.css('app-confirm-dialog .confirm-modal')),5000);}},
  {id:'collection-insights',label:'Collection insights',root:'app-collection-insights',async drive(d){await toOwnedCollection(d);await d.findElement(By.xpath('//app-collection-tools//button[normalize-space(.)="Insights"]')).click();await d.wait(until.elementLocated(By.css('app-collection-insights article')),5000);}},
  {id:'collection-partial-move',label:'Move copy quantities',root:'.picker-modal',async drive(d){await toOwnedCollection(d,true);await d.actions().doubleClick(await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000)).perform();await d.wait(until.elementLocated(By.css('app-card-modal app-owned-card-badge')),10000);await d.findElement(By.css('.modal-title-btn[title="Move this card to another collection"]')).click();await d.wait(until.elementLocated(By.css('.picker-modal input[type=number]')),5000);}},
+ {id:'collection-list-load-error',label:'Collections did not load',root:'app-load-error',async drive(d){await ensureSignedIn(d);await withBlockedUrls(d,['*/api/collections'],async()=>{await d.get(baseUrl+'/collection');await d.wait(until.elementLocated(By.css('app-load-error')),15000);});}},
+ {id:'collection-detail-load-error',label:'Collection did not load',root:'app-load-error',async drive(d){await ensureSignedIn(d);const id=await ownedCollectionId(d);await withBlockedUrls(d,['*/api/collections/*/query'],async()=>{await d.get(baseUrl+'/collection/'+id);await d.wait(until.elementLocated(By.css('app-load-error')),15000);});}},
+ {id:'collection-detail-not-found',label:'Collection not found',root:'app-load-error',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/collection/00000000-0000-0000-0000-000000000000');await d.wait(until.elementLocated(By.xpath('//app-load-error[contains(., "Collection not found")]')),15000);}},
   {id:'collection-export',label:'Collection value and export',root:'app-collection-tools',async drive(d){await ensureSignedIn(d);const id=process.env.E2E_COLLECTION_ID || await d.executeAsyncScript("const done=arguments[0];fetch('/api/collections',{headers:{Authorization:'Bearer '+localStorage.getItem('auth_token')}}).then(r=>{if(!r.ok)throw Error('Could not load collections');return r.json()}).then(rows=>done(rows[0]?.id || null)).catch(()=>done(null))");if(!id)throw new Error('Collection export capture requires a collection or E2E_COLLECTION_ID.');await d.get(baseUrl+'/collection/'+id);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('app-collection-tools')),15000);}},
   { id:'settings-accessibility',label:'Settings — accessibility',root:'.settings-page',async drive(d){await d.get(baseUrl+'/settings');await d.wait(until.elementLocated(By.css('.settings-page')),15000);} },
   { id:'deck-type-pie',label:'Deck type breakdown',root:'app-pie-chart',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/deck/'+process.env.E2E_DECK_ID);const stats=await d.wait(until.elementLocated(By.css('button[title="Stats"]')),15000);await skipFeatureIntro(d);await d.executeScript('arguments[0].scrollIntoView({block:"center"})',stats);await stats.click();const pie=await d.wait(until.elementLocated(By.css('.stats-section button[title="Pie chart"]')),5000);await d.executeScript('arguments[0].scrollIntoView({block:"center"})',pie);await pie.click();await d.wait(until.elementLocated(By.css('app-pie-chart')),5000);} },

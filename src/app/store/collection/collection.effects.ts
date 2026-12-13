@@ -1,5 +1,6 @@
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
@@ -15,10 +16,13 @@ import {
 } from 'rxjs';
 import { AppState } from '..';
 import { CollectionActions } from './collection.actions';
-import { selectActiveCollection } from './collection.selectors';
+import { selectActiveCollection, selectCollections } from './collection.selectors';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
+
+/** The HTTP status of a failed load; 0 when the request never got a response. */
+const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
 
 @Injectable()
 export class CollectionEffects {
@@ -29,7 +33,7 @@ export class CollectionEffects {
         this.api.getCollections().pipe(
           map((collections) => CollectionActions.loadCollectionsSuccess({ collections })),
           catchError((err) =>
-            of(CollectionActions.loadCollectionsFailure({ error: describeHttpError(err) })),
+            of(CollectionActions.loadCollectionsFailure({ status: statusOf(err) })),
           ),
         ),
       ),
@@ -44,7 +48,7 @@ export class CollectionEffects {
         this.api.getCollection(id).pipe(
           map((collection) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
-            of(CollectionActions.loadCollectionFailure({ error: describeHttpError(err) })),
+            of(CollectionActions.loadCollectionFailure({ id, status: statusOf(err) })),
           ),
         ),
       ),
@@ -64,7 +68,7 @@ export class CollectionEffects {
           filter(([collection, active]) => active?.id === collection.id),
           map(([collection]) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
-            of(CollectionActions.loadCollectionFailure({ error: describeHttpError(err) })),
+            of(CollectionActions.refreshCollectionFailure({ id, status: statusOf(err) })),
           ),
         ),
       ),
@@ -290,6 +294,27 @@ export class CollectionEffects {
           CollectionActions.mergeCollectionsFailure,
         ),
         tap(({ error }) => this.toast.error(error)),
+      ),
+    { dispatch: false },
+  );
+
+  // A failed load with data still on screen says so in a toast and leaves the data alone. A
+  // failed first load with nothing on screen does not toast: the page's error panel says it.
+  notifyLoadFailure$ = createEffect(
+    () =>
+      this.actions$.pipe(
+        ofType(
+          CollectionActions.refreshCollectionFailure,
+          CollectionActions.loadCollectionsFailure,
+        ),
+        withLatestFrom(this.store.select(selectCollections)),
+        tap(([action, collections]) => {
+          if (action.type === CollectionActions.refreshCollectionFailure.type) {
+            this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
+          } else if (collections.length > 0) {
+            this.toast.error("Collections couldn't refresh. Showing what was last loaded.");
+          }
+        }),
       ),
     { dispatch: false },
   );

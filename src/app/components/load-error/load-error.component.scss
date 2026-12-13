@@ -1,0 +1,59 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/detail-page' as *;
+
+// The empty state's footprint and type, so the two swap without a jump. What tells them
+// apart: a warning icon in the error colour at full strength (empty uses a faint gold one),
+// and a retry where the empty state offers "create".
+:host {
+  @include empty-state(var(--red-accent));
+  padding-inline: 24px;
+
+  .empty-icon {
+    opacity: 1;
+  }
+}
+
+.le-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 40ch;
+  // A two-line message otherwise leaves one orphaned word on the second line.
+  text-wrap: balance;
+}
+
+.le-action {
+  @include back-btn;
+  min-height: $tap-min;
+  transition:
+    transform 100ms ease-out,
+    border-color 0.2s,
+    color 0.2s;
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  // Busy pins the resting colours: a pressed-then-busy button otherwise kept the hover
+  // accent and read as still pressable.
+  &[aria-disabled='true'] {
+    cursor: progress;
+
+    &:hover,
+    &:active {
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition:
+      border-color 0.2s,
+      color 0.2s;
+
+    &:active {
+      transform: none;
+    }
+  }
+}
