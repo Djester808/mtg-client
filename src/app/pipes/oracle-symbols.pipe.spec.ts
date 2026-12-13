@@ -3,6 +3,7 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 import { DomSanitizer } from '@angular/platform-browser';
 import { OracleSymbolsPipe } from './oracle-symbols.pipe';
 import { KeywordLinkService } from '../services/keyword-link.service';
+import { HOSTILE_SYMBOLS, scriptSurface } from '../testing/xss-payloads';
 
 describe('OracleSymbolsPipe', () => {
   let pipe: OracleSymbolsPipe;
@@ -160,4 +161,59 @@ describe('OracleSymbolsPipe', () => {
   it('escapes & in plain text', () => {
     expect(html('A & B')).toContain('&amp;');
   });
+
+  // ---- Hostile user text (issue #23) --------------------------
+  // Forum post descriptions, deck descriptions and profile comments go through this pipe,
+  // and its output is trusted with bypassSecurityTrustHtml, so it must never carry a
+  // script surface of its own.
+
+  for (const payload of HOSTILE_SYMBOLS) {
+    it(`renders ${payload} with no attribute or element of its own`, () => {
+      expect(scriptSurface(html(`Before ${payload} after Flying {W}`))).toEqual([]);
+    });
+  }
+
+  it('leaves a hostile symbol readable as the text the user wrote', () => {
+    const t = document.createElement('template');
+    t.innerHTML = html(`{x/y" onmouseover="alert(1)}`);
+    expect(t.content.textContent).toBe(`{x/y" onmouseover="alert(1)}`);
+    expect(t.content.querySelector('i')).toBeNull();
+  });
+
+  it('escapes double and single quotes in plain text', () => {
+    const result = html(`say "hi" and 'bye'`);
+    expect(result).toContain('&quot;hi&quot;');
+    expect(result).toContain('&#39;bye&#39;');
+  });
+
+  it('does not let a keyword link carry an injected attribute', () => {
+    expect(scriptSurface(html(`Flying" onmouseover="alert(1)`))).toEqual([]);
+  });
+
+  // ---- Real Scryfall symbols keep rendering -------------------
+
+  const REAL: [string, string][] = [
+    ['{W}', 'ms-w'],
+    ['{2/W}', 'ms-2w'],
+    ['{W/P}', 'ms-wp'],
+    ['{G/U/P}', 'ms-gup'],
+    ['{T}', 'ms-tap'],
+    ['{Q}', 'ms-untap'],
+    ['{E}', 'ms-e'],
+    ['{S}', 'ms-s'],
+    ['{X}', 'ms-x'],
+    ['{∞}', 'ms-infinity'],
+    ['{½}', 'ms-1-2'],
+    ['{CHAOS}', 'ms-chaos'],
+    ['{PW}', 'ms-planeswalker'],
+    ['{0}', 'ms-0'],
+    ['{20}', 'ms-20'],
+    ['{100}', 'ms-100'],
+    ['{1000000}', 'ms-1000000'],
+  ];
+  for (const [sym, cls] of REAL) {
+    it(`renders ${sym} as ${cls}`, () => {
+      expect(html(sym)).toBe(`<i class="ms ms-cost ms-shadow ${cls}"></i>`);
+    });
+  }
 });
