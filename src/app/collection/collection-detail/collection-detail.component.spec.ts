@@ -1101,6 +1101,18 @@ describe('CollectionDetailComponent — load failure', () => {
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
+  it('shows the load error in swap mode too, where the grid area is otherwise not drawn', async () => {
+    localStorage.setItem('collection-swap-mode', '1');
+    try {
+      const { el } = await failed({ detailError: { id: 'col-1', status: 0 } });
+      expect(el.querySelector('app-load-error .empty-title')?.textContent?.trim()).toBe(
+        "This collection didn't load",
+      );
+    } finally {
+      localStorage.removeItem('collection-swap-mode');
+    }
+  });
+
   it('ignores an error recorded for a different collection', async () => {
     const { el } = await failed({ detailError: { id: 'other', status: 0 } });
     expect(el.querySelector('app-load-error')).toBeNull();

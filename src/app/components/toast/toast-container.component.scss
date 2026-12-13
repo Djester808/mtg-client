@@ -10,8 +10,11 @@
   @apply flex flex-col gap-1.5 items-end;
 }
 
+// The message wraps instead of ending in an ellipsis: a long error toast cut short at
+// 375px loses the half that says what to do next. The kind tints are layered over the
+// opaque raised background, not in place of it, so a toast over card art stays legible.
 .toast {
-  @apply flex items-center gap-2 py-2 px-3.5 rounded-lg border border-solid border-subtle bg-raised shadow-[0_4px_20px_rgba(0,0,0,0.5)] cursor-default pointer-events-none whitespace-nowrap max-w-[280px];
+  @apply flex items-center gap-2 py-2 px-3.5 rounded-lg border border-solid border-subtle bg-raised shadow-[0_4px_20px_rgba(0,0,0,0.5)] cursor-default pointer-events-none max-w-[280px];
 
   &.is-persistent {
     @apply cursor-pointer pointer-events-auto;
@@ -19,15 +22,15 @@
 
   &.success {
     border-color: rgba(39, 174, 96, 0.4);
-    background: rgba(39, 174, 96, 0.06);
+    background-image: linear-gradient(rgba(39, 174, 96, 0.06), rgba(39, 174, 96, 0.06));
   }
   &.warn {
     border-color: rgba(230, 126, 34, 0.4);
-    background: rgba(230, 126, 34, 0.06);
+    background-image: linear-gradient(rgba(230, 126, 34, 0.06), rgba(230, 126, 34, 0.06));
   }
   &.error {
     border-color: rgba(231, 76, 60, 0.5);
-    background: rgba(231, 76, 60, 0.08);
+    background-image: linear-gradient(rgba(231, 76, 60, 0.08), rgba(231, 76, 60, 0.08));
   }
 }
 
@@ -49,5 +52,5 @@
 }
 
 .toast-msg {
-  @apply font-display text-[11px] tracking-[0.06em] text-parchment-muted overflow-hidden text-ellipsis;
+  @apply font-display text-[11px] tracking-[0.06em] text-parchment-muted;
 }

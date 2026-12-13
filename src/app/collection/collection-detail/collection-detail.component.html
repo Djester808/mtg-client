@@ -76,7 +76,7 @@
     <main
       class="grid-area"
       [class.is-panel-open]="showSearchPanel"
-      *ngIf="!swapMode"
+      *ngIf="!swapMode || (load$ | async)?.failure"
       [style.--card-zoom]="zoomLevel"
       (dragover)="onAreaDragOver($event)"
       (drop)="onAreaDrop($event)"
