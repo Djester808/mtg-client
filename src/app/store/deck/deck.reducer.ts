@@ -46,6 +46,7 @@ export const deckReducer = createReducer(
         name: deck.name,
         coverUri: deck.coverUri,
         cardCount: 0,
+        isPublished: false,
         createdAt: deck.createdAt,
         updatedAt: deck.updatedAt,
         format: deck.format ?? null,

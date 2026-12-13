@@ -27,6 +27,7 @@ import { CollectionDto } from '../../models/card.models';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
+import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { flyCardGhost } from '../../shared/fly-card';
 
 @Component({
@@ -139,9 +140,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
     this.menuColId = null;
     this.deleteTarget = col;
-    const cards = `${col.cardCount} card${col.cardCount === 1 ? '' : 's'}`;
-    const what = col.cardCount > 0 ? `This collection and its ${cards}` : 'This empty collection';
-    this.deleteMessage = `${what} will be deleted. This cannot be undone.`;
+    this.deleteMessage = describeDeletion('collection', col.cardCount);
     this.cdr.markForCheck();
   }
 

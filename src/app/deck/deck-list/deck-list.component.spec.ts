@@ -16,6 +16,7 @@ function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
     format: null,
     commanderOracleId: null,
     cardCount: 5,
+    isPublished: false,
     createdAt: '2024-01-01',
     updatedAt: '2024-01-01',
     ...overrides,
@@ -189,10 +190,91 @@ describe('DeckListComponent — cover picker', () => {
 describe('DeckListComponent — delete and create', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('deleteDeck dispatches deleteDeck action', async () => {
-    const { component, store } = await setup();
-    component.deleteDeck(new MouseEvent('click'), 'deck-1');
-    expect(store.dispatch).toHaveBeenCalledWith(DeckActions.deleteDeck({ id: 'deck-1' }));
+  /** Opens the tile menu and clicks Delete, the way a user does. */
+  async function clickDelete(overrides: Partial<DeckDto> = {}) {
+    const ctx = await setup();
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, decks: [makeDeck(overrides)] } });
+    ctx.fixture.detectChanges();
+    const el: HTMLElement = ctx.fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    ctx.fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.menu-item-danger')!.click();
+    ctx.fixture.detectChanges();
+    // The dialog re-parents itself to <body>.
+    const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
+    return { ...ctx, el, dialog };
+  }
+
+  const deleteAction = DeckActions.deleteDeck({ id: 'deck-1' });
+
+  it('clicking Delete in the menu sends nothing until the user confirms', async () => {
+    const { store, dialog } = await clickDelete();
+    expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.getAttribute('role')).toBe('alertdialog');
+  });
+
+  it('names the deck, its card count, and that it cannot be undone', async () => {
+    const { dialog } = await clickDelete({ name: 'Mono Red Aggro', cardCount: 21 });
+    const text = dialog()!.textContent ?? '';
+    expect(text).toContain('Delete deck?');
+    expect(text).toContain('Mono Red Aggro');
+    expect(text).toContain('This deck and its 21 cards will be deleted.');
+    expect(text).toContain('cannot be undone');
+    expect(text).not.toContain('forum');
+  });
+
+  it('warns that a published deck takes its forum post and comments with it', async () => {
+    const { dialog } = await clickDelete({ isPublished: true, cardCount: 65 });
+    expect(dialog()!.textContent).toContain(
+      'This deck and its 65 cards will be deleted, along with its forum post and every comment on it.',
+    );
+  });
+
+  it('calls an empty deck empty instead of counting 0 cards', async () => {
+    const { dialog } = await clickDelete({ cardCount: 0 });
+    expect(dialog()!.textContent).toContain('This empty deck will be deleted');
+    expect(dialog()!.textContent).not.toContain('0 cards');
+  });
+
+  it('confirming dispatches the delete once and closes the dialog', async () => {
+    const { store, fixture, dialog } = await clickDelete();
+    dialog()!.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+    fixture.detectChanges();
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([[deleteAction]]);
+    expect(dialog()).toBeNull();
+  });
+
+  it('confirming moves focus to the header, not the tile that is about to go', async () => {
+    const { fixture, el, dialog } = await clickDelete();
+    dialog()!.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(el.querySelector('.list-header .create-btn'));
+  });
+
+  it('Cancel closes the dialog without dispatching and returns focus to the menu button', async () => {
+    const { store, fixture, el, dialog } = await clickDelete();
+    dialog()!.querySelector<HTMLButtonElement>('.confirm-cancel')!.click();
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.menu-btn'));
+  });
+
+  it('Escape cancels without dispatching', async () => {
+    const { store, fixture, dialog } = await clickDelete();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
+    expect(dialog()).toBeNull();
+  });
+
+  it('a tap on the backdrop cancels without dispatching', async () => {
+    const { store, fixture, dialog } = await clickDelete();
+    document.querySelector<HTMLElement>('app-confirm-dialog .confirm-overlay')!.click();
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
+    expect(dialog()).toBeNull();
   });
 
   it('submitCreate dispatches createDeck with trimmed name', async () => {

@@ -16,6 +16,7 @@ function makeDeckDto(overrides: Partial<DeckDto> = {}): DeckDto {
     format: 'commander',
     commanderOracleId: null,
     cardCount: 0,
+    isPublished: false,
     createdAt: '2024-01-01',
     updatedAt: '2024-01-01',
     ...overrides,

@@ -100,7 +100,7 @@
                     <i class="bi bi-image"></i> Set Cover Image
                   </button>
                   <div class="menu-divider"></div>
-                  <button class="menu-item menu-item-danger" (click)="deleteDeck($event, deck.id)">
+                  <button class="menu-item menu-item-danger" (click)="requestDelete($event, deck)">
                     <i class="bi bi-trash"></i> Delete
                   </button>
                 </div>
@@ -111,6 +111,17 @@
       </div>
     </ng-container>
   </main>
+
+  <!-- Delete confirmation: the server delete is permanent and takes any forum discussion. -->
+  <app-confirm-dialog
+    *ngIf="deleteTarget as target"
+    heading="Delete deck?"
+    [subject]="target.name"
+    [message]="deleteMessage"
+    confirmLabel="Delete deck"
+    (confirmed)="confirmDelete()"
+    (cancelled)="cancelDelete()"
+  ></app-confirm-dialog>
 
   <!-- Create modal -->
   <div class="modal-overlay" *ngIf="showCreateForm" (click)="closeCreateForm()">
