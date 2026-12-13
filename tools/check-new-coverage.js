@@ -42,20 +42,21 @@ if (!fs.existsSync(SUMMARY)) {
  */
 const EXEMPT = /\.spec\.ts$|\.d\.ts$|environments[\\/]|[\\/]index\.ts$|models[\\/]|\.module\.ts$/;
 
-function changedTsFiles() {
-  const out = execFileSync(
-    'git',
-    ['diff', '--name-only', '--diff-filter=ACMR', BASE, '--', 'src'],
-    {
-      encoding: 'utf8',
-    },
-  );
-  const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard', 'src'], {
-    encoding: 'utf8',
-  });
-  return [...out.split('\n'), ...untracked.split('\n')]
+/** Paths under src that git prints for these arguments, one per line. */
+function gitFiles(gitArgs) {
+  return execFileSync('git', [...gitArgs, '--', 'src'], { encoding: 'utf8' })
+    .split('\n')
     .map((f) => f.trim())
-    .filter((f) => f.endsWith('.ts') && !EXEMPT.test(f));
+    .filter(Boolean);
+}
+
+const untracked = gitFiles(['ls-files', '--others', '--exclude-standard']);
+
+function changedTsFiles() {
+  const changed = gitFiles(['diff', '--name-only', '--diff-filter=ACMR', BASE]);
+  return [...new Set([...changed, ...untracked])].filter(
+    (f) => f.endsWith('.ts') && !EXEMPT.test(f),
+  );
 }
 
 const summary = JSON.parse(fs.readFileSync(SUMMARY, 'utf8'));
@@ -79,12 +80,12 @@ const byTail = new Map(
  */
 const failures = [];
 const checked = [];
-const newFiles = new Set(
-  execFileSync('git', ['ls-files', '--others', '--exclude-standard', 'src'], { encoding: 'utf8' })
-    .split('\n')
-    .map((f) => f.trim())
-    .filter(Boolean),
-);
+// New means new against BASE: untracked in a working tree, or added by a commit since BASE.
+// CI checks out committed files only, so without the second half nothing there is ever new.
+const newFiles = new Set([
+  ...untracked,
+  ...gitFiles(['diff', '--name-only', '--diff-filter=A', BASE]),
+]);
 
 for (const file of changedTsFiles()) {
   const wanted = file.replace(/\\/g, '/');
