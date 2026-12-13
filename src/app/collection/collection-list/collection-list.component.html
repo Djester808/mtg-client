@@ -84,10 +84,7 @@
                     <i class="bi bi-box-arrow-in-right"></i> Merge Into…
                   </button>
                   <div class="menu-divider"></div>
-                  <button
-                    class="menu-item menu-item-danger"
-                    (click)="deleteCollection($event, col.id)"
-                  >
+                  <button class="menu-item menu-item-danger" (click)="requestDelete($event, col)">
                     <i class="bi bi-trash"></i> Delete
                   </button>
                 </div>
@@ -150,6 +147,17 @@
     (confirmed)="confirmMerge($event)"
     (closed)="closeMerge()"
   ></app-collection-picker-dialog>
+
+  <!-- Delete confirmation — the server delete is permanent. -->
+  <app-confirm-dialog
+    *ngIf="deleteTarget as target"
+    heading="Delete collection?"
+    [subject]="target.name"
+    [message]="deleteMessage"
+    confirmLabel="Delete"
+    (confirmed)="confirmDelete()"
+    (cancelled)="cancelDelete()"
+  ></app-confirm-dialog>
 
   <!-- Cover picker modal -->
   <app-cover-picker-modal

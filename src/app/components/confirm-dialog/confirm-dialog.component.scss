@@ -1,0 +1,59 @@
+@use '../../../styles/dialog' as *;
+
+:host {
+  display: contents;
+}
+
+.confirm-overlay {
+  @include dialog-overlay;
+}
+
+.confirm-modal {
+  @include dialog-panel;
+  width: min(400px, 92vw);
+}
+
+@include dialog-keyframes;
+
+.confirm-header {
+  @include dialog-header;
+}
+
+.confirm-body {
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+}
+
+.confirm-subject {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: calc(15px * var(--text-scale, 1));
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.confirm-lead {
+  @include dialog-lead;
+  margin: 0;
+}
+
+.confirm-actions {
+  @include dialog-actions;
+}
+
+.confirm-cancel,
+.confirm-ok {
+  @include dialog-action-btn;
+}
+
+.confirm-cancel {
+  @include dialog-cancel;
+}
+
+.confirm-ok {
+  @include dialog-confirm;
+  background: var(--red-accent);
+  border-color: var(--red-accent);
+  color: #fff;
+}
