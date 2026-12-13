@@ -150,7 +150,12 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     if (!col) return;
     this.store.dispatch(CollectionActions.deleteCollection({ id: col.id }));
     this.deleteTarget = null;
-    this.cdr.markForCheck();
+    // Closing the dialog hands focus back to the tile's menu button, but that tile goes
+    // away when the delete lands and focus would drop to <body>. The header stays.
+    this.cdr.detectChanges();
+    this.host.nativeElement
+      .querySelector<HTMLElement>('.list-header .create-btn')
+      ?.focus({ preventScroll: true });
   }
 
   cancelDelete(): void {

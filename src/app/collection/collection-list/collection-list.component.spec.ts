@@ -250,6 +250,13 @@ describe('CollectionListComponent — delete and create', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('confirming moves focus to the header, not the tile that is about to go', async () => {
+    const { fixture, el, dialog } = await clickDelete();
+    dialog()!.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(el.querySelector('.list-header .create-btn'));
+  });
+
   it('Cancel closes the dialog without dispatching and returns focus to the menu button', async () => {
     const { store, fixture, el, dialog } = await clickDelete();
     dialog()!.querySelector<HTMLButtonElement>('.confirm-cancel')!.click();

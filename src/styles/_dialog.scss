@@ -2,8 +2,8 @@
 
 // The centred modal frame. The collection picker (merge, move a card) and the confirm
 // dialog wear the same overlay, panel, header and action row; these are that one look.
-// Keyframe names are global under emulated encapsulation, so every includer emits the
-// same definitions under the same names through `dialog-keyframes`.
+// Angular scopes @keyframes to the component under emulated encapsulation, so each
+// includer emits its own copy through `dialog-keyframes`.
 
 @mixin dialog-keyframes {
   @keyframes dialog-fade-in {
