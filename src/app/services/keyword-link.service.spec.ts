@@ -75,6 +75,16 @@ describe('KeywordLinkService', () => {
     expect(html).toContain('>Flying</a>');
   });
 
+  it('matches a term holding an apostrophe in escaped text', () => {
+    // The pipe escapes quotes before linking (issue #23), so "Council's" arrives as
+    // "Council&#39;s"; the term has to be matched in that form or it silently stops linking.
+    load([{ match: "Council's dilemma", keyword: "Council's dilemma" }]);
+    const html = service.linkify('Council&#39;s dilemma — Each player votes');
+
+    expect(html).toContain(`href="/kb?kw=Council's%20dilemma"`);
+    expect(html).toContain('>Council&#39;s dilemma</a>');
+  });
+
   it('does not send the reader to a new tab', () => {
     // target="_blank" opened a second tab with no history, so the knowledge base's back
     // control had nowhere to return to and the card was left behind. The sheet

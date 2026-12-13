@@ -1,6 +1,7 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { symbolToClass } from '../utils/mana.utils';
+import { renderManaSymbols } from '../utils/mana.utils';
+import { escapeHtml } from '../utils/html.utils';
 
 @Pipe({ name: 'manaCost', standalone: true, pure: true })
 export class ManaCostPipe implements PipeTransform {
@@ -8,14 +9,11 @@ export class ManaCostPipe implements PipeTransform {
 
   transform(text: string | null | undefined): SafeHtml {
     if (!text) return '';
-    // Shared symbol map — the naive lowercase-and-strip-slashes this pipe used to do
-    // rendered {T} as the nonexistent ms-t instead of ms-tap.
-    const html = text
-      .replace(/\n/g, '<br>')
-      .replace(
-        /\{([^}]+)\}/g,
-        (_, sym: string) => `<i class="ms ms-cost ms-shadow ${symbolToClass(sym.trim())}"></i>`,
-      );
+    // The result is trusted below, so the input is escaped first: it is Scryfall data
+    // today, but nothing about the pipe says so, and it once did no escaping at all.
+    // Symbols go through the shared map — the naive lowercase-and-strip-slashes this pipe
+    // used to do rendered {T} as the nonexistent ms-t instead of ms-tap.
+    const html = renderManaSymbols(escapeHtml(text)).replace(/\n/g, '<br>');
     return this.sanitizer.bypassSecurityTrustHtml(html);
   }
 }

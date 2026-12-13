@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { catchError, map, of, tap, timeout } from 'rxjs';
 import { KeywordLink, RulesApiService } from './rules-api.service';
 import { escapeRegExp } from '../utils/regex.utils';
+import { escapeHtml } from '../utils/html.utils';
 
 /**
  * Turns the keywords in a card's rules text into links to the knowledge base.
@@ -71,9 +72,11 @@ export class KeywordLinkService {
   }
 
   private compile(links: KeywordLink[]): void {
+    // `linkify` runs over escaped HTML, where an apostrophe is `&#39;` — so a term is
+    // matched, and looked up, in its escaped form ("Council's dilemma").
     this.targets.clear();
     for (const link of links) {
-      this.targets.set(link.match.toLowerCase(), link.keyword);
+      this.targets.set(escapeHtml(link.match).toLowerCase(), link.keyword);
     }
 
     if (!links.length) {
@@ -85,7 +88,9 @@ export class KeywordLinkService {
     // regex alternation takes the first branch that matches. Whitespace inside a term is
     // matched loosely because card text wraps and reminder text does not always use a
     // single space.
-    const terms = links.map((l) => escapeRegExp(l.match).replace(/\s+/g, '\\s+')).join('|');
+    const terms = links
+      .map((l) => escapeRegExp(escapeHtml(l.match)).replace(/\s+/g, '\\s+'))
+      .join('|');
 
     // Word edges are lookarounds rather than `\b` because keywords are allowed to end in
     // punctuation — "For Mirrodin!" and "Start Your Engines!" both do, and a trailing
