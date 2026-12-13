@@ -1,0 +1,76 @@
+# Dependabot version updates for the client. The API repo (MtgEngine) has its own
+# file for NuGet and the .NET SDK. The ignore rules below also apply to security
+# updates: a fix that only ships in an ignored major or minor gets no bot PR and
+# has to be taken with the Angular upgrade.
+#
+# Angular majors are not bot PRs: they go through `ng update`, which runs the
+# migrations. Everything Angular 17 pins moves with that upgrade, so its majors
+# are ignored too (peer ranges from @angular/compiler-cli 17.3 and
+# @angular-eslint 17.5):
+#   typescript >=5.2 <5.5   -> minor updates ignored as well
+#   zone.js ~0.14           -> minor updates ignored as well
+#   eslint ^7 || ^8, tailwindcss ^2 || ^3
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: '@angular/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: '@angular-devkit/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: '@angular-eslint/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: '@ngrx/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: '@typescript-eslint/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: tailwindcss
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: zone.js
+        update-types: [version-update:semver-major, version-update:semver-minor]
+    groups:
+      # A dependency joins the first group it matches.
+      angular:
+        patterns:
+          - '@angular/*'
+          - '@angular-devkit/*'
+          - '@ngrx/*'
+      eslint:
+        patterns:
+          - eslint
+          - eslint-*
+          - '@angular-eslint/*'
+          - '@typescript-eslint/*'
+      test-stack:
+        patterns:
+          - karma
+          - karma-*
+          - jasmine-core
+          - '@types/jasmine'
+      patch-and-minor:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  # The Selenium e2e harness has its own manifest.
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+    groups:
+      e2e:
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ['*']

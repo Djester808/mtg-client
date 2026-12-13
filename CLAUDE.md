@@ -11,6 +11,9 @@ surrounding code disagree, the rule wins — fix the code, don't copy it.
 - Unit tests: `ng test --watch=false --browsers=ChromeHeadless` (701+ specs).
 - **Stale Karma/node processes** cause "Found 1 load error" / port 9876 conflicts.
   Kill node processes older than ~2 min under this repo before re-running.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm PRs but never
+  an Angular major: those go through `ng update`. TypeScript and zone.js stay inside
+  the ranges Angular 17 accepts (`>=5.2 <5.5`, `~0.14`); move them with the upgrade.
 - The e2e/characterization scripts run through Selenium with
   `NODE_PATH=c:/Users/John/Documents/Projects/mtg-client/e2e/node_modules`.
 
@@ -126,6 +129,46 @@ build ships.
   `padding: 6px 12px` on the same elements. Editing the classes changes nothing on screen
   and the DOM will happily show you the class you just wrote. Check `getComputedStyle`
   before believing a spacing change landed.
+
+## Design direction — the UI skills are part of the standard
+
+The app should feel modern, responsive and native on a phone, and never look like a
+template. These skills are how every UI change gets there. They are a standing rule,
+not a suggestion: every UI change uses them, and the PR says which ones ran and what
+each one found.
+
+**Prototype and plan before you implement.** An issue that changes what a screen looks
+like or how it behaves gets, before any production code:
+
+1. **A brief.** `/impeccable shape` runs the discovery questions. Write `design-taste-frontend`'s
+   one-line Design Read and its three dials (variance, motion, density) under it.
+2. **A prototype** of the changed states at 375 × 667 and 1280 × 800. Build it from the
+   real components and tokens, in a throwaway branch or `docs/prototypes/`. Wireframes
+   drawn from scratch do not count.
+3. **A plan.** Name the components and styles reused from the shared vocabulary (above),
+   anything new and why two surfaces need it, the states (empty, loading, error,
+   worst-case data), motion, and accessibility. Post the plan and the prototype captures on
+   the issue before you implement.
+
+**Which skill at which stage.** `/ui-build` (building) and `/ui-design` (reviewing/fixing)
+set the order. Each one loads the skills below at the right stage.
+
+| Stage | Skills |
+|---|---|
+| Brief and direction | `impeccable` (shape, the craft floor, the anti-slop refusals), `ux-designer` (heuristics, WCAG 2.2 AA, decision trees), `design-taste-frontend` (Design Read, dials, the AI tells), `frontend-design` |
+| Stack rules and data | `ui-ux-pro-max`: `py -3 -I scripts/search.py "<one outcome>" --stack angular` and `--domain ux`. It recommends; the rules in this file win. |
+| Motion and feel | `emil-design-eng`, `animate`, `apple-design` (sheets, drag, springs), `mobile-native` (100dvh, tap highlight, input zoom, safe areas) |
+| Before the PR | `break-ui` (worst-case data), `fixing-accessibility`, `baseline-ui`, `review-animations`, `fixing-motion-performance`, `/impeccable polish` |
+| Read-only audits | `improve-ui`, `find-animation-opportunities`, `improve-animations` |
+
+**Conflict order:** the issue's brief, then this file and the mobile rules above, then
+impeccable's direction, then ux-designer's numbers, then the other skills. Emil leads on
+any motion decision.
+
+**The bar every UI PR states with evidence:** WCAG 2.2 AA (contrast, 44 px targets,
+visible focus, keyboard, labels, reduced motion); no overflow at 375 px; captures at both
+sizes, inspected; the worst-case data pass; no new one-off component where a shared one
+exists.
 
 ## Knowledge docs — they live in the API repo, read them there
 
