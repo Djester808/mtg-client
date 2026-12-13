@@ -1,4 +1,4 @@
-<main class="explore-page" [appExploreScroll]="!loading()">
+<div class="explore-page" [appExploreScroll]="!loading()">
   @if (loggedIn() && visit.deck()) {
     <div class="explore-filters">
       <a [routerLink]="['/deck', visit.deck()]">Open active deck</a
@@ -367,7 +367,7 @@
       </section>
     }
   }
-</main>
+</div>
 @if (viewedCard(); as card) {
   <app-card-modal [card]="card" (closed)="viewedCard.set(null)" />
 }
