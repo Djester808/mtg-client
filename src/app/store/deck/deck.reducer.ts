@@ -1,6 +1,7 @@
 import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
+import { ForumActions } from '../forum/forum.actions';
 
 export interface DeckState {
   decks: DeckDto[];
@@ -115,6 +116,14 @@ export const deckReducer = createReducer(
     decks: state.decks.filter((d) => d.id !== id),
   })),
   on(DeckActions.deleteDeckFailure, (state, { error }) => ({ ...state, error })),
+
+  // The delete confirmation warns about a published deck's forum post from this flag. Set it
+  // as soon as the deck is published, so the warning does not wait on the next list load
+  // (which may fail and leave the cached rows in place).
+  on(ForumActions.publishDeckSuccess, (state, { post }) => ({
+    ...state,
+    decks: state.decks.map((d) => (d.id === post.deckId ? { ...d, isPublished: true } : d)),
+  })),
 
   // Optimistic quantity write: the tile updates on click, and because updates are
   // dispatched in order (and the effect serialises them), the next click reads the

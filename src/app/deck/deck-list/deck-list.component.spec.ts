@@ -222,6 +222,20 @@ describe('DeckListComponent — delete and create', () => {
     expect(text).toContain('This deck and its 21 cards will be deleted.');
     expect(text).toContain('cannot be undone');
     expect(text).not.toContain('forum');
+    // A right-to-left name keeps its own direction instead of the page's.
+    expect(dialog()!.querySelector('.confirm-subject')!.getAttribute('dir')).toBe('auto');
+  });
+
+  it("the menu button names its deck and says whether that deck's menu is open", async () => {
+    const { fixture, store } = await setup();
+    store.setState({ deck: { ...INITIAL_STATE.deck, decks: [makeDeck({ name: 'Elves' })] } });
+    fixture.detectChanges();
+    const btn = (fixture.nativeElement as HTMLElement).querySelector('.menu-btn')!;
+    expect(btn.getAttribute('aria-label')).toBe('Options for Elves');
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    (btn as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('warns that a published deck takes its forum post and comments with it', async () => {

@@ -84,7 +84,13 @@
 
               <div class="deck-actions" (click)="$event.stopPropagation()">
                 <!-- 3-dot menu button -->
-                <button class="menu-btn" (click)="toggleMenu($event, deck.id)" title="Options">
+                <button
+                  class="menu-btn"
+                  (click)="toggleMenu($event, deck.id)"
+                  title="Options"
+                  [attr.aria-label]="'Options for ' + deck.name"
+                  [attr.aria-expanded]="menuDeckId === deck.id"
+                >
                   <i class="bi bi-three-dots-vertical"></i>
                 </button>
 

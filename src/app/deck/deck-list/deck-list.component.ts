@@ -25,6 +25,10 @@ import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-a
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
+import {
+  focusListCreateButton,
+  focusTileMenuButton,
+} from '../../components/confirm-dialog/delete-focus';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 @Component({
@@ -203,10 +207,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
    */
   requestDelete(event: Event, deck: DeckDto): void {
     event.stopPropagation();
-    (event.currentTarget as HTMLElement | null)
-      ?.closest('.deck-actions')
-      ?.querySelector<HTMLElement>('.menu-btn')
-      ?.focus({ preventScroll: true });
+    focusTileMenuButton(event, '.deck-actions');
     this.menuDeckId = null;
     this.deleteTarget = deck;
     this.deleteMessage = describeDeletion(
@@ -222,12 +223,9 @@ export class DeckListComponent implements OnInit, OnDestroy {
     if (!deck) return;
     this.store.dispatch(DeckActions.deleteDeck({ id: deck.id }));
     this.deleteTarget = null;
-    // Closing the dialog hands focus back to the tile's menu button, but that tile goes away
-    // when the delete lands and focus would drop to <body>. The header button stays.
+    // Close the dialog now, so its focus return happens before ours.
     this.cdr.detectChanges();
-    this.host.nativeElement
-      .querySelector<HTMLElement>('.list-header .create-btn')
-      ?.focus({ preventScroll: true });
+    focusListCreateButton(this.host.nativeElement);
   }
 
   cancelDelete(): void {
