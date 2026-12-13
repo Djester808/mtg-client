@@ -56,6 +56,9 @@ jobs:
       - name: Lint
         run: npx ng lint --max-warnings 14
 
+      - name: Gate tool tests
+        run: npm run test:tools
+
       - name: Dead styles
         run: node tools/check-dead-styles.js
 
