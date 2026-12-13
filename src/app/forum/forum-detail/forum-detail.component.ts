@@ -19,7 +19,7 @@ import {
   selectForumCommentPagination,
 } from '../../store/forum/forum.selectors';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
-import { ForumPostDetail, ForumComment } from '../../models/forum.models';
+import { ForumPostDetail, ForumComment, PublicDeckCard } from '../../models/forum.models';
 import { CollectionCardDto, CardType, PrintingDto } from '../../models/card.models';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import {
@@ -97,8 +97,11 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     { value: 'text' as const, icon: 'bi-text-left', title: 'Text only' },
   ];
 
-  /** The same Group By list the other two grids offer. */
-  readonly sortOptions = CARD_GROUP_OPTIONS;
+  /**
+   * The Group By list the other two grids offer, minus "Month added": a published deck does
+   * not carry when its author acquired each card, so that grouping has nothing to group on.
+   */
+  readonly sortOptions = CARD_GROUP_OPTIONS.filter((o) => o.value !== 'month');
 
   private destroy$ = new Subject<void>();
 
@@ -145,7 +148,8 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe((p) => {
         if (p.forumLayout) this.viewMode = p.forumLayout;
-        if (p.forumSort) this.sortMode = p.forumSort as CardGroupMode;
+        if (p.forumSort && this.sortOptions.some((o) => o.value === p.forumSort))
+          this.sortMode = p.forumSort as CardGroupMode;
         this.cdr.markForCheck();
       });
 
@@ -168,7 +172,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  cardCount(card: CollectionCardDto): number {
+  cardCount(card: Pick<CollectionCardDto, 'quantity' | 'quantityFoil' | 'quantityEtched'>): number {
     return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
   }
 
@@ -181,6 +185,23 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
 
   readonly filters = new CardFilters();
 
+  /**
+   * The public rows as the shared grid's row type. A published deck's rows have no owner
+   * fields (see `PublicDeckCard`), so those are filled with "none" rather than widening the
+   * grid service for one caller. Memoized on the post's card array.
+   */
+  private rowsMemo: { cards: PublicDeckCard[]; value: CollectionCardDto[] } | null = null;
+
+  private rows(post: ForumPostDetail): CollectionCardDto[] {
+    const m = this.rowsMemo;
+    if (m && m.cards === post.cards) return m.value;
+    const value = post.cards.map(
+      (c): CollectionCardDto => ({ ...c, notes: null, addedAt: '', tags: [] }),
+    );
+    this.rowsMemo = { cards: post.cards, value };
+    return value;
+  }
+
   /** The board's cards, memoized so `sections()` downstream keeps its own memo. */
   private boardMemo: {
     cards: CollectionCardDto[];
@@ -190,9 +211,10 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
 
   private boardCards(post: ForumPostDetail): CollectionCardDto[] {
     const m = this.boardMemo;
-    if (m && m.cards === post.cards && m.board === this.activeTab) return m.value;
-    const value = post.cards.filter((c) => (c.board ?? 'main') === this.activeTab);
-    this.boardMemo = { cards: post.cards, board: this.activeTab, value };
+    const cards = this.rows(post);
+    if (m && m.cards === cards && m.board === this.activeTab) return m.value;
+    const value = cards.filter((c) => (c.board ?? 'main') === this.activeTab);
+    this.boardMemo = { cards, board: this.activeTab, value };
     return value;
   }
 
@@ -218,12 +240,12 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
 
   /** Sets represented in this deck, for the bar's Set picker. */
   setFilterOptions(post: ForumPostDetail): SelectMenuOption[] {
-    return this.gridFilter.setOptions(post.cards);
+    return this.gridFilter.setOptions(this.rows(post));
   }
 
   /** Whole deck, not the filtered board: a filter must not remove the chip that undoes it. */
   availableFacets(post: ForumPostDetail): AvailableFacets {
-    return this.gridFilter.facetsPresent(post.cards);
+    return this.gridFilter.facetsPresent(this.rows(post));
   }
 
   filterSuggestions(post: ForumPostDetail): string[] {
@@ -329,7 +351,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
                 quantityFoil: c.quantityFoil,
                 quantityEtched: c.quantityEtched ?? 0,
                 board: c.board ?? 'main',
-                notes: c.notes,
+                // A copy takes the deck list, never the author's private notes (#24).
               }),
             ),
             toArray(),

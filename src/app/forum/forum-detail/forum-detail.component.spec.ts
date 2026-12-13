@@ -8,7 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { provideMockStore } from '@ngrx/store/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { ForumDetailComponent } from './forum-detail.component';
-import { ForumPostDetail } from '../../models/forum.models';
+import { ForumPostDetail, PublicDeckCard } from '../../models/forum.models';
 import { CollectionCardDto } from '../../models/card.models';
 import { CardType } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
@@ -28,11 +28,25 @@ function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): Collect
   };
 }
 
+/** A published deck's row: no notes, tags, condition, language or acquisition data (#24). */
+function makePublicCard(overrides: Partial<PublicDeckCard> = {}): PublicDeckCard {
+  return {
+    id: 'cc-1',
+    oracleId: 'oracle-1',
+    scryfallId: null,
+    quantity: 1,
+    quantityFoil: 0,
+    quantityEtched: 0,
+    cardDetails: makeCard(),
+    board: 'main',
+    ...overrides,
+  };
+}
+
 function makePost(overrides: Partial<ForumPostDetail> = {}): ForumPostDetail {
   return {
     id: 'post-1',
     deckId: 'deck-1',
-    authorId: 'user-1',
     authorUsername: 'player1',
     deckName: 'My Deck',
     deckCoverUri: null,
@@ -109,8 +123,8 @@ describe('ForumDetailComponent — totalCards', () => {
     const { component } = await setup();
     const post = makePost({
       cards: [
-        makeCollectionCard({ id: 'c1', quantity: 2, quantityFoil: 0, board: 'main' }),
-        makeCollectionCard({ id: 'c2', quantity: 1, quantityFoil: 1, board: 'main' }),
+        makePublicCard({ id: 'c1', quantity: 2, quantityFoil: 0, board: 'main' }),
+        makePublicCard({ id: 'c2', quantity: 1, quantityFoil: 1, board: 'main' }),
       ],
     });
     expect(component.totalCards(post)).toBe(4);
@@ -120,8 +134,8 @@ describe('ForumDetailComponent — totalCards', () => {
     const { component } = await setup();
     const post = makePost({
       cards: [
-        makeCollectionCard({ id: 'c1', quantity: 3, board: 'main' }),
-        makeCollectionCard({ id: 'c2', quantity: 2, board: 'side' }),
+        makePublicCard({ id: 'c1', quantity: 3, board: 'main' }),
+        makePublicCard({ id: 'c2', quantity: 2, board: 'side' }),
       ],
     });
     expect(component.totalCards(post, 'side')).toBe(2);
@@ -130,7 +144,7 @@ describe('ForumDetailComponent — totalCards', () => {
 
   it('treats undefined board as main', async () => {
     const { component } = await setup();
-    const card = makeCollectionCard({ quantity: 1, quantityFoil: 0 });
+    const card = makePublicCard({ quantity: 1, quantityFoil: 0 });
     (card as any).board = undefined;
     const post = makePost({ cards: [card] });
     expect(component.totalCards(post)).toBe(1);
@@ -150,7 +164,7 @@ describe('ForumDetailComponent — getGroups', () => {
 
   it('groups creatures into Creatures group', async () => {
     const { component } = await setup();
-    const creature = makeCollectionCard({
+    const creature = makePublicCard({
       cardDetails: makeCard({ cardTypes: [CardType.Creature] }),
     });
     const post = makePost({ cards: [creature] });
@@ -160,7 +174,7 @@ describe('ForumDetailComponent — getGroups', () => {
 
   it('groups lands into Lands group', async () => {
     const { component } = await setup();
-    const land = makeCollectionCard({
+    const land = makePublicCard({
       cardDetails: makeCard({ cardTypes: [CardType.Land], manaCost: '', manaValue: 0 }),
     });
     const post = makePost({ cards: [land] });
@@ -170,7 +184,7 @@ describe('ForumDetailComponent — getGroups', () => {
 
   it('puts cards with no matching type into Other group', async () => {
     const { component } = await setup();
-    const other = makeCollectionCard({
+    const other = makePublicCard({
       cardDetails: makeCard({ cardTypes: [] }),
     });
     const post = makePost({ cards: [other] });
@@ -180,12 +194,12 @@ describe('ForumDetailComponent — getGroups', () => {
 
   it('only includes cards matching activeTab board', async () => {
     const { component } = await setup();
-    const mainCard = makeCollectionCard({
+    const mainCard = makePublicCard({
       id: 'main',
       board: 'main',
       cardDetails: makeCard({ cardTypes: [CardType.Creature] }),
     });
-    const sideCard = makeCollectionCard({
+    const sideCard = makePublicCard({
       id: 'side',
       board: 'side',
       cardDetails: makeCard({ cardTypes: [CardType.Creature] }),
@@ -200,7 +214,7 @@ describe('ForumDetailComponent — getGroups', () => {
 
   it('group total reflects card quantities', async () => {
     const { component } = await setup();
-    const card = makeCollectionCard({
+    const card = makePublicCard({
       quantity: 3,
       quantityFoil: 1,
       cardDetails: makeCard({ cardTypes: [CardType.Instant] }),
@@ -313,15 +327,42 @@ describe('Forum copy finish preservation', () => {
     component.copyDeck(
       makePost({
         secondaryCommanderOracleId: 'partner',
-        cards: [makeCollectionCard({ quantityEtched: 2 }), makeCollectionCard({ id: 'second' })],
+        cards: [makePublicCard({ quantityEtched: 2 }), makePublicCard({ id: 'second' })],
       }),
     );
     expect(create.calls.first().args[0].secondaryCommanderOracleId).toBe('partner');
     expect(add.calls.count()).toBe(1);
     expect(add.calls.first().args[1].quantityEtched).toBe(2);
+    // A copy is the deck list only: the author's notes are not in the public row, and the
+    // add request does not carry a notes field at all (#24).
+    expect('notes' in add.calls.first().args[1]).toBeFalse();
     first.next(makeCollectionCard());
     first.complete();
     expect(add.calls.count()).toBe(2);
     expect(router.navigate).toHaveBeenCalledWith(['/deck', 'copy']);
+  });
+});
+
+describe('Forum detail public rows', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('does not offer grouping by acquisition month, which a published deck does not carry', async () => {
+    const { component } = await setup();
+    expect(component.sortOptions.some((o) => o.value === 'month')).toBeFalse();
+    expect(component.sortOptions.some((o) => o.value === 'type')).toBeTrue();
+  });
+
+  it('renders public rows through the shared grid without owner fields', async () => {
+    const { component } = await setup();
+    const post = makePost({
+      cards: [
+        makePublicCard({ id: 'p1', cardDetails: makeCard({ cardTypes: [CardType.Creature] }) }),
+      ],
+    });
+    const row = component.getGroups(post)[0].cards[0];
+    expect(row.id).toBe('p1');
+    expect(row.notes).toBeNull();
+    expect(row.priceUsdAtAdd).toBeUndefined();
+    expect(row.finishData).toBeUndefined();
   });
 });
