@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { LifeCounterService } from './life-counter.service';
 import { LETHAL_COMMANDER_DAMAGE, Seat, commanderKey } from '../../models/life-counter.models';
+import { makeSeatAccount } from '../../testing/test-factories';
 
 /**
  * The rules the counter actually applies.
@@ -16,6 +17,7 @@ describe('LifeCounterService', () => {
   /** A fresh service with empty storage; the service reads localStorage on construction. */
   function build(): LifeCounterService {
     localStorage.clear();
+    sessionStorage.clear();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({});
     return TestBed.inject(LifeCounterService);
@@ -28,7 +30,17 @@ describe('LifeCounterService', () => {
     sut.newGame(4, 40);
   });
 
-  afterEach(() => localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  /** A second service reading the same storage is what a reload amounts to. */
+  function reload(): LifeCounterService {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    return TestBed.inject(LifeCounterService);
+  }
 
   // ---- Setting up ------------------------------------------------------------------------
 
@@ -233,17 +245,17 @@ describe('LifeCounterService', () => {
   it('knows whether anyone at the table is signed in', () => {
     expect(sut.hasAccounts()).toBeFalse();
 
-    sut.signIn(seatAt(0).id, { username: 'Nissa', token: 'jwt' });
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'jwt'));
     expect(sut.hasAccounts()).toBeTrue();
   });
 
   it('takes the account name for the seat, since that is what reaches the record', () => {
-    sut.signIn(seatAt(0).id, { username: 'Nissa', token: 'jwt' });
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'jwt'));
     expect(seatAt(0).name).toBe('Nissa');
   });
 
   it('spots an account that is already sitting somewhere else, whatever the casing', () => {
-    sut.signIn(seatAt(0).id, { username: 'Nissa', token: 'jwt' });
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'jwt'));
 
     expect(sut.isSeated('nissa', seatAt(1).id)).toBeTrue();
     // Its own seat does not count, or signing in twice would refuse itself.
@@ -266,6 +278,43 @@ describe('LifeCounterService', () => {
     expect(reloaded.seats()[0].name).toBe('Nissa');
     expect(reloaded.seats()[0].life).toBe(28);
     expect(reloaded.seats()[0].counters.poison).toBe(3);
+  });
+
+  it('keeps seat sign-ins out of localStorage and in this tab only', () => {
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'seat-jwt'));
+
+    expect(localStorage.getItem('mtg.life-counter.state.v1')).not.toContain('seat-jwt');
+    expect(sessionStorage.getItem('mtg.life-counter.seat-sign-ins.v1')).toContain('seat-jwt');
+    expect(reload().seats()[0].account?.token).toBe('seat-jwt');
+  });
+
+  it('forgets a sign-in that has run out by the time the page reloads', () => {
+    sut.signIn(seatAt(0).id, {
+      ...makeSeatAccount('Nissa'),
+      expiresAt: new Date(Date.now() - 1000).toISOString(),
+    });
+
+    expect(reload().seats()[0].account).toBeNull();
+  });
+
+  it('drops the sign-ins a filed game spent, and only those', () => {
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'spent'));
+    sut.signIn(seatAt(1).id, makeSeatAccount('Jace', 'fresh'));
+
+    sut.spendSignIns(['spent']);
+
+    expect(seatAt(0).account).toBeNull();
+    expect(seatAt(1).account?.token).toBe('fresh');
+    // The seat keeps the player's name; only the proof is gone.
+    expect(seatAt(0).name).toBe('Nissa');
+  });
+
+  it('gives every game its own id, and keeps it across a reload', () => {
+    const first = sut.snapshot().clientMatchId;
+    expect(reload().snapshot().clientMatchId).toBe(first);
+
+    sut.rematch();
+    expect(sut.snapshot().clientMatchId).not.toBe(first);
   });
 
   it('keeps the pictures out of the state it writes on every tap', () => {

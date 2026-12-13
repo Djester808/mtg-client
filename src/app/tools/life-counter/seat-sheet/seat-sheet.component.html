@@ -167,9 +167,12 @@
       <div class="signin-block">
         <ng-container *ngIf="seat.account; else notSignedIn">
           <p class="row-name">Signed in as {{ seat.account.username }}</p>
-          <p class="row-note">This game will count towards their record.</p>
+          <p class="row-note">
+            This game will count towards their record. The sign-in is used up when the game is
+            filed, and lasts at most 12 hours.
+          </p>
 
-          <dl class="record" *ngIf="record as r">
+          <dl class="record" *ngIf="seat.account.record as r">
             <div class="record-cell">
               <dt>Played</dt>
               <dd>{{ r.played }}</dd>
@@ -195,8 +198,8 @@
           <p class="row-name">Not signed in</p>
           <p class="row-note">
             Sign in to have this game counted towards a win/loss record. Nothing is recorded for a
-            seat that stays a guest, and signing in here does not change whose account the app is
-            using.
+            seat that stays a guest. Signing in here only lets this game be filed for you: it does
+            not sign the app in, and the app stays on whoever was using it.
           </p>
 
           <button type="button" class="link-btn" *ngIf="!signInOpen" (click)="signInOpen = true">
@@ -209,6 +212,7 @@
               type="text"
               name="username"
               autocomplete="username"
+              aria-label="Username or email"
               placeholder="Username or email"
               [(ngModel)]="username"
             />
@@ -217,10 +221,11 @@
               type="password"
               name="password"
               autocomplete="current-password"
+              aria-label="Password"
               placeholder="Password"
               [(ngModel)]="password"
             />
-            <p class="form-error" *ngIf="signInError">{{ signInError }}</p>
+            <p class="form-error" role="alert" *ngIf="signInError">{{ signInError }}</p>
             <div class="form-actions">
               <button type="button" class="ghost-btn" (click)="signInOpen = false">Cancel</button>
               <button type="submit" class="primary-btn" [disabled]="signingIn">

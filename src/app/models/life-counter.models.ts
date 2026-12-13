@@ -1,3 +1,5 @@
+import type { PlayerRecord } from '../services/match-api.service';
+
 /**
  * What a life counter has to keep track of, and why each number is there.
  *
@@ -113,14 +115,19 @@ export const MANUAL_LOSS_REASONS: readonly { reason: LossReason; label: string; 
 /**
  * An account that signed in at this seat.
  *
- * The token is kept because it is the only thing that can prove, when the game is filed,
- * that this player agreed to have it counted. It is held in memory and in the same
- * localStorage the rest of the table state uses — the device already holds the signed-in
- * user's own token there, so this is not a new class of secret on the device.
+ * `token` is a **seat token** from `POST /api/auth/seat-token`, not an app session: the server
+ * takes it as proof that this player agreed to have one game counted and refuses it for
+ * anything else. It lasts until that game is filed, at most twelve hours (`expiresAt`), and is
+ * kept in sessionStorage rather than localStorage — see `LifeCounterService.persist`.
+ *
+ * `record` came back with the sign-in. The seat token cannot read it, so the seat shows this
+ * copy rather than fetching one.
  */
 export interface SeatAccount {
   username: string;
   token: string;
+  expiresAt: string;
+  record: PlayerRecord;
 }
 
 /** Where a seat's backdrop came from, so the picker can show what is currently set. */
@@ -161,6 +168,11 @@ export interface LifeCounterState {
   startedAt: string;
   /** True once the table has confirmed the result, so the counter stops offering to file it. */
   recorded: boolean;
+  /**
+   * This game's id, sent with the result so filing is idempotent: a retry after a lost
+   * response gets the filed game back instead of a second copy. New for every game.
+   */
+  clientMatchId: string;
 }
 
 /** The key a seat's commander damage from one particular commander is stored under. */
