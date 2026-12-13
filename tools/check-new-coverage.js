@@ -42,12 +42,12 @@ if (!fs.existsSync(SUMMARY)) {
  */
 const EXEMPT = /\.spec\.ts$|\.d\.ts$|environments[\\/]|[\\/]index\.ts$|models[\\/]|\.module\.ts$/;
 
-/** Paths under src that git prints for these arguments, one per line. */
+/**
+ * Paths under src that git prints for these arguments, one per line. The trailing empty
+ * entry is harmless: callers only ever look for .ts paths.
+ */
 function gitFiles(gitArgs) {
-  return execFileSync('git', [...gitArgs, '--', 'src'], { encoding: 'utf8' })
-    .split('\n')
-    .map((f) => f.trim())
-    .filter(Boolean);
+  return execFileSync('git', [...gitArgs, '--', 'src'], { encoding: 'utf8' }).split('\n');
 }
 
 const untracked = gitFiles(['ls-files', '--others', '--exclude-standard']);
