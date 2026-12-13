@@ -26,6 +26,7 @@ import {
 import { CollectionDto } from '../../models/card.models';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
+import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { flyCardGhost } from '../../shared/fly-card';
 
 @Component({
@@ -37,6 +38,7 @@ import { flyCardGhost } from '../../shared/fly-card';
     ReactiveFormsModule,
     CoverPickerModalComponent,
     CollectionPickerDialogComponent,
+    ConfirmDialogComponent,
   ],
   templateUrl: './collection-list.component.html',
   styleUrls: ['./collection-list.component.scss'],
@@ -54,6 +56,10 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   renameDraft = '';
 
   coverPickerCol: CollectionDto | null = null;
+
+  /** The collection waiting on the delete confirmation, or null when it is closed. */
+  deleteTarget: CollectionDto | null = null;
+  deleteMessage = '';
 
   /** The collection being merged away, or null when the merge dialog is closed. */
   mergeSource: CollectionDto | null = null;
@@ -117,9 +123,39 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     this.showCreateForm = false;
   }
 
-  deleteCollection(event: Event, id: string): void {
+  // ---- Delete --------------------------------------------
+
+  /**
+   * Deleting a collection is permanent on the server — every card row goes with it — so
+   * the menu item only opens the confirmation. Focus moves to the tile's menu button first,
+   * because the menu item itself is removed when the menu closes; the dialog returns focus
+   * to whatever was focused when it opened.
+   */
+  requestDelete(event: Event, col: CollectionDto): void {
     event.stopPropagation();
-    this.store.dispatch(CollectionActions.deleteCollection({ id }));
+    (event.currentTarget as HTMLElement | null)
+      ?.closest('.col-actions')
+      ?.querySelector<HTMLElement>('.menu-btn')
+      ?.focus({ preventScroll: true });
+    this.menuColId = null;
+    this.deleteTarget = col;
+    const cards = `${col.cardCount} card${col.cardCount === 1 ? '' : 's'}`;
+    const what = col.cardCount > 0 ? `This collection and its ${cards}` : 'This empty collection';
+    this.deleteMessage = `${what} will be deleted. This cannot be undone.`;
+    this.cdr.markForCheck();
+  }
+
+  confirmDelete(): void {
+    const col = this.deleteTarget;
+    if (!col) return;
+    this.store.dispatch(CollectionActions.deleteCollection({ id: col.id }));
+    this.deleteTarget = null;
+    this.cdr.markForCheck();
+  }
+
+  cancelDelete(): void {
+    this.deleteTarget = null;
+    this.cdr.markForCheck();
   }
 
   coverUri(col: CollectionDto): string | null {

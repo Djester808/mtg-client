@@ -197,12 +197,82 @@ describe('CollectionListComponent — cover picker', () => {
 describe('CollectionListComponent — delete and create', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('deleteCollection dispatches deleteCollection action', async () => {
-    const { component, store } = await setup();
-    component.deleteCollection(new MouseEvent('click'), 'col-1');
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.deleteCollection({ id: 'col-1' }),
-    );
+  /** Opens the tile menu and clicks Delete, the way a user does. */
+  async function clickDelete(name = 'Binder A', cardCount = 3) {
+    const ctx = await setup();
+    ctx.store.setState({
+      collection: { ...INITIAL_STATE.collection, collections: [makeCol({ name, cardCount })] },
+    });
+    ctx.fixture.detectChanges();
+    const el: HTMLElement = ctx.fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    ctx.fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.menu-item-danger')!.click();
+    ctx.fixture.detectChanges();
+    // The dialog re-parents itself to <body>.
+    const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
+    return { ...ctx, el, dialog };
+  }
+
+  const deleteAction = CollectionActions.deleteCollection({ id: 'col-1' });
+
+  it('clicking Delete in the menu sends nothing until the user confirms', async () => {
+    const { store, dialog } = await clickDelete();
+    expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
+    expect(dialog()).not.toBeNull();
+  });
+
+  it('the confirmation names the collection, its card count, and that it cannot be undone', async () => {
+    const { dialog } = await clickDelete('Binder A', 3);
+    const text = dialog()!.textContent ?? '';
+    expect(text).toContain('Binder A');
+    expect(text).toContain('3 cards');
+    expect(text).toContain('cannot be undone');
+    expect(dialog()!.getAttribute('role')).toBe('alertdialog');
+  });
+
+  it('calls an empty collection empty instead of counting 0 cards', async () => {
+    const { dialog } = await clickDelete('Empty', 0);
+    expect(dialog()!.textContent).toContain('This empty collection will be deleted');
+    expect(dialog()!.textContent).not.toContain('0 cards');
+  });
+
+  it('says "1 card" for a single card', async () => {
+    const { dialog } = await clickDelete('Single', 1);
+    expect(dialog()!.textContent).toContain('its 1 card will');
+  });
+
+  it('confirming dispatches the delete once and closes the dialog', async () => {
+    const { store, fixture, dialog } = await clickDelete();
+    dialog()!.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+    fixture.detectChanges();
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([[deleteAction]]);
+    expect(dialog()).toBeNull();
+  });
+
+  it('Cancel closes the dialog without dispatching and returns focus to the menu button', async () => {
+    const { store, fixture, el, dialog } = await clickDelete();
+    dialog()!.querySelector<HTMLButtonElement>('.confirm-cancel')!.click();
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.menu-btn'));
+  });
+
+  it('Escape cancels without dispatching', async () => {
+    const { store, fixture, dialog } = await clickDelete();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
+    expect(dialog()).toBeNull();
+  });
+
+  it('a tap on the backdrop cancels without dispatching', async () => {
+    const { store, fixture, dialog } = await clickDelete();
+    document.querySelector<HTMLElement>('app-confirm-dialog .confirm-overlay')!.click();
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
+    expect(dialog()).toBeNull();
   });
 
   it('submitCreate dispatches createCollection with trimmed name', async () => {
