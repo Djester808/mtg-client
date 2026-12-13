@@ -1,0 +1,34 @@
+{
+  "email": "fixture-planeswalker@example.test",
+  "privateStats": { "collectionValueUsd": 1234.56, "copiesValued": 2100, "unpublishedDecks": 1 },
+  "profile": {
+    "username": "fixture-planeswalker",
+    "displayName": "Fixture Planeswalker",
+    "tagline": "Simic ramp, every format",
+    "bio": null,
+    "favoriteFormat": "commander",
+    "avatarUrl": null,
+    "joinedAt": "2025-03-02T15:00:00Z",
+    "deckCount": 2,
+    "commentCount": 12,
+    "stats": {
+      "decksBuilt": 2,
+      "decksPublished": 1,
+      "collections": 2,
+      "cardsOwned": 2217,
+      "distinctCards": 1408,
+      "commentsPosted": 12,
+      "commentsReceived": 3,
+      "colorSpread": [{ "color": "R", "deckCount": 1 }, { "color": "U", "deckCount": 1 }],
+      "formats": [{ "format": "commander", "deckCount": 1 }, { "format": "pauper", "deckCount": 1 }],
+      "lastActiveAt": "2026-06-14T22:00:00Z"
+    },
+    "favoriteCommander": null,
+    "topCommanders": [],
+    "mostPlayedCards": [],
+    "topDecks": [],
+    "recentlyActive": [],
+    "publishedDecks": [],
+    "recentComments": []
+  }
+}

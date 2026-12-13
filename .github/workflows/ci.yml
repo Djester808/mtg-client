@@ -33,3 +33,47 @@ jobs:
       # must be off to run Chrome as root on the CI runner.
       - name: Unit tests
         run: npx ng test --watch=false --browsers=ChromeHeadlessNoSandbox
+
+  # Playwright visual snapshots: the top routes on every device and preference project,
+  # against fixtures (no API, no account). Baselines are per platform; the Linux ones
+  # come from this job's artifact the first time it runs (see CLAUDE.md).
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Visual snapshots
+        run: npm run test:visual
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
+
+      # The actual/diff images, and the snapshot dir so baselines a run wrote
+      # (--update-snapshots, or a missing Linux baseline) can be collected.
+      - name: Upload results and snapshots
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            test-results/
+            playwright/snapshots/
+          retention-days: 14

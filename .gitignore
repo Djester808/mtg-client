@@ -64,3 +64,8 @@ client-run.log
 
 # Local verification logs
 *.log
+
+# Playwright visual suite output (baselines live in playwright/snapshots and ARE committed)
+playwright-report/
+test-results/
+blob-report/

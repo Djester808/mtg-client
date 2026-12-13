@@ -78,6 +78,36 @@ phone layout. Measure the element (`getBoundingClientRect`), then look at the pi
 | `pixdiff.js` | pixel-diffs two captures, with the rows the difference is in |
 | `crop.js` | trims a tall element capture so it can actually be looked at |
 
+### Visual snapshots — the gate that fails on its own
+
+`npm run test:visual` (Playwright, `playwright.config.ts`, tests in `playwright/`) photographs
+the top 12 routes — `/`, `/login`, `/register`, `/settings`, `/kb`, the three community tabs,
+`/tools`, `/tools/life-counter`, and signed-in `/collection` and `/deck` — on every project:
+se-375, fold-344, android-412, ipad-744, phone-landscape, desktop-1280, desktop-1920, plus
+reduced-motion, forced-colors and text-200 (browser zoom 200%) at the 375 floor. It starts
+its own `ng serve` on `PW_PORT` (default 4280) and needs no API: every `/api` call is
+answered from `playwright/fixtures`, and a call with no fixture **fails the test and names
+the URL**. Other hosts are blocked; their images become one placeholder PNG. The clock is
+fixed, so relative dates do not drift. Comparison is exact (`maxDiffPixels: 0`): a 2 px
+shift fails.
+
+- **Changed a screen on purpose?** `npm run test:visual:update`, then look at every PNG
+  that changed before you commit it. A baseline is a claim about what the screen should
+  look like; an error state or spinner in one is a defect.
+- **Baselines are per platform** (`playwright/snapshots/<platform>/<project>/`). Fonts are
+  the system stack, so Windows and Linux render differently. Commit the `win32` set from
+  your machine; the `linux` set comes from CI — the `visual` job uploads the snapshot dir
+  and `test-results/` when it fails, so a missing Linux baseline is collected from the
+  `playwright-results` artifact and committed.
+- **New endpoint on a snapshotted route?** Add its answer to the table in
+  `playwright/support/mock-api.ts`, shaped from the DTO in `src/app/models`.
+
+It does not yet replace the Selenium harness above. Retiring `e2e/` needs parity on: the
+overflow audit and the tap-target ratchet (`tools/check-ui-audit.js` over `shoot.js`
+results), the `verify-same.js` pixel diff of the shared filter block across hosts, the state
+captures (`shoot-states.js`, `shoot-deck-states.js` — modals, drawers, panels, deck views),
+and the step-by-step flows (`shoot-flow.js`).
+
 **Narrow-first is not narrow-only.** A phone rule that escapes its media query is a desktop
 regression, and this repo has shipped several: a filter block pinned to 302px at every
 width, a card grid stacked on a 1258px bar. Before claiming a responsive change is done,
@@ -216,6 +246,7 @@ npm run verify:ui     # with 4200 + 7001 up: phone captures, contact sheet, audi
 | Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
 | Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
 | Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
+| The top 12 routes do not change by accident, at 7 sizes and 3 preferences | `npm run test:visual` (CI job `visual`) |
 | **No duplicated logic** | *nothing* — you |
 | **Delete unused TypeScript and templates** | *nothing*; the mixin check covers shared SCSS only |
 

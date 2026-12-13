@@ -1,0 +1,64 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { BrowserContext, Route } from '@playwright/test';
+
+const FIXTURES = join(__dirname, '..', 'fixtures');
+const fixture = (name: string): string => readFileSync(join(FIXTURES, name), 'utf8');
+const PLACEHOLDER_PNG = readFileSync(join(FIXTURES, 'placeholder.png'));
+
+/** Every API call a snapshotted route makes, answered from a fixture file. */
+interface ApiAnswer {
+  method: 'GET';
+  path: RegExp;
+  fixture: string;
+}
+
+const API: ApiAnswer[] = [
+  // Boot: card text keyword links (app.config APP_INITIALIZER).
+  { method: 'GET', path: /^\/api\/rules\/keyword-links$/, fixture: 'keyword-links.json' },
+  { method: 'GET', path: /^\/api\/rules$/, fixture: 'rules-index.json' },
+  { method: 'GET', path: /^\/api\/forum$/, fixture: 'forum-posts.json' },
+  { method: 'GET', path: /^\/api\/commanders$/, fixture: 'commanders.json' },
+  { method: 'GET', path: /^\/api\/users$/, fixture: 'players.json' },
+  { method: 'GET', path: /^\/api\/collections$/, fixture: 'collections.json' },
+  { method: 'GET', path: /^\/api\/decks$/, fixture: 'decks.json' },
+  // Signed in: the navbar's avatar.
+  { method: 'GET', path: /^\/api\/profile\/me$/, fixture: 'my-profile.json' },
+];
+
+/** The request lines nobody answered. The spec fails on any entry, naming each. */
+export interface ApiLedger {
+  unmatched: string[];
+}
+
+function isLocal(url: URL): boolean {
+  return url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+}
+
+async function answerApi(route: Route, url: URL, ledger: ApiLedger): Promise<void> {
+  const method = route.request().method();
+  const hit = API.find((a) => a.method === method && a.path.test(url.pathname));
+  if (!hit) {
+    ledger.unmatched.push(`${method} ${url.pathname}${url.search}`);
+    await route.fulfill({ status: 501, contentType: 'application/json', body: '{}' });
+    return;
+  }
+  await route.fulfill({ contentType: 'application/json', body: fixture(hit.fixture) });
+}
+
+/**
+ * Cuts the page off from everything but the dev server: /api from fixtures, any other
+ * host's image as one placeholder, any other host's anything-else aborted.
+ */
+export async function isolate(context: BrowserContext): Promise<ApiLedger> {
+  const ledger: ApiLedger = { unmatched: [] };
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (isLocal(url) && url.pathname.startsWith('/api/')) return answerApi(route, url, ledger);
+    if (isLocal(url)) return route.fallback();
+    if (route.request().resourceType() === 'image')
+      return route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG });
+    return route.abort('blockedbyclient');
+  });
+  return ledger;
+}
