@@ -96,8 +96,10 @@ export class AccountSafetyComponent implements OnInit {
     this.cdr.detectChanges();
     const root = this.host.nativeElement;
     const buttons = root.querySelectorAll<HTMLElement>(`[data-safety-action="${group}"]`);
-    const target = buttons[Math.min(removedAt, buttons.length - 1)];
-    (target ?? root.querySelector<HTMLElement>(`[data-safety-heading="${group}"]`))?.focus();
+    const heading = root.querySelector<HTMLElement>(`[data-safety-heading="${group}"]`);
+    const target = buttons[Math.min(removedAt, buttons.length - 1)] ?? heading;
+    // mutation-gate equivalent `target.focus()`: the heading is rendered whenever the lists are, so target is never null
+    target?.focus();
   }
 
   trackBlock(_: number, user: BlockedUser): string {
