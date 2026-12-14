@@ -34,7 +34,12 @@
                 { "type": "initial", "maximumWarning": "1.5mb", "maximumError": "2mb" },
                 { "type": "anyComponentStyle", "maximumWarning": "16kb", "maximumError": "72kb" }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": { "minify": true, "inlineCritical": false },
+                "fonts": true
+              }
             },
             "development": {
               "optimization": false,
@@ -64,7 +69,13 @@
           },
           "defaultConfiguration": "development",
           "options": {
-            "proxyConfig": "src/proxy.conf.json"
+            "proxyConfig": "src/proxy.conf.json",
+            "headers": {
+              "Content-Security-Policy": "frame-ancestors 'none'",
+              "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
+              "X-Content-Type-Options": "nosniff",
+              "Referrer-Policy": "no-referrer"
+            }
           }
         },
         "lint": {

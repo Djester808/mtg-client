@@ -21,7 +21,7 @@
     "username": "stax-enjoyer",
     "displayName": "Stax Enjoyer",
     "tagline": "Winter Orb is a lifestyle",
-    "avatarUrl": "https://images.example.test/avatars/stax.png",
+    "avatarUrl": "/api/users/stax-enjoyer/avatar?v=638500000000000000",
     "joinedAt": "2026-01-08T21:10:00Z",
     "deckCount": 14,
     "commentCount": 48
