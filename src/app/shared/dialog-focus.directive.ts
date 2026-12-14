@@ -16,7 +16,10 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
   private previous: HTMLElement | null = null;
   ngAfterViewInit() {
     this.previous = this.document.activeElement as HTMLElement | null;
-    this.controls()[0]?.focus({ preventScroll: true });
+    // A control marked [autofocus] is where the dialog's task starts (the Name field of a
+    // create form); otherwise the first control.
+    const preferred = this.host.nativeElement.querySelector<HTMLElement>('[autofocus]');
+    (preferred ?? this.controls()[0])?.focus({ preventScroll: true });
   }
   @HostListener('keydown', ['$event']) keydown(event: KeyboardEvent) {
     if (event.key !== 'Tab') return;

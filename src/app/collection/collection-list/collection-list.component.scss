@@ -614,3 +614,53 @@
   min-height: 44px;
   min-width: 44px;
 }
+
+// ---- Keyboard and screen-reader access ---------------------------------------
+// The tile is a stretched link: the name is the real <a>, its ::after covers the tile,
+// and the menu sits above it so the 3-dot trigger stays its own control.
+.collection-card {
+  position: relative;
+
+  &:has(.col-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.col-link {
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.col-actions {
+  z-index: 2;
+}
+
+.menu-btn,
+.menu-item,
+.modal-close {
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
+
+.menu-item {
+  min-height: $tap-min;
+}
+
+.modal-close {
+  min-height: $tap-min;
+  min-width: $tap-min;
+}

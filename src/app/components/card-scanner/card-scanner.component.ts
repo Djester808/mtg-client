@@ -18,6 +18,7 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { buildTypeLine, normalizeCollectorNumber } from '../../utils/card.utils';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 
 type ScanState = 'idle' | 'previewing' | 'result' | 'error';
 
@@ -39,7 +40,13 @@ const ALPHA = 0.25; // smoothing factor for bounding box
 @Component({
   selector: 'app-card-scanner',
   standalone: true,
-  imports: [CommonModule, ManaCostComponent, OracleSymbolsPipe, SetIconComponent],
+  imports: [
+    CommonModule,
+    ManaCostComponent,
+    OracleSymbolsPipe,
+    SetIconComponent,
+    DialogFocusDirective,
+  ],
   templateUrl: './card-scanner.component.html',
   styleUrls: ['./card-scanner.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

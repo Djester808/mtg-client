@@ -35,7 +35,6 @@
           *ngFor="let col of collections$ | async; trackBy: trackById"
           [attr.data-col-id]="col.id"
           [class.is-merged-into]="mergedIntoId === col.id"
-          (click)="openCollection(col.id)"
         >
           <!-- Cover art -->
           <div
@@ -43,15 +42,20 @@
             [style.backgroundImage]="coverUri(col) ? 'url(' + coverUri(col) + ')' : 'none'"
             [class.no-cover]="!coverUri(col)"
           >
-            <span class="no-cover-icon" *ngIf="!coverUri(col)"><i class="bi bi-image"></i></span>
+            <span class="no-cover-icon" *ngIf="!coverUri(col)"
+              ><i class="bi bi-image" aria-hidden="true"></i
+            ></span>
           </div>
 
           <div class="col-info">
             <!-- Name or rename input -->
-            <h3 class="col-name" *ngIf="renamingColId !== col.id">{{ col.name }}</h3>
+            <h2 class="col-name" *ngIf="renamingColId !== col.id">
+              <a class="col-link" [routerLink]="['/collection', col.id]">{{ col.name }}</a>
+            </h2>
             <input
               *ngIf="renamingColId === col.id"
               class="rename-input"
+              aria-label="Collection name"
               [(ngModel)]="renameDraft"
               (click)="$event.stopPropagation()"
               (keydown.enter)="commitRename(col)"
@@ -70,28 +74,58 @@
 
               <div class="col-actions" (click)="$event.stopPropagation()">
                 <button
+                  type="button"
                   class="menu-btn"
                   (click)="toggleMenu($event, col.id)"
-                  title="Options"
                   [attr.aria-label]="'Options for ' + col.name"
+                  aria-haspopup="menu"
                   [attr.aria-expanded]="menuColId === col.id"
+                  [attr.aria-controls]="menuColId === col.id ? 'col-menu-' + col.id : null"
                 >
-                  <i class="bi bi-three-dots-vertical"></i>
+                  <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                 </button>
 
-                <div class="col-menu" *ngIf="menuColId === col.id">
-                  <button class="menu-item" (click)="startRename($event, col)">
-                    <i class="bi bi-pencil"></i> Rename
+                <div
+                  class="col-menu"
+                  *ngIf="menuColId === col.id"
+                  role="menu"
+                  [id]="'col-menu-' + col.id"
+                  [attr.aria-label]="'Options for ' + col.name"
+                  appMenuKeys
+                  (menuClose)="closeMenuFromKeys()"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item"
+                    (click)="startRename($event, col)"
+                  >
+                    <i class="bi bi-pencil" aria-hidden="true"></i> Rename
                   </button>
-                  <button class="menu-item" (click)="openCoverPicker($event, col)">
-                    <i class="bi bi-image"></i> Set Cover Image
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item"
+                    (click)="openCoverPicker($event, col)"
+                  >
+                    <i class="bi bi-image" aria-hidden="true"></i> Set Cover Image
                   </button>
-                  <button class="menu-item" (click)="openMerge($event, col)">
-                    <i class="bi bi-box-arrow-in-right"></i> Merge Into…
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item"
+                    (click)="openMerge($event, col)"
+                  >
+                    <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Merge Into…
                   </button>
-                  <div class="menu-divider"></div>
-                  <button class="menu-item menu-item-danger" (click)="requestDelete($event, col)">
-                    <i class="bi bi-trash"></i> Delete
+                  <div class="menu-divider" role="separator"></div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item menu-item-danger"
+                    (click)="requestDelete($event, col)"
+                  >
+                    <i class="bi bi-trash" aria-hidden="true"></i> Delete
                   </button>
                 </div>
               </div>
@@ -104,15 +138,26 @@
 
   <!-- Create modal -->
   <div class="modal-overlay" *ngIf="showCreateForm" (click)="closeCreateForm()">
-    <div class="modal" (click)="$event.stopPropagation()">
+    <div
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-collection-title"
+      appDialogFocus
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="closeCreateForm()"
+    >
       <div class="modal-header">
-        <h2>New Collection</h2>
-        <button class="modal-close" (click)="closeCreateForm()"><i class="bi bi-x-lg"></i></button>
+        <h2 id="create-collection-title">New Collection</h2>
+        <button type="button" class="modal-close" aria-label="Close" (click)="closeCreateForm()">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
       </div>
       <form [formGroup]="createForm" (ngSubmit)="submitCreate()" class="modal-body">
         <div class="form-field">
-          <label class="form-label">Name</label>
+          <label class="form-label" for="create-collection-name">Name</label>
           <input
+            id="create-collection-name"
             class="form-input"
             type="text"
             formControlName="name"
@@ -121,8 +166,11 @@
           />
         </div>
         <div class="form-field">
-          <label class="form-label">Description <span class="optional">(optional)</span></label>
+          <label class="form-label" for="create-collection-desc"
+            >Description <span class="optional">(optional)</span></label
+          >
           <textarea
+            id="create-collection-desc"
             class="form-input form-textarea"
             formControlName="description"
             placeholder="What's in this collection?"
