@@ -20,9 +20,11 @@ describe('navBarBottom', () => {
   });
 
   it('leaves nothing behind in the page it measured', () => {
-    const before = document.body.childElementCount;
+    const probes = () => document.querySelectorAll('div[style*="--nav-top"]').length;
+    const before = probes();
     navBarBottom(document);
-    expect(document.body.childElementCount).toBe(before);
+    navBarBottom(document);
+    expect(probes()).toBe(before);
   });
 
   it('is 0, the top of the screen, in a document that does not carry the shell tokens', () => {
