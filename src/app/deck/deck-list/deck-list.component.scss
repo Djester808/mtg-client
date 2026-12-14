@@ -69,13 +69,17 @@
     flex-wrap: wrap;
     gap: 12px;
     padding: 12px 16px;
-
+  }
+  @include upto($bp-phone) {
     .header-actions,
     .create-btn {
       flex-wrap: wrap;
     }
   }
 
+  // A page header bar, not a settings row (`preferences-row`): the two share a flex
+  // skeleton and nothing else. The header's own chrome (frosted blur, tinted fill, 24/40
+  // padding, stacking) is what the shared row does not have.
   position: relative;
   z-index: 1;
   display: flex;
