@@ -263,6 +263,13 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       expect(parseFloat(menu().style.left)).toBeCloseTo(r.right - 200, 0);
     });
 
+    it('treats a trigger whose centre is just left of the middle as left-hand', () => {
+      const r = place({ top: '0', left: `${root.clientWidth / 2 - 32}px` });
+      open();
+      expect(menu().style.transformOrigin).toBe('left top');
+      expect(parseFloat(menu().style.left)).toBeCloseTo(r.left, 0);
+    });
+
     it('sizes a profile menu, two items, for its own height', () => {
       // Two 44px items and a 2px border: 90px. Room of 98px below (90 + gap + edge) fits.
       safe('bottom', root.clientHeight - (200 + 44 + 98));
