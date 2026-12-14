@@ -6,6 +6,7 @@ import { AiDeckBuilderComponent } from './ai-deck-builder.component';
 import { ToastService } from '../../services/toast.service';
 import { AiBuildPlan, CommanderSuggestion, PlannedCard } from '../../models/ai-builder.models';
 import { Subject } from 'rxjs';
+import { ChangeDetectorRef } from '@angular/core';
 import { AiBuilderApiService, BuildStreamEvent } from '../../services/ai-builder-api.service';
 
 function commander(overrides: Partial<CommanderSuggestion> = {}): CommanderSuggestion {
@@ -599,5 +600,153 @@ describe('AiDeckBuilderComponent', () => {
     expect(fixture.componentInstance.step).toBe('brief');
     expect(fixture.componentInstance.error).toBe('The AI provider timed out.');
     expect(fixture.componentInstance.suggesting).toBeFalse();
+  });
+
+  // ── Keyboard and screen readers (MtgEngine#92) ─────────────────────────────
+
+  describe('keyboard and screen readers', () => {
+    const el = (fixture: ComponentFixture<AiDeckBuilderComponent>) =>
+      fixture.nativeElement as HTMLElement;
+    const status = (fixture: ComponentFixture<AiDeckBuilderComponent>) =>
+      el(fixture).querySelector('[role="status"]')!.textContent!.trim();
+
+    it('marks the step the player is on as the current one', () => {
+      const fixture = create();
+      const current = () =>
+        Array.from(el(fixture).querySelectorAll('.ab-step')).map((s) =>
+          s.getAttribute('aria-current'),
+        );
+      expect(current()).toEqual(['step', null, null]);
+      suggest(fixture, [commander()]);
+      expect(current()).toEqual([null, 'step', null]);
+    });
+
+    it('reads an error out as soon as it appears', () => {
+      const fixture = create();
+      fixture.componentInstance.suggestCommanders();
+      http
+        .expectOne('/api/decks/commander-suggestions')
+        .flush({ detail: 'The AI provider timed out.' }, { status: 504, statusText: 'Timeout' });
+      fixture.detectChanges();
+      const error = el(fixture).querySelector('.ab-error')!;
+      expect(error.getAttribute('role')).toBe('alert');
+      expect(error.textContent!.trim()).toBe('The AI provider timed out.');
+    });
+
+    it('announces the wait for commanders once, not every second', () => {
+      const fixture = create();
+      expect(status(fixture)).toBe('');
+      fixture.componentInstance.suggestCommanders();
+      fixture.detectChanges();
+      expect(status(fixture)).toBe('Suggesting commanders. Usually under a minute.');
+      const live = el(fixture).querySelector('[role="status"]')!;
+      expect(live.getAttribute('aria-atomic')).toBe('true');
+      // The ticking seconds are hidden from screen readers, and are not in the live line.
+      fixture.componentInstance.elapsed = 12;
+      fixture.detectChanges();
+      expect(el(fixture).querySelector('.ab-stage-count')!.getAttribute('aria-hidden')).toBe(
+        'true',
+      );
+      expect(status(fixture)).not.toContain('12');
+      expect(el(fixture).querySelector('.ab-track')!.getAttribute('role')).toBe('progressbar');
+
+      http
+        .expectOne('/api/decks/commander-suggestions')
+        .flush({ commanders: [commander()], discarded: 0, skippedByReason: {} });
+      fixture.detectChanges();
+      expect(status(fixture)).toBe('');
+    });
+
+    it('moves focus to the commander step when suggestions arrive', () => {
+      const fixture = create();
+      suggest(fixture, [commander()]);
+      const heading = el(fixture).querySelector<HTMLElement>('#ab-commanders-title')!;
+      expect(heading.textContent!.trim()).toBe('Choose a commander');
+      expect(document.activeElement).toBe(heading);
+    });
+
+    it('keeps focus on the build readout, and announces each stage with its step', () => {
+      const fixture = create();
+      suggest(fixture, [commander()]);
+      const events = new Subject<BuildStreamEvent>();
+      spyOn(TestBed.inject(AiBuilderApiService), 'planBuildStream').and.returnValue(
+        events.asObservable(),
+      );
+
+      const build = el(fixture).querySelector<HTMLButtonElement>('.ab-cmd .ab-btn-primary')!;
+      build.focus();
+      build.click();
+      // The pressed button is gone; focus went to what replaced it rather than <body>.
+      expect(document.activeElement).toBe(el(fixture).querySelector('.ab-cmd-progress'));
+      expect(status(fixture)).toBe('Starting');
+
+      http
+        .expectOne((r) => r.url === '/api/decks' && r.method === 'POST')
+        .flush({ id: 'deck-9', name: 'Test Commander', cards: [] });
+      events.next({ type: 'stage', label: 'Choosing cards', step: 2, total: 4 });
+      fixture.detectChanges();
+      expect(status(fixture)).toBe('Choosing cards, step 2 of 4');
+
+      const bar = el(fixture).querySelector('.ab-cmd-progress [role="progressbar"]')!;
+      expect(bar.getAttribute('aria-label')).toBe('Building Test Commander');
+      expect(bar.hasAttribute('aria-valuenow')).withContext('nothing to measure yet').toBeFalse();
+      events.next({ type: 'stage', label: 'Choosing cards', step: 2, total: 4, named: 33 });
+      fixture.detectChanges();
+      expect(bar.getAttribute('aria-valuenow')).toBe('33');
+
+      events.next({ type: 'final', plan: planFor('deck-9') });
+      fixture.detectChanges();
+      const heading = el(fixture).querySelector('.ab-summary h2')!;
+      expect(document.activeElement).toBe(heading);
+      expect(heading.textContent!.trim()).toBe('Test Commander');
+
+      fixture.destroy();
+      http.expectOne((r) => r.url === '/api/decks/deck-9' && r.method === 'DELETE').flush(null);
+    });
+
+    it('the review groups are tabs: one in the Tab order, arrows move and select', () => {
+      const fixture = create();
+      const page = fixture.componentInstance;
+      page.step = 'plan';
+      page.plan = {
+        ...planFor('d'),
+        cards: [card('Elf', 'Creature — Elf'), card('Growth', 'Sorcery')],
+      };
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+
+      const tabs = () =>
+        Array.from(el(fixture).querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]'));
+      // No lands in this plan, so the first group is the open one, and it is the Tab stop.
+      expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+      expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1']);
+      const panel = el(fixture).querySelector('[role="tabpanel"]')!;
+      expect(panel.getAttribute('aria-labelledby')).toBe(tabs()[0].id);
+      expect(panel.textContent).toContain('Elf');
+
+      tabs()[0].focus();
+      tabs()[0].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+      );
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(tabs()[1]);
+      expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+      expect(panel.textContent).toContain('Growth');
+      expect(panel.textContent).not.toContain('Elf');
+    });
+
+    it('Change the brief returns focus to the brief', () => {
+      const fixture = create();
+      suggest(fixture, [commander()]);
+      el(fixture).querySelector<HTMLButtonElement>('.ab-toolbar button')!.click();
+      expect(document.activeElement).toBe(el(fixture).querySelector('.ab-textarea'));
+    });
+
+    it('names the colour toggles and hides their symbols', () => {
+      const fixture = create();
+      const colour = el(fixture).querySelector('.ab-color')!;
+      expect(colour.getAttribute('aria-label')).toBe('White');
+      expect(colour.querySelector('i')!.getAttribute('aria-hidden')).toBe('true');
+    });
   });
 });

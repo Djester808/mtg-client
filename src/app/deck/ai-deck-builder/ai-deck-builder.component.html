@@ -11,20 +11,41 @@
     <p>
       A previous save was interrupted. Open that deck to check what was saved before continuing.
     </p>
-    <button class="ab-btn ab-btn-secondary" (click)="openPreviousSave()">Open previous save</button>
+    <button type="button" class="ab-btn ab-btn-secondary" (click)="openPreviousSave()">
+      Open previous save
+    </button>
   </div>
   <!-- Progress -->
   <ol class="ab-steps" aria-label="Progress">
-    <li class="ab-step" [class.is-active]="step === 'brief'" [class.is-done]="step !== 'brief'">
+    <li
+      class="ab-step"
+      [class.is-active]="step === 'brief'"
+      [class.is-done]="step !== 'brief'"
+      [attr.aria-current]="step === 'brief' ? 'step' : null"
+    >
       1. Brief
     </li>
-    <li class="ab-step" [class.is-active]="step === 'commanders'" [class.is-done]="step === 'plan'">
+    <li
+      class="ab-step"
+      [class.is-active]="step === 'commanders'"
+      [class.is-done]="step === 'plan'"
+      [attr.aria-current]="step === 'commanders' ? 'step' : null"
+    >
       2. Commander
     </li>
-    <li class="ab-step" [class.is-active]="step === 'plan'">3. Review</li>
+    <li
+      class="ab-step"
+      [class.is-active]="step === 'plan'"
+      [attr.aria-current]="step === 'plan' ? 'step' : null"
+    >
+      3. Review
+    </li>
   </ol>
 
-  <p class="ab-error" *ngIf="error">{{ error }}</p>
+  <!-- The one live line for long calls: the stage, never the ticking seconds. -->
+  <p class="sr-only" role="status" aria-atomic="true">{{ progressAnnouncement }}</p>
+
+  <p class="ab-error" role="alert" *ngIf="error">{{ error }}</p>
 
   <!-- The same card modal the deck and collection pages use. -->
   <app-card-modal
@@ -61,9 +82,10 @@
           [class.is-on]="chosenColors.has(c.letter)"
           [attr.aria-pressed]="chosenColors.has(c.letter)"
           [title]="c.label"
+          [attr.aria-label]="c.label"
           (click)="toggleColor(c.letter)"
         >
-          <i class="ms ms-cost ms-shadow" [ngClass]="manaClass(c.letter)"></i>
+          <i class="ms ms-cost ms-shadow" [ngClass]="manaClass(c.letter)" aria-hidden="true"></i>
         </button>
       </div>
       <span class="ab-note">Leave empty to let the commander decide.</span>
@@ -96,9 +118,9 @@
     <div class="ab-progress" *ngIf="suggesting">
       <div class="ab-progress-head">
         <span class="ab-stage">Reading the commander pool</span>
-        <span class="ab-stage-count">{{ elapsed }}s</span>
+        <span class="ab-stage-count" aria-hidden="true">{{ elapsed }}s</span>
       </div>
-      <div class="ab-track">
+      <div class="ab-track" role="progressbar" aria-label="Suggesting commanders">
         <div class="ab-track-fill is-indeterminate"></div>
       </div>
       <span class="ab-note">
@@ -108,7 +130,10 @@
   </section>
 
   <!-- ---- Step 2: commanders ---- -->
-  <section *ngIf="step === 'commanders'">
+  <section *ngIf="step === 'commanders'" aria-labelledby="ab-commanders-title">
+    <h2 class="sr-only" id="ab-commanders-title" tabindex="-1" data-step-focus>
+      Choose a commander
+    </h2>
     <div class="ab-toolbar">
       <button
         type="button"
@@ -162,13 +187,21 @@
                readout: one place to look instead of a dead button and a bar elsewhere. -->
           <div
             class="ab-cmd-progress"
+            tabindex="-1"
             *ngIf="planning && picked?.oracleId === c.oracleId; else buildBtn"
           >
             <div class="ab-progress-head">
               <span class="ab-stage">{{ stageLabel || 'Starting' }}</span>
-              <span class="ab-stage-count">{{ elapsed }}s</span>
+              <span class="ab-stage-count" aria-hidden="true">{{ elapsed }}s</span>
             </div>
-            <div class="ab-track">
+            <div
+              class="ab-track"
+              role="progressbar"
+              [attr.aria-label]="'Building ' + c.name"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              [attr.aria-valuenow]="indeterminate ? null : progress"
+            >
               <div
                 class="ab-track-fill"
                 [class.is-indeterminate]="indeterminate"
@@ -197,7 +230,7 @@
   <section *ngIf="step === 'plan' && plan as p">
     <div class="ab-summary">
       <div>
-        <h2 class="ab-cmd-name">{{ p.commanderName }}</h2>
+        <h2 class="ab-cmd-name" tabindex="-1" data-step-focus>{{ p.commanderName }}</h2>
         <p class="ab-note">
           {{ p.cards.length }} of {{ p.mainTarget }} slots filled
           <span *ngIf="p.cardsSkipped > 0">· {{ p.cardsSkipped }} rejected</span>
@@ -214,9 +247,13 @@
     <div class="ab-progress" *ngIf="assessing">
       <div class="ab-progress-head">
         <span class="ab-stage">{{ stageLabel }}</span>
-        <span class="ab-stage-count">{{ stageStep }}/{{ stageTotal }} · {{ elapsed }}s</span>
+        <span class="ab-stage-count" aria-hidden="true"
+          >{{ stageStep }}/{{ stageTotal }} · {{ elapsed }}s</span
+        >
       </div>
-      <div class="ab-track"><div class="ab-track-fill is-indeterminate"></div></div>
+      <div class="ab-track" role="progressbar" aria-label="Judging the deck">
+        <div class="ab-track-fill is-indeterminate"></div>
+      </div>
       <span class="ab-note">Checking the balance of what was built…</span>
     </div>
 
@@ -229,28 +266,27 @@
         class="ab-assess-toggle"
         *ngIf="a.findings.length"
         [attr.aria-expanded]="findingsOpen"
+        aria-controls="ab-findings"
         (click)="toggleFindings()"
       >
         {{ a.findings.length }} finding{{ a.findings.length === 1 ? '' : 's' }}
         <i
           class="bi"
+          aria-hidden="true"
           [class.bi-chevron-down]="!findingsOpen"
           [class.bi-chevron-up]="findingsOpen"
         ></i>
       </button>
 
-      <div
-        class="ab-finding"
-        *ngFor="let f of a.findings"
-        [attr.data-sev]="f.severity"
-        [hidden]="!findingsOpen"
-      >
-        <div class="ab-finding-head">
-          <span class="ab-finding-area">{{ f.area }}</span>
-          <span class="ab-sev" [class]="'ab-sev-' + f.severity">{{ f.severity }}</span>
+      <div id="ab-findings" [hidden]="!findingsOpen">
+        <div class="ab-finding" *ngFor="let f of a.findings" [attr.data-sev]="f.severity">
+          <div class="ab-finding-head">
+            <span class="ab-finding-area">{{ f.area }}</span>
+            <span class="ab-sev" [class]="'ab-sev-' + f.severity">{{ f.severity }}</span>
+          </div>
+          <p class="ab-finding-text">{{ f.finding }}</p>
+          <p class="ab-finding-fix" *ngIf="f.fix">{{ f.fix }}</p>
         </div>
-        <p class="ab-finding-text">{{ f.finding }}</p>
-        <p class="ab-finding-fix" *ngIf="f.fix">{{ f.fix }}</p>
       </div>
 
       <!-- Measured facts, stated without a verdict attached. -->
@@ -273,38 +309,49 @@
     </section>
 
     <div class="ab-review">
-      <div class="ab-review-tabs">
+      <div class="ab-review-tabs" role="tablist" aria-label="Cards by type" appTabKeys>
         <button
           type="button"
+          role="tab"
           class="ab-review-tab"
           *ngFor="let group of planByRole"
-          [class.is-active]="reviewTab === group.role"
+          [id]="'ab-tab-' + group.role"
+          aria-controls="ab-review-panel"
+          [class.is-active]="activeReviewTab === group.role"
+          [attr.aria-selected]="activeReviewTab === group.role"
+          [attr.tabindex]="activeReviewTab === group.role ? 0 : -1"
           (click)="setReviewTab(group.role)"
         >
           {{ group.role }} <span>{{ group.cards.length }}</span>
         </button>
       </div>
 
-      <ul class="ab-list">
-        <li class="ab-row" *ngFor="let row of reviewRows">
-          <button type="button" class="ab-row-btn" (click)="openCard(row.card.oracleId)">
-            <span
-              class="ab-row-art"
-              [style.background-image]="
-                row.card.imageUriArtCrop ? 'url(' + row.card.imageUriArtCrop + ')' : 'none'
-              "
-            ></span>
-            <span class="ab-row-name">{{ row.card.name }}</span>
-            <span class="ab-row-count" *ngIf="row.count > 1">×{{ row.count }}</span>
-            <span class="ab-row-type">{{ row.card.typeLine }}</span>
-            <app-mana-cost
-              class="ab-row-mana"
-              *ngIf="row.card.manaCost"
-              [cost]="row.card.manaCost"
-            ></app-mana-cost>
-          </button>
-        </li>
-      </ul>
+      <div
+        id="ab-review-panel"
+        role="tabpanel"
+        [attr.aria-labelledby]="'ab-tab-' + activeReviewTab"
+      >
+        <ul class="ab-list">
+          <li class="ab-row" *ngFor="let row of reviewRows">
+            <button type="button" class="ab-row-btn" (click)="openCard(row.card.oracleId)">
+              <span
+                class="ab-row-art"
+                [style.background-image]="
+                  row.card.imageUriArtCrop ? 'url(' + row.card.imageUriArtCrop + ')' : 'none'
+                "
+              ></span>
+              <span class="ab-row-name">{{ row.card.name }}</span>
+              <span class="ab-row-count" *ngIf="row.count > 1">×{{ row.count }}</span>
+              <span class="ab-row-type">{{ row.card.typeLine }}</span>
+              <app-mana-cost
+                class="ab-row-mana"
+                *ngIf="row.card.manaCost"
+                [cost]="row.card.manaCost"
+              ></app-mana-cost>
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
 
     <div class="ab-accept">

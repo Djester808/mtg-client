@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  ElementRef,
   HostListener,
   inject,
   OnDestroy,
@@ -26,6 +27,7 @@ import { DeckApiService } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { AiBuildPlan, CommanderSuggestion, PlannedCard } from '../../models/ai-builder.models';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type Step = 'brief' | 'commanders' | 'plan';
 
@@ -106,6 +108,7 @@ function stackCards(cards: PlannedCard[]): StackedCard[] {
     SelectMenuComponent,
     CardModalComponent,
     ManaCostComponent,
+    TabKeysDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ai-deck-builder.component.html',
@@ -170,6 +173,20 @@ export class AiDeckBuilderComponent implements OnDestroy {
   stageTotal = 4;
 
   /**
+   * What the page's one status line says while a long call runs (MtgEngine#92).
+   *
+   * The stage, and how far through the stages it is, and nothing that ticks: the seconds
+   * counter beside it changes every second, and a live region that changes every second
+   * is read out every second. The line only changes when the server reports a new stage.
+   */
+  get progressAnnouncement(): string {
+    if (this.suggesting) return 'Suggesting commanders. Usually under a minute.';
+    if (!this.planning) return '';
+    const label = this.stageLabel || 'Starting';
+    return this.stageStep > 0 ? `${label}, step ${this.stageStep} of ${this.stageTotal}` : label;
+  }
+
+  /**
    * The card open in the detail modal, or null.
    *
    * The real <app-card-modal>, the same one the deck and collection pages use — not a
@@ -184,6 +201,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
   private modalRequest = new Subscription();
   private readonly destroyed$ = new Subject<void>();
   private destroyed = false;
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
   /** Cards the model has named so far, reported live from the streamed answer. */
   namedSoFar = 0;
@@ -440,6 +458,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
               'No commanders matched. Try widening the colours, or turn off "only cards I own".';
           } else {
             this.step = 'commanders';
+            this.focusAfterRender('[data-step-focus]');
           }
           this.cdr.markForCheck();
         },
@@ -469,6 +488,9 @@ export class AiDeckBuilderComponent implements OnDestroy {
     this.planning = true;
     this.error = null;
     this.startTimer();
+    // The pressed button gives its slot to the progress readout; focus goes there with it
+    // instead of falling to <body>.
+    this.focusAfterRender('.ab-cmd-progress');
     this.cdr.markForCheck();
 
     this.decks
@@ -548,15 +570,15 @@ export class AiDeckBuilderComponent implements OnDestroy {
             // bar has nothing to measure and never leaves its starting position, which is
             // exactly how a working stream looked like a dead one.
             if (event.named !== undefined) this.namedSoFar = event.named;
-          } else if (event.type === 'plan') {
-            // The deck exists; show it while the assessment is still running.
+          } else if (event.type === 'plan' || event.type === 'final') {
+            // 'plan': the deck exists; show it while the assessment is still running.
+            // 'final': the verdict too (and the deck, if no 'plan' came first).
+            const arrived = this.step !== 'plan';
             this.plan = event.plan;
             this.step = 'plan';
-            this.persistDraft();
-          } else if (event.type === 'final') {
-            this.plan = event.plan;
-            this.step = 'plan';
-            this.planning = false;
+            if (event.type === 'plan') this.persistDraft();
+            else this.planning = false;
+            if (arrived) this.focusAfterRender('[data-step-focus]');
           } else {
             this.planning = false;
             this.error = event.message;
@@ -662,6 +684,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
     this.picked = null;
     this.step = 'commanders';
     this.deleteUncommittedDeck();
+    this.focusAfterRender('[data-step-focus]');
     this.cdr.markForCheck();
   }
 
@@ -683,7 +706,21 @@ export class AiDeckBuilderComponent implements OnDestroy {
 
   backToBrief(): void {
     this.step = 'brief';
+    this.focusAfterRender('.ab-textarea');
     this.cdr.markForCheck();
+  }
+
+  /**
+   * Renders now and moves focus to `selector` (MtgEngine#92).
+   *
+   * Each step replaces the section the pressed button lived in, which drops focus to
+   * <body>: the next Tab then starts again from the top of the page, and a screen reader
+   * says nothing about the new step. Focus goes to the new step's heading (or its first
+   * field) instead, the same rule RouteFocusService applies to a whole page.
+   */
+  private focusAfterRender(selector: string): void {
+    this.cdr.detectChanges();
+    this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
   }
 
   // ---- Plan presentation ---------------------------------------------------
@@ -749,9 +786,22 @@ export class AiDeckBuilderComponent implements OnDestroy {
     this.cdr.markForCheck();
   }
 
+  /**
+   * The tab that is open: the chosen one, or the first group when the plan has none of it
+   * (a plan with no lands has no Lands tab). Exactly one tab is selected, so the tab list
+   * always has one stop in the Tab order and the panel is never empty.
+   */
+  get activeReviewTab(): string {
+    const groups = this.planByRole;
+    return groups.some((g) => g.role === this.reviewTab)
+      ? this.reviewTab
+      : (groups[0]?.role ?? this.reviewTab);
+  }
+
   /** Cards in the open tab only — the list is ninety-nine long unsplit. */
   get reviewRows(): StackedCard[] {
-    return this.planByRole.find((g) => g.role === this.reviewTab)?.rows ?? [];
+    const tab = this.activeReviewTab;
+    return this.planByRole.find((g) => g.role === tab)?.rows ?? [];
   }
 
   manaClass(color: string): string {

@@ -413,7 +413,9 @@
           <span class="import-result-icon"
             ><i class="bi bi-check-circle-fill" aria-hidden="true"></i
           ></span>
-          <div>
+          <!-- Also the description of Open Deck, which takes focus: a status region that
+               arrives with its text is not read out by every screen reader. -->
+          <div id="import-result-summary">
             <div class="import-result-title">{{ importResult.deck.name }}</div>
             <div class="import-result-sub">
               {{ importResult.cardsResolved }} of {{ importResult.cardsTotal }} cards imported
@@ -434,6 +436,7 @@
             type="button"
             class="submit-btn"
             data-import-outcome-focus
+            aria-describedby="import-result-summary"
             (click)="goToImportedDeck()"
           >
             Open Deck →
@@ -447,7 +450,7 @@
           <span class="import-result-icon"
             ><i class="bi bi-x-circle-fill" aria-hidden="true"></i
           ></span>
-          <div>
+          <div id="import-error-summary">
             <div class="import-result-title">Import failed</div>
             <div class="import-result-sub">{{ importError }}</div>
           </div>
@@ -457,6 +460,7 @@
             type="button"
             class="cancel-btn"
             data-import-outcome-focus
+            aria-describedby="import-error-summary"
             (click)="backToImportForm()"
           >
             ← Back

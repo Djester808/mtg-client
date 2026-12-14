@@ -3180,6 +3180,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.legality.formatLabel(format);
   }
 
+  /**
+   * The format's whole name, for the format button's accessible name (MtgEngine#92). The
+   * button shows the short label ("CMDR"), which a screen reader spells out letter by letter.
+   */
+  formatName(format: string | null): string {
+    return format ? format.charAt(0).toUpperCase() + format.slice(1) : 'No format';
+  }
+
   hasFormatViolations(deck: DeckDetailDto): boolean {
     return this.legality.hasFormatViolations(deck);
   }

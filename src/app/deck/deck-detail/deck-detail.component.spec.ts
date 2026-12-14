@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
@@ -3034,6 +3034,96 @@ describe('DeckDetailComponent — violation panel', () => {
     );
   });
 
+  // MtgEngine#243: the checks that open a list were spans with a click handler, so Tab
+  // skipped them and a keyboard could never see which cards broke the rule.
+  describe('by keyboard (MtgEngine#243)', () => {
+    async function judgedPage() {
+      const ctx = await setup();
+      ctx.store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: judged(panelCards) },
+      });
+      ctx.fixture.detectChanges();
+      const el: HTMLElement = ctx.fixture.nativeElement;
+      const check = (type: string) =>
+        el.querySelector<HTMLButtonElement>(`.cp-check[data-check="${type}"]`)!;
+      return { ...ctx, el, check };
+    }
+    const escape = (target: Element) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+
+    for (const [type, label, title] of [
+      ['singleton', 'Singleton (1)', 'Singleton Violations'],
+      ['color-id', 'Color ID (1)', 'Color Identity Violations'],
+      ['banned', 'Legality (1)', 'Not Legal in Commander'],
+    ]) {
+      it(`${label} is a button in the Tab order that opens its list and closes back to itself`, async () => {
+        const { el, fixture, check, component } = await judgedPage();
+        const btn = check(type);
+        expect(btn.tagName).toBe('BUTTON');
+        expect(btn.type).toBe('button');
+        expect(btn.tabIndex).toBe(0);
+        expect(btn.disabled).toBeFalse();
+        expect(btn.textContent!.replace(/\s+/g, ' ').trim()).toBe(label);
+        expect(btn.getAttribute('aria-expanded')).toBe('false');
+
+        // Enter and Space on a native button are a click: the browser guarantees it.
+        btn.focus();
+        btn.click();
+        fixture.detectChanges();
+
+        const panel = el.querySelector<HTMLElement>('#violation-panel')!;
+        expect(panel.getAttribute('role')).toBe('dialog');
+        expect(panel.getAttribute('aria-modal')).toBe('true');
+        expect(
+          el.querySelector('#' + panel.getAttribute('aria-labelledby'))!.textContent!.trim(),
+        ).toBe(title);
+        expect(btn.getAttribute('aria-expanded')).toBe('true');
+        expect(btn.getAttribute('aria-controls')).toBe('violation-panel');
+        expect(panel.contains(document.activeElement)).toBeTrue();
+
+        escape(document.activeElement!);
+        fixture.detectChanges();
+        expect(component.violationPanelType).toBeNull();
+        expect(el.querySelector('#violation-panel')).toBeNull();
+        expect(document.activeElement).toBe(check(type));
+        expect(check(type).getAttribute('aria-expanded')).toBe('false');
+      });
+    }
+
+    it('a check that passes is text, not a control', async () => {
+      const { el, store, fixture } = await judgedPage();
+      const deck = judged([makeDeckCard({ id: 'ok', oracleId: 'ok' })]);
+      store.setState({
+        ...INITIAL_STATE,
+        deck: {
+          ...INITIAL_STATE.deck,
+          activeDeck: { ...deck, legality: { ...deck.legality!, cards: [] } },
+        },
+      });
+      fixture.detectChanges();
+      const singleton = el.querySelector<HTMLElement>('.cp-check.ok:not([data-check])');
+      expect(singleton).not.toBeNull();
+      expect(el.querySelector('button.cp-check')).toBeNull();
+    });
+
+    it('names each card in the list: its name opens it, and Remove says which card it removes', async () => {
+      const { el, fixture, check } = await judgedPage();
+      check('singleton').click();
+      fixture.detectChanges();
+      const panel = el.querySelector<HTMLElement>('#violation-panel')!;
+      const remove = panel.querySelector<HTMLButtonElement>('.vp-remove-btn')!;
+      // The fixture card has no details, so its name falls back to the oracle id.
+      expect(remove.getAttribute('aria-label')).toBe('Remove dup from deck');
+      expect(panel.querySelector('.vp-card-name')!.tagName).toBe('BUTTON');
+      expect(panel.querySelector('.vp-card-name')!.textContent!.trim()).toBe('dup');
+      expect(panel.querySelector('.vp-thumb')!.getAttribute('aria-hidden')).toBe('true');
+      expect(panel.querySelector('.vp-close')!.getAttribute('aria-label')).toBe('Close');
+    });
+  });
+
   it('shows the illegal colours the server judged against both partners (CR 702.124c)', async () => {
     // Thrasios (G/U) + Tymna (W/B): black is legal, so Rakdos Charm (B/R) is illegal by red only.
     // Measured against the first commander alone it would wrongly read "BR".
@@ -3295,5 +3385,134 @@ describe('Publication draft restoration', () => {
     fixture.destroy();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('compleat.draft.v1.publish-owner.publish.deck-1');
+  });
+});
+
+// ── Keyboard and screen readers (MtgEngine#92) ───────────────────────────────
+
+describe('DeckDetailComponent — keyboard and screen readers', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function page(deck: DeckDetailDto = makeDeck([], 'commander')) {
+    const ctx = await setup();
+    ctx.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    ctx.fixture.detectChanges();
+    return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
+  }
+  const press = (target: Element, key: string) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+  it('Publish opens a labelled dialog at the description; Escape closes it back to Publish', async () => {
+    const { el, fixture, component } = await page();
+    const opener = el.querySelector<HTMLButtonElement>('button.publish-btn')!;
+    opener.focus();
+    opener.click();
+    fixture.detectChanges();
+
+    const dialog = el.querySelector<HTMLElement>('.publish-modal')!;
+    expect(dialog.getAttribute('role')).toBe('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(
+      el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
+    ).toBe('Publish to Forum');
+    const description = dialog.querySelector('textarea')!;
+    expect(description.getAttribute('aria-label')).toBe('Description');
+    expect(document.activeElement).toBe(description);
+
+    press(description, 'Escape');
+    fixture.detectChanges();
+    expect(component.showPublishModal).toBeFalse();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('the format picker is a menu: focus goes in, arrows move, Escape closes it back to its button', async () => {
+    const { el, fixture, component } = await page();
+    const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-label')).toBe('Format: Commander');
+    trigger.click();
+    fixture.detectChanges();
+
+    const menu = el.querySelector<HTMLElement>('#format-menu')!;
+    expect(menu.getAttribute('role')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((i) => i.textContent!.trim())).toEqual([
+      'No Format',
+      'Commander',
+      'Brawl',
+      'Oathbreaker',
+      'Standard',
+      'Pioneer',
+      'Modern',
+      'Legacy',
+      'Vintage',
+      'Pauper',
+    ]);
+    expect(items.map((i) => i.getAttribute('aria-current'))).toEqual([
+      null,
+      'true',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    press(document.activeElement!, 'ArrowDown');
+    expect(document.activeElement).toBe(items[1]);
+
+    press(document.activeElement!, 'Escape');
+    fixture.detectChanges();
+    expect(component.showFormatMenu).toBeFalse();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('choosing a format closes the menu, sends that format, and leaves focus on the button', async () => {
+    const { el, fixture, component, store } = await page();
+    const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
+    trigger.click();
+    fixture.detectChanges();
+    const modern = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (i) => i.textContent!.trim() === 'Modern',
+    )!;
+    modern.focus();
+    modern.click();
+    fixture.detectChanges();
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', format: 'modern' }),
+    );
+    expect(component.showFormatMenu).toBeFalse();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('gives every icon-only control in the header a name', async () => {
+    const { el } = await page({ ...makeDeck([], 'commander'), tags: ['tokens'] });
+    expect(el.querySelector('.rename-btn')!.getAttribute('aria-label')).toBe('Rename deck');
+    expect(el.querySelector('.deck-tag-remove')!.getAttribute('aria-label')).toBe(
+      'Remove tag tokens',
+    );
+    const cover = el.querySelector<HTMLElement>('.vbar-cover')!;
+    expect(cover.tagName).toBe('BUTTON');
+    expect(cover.getAttribute('aria-label')).toBe('Set a cover image');
+  });
+
+  it('the sort reset warning is an alert dialog that Escape cancels', async () => {
+    const { el, fixture, component } = await page();
+    component.showSortResetModal = true;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const dialog = el.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(
+      el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
+    ).toBe('Reset Layout?');
+    expect(dialog.contains(document.activeElement)).toBeTrue();
+    press(document.activeElement!, 'Escape');
+    fixture.detectChanges();
+    expect(component.showSortResetModal).toBeFalse();
   });
 });

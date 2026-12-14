@@ -3311,8 +3311,13 @@ app-deck-detail {
     flex-shrink: 0;
     padding: 0 1px;
     line-height: 1;
+    // A <button> (MtgEngine#92): no button chrome, and shown whenever it has keyboard focus.
+    background: none;
+    border: 0;
+    margin: 0;
 
-    .free-col-header:hover & {
+    .free-col-header:hover &,
+    &:focus-visible {
       opacity: 1;
     }
     &:hover {
@@ -4644,9 +4649,21 @@ app-deck-detail {
     // to carry only a right border, which read as a panel divider rather than a card.
     border: 1px solid var(--border-dim);
     border-radius: 6px;
+    // A button (MtgEngine#92), drawn as the thumbnail it was.
+    display: block;
+    padding: 0;
+    margin: 0;
+    background: none;
+    color: inherit;
 
-    &:hover .vbar-cover-overlay {
+    &:hover .vbar-cover-overlay,
+    &:focus-visible .vbar-cover-overlay {
       opacity: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
     }
   }
 
@@ -4898,6 +4915,20 @@ app-deck-detail {
       align-items: center;
       justify-content: center;
       cursor: pointer;
+    }
+
+    // The empty slot is a <button> (it opens the commander search): drawn as the card it was.
+    &:is(button) {
+      padding: 0;
+      margin: 0;
+      border: 0;
+      font: inherit;
+      color: inherit;
+
+      &:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
     }
   }
 
@@ -5576,10 +5607,20 @@ app-deck-detail {
     cursor: pointer;
     user-select: none;
     transition: filter 0.15s;
+    // A <button> (it toggles the bracket guide, MtgEngine#92), drawn as the badge it was:
+    // full width, as the flex span was.
+    width: 100%;
+    margin: 0;
+    line-height: inherit;
 
     &:hover,
     &.is-open {
       filter: brightness(1.25);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
     }
 
     &.bracket-1 {

@@ -161,3 +161,59 @@ describe('CoverPickerModalComponent — close / overlayClick', () => {
     expect(component.closed.emit).not.toHaveBeenCalled();
   });
 });
+
+// ── Keyboard and screen readers (MtgEngine#92) ───────────────────────────────
+
+describe('CoverPickerModalComponent — keyboard and screen readers', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('is a labelled modal dialog that starts in the search field', async () => {
+    const { fixture } = await setup();
+    const el: HTMLElement = fixture.nativeElement;
+    const dialog = el.querySelector<HTMLElement>('.cp-modal')!;
+    expect(dialog.getAttribute('role')).toBe('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(
+      el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
+    ).toBe('Set Cover Image');
+    const search = el.querySelector<HTMLInputElement>('.cp-search-input')!;
+    expect(search.getAttribute('aria-label')).toBe('Search any card by name');
+    expect(document.activeElement).toBe(search);
+    expect(el.querySelector('.cp-close')!.getAttribute('aria-label')).toBe('Close');
+  });
+
+  it('Escape closes it', async () => {
+    const { component, fixture } = await setup();
+    spyOn(component.closed, 'emit');
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('.cp-search-input')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(component.closed.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('each result is a button named after its card that says whether it is the cover', async () => {
+    const { component, fixture } = await setup('art.jpg');
+    component.results = [
+      makeCardDto({ name: 'Llanowar Elves' }),
+      makeCardDto({ name: 'Forest', imageUriArtCrop: 'forest.jpg' }),
+    ];
+    component.searched = true;
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    const thumbs = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.cp-thumb'),
+    );
+    expect(thumbs.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON']);
+    expect(thumbs.map((t) => t.getAttribute('aria-label'))).toEqual(['Llanowar Elves', 'Forest']);
+    expect(thumbs.map((t) => t.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    // The name is the button's; the image inside repeats nothing.
+    expect(thumbs[0].querySelector('img')!.getAttribute('alt')).toBe('');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent!.trim(),
+    ).toBe('2 results');
+
+    spyOn(component.coverSelected, 'emit');
+    thumbs[1].click();
+    expect(component.coverSelected.emit).toHaveBeenCalledOnceWith('forest.jpg');
+  });
+});

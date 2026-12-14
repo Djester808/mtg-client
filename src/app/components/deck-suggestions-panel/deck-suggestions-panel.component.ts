@@ -28,6 +28,7 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { CardModalComponent } from '../card-modal/card-modal.component';
 import { SearchInputComponent } from '../search-input/search-input.component';
 import { ToBodyDirective } from '../../shared/to-body.directive';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { FlightSource } from '../../shared/fly-card';
 
 /**
@@ -58,6 +59,7 @@ export interface SuggestionCategory {
     SearchInputComponent,
     SetIconComponent,
     ToBodyDirective,
+    DialogFocusDirective,
   ],
   templateUrl: './deck-suggestions-panel.component.html',
   styleUrls: ['./deck-suggestions-panel.component.scss'],
