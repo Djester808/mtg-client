@@ -1,7 +1,13 @@
 import { DeckLegalityService } from './deck-legality.service';
-import { CollectionCardDto, ManaColor } from '../models/card.models';
-import { DeckDetailDto } from '../services/deck-api.service';
+import { CollectionCardDto } from '../models/card.models';
+import {
+  CardLegalityIssue,
+  DeckDetailDto,
+  DeckLegalityDto,
+  DeckLegalityIssue,
+} from '../services/deck-api.service';
 import { makeCard } from '../testing/test-factories';
+import { ManaColor } from '../models/enums';
 
 function makeDeckCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -38,98 +44,195 @@ function makeDeck(
   } as DeckDetailDto;
 }
 
+/** The server's verdict (GET /api/decks/{id}); the client only renders it. */
+function verdict(
+  cards: Record<string, CardLegalityIssue[]> = {},
+  issues: DeckLegalityIssue[] = [],
+  outside: Record<string, ManaColor[]> = {},
+): DeckLegalityDto {
+  const entries = Object.entries(cards);
+  return {
+    isLegal: entries.length === 0 && issues.length === 0,
+    cardCount: 100,
+    issues,
+    cards: entries.map(([oracleId, cardIssues]) => ({
+      oracleId,
+      name: oracleId,
+      copies: 1,
+      issues: cardIssues,
+      outsideColors: outside[oracleId] ?? [],
+    })),
+  };
+}
+
 describe('DeckLegalityService', () => {
   let svc: DeckLegalityService;
   beforeEach(() => (svc = new DeckLegalityService()));
 
-  it('combines both commanders color identities', () => {
-    const first = makeDeckCard({
-      oracleId: 'red',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const second = makeDeckCard({
-      id: 'second',
-      oracleId: 'blue',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }),
-    });
-    const spell = makeDeckCard({
-      id: 'spell',
-      oracleId: 'spell',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }),
-    });
-    const deck = makeDeck([first, second, spell], {
-      commanderOracleId: 'red',
-      secondaryCommanderOracleId: 'blue',
-    });
-    expect(svc.colorIdentityViolations(deck)).toEqual([]);
-  });
-  // ---- singleton ----------------------------------------------------
+  // ---- the server's verdict, mapped onto rows ----------------------
 
-  it('flags a non-basic card appearing more than once by copies', () => {
-    const deck = makeDeck([makeDeckCard({ id: 'a', oracleId: 'o', quantity: 2 })]);
-    expect(svc.singletonViolations(deck).map((c) => c.id)).toEqual(['a']);
-  });
-
-  it('flags copies split across two printing rows of the same oracle id', () => {
-    const deck = makeDeck([
-      makeDeckCard({ id: 'a', oracleId: 'o', scryfallId: 's1', quantity: 1 }),
-      makeDeckCard({ id: 'b', oracleId: 'o', scryfallId: 's2', quantity: 1 }),
-    ]);
-    expect(
-      svc
-        .singletonViolations(deck)
-        .map((c) => c.id)
-        .sort(),
-    ).toEqual(['a', 'b']);
-  });
-
-  it('never flags basic lands', () => {
-    const basic = makeDeckCard({
-      id: 'plains',
-      oracleId: 'plains',
+  it('does not flag Relentless Rats x30 when the server finds the deck legal (#129)', () => {
+    const rats = makeDeckCard({
+      id: 'rats',
+      oracleId: 'rats',
       quantity: 30,
-      cardDetails: makeCard({ name: 'Plains', supertypes: ['Basic'] }),
+      cardDetails: makeCard({ name: 'Relentless Rats' }),
     });
-    expect(svc.singletonViolations(makeDeck([basic]))).toHaveSize(0);
+    const deck = makeDeck([rats], { legality: verdict() });
+
+    expect(svc.singletonViolations(deck)).toEqual([]);
+    expect(svc.cardViolationType(rats, deck)).toBeNull();
+    expect(svc.hasCommanderViolations(deck)).toBeFalse();
   });
 
-  it('ignores side/maybe boards for singleton', () => {
-    const deck = makeDeck([makeDeckCard({ id: 'a', oracleId: 'o', quantity: 2, board: 'side' })]);
-    expect(svc.singletonViolations(deck)).toHaveSize(0);
-  });
-
-  // ---- color identity ----------------------------------------------
-
-  it('flags cards outside the commander color identity', () => {
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'cmdr-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const offColor = makeDeckCard({
+  it('flags a not_legal card the server reports, which the old banned-only check missed (#129)', () => {
+    const card = makeDeckCard({
       id: 'x',
-      oracleId: 'x-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }),
+      oracleId: 'x',
+      cardDetails: makeCard({ legalities: { commander: 'not_legal' } }),
     });
-    const deck = makeDeck([cmdr, offColor], { commanderOracleId: 'cmdr-o' });
-    expect(svc.colorIdentityViolations(deck).map((c) => c.id)).toEqual(['x']);
+    const deck = makeDeck([card], { legality: verdict({ x: ['NotLegal'] }) });
+
+    expect(svc.notLegalInCommander(deck)).toEqual([card]);
+    expect(svc.cardViolationType(card, deck)).toBe('banned');
+    expect(svc.notLegalNote(card, deck)).toBe('Not legal in Commander');
+    expect(svc.hasCommanderViolations(deck)).toBeTrue();
   });
 
-  it('returns none when there is no commander', () => {
-    const deck = makeDeck([
-      makeDeckCard({ cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }) }),
-    ]);
-    expect(svc.colorIdentityViolations(deck)).toHaveSize(0);
+  it('says banned for a banned card and reads each card its own verdict', () => {
+    const banned = makeDeckCard({ id: 'b', oracleId: 'b' });
+    const notLegal = makeDeckCard({ id: 'n', oracleId: 'n' });
+    const deck = makeDeck([banned, notLegal], {
+      legality: verdict({ b: ['Banned'], n: ['NotLegal'] }),
+    });
+
+    expect(svc.notLegalInCommander(deck)).toEqual([banned, notLegal]);
+    expect(svc.notLegalNote(banned, deck)).toBe('Banned in Commander');
+    expect(svc.notLegalNote(notLegal, deck)).toBe('Not legal in Commander');
   });
 
-  // ---- banned / game changers --------------------------------------
+  it('words the note without a verdict or a verdict row instead of throwing', () => {
+    const card = makeDeckCard({ id: 'x', oracleId: 'x' });
 
-  it('flags banned cards', () => {
-    const deck = makeDeck([
-      makeDeckCard({ id: 'b', cardDetails: makeCard({ legalities: { commander: 'banned' } }) }),
-    ]);
-    expect(svc.bannedInCommander(deck).map((c) => c.id)).toEqual(['b']);
+    expect(svc.notLegalNote(card, makeDeck([card]))).toBe('Not legal in Commander');
+    expect(
+      svc.notLegalNote(card, makeDeck([card], { legality: verdict({ other: ['Banned'] }) })),
+    ).toBe('Not legal in Commander');
   });
+
+  it('flags every printing row of a card the server reports as too many copies', () => {
+    const a = makeDeckCard({ id: 'a', oracleId: 'o', scryfallId: 's1' });
+    const b = makeDeckCard({ id: 'b', oracleId: 'o', scryfallId: 's2' });
+    const other = makeDeckCard({ id: 'c', oracleId: 'other' });
+    const deck = makeDeck([a, b, other], { legality: verdict({ o: ['TooManyCopies'] }) });
+
+    expect(svc.singletonViolations(deck)).toEqual([a, b]);
+    expect(svc.cardViolationType(a, deck)).toBe('singleton');
+    expect(svc.cardViolationType(other, deck)).toBeNull();
+  });
+
+  it('names the outside colours the server judged against both partners (CR 702.124c)', () => {
+    // Thrasios (G/U) + Tymna (W/B): black is legal, so Rakdos Charm (B/R) is outside by red only.
+    const charm = makeDeckCard({
+      id: 'charm',
+      oracleId: 'charm',
+      cardDetails: makeCard({ colorIdentity: [ManaColor.Black, ManaColor.Red] }),
+    });
+    const deck = makeDeck([charm], {
+      commanderOracleId: 'thrasios',
+      secondaryCommanderOracleId: 'tymna',
+      legality: verdict({ charm: ['ColorIdentity'] }, [], { charm: [ManaColor.Red] }),
+    });
+
+    expect(svc.outsideColors(charm, deck)).toBe('R');
+  });
+
+  it('writes several outside colours as one run of letters, in the order the server sent', () => {
+    const card = makeDeckCard({ oracleId: 'gw' });
+    const deck = makeDeck([card], {
+      legality: verdict({ gw: ['ColorIdentity'] }, [], { gw: [ManaColor.White, ManaColor.Green] }),
+    });
+
+    expect(svc.outsideColors(card, deck)).toBe('WG');
+  });
+
+  it('names no outside colours for a card the verdict does not list', () => {
+    const card = makeDeckCard({ oracleId: 'absent' });
+    const deck = makeDeck([card], {
+      legality: verdict({ other: ['ColorIdentity'] }, [], { other: [ManaColor.Red] }),
+    });
+
+    expect(svc.outsideColors(card, deck)).toBe('');
+  });
+
+  it('maps colour identity, both, and not-legal-first onto the row type', () => {
+    const color = makeDeckCard({ id: 'c', oracleId: 'c' });
+    const both = makeDeckCard({ id: 'b', oracleId: 'b' });
+    const all = makeDeckCard({ id: 'a', oracleId: 'a' });
+    const deck = makeDeck([color, both, all], {
+      legality: verdict({
+        c: ['ColorIdentity'],
+        b: ['TooManyCopies', 'ColorIdentity'],
+        a: ['Banned', 'TooManyCopies', 'ColorIdentity'],
+      }),
+    });
+
+    expect(svc.colorIdentityViolations(deck)).toEqual([color, both, all]);
+    expect(svc.cardViolationType(color, deck)).toBe('color-id');
+    expect(svc.cardViolationType(both, deck)).toBe('both');
+    expect(svc.cardViolationClass(both, deck)).toContain('violation-both');
+    expect(svc.cardViolationType(all, deck)).toBe('banned');
+  });
+
+  it('never flags side or maybe board rows: Commander has no sideboard (CR 903.5e)', () => {
+    const side = makeDeckCard({ id: 's', oracleId: 'o', board: 'side' });
+    const deck = makeDeck([side], { legality: verdict({ o: ['Banned', 'TooManyCopies'] }) });
+
+    expect(svc.notLegalInCommander(deck)).toEqual([]);
+    expect(svc.singletonViolations(deck)).toEqual([]);
+    expect(svc.cardViolationType(side, deck)).toBeNull();
+  });
+
+  it('shows no violations on a Commander deck the server has not judged yet', () => {
+    const deck = makeDeck([makeDeckCard({ quantity: 3 })]);
+
+    expect(svc.hasCommanderViolations(deck)).toBeFalse();
+    expect(svc.commanderProblem(deck)).toBeNull();
+  });
+
+  it('reports no commander violations outside the commander format', () => {
+    const deck = makeDeck([makeDeckCard({ quantity: 3 })], {
+      format: 'standard',
+      legality: verdict({ 'oracle-1': ['TooManyCopies'] }, ['NoCommander']),
+    });
+
+    expect(svc.hasCommanderViolations(deck)).toBeFalse();
+    expect(svc.commanderProblem(deck)).toBeNull();
+    expect(svc.cardViolationType(deck.cards[0], deck)).toBeNull();
+  });
+
+  // ---- the commander designation -----------------------------------
+
+  it('words each commander problem the server reports', () => {
+    const problem = (issue: DeckLegalityIssue) =>
+      svc.commanderProblem(makeDeck([], { legality: verdict({}, ['DeckSize', issue]) }));
+
+    expect(problem('NoCommander')).toBe('Choose a commander.');
+    expect(problem('CommanderNotInDeck')).toBe('The commander is not in the main deck.');
+    expect(problem('IneligibleCommander')).toBe('This card cannot be a commander.');
+    expect(problem('IncompatiblePair')).toBe(
+      'These two cannot be commanders together: their partner abilities do not match.',
+    );
+  });
+
+  it('has no commander problem when only the deck size is wrong', () => {
+    const deck = makeDeck([], { legality: verdict({}, ['DeckSize']) });
+
+    expect(svc.commanderProblem(deck)).toBeNull();
+    expect(svc.hasCommanderViolations(deck)).toBeTrue();
+  });
+
+  // ---- game changers -----------------------------------------------
 
   it('collects game changers', () => {
     const deck = makeDeck([
@@ -137,30 +240,6 @@ describe('DeckLegalityService', () => {
       makeDeckCard({ id: 'reg', cardDetails: makeCard({ gameChanger: false }) }),
     ]);
     expect(svc.gameChangerCards(deck).map((c) => c.id)).toEqual(['gc']);
-  });
-
-  // ---- card violation type/class -----------------------------------
-
-  it('reports banned with highest priority, then both/singleton/color-id', () => {
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'cmdr-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const both = makeDeckCard({
-      id: 'both',
-      oracleId: 'both-o',
-      quantity: 2,
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }),
-    });
-    const deck = makeDeck([cmdr, both], { commanderOracleId: 'cmdr-o' });
-    expect(svc.cardViolationType(both, deck)).toBe('both');
-    expect(svc.cardViolationClass(both, deck)).toContain('violation-both');
-  });
-
-  it('returns null violation type outside commander format', () => {
-    const deck = makeDeck([makeDeckCard({ quantity: 3 })], { format: 'standard' });
-    expect(svc.cardViolationType(deck.cards[0], deck)).toBeNull();
   });
 
   // ---- format violations -------------------------------------------
@@ -218,7 +297,7 @@ describe('DeckLegalityService', () => {
   });
 
   it('caches by deck identity — same object returns the same arrays', () => {
-    const deck = makeDeck([makeDeckCard({ quantity: 2 })]);
-    expect(svc.singletonViolations(deck)).toBe(svc.singletonViolations(deck));
+    const deck = makeDeck([makeDeckCard()], { legality: verdict({ 'oracle-1': ['Banned'] }) });
+    expect(svc.notLegalInCommander(deck)).toBe(svc.notLegalInCommander(deck));
   });
 });
