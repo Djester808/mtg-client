@@ -29,7 +29,10 @@
   >
     {{ showInsights() ? 'Close insights' : 'Insights' }}
   </button>
-  <div class="export-actions" aria-label="Export full collection">
+  <div class="export-actions" role="group" aria-label="Import and export">
+    <button type="button" (click)="showImport.set(true)" [disabled]="busy()">
+      <i class="bi bi-upload" aria-hidden="true"></i> Import CSV
+    </button>
     <button type="button" (click)="download('csv')" [disabled]="busy()">
       <i class="bi bi-download" aria-hidden="true"></i> Export CSV
     </button>
@@ -41,6 +44,14 @@
     Value visibility could not be saved on this device.
   </p>
 </div>
+
+<app-collection-import
+  *ngIf="showImport()"
+  [collectionId]="collection.id"
+  [collectionName]="collection.name"
+  (closed)="showImport.set(false)"
+  (imported)="refresh()"
+/>
 
 <app-collection-insights
   *ngIf="showInsights()"

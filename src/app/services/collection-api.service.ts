@@ -20,6 +20,12 @@ import {
   MergeCollectionsRequest,
   MergeCollectionsResultDto,
 } from '../models/card.models';
+import {
+  CollectionImportLine,
+  CollectionImportPreviewDto,
+  CollectionImportResultDto,
+  CollectionImportSource,
+} from '../models/collection-import.models';
 
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {
@@ -42,6 +48,37 @@ export class CollectionApiService {
   private readonly base = '/api/collections';
 
   constructor(private http: HttpClient) {}
+
+  /** Reads an exported CSV and matches its rows; writes nothing. */
+  previewImport(
+    id: string,
+    file: File,
+    source: CollectionImportSource | null,
+  ): Observable<CollectionImportPreviewDto> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return this.http.post<CollectionImportPreviewDto>(
+      `${this.base}/${encodeURIComponent(id)}/import/preview`,
+      body,
+      source ? { params: { source } } : {},
+    );
+  }
+
+  /** Sets each line's printing, language and finish to its count, with an hour of Undo. */
+  importCards(
+    id: string,
+    lines: CollectionImportLine[],
+    undoLabel: string,
+  ): Observable<CollectionImportResultDto> {
+    return this.changed(
+      this.http.post<CollectionImportResultDto>(
+        `${this.base}/${encodeURIComponent(id)}/import`,
+        { lines },
+        { observe: 'response' },
+      ),
+      undoLabel,
+    );
+  }
 
   exportCollection(id: string, format: 'csv' | 'text') {
     return this.http.get(this.base + '/' + encodeURIComponent(id) + '/export', {
