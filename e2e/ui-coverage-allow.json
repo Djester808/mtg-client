@@ -3,5 +3,5 @@
   "src/app/components/navbar/navbar.component.ts": "Chrome present in every shoot.js route capture at both phone widths, and its collapsed drawer is driven by e2e/_verify-nav-rules.js.",
   "src/app/components/card-search-panel/card-search-panel.component.ts": "Covered by e2e/verify-same.js, which pixel-diffs its filter block against the other three hosts.",
   "src/app/components/card-options-menu/card-options-menu.component.ts": "No host renders it since the game board was removed (0d643f4), so no route can capture it; MtgEngine#40 lists it for deletion. Its placement is measured in real Chrome by its own spec.",
-  "src/app/components/user-avatar/user-avatar.component.ts":"A fixed-size circle with no layout of its own, rendered inside surfaces the harness already captures: the players grid (shoot.js 'players'), the profile hero (shoot.js 'profile') and the account page (shoot.js 'account')."
+  "src/app/components/user-avatar/user-avatar.component.ts": "A fixed-size circle with no layout of its own, rendered inside surfaces the harness already captures: the players grid (shoot.js 'players'), the profile hero (shoot.js 'profile') and the account page (shoot.js 'account')."
 }

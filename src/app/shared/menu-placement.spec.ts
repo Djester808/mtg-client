@@ -90,6 +90,11 @@ describe('placeMenu', () => {
     expect(placed.maxWidth).toBe(344);
   });
 
+  it('never asks for a negative width when the edge margins leave no room', () => {
+    // edge 200 puts the left edge at 220, past 380 - 200: no room is 0, not -40.
+    expect(placeMenu(at(100, 100), size, safe, { edge: 200 }).maxWidth).toBe(0);
+  });
+
   it('gives an end-aligned menu the room from its left edge to the right inset', () => {
     expect(placeMenu(at(300, 100), size, safe, { align: 'end' })).toEqual(
       jasmine.objectContaining({ left: 240, maxWidth: 132 }),
