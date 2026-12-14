@@ -1,6 +1,7 @@
 import { Component, ElementRef, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgIf } from '@angular/common';
+import { By } from '@angular/platform-browser';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { TileMenuComponent, TileMenuItem } from './tile-menu.component';
 
@@ -182,6 +183,93 @@ describe('TileMenuComponent', () => {
     fixture.detectChanges();
     document.dispatchEvent(new Event('scroll'));
     expect(host.closed).toBe(0);
+  });
+
+  it('never reports closed again once it is gone, however the page scrolls', () => {
+    openAt(100, 100);
+    const menu = fixture.debugElement.query(By.directive(TileMenuComponent))
+      .componentInstance as TileMenuComponent;
+    let late = 0;
+    menu.closed.subscribe(() => late++);
+    host.open = false;
+    fixture.detectChanges();
+    // A pane that scrolls: scroll does not bubble, so only a capture listener would hear it.
+    const list = document.createElement('div');
+    document.body.appendChild(list);
+    list.dispatchEvent(new Event('scroll'));
+    document.dispatchEvent(new Event('scroll'));
+    list.remove();
+    expect(late).toBe(0);
+  });
+
+  it('keeps each row on its own element when the rows are reordered', () => {
+    const menu = openAt(100, 100);
+    const before = rows(menu);
+    host.items = [{ ...ITEMS[1] }, { ...ITEMS[0] }, { ...ITEMS[2] }];
+    fixture.detectChanges();
+    const after = rows(menu);
+    expect(after.map((r) => r.textContent!.trim())).toEqual([
+      'Set Cover Image',
+      'Rename',
+      'Delete',
+    ]);
+    // The Rename button moved, it was not rewritten: focus or a press on it survives.
+    expect(after[1]).toBe(before[0]);
+    expect(after[0]).toBe(before[1]);
+  });
+
+  it('shows each row’s icon', () => {
+    const menu = openAt(100, 100);
+    expect(rows(menu).map((r) => Array.from(r.querySelector('i')!.classList).sort())).toEqual([
+      ['bi', 'bi-pencil'],
+      ['bi', 'bi-image'],
+      ['bi', 'bi-trash'],
+    ]);
+  });
+
+  it('hands focus back without scrolling the list to the trigger', () => {
+    const pane = document.createElement('div');
+    pane.style.cssText =
+      'position: fixed; top: 0; left: 0; width: 200px; height: 100px; overflow: auto';
+    pane.innerHTML = '<div style="height: 1000px"></div><button type="button">⋮</button>';
+    document.body.appendChild(pane);
+    const trigger = pane.querySelector('button')!;
+    const solo = TestBed.createComponent(TileMenuComponent);
+    try {
+      solo.componentRef.setInput('anchor', trigger);
+      solo.componentRef.setInput('menuId', 'm-2');
+      solo.componentRef.setInput('label', 'Options');
+      solo.componentRef.setInput('items', ITEMS);
+      solo.detectChanges();
+      document.querySelector<HTMLButtonElement>('#m-2 [role="menuitem"]')!.click();
+      expect(document.activeElement).toBe(trigger);
+      expect(pane.scrollTop).toBe(0);
+    } finally {
+      solo.destroy();
+      pane.remove();
+    }
+  });
+
+  it('never runs past the bottom of the safe area: a long menu scrolls inside itself', () => {
+    host.items = Array.from({ length: 30 }, (_, i) => ({
+      id: `i${i}`,
+      label: `Row ${i}`,
+      icon: 'bi-dot',
+    }));
+    const menu = openAt(300, 40);
+    expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      safeAreaBox(document).bottom - 8,
+    );
+    expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);
+  });
+
+  it('never runs past the sides of the safe area, however long a label is', () => {
+    host.items = [{ id: 'long', label: 'Merge into '.repeat(40), icon: 'bi-box-arrow-in-right' }];
+    const menu = openAt(innerWidth - 60, 40);
+    const r = menu.getBoundingClientRect();
+    const safe = safeAreaBox(document);
+    expect(r.left).toBe(safe.left + 8);
+    expect(r.right).toBe(safe.right - 8);
   });
 
   it('follows its trigger when the window resizes', () => {

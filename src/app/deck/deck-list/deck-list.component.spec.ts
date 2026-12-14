@@ -558,6 +558,30 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     expect(after('nonsense')).toEqual(['deck-7', null, null, null, null]);
   });
 
+  it('the open tile menu shows each row with its icon, and its Rename row renames that deck', async () => {
+    const { el, fixture, component } = await withDecks();
+    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    fixture.detectChanges();
+    const rows = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.tile-menu [role="menuitem"]'),
+    );
+    expect(
+      rows.map((r) => [
+        r.textContent!.trim(),
+        ...Array.from(r.querySelector('i')!.classList).sort(),
+      ]),
+    ).toEqual([
+      ['Rename', 'bi', 'bi-pencil'],
+      ['Set Format', 'bi', 'bi-grid'],
+      ['Set Cover Image', 'bi', 'bi-image'],
+      ['Delete', 'bi', 'bi-trash'],
+    ]);
+    rows[0].click();
+    fixture.detectChanges();
+    expect(component.renamingDeckId).toBe('deck-7');
+    expect(document.querySelector('.tile-menu')).toBeNull();
+  });
+
   it('every row of the tile menu is a full 44 px touch target (MtgEngine#181)', async () => {
     const { el, fixture } = await withDecks();
     el.querySelector<HTMLButtonElement>('.menu-btn')!.click();

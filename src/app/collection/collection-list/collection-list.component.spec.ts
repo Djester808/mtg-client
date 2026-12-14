@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
 import { ReactiveFormsModule } from '@angular/forms';
 import { Router, provideRouter } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -35,7 +36,12 @@ async function setup() {
   await TestBed.configureTestingModule({
     imports: [CollectionListComponent, ReactiveFormsModule],
     schemas: [NO_ERRORS_SCHEMA],
-    providers: [provideMockStore({ initialState: INITIAL_STATE }), provideRouter([])],
+    // HttpClient: the cover picker a menu row opens loads printings through CardApiService.
+    providers: [
+      provideMockStore({ initialState: INITIAL_STATE }),
+      provideHttpClient(),
+      provideRouter([]),
+    ],
   }).compileComponents();
 
   const fixture = TestBed.createComponent(CollectionListComponent);
@@ -478,6 +484,50 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     expect(after('merge')).toEqual([null, null, null, 'col-2', null]);
     expect(after('delete')).toEqual([null, null, null, null, 'col-2']);
     expect(after('nonsense')).toEqual(['col-2', null, null, null, null]);
+  });
+
+  it('each row of the open tile menu shows its icon, and clicked, starts its own action for that collection', async () => {
+    const { el, fixture, component } = await withTiles();
+    const trigger = el.querySelectorAll<HTMLButtonElement>('.menu-btn')[1];
+    const open = () => {
+      component.renamingColId = null;
+      component.coverPickerCol = null;
+      component.mergeSource = null;
+      component.deleteTarget = null;
+      component.menuColId = null;
+      fixture.detectChanges();
+      trigger.click();
+      fixture.detectChanges();
+      return Array.from(
+        document.querySelectorAll<HTMLButtonElement>('.tile-menu [role="menuitem"]'),
+      );
+    };
+    const state = () => [
+      component.renamingColId,
+      component.coverPickerCol?.id ?? null,
+      component.mergeSource?.id ?? null,
+      component.deleteTarget?.id ?? null,
+    ];
+    const rows = open();
+    expect(
+      rows.map((r) => [
+        r.textContent!.trim(),
+        ...Array.from(r.querySelector('i')!.classList).sort(),
+      ]),
+    ).toEqual([
+      ['Rename', 'bi', 'bi-pencil'],
+      ['Set Cover Image', 'bi', 'bi-image'],
+      ['Merge Into…', 'bi', 'bi-box-arrow-in-right'],
+      ['Delete', 'bi', 'bi-trash'],
+    ]);
+    const click = (i: number) => {
+      open()[i].click();
+      fixture.detectChanges();
+      return state();
+    };
+    expect(click(0)).toEqual(['col-2', null, null, null]);
+    expect(click(1)).toEqual([null, 'col-2', null, null]);
+    expect(click(2)).toEqual([null, null, 'col-2', null]);
   });
 
   it("Escape in the menu closes it and puts focus back on that tile's trigger", async () => {

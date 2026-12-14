@@ -76,7 +76,7 @@ export class TileMenuComponent implements AfterViewInit, OnDestroy {
   @Input({ required: true }) menuId!: string;
   /** The menu's accessible name, e.g. "Options for Goblin Avalanche". */
   @Input({ required: true }) label!: string;
-  @Input({ required: true }) items: readonly TileMenuItem[] = [];
+  @Input({ required: true }) items!: readonly TileMenuItem[];
   /** An item was chosen; focus is already back on the trigger. */
   @Output() readonly pick = new EventEmitter<string>();
   /** Escape, Tab, a press outside it or a scroll: the menu should go. */
