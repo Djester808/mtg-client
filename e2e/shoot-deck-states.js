@@ -139,6 +139,17 @@ const STATES = [
   },
   { id: 'deck-filters', label: 'Deck — filter bar', run: (d) => openFilters(d) },
   {
+    id: 'deck-export',
+    label: 'Deck — Export dialog',
+    // The five formats with Copy and Download (MtgEngine#131). Waits on the dialog's own
+    // `.export-modal`, which is what registers it with tools/check-ui-states.js.
+    run: async (d) => {
+      await tap(d, await findFirst(d, ['.header-actions .export-btn']));
+      await d.wait(until.elementLocated(By.css('app-deck-export-dialog .export-modal')), 8000);
+      await sleep(600);
+    },
+  },
+  {
     id: 'deck-admissions',
     label: 'Deck — which cards the engine plays',
     // The admission badge on every row: enforced, honour-system or refused

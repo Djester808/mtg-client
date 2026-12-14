@@ -156,29 +156,47 @@
         </div>
       </div>
 
-      <button
-        type="button"
-        class="publish-btn"
-        *ngIf="!deck.isPublished"
-        (click)="openPublishModal()"
-        title="Share this deck on the community forum"
-      >
-        <i class="bi bi-share" aria-hidden="true"></i> Publish
-      </button>
-      <a
-        class="publish-btn is-published"
-        *ngIf="deck.isPublished"
-        routerLink="/community/forum"
-        title="This deck is already published to the community forum"
-      >
-        <i class="bi bi-check2-circle"></i> Published
-      </a>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="export-btn"
+          aria-haspopup="dialog"
+          (click)="openExport(deck)"
+          title="Copy or download this deck as a list"
+        >
+          <i class="bi bi-box-arrow-up" aria-hidden="true"></i> Export
+        </button>
+        <button
+          type="button"
+          class="publish-btn"
+          *ngIf="!deck.isPublished"
+          (click)="openPublishModal()"
+          title="Share this deck on the community forum"
+        >
+          <i class="bi bi-share" aria-hidden="true"></i> Publish
+        </button>
+        <a
+          class="publish-btn is-published"
+          *ngIf="deck.isPublished"
+          routerLink="/community/forum"
+          title="This deck is already published to the community forum"
+        >
+          <i class="bi bi-check2-circle"></i> Published
+        </a>
+      </div>
     </ng-container>
 
     <ng-template #loadingHeader>
       <div class="header-center"><h1 class="header-name is-loading">Loading…</h1></div>
     </ng-template>
   </header>
+
+  <app-deck-export-dialog
+    *ngIf="exportDeck as exporting"
+    [deckId]="exporting.id"
+    [maybeboardCount]="exporting.maybeboardCount"
+    (closed)="closeExport()"
+  />
 
   <!-- Publish modal (outside header to avoid backdrop-filter containing block) -->
   <div class="publish-modal-backdrop" *ngIf="showPublishModal" (click)="closePublishModal()">

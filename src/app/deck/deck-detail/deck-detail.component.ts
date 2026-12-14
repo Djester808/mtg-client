@@ -61,6 +61,7 @@ import { CoverPickerModalComponent } from '../../components/cover-picker-modal/c
 import { DeckSuggestionsPanelComponent } from '../../components/deck-suggestions-panel/deck-suggestions-panel.component';
 import { ManaSuggestPanelComponent } from '../../components/mana-suggest-panel/mana-suggest-panel.component';
 import { DeckRefinePanelComponent } from '../../components/deck-refine-panel/deck-refine-panel.component';
+import { DeckExportDialogComponent } from '../../components/deck-export-dialog/deck-export-dialog.component';
 import {
   SelectMenuComponent,
   SelectMenuOption,
@@ -129,6 +130,7 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     CardTileComponent,
     OracleSymbolsPipe,
     ScrollEdgesDirective,
+    DeckExportDialogComponent,
     DialogFocusDirective,
     MenuKeysDirective,
     TileQtySheetComponent,
@@ -504,6 +506,19 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   closePublishModal(): void {
     this.showPublishModal = false;
+  }
+
+  /** The deck the export dialog is open for; counted once on open, not on every check. */
+  exportDeck: { id: string; maybeboardCount: number } | null = null;
+
+  openExport(deck: DeckDetailDto): void {
+    this.exportDeck = { id: deck.id, maybeboardCount: this.boardCount(deck, 'maybe') };
+    this.cdr.markForCheck();
+  }
+
+  closeExport(): void {
+    this.exportDeck = null;
+    this.cdr.markForCheck();
   }
 
   submitPublish(): void {
