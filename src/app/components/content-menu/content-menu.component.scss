@@ -1,0 +1,79 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/popup-menu' as *;
+
+:host {
+  display: inline-flex;
+  flex: none;
+}
+
+.content-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $tap-min;
+  height: $tap-min;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: calc(18px * var(--text-scale, 1));
+  transition:
+    color 0.15s,
+    background 0.15s;
+
+  &:hover:not([aria-disabled='true']) {
+    color: var(--text-primary);
+    background: var(--bg-raised);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
+  &[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+// Re-parented to <body>; the component places and sizes it in viewport coordinates.
+.content-menu {
+  position: fixed;
+  @include popup-menu-panel;
+  // Above the page and the navbar, below the dialogs (1200).
+  z-index: 1100;
+
+  // placeMenu() caps the height to the room on the side it opens; past that, scroll. The
+  // width is set from TypeScript and may be narrower than the panel's 160px on a tight screen.
+  & {
+    overflow-y: auto;
+    min-width: 0;
+  }
+}
+
+@include popup-menu-keyframes;
+
+.menu-item {
+  @include popup-menu-item;
+
+  i {
+    margin-right: 8px;
+  }
+
+  &.menu-item-danger {
+    @include popup-menu-item-danger;
+  }
+}
+
+.menu-name {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-menu {
+    animation: none;
+  }
+}

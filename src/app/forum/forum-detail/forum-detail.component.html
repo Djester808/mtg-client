@@ -87,6 +87,15 @@
               >
                 <i class="bi bi-trash3"></i> Delete Post
               </button>
+
+              <app-content-menu
+                *ngIf="(isLoggedIn$ | async) && (username$ | async) !== post.authorUsername"
+                class="post-menu"
+                kind="Post"
+                [targetId]="post.id"
+                [author]="post.authorUsername"
+                (removed)="leavePost()"
+              />
             </div>
 
             <p class="copy-error" *ngIf="copyState === 'error' && copyError">{{ copyError }}</p>
@@ -267,7 +276,7 @@
 
         <!-- Comments -->
         <div class="panel-block comments-block">
-          <h3 class="panel-title">
+          <h3 class="panel-title comments-heading" #commentsHeading tabindex="-1">
             Comments
             <span class="comment-count">{{ post.comments.length }}</span>
           </h3>
@@ -277,7 +286,7 @@
               No comments yet. Be the first!
             </div>
 
-            <div class="comment" *ngFor="let c of post.comments">
+            <div class="comment" *ngFor="let c of post.comments; trackBy: trackComment">
               <div class="comment-header">
                 <a class="comment-author author-link" [routerLink]="['/u', c.authorUsername]">{{
                   c.authorUsername
@@ -289,6 +298,15 @@
                     Delete
                   </button>
                 </div>
+                <app-content-menu
+                  *ngIf="(isLoggedIn$ | async) && (username$ | async) !== c.authorUsername"
+                  class="comment-menu"
+                  kind="Comment"
+                  [targetId]="c.id"
+                  [author]="c.authorUsername"
+                  (removed)="hideComment(post.id, c.id)"
+                  (blockedChange)="$event && authorBlocked(post.id, c.authorUsername)"
+                />
               </div>
 
               <div *ngIf="editingCommentId !== c.id" class="comment-body">{{ c.content }}</div>

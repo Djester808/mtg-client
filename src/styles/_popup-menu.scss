@@ -1,0 +1,65 @@
+@use 'breakpoints' as *;
+
+// The small "⋯" options menu: a collection's options on the collection list, and the
+// report / hide / block menu on forum posts, comments and profiles. One look for both.
+// Placement (above or below the trigger) is the includer's: only the panel's frame is here.
+// Angular scopes @keyframes per component, so each includer emits `popup-menu-keyframes`.
+
+@mixin popup-menu-keyframes {
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.95) translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+}
+
+@mixin popup-menu-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-lit);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+  min-width: 160px;
+  overflow: hidden;
+  z-index: 50;
+  animation: menu-in 0.12s ease;
+}
+
+@mixin popup-menu-item {
+  display: block;
+  width: 100%;
+  min-height: $tap-min;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--text-scale, 1));
+  padding: 10px 16px;
+  text-align: left;
+  transition:
+    background 0.12s,
+    color 0.12s;
+
+  &:hover {
+    background: var(--bg-raised);
+    color: var(--text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
+
+@mixin popup-menu-item-danger {
+  color: #e25050;
+  &:hover {
+    background: rgba(226, 80, 80, 0.1);
+    color: #ff6b6b;
+  }
+}

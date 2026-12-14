@@ -3,7 +3,7 @@
   <header>
     <h1>Account &amp; security</h1>
     <a routerLink="/account/sharing">Collection sharing →</a>
-    <p>Manage your email, password and signed-in devices.</p>
+    <p>Manage your email, password, signed-in devices, and who and what you've hidden.</p>
   </header>
   <p class="account-error" role="alert" *ngIf="error()">
     {{ error() }} <button type="button" (click)="load()" *ngIf="!account()">Try again</button>
@@ -73,6 +73,7 @@
       </article>
       <button type="button" (click)="signOutAll()" [disabled]="busy()">Sign out everywhere</button>
     </section>
+    <app-account-safety />
     <section class="account-danger">
       <h2>Delete account</h2>
       <p>

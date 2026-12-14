@@ -32,6 +32,25 @@
     padding: 16px;
   }
 }
+/// One line of a settings list with its action at the end: a signed-in device, a blocked
+/// player, a hidden comment. Stacks the action under the text on a phone.
+@mixin preferences-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-dim);
+  padding: 16px 0;
+  margin-bottom: 16px;
+  min-width: 0;
+  > div {
+    min-width: 0;
+  }
+  @include upto($bp-phone) {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
 @mixin preferences-action {
   @include back-btn(var(--accent-text));
   min-height: $tap-min;

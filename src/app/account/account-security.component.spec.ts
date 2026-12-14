@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 import { AccountSecurityComponent } from './account-security.component';
 import { AccountRecoveryComponent } from './account-recovery.component';
 import { AccountApiService } from '../services/account-api.service';
+import { SafetyApiService } from '../services/safety-api.service';
 import { AuthActions } from '../store/auth/auth.actions';
 
 describe('Account management screens', () => {
@@ -49,6 +50,8 @@ describe('Account management screens', () => {
         provideRouter([]),
         provideMockStore({ initialState: { auth: { token: 'jwt' } } }),
         { provide: AccountApiService, useValue: api },
+        // The "Hidden and blocked" section has its own spec; here it only needs to load.
+        { provide: SafetyApiService, useValue: { blocks: () => of([]), hidden: () => of([]) } },
       ],
     });
   });

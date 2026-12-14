@@ -1,0 +1,154 @@
+@use '../../../styles/dialog' as *;
+@use '../../../styles/breakpoints' as *;
+
+:host {
+  display: contents;
+}
+
+.report-overlay {
+  @include dialog-overlay;
+}
+
+.report-modal {
+  @include dialog-panel;
+}
+
+@include dialog-keyframes;
+
+.report-header {
+  @include dialog-header;
+}
+
+.report-body {
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+}
+
+.report-subject {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: calc(15px * var(--text-scale, 1));
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.report-lead {
+  @include dialog-lead;
+}
+
+.report-reasons {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+
+  legend {
+    margin-bottom: 6px;
+    font-size: calc(13px * var(--text-scale, 1));
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+}
+
+.report-reason {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: $tap-min;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+
+  &:has(input:checked) {
+    border-color: var(--gold-dim);
+    background: var(--bg-raised);
+  }
+
+  input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--gold);
+  }
+}
+
+.report-reason-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.report-reason-label {
+  font-size: calc(14px * var(--text-scale, 1));
+  color: var(--text-primary);
+}
+
+.report-reason-hint {
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.report-note-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--text-secondary);
+}
+
+.report-note {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 72px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  // 16px keeps iOS from zooming the page when the field takes focus.
+  font: 16px var(--font-body);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+}
+
+.report-count {
+  margin: 4px 0 0;
+  text-align: right;
+  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--text-dim);
+}
+
+.report-error {
+  margin: 10px 0 0;
+  color: #ff8a5b;
+  font-size: calc(13px * var(--text-scale, 1));
+}
+
+.report-actions {
+  @include dialog-actions;
+}
+
+.report-cancel,
+.report-send {
+  @include dialog-action-btn;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.report-cancel {
+  @include dialog-cancel;
+}
+
+.report-send {
+  @include dialog-confirm;
+}

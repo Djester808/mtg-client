@@ -22,7 +22,19 @@
         <div class="up-handle" *ngIf="p.displayName">&#64;{{ p.username }}</div>
         <p class="up-tagline" *ngIf="p.tagline">{{ p.tagline }}</p>
       </div>
+
+      <app-content-menu
+        *ngIf="canModerate"
+        class="up-menu"
+        kind="Profile"
+        [author]="p.username"
+        [blocked]="blocked"
+        (blockedChange)="blockChanged($event)"
+      />
     </header>
+    <p class="up-blocked" role="status" *ngIf="blocked">
+      You blocked this player. Their decks and comments are hidden from you in the forum.
+    </p>
 
     <div class="up-meta">
       <span><i class="bi bi-calendar3"></i> Joined {{ formatDate(p.joinedAt) }}</span>

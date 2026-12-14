@@ -4,6 +4,8 @@ import {
   OnDestroy,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  ElementRef,
+  ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -27,6 +29,7 @@ import {
   ChartEntry,
 } from '../../components/stats-chart/stats-chart.component';
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
+import { ContentMenuComponent } from '../../components/content-menu/content-menu.component';
 import { DeckApiService } from '../../services/deck-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
@@ -60,6 +63,7 @@ import {
     OracleSymbolsPipe,
     CardGridFiltersComponent,
     SelectMenuComponent,
+    ContentMenuComponent,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
@@ -73,6 +77,8 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   username$: Observable<string | null>;
 
   readonly pagination$ = this.store.select(selectForumCommentPagination);
+
+  @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
   loadMoreComments(id: string, offset: number): void {
     this.store.dispatch(ForumActions.loadMoreComments({ id, offset }));
   }
@@ -466,6 +472,32 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
 
   deleteComment(postId: string, commentId: string): void {
     this.store.dispatch(ForumActions.deleteComment({ postId, commentId }));
+  }
+
+  /** The member hid, reported or blocked the author of this deck: it is gone for them. */
+  leavePost(): void {
+    this.store.dispatch(ForumActions.loadPosts());
+    this.router.navigate(['/community/forum']);
+  }
+
+  /** Keeps a comment's open menu or report dialog alive when the store hands back a new list. */
+  trackComment(_: number, comment: ForumComment): string {
+    return comment.id;
+  }
+
+  /**
+   * The comment was hidden, reported or its author blocked. Its menu goes with it, so focus
+   * moves to the Comments heading rather than falling to <body>. Deferred one task: a report
+   * dialog closing in the same turn puts focus back on that menu's trigger first.
+   */
+  hideComment(postId: string, commentId: string): void {
+    this.store.dispatch(ForumActions.commentHidden({ postId, commentId }));
+    setTimeout(() => this.commentsHeading?.nativeElement.focus());
+  }
+
+  /** A blocked author's other comments on this deck go too. */
+  authorBlocked(postId: string, username: string): void {
+    this.store.dispatch(ForumActions.commentAuthorBlocked({ postId, username }));
   }
 
   deletePost(postId: string): void {

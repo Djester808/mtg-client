@@ -15,8 +15,17 @@ import { timeAgo as relativeTime } from '../../utils/time';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 import { Subject, Subscription, catchError, of, switchMap, takeUntil } from 'rxjs';
+import { Store } from '@ngrx/store';
+import { selectUsername } from '../../store/auth/auth.selectors';
+import { SafetyApiService } from '../../services/safety-api.service';
+import { ContentMenuComponent } from '../../components/content-menu/content-menu.component';
 
 type Tab = 'decks' | 'comments';
+
+/** Usernames are unique without regard to case on the server. */
+function sameName(a: string, b: string): boolean {
+  return a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
+}
 
 /** Matches the server's embedded first page, so "load more" starts cleanly at page 2. */
 const COMMENT_PAGE_SIZE = 10;
@@ -32,7 +41,13 @@ const COMMENT_PAGE_SIZE = 10;
 @Component({
   selector: 'app-user-profile',
   standalone: true,
-  imports: [CommonModule, RouterModule, OracleSymbolsPipe, UserAvatarComponent],
+  imports: [
+    CommonModule,
+    RouterModule,
+    OracleSymbolsPipe,
+    UserAvatarComponent,
+    ContentMenuComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-profile.component.html',
   styleUrls: ['./user-profile.component.scss'],
@@ -51,13 +66,27 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   commentsLoading = false;
   private commentPage = 1;
 
+  /** The signed-in member's username, or null when signed out. */
+  viewer: string | null = null;
+  /** Whether the viewer blocks this player (MtgEngine#139). */
+  blocked = false;
+
   constructor(
     private route: ActivatedRoute,
     private api: ProfileApiService,
     private cdr: ChangeDetectorRef,
+    private store: Store,
+    private safety: SafetyApiService,
   ) {}
 
   ngOnInit(): void {
+    this.store
+      .select(selectUsername)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((viewer) => {
+        this.viewer = viewer;
+        this.cdr.markForCheck();
+      });
     this.route.paramMap
       .pipe(
         switchMap((params) => {
@@ -85,8 +114,34 @@ export class UserProfileComponent implements OnInit, OnDestroy {
         this.comments = profile?.recentComments ?? [];
         this.commentsTotal = profile?.commentCount ?? 0;
         this.loading = false;
+        this.blocked = false;
         this.cdr.markForCheck();
+        if (profile && this.canModerate) this.loadBlockState(profile.username);
       });
+  }
+
+  /** A signed-in member looking at someone else's profile gets the report / block menu. */
+  get canModerate(): boolean {
+    return !!this.viewer && !!this.profile && !sameName(this.viewer, this.profile.username);
+  }
+
+  private loadBlockState(username: string): void {
+    this.safety
+      .blocks()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (blocks) => {
+          this.blocked = blocks.some((b) => sameName(b.username, username));
+          this.cdr.markForCheck();
+        },
+        // Without the list the menu still offers Block; blocking twice is harmless.
+        error: () => undefined,
+      });
+  }
+
+  blockChanged(blocked: boolean): void {
+    this.blocked = blocked;
+    this.cdr.markForCheck();
   }
 
   ngOnDestroy(): void {

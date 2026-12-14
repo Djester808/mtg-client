@@ -1,6 +1,7 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/safe-area' as *;
+@use '../../../styles/popup-menu' as *;
 
 :host {
   display: block;
@@ -59,32 +60,25 @@
 
 // ---- Header ----------------------------------------------
 
+// The collection page's header, the same one as every other detail page. Its hand-written
+// copy had drifted on padding, background and z-index; the shared one also wraps the
+// action cluster under the title on a phone, so New Collection stays on screen.
 .list-header {
-  // Back button + icon + title on the left, action cluster on the right — together they
-  // need ~520px. Below that the actions ran past the edge of a shell that clips instead
-  // of scrolling, so the page's primary button (New Deck / New Collection) was
-  // unreachable. Wrapping puts them on their own line rather than off the screen.
-  @include upto($bp-phone) {
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 12px 16px;
+  justify-content: space-between;
+  @include detail-header;
 
+  // The detail page's 24px gap wrapped the title and New Collection onto two lines each
+  // on a 667px landscape phone; space-between already spaces the three groups.
+  & {
+    gap: 12px;
+  }
+
+  @include upto($bp-phone) {
     .header-actions,
     .create-btn {
       flex-wrap: wrap;
     }
   }
-
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24px 40px;
-  border-bottom: 1px solid var(--border-dim);
-  backdrop-filter: blur(8px);
-  background: rgba(8, 8, 8, 0.6);
-  flex-shrink: 0;
 }
 
 .back-btn {
@@ -378,53 +372,16 @@
   position: absolute;
   bottom: calc(100% + 4px);
   right: 0;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-lit);
-  border-radius: 10px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
-  min-width: 160px;
-  overflow: hidden;
-  z-index: 50;
-  animation: menu-in 0.12s ease;
+  @include popup-menu-panel;
 }
 
-@keyframes menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95) translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
+@include popup-menu-keyframes;
 
 .menu-item {
-  display: block;
-  width: 100%;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-family: var(--font-body);
-  font-size: calc(13px * var(--text-scale, 1));
-  padding: 10px 16px;
-  text-align: left;
-  transition:
-    background 0.12s,
-    color 0.12s;
-
-  &:hover {
-    background: var(--bg-raised);
-    color: var(--text-primary);
-  }
+  @include popup-menu-item;
 
   &.menu-item-danger {
-    color: #e25050;
-    &:hover {
-      background: rgba(226, 80, 80, 0.1);
-      color: #ff6b6b;
-    }
+    @include popup-menu-item-danger;
   }
 }
 
@@ -671,16 +628,11 @@
 }
 
 .menu-btn,
-.menu-item,
 .modal-close {
   &:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
-}
-
-.menu-item {
-  min-height: $tap-min;
 }
 
 .modal-close {
