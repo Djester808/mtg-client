@@ -20,11 +20,12 @@
         class="text-gold text-[length:calc(18px*var(--text-scale,1))] drop-shadow-[0_0_8px_rgba(184,0,224,0.5)]"
         >✦</span
       >
-      <span
-        class="font-display text-[length:calc(13px*var(--text-scale,1))] tracking-[0.12em] uppercase text-parchment-muted truncate"
+      <!-- The page h1 (route-change focus lands here); font-normal keeps the span it replaced. -->
+      <h1
+        class="font-display font-normal text-[length:calc(13px*var(--text-scale,1))] tracking-[0.12em] uppercase text-parchment-muted truncate"
       >
         <span class="text-gold">MTG</span> Rules
-      </span>
+      </h1>
     </div>
     <div class="flex-1"></div>
     <!-- Provenance, not decoration: a rules reference is only trustworthy if it says

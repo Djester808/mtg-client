@@ -11,6 +11,9 @@ export interface Toast {
   durationMs: number;
 }
 
+/** How long an error toast stays up: longer than the 3 s default, it usually says what to do. */
+export const ERROR_TOAST_MS = 5000;
+
 let nextId = 1;
 
 @Injectable({ providedIn: 'root' })
@@ -28,7 +31,7 @@ export class ToastService {
   }
 
   error(message: string): void {
-    this.show(message, 'error', 5000);
+    this.show(message, 'error', ERROR_TOAST_MS);
   }
 
   dismiss(id: number): void {

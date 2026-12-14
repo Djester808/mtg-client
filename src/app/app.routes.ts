@@ -8,6 +8,7 @@ import { authGuard } from './guards/auth.guard';
 export const routes: Routes = [
   {
     path: 'account/sharing',
+    title: 'Collection sharing',
     canActivate: [authGuard],
     data: { owner: true },
     loadComponent: () =>
@@ -17,6 +18,7 @@ export const routes: Routes = [
   },
   {
     path: 'u/:username/collection',
+    title: 'Shared collection',
     loadComponent: () =>
       import('./community/public-collection/public-collection.component').then(
         (m) => m.PublicCollectionComponent,
@@ -25,50 +27,60 @@ export const routes: Routes = [
   { path: 'explore', redirectTo: '/community/explore', pathMatch: 'full' },
   {
     path: 'explore/commanders/:id/average',
+    title: 'Average deck',
     data: { kind: 'average' },
     loadComponent: () => import('./explore/explore.component').then((m) => m.ExploreComponent),
   },
   {
     path: 'explore/commanders/:id',
+    title: 'Commander',
     data: { kind: 'commander' },
     loadComponent: () => import('./explore/explore.component').then((m) => m.ExploreComponent),
   },
   {
     path: 'explore/cards/:id',
+    title: 'Card',
     data: { kind: 'card' },
     loadComponent: () => import('./explore/explore.component').then((m) => m.ExploreComponent),
   },
   {
     path: 'settings',
+    title: 'Settings',
     loadComponent: () => import('./settings/settings.component').then((m) => m.SettingsComponent),
   },
   {
     path: 'recover-account',
+    title: 'Reset your password',
     loadComponent: () =>
       import('./account/account-recovery.component').then((m) => m.AccountRecoveryComponent),
   },
   {
     path: 'account/security',
+    title: 'Account & security',
     loadComponent: () =>
       import('./account/account-security.component').then((m) => m.AccountSecurityComponent),
     canActivate: [authGuard],
   },
   {
     path: '',
+    title: 'Card search',
     loadComponent: () => import('./home/home.component').then((m) => m.HomeComponent),
     pathMatch: 'full',
   },
   {
     path: 'login',
+    title: 'Sign in',
     loadComponent: () => import('./auth/login/login.component').then((m) => m.LoginComponent),
   },
   {
     path: 'register',
+    title: 'Create account',
     loadComponent: () =>
       import('./auth/register/register.component').then((m) => m.RegisterComponent),
   },
   {
     path: 'kb',
+    title: 'Rules',
     loadComponent: () => import('./kb/kb.component').then((m) => m.KbComponent),
   },
   // Tools: things for the table rather than the deck list. No guard — the life counter is
@@ -76,17 +88,20 @@ export const routes: Routes = [
   // account first would be asking for one to do arithmetic.
   {
     path: 'tools',
+    title: 'Tools',
     loadComponent: () =>
       import('./tools/tools-hub/tools-hub.component').then((m) => m.ToolsHubComponent),
     pathMatch: 'full',
   },
   {
     path: 'tools/life-counter',
+    title: 'Life counter',
     loadComponent: () =>
       import('./tools/life-counter/life-counter.component').then((m) => m.LifeCounterComponent),
   },
   {
     path: 'collection',
+    title: 'My Collections',
     loadComponent: () =>
       import('./collection/collection-list/collection-list.component').then(
         (m) => m.CollectionListComponent,
@@ -95,6 +110,7 @@ export const routes: Routes = [
   },
   {
     path: 'collection/:id',
+    title: 'Collection',
     loadComponent: () =>
       import('./collection/collection-detail/collection-detail.component').then(
         (m) => m.CollectionDetailComponent,
@@ -103,6 +119,7 @@ export const routes: Routes = [
   },
   {
     path: 'deck',
+    title: 'My Decks',
     loadComponent: () =>
       import('./deck/deck-list/deck-list.component').then((m) => m.DeckListComponent),
     canActivate: [authGuard],
@@ -110,6 +127,7 @@ export const routes: Routes = [
   // Must precede 'deck/:id', or /deck/build is read as a deck whose id is "build".
   {
     path: 'deck/build',
+    title: 'Build with AI',
     loadComponent: () =>
       import('./deck/ai-deck-builder/ai-deck-builder.component').then(
         (m) => m.AiDeckBuilderComponent,
@@ -118,6 +136,7 @@ export const routes: Routes = [
   },
   {
     path: 'deck/:id',
+    title: 'Deck',
     loadComponent: () =>
       import('./deck/deck-detail/deck-detail.component').then((m) => m.DeckDetailComponent),
     canActivate: [authGuard],
@@ -131,15 +150,18 @@ export const routes: Routes = [
       { path: '', redirectTo: 'forum', pathMatch: 'full' },
       {
         path: 'explore',
+        title: 'Explore',
         loadComponent: () => import('./explore/explore.component').then((m) => m.ExploreComponent),
       },
       {
         path: 'forum',
+        title: 'Community decks',
         loadComponent: () =>
           import('./forum/forum-list/forum-list.component').then((m) => m.ForumListComponent),
       },
       {
         path: 'commanders',
+        title: 'Commander Hub',
         loadComponent: () =>
           import('./commanders/commander-list/commander-list.component').then(
             (m) => m.CommanderListComponent,
@@ -147,6 +169,7 @@ export const routes: Routes = [
       },
       {
         path: 'players',
+        title: 'Players',
         loadComponent: () =>
           import('./community/players-list/players-list.component').then(
             (m) => m.PlayersListComponent,
@@ -160,11 +183,13 @@ export const routes: Routes = [
   // Detail pages stay at their own top-level routes
   {
     path: 'forum/:id',
+    title: 'Deck discussion',
     loadComponent: () =>
       import('./forum/forum-detail/forum-detail.component').then((m) => m.ForumDetailComponent),
   },
   {
     path: 'commanders/:oracleId',
+    title: 'Commander',
     loadComponent: () =>
       import('./commanders/commander-detail/commander-detail.component').then(
         (m) => m.CommanderDetailComponent,
@@ -174,13 +199,22 @@ export const routes: Routes = [
   // it was written; until now there was no route behind it, so the item did nothing.
   {
     path: 'account',
+    title: 'Your profile',
     loadComponent: () =>
       import('./profile/profile-edit/profile-edit.component').then((m) => m.ProfileEditComponent),
     canActivate: [authGuard],
   },
   {
     path: 'u/:username',
+    title: 'Player profile',
     loadComponent: () =>
       import('./community/user-profile/user-profile.component').then((m) => m.UserProfileComponent),
+  },
+  // Last, so every real route gets first refusal. Without it an unknown address rendered the
+  // navbar over an empty page.
+  {
+    path: '**',
+    title: 'Page not found',
+    loadComponent: () => import('./not-found/not-found.component').then((m) => m.NotFoundComponent),
   },
 ];
