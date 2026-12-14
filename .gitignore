@@ -65,6 +65,10 @@ client-run.log
 # Local verification logs
 *.log
 
+# StrykerJS sandbox and reports (npx stryker run)
+/.stryker-tmp
+/reports
+
 # Playwright visual suite output (baselines live in playwright/snapshots and ARE committed)
 playwright-report/
 test-results/
