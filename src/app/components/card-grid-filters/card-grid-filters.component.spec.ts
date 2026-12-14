@@ -235,6 +235,49 @@ describe('Grid controls viewport placement', () => {
   });
 });
 
+describe('Grid menu room above the controls', () => {
+  // The controls sit 60px off the bottom of the window, so the menu has to open upward and
+  // its room is whatever lies between the controls and the top boundary.
+  function openNearBottom(parentTop?: number) {
+    const { c, el } = make();
+    const top = window.innerHeight - 60;
+    el.style.cssText = `position: fixed; top: ${top}px; left: 0; width: 100px; height: 40px`;
+    let holder: HTMLElement = el;
+    if (parentTop !== undefined) {
+      holder = document.createElement('div');
+      holder.className = 'grid-area';
+      holder.style.cssText = `position: fixed; top: ${parentTop}px; left: 0; width: 100px`;
+      holder.appendChild(el);
+    }
+    document.body.appendChild(holder);
+    try {
+      c.toggleMenu(new MouseEvent('click'));
+      return { up: c.menuOpensUp, room: el.style.getPropertyValue('--cgf-menu-room'), top };
+    } finally {
+      holder.remove();
+    }
+  }
+
+  afterEach(() => document.documentElement.style.removeProperty('--safe-top'));
+
+  it('stops at the bottom of the bar', () => {
+    const { up, room, top } = openNearBottom();
+    expect(up).toBeTrue();
+    expect(room).toBe(`${top - 52 - 16}px`);
+  });
+
+  it('stops lower on a notched phone, where the bar is taller by the inset', () => {
+    document.documentElement.style.setProperty('--safe-top', '47px');
+    const { room, top } = openNearBottom();
+    expect(room).toBe(`${top - 99 - 16}px`);
+  });
+
+  it('stops at the grid area when that starts below the bar', () => {
+    const { room, top } = openNearBottom(200);
+    expect(room).toBe(`${top - 200 - 16}px`);
+  });
+});
+
 describe('Grid menu clipping boundary', () => {
   it('keeps the menu below the bar when the page header occupies the space above', () => {
     expect(gridMenuPlacement({ top: 470, bottom: 530 }, 667, 354)).toEqual({
