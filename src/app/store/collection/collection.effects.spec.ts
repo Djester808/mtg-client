@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Actions } from '@ngrx/effects';
+import { Actions, getEffectsMetadata } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
 import { BehaviorSubject, Subject, Subscription, map, throwError } from 'rxjs';
 import { CollectionEffects } from './collection.effects';
@@ -80,12 +80,61 @@ describe('CollectionEffects — load failures', () => {
     api.getCollection.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
     const out = collect(effects.refreshCollection$);
     actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
-    expect(out).toEqual([CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500 })]);
+    expect(out).toEqual([
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    ]);
+  });
+
+  const refused = (status: number, error: unknown) => {
+    api.getCollection.and.returnValue(throwError(() => new HttpErrorResponse({ status, error })));
+    const out = collect(effects.refreshCollection$);
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    return (out[0] as ReturnType<typeof CollectionActions.refreshCollectionFailure>).queryNotice;
+  };
+
+  it("carries a 400's first field error, which model validation sends in place of a detail", () => {
+    const notice = refused(400, {
+      title: 'One or more validation errors occurred.',
+      errors: { Query: ['The field Query must be a string with a maximum length of 200.'] },
+    });
+    expect(notice).toBe('The field Query must be a string with a maximum length of 200.');
+  });
+
+  it("carries a 429's detail", () => {
+    expect(refused(429, { title: 'Too Many Requests', detail: 'Wait 3 seconds.' })).toBe(
+      'Wait 3 seconds.',
+    );
+  });
+
+  it('says too many requests for a bare 429', () => {
+    expect(refused(429, null)).toBe('Too many requests — please wait a moment');
+  });
+
+  it('says the search was refused for a bare 400', () => {
+    expect(refused(400, null)).toBe('The server refused this search.');
+  });
+
+  it('carries no notice for a failure that is not a refused query', () => {
+    expect(refused(503, { detail: 'Service unavailable' })).toBeNull();
+  });
+
+  it('does not toast a refused query — the filter bar says why', () => {
+    sub = effects.notifyLoadFailure$.subscribe();
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 429,
+        queryNotice: 'Wait 3 seconds.',
+      }),
+    );
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('toasts a failed refresh, because the collection is still on screen', () => {
     sub = effects.notifyLoadFailure$.subscribe();
-    actions.next(CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500 }));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
     expect(toast.error).toHaveBeenCalledOnceWith(
       "This collection couldn't refresh. Showing what was last loaded.",
     );
@@ -101,6 +150,12 @@ describe('CollectionEffects — load failures', () => {
     expect(toast.error).toHaveBeenCalledOnceWith(
       "Collections couldn't refresh. Showing what was last loaded.",
     );
+  });
+
+  // The stream emits [action, collections] tuples; if NgRx dispatched them, every load
+  // failure would throw "Actions must have a type property" in the store.
+  it('only toasts — dispatches nothing back to the store', () => {
+    expect(getEffectsMetadata(effects).notifyLoadFailure$?.dispatch).toBeFalse();
   });
 
   it('does not toast a failed first detail load — the page says it', () => {

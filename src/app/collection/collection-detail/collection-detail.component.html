@@ -95,7 +95,7 @@
           *ngIf="(col.pageData?.totalRows ?? col.cards.length) > 0"
           [filters]="filters"
           [serverSearch]="!!col.pageData"
-          [serverQueryError]="col.pageData?.queryError ?? ''"
+          [serverQueryError]="(queryNotice$ | async) || col.pageData?.queryError || ''"
           [facets]="true"
           [ownableTypes]="true"
           [sortControls]="true"

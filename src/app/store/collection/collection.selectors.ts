@@ -47,6 +47,12 @@ export const selectCollectionListView = createSelector(
           : 'empty',
 );
 
+/** Why the server refused this collection's last query, or '' — never another collection's. */
+export const selectCollectionQueryNotice = (id: string) =>
+  createSelector(selectCollectionState, (s) =>
+    s.queryNotice?.id === id ? s.queryNotice.message : '',
+  );
+
 /** The detail load as one collection's page sees it: a failure for another id is not ours. */
 export interface CollectionDetailLoad {
   loading: boolean;

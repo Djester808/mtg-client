@@ -25,6 +25,7 @@ import {
   CollectionDetailLoad,
   selectActiveCollection,
   selectCollectionDetailLoad,
+  selectCollectionQueryNotice,
   selectCollections,
 } from '../../store/collection/collection.selectors';
 import {
@@ -118,6 +119,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   collection$: Observable<CollectionDetailDto | null>;
   /** This collection's own load: whether it is in flight and why it failed, if it did. */
   load$!: Observable<CollectionDetailLoad>;
+  /** Why the server refused the last filter query (a 400 past a limit, or a 429), or ''. */
+  queryNotice$!: Observable<string>;
   /** Every other collection — where a card from this one can be moved. */
   moveTargets$!: Observable<CollectionDto[]>;
 
@@ -503,6 +506,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
     this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
+    this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
     this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
       if (col?.pageData && this.selectedCard) this.loadModalRows(this.selectedCard);
     });

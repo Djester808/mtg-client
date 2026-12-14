@@ -11,6 +11,7 @@ function initialState(): CollectionState {
     listError: null,
     detailLoading: false,
     detailError: null,
+    queryNotice: null,
   };
 }
 
@@ -163,11 +164,47 @@ describe('collectionReducer', () => {
     const base: CollectionState = { ...initialState(), activeCollection: makeCollectionDetail() };
     const state = collectionReducer(
       base,
-      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500 }),
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
     );
     expect(state.activeCollection).toBe(base.activeCollection);
     expect(state.detailError).toBeNull();
     expect(state.listError).toBeNull();
+  });
+
+  it('keeps a refused query reason for the filter bar until the next good load', () => {
+    const base: CollectionState = { ...initialState(), activeCollection: makeCollectionDetail() };
+    const refused = collectionReducer(
+      base,
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 429,
+        queryNotice: 'Wait 3 seconds.',
+      }),
+    );
+    expect(refused.queryNotice).toEqual({ id: 'col-1', message: 'Wait 3 seconds.' });
+    expect(refused.activeCollection).toBe(base.activeCollection);
+
+    const loaded = collectionReducer(
+      refused,
+      CollectionActions.loadCollectionSuccess({ collection: makeCollectionDetail() }),
+    );
+    expect(loaded.queryNotice).toBeNull();
+  });
+
+  it('drops a refused query reason when another collection is opened', () => {
+    const state = collectionReducer(
+      { ...initialState(), queryNotice: { id: 'col-1', message: 'Wait 3 seconds.' } },
+      CollectionActions.loadCollection({ id: 'col-2' }),
+    );
+    expect(state.queryNotice).toBeNull();
+  });
+
+  it('clears the reason when a later refresh fails for another cause', () => {
+    const state = collectionReducer(
+      { ...initialState(), queryNotice: { id: 'col-1', message: 'Wait 3 seconds.' } },
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    expect(state.queryNotice).toBeNull();
   });
 
   // ---- createCollection ----------------------------------------

@@ -15,6 +15,8 @@ export interface CollectionState {
   detailLoading: boolean;
   /** Carries the id so a failure for one collection is never shown on another. */
   detailError: (LoadFailure & { id: string }) | null;
+  /** Why the server refused this collection's last query, shown in its filter bar. */
+  queryNotice: { id: string; message: string } | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */
   pendingCardUpdates?: Record<string, number>;
 }
@@ -26,6 +28,7 @@ const initialState: CollectionState = {
   listError: null,
   detailLoading: false,
   detailError: null,
+  queryNotice: null,
   pendingCardUpdates: {},
 };
 
@@ -52,12 +55,14 @@ export const collectionReducer = createReducer(
     ...state,
     detailLoading: true,
     detailError: state.detailError?.id === id ? state.detailError : null,
+    queryNotice: null,
     activeCollection: null,
   })),
   on(CollectionActions.loadCollectionSuccess, (state, { collection }) => ({
     ...state,
     detailLoading: false,
     detailError: null,
+    queryNotice: null,
     activeCollection: collection,
     pendingCardUpdates: {},
   })),
@@ -65,6 +70,11 @@ export const collectionReducer = createReducer(
     ...state,
     detailLoading: false,
     detailError: { id, status },
+  })),
+  // A refused query leaves the last results on screen and says why in the filter bar.
+  on(CollectionActions.refreshCollectionFailure, (state, { id, queryNotice }) => ({
+    ...state,
+    queryNotice: queryNotice ? { id, message: queryNotice } : null,
   })),
 
   // Create

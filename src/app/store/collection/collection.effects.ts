@@ -24,6 +24,20 @@ import { describeHttpError } from '../../utils/http-error.utils';
 /** The HTTP status of a failed load; 0 when the request never got a response. */
 const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
 
+/**
+ * The server's reason for refusing a collection query — a 400 past a request limit or a
+ * 429 — for the filter bar; null for any other failure. A 400 from model validation has no
+ * `detail`, only `errors`, so its first field message is the reason.
+ */
+const queryNoticeOf = (err: unknown): string | null => {
+  if (!(err instanceof HttpErrorResponse) || (err.status !== 400 && err.status !== 429)) {
+    return null;
+  }
+  const body = err.error as { detail?: string; errors?: Record<string, string[]> } | null;
+  const firstFieldError = body?.detail ? undefined : Object.values(body?.errors ?? {}).flat()[0];
+  return firstFieldError ?? describeHttpError(err, 'The server refused this search.');
+};
+
 @Injectable()
 export class CollectionEffects {
   loadCollections$ = createEffect(() =>
@@ -68,7 +82,13 @@ export class CollectionEffects {
           filter(([collection, active]) => active?.id === collection.id),
           map(([collection]) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
-            of(CollectionActions.refreshCollectionFailure({ id, status: statusOf(err) })),
+            of(
+              CollectionActions.refreshCollectionFailure({
+                id,
+                status: statusOf(err),
+                queryNotice: queryNoticeOf(err),
+              }),
+            ),
           ),
         ),
       ),
@@ -310,7 +330,9 @@ export class CollectionEffects {
         withLatestFrom(this.store.select(selectCollections)),
         tap(([action, collections]) => {
           if (action.type === CollectionActions.refreshCollectionFailure.type) {
-            this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
+            // A refused query is explained in the filter bar, next to the box that caused it.
+            if (!action.queryNotice)
+              this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
           } else if (collections.length > 0) {
             this.toast.error("Collections couldn't refresh. Showing what was last loaded.");
           }

@@ -20,6 +20,24 @@ class HostComponent {
   pressed = 0;
 }
 
+@Component({
+  standalone: true,
+  imports: [LoadErrorComponent],
+  template: `<app-load-error heading="Profile unavailable" />`,
+})
+class BareHostComponent {}
+
+describe('LoadErrorComponent with only a heading', () => {
+  it('offers "Try again" and draws no message line', () => {
+    TestBed.configureTestingModule({ imports: [BareHostComponent] });
+    const fixture = TestBed.createComponent(BareHostComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('button')?.textContent?.trim()).toBe('Try again');
+    expect(el.querySelector('.empty-sub')).toBeNull();
+  });
+});
+
 describe('LoadErrorComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;

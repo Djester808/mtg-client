@@ -46,9 +46,11 @@ export const CollectionActions = createActionGroup({
     // Re-fetch the active collection without blanking it (resync after a failed
     // optimistic card mutation).
     'Refresh Collection': props<{ id: string }>(),
-    // Its own failure: the collection is still on screen, so this is a toast, never the
-    // "didn't load" panel that a failed first load shows.
-    'Refresh Collection Failure': props<LoadFailure & { id: string }>(),
+    // Its own failure: the collection is still on screen, so this is never the "didn't
+    // load" panel that a failed first load shows. A query the server refused (400 past a
+    // limit, 429 too many) carries the server's reason for the filter bar; anything else
+    // is a toast.
+    'Refresh Collection Failure': props<LoadFailure & { id: string; queryNotice: string | null }>(),
 
     // Update meta (name / cover)
     'Update Collection Meta': props<{

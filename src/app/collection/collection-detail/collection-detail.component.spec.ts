@@ -1118,3 +1118,56 @@ describe('CollectionDetailComponent — load failure', () => {
     expect(el.querySelector('app-load-error')).toBeNull();
   });
 });
+
+// ── A query the server refused (#29 bounds it: 400 past a limit, 429 too many) ──────────
+
+describe('CollectionDetailComponent — refused query', () => {
+  const paged = (): CollectionDetailDto => ({
+    ...makeCollection([makeCollectionCard()]),
+    pageData: {
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      totalRows: 1,
+      valuation: { value: 0, priced: 0, copies: 1 },
+      insights: [],
+      setOptions: [],
+      queryError: null,
+    },
+  });
+
+  async function render(queryNotice: { id: string; message: string } | null) {
+    await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    store.setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: paged(), queryNotice },
+    });
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it("shows the server's reason in the filter bar and keeps the cards on screen", async () => {
+    const el = await render({ id: 'col-1', message: 'Too many requests — please wait a moment' });
+    // Under the name box, not in the controls menu, which is closed unless opened.
+    expect(el.querySelector('app-card-grid-filters .cgf-clusters [role="alert"]')).toBeNull();
+    expect(el.querySelector('app-card-grid-filters [role="alert"]')?.textContent?.trim()).toBe(
+      'Too many requests — please wait a moment',
+    );
+    expect(el.querySelector('app-load-error')).toBeNull();
+  });
+
+  it("does not show another collection's refused query", async () => {
+    const el = await render({ id: 'other', message: 'Too many requests — please wait a moment' });
+    expect(el.querySelector('app-card-grid-filters [role="alert"]')).toBeNull();
+  });
+
+  it('caps the search, Language and Tag inputs at the server limits (200, 32, 64)', async () => {
+    const el = await render(null);
+    const input = (selector: string) =>
+      el.querySelector<HTMLInputElement>(`app-card-grid-filters ${selector}`)!;
+    expect(input('.filter-input').maxLength).toBe(200);
+    expect(input('input[placeholder="Language code"]').maxLength).toBe(32);
+    expect(input('input[placeholder="Exact tag"]').maxLength).toBe(64);
+  });
+});
