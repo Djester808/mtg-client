@@ -127,13 +127,21 @@ describe('Collection value and exports', () => {
       'Archidekt',
       'TCGplayer',
     ]);
-    expect(exportRow('Full CSV').querySelector('.export-desc')!.textContent).toContain(
-      'Keeps everything',
-    );
-    for (const r of exportRows()) {
-      expect(r.querySelector('.export-desc')!.textContent!.trim().length)
-        .withContext(r.querySelector('.export-name')!.textContent!)
-        .toBeGreaterThan(20);
+    // The plan on MtgEngine#117: Full CSV keeps everything (printings, finishes, prices, tags,
+    // notes) and reads back here; each app preset says which app's import it is for.
+    const full = exportRow('Full CSV').querySelector('.export-desc')!.textContent!;
+    for (const word of ['Keeps everything', 'printings', 'finishes', 'prices', 'tags', 'notes']) {
+      expect(full).withContext(word).toContain(word);
+    }
+    expect(full).toContain('Reads back here.');
+    // "One plain line on what it is for": the plan fixes no words for the plain list.
+    expect(
+      exportRow('Plain text').querySelector('.export-desc')!.textContent!.trim().length,
+    ).toBeGreaterThan(20);
+    for (const app of ['ManaBox', 'Moxfield', 'Archidekt', 'TCGplayer']) {
+      expect(exportRow(app).querySelector('.export-desc')!.textContent)
+        .withContext(app)
+        .toContain(`For ${app}'s`);
     }
     f.destroy();
   });
@@ -177,10 +185,19 @@ describe('Collection value and exports', () => {
     spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
       saved.push(this.download);
     });
-    for (const label of ['Full CSV', 'Plain text', 'TCGplayer']) {
+    const labels = ['Full CSV', 'Plain text', 'ManaBox', 'Moxfield', 'Archidekt', 'TCGplayer'];
+    for (const label of labels) {
       await downloadFrom(label, (request) => request.flush(new Blob(['x'])));
     }
-    expect(saved).toEqual(['collection.csv', 'collection.txt', 'collection-tcgplayer.csv']);
+    // The names the API gives each format (MtgEngine#328), e.g. collection-manabox.csv.
+    expect(saved).toEqual([
+      'collection.csv',
+      'collection.txt',
+      'collection-manabox.csv',
+      'collection-moxfield.csv',
+      'collection-archidekt.csv',
+      'collection-tcgplayer.csv',
+    ]);
     f.destroy();
   });
 

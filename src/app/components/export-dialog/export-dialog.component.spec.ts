@@ -183,14 +183,22 @@ describe('ExportDialogComponent', () => {
     expect(saveds.map((a) => a.download)).toEqual(expected.map(([, , file]) => file));
   });
 
-  it('says in words what each format is for', () => {
+  it('says in words what each format is for, as the deck dialog on master did', () => {
     open();
 
-    for (const r of rows()) {
-      expect(r.querySelector('.export-desc')!.textContent!.trim().length)
-        .withContext(r.querySelector('.export-name')!.textContent!)
-        .toBeGreaterThan(20);
-    }
+    // Copied from master's deck-export-dialog, which this dialog replaces unchanged on screen.
+    expect(
+      rows().map((r) => [
+        r.querySelector('.export-name')!.textContent!.trim(),
+        r.querySelector('.export-desc')!.textContent!.trim(),
+      ]),
+    ).toEqual([
+      ['Plain text', 'Card counts under Commander, Deck, Sideboard and Maybeboard.'],
+      ['MTG Arena', "Paste into Arena's Import. Keeps the deck's name."],
+      ['Moxfield text', 'Each printing by set and number, with foil and etched marks.'],
+      ['MTGO (.dek)', 'A deck file for Magic Online. The commander goes in the sideboard.'],
+      ['CSV', 'One row per card and finish, with its board, for a spreadsheet.'],
+    ]);
   });
 
   it('saves an empty file and copies nothing when the server sends no body', async () => {
