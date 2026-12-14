@@ -1,3 +1,5 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/filter-bar' as *;
 @use '../../../styles/detail-page' as *;
 
 .commander-list-page {
@@ -5,6 +7,10 @@
   padding: 32px 24px 48px;
   max-width: 1400px;
   margin: 0 auto;
+
+  @include upto($bp-phone) {
+    padding: 24px 16px 40px;
+  }
 }
 
 // ── Header ─────────────────────────────────────────────────────────────────
@@ -78,6 +84,90 @@
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 12px;
+
+  @include upto($bp-phone) {
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 16px;
+  }
+}
+
+// ---- Collapsible filter panel (phones) -------------------
+//
+// At full width the bar is one row. At 375px the same row wrapped into four ragged bands
+// with the "Colors" caption stranded on the line above its pips, every control under
+// 30px. Below $bp-phone the colour and period rows fold behind the shared pill, exactly
+// as the forum bar on the neighbouring tab does.
+.clf-menu-btn {
+  display: none;
+
+  @include upto($bp-phone) {
+    @include filter-toggle-pill;
+
+    &.has-filters:not(.is-open)::after {
+      @include filter-active-dot;
+    }
+  }
+}
+
+.clf-row-top,
+.clf-collapse,
+.clf-group {
+  display: contents;
+}
+
+.clf-row-top {
+  @include upto($bp-phone) {
+    @include filter-top-row;
+    // The pill drops to its own centred row under the field, the way the forum's does.
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 8px;
+
+    .clf-search-wrap {
+      @include filter-search-field;
+      flex: 1 1 100%;
+      min-height: 40px;
+    }
+  }
+}
+
+.clf-collapse {
+  @include upto($bp-phone) {
+    display: none;
+
+    &.is-open {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .clf-sep {
+      display: none;
+    }
+  }
+}
+
+.clf-group {
+  @include upto($bp-phone) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+  }
+}
+
+// Six touch-size pips fill the row on their own; the symbols already say "colour".
+.clf-colors .clf-label {
+  @include upto($bp-phone) {
+    display: none;
+  }
 }
 
 // Field itself is app-search-input; this only sizes it.
@@ -102,33 +192,7 @@
 }
 
 .clf-color-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
-  cursor: pointer;
-  transition:
-    border-color 0.12s,
-    transform 0.1s,
-    background 0.12s;
-  padding: 0;
-
-  .ms {
-    font-size: calc(17px * var(--text-scale, 1));
-  }
-
-  &:hover {
-    transform: scale(1.12);
-  }
-  &.is-active {
-    border-color: rgba(184, 0, 224, 0.8);
-    background: rgba(184, 0, 224, 0.12);
-    box-shadow: 0 0 8px rgba(184, 0, 224, 0.3);
-  }
+  @include filter-color-toggle;
 }
 
 .clf-date-group {
@@ -161,9 +225,18 @@
     background: rgba(184, 0, 224, 0.15);
     color: rgba(184, 0, 224, 0.95);
   }
+
+  @include touch {
+    min-width: $tap-min;
+    min-height: $tap-min;
+  }
 }
 
 .clf-clear {
+  @include touch {
+    min-height: $tap-min;
+  }
+
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -186,6 +259,12 @@
   margin-left: auto;
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
+
+  @include upto($bp-phone) {
+    flex: 1 1 100%;
+    margin-left: 0;
+    text-align: center;
+  }
 }
 
 // ── Grid ───────────────────────────────────────────────────────────────────

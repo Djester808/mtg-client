@@ -73,6 +73,55 @@
   flex-shrink: 0;
 }
 
+/// The round colour-identity toggle: one mana symbol in a circle, ringed when active. The
+/// forum bar and the commander list each wrote this out by hand, declaration for
+/// declaration. 28px suits a mouse; on touch it grows to $tap-min, because a row of six
+/// 28px circles 10px apart is a row of mis-taps.
+@mixin filter-color-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    transform 0.1s,
+    background 0.12s;
+  padding: 0;
+
+  .ms {
+    font-size: calc(17px * var(--text-scale, 1));
+  }
+
+  @include can-hover {
+    &:hover {
+      transform: scale(1.12);
+    }
+  }
+  &.is-active {
+    border-color: rgba(184, 0, 224, 0.8);
+    background: rgba(184, 0, 224, 0.12);
+    box-shadow: 0 0 8px rgba(184, 0, 224, 0.3);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+
+  @include touch {
+    width: $tap-min;
+    height: $tap-min;
+
+    .ms {
+      font-size: calc(20px * var(--text-scale, 1));
+    }
+  }
+}
+
 // The search field beside it, matched in height so the pair reads as one unit.
 @mixin filter-search-field {
   flex: 1 1 auto;
