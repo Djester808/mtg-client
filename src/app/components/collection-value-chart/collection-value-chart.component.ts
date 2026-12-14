@@ -28,6 +28,7 @@ import { PriceHistoryChartComponent } from '../price-history-chart/price-history
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionValueChartComponent implements OnChanges, OnDestroy {
+  // mutation-gate equivalent `"Stryker was here!"`: the input is required, so the host binds an id before the first ngOnChanges reads it.
   @Input({ required: true }) collectionId = '';
 
   readonly ranges = [
@@ -42,8 +43,11 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
 
   rangeDays = 90;
   view: 'chart' | 'table' = 'chart';
+  // mutation-gate equivalent `["Stryker was here"]`: the first render is during the first load, and a list with no priced day draws the same nothing as an empty one.
   points: PricePointDto[] = [];
+  // mutation-gate equivalent `true`: ngOnChanges runs load() before the first render, and an uncached load sets loading to true.
   loading = false;
+  // mutation-gate equivalent `true`: ngOnChanges runs load() before the first render, and load() clears failed first.
   failed = false;
 
   /** Keyed by `${collectionId}:${days}`, so going back to a loaded range is instant. */
@@ -88,7 +92,9 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
         this.cdr.markForCheck();
       },
       error: () => {
+        // mutation-gate equivalent `["Stryker was here"]`: a list with no priced day builds the same empty chart as [], and the chart is hidden while failed.
         this.points = [];
+        // mutation-gate equivalent `true`: the chart is hidden while failed, and every way out (retry, another range) calls load(), which sets loading again.
         this.loading = false;
         this.failed = true;
         this.cdr.markForCheck();

@@ -119,6 +119,71 @@ describe('CollectionValueChartComponent', () => {
     expect(el().querySelector('[role="group"]')).toBeNull();
   });
 
+  it('names each range button for a screen reader', () => {
+    expectDays(90).flush(rows);
+    const buttons = Array.from(el().querySelectorAll<HTMLButtonElement>('[role="group"] button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['30D', '90D', '1Y']);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      '30 days',
+      '90 days',
+      '1 year',
+    ]);
+  });
+
+  it('sends no second request when the active range is clicked while it loads', () => {
+    rangeButton('90D').click();
+    fixture.detectChanges();
+
+    const sent = http.match((r) => r.url === url);
+    expect(sent.length).toBe(1);
+    expect(sent[0].cancelled).toBeFalse();
+    sent[0].flush(rows);
+  });
+
+  it('dims the old chart while a new range loads, and not once a loaded range is back', () => {
+    expectDays(90).flush(rows);
+    fixture.detectChanges();
+    const svg = (): Element | null => el().querySelector('svg.chart-svg');
+    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+
+    rangeButton('30D').click();
+    fixture.detectChanges();
+    expect(svg()?.classList.contains('is-loading')).toBeTrue();
+    expectDays(30).flush(rows);
+    fixture.detectChanges();
+    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+
+    rangeButton('90D').click();
+    fixture.detectChanges();
+    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+  });
+
+  it('cancels a pending request when the chart is destroyed', () => {
+    const pending = expectDays(90);
+    fixture.destroy();
+    expect(pending.cancelled).toBeTrue();
+  });
+
+  it('can be destroyed before its first load starts', () => {
+    const early = TestBed.createComponent(CollectionValueChartComponent);
+    early.componentRef.setInput('collectionId', 'col-2');
+    expect(() => early.destroy()).not.toThrow();
+    expectDays(90).flush(rows);
+  });
+
+  it('returns from the table to the chart on a second toggle', () => {
+    expectDays(90).flush(rows);
+    const toggle = el().querySelector<HTMLButtonElement>('button[aria-label="Show as table"]')!;
+    toggle.click();
+    fixture.detectChanges();
+    toggle.click();
+    fixture.detectChanges();
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(el().querySelector('table')).toBeNull();
+    expect(el().querySelector('svg[aria-label="Collection value over time"]')).not.toBeNull();
+  });
+
   it('lists every day with a Value column in the table view', () => {
     expectDays(90).flush(rows);
     const toggle = el().querySelector<HTMLButtonElement>('button[aria-label="Show as table"]')!;
