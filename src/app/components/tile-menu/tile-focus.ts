@@ -9,7 +9,5 @@
  * and the old button is gone by then.
  */
 export function focusTileMenuButton(host: HTMLElement, idAttribute: string, id: string): void {
-  host
-    .querySelector<HTMLElement>(`[${idAttribute}="${CSS.escape(id)}"] .menu-btn`)
-    ?.focus({ preventScroll: true });
+  host.querySelector<HTMLElement>(`[${idAttribute}="${CSS.escape(id)}"] .menu-btn`)?.focus();
 }
