@@ -160,6 +160,9 @@ export interface UpdateCollectionRequest {
   coverUri?: string | null;
 }
 
+/** The three finishes a collection row counts separately. */
+export type CardFinish = 'nonfoil' | 'foil' | 'etched';
+
 export interface AddCardToCollectionRequest {
   language?: string;
   oracleId: string;

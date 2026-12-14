@@ -15,6 +15,7 @@ const path = require('path');
 const { By, until, Key } = require('selenium-webdriver');
 const { buildDriver } = require('./helpers/driver');
 const { armAiBuildReplay, paceAiBuildReplay } = require('./helpers/ai-build-replay');
+const { armScanReplay, BOLT_M11 } = require('./helpers/scan-replay');
 const { baseUrl, username, password } = require('./config');
 const DEVICES = require('./devices');
 
@@ -254,6 +255,10 @@ const STATES = [
  {id:'collection-partial-move',label:'Move copy quantities',root:'.picker-modal',async drive(d){await toOwnedCollection(d,true);await d.actions().doubleClick(await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000)).perform();await d.wait(until.elementLocated(By.css('app-card-modal app-owned-card-badge')),10000);await d.findElement(By.css('.modal-title-btn[title="Move this card to another collection"]')).click();await d.wait(until.elementLocated(By.css('.picker-modal input[type=number]')),5000);}},
  {id:'collection-list-load-error',label:'Collections did not load',root:'app-load-error',async drive(d){await ensureSignedIn(d);await withBlockedUrls(d,['*/api/collections'],async()=>{await d.get(baseUrl+'/collection');await d.wait(until.elementLocated(By.css('app-load-error')),15000);});}},
  {id:'collection-detail-load-error',label:'Collection did not load',root:'app-load-error',async drive(d){await ensureSignedIn(d);const id=await ownedCollectionId(d);await withBlockedUrls(d,['*/api/collections/*/query'],async()=>{await d.get(baseUrl+'/collection/'+id);await d.wait(until.elementLocated(By.css('app-load-error')),15000);});}},
+ // MtgEngine#123: the scanner's review, with a fake camera and a canned identify answer
+ // (helpers/scan-replay.js), so no vision model call is made. Foil is picked so the finish
+ // choice is photographed in its selected state.
+ {id:'collection-scan-review',label:'Scanned card review',root:'.scanner-modal',async drive(d){await armScanReplay(d,BOLT_M11);await toOwnedCollection(d);await d.findElement(By.css('[title="Scan a card with your camera"]')).click();await d.wait(until.elementLocated(By.css('.scanner-modal .scan-btn.primary')),5000).click();await d.wait(until.elementLocated(By.css('.printing-thumb.selected')),30000);await d.findElement(By.css('.finish-option input[value="foil"]')).click();await sleep(400);}},
  {id:'collection-detail-not-found',label:'Collection not found',root:'app-load-error',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/collection/00000000-0000-0000-0000-000000000000');await d.wait(until.elementLocated(By.xpath('//app-load-error[contains(., "Collection not found")]')),15000);}},
   {id:'collection-export',label:'Collection value and export',root:'app-collection-tools',async drive(d){await ensureSignedIn(d);const id=process.env.E2E_COLLECTION_ID || await d.executeAsyncScript("const done=arguments[0];fetch('/api/collections',{headers:{Authorization:'Bearer '+localStorage.getItem('auth_token')}}).then(r=>{if(!r.ok)throw Error('Could not load collections');return r.json()}).then(rows=>done(rows[0]?.id || null)).catch(()=>done(null))");if(!id)throw new Error('Collection export capture requires a collection or E2E_COLLECTION_ID.');await d.get(baseUrl+'/collection/'+id);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('app-collection-tools')),15000);}},
   { id:'settings-accessibility',label:'Settings — accessibility',root:'.settings-page',async drive(d){await d.get(baseUrl+'/settings');await d.wait(until.elementLocated(By.css('.settings-page')),15000);} },

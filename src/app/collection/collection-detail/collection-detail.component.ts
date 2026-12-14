@@ -35,7 +35,6 @@ import {
   CollectionCardDto,
   CollectionDto,
   PrintingDto,
-  CardDto,
 } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
@@ -63,7 +62,10 @@ import { CardSearchPanelComponent } from '../../components/card-search-panel/car
 import { CardSideListComponent } from '../../components/card-side-list/card-side-list.component';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { flyCardGhost, FlightSource } from '../../shared/fly-card';
-import { CardScannerComponent } from '../../components/card-scanner/card-scanner.component';
+import {
+  CardScannerComponent,
+  ScannedCard,
+} from '../../components/card-scanner/card-scanner.component';
 import {
   SelectMenuComponent,
   SelectMenuOption,
@@ -1405,12 +1407,19 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   // ---- Card scanner ----------------------------------------
 
-  onCardScanned(card: CardDto): void {
+  /** Adds one copy of the scanned printing, counted under the finish chosen in review. */
+  onCardScanned(scan: ScannedCard): void {
     this.showScanner = false;
     this.store.dispatch(
       CollectionActions.addCard({
         collectionId: this.collectionId,
-        request: { oracleId: card.oracleId, quantity: 1, quantityFoil: 0 },
+        request: {
+          oracleId: scan.oracleId,
+          scryfallId: scan.scryfallId,
+          quantity: scan.finish === 'nonfoil' ? 1 : 0,
+          quantityFoil: scan.finish === 'foil' ? 1 : 0,
+          quantityEtched: scan.finish === 'etched' ? 1 : 0,
+        },
       }),
     );
     this.cdr.markForCheck();
