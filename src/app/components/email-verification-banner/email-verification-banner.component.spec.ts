@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideMockStore } from '@ngrx/store/testing';
 import { EmailVerificationBannerComponent } from './email-verification-banner.component';
+import { FILLS_VIEWPORT } from '../../shared/fills-viewport';
 
 @Component({ standalone: true, template: '<p>page</p>' })
 class PageComponent {}
@@ -32,6 +33,13 @@ describe('EmailVerificationBannerComponent', () => {
         provideRouter([
           { path: 'collection', component: PageComponent },
           { path: 'account/security', component: PageComponent },
+          { path: 'table', component: PageComponent, data: { [FILLS_VIEWPORT]: true } },
+          {
+            path: 'hub',
+            children: [
+              { path: 'board', component: PageComponent, data: { [FILLS_VIEWPORT]: true } },
+            ],
+          },
         ]),
       ],
     });
@@ -74,6 +82,23 @@ describe('EmailVerificationBannerComponent', () => {
     await harness.navigateByUrl('/collection');
     fixture.detectChanges();
     expect(banner(fixture.nativeElement)).not.toBeNull();
+  });
+
+  it('stays off a page that fills the viewport, which it would push off screen', async () => {
+    const fixture = await setup(ACCOUNT, '/table');
+    expect(banner(fixture.nativeElement)).toBeNull();
+
+    await harness.navigateByUrl('/hub/board');
+    fixture.detectChanges();
+    expect(banner(fixture.nativeElement)).withContext('marked child route').toBeNull();
+
+    await harness.navigateByUrl('/collection');
+    fixture.detectChanges();
+    expect(banner(fixture.nativeElement)).not.toBeNull();
+
+    await harness.navigateByUrl('/table?seat=2');
+    fixture.detectChanges();
+    expect(banner(fixture.nativeElement)).toBeNull();
   });
 
   it('goes away for the session with Later', async () => {

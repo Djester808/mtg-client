@@ -1,5 +1,9 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './guards/auth.guard';
+import { FILLS_VIEWPORT } from './shared/fills-viewport';
+
+/** Pages sized to the viewport, which shell prompts must not push down (see FILLS_VIEWPORT). */
+const fillsViewport = { [FILLS_VIEWPORT]: true };
 
 // Every route is lazy (loadComponent) so the initial bundle carries only the
 // shell. Home stays eager-ish in practice — the router fetches it immediately on
@@ -96,12 +100,14 @@ export const routes: Routes = [
   {
     path: 'tools/life-counter',
     title: 'Life counter',
+    data: fillsViewport,
     loadComponent: () =>
       import('./tools/life-counter/life-counter.component').then((m) => m.LifeCounterComponent),
   },
   {
     path: 'collection',
     title: 'My Collections',
+    data: fillsViewport,
     loadComponent: () =>
       import('./collection/collection-list/collection-list.component').then(
         (m) => m.CollectionListComponent,
@@ -111,6 +117,7 @@ export const routes: Routes = [
   {
     path: 'collection/:id',
     title: 'Collection',
+    data: fillsViewport,
     loadComponent: () =>
       import('./collection/collection-detail/collection-detail.component').then(
         (m) => m.CollectionDetailComponent,
@@ -120,6 +127,7 @@ export const routes: Routes = [
   {
     path: 'deck',
     title: 'My Decks',
+    data: fillsViewport,
     loadComponent: () =>
       import('./deck/deck-list/deck-list.component').then((m) => m.DeckListComponent),
     canActivate: [authGuard],
@@ -137,6 +145,7 @@ export const routes: Routes = [
   {
     path: 'deck/:id',
     title: 'Deck',
+    data: fillsViewport,
     loadComponent: () =>
       import('./deck/deck-detail/deck-detail.component').then((m) => m.DeckDetailComponent),
     canActivate: [authGuard],

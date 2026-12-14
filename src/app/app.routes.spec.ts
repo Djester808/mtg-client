@@ -1,5 +1,6 @@
 import { Route } from '@angular/router';
 import { routes } from './app.routes';
+import { FILLS_VIEWPORT } from './shared/fills-viewport';
 
 /** Every route that renders something, at any depth, with the path it is reached by. */
 function pages(list: Route[], parent = ''): { path: string; route: Route }[] {
@@ -19,6 +20,20 @@ describe('app routes', () => {
       .map(({ path }) => path || '(home)');
 
     expect(untitled).withContext('routes with no title').toEqual([]);
+  });
+
+  it('marks the pages sized to the viewport, so shell prompts do not push their bottom edge off screen', () => {
+    const marked = pages(routes)
+      .filter(({ route }) => route.data?.[FILLS_VIEWPORT] === true)
+      .map(({ path }) => path);
+
+    expect(marked).toEqual([
+      'tools/life-counter',
+      'collection',
+      'collection/:id',
+      'deck',
+      'deck/:id',
+    ]);
   });
 
   it('ends with a wildcard that shows the not-found page instead of an empty shell', async () => {

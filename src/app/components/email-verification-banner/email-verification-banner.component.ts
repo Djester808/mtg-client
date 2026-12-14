@@ -3,13 +3,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { EmailVerificationService } from '../../services/email-verification.service';
+import { fillsViewport } from '../../shared/fills-viewport';
 
 const VERIFY_PATH = '/account/security';
 
 /**
  * Tells a signed-in, unverified account where to enter its code. Not shown on the page that
- * holds the form, and put away for the session with "Later": the status stays on Settings
- * and on Account & security.
+ * holds the form or on a page that fills the viewport, and put away for the session with
+ * "Later": the status stays on Settings and on Account & security.
  */
 @Component({
   selector: 'app-email-verification-banner',
@@ -39,17 +40,25 @@ export class EmailVerificationBannerComponent {
   readonly verification = inject(EmailVerificationService);
   readonly verifyPath = VERIFY_PATH;
   private readonly router = inject(Router);
-  private readonly url = toSignal(
+  /** False on the form's own page and on pages that fill the viewport (see FILLS_VIEWPORT). */
+  private readonly pageHasRoom = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects),
+      map(() => this.roomOnCurrentPage()),
     ),
-    { initialValue: this.router.url },
+    { initialValue: this.roomOnCurrentPage() },
   );
   readonly visible = computed(
     () =>
       this.verification.status() === 'unverified' &&
       !this.verification.bannerDismissed() &&
-      this.url().split(/[?#]/)[0] !== VERIFY_PATH,
+      this.pageHasRoom(),
   );
+
+  private roomOnCurrentPage(): boolean {
+    return (
+      this.router.url.split(/[?#]/)[0] !== VERIFY_PATH &&
+      !fillsViewport(this.router.routerState.snapshot.root)
+    );
+  }
 }
