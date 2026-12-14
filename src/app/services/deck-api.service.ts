@@ -16,6 +16,7 @@ import {
   CardDto,
   SynergyScore,
 } from '../models/card.models';
+import { ManaColor } from '../models/enums';
 
 export interface DeckDto {
   id: string;
@@ -47,6 +48,8 @@ export interface DeckLegalityCardDto {
   name: string;
   copies: number;
   issues: CardLegalityIssue[];
+  /** Colours outside the commanders' combined identity, WUBRG order; empty unless ColorIdentity. */
+  outsideColors: ManaColor[];
 }
 
 /** The server's Commander verdict; the client renders it and never re-derives the rules. */

@@ -2627,7 +2627,15 @@ describe('DeckDetailComponent — cardViolationClass game changer', () => {
         isLegal: false,
         cardCount: 1,
         issues: [],
-        cards: [{ oracleId: 'oracle-1', name: 'x', copies: 1, issues: ['Banned' as const] }],
+        cards: [
+          {
+            oracleId: 'oracle-1',
+            name: 'x',
+            copies: 1,
+            issues: ['Banned' as const],
+            outsideColors: [],
+          },
+        ],
       },
     };
     const cls = component.cardViolationClass(card, deck);
@@ -2923,9 +2931,15 @@ describe('DeckDetailComponent — violation panel', () => {
       cardCount: 100,
       issues: [],
       cards: [
-        { oracleId: 'nl', name: 'nl', copies: 1, issues: ['NotLegal'] },
-        { oracleId: 'dup', name: 'dup', copies: 2, issues: ['TooManyCopies'] },
-        { oracleId: 'off', name: 'off', copies: 1, issues: ['ColorIdentity'] },
+        { oracleId: 'nl', name: 'nl', copies: 1, issues: ['NotLegal'], outsideColors: [] },
+        { oracleId: 'dup', name: 'dup', copies: 2, issues: ['TooManyCopies'], outsideColors: [] },
+        {
+          oracleId: 'off',
+          name: 'off',
+          copies: 1,
+          issues: ['ColorIdentity'],
+          outsideColors: [ManaColor.Red],
+        },
       ],
     },
   });
@@ -3020,34 +3034,52 @@ describe('DeckDetailComponent — violation panel', () => {
     );
   });
 
-  it('colorIdViolationColors returns only illegal colors', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'cmdr-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
+  it('shows the illegal colours the server judged against both partners (CR 702.124c)', async () => {
+    // Thrasios (G/U) + Tymna (W/B): black is legal, so Rakdos Charm (B/R) is illegal by red only.
+    // Measured against the first commander alone it would wrongly read "BR".
+    const { component, fixture, store } = await setup();
+    const thrasios = makeDeckCard({
+      id: 'thrasios',
+      oracleId: 'thrasios',
+      cardDetails: makeCard({ colorIdentity: [ManaColor.Green, ManaColor.Blue] }),
     });
-    const bad = makeDeckCard({
-      id: 'bad',
-      oracleId: 'bad-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red, ManaColor.White] }),
+    const tymna = makeDeckCard({
+      id: 'tymna',
+      oracleId: 'tymna',
+      cardDetails: makeCard({ colorIdentity: [ManaColor.White, ManaColor.Black] }),
     });
-    const deck = { ...makeDeck([cmdr, bad]), commanderOracleId: 'cmdr-o' };
-    const result = component.colorIdViolationColors(bad, deck);
-    expect(result).toContain(ManaColor.Red);
-    expect(result).not.toContain(ManaColor.White);
-  });
+    const charm = makeDeckCard({
+      id: 'charm',
+      oracleId: 'charm',
+      cardDetails: makeCard({ colorIdentity: [ManaColor.Black, ManaColor.Red] }),
+    });
+    const deck: DeckDetailDto = {
+      ...makeDeck([thrasios, tymna, charm], 'commander'),
+      commanderOracleId: 'thrasios',
+      secondaryCommanderOracleId: 'tymna',
+      legality: {
+        isLegal: false,
+        cardCount: 3,
+        issues: ['DeckSize'],
+        cards: [
+          {
+            oracleId: 'charm',
+            name: 'Rakdos Charm',
+            copies: 1,
+            issues: ['ColorIdentity'],
+            outsideColors: [ManaColor.Red],
+          },
+        ],
+      },
+    };
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    component.violationPanelType = 'color-id';
+    fixture.detectChanges();
 
-  it('colorIdViolationColors returns empty string when commander has no cardDetails', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({ id: 'cmdr', oracleId: 'cmdr-o', cardDetails: null });
-    const bad = makeDeckCard({
-      id: 'bad',
-      oracleId: 'bad-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const deck = { ...makeDeck([cmdr, bad]), commanderOracleId: 'cmdr-o' };
-    expect(component.colorIdViolationColors(bad, deck)).toBe('');
+    const notes = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.vp-card-note'),
+    ).map((n) => n.textContent?.replace(/\s+/g, ' ').trim());
+    expect(notes).toEqual(['Illegal colors: R']);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   DeckLegalityIssue,
 } from '../services/deck-api.service';
 import { makeCard } from '../testing/test-factories';
+import { ManaColor } from '../models/enums';
 
 function makeDeckCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -47,6 +48,7 @@ function makeDeck(
 function verdict(
   cards: Record<string, CardLegalityIssue[]> = {},
   issues: DeckLegalityIssue[] = [],
+  outside: Record<string, ManaColor[]> = {},
 ): DeckLegalityDto {
   const entries = Object.entries(cards);
   return {
@@ -58,6 +60,7 @@ function verdict(
       name: oracleId,
       copies: 1,
       issues: cardIssues,
+      outsideColors: outside[oracleId] ?? [],
     })),
   };
 }
@@ -126,6 +129,40 @@ describe('DeckLegalityService', () => {
     expect(svc.singletonViolations(deck)).toEqual([a, b]);
     expect(svc.cardViolationType(a, deck)).toBe('singleton');
     expect(svc.cardViolationType(other, deck)).toBeNull();
+  });
+
+  it('names the outside colours the server judged against both partners (CR 702.124c)', () => {
+    // Thrasios (G/U) + Tymna (W/B): black is legal, so Rakdos Charm (B/R) is outside by red only.
+    const charm = makeDeckCard({
+      id: 'charm',
+      oracleId: 'charm',
+      cardDetails: makeCard({ colorIdentity: [ManaColor.Black, ManaColor.Red] }),
+    });
+    const deck = makeDeck([charm], {
+      commanderOracleId: 'thrasios',
+      secondaryCommanderOracleId: 'tymna',
+      legality: verdict({ charm: ['ColorIdentity'] }, [], { charm: [ManaColor.Red] }),
+    });
+
+    expect(svc.outsideColors(charm, deck)).toBe('R');
+  });
+
+  it('writes several outside colours as one run of letters, in the order the server sent', () => {
+    const card = makeDeckCard({ oracleId: 'gw' });
+    const deck = makeDeck([card], {
+      legality: verdict({ gw: ['ColorIdentity'] }, [], { gw: [ManaColor.White, ManaColor.Green] }),
+    });
+
+    expect(svc.outsideColors(card, deck)).toBe('WG');
+  });
+
+  it('names no outside colours for a card the verdict does not list', () => {
+    const card = makeDeckCard({ oracleId: 'absent' });
+    const deck = makeDeck([card], {
+      legality: verdict({ other: ['ColorIdentity'] }, [], { other: [ManaColor.Red] }),
+    });
+
+    expect(svc.outsideColors(card, deck)).toBe('');
   });
 
   it('maps colour identity, both, and not-legal-first onto the row type', () => {

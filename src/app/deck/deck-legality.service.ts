@@ -32,6 +32,7 @@ export class DeckLegalityService {
     formatViolations: CollectionCardDto[];
     typeByCardId: Map<string, string | null>;
     oracleCounts: Map<string, number>;
+    outsideColors: Map<string, string>;
   } | null = null;
 
   private cardCount(card: CollectionCardDto): number {
@@ -54,6 +55,9 @@ export class DeckLegalityService {
     // cards. The client only maps it onto the rows; it never re-derives a rule.
     const issuesByOracle = new Map(
       (deck.legality?.cards ?? []).map((card) => [card.oracleId, card.issues]),
+    );
+    const outsideColors = new Map(
+      (deck.legality?.cards ?? []).map((card) => [card.oracleId, card.outsideColors.join('')]),
     );
     const withIssue = (...wanted: CardLegalityIssue[]) =>
       mainCards.filter((c) =>
@@ -104,6 +108,7 @@ export class DeckLegalityService {
       formatViolations,
       typeByCardId,
       oracleCounts,
+      outsideColors,
     };
     return this.cache;
   }
@@ -116,6 +121,14 @@ export class DeckLegalityService {
   /** Cards whose color identity falls outside the commander's. */
   colorIdentityViolations(deck: DeckDetailDto): CollectionCardDto[] {
     return this.compute(deck).colorId;
+  }
+
+  /**
+   * The colours that put a card outside the commanders' combined identity, as the server
+   * judged them (CR 903.5c, 903.5d, 702.124c), e.g. "R". Empty when the verdict lists none.
+   */
+  outsideColors(card: CollectionCardDto, deck: DeckDetailDto): string {
+    return this.compute(deck).outsideColors.get(card.oracleId) ?? '';
   }
 
   /** Cards that are banned in Commander or not legal in it at all. */

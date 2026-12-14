@@ -3124,11 +3124,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   colorIdViolationColors(card: CollectionCardDto, deck: DeckDetailDto): string {
-    const cmdr = this.commanderCard(deck);
-    if (!cmdr?.cardDetails) return '';
-    return identityViolations(card.cardDetails?.colorIdentity, cmdr.cardDetails.colorIdentity).join(
-      '',
-    );
+    return this.legality.outsideColors(card, deck);
   }
 
   removeViolatingCard(card: CollectionCardDto): void {
