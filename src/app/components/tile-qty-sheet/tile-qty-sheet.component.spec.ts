@@ -153,7 +153,42 @@ describe('TileQtySheetComponent', () => {
       expect(r.height).withContext(`${sel} height`).toBeGreaterThanOrEqual(44);
     }
   });
+
+  // A tap focuses nothing, and an edit in the sheet can rebuild the tile, so the sheet
+  // finds the tile's open button by its key when it closes. Keys are deck group keys, which
+  // can hold a user's tag name, quotes included.
+  it('returns focus to the open button of the tile its key names, found at close', async () => {
+    await TestBed.configureTestingModule({ imports: [KeyedHostComponent] }).compileComponents();
+    const page = document.createElement('div');
+    document.body.appendChild(page);
+    try {
+      const fixture = TestBed.createComponent(KeyedHostComponent);
+      fixture.detectChanges();
+      page.innerHTML =
+        '<div data-tile-key="x"><button class="card-open">wrong tile</button></div>' +
+        '<div data-tile-key="tag-&quot;A&quot;/0"><button class="flip">flip</button>' +
+        '<button class="card-open">Bolt</button></div>';
+      fixture.componentInstance.open = false;
+      fixture.detectChanges();
+      expect(document.activeElement?.textContent).toBe('Bolt');
+    } finally {
+      page.remove();
+    }
+  });
 });
+
+@Component({
+  standalone: true,
+  imports: [NgIf, TileQtySheetComponent],
+  template: `<app-tile-qty-sheet
+    *ngIf="open"
+    heading="Bolt"
+    tileKey='tag-"A"/0'
+  ></app-tile-qty-sheet>`,
+})
+class KeyedHostComponent {
+  open = true;
+}
 
 @Component({
   standalone: true,

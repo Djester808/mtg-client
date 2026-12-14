@@ -654,6 +654,28 @@ describe('CardModalComponent — dialog semantics', () => {
     expect(dialog.hasAttribute('aria-modal')).toBeFalse();
   });
 
+  // The search panel's floating preview sits beside the results, not over a scrim: Tab
+  // has to be able to leave it for the page.
+  it('lets Tab leave when it is shown without its overlay, and holds it when modal', () => {
+    const { fixture, dialog } = render();
+    const tabFromLast = () => {
+      const controls = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]',
+        ),
+      ).filter((b) => b.getClientRects().length > 0);
+      controls[controls.length - 1].focus();
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(tab);
+      return tab.defaultPrevented;
+    };
+    expect(tabFromLast()).withContext('modal: Tab wraps to the first control').toBeTrue();
+
+    fixture.componentRef.setInput('showOverlay', false);
+    fixture.detectChanges();
+    expect(tabFromLast()).withContext('preview: Tab moves on to the page').toBeFalse();
+  });
+
   it('names its icon-only close button', () => {
     const { dialog } = render();
     const close = dialog.querySelector<HTMLButtonElement>('.modal-close-btn')!;

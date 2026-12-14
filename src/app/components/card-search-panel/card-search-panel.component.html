@@ -230,6 +230,7 @@
         *ngIf="boardMode && !breakpoints.isNavCollapsed()"
         [style.--i]="i"
         [class.has-info]="tileInfoId === card.oracleId"
+        [attr.data-tile-key]="card.oracleId"
         draggable="true"
         (dragstart)="onDragStart(card, $event)"
       >
@@ -545,6 +546,7 @@
 <app-tile-qty-sheet
   *ngIf="qtySheetCard as card"
   [heading]="card.name"
+  [tileKey]="card.oracleId"
   (closed)="closeQtySheet()"
   (details)="openPreviewFromSheet(card)"
 >

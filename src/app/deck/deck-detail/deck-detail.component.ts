@@ -71,7 +71,7 @@ import { selectForumPublishLoading } from '../../store/forum/forum.selectors';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { CardOpenDirective } from '../../shared/card-open.directive';
-import { focusTappedCard, isTouchTap } from '../../shared/touch-tap';
+import { isTouchTap } from '../../shared/touch-tap';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 
 export type ViewMode = 'list' | 'visual' | 'free';
@@ -2471,7 +2471,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     if (isTouchTap(e, this.breakpoints.isTouch)) {
       this.lastTileClick = null;
       this.tileInfoKey = null;
-      focusTappedCard(e);
       this.qtySheet = { card, slotKey, colId: colId ?? null };
       this.cdr.markForCheck();
       return;

@@ -1024,6 +1024,7 @@
                   stackDragFromIdx !== i
                 "
                 [class.has-info]="tileInfoKey === group.key + '/' + i"
+                [attr.data-tile-key]="group.key + '/' + i"
                 (pointerdown)="onStackPointerDown(group.key, i, card, $event)"
                 (click)="onTileClick(card, group.key + '/' + i, $event)"
                 [card]="card"
@@ -1153,6 +1154,7 @@
                   class="free-card"
                   *ngIf="!textStyle"
                   [attr.data-slot-key]="col.id + '/' + i"
+                  [attr.data-tile-key]="col.id + '/' + i"
                   [attr.data-card-id]="card.id"
                   [class.density-half]="stackDensity === 'half'"
                   [class.density-name]="stackDensity === 'name'"
@@ -1837,6 +1839,7 @@
     <app-tile-qty-sheet
       *ngIf="deck$ | async as sheetDeck"
       [heading]="sheet.card.cardDetails?.name ?? 'Card'"
+      [tileKey]="sheet.slotKey"
       (closed)="closeQtySheet()"
       (details)="openCardFromSheet()"
     >

@@ -254,14 +254,15 @@
 }
 
 // A tap leaves a sticky :hover behind on a touch screen, which would slide up the
-// 22 px strip under the finger. Touch gets the sheet below; the strip stays a keyboard
-// surface (focus-within) only.
+// 22 px strip under the finger, and the sheet hands focus back to the card when it closes.
+// Touch gets the sheet below; the strip rises only for a key on one of its own controls,
+// as on the deck's tiles.
 @include touch {
   .card-tile:hover {
     transform: none;
   }
 
-  .card-tile:not(:focus-within) .card-bottom {
+  .card-tile .card-bottom:not(:has(:focus-visible)) {
     @include tile-hover-strip-hidden;
   }
 }

@@ -58,11 +58,20 @@ describe('CardOpenDirective', () => {
     expect(host.tileClicks).withContext('single and double click reach the tile').toBe(2);
   });
 
-  // A focused button would hold the tile's :focus-within strip up after a mouse click.
-  it('does not take focus from a pointer press', () => {
+  // The deck's reorder drags ignore presses on buttons, and the search tile's native drag
+  // needs an uncancelled press on the tile: a pointer has to land on the tile itself.
+  it('lets a press on the card land on the tile under it, uncancelled', () => {
     const { button } = render();
+    const tile = button.parentElement!;
+    tile.style.cssText = 'position: relative; width: 200px; height: 120px;';
+    tile.scrollIntoView({ block: 'center' });
+    const r = button.getBoundingClientRect();
+    expect(r.width).withContext('stretched over the tile').toBe(200);
+
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)!;
+    expect(hit).withContext('not the open button').toBe(tile);
     const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    button.dispatchEvent(press);
-    expect(press.defaultPrevented).toBeTrue();
+    hit.dispatchEvent(press);
+    expect(press.defaultPrevented).toBeFalse();
   });
 });

@@ -1002,4 +1002,19 @@ describe('Card search result tiles by touch and by keyboard', () => {
     expect(sheet()).toBeNull();
     expect(c.tileInfoId).toBeNull();
   }));
+
+  // Build mode drags a result into the deck with the browser's own drag, which a cancelled
+  // press, or a press on a button inside the tile, never starts.
+  it('a mouse press on a result lands on its draggable tile, uncancelled', fakeAsync(() => {
+    const { tile } = render();
+    const art = tile(0);
+    art.scrollIntoView({ block: 'center' });
+    const r = art.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)!;
+    expect(hit.closest('button')).withContext('not the open button').toBeNull();
+    expect(hit.closest('[draggable="true"]')).toBe(art.closest('.result-tile'));
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    hit.dispatchEvent(press);
+    expect(press.defaultPrevented).toBeFalse();
+  }));
 });

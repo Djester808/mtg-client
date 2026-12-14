@@ -19,7 +19,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { focusTappedCard, isTouchTap } from '../../shared/touch-tap';
+import { isTouchTap } from '../../shared/touch-tap';
 import { CardOpenDirective } from '../../shared/card-open.directive';
 import { TileQtySheetComponent } from '../tile-qty-sheet/tile-qty-sheet.component';
 import { CommonModule } from '@angular/common';
@@ -526,7 +526,6 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     if (isTouchTap(e, this.breakpoints.isTouch)) {
       this.lastTileClick = null;
       this.tileInfoId = null;
-      focusTappedCard(e);
       this.qtySheetCard = card;
       this.cdr.markForCheck();
       return;

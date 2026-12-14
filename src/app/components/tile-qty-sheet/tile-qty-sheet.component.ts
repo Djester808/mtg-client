@@ -32,6 +32,16 @@ export const SCRIM_GUARD_MS = 300;
 export class TileQtySheetComponent {
   /** The card's name: the sheet is about one card, and says which. */
   @Input({ required: true }) heading!: string;
+  /**
+   * The tapped tile's `data-tile-key`. Closing hands focus to that tile's open button
+   * (`CardOpenDirective`), looked up at close: a tap focuses nothing, and a − or + made in
+   * the sheet can re-render the tile, so nothing held from the tap is reliable by then.
+   */
+  @Input() set tileKey(key: string | null) {
+    this.returnTo = key === null ? null : `[data-tile-key="${CSS.escape(key)}"] .card-open`;
+  }
+  /** What `appDialogFocus` hands focus back to. */
+  returnTo: string | null = null;
   @Output() closed = new EventEmitter<void>();
   /** "Card details": the host closes the sheet and opens the card's modal. */
   @Output() details = new EventEmitter<void>();

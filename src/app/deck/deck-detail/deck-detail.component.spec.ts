@@ -3839,4 +3839,80 @@ describe('DeckDetailComponent — tiles by touch and by keyboard', () => {
       expect(el.querySelector('.has-info')).withContext('no description overlay').toBeNull();
     });
   }
+
+  // The open button covers the art and the row, and every reorder drag ignores a press on a
+  // button. A real hit test, so the press lands wherever a mouse would land it.
+  const drags: {
+    view: 'visual' | 'free' | 'list';
+    point: string;
+    dragging: (c: DeckDetailComponent) => string | null;
+    expected: (c: DeckDetailComponent) => string;
+  }[] = [
+    {
+      view: 'visual',
+      point: '.visual-card .card-open',
+      dragging: (c) => c.stackDragGroupKey,
+      expected: (c) => c.getGroups(makeDeck([BOLT]))[0].key,
+    },
+    {
+      view: 'free',
+      point: '.free-card .card-open',
+      dragging: (c) => c.dragCardId,
+      expected: () => 'bolt',
+    },
+    {
+      view: 'list',
+      point: '.list-drag-row .card-name span',
+      dragging: (c) => c.listDragGroupKey,
+      expected: (c) => c.getGroups(makeDeck([BOLT]))[0].key,
+    },
+  ];
+  for (const { view, point, dragging, expected } of drags) {
+    it(`a mouse press on a ${view} card, over its open button, starts the reorder drag`, async () => {
+      const { component, el } = await page(view);
+      const target = el.querySelector<HTMLElement>(point)!;
+      target.scrollIntoView({ block: 'center' });
+      const r = target.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y)!;
+      expect(hit.closest('button'))
+        .withContext('the press lands on the card, not a button')
+        .toBeNull();
+
+      const at = (type: string, dx: number) =>
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x + dx,
+          clientY: y + dx,
+          button: 0,
+          pointerType: 'mouse',
+          isPrimary: true,
+        });
+      hit.dispatchEvent(at('pointerdown', 0));
+      window.dispatchEvent(at('pointermove', 60));
+      try {
+        expect(dragging(component)).toBe(expected(component));
+      } finally {
+        window.dispatchEvent(at('pointercancel', 60));
+      }
+    });
+  }
+
+  // An edit in the sheet can rebuild the tapped tile (the free layout's tiles are not
+  // tracked): focus goes back to the card's button as the page holds it at close.
+  it('closing the sheet after an edit that rebuilt the free tile returns focus to it', async () => {
+    const { el, sheet, fire, update } = await page('free');
+    fire(el.querySelector('.free-card .ct-art')!, touch());
+    const before = el.querySelector('.free-card .card-open')!;
+    update(makeDeck([{ ...BOLT, quantity: 2 }]));
+    expect(before.isConnected).withContext('the edit rebuilt the tile').toBeFalse();
+
+    fire(sheet()!, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(sheet()).toBeNull();
+    const now = el.querySelector('.free-card .card-open');
+    expect(now).not.toBeNull();
+    expect(document.activeElement).toBe(now);
+  });
 });

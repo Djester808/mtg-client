@@ -36,9 +36,9 @@ import { CardApiService } from '../../services/card-api.service';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { cardArtWindow } from '../../shared/fly-card';
 
 let nextTitleId = 0;
-import { cardArtWindow } from '../../shared/fly-card';
 
 /** Today's price measured against what a copy cost when it was added. */
 export interface PriceDelta {

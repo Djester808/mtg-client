@@ -1,13 +1,15 @@
 <div class="modal-overlay" *ngIf="showOverlay" [class.is-closing]="closing" (click)="close()"></div>
 
 <!-- A dialog named by the card. Focus goes in and comes back to the tile or row that opened
-     it (MtgEngine#258). Modal only over its scrim; the search panel's floating preview is not. -->
+     it (MtgEngine#258). Modal only over its scrim; the search panel's floating preview is not,
+     so Tab is held inside only when the scrim is there. -->
 <div
   class="card-modal"
   role="dialog"
   [attr.aria-modal]="showOverlay ? 'true' : null"
   [attr.aria-labelledby]="titleId"
   appDialogFocus
+  [trapFocus]="showOverlay"
   [class.is-closing]="closing"
   [class.is-dragging]="isDragging"
   [class.is-resizing]="isResizing"

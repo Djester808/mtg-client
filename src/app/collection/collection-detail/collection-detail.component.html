@@ -381,7 +381,7 @@
                   class="card-wrap"
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [attr.data-card-id]="card.id"
-                  tabindex="-1"
+                  [attr.data-tile-key]="card.id"
                   (mouseenter)="onCardHover(card)"
                   (mouseleave)="onCardLeave()"
                 >
@@ -449,6 +449,7 @@
           <app-tile-qty-sheet
             *ngIf="qtySheetCard(pageGroups) as card"
             [heading]="card.cardDetails?.name ?? 'Card'"
+            [tileKey]="card.id"
             (closed)="closeQtySheet()"
             (details)="openCardFromSheet(card)"
           >

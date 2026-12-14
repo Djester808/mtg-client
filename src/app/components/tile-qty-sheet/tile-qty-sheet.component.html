@@ -5,6 +5,7 @@
     aria-modal="true"
     [attr.aria-labelledby]="titleId"
     appDialogFocus
+    [returnFocusTo]="returnTo"
     (click)="$event.stopPropagation()"
     (keydown.escape)="closed.emit()"
   >

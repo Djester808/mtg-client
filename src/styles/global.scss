@@ -6415,8 +6415,11 @@ app-deck-detail {
 // above it. Invisible until it has keyboard focus. Top level for the same reason as
 // `.ct-flip`: the deck's list rows carry it outside app-card-tile.
 //
+// A keyboard surface only: no pointer ever lands on it. A press, a click or a drag goes to
+// the art or the row under it, as it did before the button existed — the deck's reorder
+// drags skip presses on buttons, and the search tile's native drag starts from the tile.
 // No z-index: it is the first positioned child, so every positioned control after it (the
-// flip, the badges, the strip, a row's buttons) paints above it and takes its own clicks.
+// flip, the badges, the strip, a row's buttons) paints above its focus ring.
 .card-open {
   position: absolute;
   inset: 0;
@@ -6425,8 +6428,7 @@ app-deck-detail {
   border: 0;
   border-radius: inherit;
   background: none;
-  cursor: inherit;
-  -webkit-tap-highlight-color: transparent;
+  pointer-events: none;
 
   // White ring at the edge with a dark ring inside it: visible on any card art, from a
   // white-bordered card to a black one.

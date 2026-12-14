@@ -1539,9 +1539,12 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     });
   });
 
-  it('closing the sheet returns focus to the tapped tile', async () => {
+  // The same stop a key reaches, named by the card, as on the deck and search tiles; not
+  // the unnamed tile wrapper.
+  it('closing the sheet returns focus to the tapped card’s named open button', async () => {
     const { fixture, el, tap, sheet } = await render([bolt()]);
-    const tile = el.querySelector<HTMLElement>('.card-wrap[data-card-id="bolt"]')!;
+    const tile = el.querySelector<HTMLElement>('.card-wrap[data-card-id="bolt"] .card-open')!;
+    expect(tile.getAttribute('aria-label')).toBe('Lightning Bolt');
 
     tap(pointerClick('touch'));
     sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
