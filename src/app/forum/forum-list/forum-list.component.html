@@ -62,13 +62,13 @@
             type="button"
             class="ff-color-btn"
             *ngFor="let c of colorOptions"
-            [class.is-active]="selectedColors.has(c)"
-            [attr.aria-pressed]="selectedColors.has(c)"
-            [attr.aria-label]="'Filter by ' + c + ' color'"
-            (click)="toggleColor(c)"
-            [title]="'Filter by ' + c + ' color'"
+            [class.is-active]="selectedColors.has(c.code)"
+            [attr.aria-pressed]="selectedColors.has(c.code)"
+            [attr.aria-label]="c.title"
+            (click)="toggleColor(c.code)"
+            [title]="c.title"
           >
-            <i class="ms ms-cost ms-shadow" [ngClass]="manaClass(c)"></i>
+            <i class="ms ms-cost ms-shadow" [ngClass]="'ms-' + c.symbol"></i>
           </button>
         </div>
 

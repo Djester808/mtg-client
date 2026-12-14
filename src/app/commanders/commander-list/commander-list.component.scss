@@ -183,6 +183,12 @@
   height: 22px;
   background: rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
+
+  // With 44px touch pips the bar wraps on a tablet, and a divider would dangle at the end
+  // of a row. The group gap already separates the groups there.
+  @include touch {
+    display: none;
+  }
 }
 
 .clf-label {
