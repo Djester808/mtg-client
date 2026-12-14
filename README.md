@@ -46,6 +46,8 @@ from the policy and the report address (`angular.json`, `serve.options.headers`)
 The production build sets `optimization.styles.inlineCritical: false` (`angular.json`). Critical-CSS
 inlining loads the global stylesheet with an inline `onload="this.media='all'"` handler, which
 `script-src 'self'` blocks: the stylesheet then stays `media="print"` and every page renders unstyled.
+`tools/check-csp-build.js` runs after the production build (in `npm run verify` and CI) and fails on
+any inline handler, inline `<script>` or `javascript:` URL in the built `index.html`.
 
 **Changing the policy.** Add a source only for something the app really loads, and name the
 host, never a wildcard. Before you enforce a change, serve it as
