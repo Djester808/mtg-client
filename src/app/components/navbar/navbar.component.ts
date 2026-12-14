@@ -1,11 +1,13 @@
 import {
   Component,
   ChangeDetectionStrategy,
+  ElementRef,
   HostListener,
   inject,
   computed,
   effect,
   signal,
+  viewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
@@ -17,6 +19,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { UserAvatarComponent } from '../user-avatar/user-avatar.component';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { ProfileApiService } from '../../services/profile-api.service';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 
 /** One destination in the primary nav. */
 interface NavLink {
@@ -29,7 +32,7 @@ interface NavLink {
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, UserAvatarComponent],
+  imports: [CommonModule, RouterLink, RouterLinkActive, UserAvatarComponent, DialogFocusDirective],
   templateUrl: './navbar.component.html',
   styleUrls: ['./navbar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -39,6 +42,7 @@ export class NavbarComponent {
   readonly navSymbols = ['⌕', '▶', '▤', '▣', '♧', '◇', '?'];
   isLoggedIn$ = this.store.select(selectIsLoggedIn);
   accountOpen = signal(false);
+  private readonly accountButton = viewChild<ElementRef<HTMLButtonElement>>('accountButton');
 
   /**
    * What the store believes the username is.
@@ -162,9 +166,18 @@ export class NavbarComponent {
     }
   }
 
+  /**
+   * Escape closes whichever is open. The account menu hands focus back to its button —
+   * otherwise it is left on a link that no longer exists and the next Tab starts from the
+   * top of the page. The drawer needs nothing here: DialogFocusDirective returns focus to
+   * the toggle when the drawer is destroyed.
+   */
   @HostListener('document:keydown.escape')
   onEscape(): void {
-    this.accountOpen.set(false);
+    if (this.accountOpen()) {
+      this.accountOpen.set(false);
+      this.accountButton()?.nativeElement.focus();
+    }
     this.menuOpen.set(false);
   }
 }

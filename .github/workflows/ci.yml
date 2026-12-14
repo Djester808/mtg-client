@@ -9,11 +9,22 @@ permissions:
   contents: read
 
 jobs:
+  # Every gate in `npm run verify`, in the same order. `npm run verify:ui` (phone captures
+  # and the tools/check-ui-audit.js ratchet) needs the app and the API running against a
+  # seeded account, so it is not here yet; TEST-03 (MtgEngine#98) brings it to CI.
   build-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
+    # Every gate runs even after an earlier one fails (`!cancelled()`), so one push shows
+    # every broken gate; the job, and so the required `build-test` check, still fails if
+    # any step failed. Gates need a successful install; the diff-scoped ones also need the
+    # base, and the coverage gate needs the unit tests to have run.
     steps:
+      # Full history: the diff-scoped gates compare this commit with the base below.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -21,15 +32,71 @@ jobs:
           cache: npm
 
       - name: Install
+        id: install
         run: npm ci
 
-      - name: Lint (errors fail the build)
-        run: npx ng lint
+      # The commit the diff-scoped gates compare against. Without one they diff against
+      # HEAD, see an empty change and pass whatever the branch adds.
+      # - Pull request: HEAD is the test merge, so its first parent is the exact target tip.
+      # - Push: the previous tip, unless it is all zeros (new branch) or gone (force-push).
+      - name: Resolve diff base
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            BASE=$(git rev-parse HEAD^1)
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            BASE=$BEFORE
+          else
+            BASE=$(git rev-parse HEAD~1)
+          fi
+          echo "DIFF_BASE=$BASE" >> "$GITHUB_ENV"
 
-      - name: Build (production)
-        run: npx ng build --configuration production
+      - name: Format
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run format:check
+
+      # Errors always fail. Warnings fail once there are more than the 14 already on
+      # master, so no new one gets in; CLI-09 (MtgEngine#163) clears those and sets 0.
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx ng lint --max-warnings 14
+
+      - name: Gate tool tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:tools
+
+      - name: Dead styles
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/check-dead-styles.js
+
+      - name: Shared treatments
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
+        run: node tools/check-shared-treatments.js --base "$DIFF_BASE"
+
+      - name: UI states registered
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
+        run: node tools/check-ui-states.js --base "$DIFF_BASE"
 
       # ChromeHeadlessNoSandbox launcher is defined in karma.conf.js; the sandbox
       # must be off to run Chrome as root on the CI runner.
       - name: Unit tests
-        run: npx ng test --watch=false --browsers=ChromeHeadlessNoSandbox
+        id: tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx ng test --watch=false --browsers=ChromeHeadlessNoSandbox --code-coverage
+
+      - name: Coverage of changed files
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' && steps.base.outcome == 'success' }}
+        run: node tools/check-new-coverage.js --base "$DIFF_BASE"
+
+      - name: Build (production)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx ng build --configuration production
+
+      # Critical, not high: Angular 17 carries high advisories that only the major
+      # upgrades in E-DEPS (MtgEngine#9) remove. Raise this to high when those land.
+      - name: Audit runtime dependencies
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm audit --omit=dev --audit-level=critical

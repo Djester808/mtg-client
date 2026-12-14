@@ -154,7 +154,7 @@
     </aside>
 
     <!-- Detail panel -->
-    <main class="kb-detail overflow-y-auto px-12 py-9">
+    <div class="kb-detail overflow-y-auto px-12 py-9">
       <!-- Only rendered where the two panes become one: on a phone the sidebar is
            replaced by the detail, so without this there is no way back to the list. -->
       <button type="button" class="kb-back" *ngIf="selected" (click)="clearSelection()">
@@ -210,7 +210,7 @@
           <p class="detail-desc glossary-definition">{{ entry.definition }}</p>
         </ng-container>
       </article>
-    </main>
+    </div>
   </div>
 
   <ng-template #notReady>

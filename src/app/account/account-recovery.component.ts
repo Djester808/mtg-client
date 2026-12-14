@@ -9,7 +9,7 @@ import { describeHttpError } from '../utils/http-error.utils';
   selector: 'app-account-recovery',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
-  template: `<main class="account-page account-recovery">
+  template: `<div class="account-page account-recovery">
     <header>
       <img class="compleat-auth-logo" src="assets/brand/logo.png" alt="Compleat" />
       <h1>Reset your password</h1>
@@ -60,7 +60,7 @@ import { describeHttpError } from '../utils/http-error.utils';
       </form>
     </section>
     <a *ngIf="done()" routerLink="/login">Sign in with your new password</a>
-  </main>`,
+  </div>`,
   styleUrls: ['./account-security.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
