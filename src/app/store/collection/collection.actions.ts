@@ -10,6 +10,7 @@ import {
   MoveCardResultDto,
   MoveCardsResultDto,
   MergeCollectionsResultDto,
+  CollectionSummary,
 } from '../../models/card.models';
 
 /**
@@ -65,7 +66,13 @@ export const CollectionActions = createActionGroup({
 
     // Add card
     'Add Card': props<{ collectionId: string; request: AddCardToCollectionRequest }>(),
-    'Add Card Success': props<{ collectionId: string; card: CollectionCardDto }>(),
+    // `summary` is the collection's new totals (MtgEngine#115), or null from an API that
+    // predates them; the effects refetch the page then.
+    'Add Card Success': props<{
+      collectionId: string;
+      card: CollectionCardDto;
+      summary: CollectionSummary | null;
+    }>(),
     'Add Card Failure': props<{ collectionId: string; error: string }>(),
 
     // Update card
@@ -74,12 +81,20 @@ export const CollectionActions = createActionGroup({
       cardId: string;
       request: UpdateCollectionCardRequest;
     }>(),
-    'Update Card Success': props<{ collectionId: string; card: CollectionCardDto }>(),
+    'Update Card Success': props<{
+      collectionId: string;
+      card: CollectionCardDto;
+      summary: CollectionSummary | null;
+    }>(),
     'Update Card Failure': props<{ collectionId: string; error: string }>(),
 
     // Remove card
     'Remove Card': props<{ collectionId: string; cardId: string }>(),
-    'Remove Card Success': props<{ collectionId: string; cardId: string }>(),
+    'Remove Card Success': props<{
+      collectionId: string;
+      cardId: string;
+      summary: CollectionSummary | null;
+    }>(),
     'Remove Card Failure': props<{ collectionId: string; error: string }>(),
 
     // Move a card to another collection. `targetName` rides along only so the success

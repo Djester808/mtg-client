@@ -9,6 +9,8 @@ import {
   CollectionDto,
   CollectionDetailDto,
   CollectionCardDto,
+  CollectionCardChangedDto,
+  CollectionCardsChangedDto,
   CreateCollectionRequest,
   UpdateCollectionRequest,
   AddCardToCollectionRequest,
@@ -165,29 +167,35 @@ export class CollectionApiService {
     );
   }
 
-  addCard(collectionId: string, req: AddCardToCollectionRequest): Observable<CollectionCardDto> {
+  /** The row, with the collection's new totals (MtgEngine#115). */
+  addCard(
+    collectionId: string,
+    req: AddCardToCollectionRequest,
+  ): Observable<CollectionCardChangedDto> {
     return this.changed(
-      this.http.post<CollectionCardDto>(`${this.base}/${collectionId}/cards`, req, {
+      this.http.post<CollectionCardChangedDto>(`${this.base}/${collectionId}/cards`, req, {
         observe: 'response',
       }),
     );
   }
 
+  /** The row, with the collection's new totals (MtgEngine#115). */
   updateCard(
     collectionId: string,
     cardId: string,
     req: UpdateCollectionCardRequest,
-  ): Observable<CollectionCardDto> {
+  ): Observable<CollectionCardChangedDto> {
     return this.changed(
-      this.http.put<CollectionCardDto>(`${this.base}/${collectionId}/cards/${cardId}`, req, {
+      this.http.put<CollectionCardChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, req, {
         observe: 'response',
       }),
     );
   }
 
-  removeCard(collectionId: string, cardId: string): Observable<void> {
+  /** The removed id, with the collection's new totals (MtgEngine#115). */
+  removeCard(collectionId: string, cardId: string): Observable<CollectionCardsChangedDto> {
     return this.changed(
-      this.http.delete<void>(`${this.base}/${collectionId}/cards/${cardId}`, {
+      this.http.delete<CollectionCardsChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, {
         observe: 'response',
       }),
     );

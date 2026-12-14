@@ -1,10 +1,15 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
 import { Actions, getEffectsMetadata } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
-import { BehaviorSubject, Subject, Subscription, map, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, Subscription, map, merge, of, throwError } from 'rxjs';
 import { CollectionEffects } from './collection.effects';
 import { CollectionActions } from './collection.actions';
-import { CollectionDto } from '../../models/card.models';
+import { CollectionDto, CollectionSummary } from '../../models/card.models';
+import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionUndoService } from '../../services/collection-undo.service';
+import { CollectionOwnershipService } from '../../services/collection-ownership.service';
 
 // Load failures carry the HTTP status, not a sentence: the page decides what to say (a 404
 // is "not found", anything else is "didn't load"), and a failed background refresh must
@@ -320,5 +325,203 @@ describe('CollectionEffects — delete', () => {
     expect(out[1].type).toBe(CollectionActions.deleteCollectionFailure.type);
     expect(out[1]).toEqual(jasmine.objectContaining({ id: 'col-2' }));
     sub.unsubscribe();
+  });
+});
+
+// MtgEngine#115: each card change answers with the collection's totals, so a change is one
+// request. The page is refetched (POST .../query) only after a merge or a rename, which answer
+// without totals, or when an older API leaves the totals out.
+describe('CollectionEffects — one request per card change', () => {
+  const summary: CollectionSummary = {
+    totalRows: 3,
+    valuation: { value: 1, priced: 1, copies: 3 },
+    insights: [],
+    setOptions: [],
+  };
+  const row = { id: 'a', oracleId: 'o', scryfallId: null, quantity: 1, quantityFoil: 0 };
+  let actions: Subject<Action>;
+  let http: HttpTestingController;
+  let out: Action[];
+  let sub: Subscription;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CollectionUndoService, useValue: { accept: () => undefined } },
+        { provide: CollectionOwnershipService, useValue: { invalidate: () => undefined } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    actions = new Subject<Action>();
+    const state = new BehaviorSubject({
+      collection: {
+        activeCollection: { id: 'col-1', cards: [], pageData: { page: 1 } },
+        pendingCardUpdates: {},
+      },
+    });
+    const store = { select: (selector: (s: unknown) => unknown) => state.pipe(map(selector)) };
+    const effects = new CollectionEffects(
+      new Actions(actions),
+      TestBed.inject(CollectionApiService),
+      { error: () => undefined, show: () => undefined } as never,
+      store as never,
+      { url: '/collection/col-1' } as never,
+    );
+    out = [];
+    // Every action an effect emits goes back into the stream, as the store would send it.
+    sub = merge(
+      effects.addCard$,
+      effects.updateCard$,
+      effects.removeCard$,
+      effects.moveCard$,
+      effects.moveCards$,
+      effects.mergeCollections$,
+      effects.updateCollectionMeta$,
+      effects.refreshPageAfterMutation$,
+      effects.refreshCollection$,
+    ).subscribe((a) => {
+      out.push(a);
+      actions.next(a);
+    });
+  });
+  afterEach(() => sub.unsubscribe());
+
+  const pageQueries = () => http.match((r) => r.url.endsWith('/query'));
+
+  const changes: [string, Action, string, string, Record<string, unknown>][] = [
+    [
+      'an add',
+      CollectionActions.addCard({ collectionId: 'col-1', request: { oracleId: 'o' } }),
+      'POST',
+      '/api/collections/col-1/cards',
+      { ...row, summary },
+    ],
+    [
+      'a quantity or notes edit',
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { quantity: 2, quantityFoil: 0 },
+      }),
+      'PUT',
+      '/api/collections/col-1/cards/a',
+      { ...row, quantity: 2, summary },
+    ],
+    [
+      'a remove',
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+      'DELETE',
+      '/api/collections/col-1/cards/a',
+      { rows: [], removedIds: ['a'], summary },
+    ],
+    [
+      'a move',
+      CollectionActions.moveCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { targetCollectionId: 'col-2' },
+        targetName: 'Other',
+      }),
+      'POST',
+      '/api/collections/col-1/cards/a/move',
+      { target: row, sourceRemainder: null, summary },
+    ],
+    [
+      'a multi-select move',
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        cardIds: ['a'],
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+      }),
+      'POST',
+      '/api/collections/col-1/cards/move',
+      { cardsMoved: 1, cardsFolded: 0, copiesTransferred: 1, removedCardIds: ['a'], summary },
+    ],
+  ];
+
+  for (const [name, action, method, url, body] of changes) {
+    it(`sends ${name} as one request and does not refetch the page`, () => {
+      actions.next(action);
+      const write = http.expectOne(url);
+      expect(write.request.method).toBe(method);
+      write.flush(body);
+      expect(pageQueries().length).toBe(0);
+    });
+
+    it(`refetches the page once after ${name} when the answer has no totals`, () => {
+      actions.next(action);
+      const legacy = { ...body };
+      delete legacy['summary'];
+      http.expectOne(url).flush(legacy);
+      expect(pageQueries().length).toBe(1);
+    });
+  }
+
+  it('passes the totals of a remove to the store, from the DELETE answer', () => {
+    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    http
+      .expectOne('/api/collections/col-1/cards/a')
+      .flush({ rows: [], removedIds: ['a'], summary });
+    expect(out).toContain(
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
+    );
+  });
+
+  it('keeps the totals off the row it stores for an add or an edit', () => {
+    actions.next(CollectionActions.addCard({ collectionId: 'col-1', request: { oracleId: 'o' } }));
+    http.expectOne('/api/collections/col-1/cards').flush({ ...row, summary });
+    actions.next(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { quantity: 2, quantityFoil: 0 },
+      }),
+    );
+    http.expectOne('/api/collections/col-1/cards/a').flush({ ...row, quantity: 2, summary });
+    expect(out).toContain(
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card: row as never, summary }),
+    );
+    expect(out).toContain(
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: { ...row, quantity: 2 } as never,
+        summary,
+      }),
+    );
+  });
+
+  it('still refetches the page after a merge, which answers without totals', () => {
+    actions.next(
+      CollectionActions.mergeCollections({
+        targetCollectionId: 'col-1',
+        sourceCollectionId: 'col-2',
+        deleteSource: false,
+        targetName: 'Mine',
+      }),
+    );
+    http.expectOne('/api/collections/col-1/merge').flush({
+      cardsMoved: 1,
+      cardsFolded: 0,
+      copiesTransferred: 1,
+      sourceDeleted: false,
+      target: { id: 'col-1', cards: [] },
+    });
+    expect(pageQueries().length).toBe(1);
+  });
+
+  it('still refetches the page after a rename, which answers without totals', () => {
+    actions.next(
+      CollectionActions.updateCollectionMeta({
+        id: 'col-1',
+        name: 'Renamed',
+        description: null,
+        coverUri: null,
+      }),
+    );
+    http.expectOne('/api/collections/col-1').flush({ id: 'col-1', name: 'Renamed', cards: [] });
+    expect(pageQueries().length).toBe(1);
   });
 });

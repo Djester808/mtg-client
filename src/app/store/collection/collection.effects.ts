@@ -23,6 +23,7 @@ import {
   selectCollections,
 } from './collection.selectors';
 import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
@@ -66,6 +67,14 @@ const queryNoticeOf = (err: unknown): string | null => {
   }
   return 'The server could not run this search. Check the filters and try again.';
 };
+
+/** The collection totals an action carries, if its answer had them. */
+const summaryOf = (action: object): CollectionSummary | null | undefined =>
+  'summary' in action
+    ? (action.summary as CollectionSummary | null)
+    : 'result' in action
+      ? (action.result as { summary?: CollectionSummary | null }).summary
+      : undefined;
 
 @Injectable()
 export class CollectionEffects {
@@ -188,7 +197,9 @@ export class CollectionEffects {
       ofType(CollectionActions.addCard),
       mergeMap(({ collectionId, request }) =>
         this.api.addCard(collectionId, request).pipe(
-          map((card) => CollectionActions.addCardSuccess({ collectionId, card })),
+          map(({ summary, ...card }) =>
+            CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
+          ),
           catchError((err) =>
             of(CollectionActions.addCardFailure({ collectionId, error: describeHttpError(err) })),
           ),
@@ -205,7 +216,9 @@ export class CollectionEffects {
       ofType(CollectionActions.updateCard),
       concatMap(({ collectionId, cardId, request }) =>
         this.api.updateCard(collectionId, cardId, request).pipe(
-          map((card) => CollectionActions.updateCardSuccess({ collectionId, card })),
+          map(({ summary, ...card }) =>
+            CollectionActions.updateCardSuccess({ collectionId, card, summary: summary ?? null }),
+          ),
           catchError((err) =>
             of(
               CollectionActions.updateCardFailure({ collectionId, error: describeHttpError(err) }),
@@ -222,7 +235,13 @@ export class CollectionEffects {
       ofType(CollectionActions.removeCard),
       concatMap(({ collectionId, cardId }) =>
         this.api.removeCard(collectionId, cardId).pipe(
-          map(() => CollectionActions.removeCardSuccess({ collectionId, cardId })),
+          map((changes) =>
+            CollectionActions.removeCardSuccess({
+              collectionId,
+              cardId,
+              summary: changes?.summary ?? null,
+            }),
+          ),
           catchError((err) =>
             of(
               CollectionActions.removeCardFailure({ collectionId, error: describeHttpError(err) }),
@@ -323,6 +342,9 @@ export class CollectionEffects {
     ),
   );
 
+  // A card change answers with the collection's totals and the reducer applies them, so the
+  // page is not refetched (MtgEngine#115). Merge and rename answer without totals, and so
+  // does an API that predates them; those still refetch the current page.
   refreshPageAfterMutation$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
@@ -334,6 +356,7 @@ export class CollectionEffects {
         CollectionActions.mergeCollectionsSuccess,
         CollectionActions.updateCollectionMetaSuccess,
       ),
+      filter((action) => !summaryOf(action)),
       withLatestFrom(this.store.select(selectActiveCollection)),
       withLatestFrom(this.store.select((state) => state.collection.pendingCardUpdates)),
       filter(([[, active], pending]) => !!active?.pageData && !Object.keys(pending ?? {}).length),
