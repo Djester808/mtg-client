@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "title": "Magic: The Gathering Comprehensive Rules",
+    "effectiveDate": "2026-04-18",
+    "sectionCount": 2,
+    "groupCount": 4,
+    "ruleCount": 9,
+    "keywordCount": 3,
+    "glossaryCount": 0
+  },
+  "sections": [
+    {
+      "number": 1,
+      "title": "Game Concepts",
+      "groups": [
+        { "number": 100, "title": "General", "ruleCount": 3 },
+        { "number": 101, "title": "The Magic Golden Rules", "ruleCount": 2 }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Additional Rules",
+      "groups": [
+        { "number": 702, "title": "Keyword Abilities", "ruleCount": 3 },
+        { "number": 701, "title": "Keyword Actions", "ruleCount": 1 }
+      ]
+    }
+  ],
+  "keywords": [
+    { "name": "Flying", "category": "Keyword Ability", "ruleRef": "702.9" },
+    { "name": "Trample", "category": "Keyword Ability", "ruleRef": "702.19" },
+    { "name": "Scry", "category": "Keyword Action", "ruleRef": "701.18" }
+  ]
+}

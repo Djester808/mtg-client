@@ -81,6 +81,41 @@ phone layout. Measure the element (`getBoundingClientRect`), then look at the pi
 | `pixdiff.js` | pixel-diffs two captures, with the rows the difference is in |
 | `crop.js` | trims a tall element capture so it can actually be looked at |
 
+### Visual snapshots
+
+`npm run test:visual` (Playwright, `playwright.config.ts`, tests in `playwright/`) photographs
+the top 12 routes — `/`, `/login`, `/register`, `/settings`, `/kb`, the three community tabs,
+`/tools`, `/tools/life-counter`, and signed-in `/collection` and `/deck` — on every project:
+se-375, fold-344, android-412, ipad-744, phone-landscape, desktop-1280, desktop-1920, plus
+reduced-motion and forced-colors at the 375 floor. It starts
+its own `ng serve` on `PW_PORT` (default 4280) and needs no API: every `/api` call is
+answered from `playwright/fixtures`, and a call with no fixture **fails the test and names
+the URL**. Other hosts are blocked; their images become one placeholder PNG. The clock is
+fixed, so relative dates do not drift. Comparison is strict: `maxDiffPixels: 0` and a
+per-pixel `threshold` of 0.02, so a 1 px shift, a hidden element and a colour or contrast change
+of more than about 5/255 all fail. (Playwright's default threshold, 0.2, lets a grey shift of
+about 52/255 through. 0 is flaky, because of Chromium's gradient dithering.)
+
+**The CI job is advisory until `visual` is a required status check** on the master ruleset
+(a repository setting). Until then a red `visual` does not block a merge; read it.
+
+- **Changed a screen on purpose?** `npm run test:visual:update`, then look at every PNG
+  that changed before you commit it. A baseline is a claim about what the screen should
+  look like; an error state or spinner in one is a defect.
+- **Baselines are per platform** (`playwright/snapshots/<platform>/<project>/`). Fonts are
+  the system stack, so Windows and Linux render differently. Commit the `win32` set from
+  your machine; the `linux` set comes from CI — the `visual` job uploads the snapshot dir
+  and `test-results/` when it fails, so a missing Linux baseline is collected from the
+  `playwright-results` artifact and committed.
+- **New endpoint on a snapshotted route?** Add its answer to the table in
+  `playwright/support/mock-api.ts`, shaped from the DTO in `src/app/models`.
+
+It does not yet replace the Selenium harness above. Retiring `e2e/` needs parity on: the
+overflow audit and the tap-target ratchet (`tools/check-ui-audit.js` over `shoot.js`
+results), the `verify-same.js` pixel diff of the shared filter block across hosts, the state
+captures (`shoot-states.js`, `shoot-deck-states.js` — modals, drawers, panels, deck views),
+and the step-by-step flows (`shoot-flow.js`).
+
 **Narrow-first is not narrow-only.** A phone rule that escapes its media query is a desktop
 regression, and this repo has shipped several: a filter block pinned to 302px at every
 width, a card grid stacked on a 1258px bar. Before claiming a responsive change is done,
@@ -208,7 +243,7 @@ npm run verify:ui     # with 4200 + 7001 up: phone captures, contact sheet, audi
 
 CI (`.github/workflows/ci.yml`) runs every `verify` gate on each pull request and push to
 master, scoped to the change, plus `npm audit --omit=dev` at critical. Lint fails on errors and
-on any warning past the 14 already on master. `verify:ui` is not in CI yet (MtgEngine#98).
+on any warning past the 14 already on master. The `visual` job runs `npm run test:visual` (below); `verify:ui` needs the API and stays local.
 
 | Rule | What actually stops you |
 |---|---|
@@ -223,6 +258,7 @@ on any warning past the 14 already on master. `verify:ui` is not in CI yet (MtgE
 | Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
 | Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
 | Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
+| The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`, advisory until required) |
 | **No duplicated logic** | *nothing* — you |
 | **Delete unused TypeScript and templates** | *nothing*; the mixin check covers shared SCSS only |
 

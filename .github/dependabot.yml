@@ -54,6 +54,8 @@ updates:
           - karma-*
           - jasmine-core
           - '@types/jasmine'
+          # A Playwright bump ships a new Chromium: re-record both baseline sets in that PR.
+          - '@playwright/*'
       patch-and-minor:
         patterns: ['*']
         update-types: [minor, patch]
