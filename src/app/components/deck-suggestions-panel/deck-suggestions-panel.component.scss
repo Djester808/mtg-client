@@ -477,6 +477,8 @@
   pointer-events: none;
 }
 
+// Older than dialog-overlay in _dialog.scss and only alike in being a dimmed, centring
+// backdrop: this one sits under the bar (z 200), carries no blur and fades on its own curve.
 .sugg-more-backdrop {
   position: fixed;
   inset: 0;
