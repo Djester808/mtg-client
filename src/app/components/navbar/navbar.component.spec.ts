@@ -423,16 +423,16 @@ describe('NavbarComponent safe areas in landscape', () => {
 
   it('keeps the toggle and the drawer rows clear of the notch and the corners', async () => {
     const { doc, win } = await landscape(852, 393);
-    const toggle = doc.querySelector('.nav-toggle')!.getBoundingClientRect();
-    expect(toggle.right)
-      .withContext('12px in from the right inset')
-      .toBe(852 - 59 - 12);
+    // Computed offsets, not client rects: the toggle scales in through @starting-style, and
+    // the drawer's own scrollbar takes a few pixels off its rows' right edge.
+    const toggle = win.getComputedStyle(doc.querySelector('.nav-toggle')!);
+    expect(toggle.right).withContext('12px in from the right inset').toBe('71px');
     const row = doc.querySelector('.mobile-nav-link')!.getBoundingClientRect();
     expect(row.left)
       .withContext('12px in from the left inset')
       .toBe(59 + 12);
-    expect(row.right).toBe(852 - 59 - 12);
     const drawer = win.getComputedStyle(doc.querySelector('.mobile-nav')!);
+    expect(drawer.paddingRight).withContext('12px in from the right inset').toBe('71px');
     expect(drawer.paddingBottom).withContext('12px above the home indicator').toBe('33px');
   });
 

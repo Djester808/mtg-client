@@ -19,7 +19,7 @@ export async function styledFrame(width: number, height: number): Promise<Styled
   const loads: Promise<unknown>[] = [];
   document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
     const copy = doc.importNode(node, true) as HTMLElement;
-    if (copy instanceof frame.contentWindow!.HTMLLinkElement) {
+    if (copy.tagName === 'LINK') {
       loads.push(new Promise((done) => copy.addEventListener('load', done, { once: true })));
     }
     doc.head.appendChild(copy);
