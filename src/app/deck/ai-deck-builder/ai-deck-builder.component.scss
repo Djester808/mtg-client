@@ -334,6 +334,16 @@
   margin-top: auto;
 }
 
+// A failed build's reason sits directly above the button that retries it, so it takes the
+// push to the bottom edge from the button (MtgEngine#298).
+.ab-cmd-error {
+  margin: auto 0 0;
+
+  + .ab-btn {
+    margin-top: 0;
+  }
+}
+
 .ab-cmd {
   // The grid drops from several cards to one when a commander is picked; without a
   // transition the rest vanish and the survivor jumps to full width in a single frame.
@@ -851,8 +861,10 @@
 
 // Each step moves focus to its heading, and a build moves it to the progress readout that
 // took the pressed button's place (MtgEngine#92). Neither is a control, so neither draws a
-// ring: the same rule as the page h1 RouteFocusService focuses.
+// ring: the same rule as the page h1 RouteFocusService focuses. A failed build moves it to
+// its reason, in the card or the review (MtgEngine#298), which is not a control either.
 [data-step-focus]:focus,
-.ab-cmd-progress:focus {
+.ab-cmd-progress:focus,
+.ab-build-error:focus {
   outline: none;
 }

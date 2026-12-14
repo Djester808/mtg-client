@@ -220,6 +220,16 @@ export class AiDeckBuilderComponent implements OnDestroy {
   applying = false;
   error: string | null = null;
 
+  /**
+   * Why the last build failed (MtgEngine#298): shown in the picked commander's card, or in
+   * the review when the deck had already arrived before the failure.
+   *
+   * Kept apart from `error`, the page-level alert at the top. A build fails after the list
+   * of commanders has grown back under the picked card, so the top of the page is often
+   * off screen by then, and the card is where the player was looking.
+   */
+  buildError: string | null = null;
+
   constructor(
     private api: AiBuilderApiService,
     private decks: DeckApiService,
@@ -444,6 +454,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
 
     this.suggesting = true;
     this.error = null;
+    this.buildError = null;
     this.startTimer();
     this.cdr.markForCheck();
 
@@ -499,6 +510,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
     this.picked = commander;
     this.planning = true;
     this.error = null;
+    this.buildError = null;
     this.startTimer();
     // The pressed button gives its slot to the progress readout; focus goes there with it
     // instead of falling to <body>.
@@ -522,12 +534,26 @@ export class AiDeckBuilderComponent implements OnDestroy {
           this.createdDeckId = deck.id;
           this.planInto(deck.id, commander);
         },
-        error: (err) => {
-          this.planning = false;
-          this.error = describeHttpError(err, 'Could not create the deck.');
-          this.cdr.markForCheck();
-        },
+        error: (err) => this.failBuild(describeHttpError(err, 'Could not create the deck.')),
       });
+  }
+
+  /**
+   * Ends a build that failed, and says why where the player is looking (MtgEngine#298).
+   *
+   * The progress readout that held focus goes away with the build, which dropped focus to
+   * <body>, and the other commanders come back above the picked one, so the page-level alert
+   * ended up off screen. Focus goes to the message instead: in the picked card, or, when the
+   * deck had already arrived and only its assessment failed, in the review where the
+   * assessment's progress was. Focusing it scrolls it into view and a screen reader reads it
+   * once.
+   */
+  private failBuild(message: string): void {
+    this.planning = false;
+    this.stopTimer();
+    this.buildError = message;
+    this.focusAfterRender('.ab-build-error');
+    this.cdr.markForCheck();
   }
 
   /**
@@ -592,16 +618,12 @@ export class AiDeckBuilderComponent implements OnDestroy {
             else this.planning = false;
             if (arrived) this.focusAfterRender('[data-step-focus]');
           } else {
-            this.planning = false;
-            this.error = event.message;
+            this.failBuild(event.message);
           }
           this.cdr.markForCheck();
         },
-        error: (err) => {
-          this.planning = false;
-          this.error = describeHttpError(err, 'Could not build a deck for that commander.');
-          this.cdr.markForCheck();
-        },
+        error: (err) =>
+          this.failBuild(describeHttpError(err, 'Could not build a deck for that commander.')),
         complete: () => {
           // A stream that ends without a final event still has to release the UI.
           this.planning = false;

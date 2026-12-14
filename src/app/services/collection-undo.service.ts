@@ -48,25 +48,36 @@ export class CollectionUndoService {
       label,
     };
     if (!offer.collections.length) return;
-    this.error.set('');
-    this.offer.set(offer);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(
-      () => {
-        if (this.offer()?.token === token) this.offer.set(null);
-      },
-      Math.min(5000, expires - Date.now()),
-    );
+    this.show(offer);
     if (offer.kind === 'add')
       this.additions.update((rows) =>
         [...rows.filter((r) => r.owner === owner && r.expires > Date.now()), offer].slice(-100),
       );
   }
+  /** Shows the banner for an offer, for at most five seconds. */
+  show(offer: CollectionUndoOffer): void {
+    if (offer.expires <= Date.now()) return;
+    this.error.set('');
+    this.offer.set(offer);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(
+      () => {
+        if (this.offer()?.token === offer.token) this.offer.set(null);
+      },
+      Math.min(5000, offer.expires - Date.now()),
+    );
+  }
+  /** Hides the banner; for a surface that offers the same Undo itself (the import sheet). */
+  hide(): void {
+    clearTimeout(this.timer);
+    this.offer.set(null);
+  }
   lastAdd(collection: string): CollectionUndoOffer | null {
     const offer = this.lastAdds().get(storedAuth('auth_username') + '|' + collection);
     return offer && offer.expires > Date.now() ? offer : null;
   }
-  undo(offer: CollectionUndoOffer): void {
+  /** `settled` hears whether this undo landed, for a caller that keeps its own offer. */
+  undo(offer: CollectionUndoOffer, settled?: (undone: boolean) => void): void {
     if (this.busy() || offer.owner !== storedAuth('auth_username')) return;
     this.busy.set(true);
     this.error.set('');
@@ -77,12 +88,14 @@ export class CollectionUndoService {
         this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
         this.ownership.invalidate();
         this.completed.next(offer.collections);
+        settled?.(true);
       },
       error: (e) => {
         this.busy.set(false);
         this.offer.set(null);
         this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
         this.error.set(describeHttpError(e, 'Undo could not be completed safely.'));
+        settled?.(false);
       },
     });
   }

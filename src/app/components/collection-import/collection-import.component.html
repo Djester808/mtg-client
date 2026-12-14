@@ -1,0 +1,308 @@
+<div class="import-backdrop">
+  <section
+    class="import-sheet"
+    appDialogFocus
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="import-title"
+    [attr.aria-busy]="busy() || reading() || undoBusy()"
+  >
+    <header class="import-header">
+      <h2 id="import-title">Import CSV</h2>
+      <button
+        type="button"
+        class="import-close"
+        (click)="close()"
+        [disabled]="busy()"
+        aria-label="Close import"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </header>
+
+    <div class="import-body">
+      <ng-container [ngSwitch]="step()">
+        <!-- Step 1: the file and where it came from. -->
+        <ng-container *ngSwitchCase="'choose'">
+          <p class="import-lead">
+            Import a collection CSV exported from ManaBox, Moxfield, Archidekt or TCGplayer into
+            <strong>{{ collectionName }}</strong
+            >. Each card in the file is set to the file's count. Cards the file leaves out do not
+            change. When the import is done, you can undo it here.
+          </p>
+          <label class="import-file" [class.has-file]="file()">
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              (change)="pickFile($any($event.target))"
+              [disabled]="reading()"
+            />
+            <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>
+            <span>{{ file()?.name ?? 'Choose CSV file' }}</span>
+          </label>
+          <label class="import-field"
+            >Exported from<app-select-menu
+              class="import-source"
+              [options]="sources"
+              [value]="source"
+              [disabled]="reading()"
+              (valueChange)="setSource($event)"
+            ></app-select-menu
+          ></label>
+          <p class="import-hint">A file can hold up to 5,000 card rows and 2 MB.</p>
+        </ng-container>
+
+        <!-- Step 2: what the file holds, and the choices it needs. -->
+        <ng-container *ngSwitchCase="'preview'">
+          <p
+            class="import-summary"
+            role="status"
+            tabindex="-1"
+            data-step-focus
+            *ngIf="preview() as p"
+          >
+            <strong>{{ sourceNames[p.source] }} export.</strong>
+            {{ tally().ready }} {{ tally().ready === 1 ? 'row is' : 'rows are' }} ready ({{
+              tally().copies
+            }}
+            {{ tally().copies === 1 ? 'card' : 'cards' }}).
+            <ng-container *ngIf="tally().open"
+              >{{ tally().open }} {{ tally().open === 1 ? 'row needs' : 'rows need' }} a printing
+              and {{ tally().open === 1 ? 'is' : 'are' }} skipped until you choose
+              one.</ng-container
+            >
+            <ng-container *ngIf="tally().invalid"
+              >{{ tally().invalid }} bad
+              {{ tally().invalid === 1 ? 'row is' : 'rows are' }} skipped.</ng-container
+            >
+          </p>
+          <p class="import-hint" *ngIf="!preview()?.rows?.length">The file has no card rows.</p>
+
+          <section class="import-group" *ngIf="toChoose().length" aria-labelledby="import-choose">
+            <h3 id="import-choose">
+              Choose a printing <span>{{ toChoose().length }}</span>
+            </h3>
+            <ul>
+              <li class="import-row" *ngFor="let row of toChoose(); trackBy: trackLine">
+                <div class="import-row-text">
+                  <span class="import-row-name">{{ row.name }}</span>
+                  <span class="import-row-meta">{{ meta().get(row.line) }}</span>
+                  <span class="import-row-reason">{{ row.reason }}</span>
+                </div>
+                <div class="import-row-actions">
+                  <app-select-menu
+                    [options]="options().get(row.line) ?? []"
+                    [value]="choices().get(row.line)?.scryfallId ?? null"
+                    placeholder="Choose a printing"
+                    (valueChange)="choose(row, $event)"
+                  ></app-select-menu>
+                  <button
+                    type="button"
+                    class="import-secondary"
+                    *ngIf="choices().has(row.line)"
+                    (click)="skip(row)"
+                    [attr.aria-label]="'Skip ' + row.name"
+                  >
+                    Skip
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section class="import-group" *ngIf="notFound().length" aria-labelledby="import-missing">
+            <h3 id="import-missing">
+              Not found <span>{{ notFound().length }}</span>
+            </h3>
+            <ul>
+              <li class="import-row" *ngFor="let row of notFound(); trackBy: trackLine">
+                <div class="import-row-text">
+                  <span class="import-row-name">{{ row.name }}</span>
+                  <span class="import-row-meta">{{ meta().get(row.line) }}</span>
+                  <span class="import-row-reason"
+                    >{{ row.reason }} It is skipped unless you fix it.</span
+                  >
+                </div>
+                <ng-container *ngIf="fixes().get(row.line) as fix; else fixButton">
+                  <div class="import-fix">
+                    <label class="import-field"
+                      >Card name<input
+                        [ngModel]="fix.name"
+                        (ngModelChange)="rename(row, $event)"
+                        (keydown.enter)="find(row)"
+                        maxlength="200"
+                        autocomplete="off"
+                        [disabled]="fix.busy"
+                    /></label>
+                    <button
+                      type="button"
+                      class="import-secondary"
+                      (click)="find(row)"
+                      [disabled]="fix.busy"
+                    >
+                      {{ fix.busy ? 'Finding…' : 'Find card' }}
+                    </button>
+                  </div>
+                  <p class="import-row-error" role="alert" *ngIf="fix.error">{{ fix.error }}</p>
+                  <div class="import-row-actions" *ngIf="fix.candidates.length">
+                    <app-select-menu
+                      [options]="options().get(row.line) ?? []"
+                      [value]="choices().get(row.line)?.scryfallId ?? null"
+                      placeholder="Choose a printing"
+                      (valueChange)="choose(row, $event)"
+                    ></app-select-menu>
+                    <button
+                      type="button"
+                      class="import-secondary"
+                      *ngIf="choices().has(row.line)"
+                      (click)="skip(row)"
+                      [attr.aria-label]="'Skip ' + fix.name"
+                    >
+                      Skip
+                    </button>
+                  </div>
+                </ng-container>
+                <ng-template #fixButton>
+                  <div class="import-row-actions">
+                    <button
+                      type="button"
+                      class="import-secondary"
+                      (click)="startFix(row)"
+                      [attr.aria-label]="'Fix ' + row.name"
+                    >
+                      Fix name
+                    </button>
+                  </div>
+                </ng-template>
+              </li>
+            </ul>
+          </section>
+
+          <section class="import-group" *ngIf="invalid().length" aria-labelledby="import-bad">
+            <h3 id="import-bad">
+              Bad rows <span>{{ invalid().length }}</span>
+            </h3>
+            <p class="import-hint">
+              These rows are skipped. Correct them in the file and import it again to add them.
+            </p>
+            <ul>
+              <li class="import-row" *ngFor="let row of invalid(); trackBy: trackLine">
+                <div class="import-row-text">
+                  <span class="import-row-name">{{ row.name || 'No card name' }}</span>
+                  <span class="import-row-meta">{{ meta().get(row.line) }}</span>
+                  <span class="import-row-reason">{{ row.reason }}</span>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <details
+            class="import-group import-ready"
+            *ngIf="matchedCount()"
+            [open]="matchedCount() <= 8"
+          >
+            <summary>
+              <h3>
+                Ready to import <span>{{ matchedCount() }}</span>
+              </h3>
+            </summary>
+            <ul>
+              <li class="import-row" *ngFor="let row of readyShown(); trackBy: trackLine">
+                <div class="import-row-text">
+                  <span class="import-row-name">{{ row.match?.name ?? row.name }}</span>
+                  <span class="import-row-meta">{{ meta().get(row.line) }}</span>
+                </div>
+              </li>
+            </ul>
+            <p class="import-hint" *ngIf="readyHidden()">
+              And {{ readyHidden() }} more {{ readyHidden() === 1 ? 'row' : 'rows' }}.
+            </p>
+          </details>
+        </ng-container>
+
+        <!-- Step 3: what changed, and the way back. -->
+        <ng-container *ngSwitchCase="'done'">
+          <ng-container *ngIf="result() as r">
+            <p class="import-lead" role="status" tabindex="-1" data-step-focus>
+              <ng-container *ngIf="!undone(); else undoneText"
+                >Imported {{ r.copies }} {{ r.copies === 1 ? 'card' : 'cards' }} into
+                <strong>{{ collectionName }}</strong
+                >.</ng-container
+              >
+              <ng-template #undoneText
+                >The import was undone. <strong>{{ collectionName }}</strong> is as it was
+                before.</ng-template
+              >
+            </p>
+            <dl class="import-result" *ngIf="!undone()">
+              <div>
+                <dt>New rows</dt>
+                <dd>{{ r.created }}</dd>
+              </div>
+              <div>
+                <dt>Updated</dt>
+                <dd>{{ r.updated }}</dd>
+              </div>
+              <div>
+                <dt>Already up to date</dt>
+                <dd>{{ r.unchanged }}</dd>
+              </div>
+            </dl>
+          </ng-container>
+        </ng-container>
+      </ng-container>
+    </div>
+
+    <footer class="import-actions" [ngSwitch]="step()">
+      <!-- Beside the action that failed: in the body it scrolled out of sight under a long list. -->
+      <p class="import-error" role="alert" *ngIf="error()">{{ error() }}</p>
+      <ng-container *ngSwitchCase="'choose'">
+        <button type="button" class="import-secondary" (click)="close()" [disabled]="busy()">
+          Cancel
+        </button>
+        <!-- aria-disabled, not disabled, while reading: a disabled button drops focus to <body>.
+             read() ignores a second press. -->
+        <button
+          type="button"
+          class="import-primary"
+          (click)="read()"
+          [attr.aria-disabled]="reading() || null"
+        >
+          {{ reading() ? 'Reading file…' : 'Preview import' }}
+        </button>
+      </ng-container>
+      <ng-container *ngSwitchCase="'preview'">
+        <p class="import-footnote" *ngIf="!tally().ready">
+          Nothing to import yet. Choose a printing for a row, or go back and pick another file.
+        </p>
+        <button type="button" class="import-secondary" (click)="back()" [disabled]="busy()">
+          Back
+        </button>
+        <button
+          type="button"
+          class="import-primary"
+          (click)="commit()"
+          [disabled]="busy() || !tally().ready"
+        >
+          {{
+            busy()
+              ? 'Importing…'
+              : 'Import ' + tally().copies + (tally().copies === 1 ? ' card' : ' cards')
+          }}
+        </button>
+      </ng-container>
+      <ng-container *ngSwitchCase="'done'">
+        <button
+          type="button"
+          class="import-secondary"
+          *ngIf="offer() && !undone()"
+          (click)="undo()"
+          [disabled]="undoBusy()"
+        >
+          {{ undoBusy() ? 'Undoing…' : 'Undo import' }}
+        </button>
+        <button type="button" class="import-primary" (click)="close()">Done</button>
+      </ng-container>
+    </footer>
+  </section>
+</div>

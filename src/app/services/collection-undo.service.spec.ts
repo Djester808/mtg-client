@@ -106,4 +106,64 @@ describe('Collection mutation undo', () => {
     tick(6000);
     f.destroy();
   }));
+  // The import sheet offers its own Undo for the hour and hands it back to the banner on close.
+  it('shows a handed-back offer for five seconds, or until it expires if that is sooner', fakeAsync(() => {
+    const service = TestBed.inject(CollectionUndoService);
+    service.accept(headers(), 'Owner');
+    const offer = service.offer()!;
+    service.hide();
+    expect(service.offer()).toBeNull();
+    tick(6000);
+
+    service.error.set('An earlier undo failed.');
+    service.show(offer);
+    expect(service.offer()).toBe(offer);
+    expect(service.error()).toBe('');
+    tick(4999);
+    expect(service.offer()).toBe(offer);
+    tick(1);
+    expect(service.offer()).toBeNull();
+
+    service.show({ ...offer, expires: Date.now() + 2000 });
+    tick(2000);
+    expect(service.offer()).toBeNull();
+  }));
+  it('does not show an offer whose hour has passed', fakeAsync(() => {
+    const service = TestBed.inject(CollectionUndoService);
+    service.accept(headers(), 'Owner');
+    const offer = service.offer()!;
+    service.hide();
+    service.show({ ...offer, expires: Date.now() });
+    expect(service.offer()).toBeNull();
+    service.show({ ...offer, expires: Date.now() - 1 });
+    expect(service.offer()).toBeNull();
+  }));
+  it('keeps a later offer up when an earlier one hid and its timer runs out', fakeAsync(() => {
+    const service = TestBed.inject(CollectionUndoService);
+    service.accept(headers(), 'Owner');
+    const first = service.offer()!;
+    service.hide();
+    tick(3000);
+    const second = { ...first, token: 'second' };
+    service.show(second);
+    tick(3000);
+    expect(service.offer()).toBe(second);
+    tick(2000);
+    expect(service.offer()).toBeNull();
+  }));
+  it('tells the caller whether its undo landed', fakeAsync(() => {
+    const service = TestBed.inject(CollectionUndoService),
+      http = TestBed.inject(HttpTestingController),
+      heard: boolean[] = [];
+    service.accept(headers(), 'Owner');
+    const offer = service.offer()!;
+    service.undo(offer, (undone) => heard.push(undone));
+    http.expectOne('/api/collections/undo/undo-token').flush(null);
+    service.undo(offer, (undone) => heard.push(undone));
+    http
+      .expectOne('/api/collections/undo/undo-token')
+      .flush({ detail: 'Gone.' }, { status: 409, statusText: 'Conflict' });
+    expect(heard).toEqual([true, false]);
+    tick(6000);
+  }));
 });
