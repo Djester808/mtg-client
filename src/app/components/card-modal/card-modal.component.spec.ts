@@ -68,6 +68,30 @@ describe('CardModalComponent', () => {
     fixture.detectChanges();
   });
 
+  // Below $bp-nav the modal is the whole screen, above the bar. A desktop browser has no
+  // notch, so the --safe-* tokens stand in for env(safe-area-inset-*) on a phone.
+  it('keeps the full-screen close button below the island and its foot above the indicator', () => {
+    expect(window.innerWidth)
+      .withContext('the full-screen layout is the one under test (below $bp-nav)')
+      .toBeLessThan(900);
+    const root = document.documentElement;
+    root.style.setProperty('--safe-top', '59px');
+    root.style.setProperty('--safe-bottom', '34px');
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      const host: HTMLElement = fixture.nativeElement;
+      // Measure where it rests, not mid-entry.
+      host.querySelector<HTMLElement>('.card-modal')!.style.animation = 'none';
+      const close = host.querySelector('.modal-close-btn')!.getBoundingClientRect();
+      expect(close.top).withContext('close button clears the inset').toBeGreaterThanOrEqual(59);
+      expect(getComputedStyle(host.querySelector('.card-modal')!).paddingBottom).toBe('34px');
+    } finally {
+      fixture.nativeElement.remove();
+      root.style.removeProperty('--safe-top');
+      root.style.removeProperty('--safe-bottom');
+    }
+  });
+
   it('recognizes etched-only ownership of a printing', () => {
     spyOn(component.ownership, 'count').and.returnValue({ normal: 0, foil: 0, etched: 1 });
     expect(component.ownsPrinting('etched-printing')).toBeTrue();

@@ -1,13 +1,16 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/safe-area' as *;
 .bulk-tools-backdrop {
   position: fixed;
-  inset: 52px 0 0;
+  inset: var(--nav-top) 0 0;
   z-index: 1100;
   background: rgba(6, 6, 8, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+  // The bar already clears the top; the sides and bottom reach the screen edges.
+  @include safe-area-padding(right bottom left, $gap: 16px);
 }
 .bulk-tools {
   width: min(100%, 480px);
@@ -68,9 +71,10 @@
 .bulk-undo-notice {
   position: fixed;
   z-index: 1200;
-  bottom: 84px;
-  right: 16px;
-  max-width: calc(100vw - 32px);
+  // Above the undo banner, which rises by the same inset.
+  bottom: calc(84px + var(--safe-bottom));
+  right: calc(16px + var(--safe-right));
+  max-width: calc(100vw - 32px - var(--safe-left) - var(--safe-right));
   background: var(--bg-raised);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -93,5 +97,8 @@
   .bulk-tools {
     width: 100%;
     border-radius: 0;
+    // Edge to edge under the bar here, so the sheet keeps its own rows off the corners and
+    // the home indicator.
+    @include safe-area-padding(right bottom left, $gap: 20px);
   }
 }

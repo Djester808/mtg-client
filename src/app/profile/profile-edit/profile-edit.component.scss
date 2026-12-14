@@ -1,6 +1,7 @@
 @use '../../../styles/preferences' as *;
 // Three levels to src/ — this component sits at app/profile/profile-edit/.
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/safe-area' as *;
 @use '../../../styles/detail-page' as *;
 
 // Narrow-first: one column of full-width cards, which is also what this page wants at
@@ -312,8 +313,9 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 16px;
-  // Clears the home indicator on a notched phone.
-  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  // Edge to edge along the bottom: clear of the home indicator and both landscape corners.
+  @include safe-area-padding(right left, $gap: 16px);
+  @include safe-area-padding(bottom, $gap: 10px);
   background: rgba(18, 16, 12, 0.96);
   border-top: 1px solid rgba(184, 0, 224, 0.25);
   backdrop-filter: blur(8px);
