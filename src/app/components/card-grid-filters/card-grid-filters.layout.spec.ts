@@ -318,10 +318,11 @@ describe('Collection bar layout (owned-copy filters)', () => {
     return fixture.nativeElement.querySelector('app-card-grid-filters') as HTMLElement;
   }
 
-  const rect = (root: HTMLElement, sel: string) =>
-    root.querySelector(sel)!.getBoundingClientRect();
+  const rect = (root: HTMLElement, sel: string) => root.querySelector(sel)!.getBoundingClientRect();
 
-  for (const width of [1440, 1520, 1700, 1920, 2560]) {
+  // Every width from the bar's breakpoint up to where master's single line first fit
+  // (1700px still ran 35px over). Wider is covered by the captures up to 2560.
+  for (const width of [1440, 1520, 1700]) {
     it(`keeps every control inside the bar at ${width}px`, () => {
       const bar = renderCollectionBar(width);
       expect(getComputedStyle(bar.querySelector('.cgf-clusters')!).display).toBe('contents');
@@ -393,9 +394,9 @@ describe('Collection bar layout (owned-copy filters)', () => {
       const box = rect(bar, '.filter-wrap');
       expect(Math.round(button.width)).toBeGreaterThanOrEqual(44);
       expect(Math.round(button.height)).toBeGreaterThanOrEqual(44);
-      expect(Math.abs(button.top + button.height / 2 - (box.top + box.height / 2))).toBeLessThanOrEqual(
-        1,
-      );
+      expect(
+        Math.abs(button.top + button.height / 2 - (box.top + box.height / 2)),
+      ).toBeLessThanOrEqual(1);
     });
   }
 
