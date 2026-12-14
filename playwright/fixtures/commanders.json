@@ -1,0 +1,32 @@
+[
+  {
+    "oracleId": "0000aaaa-0000-4000-8000-000000000001",
+    "name": "Atraxa, Praetors' Voice",
+    "imageUri": "https://cards.scryfall.io/normal/front/a/t/atraxa.jpg",
+    "imageUriArtCrop": "https://cards.scryfall.io/art_crop/front/a/t/atraxa.jpg",
+    "colorIdentity": ["W", "U", "B", "G"],
+    "manaCost": "{G}{W}{U}{B}",
+    "deckCount": 12,
+    "rank": 1
+  },
+  {
+    "oracleId": "0000aaaa-0000-4000-8000-000000000002",
+    "name": "Krenko, Mob Boss",
+    "imageUri": "https://cards.scryfall.io/normal/front/k/r/krenko.jpg",
+    "imageUriArtCrop": "https://cards.scryfall.io/art_crop/front/k/r/krenko.jpg",
+    "colorIdentity": ["R"],
+    "manaCost": "{2}{R}{R}",
+    "deckCount": 8,
+    "rank": 2
+  },
+  {
+    "oracleId": "0000aaaa-0000-4000-8000-000000000003",
+    "name": "Meren of Clan Nel Toth",
+    "imageUri": "https://cards.scryfall.io/normal/front/m/e/meren.jpg",
+    "imageUriArtCrop": "https://cards.scryfall.io/art_crop/front/m/e/meren.jpg",
+    "colorIdentity": ["B", "G"],
+    "manaCost": "{2}{B}{G}",
+    "deckCount": 3,
+    "rank": 3
+  }
+]

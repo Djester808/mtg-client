@@ -1,0 +1,28 @@
+[
+  {
+    "id": "f0000000-0000-4000-8000-000000000001",
+    "deckId": "d0000000-0000-4000-8000-000000000101",
+    "authorUsername": "stax-enjoyer",
+    "deckName": "Orb and Chill",
+    "deckCoverUri": "https://cards.scryfall.io/art_crop/front/w/i/winter-orb.jpg",
+    "deckFormat": "commander",
+    "description": "Prison that actually wins. Looking for feedback on the mana base.",
+    "colorIdentity": ["W", "U"],
+    "cardCount": 100,
+    "commentCount": 4,
+    "publishedAt": "2026-06-12T18:00:00Z"
+  },
+  {
+    "id": "f0000000-0000-4000-8000-000000000002",
+    "deckId": "d0000000-0000-4000-8000-000000000102",
+    "authorUsername": "fixture-planeswalker",
+    "deckName": "Goblin Avalanche",
+    "deckCoverUri": null,
+    "deckFormat": "commander",
+    "description": null,
+    "colorIdentity": ["R"],
+    "cardCount": 100,
+    "commentCount": 0,
+    "publishedAt": "2026-05-30T08:15:00Z"
+  }
+]

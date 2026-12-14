@@ -1,0 +1,29 @@
+[
+  {
+    "username": "fixture-planeswalker",
+    "displayName": "Fixture Planeswalker",
+    "tagline": "Simic ramp, every format",
+    "avatarUrl": null,
+    "joinedAt": "2025-03-02T15:00:00Z",
+    "deckCount": 7,
+    "commentCount": 12
+  },
+  {
+    "username": "mox-collector",
+    "displayName": null,
+    "tagline": null,
+    "avatarUrl": null,
+    "joinedAt": "2025-11-20T09:30:00Z",
+    "deckCount": 2,
+    "commentCount": 0
+  },
+  {
+    "username": "stax-enjoyer",
+    "displayName": "Stax Enjoyer",
+    "tagline": "Winter Orb is a lifestyle",
+    "avatarUrl": "https://images.example.test/avatars/stax.png",
+    "joinedAt": "2026-01-08T21:10:00Z",
+    "deckCount": 14,
+    "commentCount": 48
+  }
+]

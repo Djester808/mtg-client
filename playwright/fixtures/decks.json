@@ -1,0 +1,22 @@
+[
+  {
+    "id": "d0000000-0000-4000-8000-000000000102",
+    "name": "Goblin Avalanche",
+    "coverUri": "https://cards.scryfall.io/art_crop/front/k/r/krenko.jpg",
+    "format": "commander",
+    "commanderOracleId": "0000aaaa-0000-4000-8000-000000000002",
+    "cardCount": 100,
+    "createdAt": "2026-01-03T10:00:00Z",
+    "updatedAt": "2026-06-14T22:00:00Z"
+  },
+  {
+    "id": "d0000000-0000-4000-8000-000000000103",
+    "name": "Pauper Faeries",
+    "coverUri": null,
+    "format": "pauper",
+    "commanderOracleId": null,
+    "cardCount": 60,
+    "createdAt": "2026-03-20T10:00:00Z",
+    "updatedAt": "2026-04-01T10:00:00Z"
+  }
+]
