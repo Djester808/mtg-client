@@ -235,6 +235,62 @@ describe('CollectionEffects — load failures', () => {
 
 // The label is what the undo banner announces; the id on the failure is what lets the reducer
 // take the tile out of its pending state (MtgEngine#27).
+// MtgEngine#218: a collection created over the "didn't load" panel is not added to a list
+// that never loaded. The page reloads the list instead, and says the create worked.
+describe('CollectionEffects — create after a failed list load', () => {
+  let actions: Subject<Action>;
+  let listError: BehaviorSubject<{ status: number } | null>;
+  let toast: { show: jasmine.Spy };
+  let out: Action[];
+  let sub: Subscription;
+
+  beforeEach(() => {
+    actions = new Subject<Action>();
+    listError = new BehaviorSubject<{ status: number } | null>(null);
+    toast = { show: jasmine.createSpy('show') };
+    const store = {
+      select: (selector: (s: unknown) => unknown) =>
+        listError.pipe(map((e) => selector({ collection: { listError: e } }))),
+    };
+    const effects = new CollectionEffects(
+      new Actions(actions),
+      {} as never,
+      toast as never,
+      store as never,
+      { url: '/collection' } as never,
+    );
+    out = [];
+    sub = effects.reloadListAfterCreate$.subscribe((a) => out.push(a));
+  });
+
+  afterEach(() => sub.unsubscribe());
+
+  const created = CollectionActions.createCollectionSuccess({
+    collection: {
+      id: 'd',
+      name: 'Delta',
+      description: null,
+      coverUri: null,
+      createdAt: '',
+      updatedAt: '',
+      cards: [],
+    },
+  });
+
+  it('reloads the list and confirms the create in a toast when the list had failed', () => {
+    listError.next({ status: 0 });
+    actions.next(created);
+    expect(out).toEqual([CollectionActions.loadCollections()]);
+    expect(toast.show).toHaveBeenCalledOnceWith('Created “Delta”.', 'success');
+  });
+
+  it('does neither when the list had loaded: the new tile is the confirmation', () => {
+    actions.next(created);
+    expect(out).toEqual([]);
+    expect(toast.show).not.toHaveBeenCalled();
+  });
+});
+
 describe('CollectionEffects — delete', () => {
   it('asks for an undo offer named after the collection, and reports which one failed', () => {
     const actions = new Subject<Action>();

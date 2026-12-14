@@ -134,6 +134,23 @@ describe('collectionReducer', () => {
     expect(state.listError).toEqual({ status: 0 });
   });
 
+  // MtgEngine#218: the list never loaded, so a collection created over the error panel must
+  // not become the whole grid. The panel stays until a list load succeeds.
+  it('keeps the failed view when a collection is created after the list failed to load', () => {
+    let state = collectionReducer(
+      initialState(),
+      CollectionActions.loadCollectionsFailure({ status: 0 }),
+    );
+    state = collectionReducer(
+      state,
+      CollectionActions.createCollectionSuccess({ collection: makeCollectionDetail({ id: 'd' }) }),
+    );
+    expect(state.collections).toEqual([]);
+    expect(
+      selectCollectionListView.projector(state.collections, state.listLoading, state.listError),
+    ).toBe('failed');
+  });
+
   it('does not let a list load settle the detail load (both fire on the detail page)', () => {
     let state = collectionReducer(
       initialState(),
