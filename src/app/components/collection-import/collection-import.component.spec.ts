@@ -1,0 +1,781 @@
+import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { CollectionImportComponent, READY_ROWS_SHOWN } from './collection-import.component';
+import { CollectionImportPreviewDto } from '../../models/collection-import.models';
+import { clearAuth, saveAuth } from '../../services/auth-storage';
+import { CollectionUndoService } from '../../services/collection-undo.service';
+import { importPrinting, importRow } from '../../utils/collection-import.spec';
+import { IMPORT_MAX_FILE_BYTES, IMPORT_PREVIEW_TIMEOUT_MS } from '../../utils/collection-import';
+
+describe('Collection CSV import sheet', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<CollectionImportComponent>;
+  let sheet: CollectionImportComponent;
+  const clb = importPrinting('clb', 'clb', '187'),
+    m11 = importPrinting('m11', 'm11', '149');
+
+  const preview = (over: Partial<CollectionImportPreviewDto> = {}): CollectionImportPreviewDto => ({
+    source: 'moxfield',
+    matched: 1,
+    ambiguous: 1,
+    unmatched: 1,
+    invalid: 1,
+    rows: [
+      importRow({ line: 2, name: 'Sol Ring', match: { ...clb, name: 'Sol Ring' }, quantity: 3 }),
+      importRow({
+        line: 3,
+        status: 'ambiguous',
+        reason: 'Choose which printing.',
+        candidates: [clb, m11],
+        quantity: 2,
+        finish: 'foil',
+      }),
+      importRow({
+        line: 4,
+        status: 'unmatched',
+        reason: 'No card has this name.',
+        name: 'Lightnig Bolt',
+        setCode: 'm11',
+        oracleId: null,
+      }),
+      importRow({
+        line: 5,
+        status: 'invalid',
+        reason: 'The finish is not normal, foil or etched.',
+      }),
+    ],
+    ...over,
+  });
+
+  beforeEach(() => {
+    saveAuth('token', 'liliana', true);
+    TestBed.configureTestingModule({
+      imports: [CollectionImportComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(CollectionImportComponent);
+    sheet = fixture.componentInstance;
+    sheet.collectionId = 'c1';
+    sheet.collectionName = 'Binder';
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    // A commit and its undo both refresh which cards the user owns elsewhere in the app.
+    http.match('/api/collections/owned').forEach((r) => r.flush([]));
+    http.verify();
+    fixture.destroy();
+    clearAuth();
+  });
+
+  const text = () => (fixture.nativeElement as HTMLElement).textContent?.replace(/\s+/g, ' ') ?? '';
+  const button = (label: string) =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    ) as HTMLButtonElement | undefined;
+  const click = (label: string) => {
+    const target = button(label);
+    expect(target).withContext(label).toBeTruthy();
+    target!.click();
+    fixture.detectChanges();
+  };
+
+  function readFile(source: '' | 'moxfield' = '', body = preview()) {
+    sheet.pickFile({
+      files: [new File(['Count,Name'], 'export.csv')],
+    } as unknown as HTMLInputElement);
+    sheet.source = source;
+    fixture.detectChanges();
+    click('Preview import');
+    const request = http.expectOne((r) => r.url === '/api/collections/c1/import/preview');
+    request.flush(body);
+    fixture.detectChanges();
+    return request.request;
+  }
+
+  it('asks for a file before reading, then uploads it with the source the user named', () => {
+    expect(text()).toContain("Each card in the file is set to the file's count.");
+    click('Preview import');
+    expect(text()).toContain('Choose a CSV file to import.');
+    http.expectNone('/api/collections/c1/import/preview');
+
+    const request = readFile('moxfield');
+
+    expect(request.method).toBe('POST');
+    expect(request.params.get('source')).toBe('moxfield');
+    expect((request.body as FormData).get('file')).toEqual(jasmine.any(File));
+    expect(((request.body as FormData).get('file') as File).name).toBe('export.csv');
+  });
+
+  it('lets the header name the source when the user does not', () => {
+    expect(readFile('').params.has('source')).toBeFalse();
+  });
+
+  it('shows each kind of row with what the file said, and skips rows without a printing', () => {
+    readFile();
+
+    expect(text()).toContain('Moxfield export.');
+    expect(text()).toContain('1 row is ready (3 cards).');
+    expect(text()).toContain('2 rows need a printing and are skipped until you choose one.');
+    expect(text()).toContain('1 bad row is skipped.');
+    expect(text()).toContain('Line 3 · 2× foil');
+    expect(text()).toContain('Lightnig Bolt');
+    expect(text()).toContain('The finish is not normal, foil or etched.');
+    expect(text()).toContain('Sol Ring');
+    expect(button('Import 3 cards')?.disabled).toBeFalse();
+  });
+
+  /** The row names drawn in one section, by the id of its heading (or the ready list). */
+  const section = (selector: string) =>
+    Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(`${selector} .import-row-name`),
+    ).map((n) => n.textContent?.trim());
+
+  it('puts each row in the section for what it needs, and no other', () => {
+    readFile();
+
+    expect(section('[aria-labelledby="import-choose"]')).toEqual(['Lightning Bolt']);
+    expect(section('[aria-labelledby="import-missing"]')).toEqual(['Lightnig Bolt']);
+    expect(section('[aria-labelledby="import-bad"]')).toEqual(['Lightning Bolt']);
+    expect(section('.import-ready')).toEqual(['Sol Ring']);
+    expect(text()).toContain('Choose a printing 1');
+    expect(text()).toContain('Not found 1');
+    expect(text()).toContain('Bad rows 1');
+    expect(text()).not.toContain('And 0 more');
+  });
+
+  it('offers each source by name, and finding it out from the file first', () => {
+    const picker = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.import-source .asm-btn',
+    )!;
+    expect(picker.textContent?.trim()).toBe('Find out from the file');
+    picker.click();
+    fixture.detectChanges();
+    // The open menu is lifted to <body>, out of the sheet's element.
+    const options = Array.from(document.querySelectorAll<HTMLButtonElement>('.app-menu-item'));
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'Find out from the file',
+      'ManaBox',
+      'Moxfield',
+      'Archidekt',
+      'TCGplayer',
+    ]);
+    options[2].click();
+    fixture.detectChanges();
+    expect(sheet.source).toBe('moxfield');
+    expect(picker.textContent?.trim()).toBe('Moxfield');
+    for (const [source, name] of [
+      ['manabox', 'ManaBox'],
+      ['archidekt', 'Archidekt'],
+      ['tcgplayer', 'TCGplayer'],
+    ] as const) {
+      sheet.preview.set({ ...preview(), source });
+      fixture.detectChanges();
+      expect(text()).toContain(`${name} export.`);
+    }
+  });
+
+  it('clears a stale error when a file is chosen', () => {
+    click('Preview import');
+    expect(text()).toContain('Choose a CSV file to import.');
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+    fixture.detectChanges();
+    expect(text()).not.toContain('Choose a CSV file to import.');
+    expect(text()).toContain('x.csv');
+  });
+
+  it('sends one request while one is running, and stays on the step it is on', () => {
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+    sheet.read();
+    sheet.read();
+    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+    fixture.detectChanges();
+
+    sheet.commit();
+    sheet.commit();
+    sheet.back();
+    sheet.close();
+    expect(sheet.step()).toBe('preview');
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ created: 1, updated: 0, unchanged: 0, copies: 3 });
+    expect(sheet.step()).toBe('done');
+  });
+
+  it('keeps the preview and says why when the import cannot be saved', () => {
+    let imported = 0;
+    sheet.imported.subscribe(() => imported++);
+    readFile();
+    click('Import 3 cards');
+    expect(button('Importing…')?.disabled).toBeTrue();
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ detail: 'The collection is full.' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(text()).toContain('The collection is full.');
+    expect(button('Import 3 cards')?.disabled).toBeFalse();
+    expect(sheet.step()).toBe('preview');
+    expect(imported).toBe(0);
+  });
+
+  it('leaves another kind of Undo on the banner when an import offers none', () => {
+    const banner = TestBed.inject(CollectionUndoService);
+    const earlier = {
+      token: 'add',
+      expires: Date.now() + 60_000,
+      collections: ['c1'],
+      kind: 'add',
+      owner: 'liliana',
+      label: 'Added a card.',
+    };
+    banner.show(earlier);
+    readFile();
+    click('Import 3 cards');
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ created: 1, updated: 0, unchanged: 0, copies: 3 });
+    fixture.detectChanges();
+
+    expect(banner.offer()).toBe(earlier);
+    expect(button('Undo import')).toBeUndefined();
+    banner.hide();
+  });
+
+  it('says the hour has passed instead of asking the server to undo', () => {
+    readFile();
+    click('Import 3 cards');
+    http.expectOne('/api/collections/c1/import').flush(
+      { created: 1, updated: 0, unchanged: 0, copies: 3 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    fixture.detectChanges();
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date(sheet.offer()!.expires));
+      click('Undo import');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+
+    http.expectNone('/api/collections/undo/tok');
+    expect(text()).toContain('The hour to undo this import has passed.');
+    expect(button('Undo import')).toBeUndefined();
+  });
+
+  /** Opens the fix on the not-found row, types `name`, and answers the lookups. */
+  function fixWith(name: string, printings: { scryfallId: string; setCode: string }[]) {
+    click('Fix name');
+    sheet.rename(sheet.notFound()[0], name);
+    click('Find card');
+    expect(button('Finding…')?.disabled).toBeTrue();
+    sheet.find(sheet.notFound()[0]);
+    http
+      .expectOne((r) => r.url === '/api/cards/by-name')
+      .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+    fixture.detectChanges();
+    // Still finding: the printings are the second half of the lookup.
+    expect(button('Finding…')?.disabled).toBeTrue();
+    expect(sheet.fixes().get(4)?.candidates).toEqual([]);
+    http
+      .expectOne('/api/cards/bolt/printings')
+      .flush(
+        printings.map((p) => ({ ...p, setName: p.setCode.toUpperCase(), collectorNumber: '1' })),
+      );
+    fixture.detectChanges();
+  }
+
+  it('takes the catalogue spelling, and picks the only printing there is', () => {
+    readFile();
+    fixWith('lightning bolt', [{ scryfallId: 'p-2xm', setCode: '2xm' }]);
+
+    expect(sheet.fixes().get(4)?.name).toBe('Lightning Bolt');
+    expect(button('Find card')?.disabled).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.import-row-error')).toBeNull();
+    expect(sheet.choices().get(4)?.scryfallId).toBe('p-2xm');
+    expect(
+      sheet
+        .options()
+        .get(4)
+        ?.map((o) => o.value),
+    ).toEqual(['p-2xm']);
+  });
+
+  it('drops the earlier pick while a new name is being found', () => {
+    readFile();
+    fixWith('Lightning Bolt', [{ scryfallId: 'p-2xm', setCode: '2xm' }]);
+    expect(sheet.choices().has(4)).toBeTrue();
+
+    click('Find card');
+    expect(sheet.choices().has(4)).toBeFalse();
+    http
+      .expectOne((r) => r.url === '/api/cards/by-name')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(text()).toContain('No card has this name. Check the spelling.');
+  });
+
+  it('forgets a choice for a printing the row does not offer', () => {
+    readFile();
+    const row = sheet.toChoose()[0];
+    expect(
+      sheet
+        .options()
+        .get(row.line)
+        ?.map((o) => o.value),
+    ).toEqual(['clb', 'm11']);
+    sheet.choose(row, 'm11');
+    sheet.choose(row, 'not-offered');
+    expect(sheet.choices().has(row.line)).toBeFalse();
+  });
+
+  it('says what failed in its own words when the server gives no reason', () => {
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+    sheet.read();
+    http
+      .expectOne('/api/collections/c1/import/preview')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(text()).toContain('The file could not be read. Please try again.');
+
+    // A retry that works clears the message and starts from no choices.
+    sheet.read();
+    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+    fixture.detectChanges();
+    expect(text()).not.toContain('The file could not be read.');
+    sheet.choose(sheet.toChoose()[0], 'm11');
+    sheet.back();
+    sheet.read();
+    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+    expect(sheet.choices().size).toBe(0);
+
+    sheet.commit();
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(text()).toContain('The import could not be saved. Please try again.');
+    sheet.back();
+    fixture.detectChanges();
+    expect(text()).not.toContain('could not be saved');
+  });
+
+  it('leaves the choice open when no printing is the one the file named', () => {
+    readFile();
+    fixWith('Lightning Bolt', [
+      { scryfallId: 'p-2xm', setCode: '2xm' },
+      { scryfallId: 'p-clb', setCode: 'clb' },
+    ]);
+    expect(sheet.choices().has(4)).toBeFalse();
+    expect(sheet.fixes().get(4)?.candidates.length).toBe(2);
+    expect(text()).not.toContain('No printing of this card is in the catalogue.');
+  });
+
+  it('says so when the catalogue holds no printing of the card', () => {
+    readFile();
+    fixWith('Lightning Bolt', []);
+    expect(text()).toContain('No printing of this card is in the catalogue.');
+    expect(sheet.choices().has(4)).toBeFalse();
+  });
+
+  it('commits the matched rows and the chosen printing, then offers an hour of undo', () => {
+    let imported = 0;
+    sheet.imported.subscribe(() => imported++);
+    readFile();
+    sheet.choose(sheet.toChoose()[0], 'm11');
+    fixture.detectChanges();
+    expect(text()).toContain('2 rows are ready (5 cards).');
+
+    click('Import 5 cards');
+    const commit = http.expectOne('/api/collections/c1/import');
+    expect(commit.request.body).toEqual({
+      lines: [
+        { scryfallId: 'clb', language: 'en', finish: 'nonfoil', quantity: 3, condition: null },
+        { scryfallId: 'm11', language: 'en', finish: 'foil', quantity: 2, condition: null },
+      ],
+    });
+    commit.flush(
+      { created: 1, updated: 1, unchanged: 0, copies: 5 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    fixture.detectChanges();
+
+    // The sheet's own Undo stands in for the banner, which would cover the sheet's actions.
+    expect(TestBed.inject(CollectionUndoService).offer()).toBeNull();
+    expect(imported).toBe(1);
+    expect(text()).toContain('Imported 5 cards into Binder.');
+    expect(
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.import-result div')).map(
+        (d) =>
+          d.querySelector('dt')?.textContent?.trim() + ' ' + d.querySelector('dd')?.textContent,
+      ),
+    ).toEqual(['New rows 1', 'Updated 1', 'Already up to date 0']);
+
+    click('Undo import');
+    http.expectOne('/api/collections/undo/tok').flush(null);
+    fixture.detectChanges();
+
+    expect(imported).toBe(2);
+    expect(text()).toContain('The import was undone.');
+    expect(button('Undo import')).toBeUndefined();
+  });
+
+  it('says why undo failed and stops offering it', () => {
+    readFile();
+    click('Import 3 cards');
+    http.expectOne('/api/collections/c1/import').flush(
+      { created: 1, updated: 0, unchanged: 0, copies: 3 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    fixture.detectChanges();
+
+    click('Undo import');
+    http
+      .expectOne('/api/collections/undo/tok')
+      .flush(
+        { detail: 'The collection changed after this import.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    fixture.detectChanges();
+
+    expect(text()).toContain('The collection changed after this import.');
+    expect(text()).not.toContain('The import was undone.');
+    expect(button('Undo import')).toBeUndefined();
+  });
+
+  it('fixes a not-found name and picks the printing the file named', () => {
+    readFile();
+    const row = sheet.notFound()[0];
+    click('Fix name');
+    sheet.rename(row, ' Lightning Bolt ');
+    click('Find card');
+
+    const byName = http.expectOne((r) => r.url === '/api/cards/by-name');
+    expect(byName.request.params.get('name')).toBe('Lightning Bolt');
+    byName.flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+    http.expectOne('/api/cards/bolt/printings').flush([
+      { scryfallId: 'p-m11', setCode: 'm11', setName: 'Magic 2011', collectorNumber: '149' },
+      {
+        scryfallId: 'p-clb',
+        setCode: 'clb',
+        setName: "Battle for Baldur's Gate",
+        collectorNumber: '187',
+      },
+    ]);
+    fixture.detectChanges();
+
+    expect(sheet.choices().get(4)?.scryfallId).toBe('p-m11');
+    expect(text()).toContain('2 rows are ready (4 cards).');
+    click('Skip');
+    expect(sheet.choices().has(4)).toBeFalse();
+  });
+
+  it('reports a name the catalogue does not hold on the row', () => {
+    readFile();
+    click('Fix name');
+    sheet.rename(sheet.notFound()[0], '   ');
+    click('Find card');
+    expect(text()).toContain('Type the card name.');
+
+    sheet.rename(sheet.notFound()[0], 'Nope');
+    click('Find card');
+    http
+      .expectOne((r) => r.url === '/api/cards/by-name')
+      .flush({ detail: 'Card not found.' }, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+
+    expect(text()).toContain('Card not found.');
+    expect(button('Find card')?.disabled).toBeFalse();
+  });
+
+  it('keeps the server reason when the file cannot be read, and the file for another try', () => {
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+    fixture.detectChanges();
+    click('Preview import');
+    expect(button('Reading file…')?.getAttribute('aria-disabled')).toBe('true');
+    http
+      .expectOne('/api/collections/c1/import/preview')
+      .flush({ detail: 'The file has no header row.' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+
+    expect(text()).toContain('The file has no header row.');
+    expect(text()).toContain('x.csv');
+    expect(button('Preview import')?.hasAttribute('aria-disabled')).toBeFalse();
+  });
+
+  it('cannot import a file with nothing ready, and says what to do instead', () => {
+    readFile('', preview({ rows: [preview().rows[1]] }));
+
+    expect(button('Import 0 cards')?.disabled).toBeTrue();
+    expect(text()).toContain('Nothing to import yet.');
+    sheet.commit();
+    http.expectNone('/api/collections/c1/import');
+    click('Back');
+    expect(button('Preview import')).toBeTruthy();
+  });
+
+  it('draws at most 100 ready rows and counts the rest', () => {
+    const many = Array.from({ length: READY_ROWS_SHOWN + 5 }, (_, i) =>
+      importRow({ line: i + 2, match: clb }),
+    );
+    readFile('', preview({ rows: many }));
+
+    expect(fixture.nativeElement.querySelectorAll('.import-ready .import-row').length).toBe(
+      READY_ROWS_SHOWN,
+    );
+    expect(text()).toContain('And 5 more rows.');
+    expect(fixture.nativeElement.querySelector('.import-ready').open).toBeFalse();
+  });
+
+  it('hands an unused Undo back to the banner when it closes', () => {
+    const banner = TestBed.inject(CollectionUndoService);
+    readFile();
+    click('Import 3 cards');
+    http.expectOne('/api/collections/c1/import').flush(
+      { created: 1, updated: 0, unchanged: 0, copies: 3 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    fixture.detectChanges();
+    expect(banner.offer()).toBeNull();
+
+    click('Done');
+
+    expect(banner.offer()?.token).toBe('tok');
+    expect(banner.offer()?.label).toBe('Imported cards into Binder.');
+  });
+
+  const pressEscape = () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+  };
+  const smallFile = () =>
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+  const closeButton = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.import-close')!;
+
+  it('closes on Escape, dropping a preview in flight, but not while an import is saving', () => {
+    let closed = 0;
+    sheet.closed.subscribe(() => closed++);
+    smallFile();
+    sheet.read();
+    const pending = http.expectOne('/api/collections/c1/import/preview');
+
+    pressEscape();
+
+    expect(closed).toBe(1);
+    expect(pending.cancelled).toBeTrue();
+    expect(sheet.reading()).toBeFalse();
+
+    readFile();
+    click('Import 3 cards');
+    pressEscape();
+    expect(closed).toBe(1);
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ created: 1, updated: 0, unchanged: 0, copies: 3 });
+  });
+
+  it('closes only the printing picker on Escape, and keeps the preview', () => {
+    let closed = 0;
+    sheet.closed.subscribe(() => closed++);
+    readFile();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[aria-labelledby="import-choose"] .asm-btn')!
+      .click();
+    fixture.detectChanges();
+    expect(document.querySelector('.app-menu-item')).withContext('menu open').toBeTruthy();
+
+    pressEscape();
+
+    expect(document.querySelector('.app-menu-item')).withContext('menu closed').toBeNull();
+    expect(closed).toBe(0);
+    expect(sheet.step()).toBe('preview');
+    expect(text()).toContain('Lightnig Bolt');
+
+    // An Escape a layer above the sheet already used, whichever listener heard it first.
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    handled.preventDefault();
+    sheet.escape(handled);
+    expect(closed).toBe(0);
+
+    pressEscape();
+    expect(closed).toBe(1);
+  });
+
+  it('refuses a file over 2 MB before sending it, and says so as soon as it is chosen', () => {
+    sheet.pickFile({
+      files: [new File([new Uint8Array(IMPORT_MAX_FILE_BYTES + 1)], 'big.csv')],
+    } as unknown as HTMLInputElement);
+    fixture.detectChanges();
+    expect(text()).toContain('The file is larger than 2 MB. Split it and import each part.');
+
+    click('Preview import');
+
+    http.expectNone('/api/collections/c1/import/preview');
+    expect(text()).toContain('The file is larger than 2 MB. Split it and import each part.');
+    expect(button('Preview import')?.hasAttribute('aria-disabled')).toBeFalse();
+    expect(button('Cancel')?.disabled).toBeFalse();
+  });
+
+  it('keeps Cancel and Close live while a file is read, and Cancel drops the request', () => {
+    let closed = 0;
+    sheet.closed.subscribe(() => closed++);
+    smallFile();
+    fixture.detectChanges();
+    click('Preview import');
+    const pending = http.expectOne('/api/collections/c1/import/preview');
+    expect(button('Reading file…')?.getAttribute('aria-disabled')).toBe('true');
+    expect(closeButton().disabled).toBeFalse();
+
+    click('Cancel');
+
+    expect(pending.cancelled).toBeTrue();
+    expect(closed).toBe(1);
+  });
+
+  it('stops waiting for a preview that never answers, and frees the sheet', fakeAsync(() => {
+    smallFile();
+    fixture.detectChanges();
+    click('Preview import');
+    const pending = http.expectOne('/api/collections/c1/import/preview');
+
+    tick(IMPORT_PREVIEW_TIMEOUT_MS - 1);
+    expect(pending.cancelled).toBeFalse();
+    tick(1);
+    fixture.detectChanges();
+
+    expect(pending.cancelled).toBeTrue();
+    expect(text()).toContain('The server did not answer in time. Please try again.');
+    expect(button('Preview import')?.hasAttribute('aria-disabled')).toBeFalse();
+    expect(closeButton().disabled).toBeFalse();
+  }));
+
+  it('forgets the file and the error when the file picker is cancelled', () => {
+    sheet.pickFile({
+      files: [new File([new Uint8Array(IMPORT_MAX_FILE_BYTES + 1)], 'big.csv')],
+    } as unknown as HTMLInputElement);
+    sheet.pickFile({ files: null } as unknown as HTMLInputElement);
+    fixture.detectChanges();
+
+    expect(sheet.file()).toBeNull();
+    expect(sheet.error()).toBe('');
+    expect(text()).toContain('Choose CSV file');
+  });
+
+  it('drops a preview in flight when the sheet is taken down', () => {
+    smallFile();
+    sheet.read();
+    const pending = http.expectOne('/api/collections/c1/import/preview');
+
+    fixture.destroy();
+
+    expect(pending.cancelled).toBeTrue();
+  });
+
+  it('takes an Undo answer that comes after the sheet closed without drawing it', fakeAsync(() => {
+    readFile();
+    click('Import 3 cards');
+    http.expectOne('/api/collections/c1/import').flush(
+      { created: 1, updated: 0, unchanged: 0, copies: 3 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    fixture.detectChanges();
+    click('Undo import');
+    fixture.destroy();
+
+    // Drawing a destroyed view throws; the throw would surface from the timer queue here.
+    http.expectOne('/api/collections/undo/tok').flush(null);
+    expect(() => flush()).not.toThrow();
+  }));
+
+  it('opens no name editor from an earlier preview after Back and a second file', () => {
+    readFile();
+    click('Fix name');
+    sheet.rename(sheet.notFound()[0], 'Lightning Blot');
+    expect(fixture.nativeElement.querySelector('.import-fix input')).not.toBeNull();
+
+    click('Back');
+    readFile();
+
+    expect(sheet.fixes().size).toBe(0);
+    expect(fixture.nativeElement.querySelector('.import-fix')).toBeNull();
+    expect(button('Fix name')).toBeTruthy();
+  });
+
+  it('keeps focus on Preview while the file is read, and refuses a second press', () => {
+    smallFile();
+    fixture.detectChanges();
+    const previewButton = button('Preview import')!;
+    previewButton.focus();
+
+    previewButton.click();
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(previewButton);
+    expect(previewButton.textContent?.trim()).toBe('Reading file…');
+    expect(previewButton.getAttribute('aria-disabled')).toBe('true');
+    previewButton.click();
+    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+  });
+
+  it("moves focus to the new step's status line after preview, import and undo", () => {
+    const focused = () => document.activeElement as HTMLElement;
+    readFile();
+    expect(focused().classList).toContain('import-summary');
+
+    click('Import 3 cards');
+    http.expectOne('/api/collections/c1/import').flush(
+      { created: 1, updated: 0, unchanged: 0, copies: 3 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    expect(focused().textContent).toContain('Imported 3 cards into Binder.');
+
+    click('Undo import');
+    http.expectOne('/api/collections/undo/tok').flush(null);
+    expect(focused().textContent).toContain('The import was undone.');
+  });
+});
