@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CollectionListComponent } from './collection-list.component';
 import { CollectionActions } from '../../store/collection/collection.actions';
@@ -28,16 +28,14 @@ async function setup() {
   await TestBed.configureTestingModule({
     imports: [CollectionListComponent, ReactiveFormsModule],
     schemas: [NO_ERRORS_SCHEMA],
-    providers: [
-      provideMockStore({ initialState: INITIAL_STATE }),
-      { provide: Router, useValue: { navigate: jasmine.createSpy() } },
-    ],
+    providers: [provideMockStore({ initialState: INITIAL_STATE }), provideRouter([])],
   }).compileComponents();
 
   const fixture = TestBed.createComponent(CollectionListComponent);
   const component = fixture.componentInstance;
   const store = TestBed.inject(MockStore);
   spyOn(store, 'dispatch');
+  spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
   fixture.detectChanges();
   (store.dispatch as jasmine.Spy).calls.reset();
   return { component, fixture, store };
@@ -298,6 +296,110 @@ describe('CollectionListComponent — delete and create', () => {
     const { component, store } = await setup();
     component.createForm.setValue({ name: '', description: '' });
     component.submitCreate();
+    expect(store.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+// ── Keyboard and screen reader (#91) ─────────────────────────────────────────
+
+describe('CollectionListComponent — keyboard and screen reader', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function withTiles() {
+    const ctx = await setup();
+    ctx.store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: [
+          makeCol({ id: 'col-1', name: 'Binder A' }),
+          makeCol({ id: 'col-2', name: 'Binder B' }),
+        ],
+      },
+    });
+    ctx.fixture.detectChanges();
+    const el: HTMLElement = ctx.fixture.nativeElement;
+    return { ...ctx, el };
+  }
+
+  const key = (target: Element, k: string): void => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  };
+
+  it('each tile opens through a real link to its collection, named by the collection', async () => {
+    const { el } = await withTiles();
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.collection-card a.col-link'));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/collection/col-1',
+      '/collection/col-2',
+    ]);
+    expect(links.map((a) => a.textContent!.trim())).toEqual(['Binder A', 'Binder B']);
+    expect(links[0].closest('h2')).not.toBeNull();
+  });
+
+  it('the 3-dot trigger is named for its collection and reports the menu it opens', async () => {
+    const { el, fixture } = await withTiles();
+    const trigger = el.querySelectorAll<HTMLButtonElement>('.menu-btn')[1];
+    expect(trigger.getAttribute('aria-label')).toBe('Options for Binder B');
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.click();
+    fixture.detectChanges();
+    const menu = el.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
+    expect(
+      Array.from(menu.querySelectorAll('[role="menuitem"]')).map((i) => i.textContent!.trim()),
+    ).toEqual(['Rename', 'Set Cover Image', 'Merge Into…', 'Delete']);
+    expect(document.activeElement!.textContent!.trim()).toBe('Rename');
+  });
+
+  it("Escape in the menu closes it and puts focus back on that tile's trigger", async () => {
+    const { el, fixture } = await withTiles();
+    const trigger = el.querySelectorAll<HTMLButtonElement>('.menu-btn')[1];
+    trigger.click();
+    fixture.detectChanges();
+    key(document.activeElement!, 'Escape');
+    fixture.detectChanges();
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('Tab out of the menu closes it', async () => {
+    const { el, fixture } = await withTiles();
+    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.col-menu')).not.toBeNull();
+    key(document.activeElement!, 'Tab');
+    fixture.detectChanges();
+    expect(el.querySelector('.col-menu')).toBeNull();
+  });
+
+  it('the create form is a labelled modal dialog that starts in Name, with labelled fields', async () => {
+    const { fixture } = await setup();
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.list-header .create-btn')!.click();
+    fixture.detectChanges();
+    const dialog = el.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(
+      el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
+    ).toBe('New Collection');
+    const name = dialog.querySelector<HTMLInputElement>('input[formControlName="name"]')!;
+    const desc = dialog.querySelector<HTMLTextAreaElement>('textarea')!;
+    expect(name.labels![0].textContent!.trim()).toBe('Name');
+    expect(desc.labels![0].textContent).toContain('Description');
+    expect(dialog.querySelector('.modal-close')!.getAttribute('aria-label')).toBe('Close');
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('Escape closes the create dialog without creating anything', async () => {
+    const { fixture, store } = await setup();
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.list-header .create-btn')!.click();
+    fixture.detectChanges();
+    key(el.querySelector('[role="dialog"] input')!, 'Escape');
+    fixture.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 });

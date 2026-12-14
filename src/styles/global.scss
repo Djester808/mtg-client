@@ -578,8 +578,22 @@ body.is-dragging-card * {
 
 .header-cover {
   width: 62px;
-  height: 40px;
+  height: $tap-min;
   margin-right: 4px;
+  // A real <button>: reset its chrome so it draws like the block it replaced.
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+
+    .header-cover-overlay {
+      opacity: 1;
+    }
+  }
 }
 
 .back-btn {

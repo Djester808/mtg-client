@@ -10,7 +10,9 @@
     </span>
     <span class="panel-cmdr-badge" *ngIf="commanderFilter">Legendary only</span>
   </div>
-  <button class="panel-close" (click)="close()"><i class="bi bi-x-lg"></i></button>
+  <button type="button" class="panel-close" aria-label="Close search" (click)="close()">
+    <i class="bi bi-x-lg" aria-hidden="true"></i>
+  </button>
 </div>
 
 <app-collection-undo *ngIf="collectionId" [collectionId]="collectionId" />

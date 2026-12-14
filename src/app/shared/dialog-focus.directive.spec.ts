@@ -7,6 +7,13 @@ import { DialogFocusDirective } from './dialog-focus.directive';
   template: '<div appDialogFocus><button>First</button><button>Last</button></div>',
 })
 class DialogHostComponent {}
+@Component({
+  standalone: true,
+  imports: [DialogFocusDirective],
+  template:
+    '<div appDialogFocus><button>Close</button><input class="name" autofocus /><button>Save</button></div>',
+})
+class AutofocusDialogHostComponent {}
 describe('DialogFocusDirective', () => {
   it('contains Tab focus and restores the opener when closed', () => {
     TestBed.configureTestingModule({ imports: [DialogHostComponent] });
@@ -31,5 +38,15 @@ describe('DialogFocusDirective', () => {
     fixture.destroy();
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it('starts on the [autofocus] control instead of the first one', () => {
+    TestBed.configureTestingModule({ imports: [AutofocusDialogHostComponent] });
+    const fixture = TestBed.createComponent(AutofocusDialogHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('input.name'));
+    fixture.destroy();
+    (fixture.nativeElement as HTMLElement).remove();
   });
 });

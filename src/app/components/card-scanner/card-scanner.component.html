@@ -1,8 +1,20 @@
 <div class="scanner-overlay" (click)="close()">
-  <div class="scanner-modal" (click)="$event.stopPropagation()">
+  <div
+    class="scanner-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="scanner-title"
+    appDialogFocus
+    (click)="$event.stopPropagation()"
+    (keydown.escape)="close()"
+  >
     <div class="scanner-header">
-      <h2 class="scanner-title"><i class="bi bi-camera"></i> Scan Card</h2>
-      <button class="scanner-close" (click)="close()" title="Close">×</button>
+      <h2 class="scanner-title" id="scanner-title">
+        <i class="bi bi-camera" aria-hidden="true"></i> Scan Card
+      </h2>
+      <button type="button" class="scanner-close" (click)="close()" aria-label="Close">
+        <span aria-hidden="true">×</span>
+      </button>
     </div>
 
     <!-- ── Idle ── -->
