@@ -5753,9 +5753,9 @@ app-deck-detail {
     font-size: calc(10px * var(--text-scale, 1));
     font-weight: 600;
     color: var(--text-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    // A card name is never cut off: it wraps under the 84 px thumbnail instead.
+    overflow-wrap: anywhere;
+    text-align: center;
     cursor: pointer;
     &:hover {
       color: var(--accent);
@@ -5772,9 +5772,8 @@ app-deck-detail {
 
   .vp-card-note {
     font-size: calc(9px * var(--text-scale, 1));
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    // The note is the reason the card is listed; it wraps rather than losing its last word.
+    text-align: center;
 
     .vp-banned & {
       color: rgba(248, 113, 113, 0.9);
