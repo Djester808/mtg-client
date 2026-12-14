@@ -7,13 +7,15 @@
  * user's data allowance on pixels that are thrown away — so the shrink happens here, where
  * the picture already is.
  *
- * Two callers, and the destination is the only thing that differs between them. The avatar
+ * Three callers, and the destination is the only thing that differs between them. The avatar
  * goes to the server, which refuses anything over its own cap; the life counter's backdrop
- * goes to localStorage, which has a few megabytes for the whole table. Both want exactly
- * this, so it takes its limits as arguments and belongs to neither.
+ * goes to localStorage, which has a few megabytes for the whole table; a card scanner frame
+ * goes to the vision model, which bills by the pixel. All want exactly this, so it takes its
+ * limits as arguments and belongs to none of them.
  *
  * None of this is a security control. The server re-sniffs the bytes it receives
- * (`AvatarImage.cs`) because anything sent from a browser can be sent by something else.
+ * (`AvatarImage.cs`, `CardScanImage.cs`) because anything sent from a browser can be sent by
+ * something else.
  */
 
 /** Scales `width`×`height` down to fit inside a `max` square, never up. */
@@ -59,7 +61,28 @@ export async function prepareImage(
   }
 
   const source = await loadImage(file);
-  const size = fitWithin(source.width, source.height, maxDimension);
+  try {
+    return await encodeWithin(source.image, source.width, source.height, maxDimension, maxBytes);
+  } finally {
+    source.release();
+  }
+}
+
+/**
+ * Scales anything a canvas can draw (a loaded photo, a camera's video frame) into
+ * `maxDimension`, and encodes it as JPEG under `maxBytes`. `width`×`height` is the source's own
+ * size: an image's natural size, a video's frame size.
+ *
+ * Rejects with a message written for the user — the caller shows it as-is.
+ */
+export async function encodeWithin(
+  image: CanvasImageSource,
+  width: number,
+  height: number,
+  maxDimension: number,
+  maxBytes: number,
+): Promise<PreparedImage> {
+  const size = fitWithin(width, height, maxDimension);
 
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
@@ -73,9 +96,7 @@ export async function prepareImage(
   // avatar.
   ctx.fillStyle = '#14120e';
   ctx.fillRect(0, 0, size.width, size.height);
-  ctx.drawImage(source.image, 0, 0, size.width, size.height);
-
-  source.release();
+  ctx.drawImage(image, 0, 0, size.width, size.height);
 
   for (const quality of QUALITY_STEPS) {
     const blob = await toBlob(canvas, quality);

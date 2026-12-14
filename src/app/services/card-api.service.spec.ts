@@ -71,7 +71,7 @@ describe('CardApiService catalog contracts', () => {
     api.identifyCard('test-image').subscribe();
     const req = http.expectOne('/api/vision/identify-card');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ imageBase64: 'test-image', mediaType: 'image/jpeg' });
+    expect(req.request.body).toEqual({ imageBase64: 'test-image' });
     req.flush({ verified: false, error: 'No card found' });
   });
 });
