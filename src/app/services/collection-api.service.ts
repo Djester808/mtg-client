@@ -161,6 +161,7 @@ export class CollectionApiService {
   }
 
   queryCollection(id: string, request: CollectionPageRequest): Observable<CollectionDetailDto> {
+    // mutation-gate equivalent `["Stryker was here"]`: a string has no id, so remembering it changes no count
     return this.http
       .post<CollectionDetailDto>(this.base + '/' + id + '/query', request)
       .pipe(tap((detail) => this.ownership.remember(detail?.cards ?? [])));

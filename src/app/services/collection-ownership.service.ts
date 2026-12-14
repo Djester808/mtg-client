@@ -27,7 +27,8 @@ export class CollectionOwnershipService {
   private owner: string | null = null;
   private pending = false;
   private version = 0;
-  ensure(): void {
+  /** Drops everything the last account's pages showed when another account signs in. */
+  private follow(): string | null {
     const owner = storedAuth('auth_username');
     if (owner !== this.owner) {
       this.owner = owner;
@@ -36,6 +37,10 @@ export class CollectionOwnershipService {
       this.pending = false;
       this.version++;
     }
+    return owner;
+  }
+  ensure(): void {
+    const owner = this.follow();
     if (!owner || !storedAuth('auth_token') || this.index() || this.pending) return;
     this.pending = true;
     const version = this.version;
@@ -72,6 +77,7 @@ export class CollectionOwnershipService {
   }
   /** Notes what the server says these rows hold now, without changing any count. */
   remember(rows: readonly OwnedRow[]): void {
+    this.follow();
     for (const row of rows) this.rows.set(row.id, row);
   }
   /**
@@ -79,10 +85,17 @@ export class CollectionOwnershipService {
    * answered and the ids that left. `created` says the answered rows did not exist before.
    * A null summary is a deck, whose cards are not owned. With no summary (an older API), a
    * row whose previous copies are unknown, or the index still loading, it reloads instead.
+   * With no index asked for yet it only notes the rows: the first badge loads it fresh.
    */
   applyChanges(changes: CollectionCardsChangedDto | null, created = false): void {
     if (changes?.summary === null) return;
+    this.follow();
     const index = this.index();
+    if (changes?.summary !== undefined && !index && !this.pending) {
+      for (const id of changes.removedIds) this.rows.delete(id);
+      this.remember(changes.rows);
+      return;
+    }
     const unknown = (id: string) => !created && !this.rows.has(id);
     if (
       changes?.summary === undefined ||

@@ -151,4 +151,86 @@ describe('CollectionApiService card changes and owned counts', () => {
     http.expectOne('/api/collections/col/cards/unseen').flush({ ...row('unseen', 1), summary });
     http.expectOne('/api/collections/owned').flush([]);
   });
+
+  it('reloads /owned when a removed row was never seen', () => {
+    api.removeCard('col', 'unseen').subscribe();
+    http
+      .expectOne('/api/collections/col/cards/unseen')
+      .flush({ rows: [], removedIds: ['unseen'], summary });
+    http.expectOne('/api/collections/owned').flush([]);
+  });
+
+  it('remembers rows read through /rows, so their next edit moves the counts in place', () => {
+    api.lookupRows('col', ['o']).subscribe();
+    const lookup = http.expectOne('/api/collections/col/rows');
+    expect(lookup.request.body).toEqual(['o']);
+    lookup.flush([row('r9', 2)]);
+    api.updateCard('col', 'r9', { quantity: 0, quantityFoil: 0 }).subscribe();
+    http.expectOne('/api/collections/col/cards/r9').flush({ ...row('r9', 0), summary });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 3, foil: 1, etched: 0 });
+  });
+
+  it('takes a query answer with no body without failing', () => {
+    let failed = false;
+    api.queryCollection('col', {} as never).subscribe({ error: () => (failed = true) });
+    http.expectOne('/api/collections/col/query').flush(null);
+    expect(failed).toBeFalse();
+  });
+
+  it('counts etched copies, unpinned rows and a printing it had not counted yet', () => {
+    api.updateCard('col', 'r1', { quantity: 3, quantityFoil: 1 }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards/r1')
+      .flush({ ...row('r1', 3, 1), quantityEtched: 2, summary });
+    expect(owned.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 2 });
+    api.addCard('col', { oracleId: 'o', scryfallId: null, quantity: 2 }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards')
+      .flush({ ...row('r2', 2), scryfallId: null, summary }, { status: 201, statusText: '' });
+    expect(owned.count('o', null)).toEqual({ normal: 3, foil: 0, etched: 0 });
+    api.addCard('col', { oracleId: 'o', scryfallId: 'q', quantity: 2 }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards')
+      .flush({ ...row('r3', 2), scryfallId: 'q', summary }, { status: 201, statusText: '' });
+    expect(owned.count('o', 'q')).toEqual({ normal: 2, foil: 0, etched: 0 });
+    expect(owned.count('o')).toEqual({ normal: 10, foil: 1, etched: 2 });
+  });
+
+  it('counts a row that comes back under the id it had before it was removed', () => {
+    api.removeCard('col', 'r1').subscribe();
+    http
+      .expectOne('/api/collections/col/cards/r1')
+      .flush({ rows: [], removedIds: ['r1'], summary });
+    api.addCard('col', { oracleId: 'o', scryfallId: 'p', quantity: 2 }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards')
+      .flush({ ...row('r1', 2), summary }, { status: 201, statusText: '' });
+    expect(owned.count('o', 'p')).toEqual({ normal: 4, foil: 0, etched: 0 });
+  });
+
+  it('forgets the rows it saw when the owned counts reload', () => {
+    owned.invalidate();
+    http.expectOne('/api/collections/owned').flush([]);
+    api.updateCard('col', 'r1', { quantity: 1, quantityFoil: 0 }).subscribe();
+    http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 1), summary });
+    http.expectOne('/api/collections/owned').flush([]);
+  });
+
+  it("forgets the rows another account's page showed", () => {
+    saveAuth('token2', 'Other');
+    owned.ensure();
+    http.expectOne('/api/collections/owned').flush([]);
+    api.updateCard('col', 'r1', { quantity: 1, quantityFoil: 0 }).subscribe();
+    http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 1), summary });
+    http.expectOne('/api/collections/owned').flush([]);
+  });
+
+  it('leaves the counts alone when the account changed while the edit was in flight', () => {
+    api.updateCard('col', 'r1', { quantity: 9, quantityFoil: 0 }).subscribe();
+    saveAuth('token2', 'Other');
+    http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 9), summary });
+    saveAuth('token', 'Owner');
+    expect(owned.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 0 });
+  });
 });

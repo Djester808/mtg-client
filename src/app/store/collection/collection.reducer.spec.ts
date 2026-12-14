@@ -842,6 +842,18 @@ describe('collection card changes apply the returned totals', () => {
     expect(state).toBe(base);
   });
 
+  it('ignores a bulk edit that answers after the collection was closed', () => {
+    const base = initialState();
+    const state = collectionReducer(
+      base,
+      CollectionActions.bulkEditSuccess({
+        collectionId: 'col-1',
+        result: { rows: [], removedIds: ['a'], summary },
+      }),
+    );
+    expect(state).toBe(base);
+  });
+
   it('counts a row that moved whole out of the page, and the source totals', () => {
     const state = collectionReducer(
       viewing('a', 'b'),
