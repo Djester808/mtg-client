@@ -515,7 +515,7 @@ describe('Collection CSV import sheet', () => {
     sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
     fixture.detectChanges();
     click('Preview import');
-    expect(button('Reading file…')?.disabled).toBeTrue();
+    expect(button('Reading file…')?.getAttribute('aria-disabled')).toBe('true');
     http
       .expectOne('/api/collections/c1/import/preview')
       .flush({ detail: 'The file has no header row.' }, { status: 400, statusText: 'Bad Request' });
@@ -523,7 +523,7 @@ describe('Collection CSV import sheet', () => {
 
     expect(text()).toContain('The file has no header row.');
     expect(text()).toContain('x.csv');
-    expect(button('Preview import')?.disabled).toBeFalse();
+    expect(button('Preview import')?.hasAttribute('aria-disabled')).toBeFalse();
   });
 
   it('cannot import a file with nothing ready, and says what to do instead', () => {
@@ -643,7 +643,7 @@ describe('Collection CSV import sheet', () => {
 
     http.expectNone('/api/collections/c1/import/preview');
     expect(text()).toContain('The file is larger than 2 MB. Split it and import each part.');
-    expect(button('Preview import')?.disabled).toBeFalse();
+    expect(button('Preview import')?.hasAttribute('aria-disabled')).toBeFalse();
     expect(button('Cancel')?.disabled).toBeFalse();
   });
 
@@ -676,7 +676,7 @@ describe('Collection CSV import sheet', () => {
 
     expect(pending.cancelled).toBeTrue();
     expect(text()).toContain('The server did not answer in time. Please try again.');
-    expect(button('Preview import')?.disabled).toBeFalse();
+    expect(button('Preview import')?.hasAttribute('aria-disabled')).toBeFalse();
     expect(closeButton().disabled).toBeFalse();
   }));
 
