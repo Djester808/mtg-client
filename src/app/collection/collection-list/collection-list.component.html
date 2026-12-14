@@ -92,6 +92,7 @@
 
               <div class="col-actions" (click)="$event.stopPropagation()">
                 <button
+                  #menuBtn
                   type="button"
                   class="menu-btn"
                   [disabled]="deleting().has(col.id)"
@@ -104,49 +105,16 @@
                   <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                 </button>
 
-                <div
-                  class="col-menu"
+                <!-- The shared tile menu (MtgEngine#181), the same one the deck list uses. -->
+                <app-tile-menu
                   *ngIf="menuColId === col.id"
-                  role="menu"
-                  [id]="'col-menu-' + col.id"
-                  [attr.aria-label]="'Options for ' + col.name"
-                  appMenuKeys
-                  (menuClose)="closeMenuFromKeys()"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="menu-item"
-                    (click)="startRename($event, col)"
-                  >
-                    <i class="bi bi-pencil" aria-hidden="true"></i> Rename
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="menu-item"
-                    (click)="openCoverPicker($event, col)"
-                  >
-                    <i class="bi bi-image" aria-hidden="true"></i> Set Cover Image
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="menu-item"
-                    (click)="openMerge($event, col)"
-                  >
-                    <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Merge Into…
-                  </button>
-                  <div class="menu-divider" role="separator"></div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="menu-item menu-item-danger"
-                    (click)="requestDelete($event, col)"
-                  >
-                    <i class="bi bi-trash" aria-hidden="true"></i> Delete
-                  </button>
-                </div>
+                  [anchor]="menuBtn"
+                  [menuId]="'col-menu-' + col.id"
+                  [label]="'Options for ' + col.name"
+                  [items]="menuItems"
+                  (pick)="onMenuPick($event, col)"
+                  (closed)="closeMenu()"
+                ></app-tile-menu>
               </div>
             </div>
           </div>

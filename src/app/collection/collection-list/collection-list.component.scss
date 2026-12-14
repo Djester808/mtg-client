@@ -1,7 +1,6 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/safe-area' as *;
-@use '../../../styles/popup-menu' as *;
 
 :host {
   display: block;
@@ -366,29 +365,6 @@
     color: var(--text-primary);
     background: var(--bg-raised);
   }
-}
-
-.col-menu {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  right: 0;
-  @include popup-menu-panel;
-}
-
-@include popup-menu-keyframes;
-
-.menu-item {
-  @include popup-menu-item;
-
-  &.menu-item-danger {
-    @include popup-menu-item-danger;
-  }
-}
-
-.menu-divider {
-  height: 1px;
-  background: var(--border-dim);
-  margin: 2px 0;
 }
 
 .rename-input {

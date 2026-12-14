@@ -85,7 +85,7 @@ describe('DeckListComponent — inline rename', () => {
     const { component } = await setup();
     const deck = makeDeck({ id: 'deck-1', name: 'Old Name' });
     component.menuDeckId = 'deck-1';
-    component.startRename(new MouseEvent('click'), deck);
+    component.startRename(deck);
     expect(component.renamingDeckId).toBe('deck-1');
     expect(component.renameDraft).toBe('Old Name');
     expect(component.menuDeckId).toBeNull();
@@ -146,7 +146,7 @@ describe('DeckListComponent — cover picker', () => {
     const { component } = await setup();
     const deck = makeDeck({ id: 'deck-1' });
     component.menuDeckId = 'deck-1';
-    component.openCoverPicker(new MouseEvent('click'), deck);
+    component.openCoverPicker(deck);
     expect(component.coverPickerDeck).toEqual(deck);
     expect(component.menuDeckId).toBeNull();
   });
@@ -191,9 +191,9 @@ describe('DeckListComponent — delete and create', () => {
     const el: HTMLElement = ctx.fixture.nativeElement;
     el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
     ctx.fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.menu-item-danger')!.click();
+    // The tile menu and the dialog both re-parent themselves to <body>.
+    document.querySelector<HTMLButtonElement>('.tile-menu .menu-item-danger')!.click();
     ctx.fixture.detectChanges();
-    // The dialog re-parents itself to <body>.
     const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
     return { ...ctx, el, dialog };
   }
@@ -402,10 +402,16 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     trigger.click();
     fixture.detectChanges();
 
-    const menu = el.querySelector<HTMLElement>('[role="menu"]')!;
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
+    expect(menu.getAttribute('aria-label')).toBe('Options for Elves');
     const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(items.map((i) => i.textContent!.trim())).toContain('Rename');
+    expect(items.map((i) => i.textContent!.trim())).toEqual([
+      'Rename',
+      'Set Format',
+      'Set Cover Image',
+      'Delete',
+    ]);
     expect(document.activeElement).toBe(items[0]);
 
     key(document.activeElement!, 'ArrowDown');
@@ -414,7 +420,7 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     key(document.activeElement!, 'Escape');
     fixture.detectChanges();
     expect(component.menuDeckId).toBeNull();
-    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -509,7 +515,7 @@ describe('DeckListComponent — keyboard and screen readers', () => {
   // and the blur must not save the draft a second time — or, after Escape, at all.
   it('Escape in the rename field cancels without the blur that follows saving the draft', async () => {
     const { el, fixture, component, store } = await withDecks();
-    component.startRename(new MouseEvent('click'), makeDeck({ id: 'deck-7', name: 'Elves' }));
+    component.startRename(makeDeck({ id: 'deck-7', name: 'Elves' }));
     fixture.detectChanges();
     const input = el.querySelector<HTMLInputElement>('.rename-input')!;
     expect(document.activeElement).toBe(input);
@@ -524,14 +530,76 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     expect(document.activeElement).toBe(el.querySelector('.menu-btn'));
   });
 
+  it('each tile menu row opens its own action for that deck, and nothing else', async () => {
+    const { component } = await withDecks();
+    const deck = makeDeck({ id: 'deck-7', name: 'Elves' });
+    const opened = () => [
+      component.renamingDeckId,
+      component.formatModalDeck?.id ?? null,
+      component.coverPickerDeck?.id ?? null,
+      component.deleteTarget?.id ?? null,
+    ];
+    const reset = () => {
+      component.renamingDeckId = null;
+      component.formatModalDeck = null;
+      component.coverPickerDeck = null;
+      component.deleteTarget = null;
+    };
+    const after = (id: string) => {
+      reset();
+      component.menuDeckId = 'deck-7';
+      component.onMenuPick(id, deck);
+      return [component.menuDeckId, ...opened()];
+    };
+    expect(after('rename')).toEqual([null, 'deck-7', null, null, null]);
+    expect(after('format')).toEqual([null, null, 'deck-7', null, null]);
+    expect(after('cover')).toEqual([null, null, null, 'deck-7', null]);
+    expect(after('delete')).toEqual([null, null, null, null, 'deck-7']);
+    expect(after('nonsense')).toEqual(['deck-7', null, null, null, null]);
+  });
+
+  it('the open tile menu shows each row with its icon, and its Rename row renames that deck', async () => {
+    const { el, fixture, component } = await withDecks();
+    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    fixture.detectChanges();
+    const rows = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.tile-menu [role="menuitem"]'),
+    );
+    expect(
+      rows.map((r) => [
+        r.textContent!.trim(),
+        ...Array.from(r.querySelector('i')!.classList).sort(),
+      ]),
+    ).toEqual([
+      ['Rename', 'bi', 'bi-pencil'],
+      ['Set Format', 'bi', 'bi-grid'],
+      ['Set Cover Image', 'bi', 'bi-image'],
+      ['Delete', 'bi', 'bi-trash'],
+    ]);
+    rows[0].click();
+    fixture.detectChanges();
+    expect(component.renamingDeckId).toBe('deck-7');
+    expect(document.querySelector('.tile-menu')).toBeNull();
+  });
+
+  it('every row of the tile menu is a full 44 px touch target (MtgEngine#181)', async () => {
+    const { el, fixture } = await withDecks();
+    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    fixture.detectChanges();
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(rows.length).toBe(4);
+    // offsetHeight: the laid-out row, not the first frame of the menu's scale-in.
+    expect(rows.map((r) => r.offsetHeight >= 44)).toEqual([true, true, true, true]);
+  });
+
   it('closing the cover picker opened from the menu returns focus to the menu button', async () => {
     const { el, fixture, component } = await withDecks();
     const trigger = el.querySelector<HTMLButtonElement>('.menu-btn')!;
     trigger.click();
     fixture.detectChanges();
-    const cover = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
-      (i) => i.textContent!.includes('Cover'),
-    )!;
+    const cover = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((i) => i.textContent!.includes('Cover'))!;
     cover.focus();
     cover.click();
     fixture.detectChanges();
@@ -546,9 +614,9 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     const trigger = el.querySelector<HTMLButtonElement>('.menu-btn')!;
     trigger.click();
     fixture.detectChanges();
-    const setFormat = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
-      (i) => i.textContent!.includes('Set Format'),
-    )!;
+    const setFormat = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((i) => i.textContent!.includes('Set Format'))!;
     setFormat.focus();
     setFormat.click();
     fixture.detectChanges();
