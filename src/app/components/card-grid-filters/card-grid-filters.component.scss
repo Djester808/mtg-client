@@ -683,8 +683,8 @@
 // Three bands instead of the centred three-column bar, because this bar carries more
 // than that one line can hold: at 1520px the right cluster ran 215px past the edge.
 //
-//   1. the view controls — left cluster, right cluster; each wraps whole groups, never
-//      a group in half, so nothing can run off the edge however narrow the bar gets;
+//   1. the view controls — left cluster, right cluster; the left wraps whole groups, never
+//      a group in half, so nothing runs off the edge even at the largest text step;
 //   2. the name box, with the facet chips beside it: they filter the same list, so they
 //      sit with the box instead of in a band centred under the whole bar;
 //   3. the owned-copy filters, on one line.
@@ -702,8 +702,10 @@
       row-gap: 14px;
     }
 
-    .cgf-clusters .cgf-left,
-    .cgf-clusters .cgf-right {
+    // The left cluster is the one that grows (Group By, Layout, Set, Sort and Filters), so
+    // it takes what the right cluster's auto column leaves and wraps whole groups past that.
+    // At 100% text it fits from 1440 up; at the largest text step it does not.
+    .cgf-clusters .cgf-left {
       flex-wrap: wrap;
       row-gap: 12px;
       min-width: 0;

@@ -301,18 +301,19 @@ describe('Collection bar layout (owned-copy filters)', () => {
   });
 
   /** The collection's real control set: Group By and Layout left, Select/Group/Display right. */
-  function renderCollectionBar(width: number, textScale = 1): HTMLElement {
+  function renderCollectionBar(width: number, textScale = 1, rightW = 260): HTMLElement {
     fixture = TestBed.createComponent(HostComponent);
     const host = fixture.componentInstance;
     host.width = width;
     host.textScale = textScale;
     host.ownableTypes = true;
     host.sortControls = true;
+    // The real pickers are text, so they grow with the text step; the probes follow.
     host.leftGroups = [
-      { label: 'Group By', h: 32, w: 116 },
-      { label: 'Layout', h: 34, w: 112 },
+      { label: 'Group By', h: 32, w: Math.round(116 * textScale) },
+      { label: 'Layout', h: 34, w: Math.round(112 * textScale) },
     ];
-    host.rightW = 260;
+    host.rightW = rightW;
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
     return fixture.nativeElement.querySelector('app-card-grid-filters') as HTMLElement;
@@ -322,9 +323,25 @@ describe('Collection bar layout (owned-copy filters)', () => {
 
   // Every width from the bar's breakpoint up to where master's single line first fit
   // (1700px still ran 35px over). Wider is covered by the captures up to 2560.
-  for (const width of [1440, 1520, 1700]) {
-    it(`keeps every control inside the bar at ${width}px`, () => {
-      const bar = renderCollectionBar(width);
+  // [width, text scale, right probe]. 160% text is the case the left cluster's wrap exists
+  // for: at 100% the controls fit once the box has its own line. Measured in the running
+  // app at 1520px and 160%, the right cluster is 455px (the probe plus the bar's own Zoom)
+  // and an unwrapped left cluster ran 119px into it.
+  for (const [width, scale, rightW] of [
+    [1440, 1, 260],
+    [1520, 1, 260],
+    [1700, 1, 260],
+    [1520, 1.6, 360],
+  ]) {
+    it(`keeps every control inside the bar at ${width}px, ${scale * 100}% text`, () => {
+      const bar = renderCollectionBar(width, scale, rightW);
+      const left = bar.querySelector('.cgf-left') as HTMLElement;
+      expect(left.scrollWidth - left.clientWidth)
+        .withContext('the left cluster spills over the right one')
+        .toBe(0);
+      expect(left.getBoundingClientRect().right).toBeLessThanOrEqual(
+        rect(bar, '.cgf-right').left + 1,
+      );
       expect(getComputedStyle(bar.querySelector('.cgf-clusters')!).display).toBe('contents');
       expect(bar.scrollWidth - bar.clientWidth)
         .withContext('the bar scrolls sideways')
