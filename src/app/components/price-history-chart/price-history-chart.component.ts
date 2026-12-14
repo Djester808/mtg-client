@@ -37,6 +37,12 @@ export class PriceHistoryChartComponent implements OnChanges {
   /** Holds the previous render at reduced opacity while a new range loads. */
   @Input() loading = false;
   @Input() view: 'chart' | 'table' = 'chart';
+  /** Names the primary (`usd`) series in the tooltip and the table header. */
+  @Input() seriesLabel = 'Non-foil';
+  /** The chart's accessible name. */
+  @Input() chartLabel = 'Price history';
+  @Input() emptyText =
+    'No price history recorded yet. Prices are captured daily once a card is in a collection.';
 
   model: ChartModel = buildPriceChart([]);
   hovered: HoverSlot | null = null;
@@ -47,7 +53,7 @@ export class PriceHistoryChartComponent implements OnChanges {
   constructor(private cdr: ChangeDetectorRef) {}
 
   ngOnChanges(): void {
-    this.model = buildPriceChart(this.points);
+    this.model = buildPriceChart(this.points, true, this.seriesLabel);
     this.hovered = null;
   }
 

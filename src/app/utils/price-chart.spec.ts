@@ -97,6 +97,14 @@ describe('price-chart', () => {
     }
   });
 
+  it('names the primary series with the label it is given, in the legend and the tooltip', () => {
+    const day = [{ date: '2026-12-01T00:00:00Z', usd: 10, usdFoil: null, eur: null, tix: null }];
+    const model = buildPriceChart(day, true, 'Value');
+    expect(model.series[0].label).toBe('Value');
+    expect(model.hoverSlots[0].values[0].label).toBe('Value');
+    expect(buildPriceChart(day).series[0].label).toBe('Non-foil');
+  });
+
   it('formats whole dollars without cents above $100', () => {
     expect(formatUsd(3.5)).toBe('$3.50');
     expect(formatUsd(250)).toBe('$250');

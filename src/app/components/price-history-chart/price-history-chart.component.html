@@ -1,6 +1,4 @@
-<div class="chart-empty" *ngIf="model.empty && !loading">
-  No price history recorded yet. Prices are captured daily once a card is in a collection.
-</div>
+<div class="chart-empty" *ngIf="model.empty && !loading">{{ emptyText }}</div>
 
 <ng-container *ngIf="!model.empty">
   <!-- Legend: present whenever a second series is plotted, so identity never rests on colour alone. -->
@@ -28,7 +26,7 @@
     [attr.viewBox]="'0 0 ' + model.width + ' ' + model.height"
     preserveAspectRatio="xMidYMid meet"
     role="img"
-    aria-label="Price history"
+    [attr.aria-label]="chartLabel"
     (pointermove)="onPointerMove($event)"
     (pointerleave)="onPointerLeave()"
   >
@@ -148,7 +146,7 @@
 
   <!-- One day recorded reads as a bare dot; say why rather than look broken. -->
   <div class="chart-note" *ngIf="model.singlePoint && view === 'chart'">
-    Only today has been recorded so far — the line builds as daily prices accumulate.
+    Only today has been recorded so far — the line builds as daily snapshots accumulate.
   </div>
 
   <!-- Table view: every plotted value, reachable without a pointer. -->
@@ -157,7 +155,7 @@
       <thead>
         <tr>
           <th scope="col">Date</th>
-          <th scope="col">Non-foil</th>
+          <th scope="col">{{ seriesLabel }}</th>
           <th scope="col" *ngIf="showLegend">Foil</th>
         </tr>
       </thead>

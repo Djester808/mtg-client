@@ -92,7 +92,15 @@ function niceStep(range: number, targetTicks: number): number {
   return stepped * magnitude;
 }
 
-export function buildPriceChart(points: PricePointDto[], includeFoil = true): ChartModel {
+/**
+ * `usdLabel` names the primary series: "Non-foil" for a printing, "Value" when the
+ * collection value chart plots its daily totals through the same `usd` slot.
+ */
+export function buildPriceChart(
+  points: PricePointDto[],
+  includeFoil = true,
+  usdLabel = 'Non-foil',
+): ChartModel {
   const plot = {
     x: PAD.left,
     y: PAD.top,
@@ -188,7 +196,7 @@ export function buildPriceChart(points: PricePointDto[], includeFoil = true): Ch
   };
 
   const series = [
-    buildSeries('usd', 'Non-foil', SERIES_USD_COLOR, true),
+    buildSeries('usd', usdLabel, SERIES_USD_COLOR, true),
     hasFoil ? buildSeries('usdFoil', 'Foil', SERIES_FOIL_COLOR, false) : null,
   ].filter((s): s is ChartSeries => s !== null);
 
