@@ -1,0 +1,21 @@
+<div class="qty-sheet-scrim" appToBody (click)="closed.emit()">
+  <section
+    class="qty-sheet"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="titleId"
+    appDialogFocus
+    (click)="$event.stopPropagation()"
+    (keydown.escape)="closed.emit()"
+  >
+    <header class="qty-sheet-header">
+      <h2 class="qty-sheet-title" [id]="titleId">{{ heading }}</h2>
+      <button class="qty-sheet-close" type="button" aria-label="Close" (click)="closed.emit()">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </header>
+    <div class="qty-sheet-body">
+      <ng-content></ng-content>
+    </div>
+  </section>
+</div>

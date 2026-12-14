@@ -7,6 +7,8 @@ import { Injectable, Signal, signal } from '@angular/core';
 export const SHORT_VIEWPORT_QUERY = '(max-height: 480px)';
 export const PHONE_QUERY = '(max-width: 639.98px)';
 export const NAV_COLLAPSED_QUERY = '(max-width: 899.98px)';
+/** The `touch` mixin's question: the primary pointer cannot hover. */
+export const TOUCH_QUERY = '(hover: none)';
 
 /**
  * The viewport questions the TypeScript side asks.
@@ -31,6 +33,9 @@ export class BreakpointsService {
 
   /** `$bp-nav`. Below this the navbar is collapsed to its drawer. */
   readonly isNavCollapsed = this.watch(NAV_COLLAPSED_QUERY);
+
+  /** `@include touch`. No hover, so nothing a `:hover` rule reveals is reachable. */
+  readonly isTouch = this.watch(TOUCH_QUERY);
 
   /**
    * No listener teardown: this is a root singleton, so its queries live exactly as long as
