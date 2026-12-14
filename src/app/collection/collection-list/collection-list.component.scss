@@ -67,6 +67,12 @@
   justify-content: space-between;
   @include detail-header;
 
+  // The detail page's 24px gap wrapped the title and New Collection onto two lines each
+  // on a 667px landscape phone; space-between already spaces the three groups.
+  & {
+    gap: 12px;
+  }
+
   @include upto($bp-phone) {
     .header-actions,
     .create-btn {
