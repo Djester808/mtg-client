@@ -17,7 +17,11 @@ import {
 } from 'rxjs';
 import { AppState } from '..';
 import { CollectionActions } from './collection.actions';
-import { selectActiveCollection, selectCollections } from './collection.selectors';
+import {
+  selectActiveCollection,
+  selectCollectionError,
+  selectCollections,
+} from './collection.selectors';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
@@ -133,6 +137,19 @@ export class CollectionEffects {
         ),
       ),
       restartOnSessionChange(this.actions$),
+    ),
+  );
+
+  // A collection created over the "didn't load" panel is not added to a list that never
+  // loaded (MtgEngine#218): the grid would show it alone, as if it were all the user has.
+  // Reload instead, and say the create worked, because the panel does not show it.
+  reloadListAfterCreate$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(CollectionActions.createCollectionSuccess),
+      withLatestFrom(this.store.select(selectCollectionError)),
+      filter(([, listError]) => listError !== null),
+      tap(([{ collection }]) => this.toast.show(`Created “${collection.name}”.`, 'success')),
+      map(() => CollectionActions.loadCollections()),
     ),
   );
 

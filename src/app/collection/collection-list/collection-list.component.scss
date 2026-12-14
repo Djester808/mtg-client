@@ -292,8 +292,15 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  // Fills the tile, so the card count sits on the same line across a grid row whether the
+  // name above it took one line or three.
+  flex: 1;
 }
 
+// A name is never cut to one line (MtgEngine#209). It wraps, breaking inside a word only
+// when the word alone is wider than the tile, and is clamped only past three lines: that
+// shows a 60-character name in full on the 187 px desktop tile. The link keeps the full
+// name as its accessible name.
 .col-name {
   font-family: var(--font-display);
   font-size: calc(14px * var(--text-scale, 1));
@@ -301,9 +308,12 @@
   letter-spacing: 0.04em;
   color: var(--text-primary);
   margin: 0;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .col-desc {
@@ -321,6 +331,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-top: auto;
 }
 
 .card-count {
