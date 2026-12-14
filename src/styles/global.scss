@@ -64,6 +64,29 @@
   // Typography
   --font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  // Shell geometry. index.html sets viewport-fit=cover, so the page runs under a phone's
+  // notch, rounded corners and home indicator, and these insets are how far content has to
+  // stay off those edges. They are 0 wherever there is no such edge, which is every desktop.
+  // Use the tokens, never env() directly, so a test (and anything else) can set them.
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  // The fixed top bar's own row. Its box is taller by --safe-top on a notched phone; the
+  // row of logo, links and toggle keeps this height under the notch.
+  --nav-h: 52px;
+  // Where the page starts: the bottom edge of the bar. Everything pinned under the bar
+  // (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
+  --nav-top: calc(var(--nav-h) + var(--safe-top));
+}
+
+// Registered so that it computes to a length: getComputedStyle then reads "99px" rather than
+// the unresolved calc(), which is what shell-metrics.ts needs to place menus below the bar.
+@property --nav-top {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
 }
 
 // ---- Reset ------------------------------------------------
@@ -1028,7 +1051,7 @@ app-card-search-panel {
       // is still there underneath, and closing the panel returns to it.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0; // below the navbar, which stays reachable
+        inset: var(--nav-top) 0 0; // below the navbar, which stays reachable
         width: auto;
         min-width: 0;
         max-width: none;
@@ -4030,7 +4053,7 @@ app-deck-detail {
       // full-screen sheet over the board, inset under the navbar so nav stays reachable.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0;
+        inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
         z-index: 400;
@@ -4075,7 +4098,7 @@ app-deck-detail {
       // Full-screen sheet on a phone — see the card search panel for the reasoning.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0;
+        inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
         z-index: 400;
@@ -4116,7 +4139,7 @@ app-deck-detail {
       // Full-screen sheet on a phone — see the card search panel for the reasoning.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0;
+        inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
         z-index: 400;
@@ -4162,7 +4185,7 @@ app-deck-detail {
       // full-screen sheet over the board, inset under the navbar so nav stays reachable.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0;
+        inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
         z-index: 400;

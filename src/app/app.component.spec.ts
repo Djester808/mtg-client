@@ -118,6 +118,31 @@ describe('AppComponent', () => {
     expect(region.textContent!.trim()).toBe('Life counter - Compleat');
     fixture.destroy();
   });
+
+  // A desktop browser has no notch: the --safe-* tokens stand in for env(safe-area-inset-*),
+  // which is all they read from on a phone with viewport-fit=cover.
+  it('starts the page at the bar bottom and keeps it off a landscape notch', () => {
+    const root = document.documentElement;
+    root.style.setProperty('--safe-top', '47px');
+    root.style.setProperty('--safe-left', '59px');
+    root.style.setProperty('--safe-right', '31px');
+    const fixture = TestBed.createComponent(AppComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.componentInstance.introVisible.set(false);
+    fixture.detectChanges();
+    try {
+      const main = getComputedStyle(fixture.nativeElement.querySelector('main'));
+      const bar = fixture.nativeElement.querySelector('.top-bar').getBoundingClientRect();
+      expect(bar.height).withContext('bar box, notch included').toBe(99);
+      expect(main.marginTop).withContext('page starts where the bar ends').toBe('99px');
+      expect(main.height).withContext('and fills the rest').toBe(`${window.innerHeight - 99}px`);
+      expect(main.paddingLeft).toBe('59px');
+      expect(main.paddingRight).toBe('31px');
+    } finally {
+      fixture.destroy();
+      ['--safe-top', '--safe-left', '--safe-right'].forEach((p) => root.style.removeProperty(p));
+    }
+  });
 });
 
 @Component({ standalone: true, template: '<h1>First page</h1>' })

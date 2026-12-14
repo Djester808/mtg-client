@@ -123,11 +123,11 @@
     app-mana-suggest-panel.is-open,
     app-deck-suggestions-panel.is-open {
       position: fixed;
-      inset: 52px 0 0;
+      inset: var(--nav-top) 0 0;
       width: auto;
       min-width: 0;
       max-width: none;
-      height: calc(100dvh - 52px);
+      height: calc(100dvh - var(--nav-top));
       z-index: 400;
       border-left: 0;
       transition: none;
@@ -349,13 +349,13 @@
       }
       :is(app-collection-detail, app-deck-detail) .detail-body {
         flex: 0 0 auto;
-        height: calc(100dvh - 52px);
+        height: calc(100dvh - var(--nav-top));
         min-height: 360px;
       }
       :is(app-collection-detail, app-deck-detail)
         .detail-body:has(> app-card-search-panel.is-board.is-open) {
         flex-direction: row;
-        height: calc(100dvh - 52px);
+        height: calc(100dvh - var(--nav-top));
         min-height: 0;
         > app-card-search-panel.is-board.is-open {
           height: 100%;

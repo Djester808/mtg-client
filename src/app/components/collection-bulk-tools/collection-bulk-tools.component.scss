@@ -1,7 +1,7 @@
 @use '../../../styles/breakpoints' as *;
 .bulk-tools-backdrop {
   position: fixed;
-  inset: 52px 0 0;
+  inset: var(--nav-top) 0 0;
   z-index: 1100;
   background: rgba(6, 6, 8, 0.72);
   display: flex;

@@ -313,3 +313,62 @@ describe('NavbarComponent landmarks and keyboard', () => {
     fixture.destroy();
   });
 });
+
+/**
+ * A desktop browser has no notch, so one is stood in for through the --safe-* tokens, which
+ * is what env(safe-area-inset-*) feeds them on a phone with viewport-fit=cover. These read
+ * the laid-out bar, so they hold at whatever width the Karma window has.
+ */
+describe('NavbarComponent safe areas', () => {
+  const root = document.documentElement;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [NavbarComponent, HttpClientTestingModule],
+      providers: [
+        provideRouter([]),
+        provideMockStore({ initialState: { auth: { user: null, token: null } } }),
+        { provide: BreakpointsService, useValue: new FakeBreakpoints() },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    root.style.removeProperty('--safe-top');
+    root.style.removeProperty('--safe-left');
+  });
+
+  function measure() {
+    const fixture = TestBed.createComponent(NavbarComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const bar = el.querySelector('.top-bar')!.getBoundingClientRect();
+    const logo = el.querySelector('.nav-logo')!.getBoundingClientRect();
+    fixture.destroy();
+    return { bar, logo };
+  }
+
+  it('is 52px tall with its logo inside it where there is no notch', () => {
+    const { bar, logo } = measure();
+    expect(bar.top).toBe(0);
+    expect(bar.height).toBe(52);
+    expect(logo.top).toBeGreaterThanOrEqual(0);
+    expect(logo.bottom).toBeLessThanOrEqual(52);
+  });
+
+  it('paints under a notch and keeps its row below it', () => {
+    root.style.setProperty('--safe-top', '47px');
+    const { bar, logo } = measure();
+    expect(bar.top).withContext('the bar still starts at the screen edge').toBe(0);
+    expect(bar.height).withContext('the 52px row plus the inset').toBe(99);
+    expect(logo.top).withContext('nothing in the row sits under the notch').toBeGreaterThanOrEqual(47);
+    expect(logo.bottom).toBeLessThanOrEqual(99);
+  });
+
+  it('keeps the logo clear of a landscape notch on the left', () => {
+    const plain = measure().logo.left;
+    root.style.setProperty('--safe-left', '59px');
+    expect(measure().logo.left).toBe(plain + 59);
+  });
+});

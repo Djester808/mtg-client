@@ -57,9 +57,14 @@ import { OfflineNoticeService } from './shared/offline-notice.service';
         display: flow-root;
         height: 100%;
       }
+      /* Starts at the bar's bottom edge and keeps the page off a landscape phone's notch and
+         rounded corners. The bottom inset is left to the scroll: content passes under the
+         home indicator and scrolls clear of it, as a native list does. */
       .app-content {
-        height: calc(100dvh - 52px);
-        margin-top: 52px;
+        height: calc(100dvh - var(--nav-top));
+        margin-top: var(--nav-top);
+        padding-left: var(--safe-left);
+        padding-right: var(--safe-right);
         overflow-y: auto;
       }
       /* Focus lands here from the skip link, which already says where it went, and after a
@@ -72,8 +77,8 @@ import { OfflineNoticeService } from './shared/offline-notice.service';
          eye starts. Pinned rather than in flow so showing it moves nothing. */
       .skip-link {
         position: fixed;
-        top: 4px;
-        left: 8px;
+        top: calc(4px + var(--safe-top));
+        left: calc(8px + var(--safe-left));
         z-index: 1100;
         display: inline-flex;
         align-items: center;
