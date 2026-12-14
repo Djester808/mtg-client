@@ -18,6 +18,19 @@ export interface SseFrame {
   data: string;
 }
 
+/**
+ * The text to show for a stream's `error` event.
+ *
+ * The server sends a failure that happens after the stream started as
+ * `{ status, title, detail }`, the same fields as an HTTP problem. `detail` is written for the
+ * person reading it ("Deck not found", "The AI provider could not be reached…"), so it is
+ * shown as it is. A payload without one gets the caller's own wording.
+ */
+export function sseErrorMessage(payload: unknown, fallback: string): string {
+  const detail = (payload as { detail?: unknown } | null)?.detail;
+  return typeof detail === 'string' && detail.trim() ? detail : fallback;
+}
+
 /** Parses one `event:`/`data:` frame. Returns null for comments and malformed frames. */
 export function parseSseFrame(raw: string): SseFrame | null {
   let event = 'message';

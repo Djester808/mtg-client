@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideMockStore } from '@ngrx/store/testing';
-import { DeckApiService } from './deck-api.service';
+import { DeckApiService, SuggestionStreamEvent } from './deck-api.service';
 import { CollectionUndoService } from './collection-undo.service';
 
 describe('DeckApiService updateDeck', () => {
@@ -106,5 +106,58 @@ describe('DeckApiService deleteDeck', () => {
     api.deleteDeck('deck').subscribe();
     http.expectOne('/api/decks/deck').flush(null, { headers: undoHeaders });
     expect(accept).not.toHaveBeenCalled();
+  });
+});
+
+describe('DeckApiService getSuggestionsStream', () => {
+  // MtgEngine#75: a failure after the stream started arrives as `{ status, title, detail }`.
+  async function stream(text: string): Promise<SuggestionStreamEvent[]> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideMockStore(),
+        { provide: CollectionUndoService, useValue: {} },
+      ],
+    });
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+    spyOn(window, 'fetch').and.resolveTo({ ok: true, status: 200, body } as unknown as Response);
+
+    const seen: SuggestionStreamEvent[] = [];
+    await new Promise<void>((done) =>
+      TestBed.inject(DeckApiService)
+        .getSuggestionsStream({
+          commanderOracleId: 'o1',
+          commanderName: 'C',
+          commanderText: '',
+          deckCardNames: [],
+        })
+        .subscribe({ next: (e) => seen.push(e), complete: () => done() }),
+    );
+    return seen;
+  }
+
+  it('shows the detail of a typed error event that arrives mid-stream', async () => {
+    // A keep-alive comment and an event this client does not know are both passed over.
+    const seen = await stream(
+      'event: stage\ndata: {"label":"Reading the deck","step":1,"total":3}\n\n' +
+        ': keep-alive\n\n' +
+        'event: note\ndata: {"text":"an event this client does not know"}\n\n' +
+        'event: error\ndata: {"status":502,"title":"AI provider unavailable","detail":"Please retry."}\n\n',
+    );
+
+    expect(seen.map((e) => e.type)).toEqual(['stage', 'error']);
+    expect(seen[1]).toEqual({ type: 'error', message: 'Please retry.' });
+  });
+
+  it('falls back to its own wording for an error event without a detail', async () => {
+    const seen = await stream('event: error\ndata: {"status":500}\n\n');
+
+    expect(seen).toEqual([{ type: 'error', message: 'Failed' }]);
   });
 });
