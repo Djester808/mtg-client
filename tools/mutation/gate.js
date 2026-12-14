@@ -64,7 +64,17 @@ function runStryker(name, files, coverageAnalysis) {
     mutate: mutateSpecs(files),
     coverageAnalysis,
     concurrency,
-    karma: { ...base.karma, config: { ...base.karma?.config, browsers: [browser] } },
+    karma: {
+      ...base.karma,
+      config: {
+        ...base.karma?.config,
+        browsers: [browser],
+        // Instrumented code runs slower. An async spec (image encoding in prepareImage) passed
+        // Jasmine's 5 s default in one CI run and missed it in the next, which failed Stryker's
+        // initial run and so the gate. A real hang still fails, at 20 s.
+        client: { jasmine: { timeoutInterval: 20_000 } },
+      },
+    },
     reporters: ['progress', 'json'],
     jsonReporter: { fileName: reportFile },
     incremental: false,
