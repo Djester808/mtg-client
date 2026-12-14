@@ -111,9 +111,16 @@
 }
 
 .clf-row-top,
-.clf-collapse,
-.clf-group {
+.clf-collapse {
   display: contents;
+}
+
+// A caption travels with its controls: when 44px touch pips wrap the bar on a tablet, the
+// row breaks between groups, never between "Period" and its presets.
+.clf-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .clf-row-top {
