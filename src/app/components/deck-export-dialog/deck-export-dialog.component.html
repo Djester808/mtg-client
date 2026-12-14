@@ -1,0 +1,62 @@
+<div class="export-overlay" (click)="closed.emit()">
+  <div
+    class="export-modal"
+    appDialogFocus
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="headingId"
+    [attr.aria-describedby]="leadId"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="export-header">
+      <h2 [id]="headingId">Export deck</h2>
+      <button type="button" class="export-close" aria-label="Close" (click)="closed.emit()">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="export-body">
+      <p class="export-lead" [id]="leadId">
+        Copy a list to paste into another app, or download it as a file.
+      </p>
+      <ul class="export-list">
+        <li class="export-row" *ngFor="let option of options; trackBy: trackFormat">
+          <div class="export-text">
+            <span class="export-name">{{ option.label }}</span>
+            <span class="export-desc">{{ option.description }}</span>
+            <span class="export-note" *ngIf="option.noMaybeboard && maybeboardCount > 0">
+              Leaves out the maybeboard ({{ maybeboardCount }}
+              {{ maybeboardCount === 1 ? 'card' : 'cards' }}).
+            </span>
+          </div>
+          <div class="export-actions">
+            <button
+              type="button"
+              class="export-btn"
+              *ngIf="option.copyable"
+              [attr.aria-disabled]="!!pending()"
+              [attr.aria-label]="'Copy ' + option.label + ' list'"
+              (click)="copy(option)"
+            >
+              <i class="bi bi-clipboard" aria-hidden="true"></i>
+              {{ isPending(option, 'copy') ? 'Copying…' : 'Copy' }}
+            </button>
+            <button
+              type="button"
+              class="export-btn"
+              [attr.aria-disabled]="!!pending()"
+              [attr.aria-label]="'Download ' + option.label + ' file'"
+              (click)="download(option)"
+            >
+              <i class="bi bi-download" aria-hidden="true"></i>
+              {{ isPending(option, 'download') ? 'Saving…' : 'Download' }}
+            </button>
+          </div>
+        </li>
+      </ul>
+    </div>
+    <!-- Outside the scrolling list, so the result of a tap near the top shows on a phone too. -->
+    <p class="export-status" [class.is-error]="failed()" role="status" aria-live="polite">
+      <i class="bi bi-exclamation-triangle" aria-hidden="true" *ngIf="failed()"></i>{{ status() }}
+    </p>
+  </div>
+</div>

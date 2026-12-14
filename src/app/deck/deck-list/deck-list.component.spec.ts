@@ -6,7 +6,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { DeckListComponent } from './deck-list.component';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { DeckDto } from '../../services/deck-api.service';
+import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
+import { of, throwError } from 'rxjs';
 
 function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
   return {
@@ -324,15 +325,17 @@ describe('DeckListComponent — pending delete', () => {
     return ctx;
   }
 
-  // The second click of the confirming double-click, or a late tap, must not open a deck
-  // that is on its way out.
-  it('does not open a deck whose delete is in flight, but opens the others', async () => {
-    const { component } = await withPending();
-    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
-    component.openDeck('deck-2');
-    expect(navigate).not.toHaveBeenCalled();
-    component.openDeck('deck-1');
-    expect(navigate).toHaveBeenCalledOnceWith(['/deck', 'deck-1']);
+  // The second click of the confirming double-click, a late tap, or a Tab onto it must not
+  // open a deck that is on its way out. Pointer events are off on the pending tile (its
+  // stylesheet), and its link leaves the Tab order and says it is unavailable.
+  it('takes the link of a deck whose delete is in flight out of reach, but not the others', async () => {
+    const { fixture } = await withPending();
+    const links = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('.deck-link'),
+    );
+    expect(links.map((a) => a.getAttribute('aria-disabled'))).toEqual([null, 'true']);
+    expect(links.map((a) => a.getAttribute('tabindex'))).toEqual([null, '-1']);
+    expect(links.map((a) => a.tabIndex)).toEqual([0, -1]);
   });
 
   it('marks only that tile as pending and busy, and disables its menu', async () => {
@@ -350,5 +353,210 @@ describe('DeckListComponent — pending delete', () => {
       false,
       true,
     ]);
+  });
+});
+
+// ── Keyboard and screen readers (MtgEngine#92) ───────────────────────────────
+
+describe('DeckListComponent — keyboard and screen readers', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function withDecks() {
+    const ctx = await setup();
+    ctx.store.setState({
+      deck: { ...INITIAL_STATE.deck, decks: [makeDeck({ id: 'deck-7', name: 'Elves' })] },
+    });
+    ctx.fixture.detectChanges();
+    const el: HTMLElement = ctx.fixture.nativeElement;
+    return { ...ctx, el };
+  }
+
+  const key = (target: Element, k: string): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  it('names each deck with a link to its page, inside a heading', async () => {
+    const { el } = await withDecks();
+    const link = el.querySelector<HTMLAnchorElement>('.deck-card h2 a.deck-link')!;
+    expect(link.textContent!.trim()).toBe('Elves');
+    expect(link.getAttribute('href')).toBe('/deck/deck-7');
+    expect(link.tabIndex).toBe(0);
+  });
+
+  it('opening the deck link goes to the deck page', async () => {
+    const { el, fixture } = await withDecks();
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    el.querySelector<HTMLAnchorElement>('.deck-link')!.click();
+    fixture.detectChanges();
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate.calls.mostRecent().args[0].toString()).toBe('/deck/deck-7');
+  });
+
+  it('the tile menu is a menu: focus goes into it, and Escape closes it and returns to its button', async () => {
+    const { el, fixture, component } = await withDecks();
+    const trigger = el.querySelector<HTMLButtonElement>('.menu-btn')!;
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    trigger.focus();
+    trigger.click();
+    fixture.detectChanges();
+
+    const menu = el.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((i) => i.textContent!.trim())).toContain('Rename');
+    expect(document.activeElement).toBe(items[0]);
+
+    key(document.activeElement!, 'ArrowDown');
+    expect(document.activeElement).toBe(items[1]);
+
+    key(document.activeElement!, 'Escape');
+    fixture.detectChanges();
+    expect(component.menuDeckId).toBeNull();
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('New Deck opens a labelled modal dialog with focus in the Name field; Escape closes it back to New Deck', async () => {
+    const { el, fixture, component } = await withDecks();
+    const opener = el.querySelector<HTMLButtonElement>('.list-header .create-btn')!;
+    opener.focus();
+    opener.click();
+    fixture.detectChanges();
+
+    const dialog = el.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    const title = el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!;
+    expect(title.textContent!.trim()).toBe('New Deck');
+    const name = dialog.querySelector<HTMLInputElement>('#create-deck-name')!;
+    expect(el.querySelector(`label[for="create-deck-name"]`)).not.toBeNull();
+    expect(document.activeElement).toBe(name);
+    expect(dialog.querySelector('.modal-close')!.getAttribute('aria-label')).toBe('Close');
+
+    key(name, 'Escape');
+    fixture.detectChanges();
+    expect(component.showCreateForm).toBeFalse();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('a failed import moves focus to the way back, and Back returns it to the list field', async () => {
+    const { el, fixture, component } = await withDecks();
+    spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(
+      throwError(() => new Error('boom')),
+    );
+    component.openImportModal();
+    fixture.detectChanges();
+    component.importText = '1 Llanowar Elves';
+    component.submitImport();
+
+    const alert = el.querySelector<HTMLElement>('.import-modal [role="alert"]')!;
+    expect(alert.querySelector('.import-result-title')!.textContent!.trim()).toBe('Import failed');
+    // A failure with nothing to say for itself still says something.
+    expect(alert.querySelector('.import-result-sub')!.textContent!.trim()).toBe('Import failed.');
+    expect(document.activeElement!.textContent!.trim()).toBe('← Back');
+    // The alert reads the error out; Back must not read it a second time.
+    expect(document.activeElement!.hasAttribute('aria-describedby')).toBeFalse();
+
+    (document.activeElement as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(component.importState).toBe('idle');
+    expect(document.activeElement).toBe(el.querySelector('.import-textarea'));
+  });
+
+  it('a finished import announces the deck and puts focus on Open Deck', async () => {
+    const { el, fixture, component, store } = await withDecks();
+    spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(
+      of({
+        deck: { ...makeDeck({ id: 'deck-9', name: 'Imported' }), tags: [], notes: null, cards: [] },
+        cardsResolved: 1,
+        cardsTotal: 1,
+        unresolvedCards: [],
+      } as unknown as ImportDeckResult),
+    );
+    component.openImportModal();
+    fixture.detectChanges();
+    component.importText = '1 Llanowar Elves';
+    component.submitImport();
+
+    expect(el.querySelector('.import-modal [role="status"]')!.textContent).toContain('Imported');
+    // The new deck joins the list behind the dialog.
+    expect(store.dispatch).toHaveBeenCalledWith(DeckActions.loadDecks());
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.textContent).toContain('Open Deck');
+    // A status region that arrives with its text is not read by every screen reader, so the
+    // focused button carries the outcome as its description too.
+    const summary = el.querySelector('#' + focused.getAttribute('aria-describedby'))!;
+    expect(summary.textContent).toContain('1 of 1 cards imported');
+  });
+
+  it('the import source tabs are a tab list that arrow keys move through', async () => {
+    const { el, fixture, component } = await withDecks();
+    component.openImportModal();
+    fixture.detectChanges();
+    const tabs = Array.from(el.querySelectorAll<HTMLElement>('.import-modal [role="tab"]'));
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    tabs[0].focus();
+    key(tabs[0], 'ArrowRight');
+    fixture.detectChanges();
+    expect(component.importTab).toBe('url');
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0']);
+    expect(el.querySelector('[role="tabpanel"]')!.getAttribute('aria-labelledby')).toBe(tabs[1].id);
+  });
+
+  // Enter or Escape in the rename field also blurs it (focus goes back to the menu button),
+  // and the blur must not save the draft a second time — or, after Escape, at all.
+  it('Escape in the rename field cancels without the blur that follows saving the draft', async () => {
+    const { el, fixture, component, store } = await withDecks();
+    component.startRename(new MouseEvent('click'), makeDeck({ id: 'deck-7', name: 'Elves' }));
+    fixture.detectChanges();
+    const input = el.querySelector<HTMLInputElement>('.rename-input')!;
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute('aria-label')).toBe('Deck name');
+    input.value = 'Goblins';
+    input.dispatchEvent(new Event('input'));
+
+    key(input, 'Escape');
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(component.renamingDeckId).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.menu-btn'));
+  });
+
+  it('closing the cover picker opened from the menu returns focus to the menu button', async () => {
+    const { el, fixture, component } = await withDecks();
+    const trigger = el.querySelector<HTMLButtonElement>('.menu-btn')!;
+    trigger.click();
+    fixture.detectChanges();
+    const cover = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (i) => i.textContent!.includes('Cover'),
+    )!;
+    cover.focus();
+    cover.click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-cover-picker-modal [role="dialog"]')).not.toBeNull();
+    component.closeCoverPicker();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('a menu item that opens a dialog hands focus to the menu button first, so the dialog can return it there', async () => {
+    const { el, fixture } = await withDecks();
+    const trigger = el.querySelector<HTMLButtonElement>('.menu-btn')!;
+    trigger.click();
+    fixture.detectChanges();
+    const setFormat = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (i) => i.textContent!.includes('Set Format'),
+    )!;
+    setFormat.focus();
+    setFormat.click();
+    fixture.detectChanges();
+    const dialog = el.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.getAttribute('aria-labelledby')).toBe('format-deck-title');
+    key(dialog, 'Escape');
+    fixture.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 });

@@ -843,4 +843,16 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
+  // Tab scrolls a row into view at the bottom edge, which is under the sticky accept bar
+  // (its buttons plus 10px above and below). Stop short of the bar, so a focused row is
+  // never hidden behind it (WCAG 2.4.11, MtgEngine#92).
+  scroll-margin-bottom: calc(#{$tap-min} + 28px + var(--safe-bottom));
+}
+
+// Each step moves focus to its heading, and a build moves it to the progress readout that
+// took the pressed button's place (MtgEngine#92). Neither is a control, so neither draws a
+// ring: the same rule as the page h1 RouteFocusService focuses.
+[data-step-focus]:focus,
+.ab-cmd-progress:focus {
+  outline: none;
 }

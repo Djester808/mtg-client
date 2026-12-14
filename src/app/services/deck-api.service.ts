@@ -3,7 +3,7 @@ import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
 import { storedAuth } from './auth-storage';
 import { Injectable, NgZone } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Store } from '@ngrx/store';
 import { Observable, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -99,6 +99,9 @@ export interface UpdateDeckRequest {
   tags?: string[];
   notes?: string | null;
 }
+
+/** The list formats `GET /api/decks/{id}/export` writes (MtgEngine CARD_COLLECTION_FEATURE.md, "Deck export"). */
+export type DeckExportFormat = 'text' | 'arena' | 'moxfield' | 'mtgo' | 'csv';
 
 export interface ImportDeckRequest {
   name: string;
@@ -267,6 +270,15 @@ export class DeckApiService {
 
   removeCard(deckId: string, cardId: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/${deckId}/cards/${cardId}`);
+  }
+
+  /** The deck as a file in one list format; the response's Content-Disposition names it. */
+  exportDeck(id: string, format: DeckExportFormat): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.base}/${encodeURIComponent(id)}/export`, {
+      params: { format },
+      responseType: 'blob',
+      observe: 'response',
+    });
   }
 
   importDeck(req: ImportDeckRequest): Observable<ImportDeckResult> {

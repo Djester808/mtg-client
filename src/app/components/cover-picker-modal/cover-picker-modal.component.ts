@@ -20,11 +20,12 @@ import {
 import { of } from 'rxjs';
 import { CardDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 
 @Component({
   selector: 'app-cover-picker-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DialogFocusDirective],
   templateUrl: './cover-picker-modal.component.html',
   styleUrls: ['./cover-picker-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
