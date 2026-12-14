@@ -19,8 +19,14 @@
       "distinctCards": 1408,
       "commentsPosted": 12,
       "commentsReceived": 3,
-      "colorSpread": [{ "color": "R", "deckCount": 1 }, { "color": "U", "deckCount": 1 }],
-      "formats": [{ "format": "commander", "deckCount": 1 }, { "format": "pauper", "deckCount": 1 }],
+      "colorSpread": [
+        { "color": "R", "deckCount": 1 },
+        { "color": "U", "deckCount": 1 }
+      ],
+      "formats": [
+        { "format": "commander", "deckCount": 1 },
+        { "format": "pauper", "deckCount": 1 }
+      ],
       "lastActiveAt": "2026-06-14T22:00:00Z"
     },
     "favoriteCommander": null,

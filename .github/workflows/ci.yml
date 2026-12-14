@@ -105,7 +105,8 @@ jobs:
   # against fixtures (no API, no account). Baselines are per platform; the Linux ones
   # come from this job's artifact the first time it runs (see CLAUDE.md).
   visual:
-    runs-on: ubuntu-latest
+    # Pinned: fonts are the system stack, so a new runner image can move every linux baseline.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:

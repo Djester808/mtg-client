@@ -50,6 +50,11 @@ export default defineConfig({
       caret: 'hide',
       scale: 'css',
       maxDiffPixels: 0,
+      // Per-pixel colour tolerance (pixelmatch YIQ). The default, 0.2, lets a grey shift of
+      // ~52/255 per channel through, so a contrast regression would pass. 0 is flaky: Chromium's
+      // gradient dithering moves a few pixels by a YIQ delta of up to 4 between runs (needs
+      // > 0.011). 0.02 passes that noise and fails any shift past ~5/255.
+      threshold: 0.02,
     },
   },
   use: {

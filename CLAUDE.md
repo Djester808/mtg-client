@@ -81,7 +81,7 @@ phone layout. Measure the element (`getBoundingClientRect`), then look at the pi
 | `pixdiff.js` | pixel-diffs two captures, with the rows the difference is in |
 | `crop.js` | trims a tall element capture so it can actually be looked at |
 
-### Visual snapshots — the gate that fails on its own
+### Visual snapshots
 
 `npm run test:visual` (Playwright, `playwright.config.ts`, tests in `playwright/`) photographs
 the top 12 routes — `/`, `/login`, `/register`, `/settings`, `/kb`, the three community tabs,
@@ -91,8 +91,13 @@ reduced-motion and forced-colors at the 375 floor. It starts
 its own `ng serve` on `PW_PORT` (default 4280) and needs no API: every `/api` call is
 answered from `playwright/fixtures`, and a call with no fixture **fails the test and names
 the URL**. Other hosts are blocked; their images become one placeholder PNG. The clock is
-fixed, so relative dates do not drift. Comparison is exact (`maxDiffPixels: 0`): a 2 px
-shift fails.
+fixed, so relative dates do not drift. Comparison is strict: `maxDiffPixels: 0` and a
+per-pixel `threshold` of 0.02, so a 1 px shift, a hidden element and a colour or contrast change
+of more than about 5/255 all fail. (Playwright's default threshold, 0.2, lets a grey shift of
+about 52/255 through. 0 is flaky, because of Chromium's gradient dithering.)
+
+**The CI job is advisory until `visual` is a required status check** on the master ruleset
+(a repository setting). Until then a red `visual` does not block a merge; read it.
 
 - **Changed a screen on purpose?** `npm run test:visual:update`, then look at every PNG
   that changed before you commit it. A baseline is a claim about what the screen should
@@ -253,7 +258,7 @@ on any warning past the 14 already on master. The `visual` job runs `npm run tes
 | Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
 | Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
 | Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
-| The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`) |
+| The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`, advisory until required) |
 | **No duplicated logic** | *nothing* — you |
 | **Delete unused TypeScript and templates** | *nothing*; the mixin check covers shared SCSS only |
 
