@@ -5,14 +5,71 @@ import { Store } from '@ngrx/store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionImportComponent } from '../collection-import/collection-import.component';
 import { CollectionDetailDto } from '../../models/card.models';
-import { CollectionApiService } from '../../services/collection-api.service';
+import {
+  CollectionApiService,
+  CollectionExportFormat,
+} from '../../services/collection-api.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
-import { describeHttpError } from '../../utils/http-error.utils';
-import { saveBlob } from '../../utils/file-transfer';
+import { ExportDialogComponent, ExportOption } from '../export-dialog/export-dialog.component';
+
+/**
+ * The full CSV first: it is the default and the only one that keeps everything. Then the plain
+ * list, then the other apps' CSV layouts, each one their import reads (MtgEngine #117).
+ */
+const COLLECTION_EXPORT_OPTIONS: readonly ExportOption<CollectionExportFormat>[] = [
+  {
+    format: 'csv',
+    label: 'Full CSV',
+    description: 'Keeps everything: printings, finishes, prices, tags and notes. Reads back here.',
+    copyable: false,
+    fallbackFile: 'collection.csv',
+  },
+  {
+    format: 'text',
+    label: 'Plain text',
+    description: 'One line per card with its count, and *F* for foils, to read or paste.',
+    copyable: false,
+    fallbackFile: 'collection.txt',
+  },
+  {
+    format: 'manabox',
+    label: 'ManaBox',
+    description: "For ManaBox's CSV import: each printing with its finish and condition.",
+    copyable: false,
+    fallbackFile: 'collection-manabox.csv',
+  },
+  {
+    format: 'moxfield',
+    label: 'Moxfield',
+    description: "For Moxfield's collection import: each printing with its finish and condition.",
+    copyable: false,
+    fallbackFile: 'collection-moxfield.csv',
+  },
+  {
+    format: 'archidekt',
+    label: 'Archidekt',
+    description: "For Archidekt's collection import: each printing with its finish and condition.",
+    copyable: false,
+    fallbackFile: 'collection-archidekt.csv',
+  },
+  {
+    format: 'tcgplayer',
+    label: 'TCGplayer',
+    description: "For TCGplayer's collection import: each printing with its finish and condition.",
+    copyable: false,
+    fallbackFile: 'collection-tcgplayer.csv',
+  },
+];
+
 @Component({
   selector: 'app-collection-tools',
   standalone: true,
-  imports: [CommonModule, CollectionInsightsComponent, CollectionImportComponent],
+  imports: [
+    CommonModule,
+    CollectionInsightsComponent,
+    CollectionImportComponent,
+    ExportDialogComponent,
+  ],
   templateUrl: './collection-tools.component.html',
   styleUrls: ['./collection-tools.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,10 +78,12 @@ export class CollectionToolsComponent {
   @Input({ required: true }) collection!: CollectionDetailDto;
   readonly showInsights = signal(false);
   readonly showImport = signal(false);
+  readonly showExport = signal(false);
+  readonly exportOptions = COLLECTION_EXPORT_OPTIONS;
+  /** The open collection's file in one format, for the export dialog. */
+  readonly exportFile = (format: string) =>
+    this.api.exportCollection(this.collection.id, format as CollectionExportFormat);
   private readonly store = inject(Store);
-  readonly busy = signal(false);
-  readonly error = signal('');
-  readonly notice = signal('');
   private last?: CollectionDetailDto;
   private summary = { value: 0, priced: 0, copies: 0 };
   constructor(
@@ -58,22 +117,5 @@ export class CollectionToolsComponent {
   }
   toggleValue() {
     this.preferences.update({ hideCollectionValue: !this.preferences.state().hideCollectionValue });
-  }
-  download(format: 'csv' | 'text') {
-    if (this.busy()) return;
-    this.busy.set(true);
-    this.error.set('');
-    this.notice.set('');
-    this.api.exportCollection(this.collection.id, format).subscribe({
-      next: (blob) => {
-        saveBlob(blob, 'collection.' + (format === 'csv' ? 'csv' : 'txt'));
-        this.busy.set(false);
-        this.notice.set('Your full collection was exported.');
-      },
-      error: (error) => {
-        this.busy.set(false);
-        this.error.set(describeHttpError(error, 'Export failed. Please try again.'));
-      },
-    });
   }
 }

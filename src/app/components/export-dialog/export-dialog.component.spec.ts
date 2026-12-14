@@ -1,21 +1,26 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpHeaders } from '@angular/common/http';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideMockStore } from '@ngrx/store/testing';
-import { DeckExportDialogComponent } from './deck-export-dialog.component';
+import { DeckApiService, DeckExportFormat } from '../../services/deck-api.service';
+import { deckExportOptions } from '../../deck/deck-export-options';
+import { ExportDialogComponent } from './export-dialog.component';
 
+/** Hosts the dialog as the deck page does, so these specs also pin the deck's formats. */
 @Component({
   standalone: true,
-  imports: [CommonModule, DeckExportDialogComponent],
+  imports: [CommonModule, ExportDialogComponent],
   template: `
     <button class="trigger" (click)="open = true">Export</button>
-    <app-deck-export-dialog
+    <app-export-dialog
       *ngIf="open"
-      deckId="deck-1"
-      [maybeboardCount]="maybe"
+      heading="Export deck"
+      lead="Copy a list to paste into another app, or download it as a file."
+      [options]="options(maybe)"
+      [fetch]="fetch"
       (closed)="closed = closed + 1; open = false"
     />
   `,
@@ -24,21 +29,27 @@ class HostComponent {
   open = false;
   maybe = 0;
   closed = 0;
+  private readonly api = inject(DeckApiService);
+  readonly fetch = (format: string) => this.api.exportDeck('deck-1', format as DeckExportFormat);
+  private last?: { maybe: number; options: ReturnType<typeof deckExportOptions> };
+  options(maybe: number) {
+    if (this.last?.maybe !== maybe) this.last = { maybe, options: deckExportOptions(maybe) };
+    return this.last.options;
+  }
 }
 
-describe('DeckExportDialogComponent', () => {
+describe('ExportDialogComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;
   let http: HttpTestingController;
-  const dialog = () => document.querySelector<HTMLElement>('app-deck-export-dialog .export-modal');
+  const dialog = () => document.querySelector<HTMLElement>('app-export-dialog .export-modal');
   const rows = () =>
-    Array.from(document.querySelectorAll<HTMLElement>('app-deck-export-dialog .export-row'));
+    Array.from(document.querySelectorAll<HTMLElement>('app-export-dialog .export-row'));
   const row = (label: string) =>
     rows().find((r) => r.querySelector('.export-name')!.textContent!.trim() === label)!;
   const button = (label: string, action: 'Copy' | 'Download') =>
     row(label).querySelector<HTMLButtonElement>(`button[aria-label^="${action} "]`);
-  const status = () =>
-    document.querySelector('app-deck-export-dialog .export-status') as HTMLElement;
+  const status = () => document.querySelector('app-export-dialog .export-status') as HTMLElement;
   /** The promise of every copy() and download() the buttons started, until settled. */
   let runs: Promise<void>[] = [];
   /**
@@ -57,8 +68,8 @@ describe('DeckExportDialogComponent', () => {
     trigger.click();
     fixture.detectChanges();
     const dialog = fixture.debugElement.query(
-      (d) => d.componentInstance instanceof DeckExportDialogComponent,
-    ).componentInstance as DeckExportDialogComponent;
+      (d) => d.componentInstance instanceof ExportDialogComponent,
+    ).componentInstance as ExportDialogComponent;
     for (const action of ['copy', 'download'] as const) {
       const run = dialog[action].bind(dialog);
       spyOn(dialog, action).and.callFake((option) => {
@@ -318,7 +329,7 @@ describe('DeckExportDialogComponent', () => {
     expect(button('Plain text', 'Download')!.textContent!.trim()).toBe('Saving…');
     expect(
       Array.from(
-        document.querySelectorAll<HTMLButtonElement>('app-deck-export-dialog .export-btn'),
+        document.querySelectorAll<HTMLButtonElement>('app-export-dialog .export-btn'),
       ).every((b) => b.getAttribute('aria-disabled') === 'true'),
     ).toBeTrue();
     // A second tap while the first is in flight, on any button, sends nothing.
@@ -373,7 +384,7 @@ describe('DeckExportDialogComponent', () => {
     fixture.detectChanges();
 
     open(0);
-    expect(document.querySelectorAll('app-deck-export-dialog .export-note').length).toBe(0);
+    expect(document.querySelectorAll('app-export-dialog .export-note').length).toBe(0);
   });
 
   it('closes on Escape, the close button and the backdrop, returning focus to Export', () => {
@@ -384,12 +395,12 @@ describe('DeckExportDialogComponent', () => {
     expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.trigger'));
 
     open();
-    (document.querySelector('app-deck-export-dialog .export-close') as HTMLButtonElement).click();
+    (document.querySelector('app-export-dialog .export-close') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(host.closed).toBe(2);
 
     open();
-    (document.querySelector('app-deck-export-dialog .export-overlay') as HTMLElement).click();
+    (document.querySelector('app-export-dialog .export-overlay') as HTMLElement).click();
     fixture.detectChanges();
     expect(host.closed).toBe(3);
   });

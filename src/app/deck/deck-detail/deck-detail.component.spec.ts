@@ -733,7 +733,7 @@ describe('DeckDetailComponent — rename', () => {
 
 describe('DeckDetailComponent — export', () => {
   afterEach(() => {
-    document.querySelectorAll('app-deck-export-dialog').forEach((dialog) => dialog.remove());
+    document.querySelectorAll('app-export-dialog').forEach((dialog) => dialog.remove());
     TestBed.resetTestingModule();
   });
 
@@ -766,7 +766,7 @@ describe('DeckDetailComponent — export', () => {
     ).click();
     fixture.detectChanges();
 
-    const dialog = document.querySelector('app-deck-export-dialog')!;
+    const dialog = document.querySelector('app-export-dialog')!;
     expect(dialog).not.toBeNull();
     expect(dialog.querySelector('.export-note')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
       'Leaves out the maybeboard (5 cards).',
@@ -780,10 +780,10 @@ describe('DeckDetailComponent — export', () => {
     ).click();
     fixture.detectChanges();
 
-    (document.querySelector('app-deck-export-dialog .export-close') as HTMLButtonElement).click();
+    (document.querySelector('app-export-dialog .export-close') as HTMLButtonElement).click();
     fixture.detectChanges();
 
-    expect(document.querySelector('app-deck-export-dialog')).toBeNull();
+    expect(document.querySelector('app-export-dialog')).toBeNull();
   });
 });
 

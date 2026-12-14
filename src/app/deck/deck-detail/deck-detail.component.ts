@@ -27,7 +27,8 @@ import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { selectActiveDeck, selectDeckLoading } from '../../store/deck/deck.selectors';
 import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/card.models';
-import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
+import { HttpResponse } from '@angular/common/http';
+import { DeckDetailDto, DeckApiService, DeckExportFormat } from '../../services/deck-api.service';
 import {
   AvailableFacets,
   CARD_GROUP_OPTIONS,
@@ -61,7 +62,11 @@ import { CoverPickerModalComponent } from '../../components/cover-picker-modal/c
 import { DeckSuggestionsPanelComponent } from '../../components/deck-suggestions-panel/deck-suggestions-panel.component';
 import { ManaSuggestPanelComponent } from '../../components/mana-suggest-panel/mana-suggest-panel.component';
 import { DeckRefinePanelComponent } from '../../components/deck-refine-panel/deck-refine-panel.component';
-import { DeckExportDialogComponent } from '../../components/deck-export-dialog/deck-export-dialog.component';
+import {
+  ExportDialogComponent,
+  ExportOption,
+} from '../../components/export-dialog/export-dialog.component';
+import { deckExportOptions } from '../deck-export-options';
 import {
   SelectMenuComponent,
   SelectMenuOption,
@@ -130,7 +135,7 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     CardTileComponent,
     OracleSymbolsPipe,
     ScrollEdgesDirective,
-    DeckExportDialogComponent,
+    ExportDialogComponent,
     DialogFocusDirective,
     MenuKeysDirective,
     TileQtySheetComponent,
@@ -508,11 +513,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.showPublishModal = false;
   }
 
-  /** The deck the export dialog is open for; counted once on open, not on every check. */
-  exportDeck: { id: string; maybeboardCount: number } | null = null;
+  /** The export dialog's formats and fetch for the open deck; built once on open, not on every check. */
+  exportDeck: {
+    options: ExportOption[];
+    fetch: (format: string) => Observable<HttpResponse<Blob>>;
+  } | null = null;
 
   openExport(deck: DeckDetailDto): void {
-    this.exportDeck = { id: deck.id, maybeboardCount: this.boardCount(deck, 'maybe') };
+    this.exportDeck = {
+      options: deckExportOptions(this.boardCount(deck, 'maybe')),
+      fetch: (format) => this.deckApi.exportDeck(deck.id, format as DeckExportFormat),
+    };
     this.cdr.markForCheck();
   }
 
