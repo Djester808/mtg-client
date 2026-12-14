@@ -9,10 +9,11 @@ import { MenuKeysDirective } from './menu-keys.directive';
     <button class="trigger">Options</button>
     @if (open) {
       <div role="menu" appMenuKeys (menuClose)="close()">
+        <!-- Radio and checkbox items are menu items too (the deck format menu uses radios). -->
         <button role="menuitem">Rename</button>
-        <button role="menuitem">Cover</button>
+        <button role="menuitemradio" aria-checked="true">Cover</button>
         <button role="menuitem" disabled>Unavailable</button>
-        <button role="menuitem">Delete</button>
+        <button role="menuitemcheckbox" aria-checked="false">Delete</button>
       </div>
     }
   `,

@@ -14,8 +14,9 @@ import {
  * Home/End jump, Escape and Tab close. On either close the host hands focus back to the
  * trigger: Escape stays there, and Tab's default action then moves on from it, so focus
  * never starts from an item that is about to be removed.
- * Items are the enabled `[role="menuitem"]` descendants, read on every key so menus whose
- * items come and go need no wiring.
+ * Items are the enabled `menuitem`, `menuitemradio` and `menuitemcheckbox` descendants (a
+ * menu that picks one value, like a deck's format, uses radios), read on every key so menus
+ * whose items come and go need no wiring.
  */
 @Directive({ selector: '[appMenuKeys]', standalone: true })
 export class MenuKeysDirective implements AfterViewInit {
@@ -57,7 +58,9 @@ export class MenuKeysDirective implements AfterViewInit {
 
   private items(): HTMLElement[] {
     return Array.from(
-      this.host.nativeElement.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'),
+      this.host.nativeElement.querySelectorAll<HTMLElement>(
+        ':is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not([disabled])',
+      ),
     );
   }
 }

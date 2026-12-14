@@ -1,5 +1,6 @@
 import { Subject, of } from 'rxjs';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { DeckSuggestionsPanelComponent } from './deck-suggestions-panel.component';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { CardApiService } from '../../services/card-api.service';
@@ -48,6 +49,8 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     await TestBed.configureTestingModule({
       imports: [DeckSuggestionsPanelComponent],
       providers: [
+        // The full list staggers its rows in; the dialog test renders it.
+        provideNoopAnimations(),
         {
           provide: DeckApiService,
           useValue: jasmine.createSpyObj<DeckApiService>('DeckApiService', [
@@ -87,6 +90,37 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     expect(api.getCandidates.calls.mostRecent().args[1]).toBe('new query');
     expect(component.moreCards).toEqual([]);
     component.closeMore();
+    fixture.destroy();
+  });
+
+  // MtgEngine#92: the full list opens over the page, so it is a dialog a keyboard can use.
+  it('opens the full list as a labelled dialog with focus inside, and Escape closes it', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    api.getCandidates.and.returnValue(of({ cards: [], total: 0 }));
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+
+    const dialog = document.querySelector<HTMLElement>('.sugg-more-modal')!;
+    expect(dialog.getAttribute('role')).toBe('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(
+      document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent!.trim(),
+    ).toBe(component.categories[0].label);
+    expect(dialog.contains(document.activeElement)).toBeTrue();
+    expect(dialog.querySelector('.sugg-more-close')!.getAttribute('aria-label')).toBe('Close');
+    const chips = Array.from(dialog.querySelectorAll('.sugg-chip'));
+    expect(chips.length).toBeGreaterThan(0);
+    expect(chips.every((c) => c.hasAttribute('aria-pressed'))).toBeTrue();
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    expect(component.moreCategory).toBeNull();
+    expect(document.querySelector('.sugg-more-modal')).toBeNull();
     fixture.destroy();
   });
 
