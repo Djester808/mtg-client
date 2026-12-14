@@ -192,7 +192,48 @@ const STATES = [
       await sleep(800);
     },
   },
+  // MtgEngine#244: a touch tap on a deck tile raises its quantities in app-tile-qty-sheet
+  // at thumb size. The click names its pointer, which is what the page reads.
+  {
+    id: 'deck-visual-tile-sheet',
+    label: 'Deck — visual tile after a touch tap',
+    run: (d) => tapTile(d, 1, '.visual-card'),
+  },
+  {
+    id: 'deck-free-tile-sheet',
+    label: 'Deck — free tile after a touch tap',
+    run: (d) => tapTile(d, 2, '.free-card'),
+  },
+  // MtgEngine#258: Tab reaches the card itself (.card-open), with a visible ring.
+  {
+    id: 'deck-tile-keyboard-focus',
+    label: 'Deck — a visual tile focused by keyboard',
+    keepScroll: true,
+    run: async (d) => {
+      await setView(d, 1);
+      const open = await d.wait(until.elementLocated(By.css('.visual-card .card-open')), 8000);
+      await d.executeScript('arguments[0].scrollIntoView({block:"center"});', open);
+      // Selenium's focus is not a keyboard focus; a Tab from the control before it is.
+      await d.executeScript(
+        'const all=[...document.querySelectorAll("button,a[href],input,[tabindex=\\"0\\"]")];' +
+          'all[all.indexOf(arguments[0])-1].focus();',
+        open,
+      );
+      await d.actions().sendKeys('').perform();
+      await sleep(400);
+    },
+  },
 ];
+
+async function tapTile(d, view, tile) {
+  await setView(d, view);
+  await d.wait(until.elementLocated(By.css(`${tile} .ct-art`)), 8000);
+  await d.executeScript(
+    `document.querySelector('${tile} .ct-art').dispatchEvent(new PointerEvent('click',{pointerType:'touch',bubbles:true}))`,
+  );
+  await d.wait(until.elementLocated(By.css('app-tile-qty-sheet .qty-sheet .ctrl-btn')), 5000);
+  await sleep(400);
+}
 
 async function backToDeck(d, deckUrl) {
   await d.get(deckUrl);

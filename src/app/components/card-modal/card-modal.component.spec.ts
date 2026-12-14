@@ -2,7 +2,8 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { of, Subject } from 'rxjs';
 import { CardModalComponent } from './card-modal.component';
 import { CardType, CollectionCardDto, PrintingDto, RulingDto } from '../../models/card.models';
@@ -591,5 +592,120 @@ describe('CardModalComponent', () => {
     component.carouselStart = component.CAROUSEL_PAGE;
     component.carouselPrev();
     expect(component.carouselStart).toBe(0);
+  });
+});
+
+/** MtgEngine#258: the modal a tile opens by keyboard is a named dialog that gives focus back. */
+describe('CardModalComponent — dialog semantics', () => {
+  const navCollapsed = signal(true);
+
+  function render(card = makeCard({ name: 'Asmoranomardicadaistinaculdacar' })) {
+    const cardApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
+      'getCardRulings',
+      'getPriceHistory',
+    ]);
+    cardApi.getCardRulings.and.returnValue(of([]));
+    cardApi.getPriceHistory.and.returnValue(of([]));
+    TestBed.configureTestingModule({
+      imports: [CardModalComponent],
+      schemas: [NO_ERRORS_SCHEMA],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CardApiService, useValue: cardApi },
+        { provide: BreakpointsService, useValue: { isNavCollapsed: navCollapsed } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardModalComponent);
+    fixture.componentInstance.card = card;
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const dialog = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '.card-modal',
+    )!;
+    return { fixture, dialog };
+  }
+
+  afterEach(() => {
+    navCollapsed.set(true);
+    TestBed.resetTestingModule();
+  });
+
+  it('is a modal dialog named by the card', () => {
+    const { dialog } = render();
+    expect(dialog.getAttribute('role')).toBe('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby')!);
+    expect(title?.textContent?.trim()).toBe('Asmoranomardicadaistinaculdacar');
+  });
+
+  it('gives each open modal its own title id', () => {
+    const a = render().dialog.getAttribute('aria-labelledby');
+    TestBed.resetTestingModule();
+    const b = render().dialog.getAttribute('aria-labelledby');
+    expect(a).not.toBe(b);
+  });
+
+  it('is not modal when it is shown without its overlay', () => {
+    const { fixture, dialog } = render();
+    fixture.componentRef.setInput('showOverlay', false);
+    fixture.detectChanges();
+    expect(dialog.hasAttribute('aria-modal')).toBeFalse();
+  });
+
+  // The search panel's floating preview sits beside the results, not over a scrim: Tab
+  // has to be able to leave it for the page.
+  it('lets Tab leave when it is shown without its overlay, and holds it when modal', () => {
+    const { fixture, dialog } = render();
+    const tabFromLast = () => {
+      const controls = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]',
+        ),
+      ).filter((b) => b.getClientRects().length > 0);
+      controls[controls.length - 1].focus();
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(tab);
+      return tab.defaultPrevented;
+    };
+    expect(tabFromLast()).withContext('modal: Tab wraps to the first control').toBeTrue();
+
+    fixture.componentRef.setInput('showOverlay', false);
+    fixture.detectChanges();
+    expect(tabFromLast()).withContext('preview: Tab moves on to the page').toBeFalse();
+  });
+
+  it('names its icon-only close button', () => {
+    const { dialog } = render();
+    const close = dialog.querySelector<HTMLButtonElement>('.modal-close-btn')!;
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    expect(close.type).toBe('button');
+    expect(close.querySelector('i')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('takes focus on open and returns it to the control that opened it', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    try {
+      const { fixture, dialog } = render();
+      expect(dialog.contains(document.activeElement)).withContext('focus moved in').toBeTrue();
+      fixture.destroy();
+      expect(document.activeElement).withContext('focus came back').toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+
+  // A name too long for the full-screen bar pans sideways; a key has to be able to pan it.
+  it('makes the panning title a focus stop on a phone, and only there', () => {
+    let title = render().dialog.querySelector<HTMLElement>('.modal-drag-name')!;
+    expect(title.getAttribute('tabindex')).toBe('0');
+
+    TestBed.resetTestingModule();
+    navCollapsed.set(false);
+    title = render().dialog.querySelector<HTMLElement>('.modal-drag-name')!;
+    expect(title.hasAttribute('tabindex')).withContext('wide: the title ellipsizes').toBeFalse();
   });
 });

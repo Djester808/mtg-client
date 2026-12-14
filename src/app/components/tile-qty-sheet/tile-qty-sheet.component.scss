@@ -1,6 +1,7 @@
-@use '../../../../styles/breakpoints' as *;
-@use '../../../../styles/dialog' as *;
-@use '../../../../styles/detail-page' as *;
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/dialog' as *;
+@use '../../../styles/detail-page' as *;
+@use '../../../styles/add-controls' as *;
 
 // The scrim is the dialog's own; only where the panel sits differs. A sheet rides the
 // bottom edge, where the thumb that tapped the tile already is.
@@ -73,4 +74,54 @@
   gap: 12px;
   padding: 14px 16px 16px;
   overflow-y: auto;
+}
+
+// The controls each host projects are its tile strip's own (the same template), drawn here at
+// thumb size. They are projected, and the sheet sits on <body>, so a host whose styles are
+// nested under its own element (the deck page, the search panel) cannot reach them: the
+// sheet owns their touch geometry, for every host, in one place.
+.qty-sheet-body ::ng-deep {
+  @include tile-ctrl-family;
+
+  // One row per finish.
+  .ctrl-strip-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .ctrl-row {
+    gap: 8px;
+  }
+
+  .ctrl-btn {
+    width: $tap-min;
+    height: $tap-min;
+    border-radius: 8px;
+    font-size: calc(18px * var(--text-scale, 1));
+  }
+
+  .ctrl-label {
+    font-size: calc(15px * var(--text-scale, 1));
+  }
+
+  // Everything else a host projects is a full touch target too: the printing picker, and
+  // the search panel's add/remove/fit buttons.
+  button,
+  .asm-btn {
+    min-width: $tap-min;
+    min-height: $tap-min;
+  }
+
+  // A finger gets no hover tint, so the press itself answers, at once.
+  button:active {
+    transform: scale(0.94);
+  }
+}
+
+.qty-sheet-details {
+  @include dialog-action-btn;
+  @include dialog-cancel;
+  width: 100%;
+  min-height: $tap-min;
 }

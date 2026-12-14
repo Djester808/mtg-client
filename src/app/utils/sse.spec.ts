@@ -1,4 +1,21 @@
-import { parseSseFrame, readSseStream } from './sse';
+import { parseSseFrame, readSseStream, sseErrorMessage } from './sse';
+
+describe('sseErrorMessage', () => {
+  it('shows the detail the server wrote for the reader', () => {
+    expect(
+      sseErrorMessage({ status: 404, title: 'Not found', detail: 'Deck not found' }, 'x'),
+    ).toBe('Deck not found');
+  });
+
+  it('uses the fallback when there is no detail, a blank one, or no payload', () => {
+    expect(sseErrorMessage({ status: 500, title: 'Request failed' }, 'Build failed')).toBe(
+      'Build failed',
+    );
+    expect(sseErrorMessage({ detail: '  ' }, 'Build failed')).toBe('Build failed');
+    expect(sseErrorMessage({ detail: 42 }, 'Build failed')).toBe('Build failed');
+    expect(sseErrorMessage(null, 'Build failed')).toBe('Build failed');
+  });
+});
 
 /** A body that yields exactly the chunks given, so chunk boundaries can be chosen. */
 function bodyOf(...chunks: string[]): ReadableStream<Uint8Array> {
