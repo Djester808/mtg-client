@@ -1,15 +1,19 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  ElementRef,
   Input,
   OnChanges,
+  OnDestroy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PricePointDto } from '../../models/card.models';
 import {
   buildPriceChart,
   ChartModel,
+  DEFAULT_CHART_WIDTH,
   formatDay,
   formatEur,
   formatUsd,
@@ -41,7 +45,7 @@ interface TableColumn {
   styleUrls: ['./price-history-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PriceHistoryChartComponent implements OnChanges {
+export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() points: PricePointDto[] = [];
   /** Holds the previous render at reduced opacity while a new range loads. */
   @Input() loading = false;
@@ -59,14 +63,43 @@ export class PriceHistoryChartComponent implements OnChanges {
   readonly formatUsd = formatUsd;
   readonly formatDay = formatDay;
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  /** The host's content width in CSS px; the chart's viewBox takes it so text never scales. */
+  private width = DEFAULT_CHART_WIDTH;
+  private resize?: ResizeObserver;
+  private frame = 0;
+
+  constructor(
+    private cdr: ChangeDetectorRef,
+    private host: ElementRef<HTMLElement>,
+  ) {}
+
+  ngAfterViewInit(): void {
+    this.resize = new ResizeObserver((entries) => {
+      const width = Math.floor(entries[0].contentRect.width);
+      if (width === 0 || width === this.width) return;
+      // Re-render on the next frame: resizing the svg inside the callback changes the
+      // host's height and trips the browser's ResizeObserver loop error. Observers fire
+      // after a frame's rAF callbacks, so a pending render always runs before the next one.
+      this.frame = requestAnimationFrame(() => {
+        this.width = width;
+        this.ngOnChanges();
+        this.cdr.detectChanges();
+      });
+    });
+    this.resize.observe(this.host.nativeElement);
+  }
+
+  ngOnDestroy(): void {
+    this.resize?.disconnect();
+    cancelAnimationFrame(this.frame);
+  }
 
   /** The table's price columns: only the finishes this printing has a price for. */
   // mutation-gate equivalent `["Stryker was here"]`: the table renders only for a non-empty model, which needs a points binding, and ngOnChanges rebuilds the columns before that first render.
   columns: TableColumn[] = [];
 
   ngOnChanges(): void {
-    this.model = buildPriceChart(this.points, this.seriesLabel);
+    this.model = buildPriceChart(this.points, this.seriesLabel, this.width);
     this.hovered = null;
     const all: TableColumn[] = [
       { key: 'usd', label: this.seriesLabel, format: formatUsd },
