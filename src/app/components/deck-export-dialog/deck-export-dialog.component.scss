@@ -126,19 +126,16 @@
 
 // A fixed footer under the scrolling rows: the list scrolls on a phone, and a result written
 // below the last row would land out of sight of the button that was tapped.
+// It always holds one line (content-box, so the padding does not eat the reserve): a footer
+// that grows when the result arrives shifts a centred panel up under the pointer.
 .export-status {
   @include dialog-lead;
   flex: none;
+  box-sizing: content-box;
   min-height: 1.5em;
   margin: 0;
   padding: 10px 18px 12px;
   border-top: 1px solid var(--border-dim);
-
-  &:empty {
-    padding-block: 0;
-    min-height: 0;
-    border-top-color: transparent;
-  }
 
   // Not colour alone: an error also carries its warning icon (template).
   &.is-error {
