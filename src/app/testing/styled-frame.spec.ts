@@ -7,7 +7,7 @@ import { styledFrame } from './styled-frame';
  * load made it wait forever.
  */
 describe('styledFrame', () => {
-  const links: HTMLLinkElement[] = [];
+  const links: HTMLElement[] = [];
   const frames: HTMLIFrameElement[] = [];
 
   afterEach(() => {
@@ -39,6 +39,39 @@ describe('styledFrame', () => {
     const fetched = f.win.performance.getEntriesByType('resource').map((entry) => entry.name);
     expect(fetched).not.toContain(href);
     URL.revokeObjectURL(href);
+  });
+
+  it('skips a stylesheet link that is still loading instead of throwing on its missing sheet', async () => {
+    const href = URL.createObjectURL(
+      new Blob(['.sf-pending { width: 55px }'], { type: 'text/css' }),
+    );
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    links.push(link);
+    document.head.appendChild(link);
+    expect(link.sheet).withContext('still loading').toBeNull();
+
+    const f = await styledFrame(375, 667);
+    frames.push(f.frame);
+    f.doc.body.innerHTML = '<div class="sf-pending"></div>';
+
+    expect(f.win.getComputedStyle(f.doc.querySelector('.sf-pending')!).width).not.toBe('55px');
+    URL.revokeObjectURL(href);
+  });
+
+  it('keeps the media condition of a style element, which a rule copy would drop', async () => {
+    const style = document.createElement('style');
+    style.media = '(max-width: 100px)';
+    style.textContent = '.sf-media { width: 33px }';
+    document.head.appendChild(style);
+    links.push(style);
+
+    const f = await styledFrame(375, 667);
+    frames.push(f.frame);
+    f.doc.body.innerHTML = '<div class="sf-media"></div>';
+
+    expect(f.win.getComputedStyle(f.doc.querySelector('.sf-media')!).width).not.toBe('33px');
   });
 
   it('does not wait on a stylesheet link that never loaded', async () => {

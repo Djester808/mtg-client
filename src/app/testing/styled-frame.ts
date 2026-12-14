@@ -25,6 +25,7 @@ export async function styledFrame(width: number, height: number): Promise<Styled
       const rules = node.sheet?.cssRules;
       if (!rules) return;
       const style = doc.createElement('style');
+      // mutation-gate equivalent `""`: every rule's cssText ends in `}`, so rules join into the same sheet with or without a newline
       style.textContent = Array.from(rules, (rule) => rule.cssText).join('\n');
       doc.head.appendChild(style);
     } else {
