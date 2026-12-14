@@ -491,12 +491,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         (sum, card) => sum + card.quantity + card.quantityFoil + (card.quantityEtched ?? 0),
         0,
       );
-    // Both run from template events, which already mark this OnPush view for checking.
     this.exportDeck = { id: deck.id, maybeboardCount };
+    this.cdr.markForCheck();
   }
 
   closeExport(): void {
     this.exportDeck = null;
+    this.cdr.markForCheck();
   }
 
   submitPublish(): void {
