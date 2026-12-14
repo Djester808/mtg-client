@@ -37,9 +37,10 @@ jobs:
         with:
           fetch-depth: 2
 
+      # StrykerJS 10 refuses to start below Node 22; the rest of CI stays on 20.
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
 
       - name: Install
