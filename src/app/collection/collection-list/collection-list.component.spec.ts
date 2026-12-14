@@ -102,6 +102,23 @@ describe('CollectionListComponent — inline rename', () => {
     expect(component.menuColId).toBeNull();
   });
 
+  it('choosing Rename from the tile menu puts focus in the name field', async () => {
+    const { fixture } = await setup();
+    TestBed.inject(MockStore).setState({
+      collection: { ...INITIAL_STATE.collection, collections: [makeCol({ name: 'Binder A' })] },
+    });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    fixture.detectChanges();
+    const rename = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.tile-menu [role="menuitem"]'),
+    ).find((item) => item.textContent?.includes('Rename'))!;
+    rename.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(el.querySelector('.rename-input'));
+  });
+
   it('commitRename dispatches updateCollectionMeta when name changed', async () => {
     const { component, store } = await setup();
     const col = makeCol({

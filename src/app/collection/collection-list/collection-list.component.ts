@@ -215,7 +215,10 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     this.menuColId = null;
     this.renamingColId = col.id;
     this.renameDraft = col.name;
-    this.cdr.markForCheck();
+    // The tile menu has already given focus back to its trigger, and `autofocus` only fires when
+    // nothing holds focus, so the field has to be focused by hand once it exists.
+    this.cdr.detectChanges();
+    this.host.nativeElement.querySelector<HTMLElement>('.rename-input')?.focus();
   }
 
   commitRename(col: CollectionDto): void {

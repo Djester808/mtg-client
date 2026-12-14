@@ -199,9 +199,9 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   /**
    * Deleting a deck takes a published deck's forum post and every comment on it along (Undo
-   * brings all of it back for a few seconds), so the menu item only opens the confirmation. Focus moves to the
-   * tile's menu button first because the menu item goes away when the menu closes; the dialog
-   * hands focus back to whatever was focused when it opened.
+   * brings all of it back for a few seconds), so the menu item only opens the confirmation. The tile
+   * menu has already given focus back to its trigger, and the dialog returns focus to whatever was
+   * focused when it opened.
    */
   requestDelete(deck: DeckDto): void {
     this.menuDeckId = null;
