@@ -338,10 +338,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         .createCollection({ name: options.newName })
         .pipe(takeUntil(this.destroy$))
         .subscribe({
-          next: (target) => {
-            this.dispatchMove(entry, target, options);
-            this.store.dispatch(CollectionActions.loadCollections());
-          },
+          // The list is re-read once the move lands (refreshListAfterTransfer$): reading it
+          // now could race the move and list the new collection empty.
+          next: (target) => this.dispatchMove(entry, target, options),
           error: () => {
             this.moveBusy = false;
             this.moveError = 'The collection could not be created. Please retry.';

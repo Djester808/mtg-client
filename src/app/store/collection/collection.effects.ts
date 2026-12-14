@@ -261,7 +261,13 @@ export class CollectionEffects {
       concatMap(({ collectionId, cardId, request, targetName }) =>
         this.api.moveCard(collectionId, cardId, request).pipe(
           map((result) =>
-            CollectionActions.moveCardSuccess({ collectionId, cardId, result, targetName }),
+            CollectionActions.moveCardSuccess({
+              collectionId,
+              cardId,
+              result,
+              targetCollectionId: request.targetCollectionId,
+              targetName,
+            }),
           ),
           catchError((err) =>
             of(CollectionActions.moveCardFailure({ collectionId, error: describeHttpError(err) })),
@@ -313,15 +319,27 @@ export class CollectionEffects {
     ),
   );
 
-  // Both operations change card counts on two collections at once, and the list only
-  // carries a rolled-up cardCount — cheaper and less error-prone to re-read it than to
-  // reproduce the server's folding arithmetic in the reducer.
+  // A bulk move and a merge change card counts on two collections at once, and the list
+  // only carries a rolled-up cardCount — so those re-read it. A single move does not
+  // (MtgEngine#115): the reducer moves the copies that left the row from one count to the
+  // other. It still re-reads when the target is not listed yet (the move dialog just made
+  // it) or the source page is no longer open, since then the reducer had nothing to move.
   refreshListAfterTransfer$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
         CollectionActions.moveCardSuccess,
         CollectionActions.moveCardsSuccess,
         CollectionActions.mergeCollectionsSuccess,
+      ),
+      withLatestFrom(
+        this.store.select(selectCollections),
+        this.store.select(selectActiveCollection),
+      ),
+      filter(
+        ([action, collections, active]) =>
+          action.type !== CollectionActions.moveCardSuccess.type ||
+          active?.id !== action.collectionId ||
+          !collections.some((c) => c.id === action.targetCollectionId),
       ),
       map(() => CollectionActions.loadCollections()),
     ),

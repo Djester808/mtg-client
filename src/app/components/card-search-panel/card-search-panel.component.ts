@@ -116,10 +116,25 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     foil: boolean;
   }>();
   private currentOwnedCards: CollectionCardDto[] = [];
+  /**
+   * The page's rows changed. When every row is still there, an add or an edit answered with
+   * its row (MtgEngine#115), which is the server's word on it: take it without re-reading the
+   * results. A row that left may have left the collection or only the page, so that re-reads,
+   * and so does a change while a read is out, which could land after it and undo it.
+   */
   @Input() set ownedCards(rows: CollectionCardDto[]) {
-    if (rows === this.currentOwnedCards) return;
+    const before = this.currentOwnedCards;
+    if (rows === before) return;
     this.currentOwnedCards = rows;
-    if (this.results.length) this.loadResultOwnership(this.results.map((c) => c.oracleId));
+    if (!this.results.length) return;
+    const ids = new Set(rows.map((r) => r.id));
+    if (this.ownershipReading || before.some((r) => !ids.has(r.id))) {
+      this.loadResultOwnership(this.results.map((c) => c.oracleId));
+      return;
+    }
+    const changed = rows.filter((r) => !before.includes(r));
+    const changedIds = new Set(changed.map((r) => r.id));
+    this.resultOwned = [...this.resultOwned.filter((r) => !changedIds.has(r.id)), ...changed];
   }
   get ownedCards(): CollectionCardDto[] {
     return this.currentOwnedCards;
@@ -127,12 +142,15 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private readonly collectionApi = inject(CollectionApiService);
   private resultOwned: CollectionCardDto[] = [];
   private ownershipVersion = 0;
+  private ownershipReading = false;
   private loadResultOwnership(oracleIds: string[]): void {
     const version = ++this.ownershipVersion;
     if (!this.collectionId || !oracleIds.length) {
+      this.ownershipReading = false;
       this.resultOwned = [];
       return;
     }
+    this.ownershipReading = true;
     const requests = Array.from({ length: Math.ceil(oracleIds.length / 100) }, (_, i) =>
       this.collectionApi.lookupRows(this.collectionId!, oracleIds.slice(i * 100, (i + 1) * 100)),
     );
@@ -141,12 +159,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       .subscribe({
         next: (rows) => {
           if (this.ownershipVersion === version) {
+            this.ownershipReading = false;
             this.resultOwned = rows.flat();
             this.cdr.markForCheck();
           }
         },
         error: () => {
           if (this.ownershipVersion !== version) return;
+          this.ownershipReading = false;
           this.resultOwned = [];
           this.cdr.markForCheck();
         },

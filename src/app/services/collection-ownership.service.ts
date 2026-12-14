@@ -81,6 +81,15 @@ export class CollectionOwnershipService {
     for (const row of rows) this.rows.set(row.id, row);
   }
   /**
+   * Copies moved between two of the account's own collections. `/owned` sums every one of
+   * them, so no count changes; only which rows hold the copies does.
+   */
+  relocate(rows: readonly OwnedRow[], removedIds: readonly string[]): void {
+    this.follow();
+    for (const id of removedIds) this.rows.delete(id);
+    this.remember(rows);
+  }
+  /**
    * Moves the counts by what a card change did (MtgEngine#115): the rows as the server
    * answered and the ids that left. `created` says the answered rows did not exist before.
    * A null summary is a deck, whose cards are not owned. With no summary (an older API), a

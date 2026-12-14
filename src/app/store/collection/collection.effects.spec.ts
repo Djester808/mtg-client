@@ -357,6 +357,7 @@ describe('CollectionEffects — one request per card change', () => {
             invalidate: () => undefined,
             remember: () => undefined,
             applyChanges: () => undefined,
+            relocate: () => undefined,
           },
         },
       ],
@@ -366,6 +367,7 @@ describe('CollectionEffects — one request per card change', () => {
     state = new BehaviorSubject<unknown>({
       collection: {
         activeCollection: { id: 'col-1', cards: [{ id: 'b' }], pageData: { page: 1, total: 1 } },
+        collections: [{ id: 'col-1' }, { id: 'col-2' }],
         pendingCardUpdates: {},
       },
     });
@@ -389,6 +391,8 @@ describe('CollectionEffects — one request per card change', () => {
       effects.updateCollectionMeta$,
       effects.refreshPageAfterMutation$,
       effects.refreshCollection$,
+      effects.refreshListAfterTransfer$,
+      effects.loadCollections$,
     ).subscribe((a) => {
       out.push(a);
       actions.next(a);
@@ -467,6 +471,43 @@ describe('CollectionEffects — one request per card change', () => {
       expect(pageQueries().length).toBe(1);
     });
   }
+
+  const listReads = () => http.match((r) => r.method === 'GET' && r.url === '/api/collections');
+  const move = (targetCollectionId: string) => {
+    actions.next(
+      CollectionActions.moveCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { targetCollectionId },
+        targetName: 'Other',
+      }),
+    );
+    http
+      .expectOne('/api/collections/col-1/cards/a/move')
+      .flush({ target: row, sourceRemainder: null, summary });
+  };
+
+  it('does not re-read the collection list after a move into a collection it lists', () => {
+    move('col-2');
+    expect(listReads().length).toBe(0);
+  });
+
+  it('reads the list once after a move into a collection it does not list yet', () => {
+    move('made-in-the-dialog');
+    expect(listReads().length).toBe(1);
+  });
+
+  it('reads the list after a move answers for a collection that is no longer open', () => {
+    state.next({
+      collection: {
+        activeCollection: { id: 'col-2', cards: [], pageData: { page: 1, total: 0 } },
+        collections: [{ id: 'col-1' }, { id: 'col-2' }],
+        pendingCardUpdates: {},
+      },
+    });
+    move('col-2');
+    expect(listReads().length).toBe(1);
+  });
 
   // The last row on page 2 went: the server clamps the page index and fills the page.
   it('refetches once when a change empties the page while rows still match', () => {

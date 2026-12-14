@@ -152,6 +152,48 @@ describe('CollectionApiService card changes and owned counts', () => {
     http.expectOne('/api/collections/owned').flush([]);
   });
 
+  it('keeps owned counts through a move between own collections and follows the copies', () => {
+    api.moveCard('col', 'r1', { targetCollectionId: 'trade' }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards/r1/move')
+      .flush({ target: row('t1', 3, 1), sourceRemainder: null, summary });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 0 });
+    api.updateCard('trade', 't1', { quantity: 4, quantityFoil: 1 }).subscribe();
+    http.expectOne('/api/collections/trade/cards/t1').flush({ ...row('t1', 4, 1), summary });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 6, foil: 1, etched: 0 });
+    api.removeCard('col', 'r1').subscribe();
+    http
+      .expectOne('/api/collections/col/cards/r1')
+      .flush({ rows: [], removedIds: ['r1'], summary });
+    http.expectOne('/api/collections/owned').flush([]);
+  });
+
+  it('keeps the source remainder of a partial move as the row it counts', () => {
+    api.moveCard('col', 'r1', { targetCollectionId: 'trade', quantity: 1 }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards/r1/move')
+      .flush({ target: row('t1', 1), sourceRemainder: row('r1', 2, 1), summary });
+    api.updateCard('col', 'r1', { quantity: 0, quantityFoil: 1 }).subscribe();
+    http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 0, 1), summary });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 3, foil: 1, etched: 0 });
+  });
+
+  it('reloads /owned after a move out of a deck or an answer with no totals', () => {
+    api.moveCard('deck', 'r1', { targetCollectionId: 'col' }).subscribe();
+    http
+      .expectOne('/api/collections/deck/cards/r1/move')
+      .flush({ target: row('t1', 3, 1), sourceRemainder: null, summary: null });
+    http.expectOne('/api/collections/owned').flush([]);
+    api.moveCard('col', 'r1', { targetCollectionId: 'trade' }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards/r1/move')
+      .flush({ target: row('t1', 3, 1), sourceRemainder: null });
+    http.expectOne('/api/collections/owned').flush([]);
+  });
+
   it('reloads /owned when a removed row was never seen', () => {
     api.removeCard('col', 'unseen').subscribe();
     http

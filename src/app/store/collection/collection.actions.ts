@@ -113,6 +113,7 @@ export const CollectionActions = createActionGroup({
       collectionId: string;
       cardId: string;
       result: MoveCardResultDto;
+      targetCollectionId: string;
       targetName: string;
     }>(),
     'Move Card Failure': props<{ collectionId: string; error: string }>(),

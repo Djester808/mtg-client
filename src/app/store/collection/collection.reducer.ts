@@ -52,6 +52,10 @@ function changed(
   return { ...active, cards, pageData };
 }
 
+/** Every copy a row holds, as the list's `cardCount` sums them. */
+const copies = (row: CollectionCardDto | null): number =>
+  row ? row.quantity + row.quantityFoil + (row.quantityEtched ?? 0) : 0;
+
 /** How many of `ids` are rows on the page being shown. */
 const onPage = (cards: CollectionCardDto[], ids: string[]): number =>
   cards.filter((c) => ids.includes(c.id)).length;
@@ -218,15 +222,33 @@ export const collectionReducer = createReducer(
 
   // Move — applied on success rather than optimistically: the server decides whether the
   // row emptied and left, or kept a remainder, and guessing wrong shows a phantom count.
-  on(CollectionActions.moveCardSuccess, (state, { collectionId, cardId, result }) => {
-    const active = state.activeCollection;
-    if (active?.id !== collectionId) return state;
-    const cards = result.sourceRemainder
-      ? active.cards.map((c) => (c.id === cardId ? result.sourceRemainder! : c))
-      : active.cards.filter((c) => c.id !== cardId);
-    const left = result.sourceRemainder ? 0 : onPage(active.cards, [cardId]);
-    return { ...state, activeCollection: changed(active, cards, result.summary, -left) };
-  }),
+  // The list's card counts move by the copies that left the row, so the move dialog's
+  // destinations stay right without re-reading the list (MtgEngine#115).
+  on(
+    CollectionActions.moveCardSuccess,
+    (state, { collectionId, cardId, result, targetCollectionId }) => {
+      const active = state.activeCollection;
+      if (active?.id !== collectionId) return state;
+      const cards = result.sourceRemainder
+        ? active.cards.map((c) => (c.id === cardId ? result.sourceRemainder! : c))
+        : active.cards.filter((c) => c.id !== cardId);
+      const left = result.sourceRemainder ? 0 : onPage(active.cards, [cardId]);
+      const before = active.cards.find((c) => c.id === cardId);
+      const moved = before ? copies(before) - copies(result.sourceRemainder) : 0;
+      const collections = state.collections.map((c) =>
+        c.id === collectionId
+          ? { ...c, cardCount: c.cardCount - moved }
+          : c.id === targetCollectionId
+            ? { ...c, cardCount: c.cardCount + moved }
+            : c,
+      );
+      return {
+        ...state,
+        collections,
+        activeCollection: changed(active, cards, result.summary, -left),
+      };
+    },
+  ),
 
   // Bulk move — the server reports exactly which rows left, so drop those.
   on(CollectionActions.moveCardsSuccess, (state, { collectionId, result }) => {

@@ -568,6 +568,7 @@ describe('collectionReducer', () => {
         collectionId: 'col-1',
         cardId: 'cc-1',
         result: { target: makeCollectionCard({ id: 'cc-9' }), sourceRemainder: null },
+        targetCollectionId: 'col-2',
         targetName: 'Other',
       }),
     );
@@ -585,6 +586,7 @@ describe('collectionReducer', () => {
           target: makeCollectionCard({ id: 'cc-9', quantity: 1 }),
           sourceRemainder: makeCollectionCard({ id: 'cc-1', quantity: 3 }),
         },
+        targetCollectionId: 'col-2',
         targetName: 'Other',
       }),
     );
@@ -600,10 +602,75 @@ describe('collectionReducer', () => {
         collectionId: 'col-1',
         cardId: 'cc-1',
         result: { target: makeCollectionCard(), sourceRemainder: null },
+        targetCollectionId: 'col-3',
         targetName: 'Other',
       }),
     );
     expect(state.activeCollection).toBe(active);
+  });
+
+  describe('list card counts after a move (MtgEngine#115)', () => {
+    const listed = (cards: CollectionCardDto[]): CollectionState => ({
+      ...initialState(),
+      collections: [
+        makeCollectionDto({ id: 'col-1', cardCount: 10 }),
+        makeCollectionDto({ id: 'col-2', cardCount: 5 }),
+        makeCollectionDto({ id: 'col-3', cardCount: 7 }),
+      ],
+      activeCollection: makeCollectionDetail({ cards }),
+    });
+    const counts = (s: CollectionState) => s.collections.map((c) => c.cardCount);
+    const source = makeCollectionCard({
+      id: 'cc-1',
+      quantity: 2,
+      quantityFoil: 1,
+      quantityEtched: 1,
+    });
+
+    it('moves every copy of a whole row from the source count to the target count', () => {
+      const state = collectionReducer(
+        listed([source]),
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: { target: makeCollectionCard({ id: 'cc-9' }), sourceRemainder: null },
+          targetCollectionId: 'col-2',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([6, 9, 7]);
+    });
+
+    it('moves only the copies that left when part of a row moved', () => {
+      const state = collectionReducer(
+        listed([source]),
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: {
+            target: makeCollectionCard({ id: 'cc-9' }),
+            sourceRemainder: { ...source, quantity: 1, quantityEtched: 0 },
+          },
+          targetCollectionId: 'col-3',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([8, 5, 9]);
+    });
+
+    it('leaves the counts alone when the moved row is not on the page', () => {
+      const state = collectionReducer(
+        listed([]),
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: { target: makeCollectionCard({ id: 'cc-9' }), sourceRemainder: source },
+          targetCollectionId: 'col-2',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([10, 5, 7]);
+    });
   });
 
   // ---- mergeCollections ---------------------------------------
@@ -861,6 +928,7 @@ describe('collection card changes apply the returned totals', () => {
         collectionId: 'col-1',
         cardId: 'a',
         result: { target: makeCollectionCard({ id: 't' }), sourceRemainder: null, summary },
+        targetCollectionId: 'col-2',
         targetName: 'Other',
       }),
     );
@@ -878,6 +946,7 @@ describe('collection card changes apply the returned totals', () => {
           sourceRemainder: makeCollectionCard({ id: 'a', quantity: 1 }),
           summary,
         },
+        targetCollectionId: 'col-2',
         targetName: 'Other',
       }),
     );

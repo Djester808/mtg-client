@@ -126,6 +126,18 @@ export class CollectionApiService {
       this.http.post<MoveCardResultDto>(`${this.base}/${collectionId}/cards/${cardId}/move`, req, {
         observe: 'response',
       }),
+      undefined,
+      ({ body }) => {
+        // Owned counts sum the account's collections and leave decks out. The move dialog
+        // only offers collections, so copies from a collection change no count. A null
+        // summary is a deck source, whose copies were not owned before; none is an older API.
+        if (!body?.summary) return this.ownership.invalidate();
+        const remainder = body.sourceRemainder;
+        this.ownership.relocate(
+          remainder ? [body.target, remainder] : [body.target],
+          remainder ? [] : [cardId],
+        );
+      },
     );
   }
 

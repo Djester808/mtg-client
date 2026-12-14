@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
@@ -1017,4 +1017,58 @@ describe('Card search result tiles by touch and by keyboard', () => {
     hit.dispatchEvent(press);
     expect(press.defaultPrevented).toBeFalse();
   }));
+});
+
+describe("CardSearchPanelComponent — this collection's copies after a card change", () => {
+  let c: CardSearchPanelComponent;
+  let http: HttpTestingController;
+  const row = (id: string, scryfallId: string, quantity: number): CollectionCardDto => ({
+    id,
+    oracleId: 'o',
+    scryfallId,
+    language: 'en',
+    quantity,
+    quantityFoil: 0,
+    notes: null,
+    addedAt: '2024-01-01',
+    cardDetails: makeCard({ oracleId: 'o' }),
+  });
+  const rowReads = () => http.match('/api/collections/col/rows');
+
+  beforeEach(async () => {
+    const { gameApi, printings } = makeSpies();
+    await buildModule(gameApi, printings);
+    http = TestBed.inject(HttpTestingController);
+    c = TestBed.createComponent(CardSearchPanelComponent).componentInstance;
+    c.collectionId = 'col';
+    c.results = [makeCard({ oracleId: 'o' })];
+    c.ownedCards = [row('r1', 'p', 1)];
+    rowReads().forEach((r) => r.flush([row('r1', 'p', 1)]));
+  });
+  afterEach(() => TestBed.resetTestingModule());
+
+  it("takes an added or edited row from the page's answer instead of re-reading the results", () => {
+    const first = c.ownedCards[0];
+    c.ownedCards = [first, row('r2', 'q', 2)];
+    expect(rowReads().length).toBe(0);
+    expect(c.ownedEntry('o', 'q')?.quantity).toBe(2);
+    c.ownedCards = [row('r1', 'p', 4), c.ownedCards[1]];
+    expect(rowReads().length).toBe(0);
+    expect(c.ownedEntry('o', 'p')?.quantity).toBe(4);
+    expect(c.ownedEntry('o', 'q')?.quantity).toBe(2);
+  });
+
+  it('re-reads the results when a row left the page, which may be a remove or a new page', () => {
+    c.ownedCards = [];
+    const read = rowReads();
+    expect(read.length).toBe(1);
+    expect(read[0].request.body).toEqual(['o']);
+  });
+
+  it('re-reads when a row changes while a read is still out, which could answer stale', () => {
+    c.ownedCards = [];
+    expect(rowReads().length).toBe(1);
+    c.ownedCards = [row('r1', 'p', 5)];
+    expect(rowReads().length).toBe(1);
+  });
 });
