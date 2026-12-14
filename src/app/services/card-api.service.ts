@@ -122,10 +122,8 @@ export class CardApiService {
   }
 
   identifyCard(imageBase64: string): Observable<CardVisionResult> {
-    return this.http.post<CardVisionResult>(`${this.base}/vision/identify-card`, {
-      imageBase64,
-      mediaType: 'image/jpeg',
-    });
+    // No media type: the API reads it from the bytes.
+    return this.http.post<CardVisionResult>(`${this.base}/vision/identify-card`, { imageBase64 });
   }
 
   searchCards(

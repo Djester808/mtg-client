@@ -421,6 +421,32 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
   combined with a glob; pass several with commas. A bare file path mutates the whole file.
   Report the mutation score of the changed code; kill every surviving mutant with an assertion or explain it.
   This matches the coverage gate above: neither asks you to pay down a whole file for a two-line change.
+  - **CI measures it on every pull request.** The `mutation` workflow runs `node tools/mutation/gate.js`
+    over the lines the PR adds or edits in `src/**/*.ts` (specs excluded). It fails when that code scores below
+    `MUTATION_THRESHOLD` (80%), when the change edits more than `MUTATION_MAX_LINES` source lines, or when
+    StrykerJS does not finish in `MUTATION_TIMEOUT_MIN`, and it posts the score and every surviving mutant
+    on the PR. Run the same command before you push: `node tools/mutation/gate.js --base origin/master`.
+  - **It runs twice, because per-test coverage under-counts here.** With `perTest` coverage StrykerJS runs
+    only the specs it saw cover a mutant, and specs that reach the code through async work or a store
+    subscription are missed, so mutants they kill come back Survived. The gate reruns the lines of every
+    mutant the first pass left alive with `coverageAnalysis: all`. Do the same by hand
+    (`--coverageAnalysis all`) before you call a survivor real.
+  - **Explain a mutant no test can kill in the code, not in a lower threshold.** For an equivalent mutant
+    (it behaves exactly like the original, such as `value < min` → `value <= min` in a clamp), put
+    ``// mutation-gate equivalent `value <= min`: <reason>`` on its line or up to three lines above it. Each
+    comment excuses one mutant: the nearest one below it whose replacement is that text. Two identical
+    mutants need two comments, and every other mutant on the line still runs and counts. Do not reach for
+    `// Stryker disable next-line <Mutator>: <reason>` for this: StrykerJS cannot target one mutant, so it
+    switches off every mutant of that mutator on the line, killable ones included. Keep it for a line no
+    test can reach. On a changed line the comment must open with `Stryker disable next-line` and be the
+    only `Stryker disable` on the line; a plain `Stryker disable` runs to the end of the file and fails
+    the gate. The gate also fails either comment when it gives no reason,
+    fails a change whose every mutant is excused (nothing was measured), and lists every excused mutant
+    with its reason on the PR for the reviewer.
+  - The threshold is a plain percentage with no floor for small changes: on a six-mutant diff one
+    unexplained survivor fails it. That is deliberate. An equivalent mutant costs one comment, and a floor
+    would pass exactly the small fix whose test cannot fail, which is what this gate exists to catch.
+  - The check is advisory: it is not in the master ruleset's required checks.
 - **Worth having around.** One distinct behaviour per test, a name that states it, deterministic and fast, and
   missed if deleted. No duplicate, tautological or framework-only tests (getters, DI wiring, "should create").
   Delete the ones a change makes redundant.

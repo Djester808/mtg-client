@@ -1,10 +1,11 @@
-<div class="qty-sheet-scrim" appToBody (click)="closed.emit()">
+<div class="qty-sheet-scrim" appToBody (click)="onScrimClick()">
   <section
     class="qty-sheet"
     role="dialog"
     aria-modal="true"
     [attr.aria-labelledby]="titleId"
     appDialogFocus
+    [returnFocusTo]="returnTo"
     (click)="$event.stopPropagation()"
     (keydown.escape)="closed.emit()"
   >
@@ -16,6 +17,7 @@
     </header>
     <div class="qty-sheet-body">
       <ng-content></ng-content>
+      <button type="button" class="qty-sheet-details" (click)="details.emit()">Card details</button>
     </div>
   </section>
 </div>
