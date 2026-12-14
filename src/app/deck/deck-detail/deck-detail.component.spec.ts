@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
@@ -3034,6 +3034,187 @@ describe('DeckDetailComponent — violation panel', () => {
     );
   });
 
+  // MtgEngine#243: the checks that open a list were spans with a click handler, so Tab
+  // skipped them and a keyboard could never see which cards broke the rule.
+  describe('by keyboard (MtgEngine#243)', () => {
+    async function judgedPage() {
+      const ctx = await setup();
+      ctx.store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: judged(panelCards) },
+      });
+      ctx.fixture.detectChanges();
+      const el: HTMLElement = ctx.fixture.nativeElement;
+      const check = (type: string) =>
+        el.querySelector<HTMLButtonElement>(`.cp-check[data-check="${type}"]`)!;
+      return { ...ctx, el, check };
+    }
+    const escape = (target: Element) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+
+    for (const [type, label, title] of [
+      ['singleton', 'Singleton (1)', 'Singleton Violations'],
+      ['color-id', 'Color ID (1)', 'Color Identity Violations'],
+      ['banned', 'Legality (1)', 'Not Legal in Commander'],
+    ]) {
+      it(`${label} is a button in the Tab order that opens its list and closes back to itself`, async () => {
+        const { el, fixture, check, component } = await judgedPage();
+        const btn = check(type);
+        expect(btn.tagName).toBe('BUTTON');
+        expect(btn.type).toBe('button');
+        expect(btn.tabIndex).toBe(0);
+        expect(btn.disabled).toBeFalse();
+        expect(btn.textContent!.replace(/\s+/g, ' ').trim()).toBe(label);
+        expect(btn.getAttribute('aria-expanded')).toBe('false');
+
+        // Enter and Space on a native button are a click: the browser guarantees it.
+        btn.focus();
+        btn.click();
+        fixture.detectChanges();
+
+        const panel = el.querySelector<HTMLElement>('#violation-panel')!;
+        expect(panel.getAttribute('role')).toBe('dialog');
+        expect(panel.getAttribute('aria-modal')).toBe('true');
+        expect(
+          el.querySelector('#' + panel.getAttribute('aria-labelledby'))!.textContent!.trim(),
+        ).toBe(title);
+        expect(btn.getAttribute('aria-expanded')).toBe('true');
+        expect(btn.getAttribute('aria-controls')).toBe('violation-panel');
+        expect(panel.contains(document.activeElement)).toBeTrue();
+
+        escape(document.activeElement!);
+        fixture.detectChanges();
+        expect(component.violationPanelType).toBeNull();
+        expect(el.querySelector('#violation-panel')).toBeNull();
+        expect(document.activeElement).toBe(check(type));
+        expect(check(type).getAttribute('aria-expanded')).toBe('false');
+      });
+    }
+
+    // The opener turns back into text when its count reaches 0, so the dialog has nothing to
+    // return focus to. It closes, and focus goes to a control that is still there.
+    it('removing the last card a list shows closes it and moves focus to the next failing check', async () => {
+      const { el, fixture, store, check, component } = await judgedPage();
+      const dispatch = store.dispatch as jasmine.Spy;
+      check('singleton').click();
+      fixture.detectChanges();
+      el.querySelector<HTMLButtonElement>('.violation-panel .vp-remove-btn')!.click();
+      expect(dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: DeckActions.removeCard.type, cardId: 'dup' }),
+      );
+
+      // The store answers with the deck without that card.
+      const withoutDup = judged(panelCards.filter((c) => c.id !== 'dup'));
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: withoutDup } });
+      fixture.detectChanges();
+
+      expect(component.violationPanelType).toBeNull();
+      expect(el.querySelector('#violation-panel')).toBeNull();
+      expect(check('singleton')).toBeNull();
+      expect(document.activeElement).toBe(check('color-id'));
+    });
+
+    // Not the "Validation" caption: a phone hides it, and a hidden element cannot take
+    // focus (in the running app at 375 focus fell to <body> that way). The checks group is
+    // shown at every width, and the caption still names it.
+    it('when no check is left failing, focus goes to the checks group named Validation', async () => {
+      const { el, fixture, store, check, component } = await judgedPage();
+      check('banned').click();
+      fixture.detectChanges();
+      const clean = judged(panelCards.filter((c) => c.id === 'ok'));
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: clean } });
+      fixture.detectChanges();
+
+      expect(component.violationPanelType).toBeNull();
+      const group = el.querySelector<HTMLElement>('.validation-bar [role="group"]')!;
+      expect(document.activeElement).toBe(group);
+      expect(group.tabIndex).toBe(-1);
+      const name = el.querySelector('#' + group.getAttribute('aria-labelledby'))!;
+      expect(name.textContent!.trim()).toBe('Validation');
+    });
+
+    // In the running app the panel's deck subscriber saw the new deck one change-detection
+    // pass before the template did: the dialog closed, focus went to the fixed check while
+    // it was still a button, and then it turned to text under the focus (<body>).
+    it('waits for the fixed check to turn into text before moving focus', async () => {
+      const { el, fixture, store, check, component } = await judgedPage();
+      check('banned').click();
+      fixture.detectChanges();
+      const clean = judged(panelCards.filter((c) => c.id === 'ok'));
+      // The subscriber runs; the template still shows the old deck.
+      (component as unknown as { closeEmptyViolationPanel(d: DeckDetailDto): void })[
+        'closeEmptyViolationPanel'
+      ](clean);
+      fixture.detectChanges();
+      expect(el.querySelector('#violation-panel')).toBeNull();
+
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: clean } });
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(el.querySelector('.validation-bar [role="group"]'));
+    });
+
+    it('a list that still has cards stays open when the deck updates', async () => {
+      const { fixture, store, check, component } = await judgedPage();
+      check('singleton').click();
+      fixture.detectChanges();
+      store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: { ...judged(panelCards) } },
+      });
+      fixture.detectChanges();
+      expect(component.violationPanelType).toBe('singleton');
+    });
+
+    // Removing a card or any other edit sends a new deck object. The check under the
+    // keyboard must be the same element afterwards, or focus drops to <body>.
+    it('keeps the focused check, and its focus, when the deck is replaced by an update', async () => {
+      const { fixture, store, check, component } = await judgedPage();
+      const before = check('color-id');
+      before.focus();
+      const first = component.violationChecks(judged(panelCards));
+      const updated = { ...judged(panelCards) };
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: updated } });
+      fixture.detectChanges();
+      expect(check('color-id')).toBe(before);
+      expect(document.activeElement).toBe(before);
+      // Worked out once per deck, not once per change detection.
+      expect(component.violationChecks(updated)).toBe(component.violationChecks(updated));
+      expect(component.violationChecks(updated)).not.toBe(first);
+    });
+
+    it('a check that passes is text, not a control', async () => {
+      const { el, store, fixture } = await judgedPage();
+      const deck = judged([makeDeckCard({ id: 'ok', oracleId: 'ok' })]);
+      store.setState({
+        ...INITIAL_STATE,
+        deck: {
+          ...INITIAL_STATE.deck,
+          activeDeck: { ...deck, legality: { ...deck.legality!, cards: [] } },
+        },
+      });
+      fixture.detectChanges();
+      const singleton = el.querySelector<HTMLElement>('.cp-check.ok:not([data-check])');
+      expect(singleton).not.toBeNull();
+      expect(el.querySelector('button.cp-check')).toBeNull();
+    });
+
+    it('names each card in the list: its name opens it, and Remove says which card it removes', async () => {
+      const { el, fixture, check } = await judgedPage();
+      check('singleton').click();
+      fixture.detectChanges();
+      const panel = el.querySelector<HTMLElement>('#violation-panel')!;
+      const remove = panel.querySelector<HTMLButtonElement>('.vp-remove-btn')!;
+      // The fixture card has no details, so its name falls back to the oracle id.
+      expect(remove.getAttribute('aria-label')).toBe('Remove dup from deck');
+      expect(panel.querySelector('.vp-card-name')!.tagName).toBe('BUTTON');
+      expect(panel.querySelector('.vp-card-name')!.textContent!.trim()).toBe('dup');
+      expect(panel.querySelector('.vp-thumb')!.getAttribute('aria-hidden')).toBe('true');
+      expect(panel.querySelector('.vp-close')!.getAttribute('aria-label')).toBe('Close');
+    });
+  });
+
   it('shows the illegal colours the server judged against both partners (CR 702.124c)', async () => {
     // Thrasios (G/U) + Tymna (W/B): black is legal, so Rakdos Charm (B/R) is illegal by red only.
     // Measured against the first commander alone it would wrongly read "BR".
@@ -3295,5 +3476,145 @@ describe('Publication draft restoration', () => {
     fixture.destroy();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('compleat.draft.v1.publish-owner.publish.deck-1');
+  });
+});
+
+// ── Keyboard and screen readers (MtgEngine#92) ───────────────────────────────
+
+describe('DeckDetailComponent — keyboard and screen readers', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function page(deck: DeckDetailDto = makeDeck([], 'commander')) {
+    const ctx = await setup();
+    ctx.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    ctx.fixture.detectChanges();
+    return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
+  }
+  const press = (target: Element, key: string) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+  it('Publish opens a labelled dialog at the description; Escape closes it back to Publish', async () => {
+    const { el, fixture, component } = await page();
+    const opener = el.querySelector<HTMLButtonElement>('button.publish-btn')!;
+    opener.focus();
+    opener.click();
+    fixture.detectChanges();
+
+    const dialog = el.querySelector<HTMLElement>('.publish-modal')!;
+    expect(dialog.getAttribute('role')).toBe('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(
+      el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
+    ).toBe('Publish to Forum');
+    const description = dialog.querySelector('textarea')!;
+    expect(description.getAttribute('aria-label')).toBe('Description');
+    expect(document.activeElement).toBe(description);
+
+    press(description, 'Escape');
+    fixture.detectChanges();
+    expect(component.showPublishModal).toBeFalse();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('the format picker is a menu: focus goes in, arrows move, Escape closes it back to its button', async () => {
+    const { el, fixture, component } = await page();
+    const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    // Starts with the label it shows, so voice control can say "CMDR" (WCAG 2.5.3).
+    expect(trigger.textContent!.trim()).toBe('CMDR');
+    expect(trigger.getAttribute('aria-label')).toBe('CMDR: Commander format');
+    trigger.click();
+    fixture.detectChanges();
+
+    const menu = el.querySelector<HTMLElement>('#format-menu')!;
+    expect(menu.getAttribute('role')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    // One format is chosen of many: radio items, the chosen one checked.
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+    expect(menu.querySelectorAll('[aria-current]').length).toBe(0);
+    expect(items.map((i) => i.textContent!.trim())).toEqual([
+      'No Format',
+      'Commander',
+      'Brawl',
+      'Oathbreaker',
+      'Standard',
+      'Pioneer',
+      'Modern',
+      'Legacy',
+      'Vintage',
+      'Pauper',
+    ]);
+    expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    press(document.activeElement!, 'ArrowDown');
+    expect(document.activeElement).toBe(items[1]);
+
+    press(document.activeElement!, 'Escape');
+    fixture.detectChanges();
+    expect(component.showFormatMenu).toBeFalse();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('names the format button in words, also when the deck has no format', async () => {
+    const { el } = await page(makeDeck([], null));
+    const button = el.querySelector('.format-btn')!;
+    expect(button.textContent!.trim()).toBe('FORMAT');
+    expect(button.getAttribute('aria-label')).toBe('FORMAT: none chosen');
+  });
+
+  it('choosing a format closes the menu, sends that format, and leaves focus on the button', async () => {
+    const { el, fixture, component, store } = await page();
+    const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
+    trigger.click();
+    fixture.detectChanges();
+    const modern = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+    ).find((i) => i.textContent!.trim() === 'Modern')!;
+    modern.focus();
+    modern.click();
+    fixture.detectChanges();
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', format: 'modern' }),
+    );
+    expect(component.showFormatMenu).toBeFalse();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('gives every icon-only control in the header a name', async () => {
+    const { el } = await page({ ...makeDeck([], 'commander'), tags: ['tokens'] });
+    expect(el.querySelector('.rename-btn')!.getAttribute('aria-label')).toBe('Rename deck');
+    expect(el.querySelector('.deck-tag-remove')!.getAttribute('aria-label')).toBe(
+      'Remove tag tokens',
+    );
+    const cover = el.querySelector<HTMLElement>('.vbar-cover')!;
+    expect(cover.tagName).toBe('BUTTON');
+    expect(cover.getAttribute('aria-label')).toBe('Set a cover image');
+  });
+
+  it('the sort reset warning is an alert dialog that Escape cancels', async () => {
+    const { el, fixture, component } = await page();
+    component.showSortResetModal = true;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const dialog = el.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(
+      el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
+    ).toBe('Reset Layout?');
+    expect(dialog.contains(document.activeElement)).toBeTrue();
+    press(document.activeElement!, 'Escape');
+    fixture.detectChanges();
+    expect(component.showSortResetModal).toBeFalse();
   });
 });

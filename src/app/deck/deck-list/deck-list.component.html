@@ -51,7 +51,6 @@
           (dragover)="onDeckDragOver(deck, $event)"
           (drop)="onDeckDrop(deck, $event)"
           (dragend)="onDeckDragEnd()"
-          (click)="openDeck(deck.id)"
         >
           <!-- Cover art -->
           <div
@@ -59,19 +58,32 @@
             [style.backgroundImage]="coverUri(deck) ? 'url(' + coverUri(deck) + ')' : 'none'"
             [class.no-cover]="!coverUri(deck)"
           >
-            <span class="no-cover-icon" *ngIf="!coverUri(deck)"><i class="bi bi-image"></i></span>
+            <span class="no-cover-icon" *ngIf="!coverUri(deck)"
+              ><i class="bi bi-image" aria-hidden="true"></i
+            ></span>
           </div>
 
           <div class="deck-info">
-            <!-- Name or rename input -->
-            <h3 class="deck-name" *ngIf="renamingDeckId !== deck.id">{{ deck.name }}</h3>
+            <!-- Name or rename input. The name is the tile's link, stretched over the tile
+                 (the collection list's pattern), so Tab, Enter, middle-click and open-in-new-tab
+                 all work. -->
+            <h2 class="deck-name" *ngIf="renamingDeckId !== deck.id">
+              <a
+                class="deck-link"
+                [routerLink]="['/deck', deck.id]"
+                [attr.aria-disabled]="deleting().has(deck.id) || null"
+                [attr.tabindex]="deleting().has(deck.id) ? -1 : null"
+                >{{ deck.name }}</a
+              >
+            </h2>
             <input
               *ngIf="renamingDeckId === deck.id"
               class="rename-input"
+              aria-label="Deck name"
               [(ngModel)]="renameDraft"
               (click)="$event.stopPropagation()"
-              (keydown.enter)="commitRename(deck)"
-              (keydown.escape)="cancelRename()"
+              (keydown.enter)="commitRename(deck); menuBtn.focus()"
+              (keydown.escape)="cancelRename(); menuBtn.focus()"
               (blur)="commitRename(deck)"
               autofocus
             />
@@ -88,30 +100,62 @@
               <div class="deck-actions" (click)="$event.stopPropagation()">
                 <!-- 3-dot menu button -->
                 <button
+                  #menuBtn
+                  type="button"
                   class="menu-btn"
                   [disabled]="deleting().has(deck.id)"
                   (click)="toggleMenu($event, deck.id)"
-                  title="Options"
                   [attr.aria-label]="'Options for ' + deck.name"
+                  aria-haspopup="menu"
                   [attr.aria-expanded]="menuDeckId === deck.id"
+                  [attr.aria-controls]="menuDeckId === deck.id ? 'deck-menu-' + deck.id : null"
                 >
-                  <i class="bi bi-three-dots-vertical"></i>
+                  <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                 </button>
 
-                <!-- Dropdown -->
-                <div class="deck-menu" *ngIf="menuDeckId === deck.id">
-                  <button class="menu-item" (click)="startRename($event, deck)">
-                    <i class="bi bi-pencil"></i> Rename
+                <!-- Dropdown: the shared menu keyboard model (MtgEngine#91). Escape and Tab
+                     close it and focus goes back to its trigger. -->
+                <div
+                  class="deck-menu"
+                  *ngIf="menuDeckId === deck.id"
+                  role="menu"
+                  [id]="'deck-menu-' + deck.id"
+                  [attr.aria-label]="'Options for ' + deck.name"
+                  appMenuKeys
+                  (menuClose)="closeMenu(); menuBtn.focus({ preventScroll: true })"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item"
+                    (click)="startRename($event, deck)"
+                  >
+                    <i class="bi bi-pencil" aria-hidden="true"></i> Rename
                   </button>
-                  <button class="menu-item" (click)="openFormatModal($event, deck)">
-                    <i class="bi bi-grid"></i> Set Format
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item"
+                    (click)="openFormatModal($event, deck)"
+                  >
+                    <i class="bi bi-grid" aria-hidden="true"></i> Set Format
                   </button>
-                  <button class="menu-item" (click)="openCoverPicker($event, deck)">
-                    <i class="bi bi-image"></i> Set Cover Image
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item"
+                    (click)="openCoverPicker($event, deck)"
+                  >
+                    <i class="bi bi-image" aria-hidden="true"></i> Set Cover Image
                   </button>
-                  <div class="menu-divider"></div>
-                  <button class="menu-item menu-item-danger" (click)="requestDelete($event, deck)">
-                    <i class="bi bi-trash"></i> Delete
+                  <div class="menu-divider" role="separator"></div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="menu-item menu-item-danger"
+                    (click)="requestDelete($event, deck)"
+                  >
+                    <i class="bi bi-trash" aria-hidden="true"></i> Delete
                   </button>
                 </div>
               </div>
@@ -135,15 +179,26 @@
 
   <!-- Create modal -->
   <div class="modal-overlay" *ngIf="showCreateForm" (click)="closeCreateForm()">
-    <div class="modal" (click)="$event.stopPropagation()">
+    <div
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-deck-title"
+      appDialogFocus
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="closeCreateForm()"
+    >
       <div class="modal-header">
-        <h2>New Deck</h2>
-        <button class="modal-close" (click)="closeCreateForm()"><i class="bi bi-x-lg"></i></button>
+        <h2 id="create-deck-title">New Deck</h2>
+        <button type="button" class="modal-close" aria-label="Close" (click)="closeCreateForm()">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
       </div>
       <form [formGroup]="createForm" (ngSubmit)="submitCreate()" class="modal-body">
         <div class="form-field">
-          <label class="form-label">Deck Name</label>
+          <label class="form-label" for="create-deck-name">Deck Name</label>
           <input
+            id="create-deck-name"
             class="form-input"
             type="text"
             formControlName="name"
@@ -151,13 +206,14 @@
             autofocus
           />
         </div>
-        <div class="form-field">
-          <label class="form-label">Format</label>
+        <div class="form-field" role="group" aria-labelledby="create-deck-format">
+          <span class="form-label" id="create-deck-format">Format</span>
           <div class="format-picker">
             <button
               type="button"
               class="format-opt"
               [class.is-active]="!createForm.value.format"
+              [attr.aria-pressed]="!createForm.value.format"
               (click)="createForm.patchValue({ format: null })"
             >
               None
@@ -166,6 +222,7 @@
               type="button"
               class="format-opt"
               [class.is-active]="createForm.value.format === 'commander'"
+              [attr.aria-pressed]="createForm.value.format === 'commander'"
               (click)="createForm.patchValue({ format: 'commander' })"
             >
               Commander
@@ -186,27 +243,42 @@
     *ngIf="showImportModal"
     (click)="importState !== 'loading' && closeImportModal()"
   >
-    <div class="modal import-modal" (click)="$event.stopPropagation()">
+    <div
+      class="modal import-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="import-deck-title"
+      appDialogFocus
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="importState !== 'loading' && closeImportModal()"
+    >
       <!-- Header -->
       <div class="modal-header">
-        <h2>Import Deck</h2>
+        <h2 id="import-deck-title">Import Deck</h2>
         <button
+          type="button"
           class="modal-close"
+          aria-label="Close"
           [disabled]="importState === 'loading'"
           (click)="closeImportModal()"
         >
-          <i class="bi bi-x-lg"></i>
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
 
       <!-- ── Idle / loading: show form ── -->
-      <div class="modal-body" *ngIf="importState === 'idle' || importState === 'loading'">
+      <div
+        class="modal-body"
+        *ngIf="importState === 'idle' || importState === 'loading'"
+        [attr.aria-busy]="importState === 'loading'"
+      >
         <!-- Deck name -->
         <div class="form-field">
-          <label class="form-label"
+          <label class="form-label" for="import-deck-name"
             >Deck Name <span class="form-hint">(optional — auto-detected from URL)</span></label
           >
           <input
+            id="import-deck-name"
             class="form-input"
             type="text"
             [(ngModel)]="importName"
@@ -215,19 +287,31 @@
           />
         </div>
 
-        <!-- Tabs -->
-        <div class="import-tabs">
+        <!-- Tabs: the shared tab keyboard model (arrows move and select). -->
+        <div class="import-tabs" role="tablist" aria-label="Import from" appTabKeys>
           <button
+            type="button"
+            role="tab"
+            id="import-tab-text"
             class="import-tab"
+            aria-controls="import-panel"
             [class.is-active]="importTab === 'text'"
+            [attr.aria-selected]="importTab === 'text'"
+            [attr.tabindex]="importTab === 'text' ? 0 : -1"
             (click)="importTab = 'text'"
             [disabled]="importState === 'loading'"
           >
             Paste List
           </button>
           <button
+            type="button"
+            role="tab"
+            id="import-tab-url"
             class="import-tab"
+            aria-controls="import-panel"
             [class.is-active]="importTab === 'url'"
+            [attr.aria-selected]="importTab === 'url'"
+            [attr.tabindex]="importTab === 'url' ? 0 : -1"
             (click)="importTab = 'url'"
             [disabled]="importState === 'loading'"
           >
@@ -235,42 +319,52 @@
           </button>
         </div>
 
-        <!-- Text tab -->
-        <div class="form-field" *ngIf="importTab === 'text'">
-          <label class="form-label">Deck List</label>
-          <textarea
-            class="import-textarea"
-            [(ngModel)]="importText"
-            placeholder="4 Lightning Bolt&#10;4 Counterspell&#10;1 Sol Ring&#10;&#10;// Paste any standard deck list format"
-            [disabled]="importState === 'loading'"
-          ></textarea>
-        </div>
+        <div
+          id="import-panel"
+          role="tabpanel"
+          [attr.aria-labelledby]="importTab === 'text' ? 'import-tab-text' : 'import-tab-url'"
+        >
+          <!-- Text tab -->
+          <div class="form-field" *ngIf="importTab === 'text'">
+            <label class="form-label" for="import-deck-text">Deck List</label>
+            <textarea
+              id="import-deck-text"
+              class="import-textarea"
+              [(ngModel)]="importText"
+              placeholder="4 Lightning Bolt&#10;4 Counterspell&#10;1 Sol Ring&#10;&#10;// Paste any standard deck list format"
+              [disabled]="importState === 'loading'"
+            ></textarea>
+          </div>
 
-        <!-- URL tab -->
-        <div class="form-field" *ngIf="importTab === 'url'">
-          <label class="form-label">Deck URL</label>
-          <input
-            class="form-input"
-            type="url"
-            [(ngModel)]="importUrl"
-            placeholder="https://www.moxfield.com/decks/..."
-            [disabled]="importState === 'loading'"
-          />
-          <span class="form-hint" style="margin-top: 6px"
-            >Supports Moxfield and Archidekt links.</span
-          >
+          <!-- URL tab -->
+          <div class="form-field" *ngIf="importTab === 'url'">
+            <label class="form-label" for="import-deck-url">Deck URL</label>
+            <input
+              id="import-deck-url"
+              class="form-input"
+              type="url"
+              [(ngModel)]="importUrl"
+              placeholder="https://www.moxfield.com/decks/..."
+              aria-describedby="import-deck-url-hint"
+              [disabled]="importState === 'loading'"
+            />
+            <span class="form-hint" id="import-deck-url-hint" style="margin-top: 6px"
+              >Supports Moxfield and Archidekt links.</span
+            >
+          </div>
         </div>
 
         <!-- Format -->
-        <div class="form-field">
-          <label class="form-label"
-            >Format <span class="form-hint">(optional — auto-detected)</span></label
+        <div class="form-field" role="group" aria-labelledby="import-deck-format">
+          <span class="form-label" id="import-deck-format"
+            >Format <span class="form-hint">(optional — auto-detected)</span></span
           >
           <div class="format-picker">
             <button
               type="button"
               class="format-opt"
               [class.is-active]="!importFormat"
+              [attr.aria-pressed]="!importFormat"
               (click)="importFormat = null"
               [disabled]="importState === 'loading'"
             >
@@ -280,6 +374,7 @@
               type="button"
               class="format-opt"
               [class.is-active]="importFormat === 'commander'"
+              [attr.aria-pressed]="importFormat === 'commander'"
               (click)="importFormat = 'commander'"
               [disabled]="importState === 'loading'"
             >
@@ -314,9 +409,13 @@
 
       <!-- ── Done: show result ── -->
       <div class="modal-body" *ngIf="importState === 'done' && importResult">
-        <div class="import-result-ok">
-          <span class="import-result-icon"><i class="bi bi-check-circle-fill"></i></span>
-          <div>
+        <div class="import-result-ok" role="status">
+          <span class="import-result-icon"
+            ><i class="bi bi-check-circle-fill" aria-hidden="true"></i
+          ></span>
+          <!-- Also the description of Open Deck, which takes focus: a status region that
+               arrives with its text is not read out by every screen reader. -->
+          <div id="import-result-summary">
             <div class="import-result-title">{{ importResult.deck.name }}</div>
             <div class="import-result-sub">
               {{ importResult.cardsResolved }} of {{ importResult.cardsTotal }} cards imported
@@ -333,21 +432,38 @@
         </div>
         <div class="modal-actions">
           <button type="button" class="cancel-btn" (click)="closeImportModal()">Close</button>
-          <button type="button" class="submit-btn" (click)="goToImportedDeck()">Open Deck →</button>
+          <button
+            type="button"
+            class="submit-btn"
+            data-import-outcome-focus
+            aria-describedby="import-result-summary"
+            (click)="goToImportedDeck()"
+          >
+            Open Deck →
+          </button>
         </div>
       </div>
 
       <!-- ── Error ── -->
       <div class="modal-body" *ngIf="importState === 'error'">
-        <div class="import-result-error">
-          <span class="import-result-icon"><i class="bi bi-x-circle-fill"></i></span>
+        <div class="import-result-error" role="alert">
+          <span class="import-result-icon"
+            ><i class="bi bi-x-circle-fill" aria-hidden="true"></i
+          ></span>
           <div>
             <div class="import-result-title">Import failed</div>
             <div class="import-result-sub">{{ importError }}</div>
           </div>
         </div>
         <div class="modal-actions">
-          <button type="button" class="cancel-btn" (click)="importState = 'idle'">← Back</button>
+          <button
+            type="button"
+            class="cancel-btn"
+            data-import-outcome-focus
+            (click)="backToImportForm()"
+          >
+            ← Back
+          </button>
           <button type="button" class="cancel-btn" (click)="closeImportModal()">Close</button>
         </div>
       </div>
@@ -356,19 +472,30 @@
 
   <!-- Format modal -->
   <div class="modal-overlay" *ngIf="showFormatModal" (click)="closeFormatModal()">
-    <div class="modal" (click)="$event.stopPropagation()">
+    <div
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="format-deck-title"
+      appDialogFocus
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="closeFormatModal()"
+    >
       <div class="modal-header">
-        <h2>Set Format</h2>
-        <button class="modal-close" (click)="closeFormatModal()"><i class="bi bi-x-lg"></i></button>
+        <h2 id="format-deck-title">Set Format</h2>
+        <button type="button" class="modal-close" aria-label="Close" (click)="closeFormatModal()">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
       </div>
       <div class="modal-body">
-        <div class="form-field">
-          <label class="form-label">Format</label>
+        <div class="form-field" role="group" aria-labelledby="format-deck-label">
+          <span class="form-label" id="format-deck-label">Format</span>
           <div class="format-picker">
             <button
               type="button"
               class="format-opt"
               [class.is-active]="!formatDraft"
+              [attr.aria-pressed]="!formatDraft"
               (click)="formatDraft = null"
             >
               None
@@ -377,6 +504,7 @@
               type="button"
               class="format-opt"
               [class.is-active]="formatDraft === 'commander'"
+              [attr.aria-pressed]="formatDraft === 'commander'"
               (click)="formatDraft = 'commander'"
             >
               Commander
