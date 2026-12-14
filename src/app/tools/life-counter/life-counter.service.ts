@@ -320,16 +320,26 @@ export class LifeCounterService {
   /**
    * Steps the table back one move. Each seat keeps the sign-in it has now: a signed-out or
    * spent seat token is dead on the server, so restoring it would only show a player as signed
-   * in and fail the filing on that seat.
+   * in and fail the filing on that seat. The name travels with the sign-in: a seat whose
+   * sign-in changed since that move keeps the name it has now, or the game would be filed
+   * under the old seat name against the signed-in account.
    */
   undo(): void {
     const previous = this.undoStack.pop();
     if (!previous) return;
     this.undoDepth.set(this.undoStack.length);
-    const accounts = new Map(this.state().seats.map((seat) => [seat.id, seat.account]));
+    const now = new Map(this.state().seats.map((seat) => [seat.id, seat]));
     const restored = {
       ...previous,
-      seats: previous.seats.map((seat) => ({ ...seat, account: accounts.get(seat.id) ?? null })),
+      seats: previous.seats.map((seat) => {
+        const current = now.get(seat.id) ?? { ...seat, account: null };
+        const signInChanged = current.account?.token !== seat.account?.token;
+        return {
+          ...seat,
+          account: current.account,
+          name: signInChanged ? current.name : seat.name,
+        };
+      }),
     };
     this.state.set(restored);
     this.persist(restored);

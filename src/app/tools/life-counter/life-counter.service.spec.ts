@@ -279,7 +279,31 @@ describe('LifeCounterService', () => {
 
     expect(seatAt(1).life).toBe(40);
     expect(seatAt(0).account?.token).toBe('live');
+    // The name came with the sign-in, so it stays with it: the game is filed under this name.
+    expect(seatAt(0).name).toBe('Nissa');
     expect(sut.canUndo()).toBeFalse();
+  });
+
+  it('keeps the name of a different account that took the seat after the move', () => {
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'first'));
+    sut.adjustLife(seatAt(1).id, -3);
+    sut.signOut(seatAt(0).id);
+    sut.signIn(seatAt(0).id, makeSeatAccount('Chandra', 'second'));
+
+    sut.undo();
+
+    expect(seatAt(0).account?.token).toBe('second');
+    expect(seatAt(0).name).toBe('Chandra');
+  });
+
+  it('still undoes a rename made while the seat was signed in', () => {
+    sut.signIn(seatAt(0).id, makeSeatAccount('Nissa', 'live'));
+    sut.rename(seatAt(0).id, 'Nissa the Worldwaker');
+
+    sut.undo();
+
+    expect(seatAt(0).name).toBe('Nissa');
+    expect(seatAt(0).account?.token).toBe('live');
   });
 
   // ---- Accounts ----------------------------------------------------------------------------------------
