@@ -6671,6 +6671,11 @@ app-deck-detail {
 :focus-visible {
   outline-color: var(--focus);
 }
+// After a navigation RouteFocusService moves focus to the page h1 so the next Tab continues
+// into the page. A heading is not a control, so it draws no ring, the same as main does.
+main h1[tabindex='-1']:focus {
+  outline: none;
+}
 
 html {
   font-size: calc(16px * var(--text-scale, 1));
