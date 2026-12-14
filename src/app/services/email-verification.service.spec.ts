@@ -39,12 +39,10 @@ describe('EmailVerificationService', () => {
     expect(service.account()?.email).toBe('nissa@example.test');
   }));
 
-  it('waits a turn before reading, so the request carries the token AuthEffects stores', fakeAsync(() => {
+  it('reads the status in the same turn the session starts, with no deliberate delay', () => {
     start('jwt');
-    http.expectNone('/api/account');
-    tick();
     http.expectOne('/api/account').flush(ACCOUNT);
-  }));
+  });
 
   it('asks nothing while signed out, and forgets the account and dismissal at sign-out', fakeAsync(() => {
     const service = start(null);
