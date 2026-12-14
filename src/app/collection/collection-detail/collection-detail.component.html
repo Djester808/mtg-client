@@ -381,6 +381,7 @@
                   class="card-wrap"
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [attr.data-card-id]="card.id"
+                  tabindex="-1"
                   (mouseenter)="onCardHover(card)"
                   (mouseleave)="onCardLeave()"
                 >

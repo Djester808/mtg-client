@@ -1315,6 +1315,14 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     expect(el.querySelector('.card-tile.has-info')).not.toBeNull();
   });
 
+  it('a mouse click on a touch-screen laptop still toggles the description, with no sheet', async () => {
+    // (hover: none) only answers for a click that names no pointer; a mouse is a mouse.
+    const { el, tap, sheet } = await render([bolt()], { touchDevice: true });
+    tap(pointerClick('mouse'));
+    expect(sheet()).toBeNull();
+    expect(el.querySelector('.card-tile.has-info')).not.toBeNull();
+  });
+
   it('a click that names no pointer asks whether the device can hover', async () => {
     const touchDevice = await render([bolt()], { touchDevice: true });
     touchDevice.tap(new MouseEvent('click', { bubbles: true }));
@@ -1392,6 +1400,21 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     document.querySelector<HTMLElement>('.qty-sheet-scrim')!.click();
     fixture.detectChanges();
     expect(sheet()).withContext('backdrop').toBeNull();
+  });
+
+  it('closing the sheet returns focus to the tapped tile', async () => {
+    const { fixture, el, tap, sheet } = await render([bolt()]);
+    const tile = el.querySelector<HTMLElement>('.card-wrap[data-card-id="bolt"]')!;
+
+    tap(pointerClick('touch'));
+    sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).withContext('Escape').toBe(tile);
+
+    tap(pointerClick('touch'));
+    sheet()!.querySelector<HTMLButtonElement>('.qty-sheet-close')!.click();
+    fixture.detectChanges();
+    expect(document.activeElement).withContext('Close').toBe(tile);
   });
 
   it('a tap inside the sheet does not close it', async () => {

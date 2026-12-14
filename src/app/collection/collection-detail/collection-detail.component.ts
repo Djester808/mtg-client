@@ -773,6 +773,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     if (!this.selectMode && this.isTouchTap(e)) {
       this.lastTileClick = null;
       this.tileInfoId = null;
+      // A tap focuses nothing, so the sheet would hand focus back to the page on close.
+      // Focus the tile first: the sheet takes the focused element as its opener.
+      (e.target as Element | null)
+        ?.closest<HTMLElement>('.card-wrap')
+        ?.focus({ preventScroll: true });
       this.qtySheetId = card.id;
       return;
     }
