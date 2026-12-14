@@ -35,6 +35,9 @@ import {
   focusTileMenuButton,
 } from '../../components/confirm-dialog/delete-focus';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { MenuKeysDirective } from '../../shared/menu-keys.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 @Component({
   selector: 'app-deck-list',
@@ -46,6 +49,9 @@ import { describeHttpError } from '../../utils/http-error.utils';
     RouterLink,
     CoverPickerModalComponent,
     ConfirmDialogComponent,
+    DialogFocusDirective,
+    MenuKeysDirective,
+    TabKeysDirective,
   ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],
@@ -151,11 +157,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
     localStorage.setItem(this.ORDER_KEY, JSON.stringify(this.sortedDecks.map((d) => d.id)));
   }
 
-  openDeck(id: string): void {
-    if (this.deleting().has(id)) return;
-    this.router.navigate(['/deck', id]);
-  }
-
   openCreateForm(): void {
     this.createForm.reset({ name: '', format: null });
     this.showCreateForm = true;
@@ -178,6 +179,8 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   openFormatModal(event: Event, deck: DeckDto): void {
     event.stopPropagation();
+    // The menu item goes away with the menu; the dialog returns focus to the trigger.
+    focusTileMenuButton(event, '.deck-actions');
     this.menuDeckId = null;
     this.formatModalDeck = deck;
     this.formatDraft = deck.format ?? null;
@@ -262,10 +265,15 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.menuDeckId = null;
     this.renamingDeckId = deck.id;
     this.renameDraft = deck.name;
-    this.cdr.markForCheck();
+    // The field replaces the menu item that had focus; `autofocus` only works on page load.
+    this.cdr.detectChanges();
+    this.host.nativeElement.querySelector<HTMLElement>('.rename-input')?.focus();
   }
 
   commitRename(deck: DeckDto): void {
+    // Enter and Escape move focus back to the menu button, and the field's blur then calls
+    // this again: once the rename has ended, that call must not save (or save twice).
+    if (this.renamingDeckId !== deck.id) return;
     const name = this.renameDraft.trim();
     if (name && name !== deck.name) {
       this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, name }));
@@ -317,16 +325,31 @@ export class DeckListComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (result) => {
           this.importResult = result;
-          this.importState = 'done';
           this.store.dispatch(DeckActions.loadDecks());
-          this.cdr.markForCheck();
+          this.showImportStep('done', '[data-import-outcome-focus]');
         },
         error: (err) => {
           this.importError = describeHttpError(err, 'Import failed.');
-          this.importState = 'error';
-          this.cdr.markForCheck();
+          this.showImportStep('error', '[data-import-outcome-focus]');
         },
       });
+  }
+
+  /** From the error back to the form, at the field that holds the list or link. */
+  backToImportForm(): void {
+    this.showImportStep('idle', '.import-textarea, .import-modal input[type=url]');
+  }
+
+  /**
+   * Swaps the import dialog's body. The control that had focus goes with the old body, so
+   * focus moves to `focusSelector` in the new one rather than dropping out of the dialog.
+   */
+  private showImportStep(state: 'idle' | 'done' | 'error', focusSelector: string): void {
+    this.importState = state;
+    this.cdr.detectChanges();
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`.import-modal :is(${focusSelector})`)
+      ?.focus();
   }
 
   goToImportedDeck(): void {
@@ -340,6 +363,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   openCoverPicker(event: Event, deck: DeckDto): void {
     event.stopPropagation();
+    focusTileMenuButton(event, '.deck-actions');
     this.menuDeckId = null;
     this.coverPickerDeck = deck;
     this.cdr.markForCheck();

@@ -66,8 +66,19 @@ import {
 } from '../../components/select-menu/select-menu.component';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { selectForumPublishLoading } from '../../store/forum/forum.selectors';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 
 export type ViewMode = 'list' | 'visual' | 'free';
+
+/** A validation check that lists the cards breaking it. */
+export type ViolationType = 'banned' | 'singleton' | 'color-id';
+
+export interface ViolationCheck {
+  type: ViolationType;
+  label: string;
+  count: number;
+}
 
 export interface FreeColumn {
   id: string;
@@ -114,6 +125,8 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     CardTileComponent,
     OracleSymbolsPipe,
     ScrollEdgesDirective,
+    DialogFocusDirective,
+    MenuKeysDirective,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
@@ -3085,9 +3098,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   // ---- Violation detail panel ------------------------------------
 
-  violationPanelType: 'banned' | 'singleton' | 'color-id' | null = null;
+  violationPanelType: ViolationType | null = null;
 
-  openViolationPanel(type: 'banned' | 'singleton' | 'color-id', e: MouseEvent): void {
+  private checksMemo: { deck: DeckDetailDto; checks: ViolationCheck[] } | null = null;
+
+  /** The three checks that can open a violation list, with how many cards break each. */
+  violationChecks(deck: DeckDetailDto): ViolationCheck[] {
+    if (this.checksMemo?.deck === deck) return this.checksMemo.checks;
+    const checks: ViolationCheck[] = [
+      { type: 'singleton', label: 'Singleton', count: this.singletonViolations(deck).length },
+      { type: 'color-id', label: 'Color ID', count: this.colorIdentityViolations(deck).length },
+      { type: 'banned', label: 'Legality', count: this.notLegalInCommander(deck).length },
+    ];
+    this.checksMemo = { deck, checks };
+    return checks;
+  }
+
+  trackCheck(_: number, check: ViolationCheck): ViolationType {
+    return check.type;
+  }
+
+  openViolationPanel(type: ViolationType, e: MouseEvent): void {
     e.stopPropagation();
     this.bracketInfoOpen = false;
     this.violationPanelType = this.violationPanelType === type ? null : type;
@@ -3128,6 +3159,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   removeViolatingCard(card: CollectionCardDto): void {
+    // The card's row, and the button that was pressed, leave the list; keep focus in it.
+    this.host.nativeElement.querySelector<HTMLElement>('.violation-panel .vp-close')?.focus();
     this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId: card.id }));
   }
 

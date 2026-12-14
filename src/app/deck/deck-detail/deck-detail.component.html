@@ -268,67 +268,32 @@
             ></span>
             Commander
           </span>
-          <span
-            class="cp-check"
-            [class.ok]="singletonViolations(deck).length === 0"
-            [class.bad-singleton]="singletonViolations(deck).length > 0"
-            [class.is-open]="violationPanelType === 'singleton'"
-            [class.clickable]="singletonViolations(deck).length > 0"
-            (click)="
-              singletonViolations(deck).length > 0 && openViolationPanel('singleton', $event)
-            "
-          >
-            <span class="cp-check-icon"
-              ><i
-                class="bi"
-                [class.bi-check-lg]="singletonViolations(deck).length === 0"
-                [class.bi-x-lg]="singletonViolations(deck).length > 0"
-              ></i
-            ></span>
-            Singleton<ng-container *ngIf="singletonViolations(deck).length > 0">
-              ({{ singletonViolations(deck).length }})</ng-container
+          <!-- A check with violations opens their list, so it is a button (MtgEngine#243);
+               a passing check opens nothing and stays text. -->
+          <ng-container *ngFor="let check of violationChecks(deck); trackBy: trackCheck">
+            <button
+              *ngIf="check.count > 0; else passingCheck"
+              type="button"
+              class="cp-check clickable"
+              [class.bad-singleton]="check.type === 'singleton'"
+              [class.bad-color-id]="check.type === 'color-id'"
+              [class.bad-banned]="check.type === 'banned'"
+              [class.is-open]="violationPanelType === check.type"
+              [attr.data-check]="check.type"
+              [attr.aria-expanded]="violationPanelType === check.type"
+              [attr.aria-controls]="violationPanelType === check.type ? 'violation-panel' : null"
+              (click)="openViolationPanel(check.type, $event)"
             >
-          </span>
-          <span
-            class="cp-check"
-            [class.ok]="colorIdentityViolations(deck).length === 0"
-            [class.bad-color-id]="colorIdentityViolations(deck).length > 0"
-            [class.is-open]="violationPanelType === 'color-id'"
-            [class.clickable]="colorIdentityViolations(deck).length > 0"
-            (click)="
-              colorIdentityViolations(deck).length > 0 && openViolationPanel('color-id', $event)
-            "
-          >
-            <span class="cp-check-icon"
-              ><i
-                class="bi"
-                [class.bi-check-lg]="colorIdentityViolations(deck).length === 0"
-                [class.bi-x-lg]="colorIdentityViolations(deck).length > 0"
-              ></i
-            ></span>
-            Color ID<ng-container *ngIf="colorIdentityViolations(deck).length > 0">
-              ({{ colorIdentityViolations(deck).length }})</ng-container
-            >
-          </span>
-          <span
-            class="cp-check"
-            [class.ok]="notLegalInCommander(deck).length === 0"
-            [class.bad-banned]="notLegalInCommander(deck).length > 0"
-            [class.is-open]="violationPanelType === 'banned'"
-            [class.clickable]="notLegalInCommander(deck).length > 0"
-            (click)="notLegalInCommander(deck).length > 0 && openViolationPanel('banned', $event)"
-          >
-            <span class="cp-check-icon"
-              ><i
-                class="bi"
-                [class.bi-check-lg]="notLegalInCommander(deck).length === 0"
-                [class.bi-x-lg]="notLegalInCommander(deck).length > 0"
-              ></i
-            ></span>
-            Legality<ng-container *ngIf="notLegalInCommander(deck).length > 0">
-              ({{ notLegalInCommander(deck).length }})</ng-container
-            >
-          </span>
+              <span class="cp-check-icon"><i class="bi bi-x-lg" aria-hidden="true"></i></span>
+              {{ check.label }} ({{ check.count }})
+            </button>
+            <ng-template #passingCheck>
+              <span class="cp-check ok">
+                <span class="cp-check-icon"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+                {{ check.label }}
+              </span>
+            </ng-template>
+          </ng-container>
           <span
             class="cp-check info-gc"
             *ngIf="gameChangerCards(deck).length > 0"
@@ -369,24 +334,37 @@
         *ngIf="violationPanelType"
         (click)="closeViolationPanel()"
       ></div>
+      <!-- A dialog over the page: focus moves in, stays in, and goes back to the check that
+           opened it when it closes (MtgEngine#243). -->
       <div
         class="violation-panel"
+        id="violation-panel"
         *ngIf="violationPanelType"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="violation-panel-title"
+        appDialogFocus
+        (keydown.escape)="closeViolationPanel()"
         [class.vp-banned]="violationPanelType === 'banned'"
         [class.vp-singleton]="violationPanelType === 'singleton'"
         [class.vp-color-id]="violationPanelType === 'color-id'"
       >
         <div class="vp-header">
-          <span class="vp-title">{{ violationPanelTitle() }}</span>
-          <span class="vp-hint">Click a card to view · <i class="bi bi-trash3"></i> to remove</span>
-          <button class="vp-close" (click)="closeViolationPanel()">
-            <i class="bi bi-x-lg"></i>
+          <h2 class="vp-title" id="violation-panel-title">{{ violationPanelTitle() }}</h2>
+          <span class="vp-hint"
+            >Click a card to view · <i class="bi bi-trash3" role="img" aria-label="Remove"></i> to
+            remove</span
+          >
+          <button type="button" class="vp-close" aria-label="Close" (click)="closeViolationPanel()">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
           </button>
         </div>
         <div class="vp-cards">
           <div class="vp-card-item" *ngFor="let c of violationPanelCards(deck)">
+            <!-- The name below is the keyboard path to the same card. -->
             <div
               class="vp-thumb"
+              aria-hidden="true"
               [style.backgroundImage]="
                 c.cardDetails?.imageUriNormal || c.cardDetails?.imageUriSmall
                   ? 'url(' + (c.cardDetails!.imageUriNormal ?? c.cardDetails!.imageUriSmall) + ')'
@@ -402,9 +380,9 @@
               </div>
             </div>
             <div class="vp-card-info">
-              <span class="vp-card-name" (click)="openCard(c)">{{
-                c.cardDetails?.name ?? c.oracleId
-              }}</span>
+              <button type="button" class="vp-card-name" (click)="openCard(c)">
+                {{ c.cardDetails?.name ?? c.oracleId }}
+              </button>
               <span class="vp-card-type">{{ typeLine(c) }}</span>
               <span class="vp-card-note" *ngIf="violationPanelType === 'singleton'">
                 {{ totalOracleCount(c, deck) }} copies in deck
@@ -416,8 +394,14 @@
                 {{ notLegalNote(c, deck) }}
               </span>
             </div>
-            <button class="vp-remove-btn" (click)="removeViolatingCard(c)" title="Remove from deck">
-              <i class="bi bi-trash3"></i>
+            <button
+              type="button"
+              class="vp-remove-btn"
+              (click)="removeViolatingCard(c)"
+              title="Remove from deck"
+              [attr.aria-label]="'Remove ' + (c.cardDetails?.name ?? c.oracleId) + ' from deck'"
+            >
+              <i class="bi bi-trash3" aria-hidden="true"></i>
             </button>
           </div>
         </div>

@@ -831,3 +831,44 @@
   min-height: 44px;
   min-width: 44px;
 }
+
+// ---- Keyboard and screen-reader access ---------------------------------------
+// The collection list's tile pattern (MtgEngine#91): the name is the real <a>, its ::after
+// covers the tile, and the actions sit above it so the 3-dot trigger stays its own control.
+.deck-card {
+  position: relative;
+
+  &:has(.deck-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.deck-link {
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.deck-actions {
+  z-index: 2;
+}
+
+.menu-btn,
+.menu-item,
+.modal-close {
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}

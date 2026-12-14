@@ -5649,6 +5649,7 @@ app-deck-detail {
   }
 
   .vp-title {
+    margin: 0;
     font-family: var(--font-display);
     font-size: calc(12px * var(--text-scale, 1));
     font-weight: 700;
@@ -5750,6 +5751,14 @@ app-deck-detail {
   }
 
   .vp-card-name {
+    // A button (it opens the card), drawn as the plain name it was.
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font-family: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
     font-size: calc(10px * var(--text-scale, 1));
     font-weight: 600;
     color: var(--text-primary);
@@ -5811,6 +5820,15 @@ app-deck-detail {
 
   .cp-check.clickable {
     cursor: pointer;
+    // A check that opens its violation list is a <button> (MtgEngine#243); these keep it
+    // drawn exactly like the passing checks beside it, which are text.
+    margin: 0;
+    line-height: inherit;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
   }
 
   .cp-check.clickable:hover {
