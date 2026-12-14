@@ -179,6 +179,40 @@ describe('CollectionDetailComponent — onPanelCardAdd', () => {
   });
 });
 
+// ── bulk edit answer (MtgEngine#115) ─────────────────────────────────────────
+
+describe('CollectionDetailComponent — a bulk edit answer', () => {
+  let component: CollectionDetailComponent;
+  let store: MockStore;
+
+  beforeEach(async () => {
+    await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    component = fixture.componentInstance;
+    store = TestBed.inject(MockStore);
+    spyOn(store, 'dispatch');
+    fixture.detectChanges();
+    (store.dispatch as jasmine.Spy).calls.reset();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('applies the changes in place without fetching the page again', () => {
+    const result = { rows: [], removedIds: ['r1'], summary: null };
+    component.bulkChanged('col-1', result);
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+      [CollectionActions.bulkEditSuccess({ collectionId: 'col-1', result })],
+    ]);
+  });
+
+  it('fetches the page again after an undo', () => {
+    component.bulkChanged('col-1', null);
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+      [CollectionActions.refreshCollection({ id: 'col-1' })],
+    ]);
+  });
+});
+
 // ── scanned card (MtgEngine#123) ─────────────────────────────────────────────
 
 describe('CollectionDetailComponent — adding a scanned card', () => {
