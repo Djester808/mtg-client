@@ -12,6 +12,7 @@ import {
   SeatArtSource,
   commanderKey,
 } from '../../models/life-counter.models';
+import { randomUuid } from '../../utils/uuid';
 
 /** The table state, minus the pictures. Small enough to write on every tap. */
 const STATE_KEY = 'mtg.life-counter.state.v1';
@@ -500,7 +501,7 @@ type StoredState = Partial<Omit<LifeCounterState, 'seats'>> & {
 
 /** A fresh id per game, so a retried filing is recognised as the same game. */
 function newGameId(): string {
-  return crypto.randomUUID();
+  return randomUuid();
 }
 
 function clamp(value: number, low: number, high: number): number {
@@ -510,7 +511,7 @@ function clamp(value: number, low: number, high: number): number {
 /**
  * A seat id that is stable within a game and unique across them.
  *
- * Not `crypto.randomUUID()` only because commander-damage keys are built from it and a
+ * Not `randomUuid()` only because commander-damage keys are built from it and a
  * readable one makes a stored table legible; the timestamp is what keeps two games' seats
  * from sharing a saved picture.
  */
