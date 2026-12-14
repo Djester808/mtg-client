@@ -94,6 +94,105 @@ describe('SeatSheetComponent', () => {
     }
   });
 
+  // ---- Tabs: the shared keyboard model (TabKeysDirective) --------------------------------
+
+  describe('tabs', () => {
+    const el = (): HTMLElement => fixture.nativeElement;
+    const tabs = (): HTMLButtonElement[] => Array.from(el().querySelectorAll('.sheet-tab'));
+    const tab = (label: string): HTMLButtonElement =>
+      tabs().find((t) => t.textContent!.trim() === label)!;
+    const label = (node: Element | null): string => node?.textContent?.trim() ?? '';
+    const selected = (): string => label(el().querySelector('.sheet-tab[aria-selected="true"]'));
+
+    /** A real keydown on the focused tab, bubbling to the tablist the way a keyboard's does. */
+    function press(key: string): void {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      );
+      fixture.detectChanges();
+    }
+
+    beforeEach(() => {
+      document.body.appendChild(el());
+      tab('Counters').focus();
+    });
+    afterEach(() => el().remove());
+
+    /** Something only that tab's panel draws. */
+    const content: Record<string, string> = {
+      Counters: '.stepper',
+      Commander: '.section-note',
+      Seat: 'input[name="seatName"]',
+    };
+
+    it('moves to and selects the next and previous tab with Right and Left, wrapping', () => {
+      const walk: string[] = [];
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft']) {
+        press(key);
+        expect(label(document.activeElement)).withContext(key).toBe(selected());
+        expect(el().querySelector(`.sheet-body ${content[selected()]}`))
+          .withContext(`${key}: the ${selected()} panel`)
+          .not.toBeNull();
+        walk.push(selected());
+      }
+      expect(walk).toEqual(['Commander', 'Seat', 'Counters', 'Seat']);
+    });
+
+    it('jumps to the last and first tab with End and Home', () => {
+      press('End');
+      expect(selected()).toBe('Seat');
+      expect(document.activeElement).toBe(tab('Seat'));
+      press('Home');
+      expect(selected()).toBe('Counters');
+      expect(document.activeElement).toBe(tab('Counters'));
+    });
+
+    it('keeps only the selected tab in the Tab order, in a named tablist', () => {
+      expect(el().querySelector('[role="tablist"]')!.getAttribute('aria-label')).toBe(
+        'Seat options',
+      );
+      expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+      press('ArrowRight');
+      expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
+    });
+
+    it('labels the panel by whichever tab is selected', () => {
+      const panel = el().querySelector<HTMLElement>('[role="tabpanel"]')!;
+      for (const t of tabs()) {
+        // The ids have to resolve: matching blanks would satisfy a plain equality check.
+        expect(document.getElementById(t.getAttribute('aria-controls')!)).toBe(panel);
+        expect(document.getElementById(t.id)).toBe(t);
+      }
+      for (const key of ['ArrowRight', 'ArrowRight']) {
+        press(key);
+        const by = panel.getAttribute('aria-labelledby')!;
+        expect(label(document.getElementById(by))).toBe(selected());
+      }
+    });
+  });
+
+  // Opening the sheet from the seat's button must put the keyboard inside it: a modal that
+  // leaves focus on the page behind leaves its tabs unreachable from the keyboard.
+  it('takes focus when it opens and gives it back to the opener when it closes', () => {
+    fixture.destroy();
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const sheet = TestBed.createComponent(SeatSheetComponent);
+    document.body.appendChild(sheet.nativeElement);
+    try {
+      sheet.componentRef.setInput('seat', seats()[0]);
+      sheet.componentRef.setInput('allSeats', seats());
+      sheet.detectChanges();
+      expect(document.activeElement).toBe(sheet.nativeElement.querySelector('.sheet-close'));
+      sheet.destroy();
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      sheet.nativeElement.remove();
+      opener.remove();
+    }
+  });
+
   // ---- Commander damage ----------------------------------------------------------------
 
   it('lists a row for every other player, not for itself', () => {
