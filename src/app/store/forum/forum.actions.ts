@@ -38,5 +38,7 @@ export const ForumActions = createActionGroup({
 
     /** The member hid or reported a comment, so it leaves their view (MtgEngine#139). */
     'Comment Hidden': props<{ commentId: string; postId: string }>(),
+    /** The member blocked this author: every comment of theirs on the open post goes. */
+    'Comment Author Blocked': props<{ postId: string; username: string }>(),
   },
 });

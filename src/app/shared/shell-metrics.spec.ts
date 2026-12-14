@@ -1,4 +1,4 @@
-import { navBarBottom } from './shell-metrics';
+import { navBarBottom, safeAreaBox } from './shell-metrics';
 
 /**
  * Karma loads global.scss, so these read the real tokens. A desktop browser has no safe-area
@@ -35,5 +35,37 @@ describe('navBarBottom', () => {
     } finally {
       frame.remove();
     }
+  });
+});
+
+describe('safeAreaBox', () => {
+  const root = document.documentElement;
+  const edges = ['top', 'right', 'bottom', 'left'];
+
+  afterEach(() => edges.forEach((e) => root.style.removeProperty(`--safe-${e}`)));
+
+  it('is the whole viewport where the screen has no insets', () => {
+    expect(safeAreaBox(document)).toEqual({
+      top: 0,
+      right: root.clientWidth,
+      bottom: root.clientHeight,
+      left: 0,
+    });
+  });
+
+  it('stands each edge in by its own inset', () => {
+    edges.forEach((e, i) => root.style.setProperty(`--safe-${e}`, `${(i + 1) * 10}px`));
+    expect(safeAreaBox(document)).toEqual({
+      top: 10,
+      right: root.clientWidth - 20,
+      bottom: root.clientHeight - 30,
+      left: 40,
+    });
+  });
+
+  it('leaves nothing behind in the page it measured', () => {
+    const count = document.body.childElementCount;
+    safeAreaBox(document);
+    expect(document.body.childElementCount).toBe(count);
   });
 });

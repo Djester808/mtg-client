@@ -39,14 +39,12 @@
   }
 }
 
-// Re-parented to <body> and placed in viewport coordinates by the component.
+// Re-parented to <body>; the component places and sizes it in viewport coordinates.
 .content-menu {
   position: fixed;
   @include popup-menu-panel;
   // Above the page and the navbar, below the dialogs (1200).
   z-index: 1100;
-  min-width: 200px;
-  max-width: min(280px, calc(100vw - 24px));
 }
 
 @include popup-menu-keyframes;

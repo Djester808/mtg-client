@@ -15,3 +15,28 @@ export function navBarBottom(doc: Document): number {
   probe.remove();
   return top;
 }
+
+/** The part of the viewport clear of the notch, the rounded corners and the home indicator. */
+export interface SafeBox {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * The safe area in viewport coordinates, for code that places a fixed element itself (a
+ * menu opened from TypeScript) and so cannot use the CSS `safe-area-padding` mixin. Read
+ * through a probe inset by the four `--safe-*` tokens, the same way {@link navBarBottom}
+ * resolves `--nav-top`.
+ */
+export function safeAreaBox(doc: Document): SafeBox {
+  const probe = doc.createElement('div');
+  probe.style.cssText =
+    'position: fixed; visibility: hidden; pointer-events: none; ' +
+    'inset: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px)';
+  doc.body.appendChild(probe);
+  const { top, right, bottom, left } = probe.getBoundingClientRect();
+  probe.remove();
+  return { top, right, bottom, left };
+}

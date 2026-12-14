@@ -276,7 +276,7 @@
 
         <!-- Comments -->
         <div class="panel-block comments-block">
-          <h3 class="panel-title">
+          <h3 class="panel-title comments-heading" #commentsHeading tabindex="-1">
             Comments
             <span class="comment-count">{{ post.comments.length }}</span>
           </h3>
@@ -305,7 +305,7 @@
                   [targetId]="c.id"
                   [author]="c.authorUsername"
                   (removed)="hideComment(post.id, c.id)"
-                  (blockedChange)="authorBlocked(post.id)"
+                  (blockedChange)="$event && authorBlocked(post.id, c.authorUsername)"
                 />
               </div>
 

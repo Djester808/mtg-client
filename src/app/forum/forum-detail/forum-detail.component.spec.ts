@@ -2,7 +2,9 @@ import { DeckApiService } from '../../services/deck-api.service';
 import { Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { DebugElement, NO_ERRORS_SCHEMA } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { ContentMenuComponent } from '../../components/content-menu/content-menu.component';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -401,15 +403,47 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
     expect(page.commentMenus()).toEqual([false, true]);
   });
 
-  it('a hidden comment leaves the store; a blocked author reloads the post', async () => {
-    const { fixture, store } = await render('bob');
+  const commentMenu = (fixture: { debugElement: DebugElement }, index = 0) =>
+    fixture.debugElement
+      .queryAll(By.css('.comment-menu'))
+      [index].injector.get(ContentMenuComponent);
+
+  it("a removed comment leaves the store; blocking its author drops the author's comments in place", async () => {
+    const { fixture, store } = await render('alice');
     const dispatch = spyOn(store, 'dispatch');
-    fixture.componentInstance.hideComment('post-1', 'c1');
+    commentMenu(fixture).removed.emit();
     expect(dispatch).toHaveBeenCalledWith(
       ForumActions.commentHidden({ postId: 'post-1', commentId: 'c1' }),
     );
-    fixture.componentInstance.authorBlocked('post-1');
-    expect(dispatch).toHaveBeenCalledWith(ForumActions.loadPost({ id: 'post-1' }));
+    commentMenu(fixture, 1).blockedChange.emit(true);
+    expect(dispatch).toHaveBeenCalledWith(
+      ForumActions.commentAuthorBlocked({ postId: 'post-1', username: 'bob' }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(
+      jasmine.objectContaining({ type: '[Forum] Load Post' }),
+    );
+    dispatch.calls.reset();
+    commentMenu(fixture, 1).blockedChange.emit(false);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('moves focus to the Comments heading when the focused comment goes, not to <body>', async () => {
+    const { fixture, store } = await render('bob');
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('.comment-menu .content-menu-btn')!;
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    commentMenu(fixture).removed.emit();
+    store.overrideSelector(selectActiveForumPost, makePost({ comments: [comment('c2', 'bob')] }));
+    store.refreshState();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const heading = el.querySelector<HTMLElement>('.comments-heading')!;
+    expect(trigger.isConnected).toBeFalse();
+    expect(document.activeElement).toBe(heading);
+    expect(heading.tabIndex).toBe(-1);
   });
 
   it('leaving a hidden deck refreshes the list and goes back to it', async () => {

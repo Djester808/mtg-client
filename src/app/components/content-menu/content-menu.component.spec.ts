@@ -138,6 +138,187 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     );
   });
 
+  describe('a trigger on the left, and the safe area', () => {
+    const root = document.documentElement;
+    const safe = (edge: string, px: number) => root.style.setProperty(`--safe-${edge}`, `${px}px`);
+    const menu = () => document.querySelector<HTMLElement>('.content-menu')!;
+    const place = (styles: Partial<CSSStyleDeclaration>) => {
+      create('Comment');
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.position = 'fixed';
+      Object.assign(host.style, styles);
+      return trigger().getBoundingClientRect();
+    };
+
+    afterEach(() =>
+      ['top', 'right', 'bottom', 'left'].forEach((e) => root.style.removeProperty(`--safe-${e}`)),
+    );
+
+    it('opens rightward from a trigger on the left, left edges aligned', () => {
+      const r = place({ top: '0', left: '20px' });
+      open();
+      expect(parseFloat(menu().style.left)).toBeCloseTo(r.left, 0);
+      expect(menu().style.right).toBe('');
+      expect(menu().style.transformOrigin).toBe('left top');
+      expect(menu().getBoundingClientRect().left).toBeCloseTo(r.left, 0);
+      expect(menu().style.minWidth).toBe('200px');
+      expect(menu().style.maxWidth).toBe('280px');
+    });
+
+    it('keeps a left-edge menu off the glass and out of a left inset', () => {
+      place({ top: '0', left: '0' });
+      open();
+      expect(menu().style.left).toBe('4px');
+      fixture.componentInstance.close(false);
+      safe('left', 40);
+      open();
+      expect(menu().style.left).toBe('44px');
+    });
+
+    it('keeps a right-edge menu out of a right inset', () => {
+      safe('right', 30);
+      place({ top: '0', right: '0' });
+      open();
+      expect(menu().style.left).toBe('');
+      expect(parseFloat(menu().style.right)).toBeCloseTo(34, 0);
+      expect(menu().getBoundingClientRect().right).toBeCloseTo(root.clientWidth - 34, 0);
+    });
+
+    it('narrows to the room it has rather than running off the screen', () => {
+      safe('right', root.clientWidth - 150);
+      place({ top: '0', left: '0' });
+      open();
+      expect(menu().style.left).toBe('4px');
+      expect(menu().style.maxWidth).toBe('142px');
+      expect(menu().style.minWidth).toBe('142px');
+      expect(menu().getBoundingClientRect().right).toBeLessThanOrEqual(150 - 4 + 0.5);
+    });
+
+    it('measures the room for a right-aligned menu from the safe left edge', () => {
+      safe('left', root.clientWidth - 200);
+      place({ top: '0', right: '0' });
+      open();
+      expect(menu().style.right).toBe('4px');
+      expect(menu().style.maxWidth).toBe('192px');
+      expect(menu().style.minWidth).toBe('192px');
+    });
+
+    it('opens above when a bottom inset leaves no room below', () => {
+      safe('bottom', root.clientHeight - 260);
+      const r = place({ top: '200px', left: '0' });
+      open();
+      expect(menu().style.top).toBe('');
+      expect(menu().style.transformOrigin).toBe('left bottom');
+      expect(parseFloat(menu().style.bottom)).toBeCloseTo(root.clientHeight - r.top + 4, 0);
+    });
+
+    it('opens below when the top inset leaves less room above than below', () => {
+      safe('top', 150);
+      safe('bottom', root.clientHeight - 300);
+      place({ top: '160px', left: '0' });
+      open();
+      expect(menu().style.bottom).toBe('');
+    });
+
+    it('opens below with exactly the room it needs, even with more above', () => {
+      // 3 items of 44px, two gaps of 4px and a 2px border: 142px.
+      safe('bottom', root.clientHeight - (200 + 44 + 142));
+      place({ top: '200px', left: '0' });
+      open();
+      expect(menu().style.bottom).toBe('');
+      expect(menu().style.top).toBe('248px');
+    });
+
+    it('opens above when the room below is one pixel short and there is more above', () => {
+      safe('bottom', root.clientHeight - (200 + 44 + 141));
+      place({ top: '200px', left: '0' });
+      open();
+      expect(menu().style.top).toBe('');
+    });
+
+    it('opens below when the room is the same both ways', () => {
+      // 100px above the trigger, 100px below it: neither fits, and below wins the tie.
+      safe('bottom', root.clientHeight - (100 + 44 + 100));
+      place({ top: '100px', left: '0' });
+      open();
+      expect(menu().style.bottom).toBe('');
+      expect(menu().style.top).toBe('148px');
+    });
+
+    it('treats a trigger centred on the screen as right-hand', () => {
+      const r = place({ top: '0', left: `${root.clientWidth / 2 - 22}px` });
+      expect(r.left + r.width / 2).toBeCloseTo(root.clientWidth / 2, 0);
+      open();
+      expect(menu().style.left).toBe('');
+      expect(parseFloat(menu().style.right)).toBeCloseTo(root.clientWidth - r.right, 0);
+    });
+  });
+
+  it('gives focus back to the trigger when the menu closes from the keyboard', () => {
+    create('Comment');
+    open();
+    (document.activeElement as HTMLElement | null)?.blur();
+    fixture.componentInstance.close();
+    expect(document.activeElement).toBe(trigger());
+    open();
+    (document.activeElement as HTMLElement | null)?.blur();
+    fixture.componentInstance.close(false);
+    expect(document.activeElement).not.toBe(trigger());
+  });
+
+  it('stays open on a click inside the menu that is not an item', () => {
+    create('Comment');
+    open();
+    document.querySelector<HTMLElement>('.content-menu')!.click();
+    fixture.detectChanges();
+    expect(items().length).toBe(3);
+    expect(fixture.componentInstance.open).toBeTrue();
+  });
+
+  it('stops following the page once closed, and when destroyed', () => {
+    create('Post');
+    const add = spyOn(document, 'addEventListener').and.callThrough();
+    const remove = spyOn(document, 'removeEventListener').and.callThrough();
+    open();
+    expect(add).toHaveBeenCalledWith('scroll', jasmine.any(Function), true);
+    const listener = add.calls.mostRecent().args[1];
+    fixture.componentInstance.close(false);
+    expect(remove).toHaveBeenCalledWith('scroll', listener, true);
+    remove.calls.reset();
+    fixture.componentInstance.ngOnDestroy();
+    expect(remove).toHaveBeenCalledWith('scroll', listener, true);
+  });
+
+  it('a second Hide while the first is in flight sends nothing more', () => {
+    create('Comment');
+    open();
+    item('Hide').click();
+    fixture.detectChanges();
+    expect(trigger().disabled).toBeTrue();
+    fixture.componentInstance.hide();
+    http.expectOne('/api/safety/hidden/Comment/id-1').flush(null);
+    fixture.detectChanges();
+    expect(trigger().disabled).toBeFalse();
+  });
+
+  it('a profile cannot be hidden, even by a direct call', () => {
+    create('Profile');
+    fixture.componentInstance.hide();
+    http.expectNone('/api/safety/hidden/Profile/id-1');
+    expect(removed).toBe(0);
+  });
+
+  it('cancelling the block confirmation gives focus back to the trigger', () => {
+    create('Comment');
+    open();
+    item('Block').click();
+    fixture.detectChanges();
+    (document.activeElement as HTMLElement | null)?.blur();
+    fixture.componentInstance.cancelDialog();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger());
+  });
+
   it('hides a comment, says how to bring it back, and tells the host it is gone', () => {
     create('Comment');
     open();

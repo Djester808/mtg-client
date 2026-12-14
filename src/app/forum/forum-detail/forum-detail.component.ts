@@ -4,6 +4,8 @@ import {
   OnDestroy,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  ElementRef,
+  ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -75,6 +77,8 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   username$: Observable<string | null>;
 
   readonly pagination$ = this.store.select(selectForumCommentPagination);
+
+  @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
   loadMoreComments(id: string, offset: number): void {
     this.store.dispatch(ForumActions.loadMoreComments({ id, offset }));
   }
@@ -481,13 +485,19 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     return comment.id;
   }
 
+  /**
+   * The comment was hidden, reported or its author blocked. Its menu goes with it, so focus
+   * moves to the Comments heading rather than falling to <body>. Deferred one task: a report
+   * dialog closing in the same turn puts focus back on that menu's trigger first.
+   */
   hideComment(postId: string, commentId: string): void {
     this.store.dispatch(ForumActions.commentHidden({ postId, commentId }));
+    setTimeout(() => this.commentsHeading?.nativeElement.focus());
   }
 
-  /** A blocked author's other comments go too, so the page is read again from the server. */
-  authorBlocked(postId: string): void {
-    this.store.dispatch(ForumActions.loadPost({ id: postId }));
+  /** A blocked author's other comments on this deck go too. */
+  authorBlocked(postId: string, username: string): void {
+    this.store.dispatch(ForumActions.commentAuthorBlocked({ postId, username }));
   }
 
   deletePost(postId: string): void {

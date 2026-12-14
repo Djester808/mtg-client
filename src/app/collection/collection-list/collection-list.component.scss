@@ -60,32 +60,19 @@
 
 // ---- Header ----------------------------------------------
 
+// The collection page's header, the same one as every other detail page. Its hand-written
+// copy had drifted on padding, background and z-index; the shared one also wraps the
+// action cluster under the title on a phone, so New Collection stays on screen.
 .list-header {
-  // Back button + icon + title on the left, action cluster on the right — together they
-  // need ~520px. Below that the actions ran past the edge of a shell that clips instead
-  // of scrolling, so the page's primary button (New Deck / New Collection) was
-  // unreachable. Wrapping puts them on their own line rather than off the screen.
-  @include upto($bp-phone) {
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 12px 16px;
+  justify-content: space-between;
+  @include detail-header;
 
+  @include upto($bp-phone) {
     .header-actions,
     .create-btn {
       flex-wrap: wrap;
     }
   }
-
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24px 40px;
-  border-bottom: 1px solid var(--border-dim);
-  backdrop-filter: blur(8px);
-  background: rgba(8, 8, 8, 0.6);
-  flex-shrink: 0;
 }
 
 .back-btn {

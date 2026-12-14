@@ -146,4 +146,16 @@ export const forumReducer = createReducer(
       };
     },
   ),
+  // Filtered in place rather than read again: a reload clears the page, which takes the
+  // reader's scroll position and keyboard focus with it.
+  on(ForumActions.commentAuthorBlocked, (state, { postId, username }) => {
+    if (!state.activePost || state.activePost.id !== postId) return state;
+    return {
+      ...state,
+      activePost: {
+        ...state.activePost,
+        comments: state.activePost.comments.filter((c) => c.authorUsername !== username),
+      },
+    };
+  }),
 );

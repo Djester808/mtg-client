@@ -1,4 +1,5 @@
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/dialog' as *;
 
 .detail-shell {
   min-height: 100vh;
@@ -410,18 +411,13 @@ $fd-page-width: 1300px;
   flex: 1;
 }
 
+// The app's small action button, so a board tab is a full tap target on a phone; its
+// hand-written copy here was 24px tall.
 .board-tab {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-  padding: 5px 12px;
-  font-size: calc(11px * var(--text-scale, 1));
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: 0.06em;
   color: var(--text-dim);
-  cursor: pointer;
-  transition: all 0.15s;
+  @include dialog-action-btn;
 
   &.active {
     background: rgba(184, 0, 224, 0.12);

@@ -278,6 +278,35 @@ describe('forumReducer', () => {
     expect(other).toBe(base);
   });
 
+  it('drops every comment by a blocked author from the open post only', () => {
+    const base = {
+      ...initialState(),
+      activePost: makePostDetail({
+        id: 'post-1',
+        comments: [
+          makeComment({ id: 'c1', authorUsername: 'alice' }),
+          makeComment({ id: 'c2', authorUsername: 'bob' }),
+          makeComment({ id: 'c3', authorUsername: 'alice' }),
+        ],
+      }),
+    };
+    const s = forumReducer(
+      base,
+      ForumActions.commentAuthorBlocked({ postId: 'post-1', username: 'alice' }),
+    );
+    expect(s.activePost!.comments.map((c) => c.id)).toEqual(['c2']);
+    expect(
+      forumReducer(base, ForumActions.commentAuthorBlocked({ postId: 'other', username: 'alice' })),
+    ).toBe(base);
+    const empty = initialState();
+    expect(
+      forumReducer(
+        empty,
+        ForumActions.commentAuthorBlocked({ postId: 'post-1', username: 'alice' }),
+      ),
+    ).toBe(empty);
+  });
+
   it('returns same state reference on deleteCommentSuccess when activePost is null', () => {
     const base = initialState();
     const s = forumReducer(

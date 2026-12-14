@@ -19,6 +19,7 @@ import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.compone
 import { SafetyApiService } from '../../services/safety-api.service';
 import { ToastService } from '../../services/toast.service';
 import { ContentKind } from '../../models/safety.models';
+import { safeAreaBox } from '../../shared/shell-metrics';
 
 let nextId = 0;
 
@@ -26,6 +27,9 @@ let nextId = 0;
 const MENU_GAP = 4;
 /** Height three 44px items need, plus the gap: below this the menu opens upward. */
 const MENU_ROOM = 3 * 44 + 2 * MENU_GAP + 2;
+/** The menu's width range; narrower than the minimum only when the screen leaves less room. */
+const MENU_MIN_WIDTH = 200;
+const MENU_MAX_WIDTH = 280;
 
 const NOUN: Record<ContentKind, string> = { Post: 'deck', Comment: 'comment', Profile: 'profile' };
 
@@ -70,10 +74,13 @@ export class ContentMenuComponent implements OnDestroy {
 
   readonly menuId = `content-menu-${++nextId}`;
   open = false;
-  /** Viewport position of the open menu; one of top / bottom is set. */
+  /** Viewport position of the open menu; one of top / bottom and one of left / right is set. */
   top: number | null = null;
   bottom: number | null = null;
-  right = 0;
+  left: number | null = null;
+  right: number | null = null;
+  minWidth = MENU_MIN_WIDTH;
+  maxWidth = MENU_MAX_WIDTH;
   dialog: 'report' | 'block' | null = null;
   busy = false;
 
@@ -141,22 +148,46 @@ export class ContentMenuComponent implements OnDestroy {
   /**
    * The menu is re-parented to <body> (the post header and the deck toolbar each open a
    * stacking context it would otherwise paint under), so it is placed in viewport
-   * coordinates: under the trigger, right edges aligned, or above it when the trigger sits
-   * too low for the menu to fit beneath.
+   * coordinates, inside the safe area. It hangs off the trigger's edge nearest the screen's
+   * middle: right edges aligned for a trigger on the right half, left edges for one on the
+   * left half, so it always opens towards the room. It opens under the trigger, or above it
+   * when the trigger sits too low for the menu to fit beneath.
    */
   private place(): void {
     const rect = this.trigger?.nativeElement.getBoundingClientRect();
     if (!rect) return;
     const view = this.document.documentElement;
-    this.right = Math.max(MENU_GAP, view.clientWidth - rect.right);
-    const roomBelow = view.clientHeight - rect.bottom;
-    if (roomBelow >= MENU_ROOM || roomBelow >= rect.top) {
+    const safe = safeAreaBox(this.document);
+
+    let room: number;
+    if (rect.left + rect.width / 2 >= (safe.left + safe.right) / 2) {
+      const edge = Math.min(rect.right, safe.right - MENU_GAP);
+      this.right = view.clientWidth - edge;
+      this.left = null;
+      room = edge - (safe.left + MENU_GAP);
+    } else {
+      this.left = Math.max(rect.left, safe.left + MENU_GAP);
+      this.right = null;
+      room = safe.right - MENU_GAP - this.left;
+    }
+    // Never wider than the room on the side it opens towards, so no edge reaches the glass.
+    this.maxWidth = Math.min(MENU_MAX_WIDTH, room);
+    this.minWidth = Math.min(MENU_MIN_WIDTH, this.maxWidth);
+
+    const roomBelow = safe.bottom - rect.bottom;
+    const roomAbove = rect.top - safe.top;
+    if (roomBelow >= MENU_ROOM || roomBelow >= roomAbove) {
       this.top = rect.bottom + MENU_GAP;
       this.bottom = null;
     } else {
       this.top = null;
       this.bottom = view.clientHeight - rect.top + MENU_GAP;
     }
+  }
+
+  /** The corner the open animation grows from: the one touching the trigger. */
+  get origin(): string {
+    return `${this.top === null ? 'bottom' : 'top'} ${this.left === null ? 'right' : 'left'}`;
   }
 
   startReport(): void {
