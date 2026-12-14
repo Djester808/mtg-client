@@ -524,6 +524,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       options: deckExportOptions(this.boardCount(deck, 'maybe')),
       fetch: (format) => this.deckApi.exportDeck(deck.id, format as DeckExportFormat),
     };
+    // mutation-gate equivalent `;`: the only caller is the Export button's template click, which already marks the view dirty
     this.cdr.markForCheck();
   }
 

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { HttpResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { DeckActions } from '../../store/deck/deck.actions';
@@ -771,6 +772,32 @@ describe('DeckDetailComponent — export', () => {
     expect(dialog.querySelector('.export-note')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
       'Leaves out the maybeboard (5 cards).',
     );
+  });
+
+  it("fetches each format from this deck's export", async () => {
+    const { fixture } = await setup();
+    const deckApi = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
+    deckApi.exportDeck = jasmine
+      .createSpy('exportDeck')
+      .and.returnValue(of(new HttpResponse({ body: new Blob(['<Deck />']) })));
+    const saved: string[] = [];
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    (
+      fixture.nativeElement.querySelector('.header-actions .export-btn') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    (
+      document.querySelector(
+        'app-export-dialog button[aria-label="Download MTGO (.dek) file"]',
+      ) as HTMLButtonElement
+    ).click();
+    await new Promise((done) => setTimeout(done));
+
+    expect(deckApi.exportDeck).toHaveBeenCalledOnceWith('deck-1', 'mtgo');
+    expect(saved).toEqual(['deck.dek']);
   });
 
   it('closes the dialog when it asks to close', async () => {

@@ -113,9 +113,20 @@ describe('Collection value and exports', () => {
 
   it('offers the full CSV first, as the one that keeps everything, then text and the four app presets', () => {
     const f = setup();
+    // Closed until Export is pressed.
+    expect(document.querySelector('app-export-dialog')).toBeNull();
     openExport(f);
 
     const dialog = document.querySelector('app-export-dialog .export-modal')!;
+    // Download only: a whole collection is a file, not a paste (plan on MtgEngine#117).
+    expect(exportRows().map((r) => !!r.querySelector('button[aria-label^="Copy "]'))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
     expect(
       document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent!.trim(),
     ).toBe('Export collection');
