@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { CardTileComponent } from './card-tile.component';
 import { CollectionCardDto, CardType } from '../../models/card.models';
 
@@ -56,5 +57,56 @@ describe('CardTileComponent', () => {
     c.onFlip(e);
     expect(stopped).toBeTrue();
     expect(seen).toEqual([e]);
+  });
+});
+
+/** Rendered: the tile's keyboard stop is markup, and where it sits is the point. */
+describe('CardTileComponent — keyboard open', () => {
+  function render(c: CollectionCardDto, hasBack = false) {
+    TestBed.configureTestingModule({ imports: [CardTileComponent] });
+    const fixture = TestBed.createComponent(CardTileComponent);
+    fixture.componentRef.setInput('card', c);
+    fixture.componentRef.setInput('hasBack', hasBack);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, el, open: el.querySelector<HTMLButtonElement>('button.card-open') };
+  }
+
+  it('gives the art one button named by the card, with nothing inside it', () => {
+    const { el, open } = render(card({ name: 'Asmoranomardicadaistinaculdacar' }));
+    expect(open).withContext('a keyboard stop on the art').not.toBeNull();
+    expect(open!.parentElement).toBe(el.querySelector<HTMLElement>('.ct-art'));
+    expect(open!.getAttribute('aria-label')).toBe('Asmoranomardicadaistinaculdacar');
+    expect(open!.children.length).toBe(0);
+  });
+
+  it('falls back to the oracle id for a card whose details have not loaded', () => {
+    const { open } = render(card(null));
+    expect(open!.getAttribute('aria-label')).toBe('o1');
+  });
+
+  it('emits details on a key, and the art does not hear it', () => {
+    const { fixture, open } = render(card());
+    const details = jasmine.createSpy('details');
+    const artClick = jasmine.createSpy('artClick');
+    fixture.componentInstance.details.subscribe(details);
+    fixture.componentInstance.artClick.subscribe(artClick);
+
+    open!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    expect(details).toHaveBeenCalledTimes(1);
+    expect(artClick).not.toHaveBeenCalled();
+
+    open!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(details).withContext('a mouse click is the art’s').toHaveBeenCalledTimes(1);
+    expect(artClick).toHaveBeenCalledTimes(1);
+  });
+
+  // The flip button is its own stop, after the card in Tab order, and sits above the
+  // stretched open button so a click on it still flips.
+  it('keeps the flip button a separate stop after it', () => {
+    const { el, open } = render(card(), true);
+    const flip = el.querySelector<HTMLButtonElement>('.ct-flip')!;
+    expect(open!.compareDocumentPosition(flip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(open!.contains(flip)).toBeFalse();
   });
 });

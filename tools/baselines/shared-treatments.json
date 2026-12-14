@@ -1,4 +1,5 @@
 [
+  "src/app/collection/collection-detail/collection-detail.component.scss::.modal-title-btn::dialog-action-btn",
   "src/app/collection/collection-list/collection-list.component.scss::.back-btn::back-btn",
   "src/app/collection/collection-list/collection-list.component.scss::.back-btn::header-count",
   "src/app/collection/collection-list/collection-list.component.scss::.cancel-btn::back-btn",
