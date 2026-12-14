@@ -1,5 +1,6 @@
 import { AccountIdentityComponent } from '../components/account-identity/account-identity.component';
 import { AccountNavComponent } from '../components/account-nav/account-nav.component';
+import { EmailVerificationComponent } from '../components/email-verification/email-verification.component';
 import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -13,7 +14,14 @@ import { describeHttpError } from '../utils/http-error.utils';
 @Component({
   selector: 'app-account-security',
   standalone: true,
-  imports: [AccountIdentityComponent, AccountNavComponent, CommonModule, FormsModule, RouterLink],
+  imports: [
+    AccountIdentityComponent,
+    AccountNavComponent,
+    CommonModule,
+    EmailVerificationComponent,
+    FormsModule,
+    RouterLink,
+  ],
   templateUrl: './account-security.component.html',
   styleUrls: ['./account-security.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,7 +32,6 @@ export class AccountSecurityComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  code = '';
   password = '';
   newPassword = '';
   email = '';
@@ -72,15 +79,6 @@ export class AccountSecurityComponent implements OnInit {
         this.error.set(describeHttpError(error, 'That change could not be saved.'));
       },
     });
-  }
-  verify() {
-    this.run(this.api.verify(this.code), 'Your email is verified.', false, true);
-  }
-  resend() {
-    this.run(
-      this.api.resend(),
-      'A new code has been requested. Check your inbox; requests are limited to one per minute.',
-    );
   }
   changePassword() {
     this.run(

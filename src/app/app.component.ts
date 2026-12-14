@@ -1,4 +1,5 @@
 import { CollectionUndoComponent } from './components/collection-undo/collection-undo.component';
+import { EmailVerificationBannerComponent } from './components/email-verification-banner/email-verification-banner.component';
 import { Component, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, take } from 'rxjs';
@@ -17,6 +18,7 @@ import { OfflineNoticeService } from './shared/offline-notice.service';
   imports: [
     CollectionUndoComponent,
     CommonModule,
+    EmailVerificationBannerComponent,
     BrandIntroComponent,
     RouterOutlet,
     NavbarComponent,
@@ -35,6 +37,7 @@ import { OfflineNoticeService } from './shared/offline-notice.service';
         tabindex="-1"
         [attr.inert]="nav.menuOpen() ? '' : null"
       >
+        <app-email-verification-banner />
         <router-outlet />
       </main>
       <!-- Route changes on a page with no h1 are read out from here (RouteFocusService). It

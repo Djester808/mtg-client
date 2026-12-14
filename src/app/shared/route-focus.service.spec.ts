@@ -125,6 +125,40 @@ describe('RouteFocusService', () => {
     expect(focused()).toBe('in-beta');
   });
 
+  describe('scroll position of main', () => {
+    beforeEach(() => {
+      main.style.display = 'block';
+      main.style.height = '100px';
+      main.style.overflowY = 'auto';
+    });
+    function scrollDown(): void {
+      const filler = document.createElement('div');
+      filler.style.height = '1000px';
+      main.appendChild(filler);
+      main.scrollTop = 400;
+      expect(main.scrollTop).toBe(400);
+    }
+
+    it('opens a new page at its top, not at the old page offset', async () => {
+      await go('/alpha');
+      scrollDown();
+
+      await go('/bare');
+
+      expect(main.scrollTop).toBe(0);
+    });
+
+    it('keeps the offset when only the query changes', async () => {
+      await go('/alpha');
+      await go('/beta');
+      scrollDown();
+
+      await go('/beta?sort=name');
+
+      expect(main.scrollTop).toBe(400);
+    });
+  });
+
   it('focuses the main landmark and announces the title when a page has no heading', async () => {
     await go('/alpha');
 

@@ -4,6 +4,9 @@ import { signal } from '@angular/core';
 import { SettingsComponent } from './settings.component';
 import { BreakpointsService } from '../shared/breakpoints.service';
 import { UI_PREFERENCES_KEY } from '../services/ui-preferences.service';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 
 describe('Searchable settings', () => {
   const phone = signal(false);
@@ -12,7 +15,55 @@ describe('Searchable settings', () => {
     localStorage.removeItem(UI_PREFERENCES_KEY);
     TestBed.configureTestingModule({
       imports: [SettingsComponent],
-      providers: [provideRouter([]), { provide: BreakpointsService, useValue: { isPhone: phone } }],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideMockStore({ initialState: { auth: { token: null } } }),
+        { provide: BreakpointsService, useValue: { isPhone: phone } },
+      ],
+    });
+  });
+  describe('account card verification status', () => {
+    function accountCard(emailVerified: boolean | null) {
+      if (emailVerified !== null) TestBed.inject(MockStore).setState({ auth: { token: 'jwt' } });
+      const fixture = TestBed.createComponent(SettingsComponent);
+      fixture.componentInstance.category.set('Account');
+      fixture.detectChanges();
+      return fixture;
+    }
+    async function answer(emailVerified: boolean) {
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.inject(HttpTestingController).expectOne('/api/account').flush({
+        id: 'u',
+        username: 'Nissa',
+        email: 'n@example.test',
+        emailVerified,
+        createdAt: '',
+      });
+    }
+    const status = (el: HTMLElement) => el.querySelector('.setting-verification');
+
+    it('says the email is verified when the server says so', async () => {
+      const fixture = accountCard(true);
+      await answer(true);
+      fixture.detectChanges();
+      expect(status(fixture.nativeElement)?.textContent?.trim()).toBe('Email verified');
+    });
+
+    it('points an unverified account at Account & security', async () => {
+      const fixture = accountCard(false);
+      await answer(false);
+      fixture.detectChanges();
+      expect(status(fixture.nativeElement)?.textContent).toContain('Email not verified');
+      expect(status(fixture.nativeElement)?.textContent).toContain('Account & security');
+    });
+
+    it('says nothing about verification while signed out', async () => {
+      const fixture = accountCard(null);
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.inject(HttpTestingController).expectNone('/api/account');
+      expect(status(fixture.nativeElement)).toBeNull();
     });
   });
   afterEach(() => localStorage.removeItem(UI_PREFERENCES_KEY));
