@@ -212,6 +212,16 @@
           </div>
 
           <ng-template #buildBtn>
+            <!-- A failed build says why here, beside the button that retries it. Focus moves
+                 to it, which is how a screen reader hears it: no role="alert", or it is read
+                 twice (MtgEngine#298). -->
+            <p
+              class="ab-error ab-cmd-error"
+              tabindex="-1"
+              *ngIf="buildError && picked?.oracleId === c.oracleId"
+            >
+              {{ buildError }}
+            </p>
             <button
               type="button"
               class="ab-btn ab-btn-primary"
