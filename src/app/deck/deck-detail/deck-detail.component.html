@@ -17,8 +17,14 @@
         title="Double-click to rename"
       >
         <h1 class="header-name">{{ deck.name }}</h1>
-        <button class="rename-btn" (click)="startRename(deck)" title="Rename deck">
-          <i class="bi bi-pencil"></i>
+        <button
+          type="button"
+          class="rename-btn"
+          (click)="startRename(deck)"
+          title="Rename deck"
+          aria-label="Rename deck"
+        >
+          <i class="bi bi-pencil" aria-hidden="true"></i>
         </button>
       </div>
       <div class="header-name-wrap" *ngIf="isRenaming">
@@ -39,8 +45,14 @@
         <div class="deck-tags-row">
           <span class="deck-tag" *ngFor="let t of deck.tags ?? []">
             {{ t
-            }}<button class="deck-tag-remove" (click)="removeTag(deck, t)" title="Remove tag">
-              <i class="bi bi-x"></i>
+            }}<button
+              type="button"
+              class="deck-tag-remove"
+              (click)="removeTag(deck, t)"
+              title="Remove tag"
+              [attr.aria-label]="'Remove tag ' + t"
+            >
+              <i class="bi bi-x" aria-hidden="true"></i>
             </button>
           </span>
           <span class="tag-input-wrap">
@@ -80,107 +92,98 @@
         <span class="header-label">Format</span>
         <div class="format-wrap">
           <button
+            #formatBtn
+            type="button"
             class="format-btn"
             [class.has-format]="deck.format"
             [class.has-violations]="hasFormatViolations(deck)"
+            [attr.aria-label]="formatButtonName(deck.format)"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="showFormatMenu"
+            [attr.aria-controls]="showFormatMenu ? 'format-menu' : null"
             (click)="toggleFormatMenu()"
           >
             {{ formatLabel(deck.format) }}
-            <span class="format-caret"><i class="bi bi-chevron-down"></i></span>
+            <span class="format-caret"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
           </button>
-          <div class="format-menu" *ngIf="showFormatMenu">
+          <!-- The shared menu keyboard model (MtgEngine#91). Choosing a format, Escape and Tab
+               all close it, and focus goes back to the trigger. -->
+          <div
+            class="format-menu"
+            id="format-menu"
+            *ngIf="showFormatMenu"
+            role="menu"
+            aria-label="Format"
+            appMenuKeys
+            (menuClose)="toggleFormatMenu(); formatBtn.focus()"
+            (click)="formatBtn.focus()"
+          >
             <button
+              type="button"
+              role="menuitemradio"
               class="format-menu-item"
               [class.is-active]="!deck.format"
+              [attr.aria-checked]="!deck.format"
               (click)="setFormat(null)"
             >
               No Format
             </button>
-            <div class="format-menu-sep"></div>
+            <div class="format-menu-sep" role="separator"></div>
             <button
+              *ngFor="let f of ['Commander', 'Brawl', 'Oathbreaker']"
+              type="button"
+              role="menuitemradio"
               class="format-menu-item"
-              [class.is-active]="deck.format === 'commander'"
-              (click)="setFormat('commander')"
+              [class.is-active]="deck.format === f.toLowerCase()"
+              [attr.aria-checked]="deck.format === f.toLowerCase()"
+              (click)="setFormat(f.toLowerCase())"
             >
-              Commander
+              {{ f }}
             </button>
+            <div class="format-menu-sep" role="separator"></div>
             <button
+              *ngFor="let f of ['Standard', 'Pioneer', 'Modern', 'Legacy', 'Vintage', 'Pauper']"
+              type="button"
+              role="menuitemradio"
               class="format-menu-item"
-              [class.is-active]="deck.format === 'brawl'"
-              (click)="setFormat('brawl')"
+              [class.is-active]="deck.format === f.toLowerCase()"
+              [attr.aria-checked]="deck.format === f.toLowerCase()"
+              (click)="setFormat(f.toLowerCase())"
             >
-              Brawl
-            </button>
-            <button
-              class="format-menu-item"
-              [class.is-active]="deck.format === 'oathbreaker'"
-              (click)="setFormat('oathbreaker')"
-            >
-              Oathbreaker
-            </button>
-            <div class="format-menu-sep"></div>
-            <button
-              class="format-menu-item"
-              [class.is-active]="deck.format === 'standard'"
-              (click)="setFormat('standard')"
-            >
-              Standard
-            </button>
-            <button
-              class="format-menu-item"
-              [class.is-active]="deck.format === 'pioneer'"
-              (click)="setFormat('pioneer')"
-            >
-              Pioneer
-            </button>
-            <button
-              class="format-menu-item"
-              [class.is-active]="deck.format === 'modern'"
-              (click)="setFormat('modern')"
-            >
-              Modern
-            </button>
-            <button
-              class="format-menu-item"
-              [class.is-active]="deck.format === 'legacy'"
-              (click)="setFormat('legacy')"
-            >
-              Legacy
-            </button>
-            <button
-              class="format-menu-item"
-              [class.is-active]="deck.format === 'vintage'"
-              (click)="setFormat('vintage')"
-            >
-              Vintage
-            </button>
-            <button
-              class="format-menu-item"
-              [class.is-active]="deck.format === 'pauper'"
-              (click)="setFormat('pauper')"
-            >
-              Pauper
+              {{ f }}
             </button>
           </div>
         </div>
       </div>
 
-      <button
-        class="publish-btn"
-        *ngIf="!deck.isPublished"
-        (click)="openPublishModal()"
-        title="Share this deck on the community forum"
-      >
-        <i class="bi bi-share"></i> Publish
-      </button>
-      <a
-        class="publish-btn is-published"
-        *ngIf="deck.isPublished"
-        routerLink="/community/forum"
-        title="This deck is already published to the community forum"
-      >
-        <i class="bi bi-check2-circle"></i> Published
-      </a>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="export-btn"
+          aria-haspopup="dialog"
+          (click)="openExport(deck)"
+          title="Copy or download this deck as a list"
+        >
+          <i class="bi bi-box-arrow-up" aria-hidden="true"></i> Export
+        </button>
+        <button
+          type="button"
+          class="publish-btn"
+          *ngIf="!deck.isPublished"
+          (click)="openPublishModal()"
+          title="Share this deck on the community forum"
+        >
+          <i class="bi bi-share" aria-hidden="true"></i> Publish
+        </button>
+        <a
+          class="publish-btn is-published"
+          *ngIf="deck.isPublished"
+          routerLink="/community/forum"
+          title="This deck is already published to the community forum"
+        >
+          <i class="bi bi-check2-circle"></i> Published
+        </a>
+      </div>
     </ng-container>
 
     <ng-template #loadingHeader>
@@ -188,26 +191,51 @@
     </ng-template>
   </header>
 
+  <app-deck-export-dialog
+    *ngIf="exportDeck as exporting"
+    [deckId]="exporting.id"
+    [maybeboardCount]="exporting.maybeboardCount"
+    (closed)="closeExport()"
+  />
+
   <!-- Publish modal (outside header to avoid backdrop-filter containing block) -->
   <div class="publish-modal-backdrop" *ngIf="showPublishModal" (click)="closePublishModal()">
-    <div class="publish-modal" (click)="$event.stopPropagation()">
-      <h3 class="publish-modal-title">Publish to Forum</h3>
-      <p class="publish-modal-hint">
+    <div
+      class="publish-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="publish-modal-title"
+      aria-describedby="publish-modal-hint"
+      appDialogFocus
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="closePublishModal()"
+    >
+      <h2 class="publish-modal-title" id="publish-modal-title">Publish to Forum</h2>
+      <p class="publish-modal-hint" id="publish-modal-hint">
         Share this deck with the community. Others can view and comment on it.
       </p>
       <textarea
         class="publish-modal-textarea"
+        aria-label="Description"
         [(ngModel)]="publishDescription"
         placeholder="Optional description or notes for the community..."
         rows="4"
+        autofocus
       >
       </textarea>
       <div class="publish-modal-actions">
-        <button class="publish-modal-submit" [disabled]="publishLoading" (click)="submitPublish()">
+        <button
+          type="button"
+          class="publish-modal-submit"
+          [disabled]="publishLoading"
+          (click)="submitPublish()"
+        >
           <ng-container *ngIf="!publishLoading">Publish</ng-container>
           <ng-container *ngIf="publishLoading">Publishing...</ng-container>
         </button>
-        <button class="publish-modal-cancel" (click)="closePublishModal()">Cancel</button>
+        <button type="button" class="publish-modal-cancel" (click)="closePublishModal()">
+          Cancel
+        </button>
       </div>
     </div>
   </div>
@@ -218,24 +246,39 @@
       <!-- Left column: deck cover image -->
       <div class="vbar-cover-group">
         <span class="vbar-section-label">Deck Image</span>
-        <div class="vbar-cover" (click)="openDetailCoverPicker(deck)" title="Change cover image">
-          <div
+        <button
+          type="button"
+          class="vbar-cover"
+          (click)="openDetailCoverPicker(deck)"
+          title="Change cover image"
+          [attr.aria-label]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
+        >
+          <span
             class="vbar-cover-art"
             [style.backgroundImage]="deck.coverUri ? 'url(' + deck.coverUri + ')' : 'none'"
             [class.no-cover]="!deck.coverUri"
           >
             <span class="vbar-cover-placeholder" *ngIf="!deck.coverUri"
-              ><i class="bi bi-image"></i
+              ><i class="bi bi-image" aria-hidden="true"></i
             ></span>
-            <div class="vbar-cover-overlay"><i class="bi bi-pencil"></i></div>
-          </div>
-        </div>
+            <span class="vbar-cover-overlay"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+          </span>
+        </button>
       </div>
 
       <!-- Right column: row 1 = checks, row 2 = legend -->
       <div class="vbar-right">
-        <span class="vbar-section-label">Validation</span>
-        <div class="vbar-row">
+        <span class="vbar-section-label" id="validation-label">Validation</span>
+        <!-- The checks, as a group named "Validation" (the caption is hidden on a phone, and a
+             hidden element still names). When fixing the last violation empties the open
+             list, focus lands here: it is shown at every width (tabindex -1: reachable by
+             script, not by Tab). -->
+        <div
+          class="vbar-row vbar-checks"
+          role="group"
+          aria-labelledby="validation-label"
+          tabindex="-1"
+        >
           <span
             class="cp-check"
             [class.ok]="totalCount(deck) === 100"
@@ -268,67 +311,32 @@
             ></span>
             Commander
           </span>
-          <span
-            class="cp-check"
-            [class.ok]="singletonViolations(deck).length === 0"
-            [class.bad-singleton]="singletonViolations(deck).length > 0"
-            [class.is-open]="violationPanelType === 'singleton'"
-            [class.clickable]="singletonViolations(deck).length > 0"
-            (click)="
-              singletonViolations(deck).length > 0 && openViolationPanel('singleton', $event)
-            "
-          >
-            <span class="cp-check-icon"
-              ><i
-                class="bi"
-                [class.bi-check-lg]="singletonViolations(deck).length === 0"
-                [class.bi-x-lg]="singletonViolations(deck).length > 0"
-              ></i
-            ></span>
-            Singleton<ng-container *ngIf="singletonViolations(deck).length > 0">
-              ({{ singletonViolations(deck).length }})</ng-container
+          <!-- A check with violations opens their list, so it is a button (MtgEngine#243);
+               a passing check opens nothing and stays text. -->
+          <ng-container *ngFor="let check of violationChecks(deck); trackBy: trackCheck">
+            <button
+              *ngIf="check.count > 0; else passingCheck"
+              type="button"
+              class="cp-check clickable"
+              [class.bad-singleton]="check.type === 'singleton'"
+              [class.bad-color-id]="check.type === 'color-id'"
+              [class.bad-banned]="check.type === 'banned'"
+              [class.is-open]="violationPanelType === check.type"
+              [attr.data-check]="check.type"
+              [attr.aria-expanded]="violationPanelType === check.type"
+              [attr.aria-controls]="violationPanelType === check.type ? 'violation-panel' : null"
+              (click)="openViolationPanel(check.type, $event)"
             >
-          </span>
-          <span
-            class="cp-check"
-            [class.ok]="colorIdentityViolations(deck).length === 0"
-            [class.bad-color-id]="colorIdentityViolations(deck).length > 0"
-            [class.is-open]="violationPanelType === 'color-id'"
-            [class.clickable]="colorIdentityViolations(deck).length > 0"
-            (click)="
-              colorIdentityViolations(deck).length > 0 && openViolationPanel('color-id', $event)
-            "
-          >
-            <span class="cp-check-icon"
-              ><i
-                class="bi"
-                [class.bi-check-lg]="colorIdentityViolations(deck).length === 0"
-                [class.bi-x-lg]="colorIdentityViolations(deck).length > 0"
-              ></i
-            ></span>
-            Color ID<ng-container *ngIf="colorIdentityViolations(deck).length > 0">
-              ({{ colorIdentityViolations(deck).length }})</ng-container
-            >
-          </span>
-          <span
-            class="cp-check"
-            [class.ok]="notLegalInCommander(deck).length === 0"
-            [class.bad-banned]="notLegalInCommander(deck).length > 0"
-            [class.is-open]="violationPanelType === 'banned'"
-            [class.clickable]="notLegalInCommander(deck).length > 0"
-            (click)="notLegalInCommander(deck).length > 0 && openViolationPanel('banned', $event)"
-          >
-            <span class="cp-check-icon"
-              ><i
-                class="bi"
-                [class.bi-check-lg]="notLegalInCommander(deck).length === 0"
-                [class.bi-x-lg]="notLegalInCommander(deck).length > 0"
-              ></i
-            ></span>
-            Legality<ng-container *ngIf="notLegalInCommander(deck).length > 0">
-              ({{ notLegalInCommander(deck).length }})</ng-container
-            >
-          </span>
+              <span class="cp-check-icon"><i class="bi bi-x-lg" aria-hidden="true"></i></span>
+              {{ check.label }} ({{ check.count }})
+            </button>
+            <ng-template #passingCheck>
+              <span class="cp-check ok">
+                <span class="cp-check-icon"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+                {{ check.label }}
+              </span>
+            </ng-template>
+          </ng-container>
           <span
             class="cp-check info-gc"
             *ngIf="gameChangerCards(deck).length > 0"
@@ -369,24 +377,37 @@
         *ngIf="violationPanelType"
         (click)="closeViolationPanel()"
       ></div>
+      <!-- A dialog over the page: focus moves in, stays in, and goes back to the check that
+           opened it when it closes (MtgEngine#243). -->
       <div
         class="violation-panel"
+        id="violation-panel"
         *ngIf="violationPanelType"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="violation-panel-title"
+        appDialogFocus
+        (keydown.escape)="closeViolationPanel()"
         [class.vp-banned]="violationPanelType === 'banned'"
         [class.vp-singleton]="violationPanelType === 'singleton'"
         [class.vp-color-id]="violationPanelType === 'color-id'"
       >
         <div class="vp-header">
-          <span class="vp-title">{{ violationPanelTitle() }}</span>
-          <span class="vp-hint">Click a card to view · <i class="bi bi-trash3"></i> to remove</span>
-          <button class="vp-close" (click)="closeViolationPanel()">
-            <i class="bi bi-x-lg"></i>
+          <h2 class="vp-title" id="violation-panel-title">{{ violationPanelTitle() }}</h2>
+          <span class="vp-hint"
+            >Click a card to view · <i class="bi bi-trash3" role="img" aria-label="Remove"></i> to
+            remove</span
+          >
+          <button type="button" class="vp-close" aria-label="Close" (click)="closeViolationPanel()">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
           </button>
         </div>
         <div class="vp-cards">
           <div class="vp-card-item" *ngFor="let c of violationPanelCards(deck)">
+            <!-- The name below is the keyboard path to the same card. -->
             <div
               class="vp-thumb"
+              aria-hidden="true"
               [style.backgroundImage]="
                 c.cardDetails?.imageUriNormal || c.cardDetails?.imageUriSmall
                   ? 'url(' + (c.cardDetails!.imageUriNormal ?? c.cardDetails!.imageUriSmall) + ')'
@@ -402,9 +423,9 @@
               </div>
             </div>
             <div class="vp-card-info">
-              <span class="vp-card-name" (click)="openCard(c)">{{
-                c.cardDetails?.name ?? c.oracleId
-              }}</span>
+              <button type="button" class="vp-card-name" (click)="openCard(c)">
+                {{ c.cardDetails?.name ?? c.oracleId }}
+              </button>
               <span class="vp-card-type">{{ typeLine(c) }}</span>
               <span class="vp-card-note" *ngIf="violationPanelType === 'singleton'">
                 {{ totalOracleCount(c, deck) }} copies in deck
@@ -416,8 +437,14 @@
                 {{ notLegalNote(c, deck) }}
               </span>
             </div>
-            <button class="vp-remove-btn" (click)="removeViolatingCard(c)" title="Remove from deck">
-              <i class="bi bi-trash3"></i>
+            <button
+              type="button"
+              class="vp-remove-btn"
+              (click)="removeViolatingCard(c)"
+              title="Remove from deck"
+              [attr.aria-label]="'Remove ' + (c.cardDetails?.name ?? c.oracleId) + ' from deck'"
+            >
+              <i class="bi bi-trash3" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -862,9 +889,25 @@
                   </div>
                   <div class="card-actions" (click)="$event.stopPropagation()">
                     <div class="qty-ctrl">
-                      <button class="qty-btn qty-dec" (click)="decrement(card)">−</button>
+                      <button
+                        type="button"
+                        class="qty-btn qty-dec"
+                        [attr.aria-label]="
+                          'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
+                        "
+                        (click)="decrement(card)"
+                      >
+                        −
+                      </button>
                       <span class="qty-num">{{ cardCount(card) }}</span>
-                      <button class="qty-btn qty-inc" (click)="increment(card)">+</button>
+                      <button
+                        type="button"
+                        class="qty-btn qty-inc"
+                        [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+                        (click)="increment(card)"
+                      >
+                        +
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -915,8 +958,22 @@
                     class="list-mana"
                   ></app-mana-cost>
                   <div class="list-actions" (click)="$event.stopPropagation()">
-                    <button class="list-btn list-dec" (click)="decrement(card)">−</button>
-                    <button class="list-btn list-inc" (click)="increment(card)">+</button>
+                    <button
+                      type="button"
+                      class="list-btn list-dec"
+                      [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
+                      (click)="decrement(card)"
+                    >
+                      −
+                    </button>
+                    <button
+                      type="button"
+                      class="list-btn list-inc"
+                      [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+                      (click)="increment(card)"
+                    >
+                      +
+                    </button>
                   </div>
                 </div>
               </ng-container>
@@ -1044,20 +1101,25 @@
                     title="Double-click to rename"
                     >{{ col.label }}</span
                   >
-                  <span
+                  <button
+                    type="button"
                     class="col-edit-hint"
                     (click)="$event.stopPropagation(); startEditColumnLabel(col)"
                     title="Rename column"
-                    ><i class="bi bi-pencil"></i
-                  ></span>
+                    [attr.aria-label]="'Rename column ' + col.label"
+                  >
+                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                  </button>
                   <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
                   <button
+                    type="button"
                     class="col-remove-btn"
                     *ngIf="freeColumns.length > 1"
                     (click)="$event.stopPropagation(); removeColumn(col.id)"
                     title="Remove column"
+                    [attr.aria-label]="'Remove column ' + col.label"
                   >
-                    <i class="bi bi-x"></i>
+                    <i class="bi bi-x" aria-hidden="true"></i>
                   </button>
                 </ng-container>
                 <input
@@ -1138,10 +1200,20 @@
                     class="list-mana"
                   ></app-mana-cost>
                   <div class="list-actions" (click)="$event.stopPropagation()">
-                    <button class="list-btn list-dec" (click)="freeDecrement(card, col.id)">
+                    <button
+                      type="button"
+                      class="list-btn list-dec"
+                      [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
+                      (click)="freeDecrement(card, col.id)"
+                    >
                       −
                     </button>
-                    <button class="list-btn list-inc" (click)="freeIncrement(card, col.id)">
+                    <button
+                      type="button"
+                      class="list-btn list-inc"
+                      [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+                      (click)="freeIncrement(card, col.id)"
+                    >
                       +
                     </button>
                   </div>
@@ -1192,8 +1264,13 @@
           ></i>
           {{ sideTab === 'commander' ? 'Commander' : 'Stats' }}
         </span>
-        <button class="side-panel-close" (click)="toggleSidePanel()">
-          <i class="bi bi-x-lg"></i>
+        <button
+          type="button"
+          class="side-panel-close"
+          [attr.aria-label]="'Close ' + (sideTab === 'commander' ? 'commander' : 'stats')"
+          (click)="toggleSidePanel()"
+        >
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
       <ng-container *ngIf="deck$ | async as deck">
@@ -1253,15 +1330,18 @@
                   </div>
                 </ng-container>
                 <ng-template #noCommander>
-                  <div
+                  <button
+                    type="button"
                     class="cp-portrait no-art"
                     (click)="openCommanderSearch(); $event.stopPropagation()"
                     title="Search for commander"
+                    aria-label="Choose a commander"
                   >
-                    <div class="cp-no-cmdr">
-                      <i class="bi bi-person-plus"></i><br />Click or drop<br />to assign
-                    </div>
-                  </div>
+                    <span class="cp-no-cmdr">
+                      <i class="bi bi-person-plus" aria-hidden="true"></i><br />Click or drop<br />to
+                      assign
+                    </span>
+                  </button>
                   <!-- No controls here at all. There is no commander in this slot, so there is
                        nothing to remove, and a button that says otherwise is the app claiming
                        something the picture beside it denies. A `commanderOracleId` left
@@ -1293,14 +1373,18 @@
 
             <!-- Bracket badge -->
             <div class="cp-bracket-wrapper">
-              <span
+              <button
+                type="button"
                 class="cp-bracket bracket-{{ commanderBracket(deck) }}"
                 [class.is-open]="bracketInfoOpen"
+                [attr.aria-expanded]="bracketInfoOpen"
+                aria-controls="bracket-info-panel"
                 (click)="toggleBracketInfo($event)"
               >
-                <i class="bi bi-shield-fill"></i> Bracket {{ commanderBracket(deck) }}
-              </span>
-              <div class="bracket-info-panel" *ngIf="bracketInfoOpen">
+                <i class="bi bi-shield-fill" aria-hidden="true"></i> Bracket
+                {{ commanderBracket(deck) }}
+              </button>
+              <div class="bracket-info-panel" id="bracket-info-panel" *ngIf="bracketInfoOpen">
                 <div class="bip-header">
                   <span class="bip-title"
                     ><i class="bi bi-shield-fill"></i> Commander Brackets</span
@@ -1781,27 +1865,57 @@
 
   <!-- Sort reset warning -->
   <div class="unsaved-backdrop" *ngIf="showSortResetModal" (click)="cancelSortReset()">
-    <div class="unsaved-modal" (click)="$event.stopPropagation()">
-      <div class="unsaved-modal-title">Reset Layout?</div>
-      <p class="unsaved-modal-body">
+    <div
+      class="unsaved-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="sort-reset-title"
+      aria-describedby="sort-reset-body"
+      appDialogFocus
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="cancelSortReset()"
+    >
+      <div class="unsaved-modal-title" id="sort-reset-title">Reset Layout?</div>
+      <p class="unsaved-modal-body" id="sort-reset-body">
         Changing the sort will rebuild your columns and reset your custom layout.
       </p>
       <div class="unsaved-modal-actions">
-        <button class="unsaved-btn is-save" (click)="confirmSortReset()">Reset & Sort</button>
-        <button class="unsaved-btn is-cancel" (click)="cancelSortReset()">Cancel</button>
+        <button type="button" class="unsaved-btn is-save" (click)="confirmSortReset()">
+          Reset & Sort
+        </button>
+        <button type="button" class="unsaved-btn is-cancel" (click)="cancelSortReset()">
+          Cancel
+        </button>
       </div>
     </div>
   </div>
 
   <!-- Unsaved layout warning -->
   <div class="unsaved-backdrop" *ngIf="showUnsavedLayoutModal" (click)="unsavedCancel()">
-    <div class="unsaved-modal" (click)="$event.stopPropagation()">
-      <div class="unsaved-modal-title">Unsaved Layout</div>
-      <p class="unsaved-modal-body">Your custom layout has unsaved changes. Save before leaving?</p>
+    <div
+      class="unsaved-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="unsaved-layout-title"
+      aria-describedby="unsaved-layout-body"
+      appDialogFocus
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="unsavedCancel()"
+    >
+      <div class="unsaved-modal-title" id="unsaved-layout-title">Unsaved Layout</div>
+      <p class="unsaved-modal-body" id="unsaved-layout-body">
+        Your custom layout has unsaved changes. Save before leaving?
+      </p>
       <div class="unsaved-modal-actions">
-        <button class="unsaved-btn is-save" (click)="unsavedSave()">Save & Continue</button>
-        <button class="unsaved-btn is-discard" (click)="unsavedDiscard()">Discard</button>
-        <button class="unsaved-btn is-cancel" (click)="unsavedCancel()">Cancel</button>
+        <button type="button" class="unsaved-btn is-save" (click)="unsavedSave()">
+          Save & Continue
+        </button>
+        <button type="button" class="unsaved-btn is-discard" (click)="unsavedDiscard()">
+          Discard
+        </button>
+        <button type="button" class="unsaved-btn is-cancel" (click)="unsavedCancel()">
+          Cancel
+        </button>
       </div>
     </div>
   </div>

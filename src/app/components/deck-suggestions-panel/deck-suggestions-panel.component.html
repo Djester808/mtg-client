@@ -1,6 +1,8 @@
 <div class="sugg-header">
   <span class="sugg-title"><i class="bi bi-magic"></i> Card Suggestions</span>
-  <button class="sugg-close" (click)="close()"><i class="bi bi-x-lg"></i></button>
+  <button type="button" class="sugg-close" aria-label="Close suggestions" (click)="close()">
+    <i class="bi bi-x-lg" aria-hidden="true"></i>
+  </button>
 </div>
 
 <!-- Commander context bar -->
@@ -36,8 +38,13 @@
     </span>
     <span class="sugg-tag sugg-tag--focus" *ngFor="let t of suggestionTags">
       {{ t
-      }}<button class="sugg-tag-remove" (click)="removeSuggestionTag(t)">
-        <i class="bi bi-x"></i>
+      }}<button
+        type="button"
+        class="sugg-tag-remove"
+        [attr.aria-label]="'Remove focus tag ' + t"
+        (click)="removeSuggestionTag(t)"
+      >
+        <i class="bi bi-x" aria-hidden="true"></i>
       </button>
     </span>
     <span class="sugg-tag-input-wrap">
@@ -194,21 +201,40 @@
 
 <!-- Per-section pool. Scrolls and pages on its own, scoped to the section it opened from. -->
 <div class="sugg-more-backdrop" *ngIf="moreCategory" appToBody (click)="closeMore()">
-  <div class="sugg-more-modal" (click)="$event.stopPropagation()">
+  <div
+    class="sugg-more-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="sugg-more-title"
+    appDialogFocus
+    (click)="$event.stopPropagation()"
+    (keydown.escape)="closeMore()"
+  >
     <div class="sugg-more-header" [style.--accent]="moreCategory.accent">
-      <i class="bi" [ngClass]="moreCategory.icon"></i>
-      <span>{{ moreCategory.label }}</span>
+      <i class="bi" [ngClass]="moreCategory.icon" aria-hidden="true"></i>
+      <span id="sugg-more-title">{{ moreCategory.label }}</span>
       <span class="sugg-more-total" *ngIf="moreTotal">
         {{ moreTotal }} card{{ moreTotal === 1 ? '' : 's'
         }}<ng-container *ngIf="scoringInFlight"> · scoring…</ng-container>
       </span>
-      <button class="sugg-more-close" (click)="closeMore()" title="Close">
-        <i class="bi bi-x-lg"></i>
+      <button
+        type="button"
+        class="sugg-more-close"
+        (click)="closeMore()"
+        title="Close"
+        aria-label="Close"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </div>
 
     <!-- Panel-level loading bar while the reordered/filtered pool is being fetched or scored. -->
-    <div class="sugg-more-loadbar" *ngIf="loadbarVisible" aria-label="Loading"></div>
+    <div
+      class="sugg-more-loadbar"
+      *ngIf="loadbarVisible"
+      role="progressbar"
+      aria-label="Loading"
+    ></div>
 
     <div class="sugg-more-search">
       <app-search-input
@@ -223,9 +249,11 @@
          being split across the wrap when they shared a row with seven type chips. -->
     <div class="sugg-more-filters">
       <button
+        type="button"
         class="sugg-chip"
         *ngFor="let t of typeFilters"
         [class.is-active]="selectedTypes.has(t)"
+        [attr.aria-pressed]="selectedTypes.has(t)"
         (click)="toggleTypeFilter(t)"
       >
         {{ t }}
@@ -235,9 +263,11 @@
     <div class="sugg-more-filters sugg-more-filters--secondary">
       <span class="sugg-filter-label">MV</span>
       <button
+        type="button"
         class="sugg-chip sugg-chip--cmc"
         *ngFor="let c of cmcFilters; let i = index"
         [class.is-active]="cmcIndex === i"
+        [attr.aria-pressed]="cmcIndex === i"
         (click)="setCmcFilter(i)"
       >
         {{ c.label }}
@@ -247,9 +277,11 @@
 
       <span class="sugg-filter-label">Sort</span>
       <button
+        type="button"
         class="sugg-chip"
         *ngFor="let s of sortOptions"
         [class.is-active]="moreSort === s.value"
+        [attr.aria-pressed]="moreSort === s.value"
         [disabled]="moreReloading"
         (click)="setMoreSort(s.value)"
         [title]="s.hint"

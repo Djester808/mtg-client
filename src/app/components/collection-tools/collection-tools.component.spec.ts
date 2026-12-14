@@ -97,6 +97,10 @@ describe('Collection value and exports', () => {
       expect(c.notice()).toContain('exported');
     }
     expect(click).toHaveBeenCalledTimes(2);
+    expect(click.calls.all().map((call) => (call.object as HTMLAnchorElement).download)).toEqual([
+      'collection.csv',
+      'collection.txt',
+    ]);
     expect(url).toHaveBeenCalledTimes(2);
     tick(1000);
     expect(revoke).toHaveBeenCalledTimes(2);

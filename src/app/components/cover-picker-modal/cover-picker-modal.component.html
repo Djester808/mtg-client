@@ -1,27 +1,38 @@
 <div class="cp-overlay" (click)="overlayClick($event)">
-  <div class="cp-modal">
+  <div
+    class="cp-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="cover-picker-title"
+    appDialogFocus
+    (keydown.escape)="close()"
+  >
     <div class="cp-header flex items-center justify-between pt-5 px-6">
       <h2
+        id="cover-picker-title"
         class="font-display text-[length:calc(16px*var(--text-scale,1))] font-bold tracking-[0.1em] uppercase text-parchment m-0"
       >
         Set Cover Image
       </h2>
       <button
+        type="button"
+        aria-label="Close"
         class="cp-close bg-transparent border-none text-parchment-faint cursor-pointer text-[length:calc(16px*var(--text-scale,1))] py-1 px-1.5 rounded transition-colors duration-200 hover:text-parchment"
         (click)="close()"
       >
-        <i class="bi bi-x-lg"></i>
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </div>
 
     <div class="cp-search-wrap relative flex items-center px-6 pt-3.5 pb-2.5">
       <span
         class="cp-search-icon absolute left-[38px] text-parchment-faint text-[length:calc(18px*var(--text-scale,1))] pointer-events-none"
-        ><i class="bi bi-search"></i
+        ><i class="bi bi-search" aria-hidden="true"></i
       ></span>
       <input
         class="cp-search-input w-full bg-raised border border-solid border-subtle rounded-lg text-parchment font-body text-[length:calc(14px*var(--text-scale,1))] py-[9px] pl-9 pr-3.5 outline-none transition-[border-color] duration-200"
         type="text"
+        aria-label="Search any card by name"
         [(ngModel)]="searchText"
         (input)="onInput()"
         placeholder="Search any card by name…"
@@ -30,23 +41,30 @@
     </div>
 
     <div class="cp-body flex-1 overflow-y-auto px-6 pb-6 pt-1 min-h-0">
-      <div
-        class="font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-faint text-center py-10 italic"
-        *ngIf="!searched && !loading"
-      >
-        Type a card name to search.
-      </div>
-      <div
-        class="cp-loading font-display text-[length:calc(11px*var(--text-scale,1))] font-bold tracking-[0.12em] uppercase text-parchment-faint text-center py-10"
-        *ngIf="loading"
-      >
-        Searching…
-      </div>
-      <div
-        class="font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-faint text-center py-10 italic"
-        *ngIf="searched && !loading && results.length === 0"
-      >
-        No results found.
+      <!-- A live region that is always there, so a screen reader hears searching, no
+           results, or how many were found. -->
+      <div role="status">
+        <div
+          class="font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-faint text-center py-10 italic"
+          *ngIf="!searched && !loading"
+        >
+          Type a card name to search.
+        </div>
+        <div
+          class="cp-loading font-display text-[length:calc(11px*var(--text-scale,1))] font-bold tracking-[0.12em] uppercase text-parchment-faint text-center py-10"
+          *ngIf="loading"
+        >
+          Searching…
+        </div>
+        <div
+          class="font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-faint text-center py-10 italic"
+          *ngIf="searched && !loading && results.length === 0"
+        >
+          No results found.
+        </div>
+        <span class="sr-only" *ngIf="!loading && results.length > 0"
+          >{{ results.length }} result{{ results.length === 1 ? '' : 's' }}</span
+        >
       </div>
 
       <div
@@ -54,27 +72,30 @@
         style="grid-template-columns: repeat(auto-fill, minmax(100px, 1fr))"
         *ngIf="results.length > 0"
       >
-        <div
+        <button
+          type="button"
           class="cp-thumb"
           *ngFor="let card of results"
           [class.is-selected]="isSelected(card)"
+          [attr.aria-pressed]="isSelected(card)"
           (click)="selectCard(card)"
           [title]="card.name"
+          [attr.aria-label]="card.name"
         >
-          <img *ngIf="cardImageUri(card)" [src]="cardImageUri(card)" [alt]="card.name" />
+          <img *ngIf="cardImageUri(card)" [src]="cardImageUri(card)" alt="" />
           <div
             class="w-full aspect-[5/7] flex items-center justify-center bg-raised rounded-[6px] text-[length:calc(28px*var(--text-scale,1))] text-parchment-faint opacity-30"
             *ngIf="!cardImageUri(card)"
           >
-            <i class="bi bi-image"></i>
+            <i class="bi bi-image" aria-hidden="true"></i>
           </div>
           <div
             class="absolute top-1 right-1 bg-[#a78bfa] text-white text-[length:calc(10px*var(--text-scale,1))] font-bold w-[18px] h-[18px] rounded-full flex items-center justify-center"
             *ngIf="isSelected(card)"
           >
-            <i class="bi bi-check-lg"></i>
+            <i class="bi bi-check-lg" aria-hidden="true"></i>
           </div>
-        </div>
+        </button>
       </div>
     </div>
   </div>

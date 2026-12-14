@@ -2,9 +2,11 @@
      gone: the three classes below carry the shared drawer chrome (styles/_detail-page.scss),
      and a utility duplicating one of them is how the four drawers drifted apart. -->
 <div class="mana-header">
-  <span class="mana-title"> <i class="bi bi-droplet-half"></i> Mana Suggestions </span>
-  <button class="mana-close" (click)="close()">
-    <i class="bi bi-x-lg"></i>
+  <span class="mana-title">
+    <i class="bi bi-droplet-half" aria-hidden="true"></i> Mana Suggestions
+  </span>
+  <button type="button" class="mana-close" aria-label="Close mana suggestions" (click)="close()">
+    <i class="bi bi-x-lg" aria-hidden="true"></i>
   </button>
 </div>
 
@@ -164,7 +166,9 @@
       </ng-container>
 
       <!-- Error -->
-      <p class="mana-ai-error" *ngIf="fineTuneState === 'error'">Could not load AI insight.</p>
+      <p class="mana-ai-error" *ngIf="fineTuneState === 'error'" role="alert">
+        Could not load AI insight.
+      </p>
 
       <!-- Results -->
       <ng-container *ngIf="fineTuneState === 'done' && fineTuneResult">
@@ -198,16 +202,18 @@
               [disabled]="!ls.scryfallId"
               (click)="addLand(ls, $event)"
               title="Add to deck"
+              [attr.aria-label]="'Add ' + ls.name + ' to deck'"
             >
-              <i class="bi bi-plus-lg"></i>
+              <i class="bi bi-plus-lg" aria-hidden="true"></i>
             </button>
             <button
               class="mana-land-add mana-land-add--added"
               *ngIf="isInDeck(ls)"
               (click)="removeLand(ls)"
               title="Remove from deck"
+              [attr.aria-label]="'Remove ' + ls.name + ' from deck'"
             >
-              <i class="bi bi-check-lg"></i>
+              <i class="bi bi-check-lg" aria-hidden="true"></i>
             </button>
           </div>
         </div>

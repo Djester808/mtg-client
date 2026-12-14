@@ -8,6 +8,7 @@ import { CollectionDetailDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { saveBlob } from '../../utils/file-transfer';
 @Component({
   selector: 'app-collection-tools',
   standalone: true,
@@ -65,12 +66,7 @@ export class CollectionToolsComponent {
     this.notice.set('');
     this.api.exportCollection(this.collection.id, format).subscribe({
       next: (blob) => {
-        const url = URL.createObjectURL(blob),
-          link = document.createElement('a');
-        link.href = url;
-        link.download = 'collection.' + (format === 'csv' ? 'csv' : 'txt');
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        saveBlob(blob, 'collection.' + (format === 'csv' ? 'csv' : 'txt'));
         this.busy.set(false);
         this.notice.set('Your full collection was exported.');
       },
