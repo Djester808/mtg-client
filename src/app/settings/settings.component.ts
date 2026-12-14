@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { BreakpointsService } from '../shared/breakpoints.service';
+import { EmailVerificationService } from '../services/email-verification.service';
 import { STARTUP_DESTINATIONS, UiPreferencesService } from '../services/ui-preferences.service';
 
 interface Setting {
@@ -83,6 +84,7 @@ const SETTINGS: Setting[] = [
 export class SettingsComponent {
   readonly preferences = inject(UiPreferencesService);
   readonly breakpoints = inject(BreakpointsService);
+  readonly verification = inject(EmailVerificationService);
   readonly query = signal('');
   readonly category = signal<string | null>(null);
   readonly categories = ['Account', 'Accessibility', 'Navigation', 'About'];

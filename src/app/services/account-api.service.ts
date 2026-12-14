@@ -8,6 +8,11 @@ export interface AccountDetails {
   emailVerified: boolean;
   createdAt: string;
 }
+/** Mirrors the API's `EmailVerificationResend`: whether a code went out, and the wait until another can. */
+export interface EmailVerificationResend {
+  sent: boolean;
+  retryAfterSeconds: number;
+}
 export interface AccountSession {
   id: string;
   deviceLabel: string;
@@ -52,7 +57,7 @@ export class AccountApiService {
     return this.http.post<void>('/api/account/verify-email', { code });
   }
   resend() {
-    return this.http.post<void>('/api/account/verify-email/resend', {});
+    return this.http.post<EmailVerificationResend>('/api/account/verify-email/resend', {});
   }
   changePassword(currentPassword: string, newPassword: string) {
     return this.http.put<void>('/api/account/password', { currentPassword, newPassword });
