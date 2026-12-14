@@ -1,0 +1,61 @@
+/**
+ * An iframe of a fixed size carrying every stylesheet the test page has: the global styles
+ * and the component styles Angular has injected so far. Width-gated rules (`upto`, `from`)
+ * answer to the frame, not to whatever width the Karma window has, so a spec can lay out the
+ * phone or the desktop layout on purpose. Markup put in it keeps the component's attributes
+ * (copy a rendered fixture's outerHTML), so emulated encapsulation still matches.
+ */
+export interface StyledFrame {
+  frame: HTMLIFrameElement;
+  doc: Document;
+  win: Window;
+}
+
+export async function styledFrame(width: number, height: number): Promise<StyledFrame> {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = `position: fixed; left: 0; top: 0; width: ${width}px; height: ${height}px; border: 0`;
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument!;
+  const loads: Promise<unknown>[] = [];
+  document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
+    const copy = doc.importNode(node, true) as HTMLElement;
+    if (copy.tagName === 'LINK') {
+      loads.push(new Promise((done) => copy.addEventListener('load', done, { once: true })));
+    }
+    doc.head.appendChild(copy);
+  });
+  await Promise.all(loads);
+  return { frame, doc, win: frame.contentWindow! };
+}
+
+/**
+ * Puts `html` in the frame inside a `hostTag` element, styled by `component`'s own
+ * stylesheet, without constructing the component: for layout specs of components whose
+ * constructors need services the layout does not care about. The compiled styles carry
+ * `%COMP%` where Angular writes its encapsulation id; this picks one and stamps the matching
+ * host and content attributes on the markup, which is what a rendered component carries.
+ * Omit `component` for markup styled by the global stylesheet alone.
+ */
+export function mountStyled(
+  target: StyledFrame,
+  hostTag: string,
+  html: string,
+  component?: unknown,
+): HTMLElement {
+  const id = `sf${target.doc.querySelectorAll('[data-styled-frame]').length}`;
+  if (component) {
+    const styles = (component as { ɵcmp: { styles: string[] } }).ɵcmp.styles;
+    const style = target.doc.createElement('style');
+    style.setAttribute('data-styled-frame', id);
+    style.textContent = styles.join('\n').replace(/%COMP%/g, id);
+    target.doc.head.appendChild(style);
+  }
+  const host = target.doc.createElement(hostTag);
+  host.innerHTML = html;
+  if (component) {
+    host.setAttribute(`_nghost-${id}`, '');
+    host.querySelectorAll('*').forEach((el) => el.setAttribute(`_ngcontent-${id}`, ''));
+  }
+  target.doc.body.appendChild(host);
+  return host;
+}

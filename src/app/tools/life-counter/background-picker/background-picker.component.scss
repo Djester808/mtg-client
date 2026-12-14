@@ -1,12 +1,20 @@
 @use '../../../../styles/breakpoints' as *;
 @use '../../../../styles/detail-page' as *;
+@use '../../../../styles/safe-area' as *;
 
+// The whole screen, above the bar. The picker is centred in what the insets leave, so a
+// full-height card stays off the island and the home indicator; the scrim still covers the
+// padding, because an absolute child's inset is measured from the padding box.
 :host {
   position: fixed;
   inset: 0;
   // Above the seat sheet that opened it.
   z-index: 1300;
-  display: block;
+  display: grid;
+  // One definite cell, so the picker's max-height: 100% resolves against it.
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  @include safe-area-padding;
 }
 
 .picker-scrim {
@@ -16,10 +24,8 @@
 }
 
 .picker {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  // Relative only to sit above the scrim; the grid cell places it.
+  position: relative;
   width: min(560px, 100%);
   max-height: min(720px, 100%);
   display: flex;
@@ -30,16 +36,19 @@
   overflow: hidden;
 }
 
+// A full-screen sheet on a phone: it fills the screen itself, so its own surface runs
+// under the island and the indicator and its padding keeps the header and list off them.
 @include upto($bp-phone) {
+  :host {
+    padding: 0;
+  }
   .picker {
-    inset: 0;
-    transform: none;
-    left: 0;
-    top: 0;
     width: 100%;
+    height: 100%;
     max-height: none;
     border-radius: 0;
     border: none;
+    @include safe-area-padding;
   }
 }
 

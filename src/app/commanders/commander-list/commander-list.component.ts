@@ -14,6 +14,7 @@ import { CommanderSummary } from '../../models/commander.models';
 import { ManaCostPipe } from '../../pipes/mana-cost.pipe';
 import { SearchInputComponent } from '../../components/search-input/search-input.component';
 import { matchesColorSelection } from '../../utils/color-filter';
+import { COLOR_CHIPS } from '../../components/filter-chips/filter-chip-sets';
 
 @Component({
   selector: 'app-commander-list',
@@ -36,7 +37,11 @@ export class CommanderListComponent implements OnInit, OnDestroy {
   selectedColors = new Set<string>();
   dateMonths = 0;
 
-  readonly colorOptions = ['W', 'U', 'B', 'R', 'G', 'C'];
+  /** Phone-only disclosure for the colour and period rows; desktop never collapses. */
+  filtersOpen = false;
+
+  /** The shared colour vocabulary. Multicolor is not an identity a commander filters by. */
+  readonly colorOptions = COLOR_CHIPS.filter((c) => c.code !== 'M');
   readonly datePresets: { label: string; months: number }[] = [
     { label: 'All', months: 0 },
     { label: '3M', months: 3 },
@@ -109,6 +114,19 @@ export class CommanderListComponent implements OnInit, OnDestroy {
     return !!this.searchQuery.trim() || this.selectedColors.size > 0 || this.dateMonths > 0;
   }
 
+  /**
+   * The pill's dot: a filter is narrowing the list from behind the closed panel. The search
+   * field is not counted — it stays on screen beside the pill and shows its own text.
+   */
+  get hasCollapsedFilters(): boolean {
+    return this.selectedColors.size > 0 || this.dateMonths > 0;
+  }
+
+  toggleFilters(): void {
+    this.filtersOpen = !this.filtersOpen;
+    this.cdr.markForCheck();
+  }
+
   toggleColor(c: string): void {
     this.selectedColors.has(c) ? this.selectedColors.delete(c) : this.selectedColors.add(c);
     this.cdr.markForCheck();
@@ -126,9 +144,5 @@ export class CommanderListComponent implements OnInit, OnDestroy {
     } else {
       this.cdr.markForCheck();
     }
-  }
-
-  manaClass(c: string): string {
-    return `ms-${c.toLowerCase()}`;
   }
 }

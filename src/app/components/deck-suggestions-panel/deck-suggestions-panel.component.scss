@@ -1,6 +1,7 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/safe-area' as *;
 
 :host {
   display: flex;
@@ -476,6 +477,8 @@
   pointer-events: none;
 }
 
+// Older than dialog-overlay in _dialog.scss and only alike in being a dimmed, centring
+// backdrop: this one sits under the bar (z 200), carries no blur and fades on its own curve.
 .sugg-more-backdrop {
   position: fixed;
   inset: 0;
@@ -484,6 +487,8 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
+  // Edge to edge: the pool is held 24px off the island, the corners and the indicator.
+  @include safe-area-padding($gap: 24px);
   background: rgba(0, 0, 0, 0.6);
   // Backdrop fades in as the pool opens, matching the card modal.
   animation: more-backdrop-in 0.2s ease-out;

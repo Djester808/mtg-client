@@ -33,6 +33,23 @@ describe('TileQtySheetComponent', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  // A desktop browser has no home indicator; --safe-bottom stands in for
+  // env(safe-area-inset-bottom), which is all it reads from on a phone.
+  it('keeps its controls above the home indicator', async () => {
+    document.documentElement.style.setProperty('--safe-bottom', '34px');
+    try {
+      await render();
+      const sheet = document.querySelector<HTMLElement>('.qty-sheet')!;
+      expect(getComputedStyle(sheet).paddingBottom).toBe('34px');
+      // Layout box, not the client rect: the entry animation translates the sheet.
+      expect(sheet.offsetTop + sheet.offsetHeight)
+        .withContext('still runs to the bottom edge, under the indicator')
+        .toBe(window.innerHeight);
+    } finally {
+      document.documentElement.style.removeProperty('--safe-bottom');
+    }
+  });
+
   it('is a modal dialog named by the card it is about', async () => {
     const { dialog } = await render();
     expect(dialog.getAttribute('aria-modal')).toBe('true');
