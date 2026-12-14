@@ -93,3 +93,130 @@ describe('PriceHistoryChartComponent table', () => {
     expect(dates[0]).not.toEqual(dates[1]);
   });
 });
+
+describe('PriceHistoryChartComponent sizing (#336)', () => {
+  let fixture: ComponentFixture<PriceHistoryChartComponent>;
+  let host: HTMLElement;
+
+  const month = Array.from({ length: 30 }, (_, i) =>
+    day(`2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z`, { usd: 1 + i / 10, usdFoil: 4 }),
+  );
+
+  /** The observer fires after layout and re-renders on the frame after; three frames is past both. */
+  const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+  const settle = async () => {
+    await frame();
+    await frame();
+    await frame();
+  };
+
+  async function renderAt(width: number): Promise<SVGSVGElement> {
+    host.style.width = `${width}px`;
+    fixture.componentRef.setInput('points', month);
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('svg.chart-svg');
+  }
+
+  /** The size a reader sees: the CSS font size times the svg's scale from viewBox to screen. */
+  function renderedFontPx(svg: SVGSVGElement, text: Element): number {
+    const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+    return parseFloat(getComputedStyle(text).fontSize) * scale;
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [PriceHistoryChartComponent] });
+    fixture = TestBed.createComponent(PriceHistoryChartComponent);
+    host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => host.remove());
+
+  it('sizes the viewBox to the host width so svg units are css pixels', async () => {
+    const svg = await renderAt(300);
+    expect(svg.viewBox.baseVal.width).toBe(300);
+    expect(svg.getBoundingClientRect().width).toBe(300);
+
+    const fractional = await renderAt(400.6);
+    expect(fractional.viewBox.baseVal.width).toBe(400);
+
+    const wide = await renderAt(700);
+    expect(wide.viewBox.baseVal.width).toBe(700);
+  });
+
+  it('renders every axis and end label at 11px or more on a phone-width card', async () => {
+    const svg = await renderAt(300);
+    const labels = Array.from(svg.querySelectorAll('text'));
+    expect(labels.length).toBeGreaterThan(5);
+    for (const label of labels) {
+      expect(renderedFontPx(svg, label)).withContext(label.textContent!).toBeGreaterThanOrEqual(11);
+    }
+  });
+
+  it('keeps neighbouring date labels apart at the narrowest width', async () => {
+    const svg = await renderAt(240);
+    const dates = Array.from(svg.querySelectorAll('.chart-axis-text text[text-anchor="middle"]'))
+      .map((t) => t.getBoundingClientRect())
+      .sort((a, b) => a.left - b.left);
+    expect(dates.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < dates.length; i++) {
+      expect(dates[i].left).toBeGreaterThan(dates[i - 1].right);
+    }
+  });
+
+  it('keeps its last width while the host is hidden', async () => {
+    await renderAt(300);
+    host.style.display = 'none';
+    await settle();
+    expect(fixture.componentInstance.model.width).toBe(300);
+  });
+
+  it('keeps the tooltip open when only the height changes', async () => {
+    const svg = await renderAt(300);
+    const box = svg.getBoundingClientRect();
+    svg.dispatchEvent(
+      new PointerEvent('pointermove', { clientX: box.left + box.width / 2, clientY: box.top + 50 }),
+    );
+    fixture.detectChanges();
+    expect(host.querySelector('.chart-tooltip')).not.toBeNull();
+
+    host.style.height = '400px';
+    await settle();
+    fixture.detectChanges();
+    expect(host.querySelector('.chart-tooltip')).not.toBeNull();
+  });
+
+  it('drops a resize still waiting for its frame when destroyed', async () => {
+    await renderAt(300);
+    const chart = fixture.componentInstance;
+    // Hold the frame scheduler so the destroy lands between the observer and its frame.
+    let pending: FrameRequestCallback | null = null;
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb) => {
+      pending = cb;
+      return 42;
+    });
+    spyOn(window, 'cancelAnimationFrame').and.callFake((id) => {
+      if (id === 42) pending = null;
+    });
+    host.style.width = '500px';
+    for (let i = 0; i < 20 && !pending; i++) {
+      await new Promise<void>((done) => setTimeout(done, 10));
+    }
+    expect(pending).withContext('the observer queued a render').not.toBeNull();
+
+    fixture.destroy();
+    (pending as FrameRequestCallback | null)?.(0);
+    expect(chart.model.width).toBe(300);
+  });
+
+  it('stops following the host once destroyed', async () => {
+    await renderAt(300);
+    const chart = fixture.componentInstance;
+    fixture.destroy();
+    host.style.width = '500px';
+    await settle();
+    expect(chart.model.width).toBe(300);
+  });
+});
