@@ -5,9 +5,10 @@ import { provideMockStore } from '@ngrx/store/testing';
 import { AiDeckBuilderComponent } from './ai-deck-builder.component';
 import { ToastService } from '../../services/toast.service';
 import { AiBuildPlan, CommanderSuggestion, PlannedCard } from '../../models/ai-builder.models';
-import { Subject } from 'rxjs';
+import { Subject, throwError } from 'rxjs';
 import { ChangeDetectorRef } from '@angular/core';
 import { AiBuilderApiService, BuildStreamEvent } from '../../services/ai-builder-api.service';
+import { DeckApiService } from '../../services/deck-api.service';
 
 function commander(overrides: Partial<CommanderSuggestion> = {}): CommanderSuggestion {
   return {
@@ -806,16 +807,195 @@ describe('AiDeckBuilderComponent', () => {
       localStorage.removeItem(key);
     });
 
-    it('a failed build reads its reason out and keeps the commanders on screen', () => {
+    // ── A failed build (MtgEngine#298) ──────────────────────────────────────
+    // The progress readout that held focus goes away, and the whole list comes back above
+    // the picked card, so focus fell to <body> and the alert at the top was off screen.
+
+    const three = [
+      commander({ oracleId: 'oracle-1', name: 'First' }),
+      commander({ oracleId: 'oracle-2', name: 'Second' }),
+      commander({ oracleId: 'oracle-3', name: 'Third' }),
+    ];
+    const cards = (fixture: ComponentFixture<AiDeckBuilderComponent>) =>
+      Array.from(el(fixture).querySelectorAll<HTMLElement>('.ab-cmd'));
+    const buildButton = (card: HTMLElement) =>
+      card.querySelector<HTMLButtonElement>('.ab-btn-primary')!;
+
+    /** Offers three commanders and presses the third one's build button, from the keyboard. */
+    function pressBuildOnThird(fixture: ComponentFixture<AiDeckBuilderComponent>) {
+      suggest(fixture, three);
+      const events = new Subject<BuildStreamEvent>();
+      spyOn(TestBed.inject(AiBuilderApiService), 'planBuildStream').and.returnValue(
+        events.asObservable(),
+      );
+      const build = buildButton(cards(fixture)[2]);
+      build.focus();
+      build.click();
+      return events;
+    }
+    function createDeck(id = 'deck-9') {
+      http
+        .expectOne((r) => r.url === '/api/decks' && r.method === 'POST')
+        .flush({ id, name: 'Third', cards: [] });
+    }
+
+    /** Where a failed build left focus and its reason. */
+    function failureState(fixture: ComponentFixture<AiDeckBuilderComponent>) {
+      const all = cards(fixture);
+      const picked = all[2];
+      const reason = picked.querySelector<HTMLElement>('.ab-cmd-error');
+      return {
+        cards: all.length,
+        reason: reason?.textContent!.trim(),
+        reasonCount: el(fixture).querySelectorAll('.ab-error').length,
+        focusIsReason: !!reason && document.activeElement === reason,
+        // Tab from the reason reaches the button that retries this commander.
+        nextIsRetry: reason?.nextElementSibling === buildButton(picked),
+        alerts: el(fixture).querySelectorAll('[role="alert"]').length,
+      };
+    }
+
+    it('a failed build says why in the picked card and moves focus there', () => {
       const fixture = create();
-      const events = startBuild(fixture);
+      const events = pressBuildOnThird(fixture);
+      createDeck();
       events.next({ type: 'error', message: 'The model gave up.' });
       fixture.detectChanges();
+
       expect(fixture.componentInstance.step).toBe('commanders');
-      expect(fixture.componentInstance.planning).toBeFalse();
-      const alert = el(fixture).querySelector('[role="alert"]')!;
-      expect(alert.textContent!.trim()).toBe('The model gave up.');
+      expect(failureState(fixture)).toEqual({
+        cards: 3,
+        reason: 'The model gave up.',
+        reasonCount: 1,
+        focusIsReason: true,
+        nextIsRetry: true,
+        // The focus move is what a screen reader reads; an alert as well would say it twice.
+        alerts: 0,
+      });
       expect(status(fixture)).toBe('');
+      cleanUp(fixture);
+    });
+
+    it('a dropped build stream fails the same way, with a reason of its own', () => {
+      const fixture = create();
+      const events = pressBuildOnThird(fixture);
+      createDeck();
+      events.error(new TypeError('network error'));
+      fixture.detectChanges();
+
+      expect(failureState(fixture)).toEqual({
+        cards: 3,
+        reason: 'Could not build a deck for that commander.',
+        reasonCount: 1,
+        focusIsReason: true,
+        nextIsRetry: true,
+        alerts: 0,
+      });
+      cleanUp(fixture);
+    });
+
+    it('a deck that cannot be created fails the build in the card, and stops the clock', () => {
+      jasmine.clock().install();
+      try {
+        const fixture = create();
+        pressBuildOnThird(fixture);
+        jasmine.clock().tick(2000);
+        http
+          .expectOne((r) => r.url === '/api/decks' && r.method === 'POST')
+          .flush({ detail: 'Deck limit reached.' }, { status: 409, statusText: 'Conflict' });
+        fixture.detectChanges();
+
+        expect(failureState(fixture)).toEqual({
+          cards: 3,
+          reason: 'Deck limit reached.',
+          reasonCount: 1,
+          focusIsReason: true,
+          nextIsRetry: true,
+          alerts: 0,
+        });
+        const elapsed = fixture.componentInstance.elapsed;
+        jasmine.clock().tick(5000);
+        expect(fixture.componentInstance.elapsed).withContext('timer still running').toBe(elapsed);
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    });
+
+    it('a deck that fails to be created for no stated reason still says why', () => {
+      const fixture = create();
+      suggest(fixture, three);
+      spyOn(TestBed.inject(DeckApiService), 'createDeck').and.returnValue(
+        throwError(() => new Error('socket hang up')),
+      );
+      const build = buildButton(cards(fixture)[2]);
+      build.focus();
+      build.click();
+      fixture.detectChanges();
+
+      expect(failureState(fixture)).toEqual({
+        cards: 3,
+        reason: 'Could not create the deck.',
+        reasonCount: 1,
+        focusIsReason: true,
+        nextIsRetry: true,
+        alerts: 0,
+      });
+    });
+
+    // The server sends the deck ('plan') before it assesses it, so a build can still fail
+    // with the review on screen, where there is no commander card to say it in.
+    it('a build that fails after the deck arrived says why in the review, with focus', () => {
+      const fixture = create();
+      const events = pressBuildOnThird(fixture);
+      createDeck();
+      events.next({ type: 'plan', plan: planFor('deck-9') });
+      fixture.detectChanges();
+      events.next({ type: 'error', message: 'The assessment timed out.' });
+      fixture.detectChanges();
+
+      const page = fixture.componentInstance;
+      expect(page.step).toBe('plan');
+      expect(page.planning).toBeFalse();
+      const reason = el(fixture).querySelector<HTMLElement>('.ab-build-error');
+      expect(reason?.textContent!.trim()).toBe('The assessment timed out.');
+      expect(document.activeElement).toBe(reason);
+      expect(el(fixture).querySelectorAll('.ab-error').length).toBe(1);
+      expect(el(fixture).querySelectorAll('[role="alert"]').length).toBe(0);
+      cleanUp(fixture);
+    });
+
+    it('a retry that ends without a failure does not bring back the old reason', () => {
+      const fixture = create();
+      const events = pressBuildOnThird(fixture);
+      createDeck();
+      events.next({ type: 'error', message: 'The model gave up.' });
+      fixture.detectChanges();
+
+      buildButton(cards(fixture)[2]).click();
+      createDeck('deck-10');
+      // A stream can end with no verdict and no error; the card is offered again, as it was.
+      events.complete();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.planning).toBeFalse();
+      expect(buildButton(cards(fixture)[2])).not.toBeNull();
+      expect(el(fixture).querySelector('.ab-cmd-error')).toBeNull();
+      fixture.destroy();
+      http.match((r) => r.method === 'DELETE').forEach((r) => r.flush(null));
+    });
+
+    it('a new list of commanders does not carry the old reason', () => {
+      const fixture = create();
+      const events = pressBuildOnThird(fixture);
+      createDeck();
+      events.next({ type: 'error', message: 'The model gave up.' });
+      fixture.detectChanges();
+      expect(el(fixture).querySelector('.ab-cmd-error')).not.toBeNull();
+
+      // The same commander comes back in the new list; its old reason must not.
+      suggest(fixture, three);
+      expect(cards(fixture).length).toBe(3);
+      expect(el(fixture).querySelector('.ab-cmd-error')).toBeNull();
       cleanUp(fixture);
     });
 

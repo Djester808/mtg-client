@@ -82,22 +82,27 @@ export const collectionReducer = createReducer(
     queryNotice: queryNotice ? { id, message: queryNotice } : null,
   })),
 
-  // Create
-  on(CollectionActions.createCollectionSuccess, (state, { collection }) => ({
-    ...state,
-    collections: [
-      ...state.collections,
-      {
-        id: collection.id,
-        name: collection.name,
-        description: collection.description,
-        coverUri: collection.coverUri ?? null,
-        cardCount: 0,
-        createdAt: collection.createdAt,
-        updatedAt: collection.updatedAt,
-      },
-    ],
-  })),
+  // Create. Over a list that failed to load the new collection is not added: it would be the
+  // only tile, as if it were all the user has (MtgEngine#218). The effects reload the list.
+  on(CollectionActions.createCollectionSuccess, (state, { collection }) =>
+    state.listError
+      ? state
+      : {
+          ...state,
+          collections: [
+            ...state.collections,
+            {
+              id: collection.id,
+              name: collection.name,
+              description: collection.description,
+              coverUri: collection.coverUri ?? null,
+              cardCount: 0,
+              createdAt: collection.createdAt,
+              updatedAt: collection.updatedAt,
+            },
+          ],
+        },
+  ),
 
   // Delete
   on(CollectionActions.deleteCollection, (state, { id }) => ({
