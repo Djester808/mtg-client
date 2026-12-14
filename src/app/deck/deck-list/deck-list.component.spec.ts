@@ -97,13 +97,7 @@ describe('DeckListComponent — inline rename', () => {
     component.renameDraft = 'New Name';
     component.commitRename(deck);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-1',
-        name: 'New Name',
-        coverUri: 'cover.jpg',
-        format: null,
-        commanderOracleId: null,
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' }),
     );
     expect(component.renamingDeckId).toBeNull();
   });
@@ -122,6 +116,16 @@ describe('DeckListComponent — inline rename', () => {
     component.renameDraft = '   ';
     component.commitRename(deck);
     expect(store.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('submitFormat dispatches only the new format', async () => {
+    const { component, store } = await setup();
+    component.formatModalDeck = makeDeck({ id: 'deck-1', commanderOracleId: 'cmdr' });
+    component.formatDraft = 'modern';
+    component.submitFormat();
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', format: 'modern' }),
+    );
   });
 
   it('cancelRename clears renamingDeckId', async () => {
@@ -158,13 +162,7 @@ describe('DeckListComponent — cover picker', () => {
     const deck = makeDeck({ id: 'deck-2', name: 'Burn', coverUri: null });
     component.onCoverSelected(deck, 'art.jpg');
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-2',
-        name: 'Burn',
-        coverUri: 'art.jpg',
-        format: null,
-        commanderOracleId: null,
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-2', coverUri: 'art.jpg' }),
     );
     expect(component.coverPickerDeck).toBeNull();
   });
@@ -174,13 +172,7 @@ describe('DeckListComponent — cover picker', () => {
     const deck = makeDeck({ id: 'deck-2', name: 'Burn', coverUri: 'old.jpg' });
     component.onCoverSelected(deck, null);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-2',
-        name: 'Burn',
-        coverUri: null,
-        format: null,
-        commanderOracleId: null,
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-2', coverUri: null }),
     );
   });
 });

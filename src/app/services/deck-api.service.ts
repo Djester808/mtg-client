@@ -1,6 +1,6 @@
 import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
-import { map, switchMap, tap } from 'rxjs';
+import { map, tap } from 'rxjs';
 import { storedAuth } from './auth-storage';
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -54,8 +54,13 @@ export interface CreateDeckRequest {
   secondaryCommanderOracleId?: string | null;
 }
 
+/**
+ * Body of PUT /api/decks/{id}, a merge patch: a field left out (undefined) keeps the
+ * deck's value, a field sent as null clears it. The name cannot be cleared, and the
+ * server drops the partner commander when the format is not commander.
+ */
 export interface UpdateDeckRequest {
-  name: string;
+  name?: string;
   coverUri?: string | null;
   format?: string | null;
   commanderOracleId?: string | null;
@@ -186,22 +191,9 @@ export class DeckApiService {
     return this.http.post<DeckDetailDto>(this.base, req);
   }
 
+  /** One request; the server applies it as a merge patch (see UpdateDeckRequest). */
   updateDeck(id: string, req: UpdateDeckRequest): Observable<DeckDetailDto> {
-    if (req.secondaryCommanderOracleId === undefined && req.format === 'commander') {
-      return this.getDeck(id).pipe(
-        switchMap((deck) =>
-          this.updateDeck(id, {
-            ...req,
-            secondaryCommanderOracleId: deck.secondaryCommanderOracleId ?? null,
-          }),
-        ),
-      );
-    }
-    return this.http.put<DeckDetailDto>(`${this.base}/${id}`, {
-      ...req,
-      secondaryCommanderOracleId:
-        req.format === 'commander' ? (req.secondaryCommanderOracleId ?? null) : null,
-    });
+    return this.http.put<DeckDetailDto>(`${this.base}/${id}`, req);
   }
 
   deleteDeck(id: string): Observable<void> {

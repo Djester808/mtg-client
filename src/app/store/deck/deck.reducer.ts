@@ -12,6 +12,13 @@ export interface DeckState {
   pendingCardUpdates?: Record<string, number>;
 }
 
+/** The fields a patch actually sets: undefined means "not sent", never "clear". */
+function definedOnly<T extends object>(patch: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(patch).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
+
 const initialState: DeckState = {
   decks: [],
   activeDeck: null,
@@ -56,31 +63,26 @@ export const deckReducer = createReducer(
     ],
   })),
 
-  on(
-    DeckActions.updateDeckMeta,
-    (
-      state,
-      { id, name, coverUri, format, commanderOracleId, secondaryCommanderOracleId, tags, notes },
-    ) => ({
+  // Optimistic: apply only the fields the patch carries; the server's reply settles the rest
+  // (it also drops the partner commander off the commander format).
+  on(DeckActions.updateDeckMeta, (state, { id, type: _type, ...patch }) => {
+    const changes = definedOnly(patch);
+    // The list rows carry no tags or notes.
+    const { name, coverUri, format, commanderOracleId, secondaryCommanderOracleId } = changes;
+    const summary = definedOnly({
+      name,
+      coverUri,
+      format,
+      commanderOracleId,
+      secondaryCommanderOracleId,
+    });
+    return {
       ...state,
-      decks: state.decks.map((d) =>
-        d.id === id ? { ...d, name, coverUri, format, commanderOracleId } : d,
-      ),
+      decks: state.decks.map((d) => (d.id === id ? { ...d, ...summary } : d)),
       activeDeck:
-        state.activeDeck?.id === id
-          ? {
-              ...state.activeDeck,
-              name,
-              coverUri,
-              format,
-              commanderOracleId,
-              ...(secondaryCommanderOracleId !== undefined ? { secondaryCommanderOracleId } : {}),
-              ...(tags !== undefined ? { tags } : {}),
-              ...(notes !== undefined ? { notes } : {}),
-            }
-          : state.activeDeck,
-    }),
-  ),
+        state.activeDeck?.id === id ? { ...state.activeDeck, ...changes } : state.activeDeck,
+    };
+  }),
 
   on(DeckActions.updateDeckMetaSuccess, (state, { deck }) => ({
     ...state,

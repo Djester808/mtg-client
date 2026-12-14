@@ -82,33 +82,14 @@ export class DeckEffects {
   updateDeckMeta$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.updateDeckMeta),
-      concatMap(
-        ({
-          id,
-          name,
-          coverUri,
-          format,
-          commanderOracleId,
-          secondaryCommanderOracleId,
-          tags,
-          notes,
-        }) =>
-          this.api
-            .updateDeck(id, {
-              name,
-              coverUri,
-              format,
-              commanderOracleId,
-              secondaryCommanderOracleId,
-              ...(tags !== undefined ? { tags } : {}),
-              ...(notes !== undefined ? { notes } : {}),
-            })
-            .pipe(
-              map((deck) => DeckActions.updateDeckMetaSuccess({ deck })),
-              catchError((err) =>
-                of(DeckActions.updateDeckMetaFailure({ error: describeHttpError(err) })),
-              ),
-            ),
+      // Only the fields the caller set travel: the server keeps anything left out.
+      concatMap(({ id, type: _type, ...patch }) =>
+        this.api.updateDeck(id, patch).pipe(
+          map((deck) => DeckActions.updateDeckMetaSuccess({ deck })),
+          catchError((err) =>
+            of(DeckActions.updateDeckMetaFailure({ error: describeHttpError(err) })),
+          ),
+        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
