@@ -39,9 +39,14 @@ describe('DeckExportDialogComponent', () => {
     row(label).querySelector<HTMLButtonElement>(`button[aria-label^="${action} "]`);
   const status = () =>
     document.querySelector('app-deck-export-dialog .export-status') as HTMLElement;
-  /** Lets the awaited request, clipboard and blob reads settle, then renders. */
+  /** The promise of every copy() and download() the buttons started, until settled. */
+  let runs: Promise<void>[] = [];
+  /**
+   * Waits for the actions themselves (request, blob read, clipboard write), not a count of
+   * timer ticks: a blob read is real I/O, and CI's Linux runner took longer than five ticks.
+   */
   const settle = async () => {
-    for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve));
+    await Promise.all(runs.splice(0));
     fixture.detectChanges();
   };
 
@@ -51,6 +56,17 @@ describe('DeckExportDialogComponent', () => {
     trigger.focus();
     trigger.click();
     fixture.detectChanges();
+    const dialog = fixture.debugElement.query(
+      (d) => d.componentInstance instanceof DeckExportDialogComponent,
+    ).componentInstance as DeckExportDialogComponent;
+    for (const action of ['copy', 'download'] as const) {
+      const run = dialog[action].bind(dialog);
+      spyOn(dialog, action).and.callFake((option) => {
+        const done = run(option);
+        runs.push(done);
+        return done;
+      });
+    }
   }
 
   beforeEach(async () => {
@@ -66,6 +82,7 @@ describe('DeckExportDialogComponent', () => {
   });
 
   afterEach(() => {
+    runs = [];
     http.verify();
     fixture.destroy();
     (fixture.nativeElement as HTMLElement).remove();
@@ -216,6 +233,24 @@ describe('DeckExportDialogComponent', () => {
     expect(status().parentElement!.classList).toContain('export-modal');
   });
 
+  it('announces the copy only once a slow read of the list has finished', async () => {
+    open();
+    spyOn(navigator.clipboard, 'write').and.returnValue(Promise.resolve());
+    // Slower than any fixed count of timer ticks, as the blob read was on CI's Linux runner.
+    const read = Blob.prototype.text;
+    spyOn(Blob.prototype, 'text').and.callFake(function (this: Blob) {
+      return new Promise<string>((resolve) => setTimeout(() => resolve(read.call(this)), 50));
+    });
+
+    button('MTG Arena', 'Copy')!.click();
+    http.expectOne((r) => r.url === '/api/decks/deck-1/export').flush(new Blob(['4 Shock\n']));
+    fixture.detectChanges();
+    expect(status().textContent!.trim()).toBe('');
+
+    await settle();
+    expect(status().textContent!.trim()).toBe('MTG Arena list copied.');
+  });
+
   it('says the copy failed, with a warning icon, and lets the person try again', async () => {
     open();
     spyOn(navigator.clipboard, 'write').and.callFake(async (items: ClipboardItem[]) => {
@@ -231,7 +266,7 @@ describe('DeckExportDialogComponent', () => {
     expect(status().textContent!.trim()).toBe('Copy failed. Use Download instead.');
     expect(status().classList).toContain('is-error');
     expect(status().querySelector('.bi-exclamation-triangle')).not.toBeNull();
-    expect(button('Plain text', 'Copy')!.disabled).toBeFalse();
+    expect(button('Plain text', 'Copy')!.getAttribute('aria-disabled')).toBe('false');
   });
 
   it('says the download failed when the request does', async () => {
@@ -284,25 +319,37 @@ describe('DeckExportDialogComponent', () => {
     expect(
       Array.from(
         document.querySelectorAll<HTMLButtonElement>('app-deck-export-dialog .export-btn'),
-      ).every((b) => b.disabled),
+      ).every((b) => b.getAttribute('aria-disabled') === 'true'),
     ).toBeTrue();
-    // A second action while the first is in flight sends nothing.
-    (
-      fixture.debugElement.query((d) => d.componentInstance instanceof DeckExportDialogComponent)
-        .componentInstance as DeckExportDialogComponent
-    ).copy({
-      format: 'arena',
-      label: 'MTG Arena',
-      description: '',
-      copyable: true,
-      noMaybeboard: true,
-      fallbackFile: 'deck-arena.txt',
-    });
+    // A second tap while the first is in flight, on any button, sends nothing.
+    button('MTG Arena', 'Copy')!.click();
+    button('Plain text', 'Download')!.click();
 
     http.expectOne((r) => r.url === '/api/decks/deck-1/export').flush(new Blob(['']));
     await settle();
     expect(button('Plain text', 'Download')!.textContent!.trim()).toBe('Download');
-    expect(button('Plain text', 'Download')!.disabled).toBeFalse();
+    expect(button('Plain text', 'Download')!.getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('keeps focus on the pressed button while it runs and after it finishes', async () => {
+    open();
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    const pressed = button('CSV', 'Download')!;
+    pressed.focus();
+
+    pressed.click();
+    fixture.detectChanges();
+    // A focused control that turns :disabled loses focus to <body> under HTML's focus fixup
+    // rule (Firefox and Safari apply it; Chrome keeps activeElement but stops its key events).
+    expect(pressed.matches(':disabled')).toBeFalse();
+    await new Promise((frame) => requestAnimationFrame(frame));
+    expect(document.activeElement).toBe(pressed);
+    expect(pressed.getAttribute('aria-disabled')).toBe('true');
+
+    http.expectOne((r) => r.url === '/api/decks/deck-1/export').flush(new Blob(['x']));
+    await settle();
+    expect(status().textContent!.trim()).toBe('deck.csv downloaded.');
+    expect(document.activeElement).toBe(pressed);
   });
 
   it('notes the left-out maybeboard on the formats that have none, and only there', () => {

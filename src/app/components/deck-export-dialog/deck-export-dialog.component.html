@@ -33,7 +33,7 @@
               type="button"
               class="export-btn"
               *ngIf="option.copyable"
-              [disabled]="!!pending()"
+              [attr.aria-disabled]="!!pending()"
               [attr.aria-label]="'Copy ' + option.label + ' list'"
               (click)="copy(option)"
             >
@@ -43,7 +43,7 @@
             <button
               type="button"
               class="export-btn"
-              [disabled]="!!pending()"
+              [attr.aria-disabled]="!!pending()"
               [attr.aria-label]="'Download ' + option.label + ' file'"
               (click)="download(option)"
             >

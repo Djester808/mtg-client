@@ -118,9 +118,16 @@
   min-width: 112px;
   color: var(--text-secondary);
 
-  &:disabled {
+  // aria-disabled, not disabled: a disabled button drops focus to <body> mid-request, so a
+  // keyboard or switch user would be thrown out of the dialog's tab order.
+  &[aria-disabled='true'] {
     opacity: 0.5;
     cursor: progress;
+
+    &:hover {
+      color: var(--text-secondary);
+      border-color: var(--border-subtle);
+    }
   }
 }
 
