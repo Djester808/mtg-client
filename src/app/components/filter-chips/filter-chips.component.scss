@@ -154,3 +154,27 @@
     font-size: calc(8px * var(--text-scale, 1));
   }
 }
+
+// ---- Touch hit area (MtgEngine#313) ---------------------------
+//
+// A finger needs $tap-min, but the drawn chip cannot grow: the 22-24px size above is what
+// keeps pips and rarities on one line of the 302px phone facet block. So the tap target
+// is a transparent $tap-min square centred on the chip, and only the hit area grows.
+// Neighbouring squares overlap; the later chip wins the shared strip, which still leaves
+// every chip its own centre column.
+@include touch {
+  .color-chip,
+  .rarity-badge,
+  .text-chip {
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: $tap-min;
+      height: $tap-min;
+      transform: translate(-50%, -50%);
+    }
+  }
+}
