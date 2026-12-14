@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
-import { asyncScheduler, distinctUntilChanged, map, observeOn, switchMap, tap } from 'rxjs';
+import { distinctUntilChanged, map, switchMap, tap } from 'rxjs';
 import { AccountApiService, AccountDetails } from './account-api.service';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 
@@ -29,9 +29,7 @@ export class EmailVerificationService {
   constructor() {
     inject(Store)
       .select(selectIsLoggedIn)
-      // The store has the token one step before AuthEffects writes it to storage, which is
-      // where the interceptor reads it; read a turn later or the first request goes unsigned.
-      .pipe(distinctUntilChanged(), observeOn(asyncScheduler), takeUntilDestroyed())
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((signedIn) => (signedIn ? this.refresh() : this.clear()));
   }
 
