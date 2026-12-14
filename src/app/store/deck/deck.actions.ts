@@ -4,7 +4,7 @@ import {
   AddCardToCollectionRequest,
   UpdateCollectionCardRequest,
 } from '../../models/card.models';
-import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
+import { DeckDto, DeckDetailDto, UpdateDeckRequest } from '../../services/deck-api.service';
 
 export const DeckActions = createActionGroup({
   source: 'Deck',
@@ -25,16 +25,8 @@ export const DeckActions = createActionGroup({
     'Create Deck Failure': props<{ error: string }>(),
 
     // Update meta (name / cover / format / commander / tags / notes)
-    'Update Deck Meta': props<{
-      id: string;
-      name: string;
-      coverUri: string | null;
-      format: string | null;
-      commanderOracleId: string | null;
-      secondaryCommanderOracleId?: string | null;
-      tags?: string[];
-      notes?: string | null;
-    }>(),
+    // A merge patch: only the fields present are sent and changed (see UpdateDeckRequest).
+    'Update Deck Meta': props<{ id: string } & UpdateDeckRequest>(),
     'Update Deck Meta Success': props<{ deck: DeckDetailDto }>(),
     'Update Deck Meta Failure': props<{ error: string }>(),
 

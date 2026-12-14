@@ -1995,9 +1995,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       },
       commit: () => {
         if (overCommander && isCommanderEligible) {
-          this.deck$.pipe(take(1)).subscribe((deck) => {
-            if (deck) this.setCommander(card.oracleId, deck);
-          });
+          this.setCommander(card.oracleId);
           return;
         }
         const srcIdx = this.stackDragFromIdx;
@@ -2578,9 +2576,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
     if (this.commanderSearchMode) {
       if (event.isCommanderEligible) {
-        this.deck$.pipe(take(1)).subscribe((deck) => {
-          if (deck) this.setCommander(event.oracleId, deck);
-        });
+        this.setCommander(event.oracleId);
       }
       this.commanderSearchMode = false;
       // In swap mode the panel is the board area; it stays open after a commander pick.
@@ -2836,16 +2832,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   commitRename(deck: DeckDetailDto): void {
     const name = this.renameDraft.trim();
     if (name && name !== deck.name) {
-      this.store.dispatch(
-        DeckActions.updateDeckMeta({
-          id: this.deckId,
-          name,
-          coverUri: deck.coverUri ?? null,
-          format: deck.format ?? null,
-          commanderOracleId: deck.commanderOracleId ?? null,
-          tags: deck.tags ?? [],
-        }),
-      );
+      this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, name }));
     }
     this.isRenaming = false;
     this.cdr.markForCheck();
@@ -2861,30 +2848,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (!t || (deck.tags ?? []).includes(t)) return;
     const tags = [...(deck.tags ?? []), t];
     this.saveTagToHistory(t);
-    this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: deck.id,
-        name: deck.name,
-        coverUri: deck.coverUri ?? null,
-        format: deck.format ?? null,
-        commanderOracleId: deck.commanderOracleId ?? null,
-        tags,
-      }),
-    );
+    this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
   }
 
   removeTag(deck: DeckDetailDto, tag: string): void {
     const tags = (deck.tags ?? []).filter((t) => t !== tag);
-    this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: deck.id,
-        name: deck.name,
-        coverUri: deck.coverUri ?? null,
-        format: deck.format ?? null,
-        commanderOracleId: deck.commanderOracleId ?? null,
-        tags,
-      }),
-    );
+    this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
   }
 
   commitTagInput(deck: DeckDetailDto): void {
@@ -2907,17 +2876,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  onDetailCoverSelected(deck: DeckDetailDto, uri: string | null): void {
-    this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: this.deckId,
-        name: deck.name,
-        coverUri: uri,
-        format: deck.format ?? null,
-        commanderOracleId: deck.commanderOracleId ?? null,
-        tags: deck.tags ?? [],
-      }),
-    );
+  onDetailCoverSelected(uri: string | null): void {
+    this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, coverUri: uri }));
     this.closeDetailCoverPicker();
   }
 
@@ -2948,66 +2908,37 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  setFormat(format: string | null, deck: DeckDetailDto): void {
+  setFormat(format: string | null): void {
     this.showFormatMenu = false;
     if (format !== 'commander' && this.sideTab === 'commander' && this.showSidePanel) {
       this.showSidePanel = false;
     }
-    // Clearing format also clears the commander
-    const commanderOracleId = format === 'commander' ? (deck.commanderOracleId ?? null) : null;
+    // Leaving the commander format also clears the commander.
     this.store.dispatch(
       DeckActions.updateDeckMeta({
         id: this.deckId,
-        name: deck.name,
-        coverUri: deck.coverUri ?? null,
         format,
-        commanderOracleId,
-        tags: deck.tags ?? [],
+        ...(format === 'commander' ? {} : { commanderOracleId: null }),
       }),
     );
     this.cdr.markForCheck();
   }
 
-  setCommander(oracleId: string | null, deck: DeckDetailDto): void {
+  setCommander(oracleId: string | null): void {
     this.showCommanderPicker = false;
     this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: this.deckId,
-        name: deck.name,
-        coverUri: deck.coverUri ?? null,
-        format: deck.format ?? null,
-        commanderOracleId: oracleId,
-        tags: deck.tags ?? [],
-      }),
+      DeckActions.updateDeckMeta({ id: this.deckId, commanderOracleId: oracleId }),
     );
     this.cdr.markForCheck();
   }
 
-  setSecondaryCommander(oracleId: string | null, deck: DeckDetailDto): void {
+  setSecondaryCommander(oracleId: string | null): void {
     this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: this.deckId,
-        name: deck.name,
-        coverUri: deck.coverUri ?? null,
-        format: deck.format,
-        commanderOracleId: deck.commanderOracleId,
-        secondaryCommanderOracleId: oracleId,
-        tags: deck.tags,
-      }),
+      DeckActions.updateDeckMeta({ id: this.deckId, secondaryCommanderOracleId: oracleId }),
     );
   }
-  saveNotes(deck: DeckDetailDto): void {
-    this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: this.deckId,
-        name: deck.name,
-        coverUri: deck.coverUri ?? null,
-        format: deck.format ?? null,
-        commanderOracleId: deck.commanderOracleId ?? null,
-        tags: deck.tags ?? [],
-        notes: this.notesDraft,
-      }),
-    );
+  saveNotes(): void {
+    this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, notes: this.notesDraft }));
   }
 
   onCpSlotDragOver(event: DragEvent, deck: DeckDetailDto): void {
@@ -3048,14 +2979,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           },
         }),
       );
-      this.setCommander(searchCard.oracleId, deck);
+      this.setCommander(searchCard.oracleId);
       return;
     }
 
     if (this.dragCardId) {
       const card = deck.cards.find((c) => c.id === this.dragCardId);
       if (card && this.eligibleCommanders(deck).some((c) => c.id === card.id)) {
-        this.setCommander(card.oracleId, deck);
+        this.setCommander(card.oracleId);
       }
       this.onDragEnd();
     }

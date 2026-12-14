@@ -1,6 +1,7 @@
 import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
+import { ForumActions } from '../forum/forum.actions';
 
 export interface DeckState {
   decks: DeckDto[];
@@ -9,6 +10,13 @@ export interface DeckState {
   error: string | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */
   pendingCardUpdates?: Record<string, number>;
+}
+
+/** The fields a patch actually sets: undefined means "not sent", never "clear". */
+function definedOnly<T extends object>(patch: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(patch).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
 }
 
 const initialState: DeckState = {
@@ -46,6 +54,7 @@ export const deckReducer = createReducer(
         name: deck.name,
         coverUri: deck.coverUri,
         cardCount: 0,
+        isPublished: false,
         createdAt: deck.createdAt,
         updatedAt: deck.updatedAt,
         format: deck.format ?? null,
@@ -54,31 +63,26 @@ export const deckReducer = createReducer(
     ],
   })),
 
-  on(
-    DeckActions.updateDeckMeta,
-    (
-      state,
-      { id, name, coverUri, format, commanderOracleId, secondaryCommanderOracleId, tags, notes },
-    ) => ({
+  // Optimistic: apply only the fields the patch carries; the server's reply settles the rest
+  // (it also drops the partner commander off the commander format).
+  on(DeckActions.updateDeckMeta, (state, { id, type: _type, ...patch }) => {
+    const changes = definedOnly(patch);
+    // The list rows carry no tags or notes.
+    const { name, coverUri, format, commanderOracleId, secondaryCommanderOracleId } = changes;
+    const summary = definedOnly({
+      name,
+      coverUri,
+      format,
+      commanderOracleId,
+      secondaryCommanderOracleId,
+    });
+    return {
       ...state,
-      decks: state.decks.map((d) =>
-        d.id === id ? { ...d, name, coverUri, format, commanderOracleId } : d,
-      ),
+      decks: state.decks.map((d) => (d.id === id ? { ...d, ...summary } : d)),
       activeDeck:
-        state.activeDeck?.id === id
-          ? {
-              ...state.activeDeck,
-              name,
-              coverUri,
-              format,
-              commanderOracleId,
-              ...(secondaryCommanderOracleId !== undefined ? { secondaryCommanderOracleId } : {}),
-              ...(tags !== undefined ? { tags } : {}),
-              ...(notes !== undefined ? { notes } : {}),
-            }
-          : state.activeDeck,
-    }),
-  ),
+        state.activeDeck?.id === id ? { ...state.activeDeck, ...changes } : state.activeDeck,
+    };
+  }),
 
   on(DeckActions.updateDeckMetaSuccess, (state, { deck }) => ({
     ...state,
@@ -114,6 +118,14 @@ export const deckReducer = createReducer(
     decks: state.decks.filter((d) => d.id !== id),
   })),
   on(DeckActions.deleteDeckFailure, (state, { error }) => ({ ...state, error })),
+
+  // The delete confirmation warns about a published deck's forum post from this flag. Set it
+  // as soon as the deck is published, so the warning does not wait on the next list load
+  // (which may fail and leave the cached rows in place).
+  on(ForumActions.publishDeckSuccess, (state, { post }) => ({
+    ...state,
+    decks: state.decks.map((d) => (d.id === post.deckId ? { ...d, isPublished: true } : d)),
+  })),
 
   // Optimistic quantity write: the tile updates on click, and because updates are
   // dispatched in order (and the effect serialises them), the next click reads the

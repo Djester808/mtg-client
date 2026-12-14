@@ -1,4 +1,4 @@
-const { By, Key } = require('selenium-webdriver');
+const { By, Key, until } = require('selenium-webdriver');
 const { buildDriver } = require('../helpers/driver');
 const { loginAs } = require('../helpers/auth');
 const CollectionListPage = require('../pages/CollectionListPage');
@@ -220,6 +220,12 @@ async function deleteCollectionByName(driver, name) {
         const dangers = await driver.findElements(By.css('.menu-item-danger'));
         if (dangers.length > 0) {
           await driver.executeScript('arguments[0].click()', dangers[0]);
+          // Delete only asks; the collection goes when the confirmation is accepted (#26).
+          const ok = await driver.wait(
+            until.elementLocated(By.css('app-confirm-dialog .confirm-ok')),
+            3000,
+          );
+          await driver.executeScript('arguments[0].click()', ok);
           await driver.sleep(500);
           return true;
         }
