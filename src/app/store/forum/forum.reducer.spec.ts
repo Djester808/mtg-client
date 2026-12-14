@@ -265,6 +265,48 @@ describe('forumReducer', () => {
     expect(s.activePost!.comments[0].id).toBe('c2');
   });
 
+  it('drops a comment the member hid or reported, only from that post (MtgEngine#139)', () => {
+    const c1 = makeComment({ id: 'c1' });
+    const c2 = makeComment({ id: 'c2' });
+    const base = { ...initialState(), activePost: makePostDetail({ comments: [c1, c2] }) };
+    const s = forumReducer(base, ForumActions.commentHidden({ postId: 'post-1', commentId: 'c2' }));
+    expect(s.activePost!.comments.map((c) => c.id)).toEqual(['c1']);
+    const other = forumReducer(
+      base,
+      ForumActions.commentHidden({ postId: 'other-post', commentId: 'c2' }),
+    );
+    expect(other).toBe(base);
+  });
+
+  it('drops every comment by a blocked author from the open post only', () => {
+    const base = {
+      ...initialState(),
+      activePost: makePostDetail({
+        id: 'post-1',
+        comments: [
+          makeComment({ id: 'c1', authorUsername: 'alice' }),
+          makeComment({ id: 'c2', authorUsername: 'bob' }),
+          makeComment({ id: 'c3', authorUsername: 'alice' }),
+        ],
+      }),
+    };
+    const s = forumReducer(
+      base,
+      ForumActions.commentAuthorBlocked({ postId: 'post-1', username: 'alice' }),
+    );
+    expect(s.activePost!.comments.map((c) => c.id)).toEqual(['c2']);
+    expect(
+      forumReducer(base, ForumActions.commentAuthorBlocked({ postId: 'other', username: 'alice' })),
+    ).toBe(base);
+    const empty = initialState();
+    expect(
+      forumReducer(
+        empty,
+        ForumActions.commentAuthorBlocked({ postId: 'post-1', username: 'alice' }),
+      ),
+    ).toBe(empty);
+  });
+
   it('returns same state reference on deleteCommentSuccess when activePost is null', () => {
     const base = initialState();
     const s = forumReducer(

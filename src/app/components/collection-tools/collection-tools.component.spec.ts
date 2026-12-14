@@ -117,4 +117,27 @@ describe('Collection value and exports', () => {
     expect(c.busy()).toBeFalse();
     f.destroy();
   });
+
+  it('keeps Insights beside the value and the exports at the far edge (MtgEngine#309)', () => {
+    // On master `space-between` over three children floated Insights in the middle of the
+    // bar, attached to neither the value nor the exports.
+    const f = setup();
+    const frame = document.createElement('div');
+    frame.style.width = '1280px';
+    frame.appendChild(f.nativeElement);
+    document.body.appendChild(frame);
+    const bar = (f.nativeElement as HTMLElement).querySelector('.collection-tools')!;
+    const value = bar.querySelector('.collection-value')!.getBoundingClientRect();
+    const insights = Array.from(bar.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Insights')!
+      .getBoundingClientRect();
+    const exports = bar.querySelector('.export-actions')!.getBoundingClientRect();
+    const edge = bar.getBoundingClientRect();
+    expect(insights.left - value.right).toBeLessThanOrEqual(12);
+    expect(edge.right - exports.right).toBe(32);
+    // The value starts on the page header's 32px inset.
+    expect(value.left - edge.left).toBe(32);
+    f.destroy();
+    frame.remove();
+  });
 });

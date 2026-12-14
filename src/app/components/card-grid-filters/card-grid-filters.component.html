@@ -97,73 +97,6 @@
          it — a caption over an empty space reads as a control that failed to render. -->
     </div>
 
-    <div class="owned-filters" *ngIf="ownableTypes">
-      <label
-        >Finish<select [(ngModel)]="filters.finish" (ngModelChange)="filtersChange.emit()">
-          <option value="">All finishes</option>
-          <option value="nonfoil">Nonfoil</option>
-          <option value="etched">Etched</option>
-          <option value="foil">Foil</option>
-        </select></label
-      >
-      <label
-        >Condition<select [(ngModel)]="filters.condition" (ngModelChange)="filtersChange.emit()">
-          <option value="">All conditions</option>
-          <option>NM</option>
-          <option>LP</option>
-          <option>MP</option>
-          <option>HP</option>
-          <option>DMG</option>
-        </select></label
-      >
-      <label
-        >Language<input
-          placeholder="Language code"
-          maxlength="32"
-          [(ngModel)]="filters.language"
-          (ngModelChange)="filtersChange.emit()"
-      /></label>
-      <label
-        >Tag<input
-          placeholder="Exact tag"
-          maxlength="64"
-          [(ngModel)]="filters.tag"
-          (ngModelChange)="filtersChange.emit()"
-      /></label>
-      <label class="owned-check"
-        ><input
-          type="checkbox"
-          [(ngModel)]="filters.duplicatesOnly"
-          (ngModelChange)="filtersChange.emit()"
-        />
-        Duplicates only</label
-      >
-      <label class="owned-check"
-        ><input
-          type="checkbox"
-          [(ngModel)]="filters.matchCase"
-          (ngModelChange)="filtersChange.emit()"
-        />
-        Match case</label
-      >
-      <label class="owned-check"
-        ><input
-          type="checkbox"
-          [(ngModel)]="filters.matchWord"
-          (ngModelChange)="filtersChange.emit()"
-        />
-        Whole word</label
-      >
-    </div>
-    <div class="owned-filters">
-      <label class="owned-check" *ngIf="ownableTypes"
-        ><input
-          type="checkbox"
-          [(ngModel)]="filters.regex"
-          (ngModelChange)="filtersChange.emit()"
-        />Regular expression</label
-      >
-    </div>
     <!-- Only when there is no name box to sit under (see the notice below it). -->
     <p role="alert" *ngIf="queryError && !showQuery">{{ queryError }}</p>
     <div class="cgf-facets" *ngIf="facets && hasAnyFacetChips">
@@ -193,6 +126,77 @@
           ></app-select-menu>
         </div>
       </app-filter-facets>
+    </div>
+
+    <!-- After the facet chips, which are the everyday filters; these narrow by the copy
+         you own. One row: four fields captioned like every other column on the bar, then the four
+         switches, all one control height so they share a baseline. It was two blocks, and
+         the second (Regular expression) rendered as an empty band on the deck. -->
+    <div class="owned-filters" *ngIf="ownableTypes">
+      <label class="owned-field"
+        ><span class="cgf-label">Finish</span
+        ><select [(ngModel)]="filters.finish" (ngModelChange)="filtersChange.emit()">
+          <option value="">All finishes</option>
+          <option value="nonfoil">Nonfoil</option>
+          <option value="etched">Etched</option>
+          <option value="foil">Foil</option>
+        </select></label
+      >
+      <label class="owned-field"
+        ><span class="cgf-label">Condition</span
+        ><select [(ngModel)]="filters.condition" (ngModelChange)="filtersChange.emit()">
+          <option value="">All conditions</option>
+          <option>NM</option>
+          <option>LP</option>
+          <option>MP</option>
+          <option>HP</option>
+          <option>DMG</option>
+        </select></label
+      >
+      <label class="owned-field"
+        ><span class="cgf-label">Language</span
+        ><input
+          placeholder="Language code"
+          maxlength="32"
+          [(ngModel)]="filters.language"
+          (ngModelChange)="filtersChange.emit()"
+      /></label>
+      <label class="owned-field"
+        ><span class="cgf-label">Tag</span
+        ><input
+          placeholder="Exact tag"
+          maxlength="64"
+          [(ngModel)]="filters.tag"
+          (ngModelChange)="filtersChange.emit()"
+      /></label>
+      <label class="owned-check"
+        ><input
+          type="checkbox"
+          [(ngModel)]="filters.duplicatesOnly"
+          (ngModelChange)="filtersChange.emit()"
+        />Duplicates only</label
+      >
+      <label class="owned-check"
+        ><input
+          type="checkbox"
+          [(ngModel)]="filters.matchCase"
+          (ngModelChange)="filtersChange.emit()"
+        />Match case</label
+      >
+      <label class="owned-check"
+        ><input
+          type="checkbox"
+          [(ngModel)]="filters.matchWord"
+          (ngModelChange)="filtersChange.emit()"
+        />Whole word</label
+      >
+      <label class="owned-check"
+        ><input
+          type="checkbox"
+          [(ngModel)]="filters.regex"
+          (ngModelChange)="filtersChange.emit()"
+        />Regular expression</label
+      >
     </div>
   </div>
 

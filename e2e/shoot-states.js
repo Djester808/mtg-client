@@ -824,6 +824,51 @@ const STATES = [
     `,
   },
 
+  // ---- Report, hide and block (MtgEngine#139) -----------------------------------
+  //
+  // The menu and the report sheet only appear on someone else's deck, so these open the
+  // first published deck the signed-in account did not write.
+  {
+    id: 'forum-report-dialog',
+    label: 'Forum deck — report sheet open',
+    root: '.report-modal',
+    async drive(d) {
+      await ensureSignedIn(d);
+      await d.get(baseUrl + '/community/forum');
+      await d.wait(until.elementLocated(By.css('.post-card')), 15000);
+      await sleep(1200);
+      const me = await d.executeScript('return localStorage.getItem("auth_username");');
+      const href = await d.executeScript(
+        'var me = arguments[0];' +
+          "var cards = [...document.querySelectorAll('.post-card')];" +
+          "var other = cards.find(function (c) { var a = c.querySelector('a[href^=\"/u/\"]');" +
+          ' return a && a.textContent.trim().toLowerCase() !== (me || "").toLowerCase(); });' +
+          "return other ? other.getAttribute('href') : null;",
+        me,
+      );
+      if (!href) throw new Error('no published deck by another account to report');
+      await d.get(baseUrl + href);
+      await d.wait(until.elementLocated(By.css('.post-menu .content-menu-btn')), 15000);
+      await sleep(800);
+      await d.findElement(By.css('.post-menu .content-menu-btn')).click();
+      await d.wait(until.elementLocated(By.css('.content-menu [role=menuitem]')), 5000);
+      await d.findElement(By.css('.content-menu [role=menuitem]')).click();
+      await d.wait(until.elementLocated(By.css('.report-modal')), 5000);
+      await sleep(600);
+    },
+  },
+  {
+    id: 'account-hidden-and-blocked',
+    label: 'Account & security — hidden and blocked',
+    root: 'app-account-safety',
+    async drive(d) {
+      await ensureSignedIn(d);
+      await d.get(baseUrl + '/account/security');
+      await d.wait(until.elementLocated(By.css('app-account-safety h3')), 15000);
+      await sleep(1200);
+    },
+  },
+
   // ---- Profile ---------------------------------------------------------------
   //
   // Two states because the page has two halves that never share the screen: the stat

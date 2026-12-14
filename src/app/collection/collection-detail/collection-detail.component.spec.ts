@@ -1268,6 +1268,32 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     expect(fixture.componentInstance.showDetailCoverPicker).toBeTrue();
   });
 
+  it('draws a missing cover as a square icon button, not an empty picture box (MtgEngine#309)', async () => {
+    const { fixture, el } = await render();
+    document.body.appendChild(el);
+    const cover = el.querySelector<HTMLElement>('.header-cover')!;
+    const box = cover.getBoundingClientRect();
+    // On master: a 62x44 box with a 25%-alpha glyph, read as an image that failed to load.
+    expect(Math.round(box.width)).toBe(44);
+    expect(Math.round(box.height)).toBe(44);
+    const glyph = getComputedStyle(cover.querySelector('.header-cover-placeholder')!);
+    const back = getComputedStyle(el.querySelector('.back-btn')!);
+    expect(glyph.color).toBe(back.color);
+    // A cover that is set keeps the wide thumbnail.
+    TestBed.inject(MockStore).setState({
+      collection: {
+        collections: [],
+        activeCollection: { ...makeCollection(), coverUri: 'https://example.test/art.jpg' },
+        loading: false,
+        error: null,
+      },
+    });
+    fixture.detectChanges();
+    expect(Math.round(el.querySelector('.header-cover')!.getBoundingClientRect().width)).toBe(62);
+    fixture.destroy();
+    el.remove();
+  });
+
   it('the view toggles are named and say which one is on', async () => {
     // The toolbar only draws for a collection with cards in it.
     const { el } = await render([makeCollectionCard()]);

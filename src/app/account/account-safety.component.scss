@@ -1,0 +1,64 @@
+@use '../../styles/preferences' as *;
+
+:host {
+  display: block;
+  margin-top: 20px;
+}
+
+section {
+  @include preferences-card;
+}
+
+h2 {
+  @include preferences-section;
+}
+
+h3 {
+  margin: 20px 0 4px;
+  font-family: var(--font-display);
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+p {
+  color: var(--text-secondary);
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+button {
+  @include preferences-action;
+  flex: none;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.safety-row {
+  @include preferences-row;
+}
+
+.safety-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
+}
+
+.safety-meta {
+  margin: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-dim);
+}
+
+.safety-empty {
+  color: var(--text-dim);
+}
+
+.safety-error {
+  color: #ff8a5b;
+}

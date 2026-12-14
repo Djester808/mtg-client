@@ -1,0 +1,62 @@
+<div class="report-overlay" (click)="sending || cancelled.emit()">
+  <form
+    class="report-modal"
+    appDialogFocus
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="headingId"
+    (click)="$event.stopPropagation()"
+    (ngSubmit)="send()"
+  >
+    <div class="report-header">
+      <h2 [id]="headingId">Report {{ noun }}</h2>
+    </div>
+    <div class="report-body">
+      <p class="report-subject" *ngIf="subject" dir="auto">{{ subject }}</p>
+      <p class="report-lead">
+        Moderators review every report, and nobody learns who sent it.
+        <ng-container *ngIf="kind !== 'Profile'"
+          >Once it's sent, the {{ noun }} is hidden for you; Account &amp; security can bring it
+          back.</ng-container
+        >
+      </p>
+      <fieldset class="report-reasons" [disabled]="sending">
+        <legend>Why are you reporting it?</legend>
+        <label class="report-reason" *ngFor="let r of reasons">
+          <input
+            type="radio"
+            [name]="radioName"
+            [attr.name]="radioName"
+            [value]="r.value"
+            [(ngModel)]="reason"
+          />
+          <span class="report-reason-text">
+            <span class="report-reason-label">{{ r.label }}</span>
+            <span class="report-reason-hint">{{ r.hint }}</span>
+          </span>
+        </label>
+      </fieldset>
+      <label class="report-note-label" [for]="noteId">Note for the moderators (optional)</label>
+      <textarea
+        class="report-note"
+        [id]="noteId"
+        name="note"
+        rows="3"
+        [maxLength]="noteMax"
+        [(ngModel)]="note"
+        [disabled]="sending"
+        [attr.aria-describedby]="noteId + '-count'"
+      ></textarea>
+      <p class="report-count" [id]="noteId + '-count'">{{ note.length }} / {{ noteMax }}</p>
+      <p class="report-error" role="alert" *ngIf="error">{{ error }}</p>
+      <div class="report-actions">
+        <button type="button" class="report-cancel" [disabled]="sending" (click)="cancelled.emit()">
+          Cancel
+        </button>
+        <button type="submit" class="report-send" [disabled]="!reason || sending">
+          {{ sending ? 'Sending…' : 'Send report' }}
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

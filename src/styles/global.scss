@@ -610,6 +610,41 @@ body.is-dragging-card * {
       opacity: 1;
     }
   }
+
+  // No cover yet: a 62px box holding a 25%-alpha glyph read as an image that failed to
+  // load (#309). Until there is a picture to show, it is what it does — a square icon
+  // button in the back button's chrome, beside it.
+  &:has(.no-cover) {
+    width: $tap-min;
+    border-color: var(--border-subtle);
+    border-radius: 8px;
+    transition: border-color 0.2s;
+
+    .header-cover-art.no-cover {
+      background: none;
+    }
+
+    .header-cover-placeholder {
+      font-size: calc(17px * var(--text-scale, 1));
+      color: var(--text-secondary);
+      transition: color 0.2s;
+    }
+
+    // The pencil overlay is for swapping a picture; here the glyph already says it.
+    .header-cover-overlay {
+      display: none;
+    }
+
+    @include can-hover {
+      &:hover {
+        border-color: var(--gold);
+
+        .header-cover-placeholder {
+          color: var(--gold);
+        }
+      }
+    }
+  }
 }
 
 .back-btn {
@@ -821,6 +856,14 @@ body.is-dragging-card * {
     font-size: calc(9px * var(--text-scale, 1));
   }
 
+  // The compact 26px is for a mouse. On touch the Group By picker in this menu measured
+  // 108x26, under the $tap-min every other control in it already meets.
+  @include touch {
+    .cgf-clusters app-select-menu button {
+      min-height: $tap-min;
+    }
+  }
+
   .cgf-clusters .cgf-label {
     font-size: calc(8px * var(--text-scale, 1));
     letter-spacing: 0.1em;
@@ -916,6 +959,37 @@ body.is-dragging-card * {
 // on source order.
 .cgf-sort-chips app-filter-chips .chip-row {
   flex-wrap: nowrap;
+}
+
+// Except in the controls menu. The menu is at most 460px and a phone's is 312 inside its
+// padding; the seven sort chips alone measure ~380, so held on one line they made the Sort
+// row wider than the menu, and the menu — centred — cut every row off at both ends
+// ("ROUP BY", "ORT"). There, the chips wrap under their caption like the facet rows do.
+// The bar's own container (app-card-grid-filters) answers the query; below 1440 is the
+// menu, the same line its stylesheet switches on.
+@container cgf (max-width: 1439px) {
+  .cgf-clusters :is(.cgf-sort-chips, .cgf-sort-chips app-filter-chips .chip-row) {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  // The empty Filters slot is held open on the laid-out bar so nothing shifts when a
+  // filter goes on. A menu may change height freely, and there the held slot was a band
+  // of nothing under Sort. The phone block above already drops it; the menu is the same
+  // menu at every width below the bar's breakpoint.
+  .cgf-clusters .cgf-group.is-reserved {
+    display: none;
+  }
+}
+
+// The collection's wide bar sets the facet rows beside the name box (see `has-owned` in
+// card-grid-filters.component.scss), so they start at the box's edge instead of centring
+// in what is left of the line. Global because `.chip-row` sits behind app-filter-chips'
+// encapsulation, two components down.
+@container cgf (min-width: 1440px) {
+  app-card-grid-filters.has-owned .cgf-facets app-filter-chips .chip-row {
+    justify-content: flex-start;
+  }
 }
 
 // app-select-menu's trigger, measured at 24px on a phone against a stated floor of 44.

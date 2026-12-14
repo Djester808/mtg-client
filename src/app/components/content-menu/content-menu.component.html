@@ -1,0 +1,79 @@
+<button
+  #trigger
+  type="button"
+  class="content-menu-btn"
+  [attr.aria-disabled]="busy || null"
+  [attr.aria-label]="'More actions for ' + subject"
+  aria-haspopup="menu"
+  [attr.aria-expanded]="open"
+  [attr.aria-controls]="open ? menuId : null"
+  (click)="toggle()"
+>
+  <i class="bi bi-three-dots" aria-hidden="true"></i>
+</button>
+
+<div
+  #menu
+  class="content-menu"
+  *ngIf="open"
+  appToBody
+  [style.top.px]="top"
+  [style.bottom.px]="bottom"
+  [style.left.px]="left"
+  [style.width.px]="width"
+  [style.max-height.px]="maxHeight"
+  [style.transform-origin]="origin"
+  role="menu"
+  [id]="menuId"
+  [attr.aria-label]="'Actions for ' + subject"
+  appMenuKeys
+  (menuClose)="close()"
+>
+  <button type="button" role="menuitem" class="menu-item" (click)="startReport()">
+    <i class="bi bi-flag" aria-hidden="true"></i> Report {{ noun }}
+  </button>
+  <button
+    *ngIf="kind !== 'Profile'"
+    type="button"
+    role="menuitem"
+    class="menu-item"
+    (click)="hide()"
+  >
+    <i class="bi bi-eye-slash" aria-hidden="true"></i> Hide this {{ noun }}
+  </button>
+  <button
+    *ngIf="!blocked; else unblockItem"
+    type="button"
+    role="menuitem"
+    class="menu-item menu-item-danger"
+    (click)="startBlock()"
+  >
+    <i class="bi bi-slash-circle" aria-hidden="true"></i> Block
+    <span class="menu-name" dir="auto">{{ author }}</span>
+  </button>
+  <ng-template #unblockItem>
+    <button type="button" role="menuitem" class="menu-item" (click)="unblock()">
+      <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Unblock
+      <span class="menu-name" dir="auto">{{ author }}</span>
+    </button>
+  </ng-template>
+</div>
+
+<app-report-dialog
+  *ngIf="dialog === 'report'"
+  [kind]="kind"
+  [targetId]="reportTarget"
+  [subject]="author"
+  (sent)="reported()"
+  (cancelled)="cancelDialog()"
+/>
+
+<app-confirm-dialog
+  *ngIf="dialog === 'block'"
+  heading="Block player"
+  [subject]="author"
+  message="You won't see their decks or comments in the forum, and they can't comment on your decks. They aren't told. Unblock them any time from Account & security."
+  confirmLabel="Block"
+  (confirmed)="block()"
+  (cancelled)="cancelDialog()"
+/>

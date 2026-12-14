@@ -1,5 +1,6 @@
 import { AccountIdentityComponent } from '../components/account-identity/account-identity.component';
 import { AccountNavComponent } from '../components/account-nav/account-nav.component';
+import { AccountSafetyComponent } from './account-safety.component';
 import { EmailVerificationComponent } from '../components/email-verification/email-verification.component';
 import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -17,6 +18,7 @@ import { describeHttpError } from '../utils/http-error.utils';
   imports: [
     AccountIdentityComponent,
     AccountNavComponent,
+    AccountSafetyComponent,
     CommonModule,
     EmailVerificationComponent,
     FormsModule,
