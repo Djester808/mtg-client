@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService } from '../../services/collection-api.service';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -15,6 +16,8 @@ import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto } from '../../models/card.models';
+import { CardFinish } from '../../models/collection.models';
+import { ScannedCard } from '../../components/card-scanner/card-scanner.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
@@ -172,6 +175,66 @@ describe('CollectionDetailComponent — onPanelCardAdd', () => {
         request: { oracleId: 'oracle-x', scryfallId: 'scry-x', quantity: 0, quantityFoil: 1 },
       }),
     );
+  });
+});
+
+// ── scanned card (MtgEngine#123) ─────────────────────────────────────────────
+
+describe('CollectionDetailComponent — adding a scanned card', () => {
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+  let store: MockStore;
+
+  beforeEach(async () => {
+    await setupTestBed();
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+    store = TestBed.inject(MockStore);
+    spyOn(store, 'dispatch');
+    fixture.detectChanges();
+    (store.dispatch as jasmine.Spy).calls.reset();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** Opens the scanner and has it report a scan, the way its (cardFound) output does. */
+  function scan(scryfallId: string | null, finish: CardFinish): void {
+    fixture.componentInstance.showScanner = true;
+    fixture.detectChanges();
+    const scanner = fixture.debugElement.query(By.css('app-card-scanner'));
+    const scanned: ScannedCard = { oracleId: 'oracle-bolt', scryfallId, finish };
+    scanner.triggerEventHandler('cardFound', scanned);
+  }
+
+  const added = (scryfallId: string | null, quantity: number, foil: number, etched: number) =>
+    CollectionActions.addCard({
+      collectionId: 'col-1',
+      request: {
+        oracleId: 'oracle-bolt',
+        scryfallId,
+        quantity,
+        quantityFoil: foil,
+        quantityEtched: etched,
+      },
+    });
+
+  it('adds one nonfoil copy of the scanned printing', () => {
+    scan('scry-m11', 'nonfoil');
+    expect(store.dispatch).toHaveBeenCalledOnceWith(added('scry-m11', 1, 0, 0));
+    expect(fixture.componentInstance.showScanner).toBeFalse();
+  });
+
+  it('adds a foil copy when Foil was chosen in review', () => {
+    scan('scry-m11', 'foil');
+    expect(store.dispatch).toHaveBeenCalledOnceWith(added('scry-m11', 0, 1, 0));
+  });
+
+  it('adds an etched copy when Etched was chosen in review', () => {
+    scan('scry-m11', 'etched');
+    expect(store.dispatch).toHaveBeenCalledOnceWith(added('scry-m11', 0, 0, 1));
+  });
+
+  it('adds the card unpinned when the scanner found no printing', () => {
+    scan(null, 'nonfoil');
+    expect(store.dispatch).toHaveBeenCalledOnceWith(added(null, 1, 0, 0));
   });
 });
 
