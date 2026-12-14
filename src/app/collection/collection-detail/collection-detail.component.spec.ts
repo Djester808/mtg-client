@@ -1171,3 +1171,63 @@ describe('CollectionDetailComponent — refused query', () => {
     expect(input('input[placeholder="Exact tag"]').maxLength).toBe(64);
   });
 });
+
+// ---- Keyboard and screen reader (#91) ----------------------------------------
+
+describe('CollectionDetailComponent — keyboard and screen reader', () => {
+  async function render(cards: CollectionCardDto[] = []) {
+    await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    store.setState({
+      collection: {
+        collections: [],
+        activeCollection: makeCollection(cards),
+        loading: false,
+        error: null,
+      },
+    });
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('the header cover is a named button that opens the cover picker', async () => {
+    const { fixture, el } = await render();
+    const cover = el.querySelector<HTMLElement>('.header-cover')!;
+    expect(cover.tagName).toBe('BUTTON');
+    expect(cover.getAttribute('aria-label')).toBe('Set a cover image');
+    cover.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.showDetailCoverPicker).toBeTrue();
+  });
+
+  it('the view toggles are named and say which one is on', async () => {
+    // The toolbar only draws for a collection with cards in it.
+    const { el } = await render([makeCollectionCard()]);
+    const pressed = (name: string) =>
+      el.querySelector(`button[aria-label="${name}"]`)?.getAttribute('aria-pressed');
+    expect(pressed('List view')).toBe('false');
+    expect(pressed('Visual view')).toBe('true');
+    expect(pressed('Build mode')).toBe('false');
+  });
+
+  it('each quantity button names the card it changes', async () => {
+    const card = makeCollectionCard({
+      quantity: 2,
+      quantityFoil: 1,
+      cardDetails: { name: 'Lightning Bolt' } as CollectionCardDto['cardDetails'],
+    });
+    const { el } = await render([card]);
+    const labels = Array.from(el.querySelectorAll('.ctrl-btn')).map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual([
+      'Remove regular Lightning Bolt',
+      'Add regular Lightning Bolt',
+      'Remove foil Lightning Bolt',
+      'Add foil Lightning Bolt',
+    ]);
+  });
+});

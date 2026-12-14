@@ -8,10 +8,12 @@
   <header class="detail-header">
     <!-- The cover leads the header: it identifies the collection, so it sits ahead of the
          way out of it rather than down in the filter bar. -->
-    <div
+    <button
+      type="button"
       class="header-cover"
       *ngIf="collection$ | async as coverCol"
       (click)="openDetailCoverPicker()"
+      [attr.aria-label]="coverCol.coverUri ? 'Change cover image' : 'Set a cover image'"
       [title]="coverCol.coverUri ? 'Change cover image' : 'Set a cover image'"
     >
       <div
@@ -20,11 +22,11 @@
         [class.no-cover]="!coverCol.coverUri"
       >
         <span class="header-cover-placeholder" *ngIf="!coverCol.coverUri"
-          ><i class="bi bi-image"></i
+          ><i class="bi bi-image" aria-hidden="true"></i
         ></span>
-        <div class="header-cover-overlay"><i class="bi bi-pencil"></i></div>
+        <div class="header-cover-overlay"><i class="bi bi-pencil" aria-hidden="true"></i></div>
       </div>
-    </div>
+    </button>
 
     <button class="back-btn" (click)="goBack()">← Collections</button>
 
@@ -130,28 +132,34 @@
                 <button
                   class="sort-btn"
                   [class.is-active]="layout === 'list'"
+                  [attr.aria-pressed]="layout === 'list'"
                   (click)="setLayout('list')"
                   title="List view"
+                  aria-label="List view"
                 >
-                  <i class="bi bi-list"></i>
+                  <i class="bi bi-list" aria-hidden="true"></i>
                 </button>
                 <button
                   class="sort-btn"
                   [class.is-active]="layout === 'visual'"
+                  [attr.aria-pressed]="layout === 'visual'"
                   (click)="setLayout('visual')"
                   title="Visual view"
+                  aria-label="Visual view"
                 >
-                  <i class="bi bi-grid"></i>
+                  <i class="bi bi-grid" aria-hidden="true"></i>
                 </button>
                 <!-- Build mode lived under Display beside a dead "Grid view" button that
                      had no handler at all; it belongs with the other view choices. -->
                 <button
                   class="sort-btn"
                   [class.is-active]="swapMode"
+                  [attr.aria-pressed]="swapMode"
                   (click)="toggleSwapMode()"
                   title="Build mode — search fills the area, collection as a side list"
+                  aria-label="Build mode"
                 >
-                  <i class="bi bi-layout-sidebar-reverse"></i>
+                  <i class="bi bi-layout-sidebar-reverse" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -164,10 +172,12 @@
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="selectMode"
+                  [attr.aria-pressed]="selectMode"
                   (click)="toggleSelectMode()"
                   title="Select several cards to move at once"
+                  aria-label="Select several cards to move at once"
                 >
-                  <i class="bi bi-check2-square"></i>
+                  <i class="bi bi-check2-square" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -177,10 +187,12 @@
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="groupSameCard"
+                  [attr.aria-pressed]="groupSameCard"
                   (click)="toggleGroupSameCard()"
                   title="Group the same card from different sets into one tile"
+                  aria-label="Group the same card from different sets into one tile"
                 >
-                  <i class="bi bi-collection-fill"></i>
+                  <i class="bi bi-collection-fill" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -192,52 +204,64 @@
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="!textStyle"
+                  [attr.aria-pressed]="!textStyle"
                   (click)="setTextStyle(false)"
                   title="Thumbnail"
+                  aria-label="Thumbnail"
                 >
-                  <i class="bi bi-image"></i>
+                  <i class="bi bi-image" aria-hidden="true"></i>
                 </button>
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="textStyle"
+                  [attr.aria-pressed]="textStyle"
                   (click)="setTextStyle(true)"
                   title="Text list"
+                  aria-label="Text list"
                 >
-                  <i class="bi bi-text-left"></i>
+                  <i class="bi bi-text-left" aria-hidden="true"></i>
                 </button>
               </div>
               <div class="zoom-group display-toggle" *ngIf="layout === 'visual'">
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="!textStyle && density === 'full'"
+                  [attr.aria-pressed]="!textStyle && density === 'full'"
                   (click)="setDensity('full')"
                   title="Full card"
+                  aria-label="Full card"
                 >
-                  <i class="bi bi-square"></i>
+                  <i class="bi bi-square" aria-hidden="true"></i>
                 </button>
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="!textStyle && density === 'half'"
+                  [attr.aria-pressed]="!textStyle && density === 'half'"
                   (click)="setDensity('half')"
                   title="Half card"
+                  aria-label="Half card"
                 >
-                  <i class="bi bi-layout-split"></i>
+                  <i class="bi bi-layout-split" aria-hidden="true"></i>
                 </button>
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="!textStyle && density === 'name'"
+                  [attr.aria-pressed]="!textStyle && density === 'name'"
                   (click)="setDensity('name')"
                   title="Name only"
+                  aria-label="Name only"
                 >
-                  <i class="bi bi-list-ul"></i>
+                  <i class="bi bi-list-ul" aria-hidden="true"></i>
                 </button>
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="textStyle"
+                  [attr.aria-pressed]="textStyle"
                   (click)="setTextStyle(true)"
                   title="Text list"
+                  aria-label="Text list"
                 >
-                  <i class="bi bi-text-left"></i>
+                  <i class="bi bi-text-left" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -423,16 +447,19 @@
                               class="ctrl-btn ctrl-dec"
                               (click)="decrementNormal(card)"
                               title="Remove regular"
+                              [attr.aria-label]="'Remove regular ' + (card.cardDetails?.name ?? '')"
                             >
                               −
                             </button>
                             <span class="ctrl-label"
-                              ><i class="bi bi-layers"></i> {{ card.quantity }}</span
+                              ><i class="bi bi-layers" aria-hidden="true"></i>
+                              {{ card.quantity }}</span
                             >
                             <button
                               class="ctrl-btn ctrl-inc"
                               (click)="incrementNormal(card)"
                               title="Add regular"
+                              [attr.aria-label]="'Add regular ' + (card.cardDetails?.name ?? '')"
                             >
                               +
                             </button>
@@ -446,6 +473,7 @@
                               class="ctrl-btn ctrl-dec"
                               (click)="decrementFoil(card)"
                               title="Remove foil"
+                              [attr.aria-label]="'Remove foil ' + (card.cardDetails?.name ?? '')"
                             >
                               −
                             </button>
@@ -456,6 +484,7 @@
                               class="ctrl-btn ctrl-inc"
                               (click)="incrementFoil(card)"
                               title="Add foil"
+                              [attr.aria-label]="'Add foil ' + (card.cardDetails?.name ?? '')"
                             >
                               +
                             </button>

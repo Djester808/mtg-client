@@ -1,0 +1,5 @@
+[
+  { "match": "Flying", "keyword": "Flying" },
+  { "match": "Trample", "keyword": "Trample" },
+  { "match": "Scry", "keyword": "Scry" }
+]

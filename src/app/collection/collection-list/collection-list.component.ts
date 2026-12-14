@@ -14,7 +14,7 @@ import {
   FormGroup,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, take } from 'rxjs';
 import { AppState } from '../../store';
@@ -36,6 +36,8 @@ import {
   focusTileMenuButton,
 } from '../../components/confirm-dialog/delete-focus';
 import { flyCardGhost } from '../../shared/fly-card';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 
 @Component({
   selector: 'app-collection-list',
@@ -48,6 +50,9 @@ import { flyCardGhost } from '../../shared/fly-card';
     CollectionPickerDialogComponent,
     ConfirmDialogComponent,
     LoadErrorComponent,
+    RouterLink,
+    DialogFocusDirective,
+    MenuKeysDirective,
   ],
   templateUrl: './collection-list.component.html',
   styleUrls: ['./collection-list.component.scss'],
@@ -115,10 +120,6 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   /** Stable identity so the grid animates only the tiles that actually changed. */
   trackById = (_: number, col: CollectionDto): string => col.id;
-
-  openCollection(id: string): void {
-    this.router.navigate(['/collection', id]);
-  }
 
   openCreateForm(): void {
     this.createForm.reset({ name: '', description: '' });
@@ -191,6 +192,15 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   closeMenu(): void {
     this.menuColId = null;
     this.cdr.markForCheck();
+  }
+
+  /** Escape or Tab in the menu: focus goes back to the trigger (Tab then moves on from it). */
+  closeMenuFromKeys(): void {
+    const id = this.menuColId;
+    this.closeMenu();
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`.collection-card[data-col-id="${id}"] .menu-btn`)
+      ?.focus({ preventScroll: true });
   }
 
   // ---- Inline rename -------------------------------------
