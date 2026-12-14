@@ -3181,11 +3181,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The format's whole name, for the format button's accessible name (MtgEngine#92). The
-   * button shows the short label ("CMDR"), which a screen reader spells out letter by letter.
+   * The format button's accessible name (MtgEngine#92). The button shows a short label
+   * ("CMDR"), which a screen reader spells out letter by letter, so the name adds the whole
+   * format name. It starts with the shown label so that voice control can still say what it
+   * sees (WCAG 2.5.3, Label in Name).
    */
-  formatName(format: string | null): string {
-    return format ? format.charAt(0).toUpperCase() + format.slice(1) : 'No format';
+  formatButtonName(format: string | null): string {
+    const shown = this.formatLabel(format);
+    if (!format) return `${shown}: none chosen`;
+    return `${shown}: ${format.charAt(0).toUpperCase() + format.slice(1)} format`;
   }
 
   hasFormatViolations(deck: DeckDetailDto): boolean {

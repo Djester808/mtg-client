@@ -3446,7 +3446,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     const { el, fixture, component } = await page();
     const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
-    expect(trigger.getAttribute('aria-label')).toBe('Format: Commander');
+    // Starts with the label it shows, so voice control can say "CMDR" (WCAG 2.5.3).
+    expect(trigger.textContent!.trim()).toBe('CMDR');
+    expect(trigger.getAttribute('aria-label')).toBe('CMDR: Commander format');
     trigger.click();
     fixture.detectChanges();
 
@@ -3490,7 +3492,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
 
   it('names the format button in words, also when the deck has no format', async () => {
     const { el } = await page(makeDeck([], null));
-    expect(el.querySelector('.format-btn')!.getAttribute('aria-label')).toBe('Format: No format');
+    const button = el.querySelector('.format-btn')!;
+    expect(button.textContent!.trim()).toBe('FORMAT');
+    expect(button.getAttribute('aria-label')).toBe('FORMAT: none chosen');
   });
 
   it('choosing a format closes the menu, sends that format, and leaves focus on the button', async () => {

@@ -97,7 +97,7 @@
             class="format-btn"
             [class.has-format]="deck.format"
             [class.has-violations]="hasFormatViolations(deck)"
-            [attr.aria-label]="'Format: ' + formatName(deck.format)"
+            [attr.aria-label]="formatButtonName(deck.format)"
             aria-haspopup="menu"
             [attr.aria-expanded]="showFormatMenu"
             [attr.aria-controls]="showFormatMenu ? 'format-menu' : null"
