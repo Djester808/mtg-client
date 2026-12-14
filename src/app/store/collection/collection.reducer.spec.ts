@@ -13,6 +13,7 @@ function initialState(): CollectionState {
     detailLoading: false,
     detailError: null,
     queryNotice: null,
+    deletingIds: [],
   };
 }
 
@@ -99,6 +100,29 @@ describe('collectionReducer', () => {
     expect(
       selectCollectionListView.projector(state.collections, state.listLoading, state.listError),
     ).toBe('empty');
+  });
+
+  // The tile stays on screen, pending, until the server answers (MtgEngine#27).
+  it('marks a collection pending while its delete is in flight, and clears it either way', () => {
+    const base = collectionReducer(
+      initialState(),
+      CollectionActions.loadCollectionsSuccess({
+        collections: [makeCollectionDto({ id: 'a' }), makeCollectionDto({ id: 'b' })],
+      }),
+    );
+    let state = collectionReducer(base, CollectionActions.deleteCollection({ id: 'a', name: 'A' }));
+    state = collectionReducer(state, CollectionActions.deleteCollection({ id: 'b', name: 'B' }));
+    expect(state.deletingIds).toEqual(['a', 'b']);
+    expect(state.collections.map((c) => c.id)).toEqual(['a', 'b']);
+    state = collectionReducer(state, CollectionActions.deleteCollectionSuccess({ id: 'a' }));
+    expect(state.deletingIds).toEqual(['b']);
+    expect(state.collections.map((c) => c.id)).toEqual(['b']);
+    state = collectionReducer(
+      state,
+      CollectionActions.deleteCollectionFailure({ id: 'b', error: 'x' }),
+    );
+    expect(state.deletingIds).toEqual([]);
+    expect(state.collections.map((c) => c.id)).toEqual(['b']);
   });
 
   it('keeps the list error while a retry is in flight so the panel stays and goes busy', () => {
@@ -488,7 +512,10 @@ describe('collectionReducer', () => {
       'removeCardFailure',
       CollectionActions.removeCardFailure({ collectionId: 'col-1', error: 'x' }),
     ],
-    ['deleteCollectionFailure', CollectionActions.deleteCollectionFailure({ error: 'x' })],
+    [
+      'deleteCollectionFailure',
+      CollectionActions.deleteCollectionFailure({ id: 'col-1', error: 'x' }),
+    ],
   ] as const) {
     it(`sets no load error on ${name}`, () => {
       const base: CollectionState = {

@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   ElementRef,
+  Signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
@@ -20,7 +21,11 @@ import { Observable, Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { selectDecks, selectDeckLoading } from '../../store/deck/deck.selectors';
+import {
+  selectDecks,
+  selectDeckLoading,
+  selectDeletingDeckIds,
+} from '../../store/deck/deck.selectors';
 import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
@@ -51,6 +56,8 @@ export class DeckListComponent implements OnInit, OnDestroy {
   loading$: Observable<boolean>;
 
   sortedDecks: DeckDto[] = [];
+  /** Decks whose delete is in flight: their tiles are pending and cannot be opened. */
+  readonly deleting: Signal<ReadonlySet<string>>;
 
   showCreateForm = false;
   createForm: FormGroup;
@@ -96,6 +103,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   ) {
     this.decks$ = this.store.select(selectDecks);
     this.loading$ = this.store.select(selectDeckLoading);
+    this.deleting = this.store.selectSignal(selectDeletingDeckIds);
     this.createForm = this.fb.group({
       name: ['', [Validators.required, Validators.maxLength(256)]],
       format: [null as string | null],
@@ -144,6 +152,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   openDeck(id: string): void {
+    if (this.deleting().has(id)) return;
     this.router.navigate(['/deck', id]);
   }
 
@@ -192,8 +201,8 @@ export class DeckListComponent implements OnInit, OnDestroy {
   // ---- Delete --------------------------------------------
 
   /**
-   * Deleting a deck is permanent on the server, and a published deck takes its forum post and
-   * every comment on it along, so the menu item only opens the confirmation. Focus moves to the
+   * Deleting a deck takes a published deck's forum post and every comment on it along (Undo
+   * brings all of it back for a few seconds), so the menu item only opens the confirmation. Focus moves to the
    * tile's menu button first because the menu item goes away when the menu closes; the dialog
    * hands focus back to whatever was focused when it opened.
    */
@@ -213,7 +222,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   confirmDelete(): void {
     const deck = this.deleteTarget;
     if (!deck) return;
-    this.store.dispatch(DeckActions.deleteDeck({ id: deck.id }));
+    this.store.dispatch(DeckActions.deleteDeck({ id: deck.id, name: deck.name }));
     this.deleteTarget = null;
     // Close the dialog now, so its focus return happens before ours.
     this.cdr.detectChanges();

@@ -21,6 +21,7 @@ import { selectActiveCollection, selectCollections } from './collection.selector
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 /** The HTTP status of a failed load; 0 when the request never got a response. */
 const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
@@ -153,11 +154,11 @@ export class CollectionEffects {
   deleteCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.deleteCollection),
-      mergeMap(({ id }) =>
-        this.api.deleteCollection(id).pipe(
+      mergeMap(({ id, name }) =>
+        this.api.deleteCollection(id, deletedLabel(name)).pipe(
           map(() => CollectionActions.deleteCollectionSuccess({ id })),
           catchError((err) =>
-            of(CollectionActions.deleteCollectionFailure({ error: describeHttpError(err) })),
+            of(CollectionActions.deleteCollectionFailure({ id, error: describeHttpError(err) })),
           ),
         ),
       ),

@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   ElementRef,
+  Signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
@@ -24,6 +25,7 @@ import {
   selectCollectionListView,
   selectCollections,
   selectCollectionsLoading,
+  selectDeletingCollectionIds,
 } from '../../store/collection/collection.selectors';
 import { CollectionDto } from '../../models/card.models';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
@@ -63,6 +65,8 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   loading$: Observable<boolean>;
   /** Which of failed / loading / empty / grid is showing. */
   view$: Observable<CollectionListView>;
+  /** Collections whose delete is in flight: their tiles are pending and cannot be opened. */
+  readonly deleting: Signal<ReadonlySet<string>>;
 
   showCreateForm = false;
   createForm: FormGroup;
@@ -97,6 +101,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     this.collections$ = this.store.select(selectCollections);
     this.loading$ = this.store.select(selectCollectionsLoading);
     this.view$ = this.store.select(selectCollectionListView);
+    this.deleting = this.store.selectSignal(selectDeletingCollectionIds);
     this.createForm = this.fb.group({
       name: ['', [Validators.required, Validators.maxLength(256)]],
       description: ['', Validators.maxLength(1000)],
@@ -144,8 +149,8 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   // ---- Delete --------------------------------------------
 
   /**
-   * Deleting a collection is permanent on the server — every card row goes with it — so
-   * the menu item only opens the confirmation. Focus moves to the tile's menu button first,
+   * Deleting a collection takes every card row with it (Undo can bring them back for a few
+   * seconds), so the menu item only opens the confirmation. Focus moves to the tile's menu button first,
    * because the menu item itself is removed when the menu closes; the dialog returns focus
    * to whatever was focused when it opened.
    */
@@ -161,7 +166,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   confirmDelete(): void {
     const col = this.deleteTarget;
     if (!col) return;
-    this.store.dispatch(CollectionActions.deleteCollection({ id: col.id }));
+    this.store.dispatch(CollectionActions.deleteCollection({ id: col.id, name: col.name }));
     this.deleteTarget = null;
     // Close the dialog now, so its focus return happens before ours.
     this.cdr.detectChanges();

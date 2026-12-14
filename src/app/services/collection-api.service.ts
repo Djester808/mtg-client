@@ -26,13 +26,14 @@ export class CollectionApiService {
   private readonly queries = inject(CollectionQueryState);
   private readonly ownership = inject(CollectionOwnershipService);
   private readonly undo = inject(CollectionUndoService);
-  private changed<T>(request: Observable<HttpResponse<T>>): Observable<T> {
+  /** `undoLabel` replaces the undo banner's generic sentence. */
+  private changed<T>(request: Observable<HttpResponse<T>>, undoLabel?: string): Observable<T> {
     const owner = storedAuth('auth_username');
     return request.pipe(
       tap((response) => {
         if (owner === storedAuth('auth_username')) {
           this.ownership.invalidate();
-          this.undo.accept(response.headers, owner);
+          this.undo.accept(response.headers, owner, undoLabel);
         }
       }),
       map((response) => response.body as T),
@@ -119,8 +120,12 @@ export class CollectionApiService {
     );
   }
 
-  deleteCollection(id: string): Observable<void> {
-    return this.changed(this.http.delete<void>(`${this.base}/${id}`, { observe: 'response' }));
+  /** The server hides the collection and answers with an undo offer, shown with `undoLabel`. */
+  deleteCollection(id: string, undoLabel?: string): Observable<void> {
+    return this.changed(
+      this.http.delete<void>(`${this.base}/${id}`, { observe: 'response' }),
+      undoLabel,
+    );
   }
 
   addCard(collectionId: string, req: AddCardToCollectionRequest): Observable<CollectionCardDto> {

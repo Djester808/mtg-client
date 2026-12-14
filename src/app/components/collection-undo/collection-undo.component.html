@@ -11,10 +11,13 @@
 <ng-template #global>
   <ng-container *ngIf="undo.offer() as change"
     ><div class="collection-undo-banner" role="status" *ngIf="change.owner === username()">
-      <span
-        >Collection
-        {{ change.kind === 'move' ? 'move' : change.kind === 'remove' ? 'removal' : 'update' }}
-        completed.</span
+      <span *ngIf="change.label; else generic">{{ change.label }}</span
+      ><ng-template #generic
+        ><span
+          >Collection
+          {{ change.kind === 'move' ? 'move' : change.kind === 'remove' ? 'removal' : 'update' }}
+          completed.</span
+        ></ng-template
       ><button (click)="undo.undo(change)" [disabled]="undo.busy()">Undo</button>
     </div></ng-container
   >
