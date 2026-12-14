@@ -1,4 +1,4 @@
-import { saveAuth, clearAuth } from '../../services/auth-storage';
+import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
@@ -71,7 +71,7 @@ export class AuthEffects {
       this.actions$.pipe(
         ofType(AuthActions.logout),
         tap(() => {
-          this.authService.logout().subscribe({ error: () => undefined });
+          this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
           clearAuth();
           this.router.navigate(['/login']);
         }),

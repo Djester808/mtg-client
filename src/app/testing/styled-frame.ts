@@ -16,15 +16,22 @@ export async function styledFrame(width: number, height: number): Promise<Styled
   frame.style.cssText = `position: fixed; left: 0; top: 0; width: ${width}px; height: ${height}px; border: 0`;
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
-  const loads: Promise<unknown>[] = [];
   document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
-    const copy = doc.importNode(node, true) as HTMLElement;
-    if (copy.tagName === 'LINK') {
-      loads.push(new Promise((done) => copy.addEventListener('load', done, { once: true })));
+    if (node instanceof HTMLLinkElement) {
+      // The page has already loaded this sheet. Copying the <link> would fetch it again from
+      // the Karma server, which is busy bundling under load, and wait on a `load` event that
+      // never fires when the request fails. Copy the rules it already holds instead: no
+      // request, nothing to wait for, so the frame is styled the moment it is returned.
+      const rules = node.sheet?.cssRules;
+      if (!rules) return;
+      const style = doc.createElement('style');
+      // mutation-gate equivalent `""`: every rule's cssText ends in `}`, so rules join into the same sheet with or without a newline
+      style.textContent = Array.from(rules, (rule) => rule.cssText).join('\n');
+      doc.head.appendChild(style);
+    } else {
+      doc.head.appendChild(doc.importNode(node, true));
     }
-    doc.head.appendChild(copy);
   });
-  await Promise.all(loads);
   return { frame, doc, win: frame.contentWindow! };
 }
 
