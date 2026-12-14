@@ -344,7 +344,9 @@ export class CollectionEffects {
 
   // A card change answers with the collection's totals and the reducer applies them, so the
   // page is not refetched (MtgEngine#115). Merge and rename answer without totals, and so
-  // does an API that predates them; those still refetch the current page.
+  // does an API that predates them; those still refetch the current page. So does a change
+  // that emptied the page while rows still match (the last row on page 2 went): the server
+  // clamps the page index and fills it.
   refreshPageAfterMutation$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
@@ -356,8 +358,11 @@ export class CollectionEffects {
         CollectionActions.mergeCollectionsSuccess,
         CollectionActions.updateCollectionMetaSuccess,
       ),
-      filter((action) => !summaryOf(action)),
       withLatestFrom(this.store.select(selectActiveCollection)),
+      filter(
+        ([action, active]) =>
+          !summaryOf(action) || (!active?.cards.length && (active?.pageData?.total ?? 0) > 0),
+      ),
       withLatestFrom(this.store.select((state) => state.collection.pendingCardUpdates)),
       filter(([[, active], pending]) => !!active?.pageData && !Object.keys(pending ?? {}).length),
       map(([[, active]]) => CollectionActions.refreshCollection({ id: active!.id })),

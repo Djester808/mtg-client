@@ -343,6 +343,7 @@ describe('CollectionEffects — one request per card change', () => {
   let http: HttpTestingController;
   let out: Action[];
   let sub: Subscription;
+  let state: BehaviorSubject<unknown>;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -355,9 +356,9 @@ describe('CollectionEffects — one request per card change', () => {
     });
     http = TestBed.inject(HttpTestingController);
     actions = new Subject<Action>();
-    const state = new BehaviorSubject({
+    state = new BehaviorSubject<unknown>({
       collection: {
-        activeCollection: { id: 'col-1', cards: [], pageData: { page: 1 } },
+        activeCollection: { id: 'col-1', cards: [{ id: 'b' }], pageData: { page: 1, total: 1 } },
         pendingCardUpdates: {},
       },
     });
@@ -459,6 +460,35 @@ describe('CollectionEffects — one request per card change', () => {
       expect(pageQueries().length).toBe(1);
     });
   }
+
+  // The last row on page 2 went: the server clamps the page index and fills the page.
+  it('refetches once when a change empties the page while rows still match', () => {
+    state.next({
+      collection: {
+        activeCollection: { id: 'col-1', cards: [], pageData: { page: 2, total: 20 } },
+        pendingCardUpdates: {},
+      },
+    });
+    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    http
+      .expectOne('/api/collections/col-1/cards/a')
+      .flush({ rows: [], removedIds: ['a'], summary });
+    expect(pageQueries().length).toBe(1);
+  });
+
+  it('does not refetch an empty page when nothing matches any more', () => {
+    state.next({
+      collection: {
+        activeCollection: { id: 'col-1', cards: [], pageData: { page: 1, total: 0 } },
+        pendingCardUpdates: {},
+      },
+    });
+    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    http
+      .expectOne('/api/collections/col-1/cards/a')
+      .flush({ rows: [], removedIds: ['a'], summary });
+    expect(pageQueries().length).toBe(0);
+  });
 
   it('passes the totals of a remove to the store, from the DELETE answer', () => {
     actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
