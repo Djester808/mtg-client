@@ -7,6 +7,7 @@ import { NavbarComponent } from './navbar.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { ProfileApiService } from '../../services/profile-api.service';
+import { EmailVerificationService } from '../../services/email-verification.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { StyledFrame, styledFrame } from '../../testing/styled-frame';
 
@@ -471,19 +472,73 @@ describe('NavbarComponent email verification prompt', () => {
   afterEach(() => TestBed.inject(MockStore).resetSelectors());
 
   /** Mounts the bar and answers its reads; the account is read a turn after the session. */
-  function mount(account: object) {
+  function mount(account: object | 'fail' | 'signed-out') {
     const http = TestBed.inject(HttpTestingController);
+    if (account === 'signed-out') {
+      TestBed.inject(MockStore).overrideSelector(selectIsLoggedIn, false);
+    }
     const fixture = TestBed.createComponent(NavbarComponent);
     fixture.detectChanges();
     tick();
     http.match('/api/profile/me').forEach((r) => r.flush({}, { status: 404, statusText: '' }));
-    http.expectOne('/api/account').flush(account);
+    if (account === 'fail') {
+      http.expectOne('/api/account').flush({}, { status: 503, statusText: 'Unavailable' });
+    } else if (account !== 'signed-out') {
+      http.expectOne('/api/account').flush(account);
+    }
     fixture.detectChanges();
     http.verify();
     return fixture;
   }
   const verifyLinks = (el: HTMLElement) =>
     Array.from(el.querySelectorAll<HTMLAnchorElement>('a.verify-item'));
+
+  /** Every place the prompt shows: dot class, labels, hidden text and the menu entries. */
+  function promptShown(fixture: ComponentFixture<NavbarComponent>) {
+    const el = fixture.nativeElement as HTMLElement;
+    const toggle = el.querySelector<HTMLButtonElement>('.nav-toggle')!;
+    const account = el.querySelector<HTMLButtonElement>('.account-btn');
+    if (account && !fixture.componentInstance.accountOpen()) account.click();
+    if (!fixture.componentInstance.menuOpen()) fixture.componentInstance.toggleMenu();
+    fixture.detectChanges();
+    return {
+      marked: Array.from(el.querySelectorAll('.needs-verification')).length,
+      menuLabel: toggle.getAttribute('aria-label'),
+      hiddenText: el.textContent!.includes('email not verified'),
+      entries: verifyLinks(el).length,
+    };
+  }
+  const NONE = { marked: 0, menuLabel: 'Menu', hiddenText: false, entries: 0 };
+
+  it('says nothing while there is no session', fakeAsync(() => {
+    expect(promptShown(mount('signed-out'))).toEqual(NONE);
+  }));
+
+  it('says nothing while the status is unknown because the account could not be read', fakeAsync(() => {
+    const fixture = mount('fail');
+    expect(fixture.nativeElement.querySelector('.account-btn'))
+      .withContext('signed in')
+      .not.toBeNull();
+    expect(promptShown(fixture)).toEqual(NONE);
+  }));
+
+  it('takes every marker away once a re-read finds the email verified', fakeAsync(() => {
+    const fixture = mount(ACCOUNT);
+    expect(promptShown(fixture)).toEqual({
+      marked: 2,
+      menuLabel: 'Menu, email not verified',
+      hiddenText: true,
+      entries: 2,
+    });
+
+    TestBed.inject(EmailVerificationService).refresh();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/account')
+      .flush({ ...ACCOUNT, emailVerified: true });
+    fixture.detectChanges();
+
+    expect(promptShown(fixture)).toEqual(NONE);
+  }));
 
   it('marks the account controls and offers the form while the email is unverified', fakeAsync(() => {
     const fixture = mount(ACCOUNT);
