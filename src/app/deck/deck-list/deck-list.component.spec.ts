@@ -255,6 +255,8 @@ describe('DeckListComponent — delete and create', () => {
     const { store, fixture, dialog } = await clickDelete();
     dialog()!.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
     fixture.detectChanges();
+    // A second confirm (a double tap landing after the dialog closed) sends nothing more.
+    fixture.componentInstance.confirmDelete();
     expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([[deleteAction]]);
     expect(dialog()).toBeNull();
   });
