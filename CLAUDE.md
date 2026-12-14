@@ -96,6 +96,13 @@ per-pixel `threshold` of 0.02, so a 1 px shift, a hidden element and a colour or
 of more than about 5/255 all fail. (Playwright's default threshold, 0.2, lets a grey shift of
 about 52/255 through. 0 is flaky, because of Chromium's gradient dithering.)
 
+Before the shot, `repaintPage` (`playwright/support/repaint-page.ts`) hides the settled page,
+photographs it hidden, and shows it again. Chromium keeps a tile from its first raster until
+something on it changes, and on commanders that first raster happens during the intro fade,
+the image decodes and the resize, so rounded card corners and mana-pip shadows came out a few
+levels different from run to run (MtgEngine#215). A flaky route is a stale tile until proven
+otherwise: never fix one with a mask or a looser threshold.
+
 **The CI job is advisory until `visual` is a required status check** on the master ruleset
 (a repository setting). Until then a red `visual` does not block a merge; read it.
 
