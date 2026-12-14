@@ -1,0 +1,45 @@
+@use '../../../styles/breakpoints' as *;
+
+// The range switch wears the app's segmented control (`.sort-group` / `.sort-btn` in
+// global.scss); only the tap target is raised here, since this one is a primary control.
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.value-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sort-btn {
+  min-height: $tap-min;
+  min-width: $tap-min;
+}
+
+.view-btn {
+  font-size: calc(14px * var(--text-scale, 1));
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+
+  &[aria-pressed='true'] {
+    color: var(--accent-text);
+  }
+}
+
+.value-error,
+.value-hidden {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.value-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

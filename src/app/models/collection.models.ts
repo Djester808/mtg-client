@@ -124,8 +124,20 @@ export interface PricePointDto {
   date: string;
   usd: number | null;
   usdFoil: number | null;
+  usdEtched: number | null;
   eur: number | null;
+  eurFoil: number | null;
   tix: number | null;
+}
+
+/**
+ * One day's total for a collection, from the owner-only value-history endpoint.
+ * Oldest first; a day the snapshot worker missed has no point.
+ */
+export interface CollectionValuePointDto {
+  date: string;
+  valueUsd: number;
+  pricedCopies: number;
 }
 
 export interface CollectionPageData {
