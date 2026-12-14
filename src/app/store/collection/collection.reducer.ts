@@ -312,4 +312,18 @@ export const collectionReducer = createReducer(
       activeCollection: changed(active, cards, summary, -onPage(active.cards, [cardId])),
     };
   }),
+
+  // Bulk edit — tag, untag and condition answer with the rows; remove with the ids that left.
+  on(CollectionActions.bulkEditSuccess, (state, { collectionId, result }) => {
+    const active = state.activeCollection;
+    if (active?.id !== collectionId) return state;
+    const rows = new Map(result.rows.map((row) => [row.id, row]));
+    const cards = active.cards
+      .filter((c) => !result.removedIds.includes(c.id))
+      .map((c) => rows.get(c.id) ?? c);
+    return {
+      ...state,
+      activeCollection: changed(active, cards, result.summary, cards.length - active.cards.length),
+    };
+  }),
 );

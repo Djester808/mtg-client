@@ -34,19 +34,34 @@ export class CollectionApiService {
   private readonly queries = inject(CollectionQueryState);
   private readonly ownership = inject(CollectionOwnershipService);
   private readonly undo = inject(CollectionUndoService);
-  /** `undoLabel` replaces the undo banner's generic sentence. */
-  private changed<T>(request: Observable<HttpResponse<T>>, undoLabel?: string): Observable<T> {
+  /**
+   * `undoLabel` replaces the undo banner's generic sentence. `owned` moves the owned-card
+   * counts by the answer; without one they reload.
+   */
+  private changed<T>(
+    request: Observable<HttpResponse<T>>,
+    undoLabel?: string,
+    owned: (response: HttpResponse<T>) => void = () => this.ownership.invalidate(),
+  ): Observable<T> {
     const owner = storedAuth('auth_username');
     return request.pipe(
       tap((response) => {
         if (owner === storedAuth('auth_username')) {
-          this.ownership.invalidate();
+          owned(response);
           this.undo.accept(response.headers, owner, undoLabel);
         }
       }),
       map((response) => response.body as T),
     );
   }
+  /** Add and edit answer with one row; a 201 is a row that did not exist before. */
+  private readonly rowChanged = (response: HttpResponse<CollectionCardChangedDto>) => {
+    const row = response.body;
+    this.ownership.applyChanges(
+      row && { rows: [row], removedIds: [], summary: row.summary },
+      response.status === 201,
+    );
+  };
   private readonly base = '/api/collections';
 
   constructor(private http: HttpClient) {}
@@ -140,11 +155,15 @@ export class CollectionApiService {
   }
 
   lookupRows(id: string, oracleIds: string[]): Observable<CollectionCardDto[]> {
-    return this.http.post<CollectionCardDto[]>(this.base + '/' + id + '/rows', oracleIds);
+    return this.http
+      .post<CollectionCardDto[]>(this.base + '/' + id + '/rows', oracleIds)
+      .pipe(tap((rows) => this.ownership.remember(rows)));
   }
 
   queryCollection(id: string, request: CollectionPageRequest): Observable<CollectionDetailDto> {
-    return this.http.post<CollectionDetailDto>(this.base + '/' + id + '/query', request);
+    return this.http
+      .post<CollectionDetailDto>(this.base + '/' + id + '/query', request)
+      .pipe(tap((detail) => this.ownership.remember(detail?.cards ?? [])));
   }
 
   createCollection(req: CreateCollectionRequest): Observable<CollectionDetailDto> {
@@ -176,6 +195,8 @@ export class CollectionApiService {
       this.http.post<CollectionCardChangedDto>(`${this.base}/${collectionId}/cards`, req, {
         observe: 'response',
       }),
+      undefined,
+      this.rowChanged,
     );
   }
 
@@ -189,6 +210,8 @@ export class CollectionApiService {
       this.http.put<CollectionCardChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, req, {
         observe: 'response',
       }),
+      undefined,
+      this.rowChanged,
     );
   }
 
@@ -198,6 +221,8 @@ export class CollectionApiService {
       this.http.delete<CollectionCardsChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, {
         observe: 'response',
       }),
+      undefined,
+      (response) => this.ownership.applyChanges(response.body),
     );
   }
 

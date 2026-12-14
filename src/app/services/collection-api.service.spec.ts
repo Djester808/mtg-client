@@ -4,6 +4,7 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { CollectionApiService } from './collection-api.service';
 import { CollectionUndoService } from './collection-undo.service';
 import { CollectionOwnershipService } from './collection-ownership.service';
+import { saveAuth, clearAuth } from './auth-storage';
 
 // The server hides a deleted collection and answers with an undo offer (MtgEngine#27). The
 // list hands the banner a sentence naming what went; other callers keep the generic text.
@@ -58,5 +59,96 @@ describe('CollectionApiService deleteCollection', () => {
     api.deleteCollection('col').subscribe();
     http.expectOne('/api/collections/col').flush(null, { headers });
     expect(accept.calls.mostRecent().args[2]).toBeUndefined();
+  });
+});
+
+// A card change answers with the row and the collection's totals (MtgEngine#115), so the
+// owned-card badges move by the difference instead of downloading /owned again.
+describe('CollectionApiService card changes and owned counts', () => {
+  let api: CollectionApiService;
+  let http: HttpTestingController;
+  let owned: CollectionOwnershipService;
+  const summary = { totalRows: 1, valuation: null, insights: null, setOptions: [] };
+  const row = (id: string, quantity: number, quantityFoil = 0) => ({
+    id,
+    oracleId: 'o',
+    scryfallId: 'p',
+    quantity,
+    quantityFoil,
+    quantityEtched: 0,
+  });
+
+  beforeEach(() => {
+    saveAuth('token', 'Owner');
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CollectionUndoService, useValue: { accept: () => undefined } },
+      ],
+    });
+    api = TestBed.inject(CollectionApiService);
+    http = TestBed.inject(HttpTestingController);
+    owned = TestBed.inject(CollectionOwnershipService);
+    owned.ensure();
+    http.expectOne('/api/collections/owned').flush([
+      { oracleId: 'o', scryfallId: 'p', language: 'en', quantity: 5, quantityFoil: 1 },
+      { oracleId: 'o', scryfallId: null, language: 'en', quantity: 1, quantityFoil: 0 },
+    ]);
+    api.queryCollection('col', {} as never).subscribe();
+    http.expectOne('/api/collections/col/query').flush({ cards: [row('r1', 3, 1)] });
+  });
+  afterEach(() => {
+    http.verify();
+    clearAuth();
+  });
+
+  it('moves the owned count by an edit without asking for /owned again', () => {
+    api.updateCard('col', 'r1', { quantity: 1, quantityFoil: 2 }).subscribe();
+    http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 1, 2), summary });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 3, foil: 2, etched: 0 });
+    expect(owned.count('o')).toEqual({ normal: 4, foil: 2, etched: 0 });
+    api.updateCard('col', 'r1', { quantity: 4, quantityFoil: 2 }).subscribe();
+    http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 4, 2), summary });
+    expect(owned.count('o', 'p')).toEqual({ normal: 6, foil: 2, etched: 0 });
+  });
+
+  it('adds the copies of a new row and takes away the copies of a removed one', () => {
+    api.addCard('col', { oracleId: 'o', scryfallId: 'p', quantity: 2 }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards')
+      .flush({ ...row('r2', 2), summary }, { status: 201, statusText: 'Created' });
+    expect(owned.count('o', 'p')).toEqual({ normal: 7, foil: 1, etched: 0 });
+    api.removeCard('col', 'r1').subscribe();
+    http
+      .expectOne('/api/collections/col/cards/r1')
+      .flush({ rows: [], removedIds: ['r1'], summary });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 4, foil: 0, etched: 0 });
+    expect(owned.count('o', null)).toEqual({ normal: 1, foil: 0, etched: 0 });
+  });
+
+  it('folds an add into the row it already counted', () => {
+    api.addCard('col', { oracleId: 'o', scryfallId: 'p', quantity: 1 }).subscribe();
+    http.expectOne('/api/collections/col/cards').flush({ ...row('r1', 4, 1), summary });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 6, foil: 1, etched: 0 });
+  });
+
+  it('leaves owned counts alone for a deck, whose cards are not owned', () => {
+    api.updateCard('col', 'r1', { quantity: 9, quantityFoil: 0 }).subscribe();
+    http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 9), summary: null });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 0 });
+  });
+
+  it('asks for /owned again when the answer has no totals or the row was never seen', () => {
+    api.removeCard('col', 'r1').subscribe();
+    http.expectOne('/api/collections/col/cards/r1').flush(null, { status: 204, statusText: '' });
+    http.expectOne('/api/collections/owned').flush([]);
+    api.updateCard('col', 'unseen', { quantity: 1, quantityFoil: 0 }).subscribe();
+    http.expectOne('/api/collections/col/cards/unseen').flush({ ...row('unseen', 1), summary });
+    http.expectOne('/api/collections/owned').flush([]);
   });
 });

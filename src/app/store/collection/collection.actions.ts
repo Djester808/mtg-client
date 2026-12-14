@@ -11,6 +11,7 @@ import {
   MoveCardsResultDto,
   MergeCollectionsResultDto,
   CollectionSummary,
+  CollectionCardsChangedDto,
 } from '../../models/card.models';
 
 /**
@@ -96,6 +97,9 @@ export const CollectionActions = createActionGroup({
       summary: CollectionSummary | null;
     }>(),
     'Remove Card Failure': props<{ collectionId: string; error: string }>(),
+
+    // A bulk edit's answer (MtgEngine#115): the rows it changed, the ids that left, the totals.
+    'Bulk Edit Success': props<{ collectionId: string; result: CollectionCardsChangedDto }>(),
 
     // Move a card to another collection. `targetName` rides along only so the success
     // toast can name the destination without re-reading the store.

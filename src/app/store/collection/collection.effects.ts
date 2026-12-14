@@ -355,6 +355,7 @@ export class CollectionEffects {
         CollectionActions.removeCardSuccess,
         CollectionActions.moveCardSuccess,
         CollectionActions.moveCardsSuccess,
+        CollectionActions.bulkEditSuccess,
         CollectionActions.mergeCollectionsSuccess,
         CollectionActions.updateCollectionMetaSuccess,
       ),

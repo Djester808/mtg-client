@@ -17,6 +17,7 @@ import {
   CollectionMetadataApiService,
 } from '../../services/collection-metadata-api.service';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { CollectionCardsChangedDto } from '../../models/collection.models';
 
 @Component({
   selector: 'app-collection-bulk-tools',
@@ -32,7 +33,8 @@ export class CollectionBulkToolsComponent implements OnDestroy {
   @Input({ required: true }) collectionId = '';
   @Input() selectedIds: ReadonlySet<string> = new Set();
   @Output() readonly closed = new EventEmitter<void>();
-  @Output() readonly changed = new EventEmitter<void>();
+  /** What an edit changed, to apply in place; null when the page must be fetched again. */
+  @Output() readonly changed = new EventEmitter<CollectionCardsChangedDto | null>();
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
@@ -59,7 +61,7 @@ export class CollectionBulkToolsComponent implements OnDestroy {
             () => this.undoToken.set(null),
             Math.max(0, Date.parse(result.expiresAt) - Date.now()),
           );
-          this.changed.emit();
+          this.changed.emit(result.changes ?? null);
         },
         error: (e) => {
           this.busy.set(false);
@@ -77,7 +79,7 @@ export class CollectionBulkToolsComponent implements OnDestroy {
         this.busy.set(false);
         this.undoToken.set(null);
         this.notice.set('Bulk edit undone.');
-        this.changed.emit();
+        this.changed.emit(null);
       },
       error: (e) => {
         this.busy.set(false);

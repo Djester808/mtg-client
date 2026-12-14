@@ -813,6 +813,35 @@ describe('collection card changes apply the returned totals', () => {
     expect(state.activeCollection!.pageData!.total).toBe(29);
   });
 
+  it('applies a bulk edit in place: changed rows replace theirs, removed rows leave the count', () => {
+    const state = collectionReducer(
+      viewing('a', 'b', 'c'),
+      CollectionActions.bulkEditSuccess({
+        collectionId: 'col-1',
+        result: {
+          rows: [makeCollectionCard({ id: 'b', condition: 'LP' }), makeCollectionCard({ id: 'x' })],
+          removedIds: ['a', 'gone'],
+          summary,
+        },
+      }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b', 'c']);
+    expect(state.activeCollection!.cards[0].condition).toBe('LP');
+    expect(state.activeCollection!.pageData).toEqual(updated(29));
+  });
+
+  it('ignores a bulk edit of a collection that is not on screen', () => {
+    const base = viewing('a');
+    const state = collectionReducer(
+      base,
+      CollectionActions.bulkEditSuccess({
+        collectionId: 'other',
+        result: { rows: [], removedIds: ['a'], summary },
+      }),
+    );
+    expect(state).toBe(base);
+  });
+
   it('counts a row that moved whole out of the page, and the source totals', () => {
     const state = collectionReducer(
       viewing('a', 'b'),

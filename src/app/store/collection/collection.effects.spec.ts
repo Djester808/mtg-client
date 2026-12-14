@@ -351,7 +351,14 @@ describe('CollectionEffects — one request per card change', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CollectionUndoService, useValue: { accept: () => undefined } },
-        { provide: CollectionOwnershipService, useValue: { invalidate: () => undefined } },
+        {
+          provide: CollectionOwnershipService,
+          useValue: {
+            invalidate: () => undefined,
+            remember: () => undefined,
+            applyChanges: () => undefined,
+          },
+        },
       ],
     });
     http = TestBed.inject(HttpTestingController);

@@ -1,0 +1,97 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { CollectionBulkToolsComponent } from './collection-bulk-tools.component';
+import { CollectionOwnershipService } from '../../services/collection-ownership.service';
+import { CollectionCardsChangedDto } from '../../models/collection.models';
+import { saveAuth, clearAuth } from '../../services/auth-storage';
+
+// A bulk edit answers with what it changed (MtgEngine#115), so the page and the owned-card
+// counts take that in place: one request, no /owned and no /query after it.
+describe('CollectionBulkToolsComponent', () => {
+  let http: HttpTestingController;
+  let owned: CollectionOwnershipService;
+  let emitted: (CollectionCardsChangedDto | null)[];
+  const summary = {
+    totalRows: 0,
+    valuation: { value: 0, priced: 0, copies: 0 },
+    insights: [],
+    setOptions: [],
+  };
+  const row = { id: 'r1', oracleId: 'o', scryfallId: 'p', quantity: 2, quantityFoil: 1 };
+
+  function open(action: 'remove' | 'tag') {
+    const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
+    const tools = fixture.componentInstance;
+    tools.collectionId = 'col';
+    tools.selectedIds = new Set(['r1']);
+    tools.action = action;
+    tools.tag = 'trade';
+    tools.changed.subscribe((changes) => emitted.push(changes));
+    return tools;
+  }
+
+  beforeEach(() => {
+    saveAuth('token', 'Owner');
+    emitted = [];
+    TestBed.configureTestingModule({
+      imports: [CollectionBulkToolsComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    owned = TestBed.inject(CollectionOwnershipService);
+    owned.ensure();
+    http
+      .expectOne('/api/collections/owned')
+      .flush([{ oracleId: 'o', scryfallId: 'p', language: 'en', quantity: 5, quantityFoil: 1 }]);
+    owned.remember([row]);
+  });
+  afterEach(() => {
+    http.verify();
+    clearAuth();
+  });
+
+  it('hands the page what a bulk remove changed and takes the copies off the owned count', () => {
+    const tools = open('remove');
+    tools.apply();
+    const changes: CollectionCardsChangedDto = { rows: [], removedIds: ['r1'], summary };
+    http.expectOne('/api/collections/col/cards/bulk').flush({
+      undoToken: 't',
+      expiresAt: '2999-01-01T00:00:00Z',
+      affected: 1,
+      changes,
+    });
+    http.expectNone('/api/collections/owned');
+    http.expectNone('/api/collections/col/query');
+    expect(emitted).toEqual([changes]);
+    expect(owned.count('o', 'p')).toEqual({ normal: 3, foil: 0, etched: 0 });
+    expect(tools.notice()).toBe('Updated 1 card rows.');
+  });
+
+  it('asks for the page and the owned counts again after an undo', () => {
+    const tools = open('tag');
+    tools.apply();
+    http.expectOne('/api/collections/col/cards/bulk').flush({
+      undoToken: 't',
+      expiresAt: '2999-01-01T00:00:00Z',
+      affected: 1,
+      changes: { rows: [row], removedIds: [], summary },
+    });
+    expect(owned.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 0 });
+    tools.undo();
+    http.expectOne('/api/collections/undo/t').flush(null);
+    http.expectOne('/api/collections/owned').flush([]);
+    expect(emitted.length).toBe(2);
+    expect(emitted[1]).toBeNull();
+  });
+
+  it('asks for everything again when an older API sends no changes', () => {
+    const tools = open('remove');
+    tools.apply();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
+    http.expectOne('/api/collections/owned').flush([]);
+    expect(emitted).toEqual([null]);
+  });
+});
