@@ -92,8 +92,15 @@ jobs:
         run: node tools/check-new-coverage.js --base "$DIFF_BASE"
 
       - name: Build (production)
+        id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx ng build --configuration production
+
+      # The built index.html must carry no inline handler or script: the CSP blocks them, and
+      # ng serve (which the Playwright CSP spec drives) never builds the production way.
+      - name: No inline code in the production page
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node tools/check-csp-build.js
 
       # Critical, not high: Angular 17 carries high advisories that only the major
       # upgrades in E-DEPS (MtgEngine#9) remove. Raise this to high when those land.
