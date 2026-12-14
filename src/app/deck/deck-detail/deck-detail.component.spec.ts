@@ -347,155 +347,6 @@ describe('DeckDetailComponent — totalCount', () => {
   });
 });
 
-// ── singletonViolations ──────────────────────────────────────────────────────
-
-describe('DeckDetailComponent — singletonViolations', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns empty when every oracle id appears once', async () => {
-    const { component } = await setup();
-    const cards = [
-      makeDeckCard({ id: 'c1', oracleId: 'o1', quantity: 1 }),
-      makeDeckCard({ id: 'c2', oracleId: 'o2', quantity: 1 }),
-    ];
-    expect(component.singletonViolations(makeDeck(cards))).toHaveSize(0);
-  });
-
-  it('flags a card with quantity > 1', async () => {
-    const { component } = await setup();
-    const cards = [makeDeckCard({ id: 'c1', oracleId: 'o1', quantity: 2 })];
-    expect(component.singletonViolations(makeDeck(cards))).toHaveSize(1);
-  });
-
-  it('flags two different printings of the same oracle id', async () => {
-    const { component } = await setup();
-    const cards = [
-      makeDeckCard({ id: 'c1', oracleId: 'shared', quantity: 1, quantityFoil: 0 }),
-      makeDeckCard({ id: 'c2', oracleId: 'shared', quantity: 1, quantityFoil: 0 }),
-    ];
-    expect(component.singletonViolations(makeDeck(cards))).toHaveSize(2);
-  });
-
-  it('exempts basic lands from singleton rule', async () => {
-    const { component } = await setup();
-    const cards = [
-      makeDeckCard({
-        id: 'f1',
-        oracleId: 'forest',
-        quantity: 10,
-        cardDetails: makeCard({
-          supertypes: ['Basic'],
-          cardTypes: [CardType.Land],
-          name: 'Forest',
-        }),
-      }),
-    ];
-    expect(component.singletonViolations(makeDeck(cards))).toHaveSize(0);
-  });
-});
-
-// ── colorIdentityViolations ──────────────────────────────────────────────────
-
-describe('DeckDetailComponent — colorIdentityViolations', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns empty when deck has no commander', async () => {
-    const { component } = await setup();
-    const cards = [makeDeckCard({ cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }) })];
-    expect(component.colorIdentityViolations(makeDeck(cards))).toHaveSize(0);
-  });
-
-  it('returns empty when all cards match commander color identity', async () => {
-    const { component } = await setup();
-    const commander = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'cmdr-oracle',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const spell = makeDeckCard({
-      id: 'spell',
-      oracleId: 'spell-oracle',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const deck = { ...makeDeck([commander, spell]), commanderOracleId: 'cmdr-oracle' };
-    expect(component.colorIdentityViolations(deck)).toHaveSize(0);
-  });
-
-  it('flags cards outside the commander color identity', async () => {
-    const { component } = await setup();
-    const commander = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'cmdr-oracle',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const offColor = makeDeckCard({
-      id: 'blue-spell',
-      oracleId: 'blue-oracle',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }),
-    });
-    const deck = { ...makeDeck([commander, offColor]), commanderOracleId: 'cmdr-oracle' };
-    expect(component.colorIdentityViolations(deck).map((c) => c.id)).toContain('blue-spell');
-  });
-});
-
-// ── bannedInCommander ────────────────────────────────────────────────────────
-
-describe('DeckDetailComponent — bannedInCommander', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns empty when no cards are banned', async () => {
-    const { component } = await setup();
-    const cards = [makeDeckCard({ cardDetails: makeCard({ legalities: { commander: 'legal' } }) })];
-    expect(component.bannedInCommander(makeDeck(cards))).toHaveSize(0);
-  });
-
-  it('returns banned cards', async () => {
-    const { component } = await setup();
-    const cards = [
-      makeDeckCard({ id: 'ok', cardDetails: makeCard({ legalities: { commander: 'legal' } }) }),
-      makeDeckCard({
-        id: 'banned',
-        cardDetails: makeCard({ legalities: { commander: 'banned' } }),
-      }),
-    ];
-    const result = component.bannedInCommander(makeDeck(cards));
-    expect(result).toHaveSize(1);
-    expect(result[0].id).toBe('banned');
-  });
-});
-
-// ── hasFormatViolations ──────────────────────────────────────────────────────
-
-describe('DeckDetailComponent — hasFormatViolations', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns false for a deck with no format', async () => {
-    const { component } = await setup();
-    expect(component.hasFormatViolations(makeDeck())).toBeFalse();
-  });
-
-  it('returns true for commander deck not at 100 cards', async () => {
-    const { component } = await setup();
-    const cards = [makeDeckCard({ quantity: 99 })];
-    const deck = { ...makeDeck(cards), format: 'commander', commanderOracleId: 'oracle-1' };
-    expect(component.hasFormatViolations(deck)).toBeTrue();
-  });
-
-  it('returns false for a valid 100-card commander deck', async () => {
-    const { component } = await setup();
-    const cards = Array.from({ length: 100 }, (_, i) =>
-      makeDeckCard({
-        id: `c${i}`,
-        oracleId: `oracle-${i}`,
-        quantity: 1,
-        cardDetails: makeCard({ oracleId: `oracle-${i}`, colorIdentity: [ManaColor.Green] }),
-      }),
-    );
-    const deck = { ...makeDeck(cards), format: 'commander', commanderOracleId: 'oracle-0' };
-    expect(component.hasFormatViolations(deck)).toBeFalse();
-  });
-});
-
 // ── Quantity controls ────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — quantity controls', () => {
@@ -2232,9 +2083,10 @@ describe('DeckDetailComponent — Commander format', () => {
   it('dispatches updateDeckMeta with format:null when No Format is selected', async () => {
     const { component, store } = await setup();
     component.setFormat(null);
-    // Leaving the commander format clears the commander too.
+    // Only the format travels; the server decides whether the commanders stay (#129), the
+    // same as from the deck list's format modal.
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', format: null, commanderOracleId: null }),
+      DeckActions.updateDeckMeta({ id: 'deck-1', format: null }),
     );
   });
 
@@ -2375,305 +2227,6 @@ describe('DeckDetailComponent — commanderCard', () => {
     const card = makeDeckCard({ id: 'c1', oracleId: 'oracle-other' });
     const deck = { ...makeDeck([card]), commanderOracleId: 'oracle-cmdr' };
     expect(component.commanderCard(deck)).toBeNull();
-  });
-});
-
-// ── singletonViolations ───────────────────────────────────────────────────────
-
-describe('DeckDetailComponent — singletonViolations', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns empty when all non-basics appear exactly once', async () => {
-    const { component } = await setup();
-    const cards = [
-      makeDeckCard({
-        id: 'c1',
-        oracleId: 'o1',
-        quantity: 1,
-        cardDetails: makeCard({ supertypes: [] }),
-      }),
-      makeDeckCard({
-        id: 'c2',
-        oracleId: 'o2',
-        quantity: 1,
-        cardDetails: makeCard({ supertypes: [] }),
-      }),
-    ];
-    expect(component.singletonViolations(makeDeck(cards))).toHaveSize(0);
-  });
-
-  it('flags a card that appears twice', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      quantity: 2,
-      cardDetails: makeCard({ supertypes: [] }),
-    });
-    const violations = component.singletonViolations(makeDeck([card]));
-    expect(violations.map((c) => c.id)).toContain('c1');
-  });
-
-  it('flags cards sharing an oracleId across different printings', async () => {
-    const { component } = await setup();
-    const p1 = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      quantity: 1,
-      cardDetails: makeCard({ supertypes: [] }),
-    });
-    const p2 = makeDeckCard({
-      id: 'c2',
-      oracleId: 'o1',
-      quantity: 1,
-      cardDetails: makeCard({ supertypes: [] }),
-    });
-    const violations = component.singletonViolations(makeDeck([p1, p2]));
-    expect(violations.length).toBe(2);
-  });
-
-  it('does not flag basic lands even when count > 1', async () => {
-    const { component } = await setup();
-    const forest = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o-forest',
-      quantity: 20,
-      cardDetails: makeCard({ cardTypes: [CardType.Land], supertypes: ['Basic'] }),
-    });
-    expect(component.singletonViolations(makeDeck([forest]))).toHaveSize(0);
-  });
-});
-
-// ── colorIdentityViolations ───────────────────────────────────────────────────
-
-describe('DeckDetailComponent — colorIdentityViolations', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns empty when no commander is set', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({
-      id: 'c1',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    expect(component.colorIdentityViolations(makeDeck([card]))).toHaveSize(0);
-  });
-
-  it('returns empty when all cards are within commander color identity', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red, ManaColor.White] }),
-    });
-    const card = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const deck = { ...makeDeck([cmdr, card]), commanderOracleId: 'o-cmdr' };
-    expect(component.colorIdentityViolations(deck)).toHaveSize(0);
-  });
-
-  it('flags cards with colors outside commander identity', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
-    });
-    const blue = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }),
-    });
-    const deck = { ...makeDeck([cmdr, blue]), commanderOracleId: 'o-cmdr' };
-    const violations = component.colorIdentityViolations(deck);
-    expect(violations.map((c) => c.id)).toContain('c1');
-  });
-
-  it('does not flag the commander itself', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }),
-    });
-    const deck = { ...makeDeck([cmdr]), commanderOracleId: 'o-cmdr' };
-    const violations = component.colorIdentityViolations(deck);
-    expect(violations.map((c) => c.id)).not.toContain('cmdr');
-  });
-
-  it('does not flag colorless cards', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
-    });
-    const colorless = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      cardDetails: makeCard({ colorIdentity: [] }),
-    });
-    const deck = { ...makeDeck([cmdr, colorless]), commanderOracleId: 'o-cmdr' };
-    expect(component.colorIdentityViolations(deck)).toHaveSize(0);
-  });
-});
-
-// ── cardViolationType / cardViolationClass ────────────────────────────────────
-
-describe('DeckDetailComponent — cardViolationType & cardViolationClass', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns null for non-commander format', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      quantity: 2,
-      cardDetails: makeCard({ supertypes: [] }),
-    });
-    const deck = makeDeck([card]); // format: null
-    expect(component.cardViolationType(card, deck)).toBeNull();
-  });
-
-  it('returns "singleton" when only singleton is violated', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      quantity: 2,
-      cardDetails: makeCard({ supertypes: [], colorIdentity: [ManaColor.White] }),
-    });
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
-    });
-    const deck = { ...makeDeck([cmdr, card]), format: 'commander', commanderOracleId: 'o-cmdr' };
-    expect(component.cardViolationType(card, deck)).toBe('singleton');
-  });
-
-  it('returns "color-id" when only color identity is violated', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
-    });
-    const card = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      quantity: 1,
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue], supertypes: [] }),
-    });
-    const deck = { ...makeDeck([cmdr, card]), format: 'commander', commanderOracleId: 'o-cmdr' };
-    expect(component.cardViolationType(card, deck)).toBe('color-id');
-  });
-
-  it('returns "both" when both violations apply', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
-    });
-    const card = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      quantity: 2,
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Blue], supertypes: [] }),
-    });
-    const deck = { ...makeDeck([cmdr, card]), format: 'commander', commanderOracleId: 'o-cmdr' };
-    expect(component.cardViolationType(card, deck)).toBe('both');
-  });
-
-  it('cardViolationClass returns empty string when no violation', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({ id: 'c1', quantity: 1, cardDetails: makeCard({ supertypes: [] }) });
-    const deck = { ...makeDeck([card]), format: 'commander', commanderOracleId: null };
-    expect(component.cardViolationClass(card, deck)).toBe('');
-  });
-
-  it('cardViolationClass returns "violation-singleton" for singleton violators', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      quantity: 2,
-      cardDetails: makeCard({ supertypes: [], colorIdentity: [ManaColor.White] }),
-    });
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
-    });
-    const deck = { ...makeDeck([cmdr, card]), format: 'commander', commanderOracleId: 'o-cmdr' };
-    expect(component.cardViolationClass(card, deck)).toBe('violation-singleton');
-  });
-});
-
-// ── hasCommanderViolations ────────────────────────────────────────────────────
-
-describe('DeckDetailComponent — hasCommanderViolations', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns false for non-commander format', async () => {
-    const { component } = await setup();
-    expect(component.hasCommanderViolations(makeDeck())).toBeFalse();
-  });
-
-  it('returns true when deck total is not 100', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      quantity: 1,
-      cardDetails: makeCard({ supertypes: ['Legendary'], cardTypes: [CardType.Creature] }),
-    });
-    const deck = { ...makeDeck([cmdr]), format: 'commander', commanderOracleId: 'o-cmdr' };
-    expect(component.hasCommanderViolations(deck)).toBeTrue();
-  });
-
-  it('returns true when commanderOracleId is null', async () => {
-    const { component } = await setup();
-    const deck = { ...makeDeck(), format: 'commander', commanderOracleId: null };
-    expect(component.hasCommanderViolations(deck)).toBeTrue();
-  });
-
-  it('returns true when singleton violations exist', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'o-cmdr',
-      quantity: 1,
-      cardDetails: makeCard({
-        colorIdentity: [],
-        supertypes: ['Legendary'],
-        cardTypes: [CardType.Creature],
-      }),
-    });
-    const dup = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      quantity: 2,
-      cardDetails: makeCard({ colorIdentity: [], supertypes: [] }),
-    });
-    // Pad to 100 total (1 + 2 + 97 basic lands)
-    const lands = Array.from({ length: 97 }, (_, i) =>
-      makeDeckCard({
-        id: `land-${i}`,
-        oracleId: `o-land-${i}`,
-        quantity: 1,
-        cardDetails: makeCard({ cardTypes: [CardType.Land], supertypes: ['Basic'] }),
-      }),
-    );
-    const deck = {
-      ...makeDeck([cmdr, dup, ...lands]),
-      format: 'commander',
-      commanderOracleId: 'o-cmdr',
-    };
-    expect(component.hasCommanderViolations(deck)).toBeTrue();
   });
 });
 
@@ -3005,40 +2558,6 @@ describe('DeckDetailComponent — unsaved layout modal', () => {
   });
 });
 
-// ── bannedInCommander ─────────────────────────────────────────────────────────
-
-describe('DeckDetailComponent — bannedInCommander', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns cards with legalities commander=banned', async () => {
-    const { component } = await setup();
-    const banned = makeDeckCard({
-      id: 'b1',
-      cardDetails: makeCard({ legalities: { commander: 'banned' } }),
-    });
-    const legal = makeDeckCard({
-      id: 'b2',
-      cardDetails: makeCard({ legalities: { commander: 'legal' } }),
-    });
-    const deck = makeDeck([banned, legal]);
-    expect(component.bannedInCommander(deck)).toEqual([banned]);
-  });
-
-  it('returns empty when no cards are banned', async () => {
-    const { component } = await setup();
-    const deck = makeDeck([
-      makeDeckCard({ cardDetails: makeCard({ legalities: { commander: 'legal' } }) }),
-    ]);
-    expect(component.bannedInCommander(deck)).toHaveSize(0);
-  });
-
-  it('returns empty for cards with null cardDetails', async () => {
-    const { component } = await setup();
-    const deck = makeDeck([makeDeckCard({ cardDetails: null })]);
-    expect(component.bannedInCommander(deck)).toHaveSize(0);
-  });
-});
-
 // ── gameChangerCards ──────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — gameChangerCards', () => {
@@ -3073,73 +2592,6 @@ describe('DeckDetailComponent — gameChangerCards', () => {
   });
 });
 
-// ── cardViolationType (banned) ────────────────────────────────────────────────
-
-describe('DeckDetailComponent — cardViolationType banned', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns "banned" for a commander-banned card regardless of singleton status', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({
-      id: 'b1',
-      oracleId: 'o-ban',
-      cardDetails: makeCard({ legalities: { commander: 'banned' } }),
-    });
-    const deck = { ...makeDeck([card]), format: 'commander' };
-    expect(component.cardViolationType(card, deck)).toBe('banned');
-  });
-
-  it('returns null for a legal non-singleton non-colorid card', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({
-      id: 'c1',
-      oracleId: 'o1',
-      cardDetails: makeCard({ legalities: { commander: 'legal' } }),
-    });
-    const deck = { ...makeDeck([card]), format: 'commander' };
-    expect(component.cardViolationType(card, deck)).toBeNull();
-  });
-
-  it('returns null when deck format is not commander', async () => {
-    const { component } = await setup();
-    const card = makeDeckCard({
-      id: 'b1',
-      cardDetails: makeCard({ legalities: { commander: 'banned' } }),
-    });
-    const deck = { ...makeDeck([card]), format: 'standard' };
-    expect(component.cardViolationType(card, deck)).toBeNull();
-  });
-});
-
-// ── hasCommanderViolations (banned) ──────────────────────────────────────────
-
-describe('DeckDetailComponent — hasCommanderViolations includes banned', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('returns true when a banned card is present in a 100-card commander deck', async () => {
-    const { component } = await setup();
-    const banned = makeDeckCard({
-      id: 'b1',
-      oracleId: 'o-ban',
-      cardDetails: makeCard({ legalities: { commander: 'banned' } }),
-    });
-    const filler = Array.from({ length: 99 }, (_, i) =>
-      makeDeckCard({
-        id: `f${i}`,
-        oracleId: `of${i}`,
-        quantity: 1,
-        cardDetails: makeCard({ supertypes: ['Basic'] }),
-      }),
-    );
-    const deck = {
-      ...makeDeck([banned, ...filler]),
-      format: 'commander',
-      commanderOracleId: 'cmdr',
-    };
-    expect(component.hasCommanderViolations(deck)).toBeTrue();
-  });
-});
-
 // ── cardViolationClass (is-game-changer) ──────────────────────────────────────
 
 describe('DeckDetailComponent — cardViolationClass game changer', () => {
@@ -3168,7 +2620,24 @@ describe('DeckDetailComponent — cardViolationClass game changer', () => {
       id: 'bc1',
       cardDetails: makeCard({ gameChanger: true, legalities: { commander: 'banned' } }),
     });
-    const deck = { ...makeDeck([card]), format: 'commander' };
+    const deck = {
+      ...makeDeck([card]),
+      format: 'commander',
+      legality: {
+        isLegal: false,
+        cardCount: 1,
+        issues: [],
+        cards: [
+          {
+            oracleId: 'oracle-1',
+            name: 'x',
+            copies: 1,
+            issues: ['Banned' as const],
+            outsideColors: [],
+          },
+        ],
+      },
+    };
     const cls = component.cardViolationClass(card, deck);
     expect(cls).toContain('violation-banned');
     expect(cls).toContain('is-game-changer');
@@ -3436,10 +2905,10 @@ describe('DeckDetailComponent — commanderBracket', () => {
 describe('DeckDetailComponent — violation panel', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('violationPanelTitle returns "Banned Cards" for banned', async () => {
+  it('violationPanelTitle covers banned and never-legal cards', async () => {
     const { component } = await setup();
     component.violationPanelType = 'banned';
-    expect(component.violationPanelTitle()).toBe('Banned Cards');
+    expect(component.violationPanelTitle()).toBe('Not Legal in Commander');
   });
 
   it('violationPanelTitle returns "Singleton Violations" for singleton', async () => {
@@ -3454,65 +2923,71 @@ describe('DeckDetailComponent — violation panel', () => {
     expect(component.violationPanelTitle()).toBe('Color Identity Violations');
   });
 
-  it('violationPanelCards returns banned cards', async () => {
+  // The panel lists what the server's verdict names, per issue.
+  const judged = (cards: CollectionCardDto[]): DeckDetailDto => ({
+    ...makeDeck(cards, 'commander'),
+    legality: {
+      isLegal: false,
+      cardCount: 100,
+      issues: [],
+      cards: [
+        { oracleId: 'nl', name: 'nl', copies: 1, issues: ['NotLegal'], outsideColors: [] },
+        { oracleId: 'dup', name: 'dup', copies: 2, issues: ['TooManyCopies'], outsideColors: [] },
+        {
+          oracleId: 'off',
+          name: 'off',
+          copies: 1,
+          issues: ['ColorIdentity'],
+          outsideColors: [ManaColor.Red],
+        },
+      ],
+    },
+  });
+  const panelCards = [
+    makeDeckCard({ id: 'nl', oracleId: 'nl' }),
+    makeDeckCard({ id: 'dup', oracleId: 'dup' }),
+    makeDeckCard({ id: 'off', oracleId: 'off' }),
+    makeDeckCard({ id: 'ok', oracleId: 'ok' }),
+  ];
+
+  it('violationPanelCards lists each issue the server reports under its own panel', async () => {
     const { component } = await setup();
-    const banned = makeDeckCard({
-      id: 'b',
-      cardDetails: makeCard({ legalities: { commander: 'banned' } }),
-    });
-    const ok = makeDeckCard({
-      id: 'ok',
-      cardDetails: makeCard({ legalities: { commander: 'legal' } }),
+    const deck = judged(panelCards);
+    const ids = (type: 'banned' | 'singleton' | 'color-id') => {
+      component.violationPanelType = type;
+      return component.violationPanelCards(deck).map((c) => c.id);
+    };
+    expect(ids('banned')).toEqual(['nl']);
+    expect(ids('singleton')).toEqual(['dup']);
+    expect(ids('color-id')).toEqual(['off']);
+  });
+
+  it('renders the Legality check bad with its count and the not-legal note in the panel', async () => {
+    const { component, fixture, store } = await setup();
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: judged(panelCards) },
     });
     component.violationPanelType = 'banned';
-    const result = component.violationPanelCards({
-      ...makeDeck([banned, ok]),
-      format: 'commander',
-    });
-    expect(result).toHaveSize(1);
-    expect(result[0].id).toBe('b');
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(text).toContain('Legality (1)');
+    expect(text).toContain('Not legal in Commander');
   });
 
-  it('violationPanelCards returns singleton violators', async () => {
-    const { component } = await setup();
-    const d1 = makeDeckCard({
-      id: 'd1',
-      oracleId: 'dup',
-      quantity: 2,
-      cardDetails: makeCard({ supertypes: [] }),
+  it('says why the commander check failed, as text on every screen size', async () => {
+    const { fixture, store } = await setup();
+    const deck = judged([]);
+    store.setState({
+      ...INITIAL_STATE,
+      deck: {
+        ...INITIAL_STATE.deck,
+        activeDeck: { ...deck, legality: { ...deck.legality!, issues: ['IneligibleCommander'] } },
+      },
     });
-    const d2 = makeDeckCard({
-      id: 'd2',
-      oracleId: 'dup',
-      quantity: 1,
-      cardDetails: makeCard({ supertypes: [] }),
-    });
-    component.violationPanelType = 'singleton';
-    const result = component.violationPanelCards({ ...makeDeck([d1, d2]), format: 'commander' });
-    expect(result.map((c) => c.id)).toContain('d1');
-    expect(result.map((c) => c.id)).toContain('d2');
-  });
-
-  it('violationPanelCards returns color-id violators', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'cmdr-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
-    });
-    const bad = makeDeckCard({
-      id: 'bad',
-      oracleId: 'bad-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    component.violationPanelType = 'color-id';
-    const result = component.violationPanelCards({
-      ...makeDeck([cmdr, bad]),
-      format: 'commander',
-      commanderOracleId: 'cmdr-o',
-    });
-    expect(result.map((c) => c.id)).toContain('bad');
-    expect(result.map((c) => c.id)).not.toContain('cmdr');
+    fixture.detectChanges();
+    const problem = (fixture.nativeElement as HTMLElement).querySelector('.cp-problem');
+    expect(problem?.textContent?.trim()).toBe('This card cannot be a commander.');
   });
 
   it('violationPanelCards returns empty when type is null', async () => {
@@ -3559,34 +3034,52 @@ describe('DeckDetailComponent — violation panel', () => {
     );
   });
 
-  it('colorIdViolationColors returns only illegal colors', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({
-      id: 'cmdr',
-      oracleId: 'cmdr-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White] }),
+  it('shows the illegal colours the server judged against both partners (CR 702.124c)', async () => {
+    // Thrasios (G/U) + Tymna (W/B): black is legal, so Rakdos Charm (B/R) is illegal by red only.
+    // Measured against the first commander alone it would wrongly read "BR".
+    const { component, fixture, store } = await setup();
+    const thrasios = makeDeckCard({
+      id: 'thrasios',
+      oracleId: 'thrasios',
+      cardDetails: makeCard({ colorIdentity: [ManaColor.Green, ManaColor.Blue] }),
     });
-    const bad = makeDeckCard({
-      id: 'bad',
-      oracleId: 'bad-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red, ManaColor.White] }),
+    const tymna = makeDeckCard({
+      id: 'tymna',
+      oracleId: 'tymna',
+      cardDetails: makeCard({ colorIdentity: [ManaColor.White, ManaColor.Black] }),
     });
-    const deck = { ...makeDeck([cmdr, bad]), commanderOracleId: 'cmdr-o' };
-    const result = component.colorIdViolationColors(bad, deck);
-    expect(result).toContain(ManaColor.Red);
-    expect(result).not.toContain(ManaColor.White);
-  });
+    const charm = makeDeckCard({
+      id: 'charm',
+      oracleId: 'charm',
+      cardDetails: makeCard({ colorIdentity: [ManaColor.Black, ManaColor.Red] }),
+    });
+    const deck: DeckDetailDto = {
+      ...makeDeck([thrasios, tymna, charm], 'commander'),
+      commanderOracleId: 'thrasios',
+      secondaryCommanderOracleId: 'tymna',
+      legality: {
+        isLegal: false,
+        cardCount: 3,
+        issues: ['DeckSize'],
+        cards: [
+          {
+            oracleId: 'charm',
+            name: 'Rakdos Charm',
+            copies: 1,
+            issues: ['ColorIdentity'],
+            outsideColors: [ManaColor.Red],
+          },
+        ],
+      },
+    };
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    component.violationPanelType = 'color-id';
+    fixture.detectChanges();
 
-  it('colorIdViolationColors returns empty string when commander has no cardDetails', async () => {
-    const { component } = await setup();
-    const cmdr = makeDeckCard({ id: 'cmdr', oracleId: 'cmdr-o', cardDetails: null });
-    const bad = makeDeckCard({
-      id: 'bad',
-      oracleId: 'bad-o',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Red] }),
-    });
-    const deck = { ...makeDeck([cmdr, bad]), commanderOracleId: 'cmdr-o' };
-    expect(component.colorIdViolationColors(bad, deck)).toBe('');
+    const notes = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.vp-card-note'),
+    ).map((n) => n.textContent?.replace(/\s+/g, ' ').trim());
+    expect(notes).toEqual(['Illegal colors: R']);
   });
 });
 
@@ -3745,11 +3238,13 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     )!;
   }
 
+  // The server judges the designation (#129, CR 903.5a); the pill shows its verdict and why.
   it('the validation bar fails Commander when the named card is not in the deck', async () => {
     const { fixture } = await setup();
     openCommanderPanel(fixture, {
       ...makeDeck([], 'commander'),
       commanderOracleId: 'orphaned-oracle',
+      legality: { isLegal: false, cardCount: 0, issues: ['CommanderNotInDeck'], cards: [] },
     });
 
     const pill = commanderPill(fixture.nativeElement);
@@ -3757,6 +3252,7 @@ describe('DeckDetailComponent — the commander slot controls', () => {
       .withContext('an oracle id with no card behind it is not a commander')
       .toContain('bad');
     expect(pill.classList).not.toContain('ok');
+    expect(pill.title).toBe('The commander is not in the main deck.');
   });
 
   it('the validation bar passes Commander when the card is in the deck', async () => {

@@ -53,3 +53,12 @@ $tap-min: 44px;
     @content;
   }
 }
+
+/// The other half of `touch`: a hover tint belongs here. On a touch screen `:hover`
+/// sticks to the last thing tapped, so an unguarded tint stays on a button the finger has
+/// already left, as if that button were still armed.
+@mixin can-hover {
+  @media (hover: hover) {
+    @content;
+  }
+}

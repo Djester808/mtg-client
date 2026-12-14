@@ -2914,14 +2914,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (format !== 'commander' && this.sideTab === 'commander' && this.showSidePanel) {
       this.showSidePanel = false;
     }
-    // Leaving the commander format also clears the commander.
-    this.store.dispatch(
-      DeckActions.updateDeckMeta({
-        id: this.deckId,
-        format,
-        ...(format === 'commander' ? {} : { commanderOracleId: null }),
-      }),
-    );
+    // Only the format travels: whether the commanders stay is one server rule, the same for
+    // the deck list's format modal (Commander and Brawl keep them, every other format clears).
+    this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, format }));
     this.cdr.markForCheck();
   }
 
@@ -3036,8 +3031,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.legality.commanderCard(deck);
   }
 
-  bannedInCommander(deck: DeckDetailDto): CollectionCardDto[] {
-    return this.legality.bannedInCommander(deck);
+  notLegalInCommander(deck: DeckDetailDto): CollectionCardDto[] {
+    return this.legality.notLegalInCommander(deck);
+  }
+
+  commanderProblem(deck: DeckDetailDto): string | null {
+    return this.legality.commanderProblem(deck);
+  }
+
+  notLegalNote(card: CollectionCardDto, deck: DeckDetailDto): string {
+    return this.legality.notLegalNote(card, deck);
   }
 
   gameChangerCards(deck: DeckDetailDto): CollectionCardDto[] {
@@ -3097,7 +3100,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   violationPanelCards(deck: DeckDetailDto): CollectionCardDto[] {
     switch (this.violationPanelType) {
       case 'banned':
-        return this.bannedInCommander(deck);
+        return this.notLegalInCommander(deck);
       case 'singleton':
         return this.singletonViolations(deck);
       case 'color-id':
@@ -3110,7 +3113,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   violationPanelTitle(): string {
     switch (this.violationPanelType) {
       case 'banned':
-        return 'Banned Cards';
+        return 'Not Legal in Commander';
       case 'singleton':
         return 'Singleton Violations';
       case 'color-id':
@@ -3121,11 +3124,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   colorIdViolationColors(card: CollectionCardDto, deck: DeckDetailDto): string {
-    const cmdr = this.commanderCard(deck);
-    if (!cmdr?.cardDetails) return '';
-    return identityViolations(card.cardDetails?.colorIdentity, cmdr.cardDetails.colorIdentity).join(
-      '',
-    );
+    return this.legality.outsideColors(card, deck);
   }
 
   removeViolatingCard(card: CollectionCardDto): void {

@@ -229,6 +229,15 @@
         min-height: 0;
         max-height: 22dvh;
         overflow-y: auto;
+        // The violation list hangs below the bar; a scrolling bar clipped it to nothing.
+        &:has(.violation-panel) {
+          max-height: none;
+          overflow: visible;
+        }
+        // The commander problem is a sentence the builder must read, not scroll to.
+        &:has(.cp-problem) {
+          max-height: none;
+        }
       }
       .vbar-cover-group,
       .vbar-section-label {
