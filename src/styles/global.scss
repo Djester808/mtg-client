@@ -7,6 +7,7 @@
 @use 'breakpoints' as *;
 @use 'filter-bar' as *;
 @use 'detail-page' as *;
+@use 'safe-area' as *;
 @tailwind components;
 @tailwind utilities;
 
@@ -64,6 +65,21 @@
   // Typography
   --font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  // Shell geometry. index.html sets viewport-fit=cover, so the page runs under a phone's
+  // notch, rounded corners and home indicator, and these insets are how far content has to
+  // stay off those edges. They are 0 wherever there is no such edge, which is every desktop.
+  // Use the tokens, never env() directly, so a test (and anything else) can set them.
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  // The fixed top bar's own row. Its box is taller by --safe-top on a notched phone; the
+  // row of logo, links and toggle keeps this height under the notch.
+  --nav-h: 52px;
+  // Where the page starts: the bottom edge of the bar. Everything pinned under the bar
+  // (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
+  --nav-top: calc(var(--nav-h) + var(--safe-top));
 }
 
 // ---- Reset ------------------------------------------------
@@ -1028,13 +1044,15 @@ app-card-search-panel {
       // is still there underneath, and closing the panel returns to it.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0; // below the navbar, which stays reachable
+        inset: var(--nav-top) 0 0; // below the navbar, which stays reachable
         width: auto;
         min-width: 0;
         max-width: none;
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 
@@ -2322,6 +2340,8 @@ app-deck-detail {
     align-items: center;
     justify-content: center;
     backdrop-filter: blur(4px);
+    // Above the bar and edge to edge, so the modal is centred in what the insets leave.
+    @include safe-area-padding($gap: 16px);
   }
 
   .publish-modal {
@@ -2331,6 +2351,9 @@ app-deck-detail {
     padding: 28px;
     width: 440px;
     max-width: calc(100vw - 40px);
+    // Inside the backdrop's padding, so a landscape phone scrolls it rather than clip it.
+    max-height: 100%;
+    overflow-y: auto;
     box-shadow: 0 16px 64px rgba(0, 0, 0, 0.7);
   }
 
@@ -4038,12 +4061,14 @@ app-deck-detail {
       // full-screen sheet over the board, inset under the navbar so nav stays reachable.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0;
+        inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 
@@ -4083,12 +4108,14 @@ app-deck-detail {
       // Full-screen sheet on a phone — see the card search panel for the reasoning.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0;
+        inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 
@@ -4124,12 +4151,14 @@ app-deck-detail {
       // Full-screen sheet on a phone — see the card search panel for the reasoning.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0;
+        inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 
@@ -4170,12 +4199,14 @@ app-deck-detail {
       // full-screen sheet over the board, inset under the navbar so nav stays reachable.
       @include upto($bp-phone) {
         position: fixed;
-        inset: 52px 0 0;
+        inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 

@@ -17,6 +17,7 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { SearchInputComponent } from '../../components/search-input/search-input.component';
 import { timeAgo as relativeTime } from '../../utils/time';
 import { matchesColorSelection } from '../../utils/color-filter';
+import { COLOR_CHIPS } from '../../components/filter-chips/filter-chip-sets';
 
 type SortOption = 'newest' | 'comments' | 'cards';
 
@@ -51,7 +52,8 @@ export class ForumListComponent implements OnInit {
 
   viewMode: 'grid' | 'list' = 'grid';
 
-  readonly colorOptions = ['W', 'U', 'B', 'R', 'G', 'C'];
+  /** The shared colour vocabulary. Multicolor is not an identity a deck filters by. */
+  readonly colorOptions = COLOR_CHIPS.filter((c) => c.code !== 'M');
   readonly formatOptions = [
     'Commander',
     'Standard',

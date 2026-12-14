@@ -1,7 +1,8 @@
 :host {
   position: fixed;
-  bottom: 130px;
-  right: 16px;
+  // Above the undo banner, which rises by the same inset, and off a landscape corner.
+  bottom: calc(130px + var(--safe-bottom));
+  right: calc(16px + var(--safe-right));
   z-index: 600;
   pointer-events: none;
 }

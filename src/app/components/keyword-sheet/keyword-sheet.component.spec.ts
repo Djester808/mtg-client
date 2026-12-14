@@ -93,6 +93,30 @@ describe('KeywordSheetComponent', () => {
     return interceptedByComponent;
   }
 
+  // ---- Safe area ---------------------------------------------------
+
+  // The panel sits above the bar from the top edge down. A desktop browser has no notch, so
+  // the --safe-* tokens stand in for env(safe-area-inset-*), which is all they read on a phone.
+  it('keeps its close button below the island and its foot above the home indicator', () => {
+    const root = document.documentElement;
+    root.style.setProperty('--safe-top', '59px');
+    root.style.setProperty('--safe-bottom', '34px');
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      component.show('Cascade');
+      http.expectOne('/api/rules/keywords/Cascade').flush(makeKeyword());
+      fixture.detectChanges();
+      const close = fixture.nativeElement.querySelector('.kws-close').getBoundingClientRect();
+      expect(close.top).withContext('close button clears the inset').toBeGreaterThanOrEqual(59);
+      const panel = getComputedStyle(fixture.nativeElement.querySelector('.kws-panel'));
+      expect(panel.paddingBottom).toBe('34px');
+    } finally {
+      fixture.nativeElement.remove();
+      root.style.removeProperty('--safe-top');
+      root.style.removeProperty('--safe-bottom');
+    }
+  });
+
   // ---- The defect this exists for --------------------------------
 
   it('opens over the page instead of navigating away', () => {

@@ -1,6 +1,7 @@
 // Three levels to src/ — this component sits at app/components/keyword-sheet/.
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/safe-area' as *;
 
 :host {
   display: contents;
@@ -29,11 +30,14 @@
   background: var(--bg-panel, #121213);
   border-left: 1px solid var(--border-dim);
   box-shadow: -12px 0 40px rgba(0, 0, 0, 0.5);
+  // Docked right, top to bottom, above the bar: its header would sit under the island.
+  @include safe-area-padding((top, right, bottom));
 
   @include upto($bp-phone) {
     left: 0;
     width: 100%;
     border-left: none;
+    @include safe-area-padding;
   }
 }
 

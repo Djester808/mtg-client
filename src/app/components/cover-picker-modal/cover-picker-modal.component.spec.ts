@@ -56,6 +56,32 @@ describe('CoverPickerModalComponent — initial state', () => {
   });
 });
 
+describe('CoverPickerModalComponent — safe area', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  // The overlay sits under the bar, so the modal must start below the bar's bottom edge,
+  // which a notch moves down. --safe-top stands in for env(safe-area-inset-top).
+  it('keeps even a full modal clear of a bar made taller by a notch', async () => {
+    const root = document.documentElement;
+    root.style.setProperty('--safe-top', '59px');
+    const { fixture } = await setup();
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      const modal = fixture.nativeElement.querySelector('.cp-modal') as HTMLElement;
+      // Content taller than any screen, so the height cap is what decides where it sits.
+      modal.style.height = '5000px';
+      modal.style.animation = 'none'; // measure where it rests, not mid-entry
+
+      const box = modal.getBoundingClientRect();
+      expect(box.top).withContext('top below the 111px bar').toBeGreaterThanOrEqual(111);
+      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    } finally {
+      fixture.nativeElement.remove();
+      root.style.removeProperty('--safe-top');
+    }
+  });
+});
+
 describe('CoverPickerModalComponent — cardImageUri', () => {
   afterEach(() => TestBed.resetTestingModule());
 

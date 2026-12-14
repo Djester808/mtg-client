@@ -11,6 +11,9 @@
   // banner sat across the foil row and Card details. The sheet's own − undoes its +, and
   // the banner is back the moment the sheet closes.
   z-index: 1450;
+  // A bottom sheet runs under the home indicator and pads itself (.qty-sheet), so the
+  // overlay's bottom inset would only lift it off the edge.
+  padding-bottom: 0;
 }
 
 @include dialog-keyframes;
@@ -25,7 +28,8 @@
   border-bottom: none;
   border-radius: 14px 14px 0 0;
   box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.6);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  // Clears the home indicator: the shared token, so the sheet moves with the shell.
+  padding-bottom: var(--safe-bottom);
   overflow: hidden;
   // A sheet enters from the edge it lives on; ease-out, under 300 ms.
   animation: qty-sheet-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);

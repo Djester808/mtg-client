@@ -56,16 +56,19 @@
         <div class="ff-sep"></div>
 
         <!-- Color identity -->
-        <div class="ff-group">
-          <span class="ff-label">Color</span>
+        <div class="ff-group ff-colors" role="group" aria-label="Color">
+          <span class="ff-label" aria-hidden="true">Color</span>
           <button
+            type="button"
             class="ff-color-btn"
             *ngFor="let c of colorOptions"
-            [class.is-active]="selectedColors.has(c)"
-            (click)="toggleColor(c)"
-            [title]="'Filter by ' + c + ' color'"
+            [class.is-active]="selectedColors.has(c.code)"
+            [attr.aria-pressed]="selectedColors.has(c.code)"
+            [attr.aria-label]="c.title"
+            (click)="toggleColor(c.code)"
+            [title]="c.title"
           >
-            <i class="ms ms-cost ms-shadow" [ngClass]="manaClass(c)"></i>
+            <i class="ms ms-cost ms-shadow" [ngClass]="'ms-' + c.symbol"></i>
           </button>
         </div>
 
