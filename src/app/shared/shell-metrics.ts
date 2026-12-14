@@ -7,10 +7,7 @@
  * in global.scss, which is what makes the computed value a plain "99px" here.
  */
 export function navBarBottom(doc: Document): number {
-  const view = doc.defaultView;
-  if (!view) return 0;
-  const value = parseFloat(
-    view.getComputedStyle(doc.documentElement).getPropertyValue('--nav-top'),
-  );
+  const style = doc.defaultView?.getComputedStyle(doc.documentElement);
+  const value = parseFloat(style?.getPropertyValue('--nav-top') ?? '');
   return Number.isFinite(value) ? value : 0;
 }
