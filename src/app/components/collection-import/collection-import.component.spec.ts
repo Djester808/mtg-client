@@ -654,7 +654,7 @@ describe('Collection CSV import sheet', () => {
     fixture.detectChanges();
     click('Preview import');
     const pending = http.expectOne('/api/collections/c1/import/preview');
-    expect(button('Reading file…')?.disabled).toBeTrue();
+    expect(button('Reading file…')?.getAttribute('aria-disabled')).toBe('true');
     expect(closeButton().disabled).toBeFalse();
 
     click('Cancel');
@@ -724,6 +724,36 @@ describe('Collection CSV import sheet', () => {
     http.expectOne('/api/collections/undo/tok').flush(null);
     expect(() => flush()).not.toThrow();
   }));
+
+  it('opens no name editor from an earlier preview after Back and a second file', () => {
+    readFile();
+    click('Fix name');
+    sheet.rename(sheet.notFound()[0], 'Lightning Blot');
+    expect(fixture.nativeElement.querySelector('.import-fix input')).not.toBeNull();
+
+    click('Back');
+    readFile();
+
+    expect(sheet.fixes().size).toBe(0);
+    expect(fixture.nativeElement.querySelector('.import-fix')).toBeNull();
+    expect(button('Fix name')).toBeTruthy();
+  });
+
+  it('keeps focus on Preview while the file is read, and refuses a second press', () => {
+    smallFile();
+    fixture.detectChanges();
+    const previewButton = button('Preview import')!;
+    previewButton.focus();
+
+    previewButton.click();
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(previewButton);
+    expect(previewButton.textContent?.trim()).toBe('Reading file…');
+    expect(previewButton.getAttribute('aria-disabled')).toBe('true');
+    previewButton.click();
+    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+  });
 
   it("moves focus to the new step's status line after preview, import and undo", () => {
     const focused = () => document.activeElement as HTMLElement;

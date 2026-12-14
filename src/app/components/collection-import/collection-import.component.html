@@ -260,7 +260,14 @@
         <button type="button" class="import-secondary" (click)="close()" [disabled]="busy()">
           Cancel
         </button>
-        <button type="button" class="import-primary" (click)="read()" [disabled]="reading()">
+        <!-- aria-disabled, not disabled, while reading: a disabled button drops focus to <body>.
+             read() ignores a second press. -->
+        <button
+          type="button"
+          class="import-primary"
+          (click)="read()"
+          [attr.aria-disabled]="reading() || null"
+        >
           {{ reading() ? 'Reading file…' : 'Preview import' }}
         </button>
       </ng-container>

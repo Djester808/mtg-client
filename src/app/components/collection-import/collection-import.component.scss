@@ -319,6 +319,13 @@ app-select-menu {
 
 .import-primary {
   @include dialog-confirm;
+
+  // Preview while a file is read: it keeps focus, so it is aria-disabled rather than disabled.
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: progress;
+    filter: none;
+  }
 }
 
 @include upto($bp-phone) {
