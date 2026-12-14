@@ -129,8 +129,11 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
    * printings with real prices, and a collection holding one could not filter to it while
    * the row list stopped at Planeswalker. A deck cannot legally contain either, so the
    * deck grid leaves this off.
+   *
+   * It also brings the owned-copy filters (finish, condition, language, tag), and with
+   * them the bar's three-band wide layout: see `:host(.has-owned)` in the stylesheet.
    */
-  @Input() ownableTypes = false;
+  @Input() @HostBinding('class.has-owned') ownableTypes = false;
 
   /**
    * The extra two also appear on a phone regardless: the bar sits one tap from the card

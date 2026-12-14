@@ -13,7 +13,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  // A custom property so the touch hit area below can reach exactly half-way to the next chip.
+  --chip-gap: 5px;
+  gap: var(--chip-gap);
   flex-wrap: wrap;
 }
 
@@ -111,7 +113,7 @@
     // overshot the block's fixed 302px by six pixels, which is the entire reason
     // C/U/R/M kept wrapping onto their own line instead of sitting beside the mana
     // symbols. At 3px the full line is 297px and fits.
-    gap: 3px;
+    --chip-gap: 3px;
   }
 
   .chip-row-label {
@@ -152,5 +154,30 @@
 
   .chip-row-label {
     font-size: calc(8px * var(--text-scale, 1));
+  }
+}
+
+// ---- Touch hit area (MtgEngine#313) ---------------------------
+//
+// The drawn chip cannot grow: the 22-24px size above is what keeps pips and rarities on
+// one line of the 302px phone facet block. So the hit area grows instead, by half the gap
+// on every side, and stops there. A centred $tap-min square was tried first and it
+// overlapped the neighbours: a tap on the lower or right part of a chip toggled the next
+// chip, a third of all drawn chip pixels went to another filter. Half the gap meets the
+// neighbour's half and never covers a drawn chip, so a tap inside a chip always hits it
+// and a tap in the gap goes to the nearer chip.
+@include touch {
+  .color-chip,
+  .rarity-badge,
+  .text-chip {
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: calc(var(--chip-gap, 0px) / -2);
+      // The pseudo sits on the chip's border box, not its padding box.
+      margin: -1px;
+    }
   }
 }

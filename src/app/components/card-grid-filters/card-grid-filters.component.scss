@@ -1,5 +1,6 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/filter-bar' as *;
+@use '../../../styles/detail-page' as *;
 // The filter bar above a card grid.
 //
 // Two layouts, chosen by the bar's *own* width — not the window's, because the search
@@ -25,6 +26,9 @@
 :host {
   display: block;
   container-type: inline-size;
+  // Named, so global rules for nodes deeper in (chip rows inside app-filter-facets, itself
+  // a container) can still ask about the bar's width rather than the nearest container's.
+  container-name: cgf;
 
   // The bar stays put while a long grid scrolls under it. Owned here rather than by each
   // page: both pages want it and only the offset differs, and leaving it to the page is
@@ -80,6 +84,9 @@
   font-size: calc(16px * var(--text-scale, 1));
   line-height: 1;
   padding: 10px 13px;
+  // A full target, and the name box's own height, so the two stay level (#217).
+  min-width: $tap-min;
+  min-height: $tap-min;
   transition:
     color 0.15s,
     border-color 0.15s;
@@ -557,6 +564,14 @@
     flex: 0 0 16px;
     width: 1px;
   }
+
+  // The menu is a centred column, and a centred item takes its content width. The facet
+  // block is an inline-size container, which has none, so it measured 0px and every chip
+  // row broke after each chip: 27 chips in a column 27 rows tall. Stretched, it takes the
+  // menu's width and the rows wrap where the menu ends.
+  .cgf-clusters .cgf-facets {
+    align-self: stretch;
+  }
 }
 
 // A canvas toolbar has no search box: use its full width rather than reserving a
@@ -593,37 +608,147 @@
   }
 }
 
+// ---- Owned-copy filters (the collection only) ------------------------
+//
+// Four captioned fields and four switches. Every one of them is one control height — the
+// name box's 44px — so fields and switches share a bottom edge and the switch labels sit
+// on the fields' centre line. The fields wear the same `filter-input` treatment as the
+// name box; a native select only adds its own chevron.
+
 .owned-filters {
+  display: grid;
+  // In the menu: two even columns, so the fields pair up and the switches line up under
+  // them rather than wrapping ragged.
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px 14px;
+  width: 100%;
+}
+
+.owned-field {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 0;
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    color: var(--text-secondary);
-    font-size: calc(11px * var(--text-scale, 1));
-    min-width: 0;
-    flex: 1 1 120px;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+
+  .cgf-label {
+    text-align: left;
   }
-  input,
-  select {
-    min-height: 44px;
-    min-width: 0;
-    width: 100%;
+
+  select,
+  input {
+    @include filter-input;
     box-sizing: border-box;
-    border: 1px solid var(--border-dim);
-    border-radius: 6px;
-    background: var(--bg-raised);
-    color: var(--text-primary);
-    padding: 8px;
+    height: $tap-min;
+    min-width: 0;
+    padding: 0 12px;
+    font-size: calc(13px * var(--text-scale, 1));
   }
-  .owned-check {
-    flex-direction: row;
-    align-items: center;
-    input {
-      width: auto;
+
+  select {
+    appearance: none;
+    padding-right: 30px;
+    cursor: pointer;
+    // The chevron, drawn rather than left to the platform: the native one is a different
+    // size and colour on every OS, which is half of why the two selects never matched the
+    // two inputs beside them.
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+      linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+    background-position:
+      calc(100% - 17px) 50%,
+      calc(100% - 12px) 50%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+}
+
+.owned-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  // The whole label is the target, at the bar's control height.
+  min-height: $tap-min;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.25;
+  cursor: pointer;
+
+  input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--gold);
+    cursor: pointer;
+  }
+}
+
+// ---- Wide, with the owned-copy filters (the collection) --------------
+//
+// Three bands instead of the centred three-column bar, because this bar carries more
+// than that one line can hold: at 1520px the right cluster ran 215px past the edge.
+//
+//   1. the view controls — left cluster, right cluster; the left wraps whole groups, never
+//      a group in half, so nothing runs off the edge even at the largest text step;
+//   2. the name box, with the facet chips beside it: they filter the same list, so they
+//      sit with the box instead of in a band centred under the whole bar;
+//   3. the owned-copy filters, on one line.
+//
+// Declared after the general wide rules above so it wins on source order where the
+// specificity ties.
+@container (min-width: 1440px) {
+  :host(.has-owned) {
+    .cgf-row {
+      grid-template-columns: minmax(0, 460px) minmax(0, 1fr) auto;
+      grid-template-areas:
+        'left left right'
+        'center facets facets'
+        'owned owned owned';
+      row-gap: 14px;
+    }
+
+    // The left cluster is the one that grows (Group By, Layout, Set, Sort and Filters), so
+    // it takes what the right cluster's auto column leaves and wraps whole groups past that.
+    // At 100% text it fits from 1440 up; at the largest text step it does not.
+    .cgf-clusters .cgf-left {
+      flex-wrap: wrap;
+      row-gap: 12px;
+      min-width: 0;
+    }
+
+    .cgf-center {
+      width: 100%;
+      min-width: 0;
+    }
+
+    .cgf-facets {
+      align-self: end;
+      align-items: flex-start;
+      min-width: 0;
+    }
+
+    .cgf-facets app-filter-facets {
+      justify-content: flex-start;
+    }
+
+    .owned-filters {
+      grid-area: owned;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 10px 18px;
+    }
+
+    .owned-field {
+      flex: 0 1 180px;
+    }
+
+    .owned-check {
+      flex: none;
+      white-space: nowrap;
     }
   }
 }
