@@ -1,8 +1,15 @@
-import { DeckCommanders } from './deck-commanders';
 import { Injectable } from '@angular/core';
 import { CollectionCardDto, CardType } from '../models/card.models';
-import { DeckDetailDto } from '../services/deck-api.service';
-import { colorIdentityViolations as identityViolations } from '../utils/card.utils';
+import { CardLegalityIssue, DeckDetailDto, DeckLegalityIssue } from '../services/deck-api.service';
+
+/** What the Commander check says when the designation itself is the problem. */
+export const COMMANDER_PROBLEMS = {
+  NoCommander: 'Choose a commander.',
+  CommanderNotInDeck: 'The commander is not in the main deck.',
+  IneligibleCommander: 'This card cannot be a commander.',
+  IncompatiblePair:
+    'These two cannot be commanders together: their partner abilities do not match.',
+} as const satisfies Partial<Record<DeckLegalityIssue, string>>;
 
 /**
  * All deck-legality and power-level derivations, extracted from DeckDetailComponent.
@@ -25,20 +32,11 @@ export class DeckLegalityService {
     formatViolations: CollectionCardDto[];
     typeByCardId: Map<string, string | null>;
     oracleCounts: Map<string, number>;
+    outsideColors: Map<string, string>;
   } | null = null;
 
   private cardCount(card: CollectionCardDto): number {
     return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
-  }
-
-  private isBasicLand(card: CollectionCardDto): boolean {
-    return card.cardDetails?.supertypes?.includes('Basic') ?? false;
-  }
-
-  private mainTotal(deck: DeckDetailDto): number {
-    return deck.cards
-      .filter((c) => (c.board ?? 'main') === 'main')
-      .reduce((s, c) => s + this.cardCount(c), 0);
   }
 
   commanderCard(deck: DeckDetailDto): CollectionCardDto | null {
@@ -52,32 +50,22 @@ export class DeckLegalityService {
     const isCommander = deck.format === 'commander';
     const mainCards = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
 
-    // Singleton: non-basic cards whose total copies (across printings) exceed one.
-    const totalByOracle = new Map<string, number>();
-    for (const c of mainCards) {
-      if (!this.isBasicLand(c))
-        totalByOracle.set(c.oracleId, (totalByOracle.get(c.oracleId) ?? 0) + this.cardCount(c));
-    }
-    const singleton = mainCards.filter(
-      (c) => !this.isBasicLand(c) && (totalByOracle.get(c.oracleId) ?? 0) > 1,
+    // Commander legality is the server's verdict (deck.legality, CR 903): singleton with the
+    // card-text copy exceptions, colour identity across both commanders, banned and not-legal
+    // cards. The client only maps it onto the rows; it never re-derives a rule.
+    const issuesByOracle = new Map(
+      (deck.legality?.cards ?? []).map((card) => [card.oracleId, card.issues]),
     );
-
-    // Color identity outside the commander's.
-    const cmdr = this.commanderCard(deck);
-    const identity = [
-      ...new Set(
-        DeckCommanders.cards(deck).flatMap((card) => card.cardDetails?.colorIdentity ?? []),
-      ),
-    ];
-    const colorId = cmdr?.cardDetails
-      ? mainCards.filter(
-          (c) =>
-            c.oracleId !== cmdr.oracleId &&
-            identityViolations(c.cardDetails?.colorIdentity, identity).length > 0,
-        )
-      : [];
-
-    const banned = mainCards.filter((c) => c.cardDetails?.legalities?.['commander'] === 'banned');
+    const outsideColors = new Map(
+      (deck.legality?.cards ?? []).map((card) => [card.oracleId, card.outsideColors.join('')]),
+    );
+    const withIssue = (...wanted: CardLegalityIssue[]) =>
+      mainCards.filter((c) =>
+        (issuesByOracle.get(c.oracleId) ?? []).some((issue) => wanted.includes(issue)),
+      );
+    const singleton = withIssue('TooManyCopies');
+    const colorId = withIssue('ColorIdentity');
+    const banned = withIssue('Banned', 'NotLegal');
     const gameChangers = mainCards.filter((c) => c.cardDetails?.gameChanger === true);
 
     const fmt = deck.format;
@@ -89,12 +77,13 @@ export class DeckLegalityService {
             return !!leg && leg !== 'legal';
           });
 
+    const bannedIds = new Set(banned.map((c) => c.id));
     const singletonIds = new Set(singleton.map((c) => c.id));
     const colorIdIds = new Set(colorId.map((c) => c.id));
     const typeByCardId = new Map<string, string | null>();
     if (isCommander) {
-      for (const c of deck.cards) {
-        if (c.cardDetails?.legalities?.['commander'] === 'banned') {
+      for (const c of mainCards) {
+        if (bannedIds.has(c.id)) {
           typeByCardId.set(c.id, 'banned');
           continue;
         }
@@ -119,6 +108,7 @@ export class DeckLegalityService {
       formatViolations,
       typeByCardId,
       oracleCounts,
+      outsideColors,
     };
     return this.cache;
   }
@@ -133,8 +123,16 @@ export class DeckLegalityService {
     return this.compute(deck).colorId;
   }
 
-  /** Cards that are banned in Commander. */
-  bannedInCommander(deck: DeckDetailDto): CollectionCardDto[] {
+  /**
+   * The colours that put a card outside the commanders' combined identity, as the server
+   * judged them (CR 903.5c, 903.5d, 702.124c), e.g. "R". Empty when the verdict lists none.
+   */
+  outsideColors(card: CollectionCardDto, deck: DeckDetailDto): string {
+    return this.compute(deck).outsideColors.get(card.oracleId) ?? '';
+  }
+
+  /** Cards that are banned in Commander or not legal in it at all. */
+  notLegalInCommander(deck: DeckDetailDto): CollectionCardDto[] {
     return this.compute(deck).banned;
   }
 
@@ -258,21 +256,28 @@ export class DeckLegalityService {
     return this.hasCommanderViolations(deck) || this.formatViolations(deck).length > 0;
   }
 
+  /** The server's verdict; a Commander deck it has not judged yet shows no violations. */
   hasCommanderViolations(deck: DeckDetailDto): boolean {
-    if (deck.format !== 'commander') return false;
-    return (
-      this.mainTotal(deck) !== 100 ||
-      !deck.commanderOracleId ||
-      this.singletonViolations(deck).length > 0 ||
-      this.colorIdentityViolations(deck).length > 0 ||
-      this.bannedInCommander(deck).length > 0
-    );
+    return deck.format === 'commander' && deck.legality?.isLegal === false;
   }
 
-  /** Returns 'banned', 'singleton', 'color-id', 'both', or null. Banned takes highest priority. */
+  /** Why the commander designation is not legal, in words; null when it is. */
+  commanderProblem(deck: DeckDetailDto): string | null {
+    if (deck.format !== 'commander') return null;
+    const problems: Partial<Record<DeckLegalityIssue, string>> = COMMANDER_PROBLEMS;
+    const issue = deck.legality?.issues.find((i) => problems[i]);
+    return issue ? problems[issue]! : null;
+  }
+
+  /** The note under a card in the not-legal panel: banned and never-legal read differently. */
+  notLegalNote(card: CollectionCardDto, deck: DeckDetailDto): string {
+    const issues = deck.legality?.cards.find((c) => c.oracleId === card.oracleId)?.issues ?? [];
+    return issues.includes('Banned') ? 'Banned in Commander' : 'Not legal in Commander';
+  }
+
+  /** Returns 'banned', 'singleton', 'color-id', 'both', or null. Not legal takes highest priority. */
   cardViolationType(card: CollectionCardDto, deck: DeckDetailDto): string | null {
     if (deck.format !== 'commander') return null;
-    if (card.cardDetails?.legalities?.['commander'] === 'banned') return 'banned';
     return this.compute(deck).typeByCardId.get(card.id) ?? null;
   }
 

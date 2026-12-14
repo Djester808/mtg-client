@@ -7,6 +7,7 @@ import {
   SelectMenuOption,
 } from '../../components/select-menu/select-menu.component';
 import { DeckCommanders } from '../deck-commanders';
+import { COMMANDER_PROBLEMS } from '../deck-legality.service';
 
 @Component({
   selector: 'app-secondary-commander',
@@ -20,10 +21,10 @@ import { DeckCommanders } from '../deck-commanders';
       (valueChange)="selected.emit($event || null)"
       placeholder="None"
     />
-    <p>
-      Choose a legendary card already in this deck. Pair compatibility is checked when joining a
-      game.
+    <p *ngIf="!incompatible">
+      Choose a legendary card already in this deck. Both need matching partner abilities.
     </p>
+    <p *ngIf="incompatible" class="problem" role="status">{{ incompatibleText }}</p>
     <button *ngIf="card as selectedCard" type="button" (click)="details.emit(selectedCard)">
       View card details
     </button>
@@ -43,6 +44,11 @@ export class SecondaryCommanderComponent {
         label: card.cardDetails?.name ?? card.oracleId,
       })),
     ];
+  }
+  readonly incompatibleText = COMMANDER_PROBLEMS.IncompatiblePair;
+  /** The server's verdict on the pair (CR 702.124), not a client re-check. */
+  get incompatible(): boolean {
+    return this.deck.legality?.issues.includes('IncompatiblePair') ?? false;
   }
   get card(): CollectionCardDto | undefined {
     return this.deck.cards.find((card) => card.oracleId === this.deck.secondaryCommanderOracleId);
