@@ -58,3 +58,16 @@ test('the command fails on a blocked page and passes a clean one', (t) => {
   assert.match(blocked.stderr, /inline handler onload/);
   assert.equal(run(CLEAN).status, 0);
 });
+
+test('a missing build fails rather than passing unchecked', () => {
+  const missing = path.join(os.tmpdir(), 'check-csp-build-missing', 'index.html');
+  const result = spawnSync(
+    process.execPath,
+    [path.join(__dirname, 'check-csp-build.js'), missing],
+    {
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /not found/);
+});
