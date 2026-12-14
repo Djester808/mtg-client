@@ -11,7 +11,7 @@
   </p>
 
   <ng-container *ngIf="!loading()">
-    <h3>Blocked players</h3>
+    <h3 tabindex="-1" data-safety-heading="blocked">Blocked players</h3>
     <p class="safety-empty" *ngIf="!blocks().length">You haven't blocked anyone.</p>
     <article class="safety-row" *ngFor="let user of blocks(); trackBy: trackBlock">
       <div>
@@ -22,6 +22,7 @@
       </div>
       <button
         type="button"
+        data-safety-action="blocked"
         [disabled]="pending() === 'user:' + user.username"
         [attr.aria-label]="'Unblock ' + user.username"
         (click)="unblock(user)"
@@ -30,7 +31,7 @@
       </button>
     </article>
 
-    <h3>Hidden decks and comments</h3>
+    <h3 tabindex="-1" data-safety-heading="hidden">Hidden decks and comments</h3>
     <p class="safety-empty" *ngIf="!hidden().length">Nothing hidden.</p>
     <article class="safety-row" *ngFor="let item of hidden(); trackBy: trackHidden">
       <div>
@@ -44,6 +45,7 @@
       </div>
       <button
         type="button"
+        data-safety-action="hidden"
         [disabled]="pending() === item.kind + ':' + item.id"
         [attr.aria-label]="'Show ' + (item.kind === 'Post' ? 'deck' : 'comment') + ' again'"
         (click)="unhide(item)"

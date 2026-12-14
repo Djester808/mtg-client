@@ -103,7 +103,12 @@ export class ContentMenuComponent implements OnDestroy {
     return this.kind === 'Profile' ? this.author : this.targetId;
   }
 
+  /**
+   * While a request is in flight the trigger is `aria-disabled`, not `disabled`: a disabled
+   * button cannot hold focus, and the menu has just handed focus back to it.
+   */
   toggle(): void {
+    if (this.busy) return;
     if (this.open) return this.close(false);
     this.place();
     this.open = true;

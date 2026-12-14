@@ -326,11 +326,47 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     open();
     item('Hide').click();
     fixture.detectChanges();
-    expect(trigger().disabled).toBeTrue();
+    expect(trigger().getAttribute('aria-disabled')).toBe('true');
     fixture.componentInstance.hide();
     http.expectOne('/api/safety/hidden/Comment/id-1').flush(null);
     fixture.detectChanges();
+    expect(trigger().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('a click on the trigger while a request is in flight opens no menu', () => {
+    create('Profile', true);
+    open();
+    item('Unblock').click();
+    fixture.detectChanges();
+    open();
+    expect(document.querySelector('.content-menu')).toBeNull();
+    http.expectOne('/api/safety/blocks/alice').flush(null);
+  });
+
+  it('keeps focus on the trigger while an unblock is in flight, and after it', () => {
+    create('Profile', true);
+    open();
+    item('Unblock').click();
+    fixture.detectChanges();
     expect(trigger().disabled).toBeFalse();
+    expect(document.activeElement).toBe(trigger());
+    http.expectOne('/api/safety/blocks/alice').flush(null);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('keeps focus on the trigger while a confirmed block is in flight, and after it', () => {
+    create('Profile');
+    open();
+    item('Block').click();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+    fixture.detectChanges();
+    expect(trigger().disabled).toBeFalse();
+    expect(document.activeElement).toBe(trigger());
+    http.expectOne('/api/safety/blocks/alice').flush(null);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger());
   });
 
   it('a profile cannot be hidden, even by a direct call', () => {
@@ -372,7 +408,7 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       .flush(null, { status: 500, statusText: 'Server Error' });
     expect(removed).toBe(0);
     expect(toasts).toEqual(['ERR That did not go through. Check your connection and try again.']);
-    expect(trigger().disabled).toBeFalse();
+    expect(trigger().getAttribute('aria-disabled')).toBeNull();
   });
 
   it('blocks only after the confirmation, then removes the comment', () => {

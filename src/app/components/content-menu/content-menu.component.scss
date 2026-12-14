@@ -23,7 +23,7 @@
     color 0.15s,
     background 0.15s;
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     color: var(--text-primary);
     background: var(--bg-raised);
   }
@@ -33,7 +33,7 @@
     outline-offset: -2px;
   }
 
-  &:disabled {
+  &[aria-disabled='true'] {
     opacity: 0.5;
     cursor: default;
   }

@@ -101,6 +101,43 @@ describe('AccountSafetyComponent (MtgEngine#139)', () => {
     expect(rows().some((r) => r.includes('Spam deck'))).toBeTrue();
   });
 
+  describe('focus after a row leaves the list', () => {
+    const remove = (label: string, url: string) => {
+      button(label).focus();
+      button(label).click();
+      http.expectOne(url).flush(null);
+      fixture.detectChanges();
+    };
+    const heading = (group: string) =>
+      el.querySelector<HTMLElement>(`[data-safety-heading="${group}"]`)!;
+
+    it('moves to the next row when a middle or first row is removed', () => {
+      load();
+      remove('Unblock alice', '/api/safety/blocks/alice');
+      expect(document.activeElement).toBe(button('Unblock mallory'));
+    });
+
+    it('moves to the previous row when the last row is removed', () => {
+      load();
+      remove('Unblock mallory', '/api/safety/blocks/mallory');
+      expect(document.activeElement).toBe(button('Unblock alice'));
+    });
+
+    it('moves to the list heading when the list is now empty', () => {
+      load([BLOCKS[0]], HIDDEN);
+      remove('Unblock alice', '/api/safety/blocks/alice');
+      expect(document.activeElement).toBe(heading('blocked'));
+    });
+
+    it('does the same for hidden items, within the hidden list', () => {
+      load();
+      remove('Show comment again', '/api/safety/hidden/Comment/c-1');
+      expect(document.activeElement).toBe(button('Show deck again'));
+      remove('Show deck again', '/api/safety/hidden/Post/p-2');
+      expect(document.activeElement).toBe(heading('hidden'));
+    });
+  });
+
   it('keeps the row and says what failed when an undo fails', () => {
     load();
     button('Show deck again').click();

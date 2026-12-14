@@ -36,6 +36,15 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
     fixture.detectChanges();
   };
 
+  it('gives every reason the same name, so the five radios are one tab stop', () => {
+    const names = Array.from(
+      el.querySelectorAll<HTMLInputElement>('.report-reason input[type=radio]'),
+    ).map((r) => r.name);
+    expect(names.length).toBe(REPORT_REASONS.length);
+    expect(names).toEqual(names.map(() => names[0]));
+    expect(names[0]).toMatch(/^report-reason-\d+$/);
+  });
+
   it('keeps Send disabled until a reason is picked', async () => {
     expect(send().disabled).toBeTrue();
     expect(el.querySelector('h2')?.textContent).toContain('Report comment');

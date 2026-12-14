@@ -2,7 +2,7 @@
   #trigger
   type="button"
   class="content-menu-btn"
-  [disabled]="busy"
+  [attr.aria-disabled]="busy || null"
   [attr.aria-label]="'More actions for ' + subject"
   aria-haspopup="menu"
   [attr.aria-expanded]="open"

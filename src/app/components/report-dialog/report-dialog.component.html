@@ -23,7 +23,13 @@
       <fieldset class="report-reasons" [disabled]="sending">
         <legend>Why are you reporting it?</legend>
         <label class="report-reason" *ngFor="let r of reasons">
-          <input type="radio" [name]="radioName" [value]="r.value" [(ngModel)]="reason" />
+          <input
+            type="radio"
+            [name]="radioName"
+            [attr.name]="radioName"
+            [value]="r.value"
+            [(ngModel)]="reason"
+          />
           <span class="report-reason-text">
             <span class="report-reason-label">{{ r.label }}</span>
             <span class="report-reason-hint">{{ r.hint }}</span>

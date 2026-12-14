@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
 import { DatePipe, NgFor, NgIf } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -21,6 +29,8 @@ import { describeHttpError } from '../utils/http-error.utils';
 })
 export class AccountSafetyComponent implements OnInit {
   private readonly api = inject(SafetyApiService);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly blocks = signal<BlockedUser[]>([]);
   readonly hidden = signal<HiddenContent[]>([]);
@@ -55,8 +65,10 @@ export class AccountSafetyComponent implements OnInit {
     this.pending.set(`user:${user.username}`);
     this.api.unblock(user.username).subscribe({
       next: () => {
+        const at = this.blocks().findIndex((b) => b.username === user.username);
         this.blocks.update((list) => list.filter((b) => b.username !== user.username));
         this.pending.set(null);
+        this.refocus('blocked', at);
       },
       error: (err) => this.fail(err),
     });
@@ -66,11 +78,26 @@ export class AccountSafetyComponent implements OnInit {
     this.pending.set(`${item.kind}:${item.id}`);
     this.api.unhide(item.kind, item.id).subscribe({
       next: () => {
+        const at = this.hidden().findIndex((h) => h.id === item.id);
         this.hidden.update((list) => list.filter((h) => h.id !== item.id));
         this.pending.set(null);
+        this.refocus('hidden', at);
       },
       error: (err) => this.fail(err),
     });
+  }
+
+  /**
+   * The row that held focus has just left the list, and focus would fall to <body>. Put it on
+   * the button of the row now at the same place (the next row), or the last row when the
+   * removed one was last, or the list's heading when nothing is left.
+   */
+  private refocus(group: 'blocked' | 'hidden', removedAt: number): void {
+    this.cdr.detectChanges();
+    const root = this.host.nativeElement;
+    const buttons = root.querySelectorAll<HTMLElement>(`[data-safety-action="${group}"]`);
+    const target = buttons[Math.min(removedAt, buttons.length - 1)];
+    (target ?? root.querySelector<HTMLElement>(`[data-safety-heading="${group}"]`))?.focus();
   }
 
   trackBlock(_: number, user: BlockedUser): string {
