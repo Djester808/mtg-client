@@ -44,17 +44,27 @@ class DeckListPage extends BasePage {
     const formatPicker = await this.waitForVisible(By.css('.format-picker'), 5000);
     await this.type(By.css('.modal .form-input'), name);
     // Commander is the last format-opt in the picker — click it via JS to bypass any overlay
-    const commanderBtn = await this.driver.findElement(By.css('.format-picker .format-opt:last-child'));
+    const commanderBtn = await this.driver.findElement(
+      By.css('.format-picker .format-opt:last-child'),
+    );
     await this.driver.executeScript('arguments[0].click()', commanderBtn);
     // Wait for Angular to apply is-active
-    await this.driver.wait(async () => {
-      const cls = await commanderBtn.getAttribute('class');
-      return cls.includes('is-active');
-    }, 3000, 'Commander format button did not activate');
+    await this.driver.wait(
+      async () => {
+        const cls = await commanderBtn.getAttribute('class');
+        return cls.includes('is-active');
+      },
+      3000,
+      'Commander format button did not activate',
+    );
     await this.click(By.css('.modal .submit-btn'));
 
     // Modal closes immediately; wait for the new deck card to appear then click it
-    await this.driver.wait(until.elementLocated(By.css('.deck-card')), 8000, 'Deck card did not appear after creation');
+    await this.driver.wait(
+      until.elementLocated(By.css('.deck-card')),
+      8000,
+      'Deck card did not appear after creation',
+    );
     const cards = await this.driver.findElements(By.css('.deck-card'));
     for (const card of cards) {
       const nameEls = await card.findElements(By.css('.deck-name'));
@@ -82,6 +92,13 @@ class DeckListPage extends BasePage {
         await menuBtn.click();
         await this.driver.wait(until.elementLocated(By.css('.menu-item-danger')), 3000);
         await this.click(By.css('.menu-item-danger'));
+        // Delete only asks; the deck goes when the confirmation is accepted (#157).
+        await this.driver.wait(
+          until.elementLocated(By.css('app-confirm-dialog .confirm-ok')),
+          3000,
+        );
+        await this.click(By.css('app-confirm-dialog .confirm-ok'));
+        await this.driver.wait(until.stalenessOf(card), 5000);
         return true;
       }
     }

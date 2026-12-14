@@ -92,7 +92,7 @@
             <button
               class="format-menu-item"
               [class.is-active]="!deck.format"
-              (click)="setFormat(null, deck)"
+              (click)="setFormat(null)"
             >
               No Format
             </button>
@@ -100,21 +100,21 @@
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'commander'"
-              (click)="setFormat('commander', deck)"
+              (click)="setFormat('commander')"
             >
               Commander
             </button>
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'brawl'"
-              (click)="setFormat('brawl', deck)"
+              (click)="setFormat('brawl')"
             >
               Brawl
             </button>
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'oathbreaker'"
-              (click)="setFormat('oathbreaker', deck)"
+              (click)="setFormat('oathbreaker')"
             >
               Oathbreaker
             </button>
@@ -122,42 +122,42 @@
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'standard'"
-              (click)="setFormat('standard', deck)"
+              (click)="setFormat('standard')"
             >
               Standard
             </button>
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'pioneer'"
-              (click)="setFormat('pioneer', deck)"
+              (click)="setFormat('pioneer')"
             >
               Pioneer
             </button>
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'modern'"
-              (click)="setFormat('modern', deck)"
+              (click)="setFormat('modern')"
             >
               Modern
             </button>
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'legacy'"
-              (click)="setFormat('legacy', deck)"
+              (click)="setFormat('legacy')"
             >
               Legacy
             </button>
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'vintage'"
-              (click)="setFormat('vintage', deck)"
+              (click)="setFormat('vintage')"
             >
               Vintage
             </button>
             <button
               class="format-menu-item"
               [class.is-active]="deck.format === 'pauper'"
-              (click)="setFormat('pauper', deck)"
+              (click)="setFormat('pauper')"
             >
               Pauper
             </button>
@@ -1239,7 +1239,7 @@
                     </button>
                     <button
                       class="cp-clear-btn-overlay"
-                      (click)="setCommander(null, deck); $event.stopPropagation()"
+                      (click)="setCommander(null); $event.stopPropagation()"
                       title="Remove commander"
                     >
                       <i class="bi bi-x"></i> Remove
@@ -1268,7 +1268,7 @@
 
               <app-secondary-commander
                 [deck]="deck"
-                (selected)="setSecondaryCommander($event, deck)"
+                (selected)="setSecondaryCommander($event)"
                 (details)="openCard($event)"
               />
 
@@ -1280,7 +1280,7 @@
                   [(ngModel)]="notesDraft"
                   placeholder="Add deck notes, strategy, combos…"
                   rows="5"
-                  (blur)="saveNotes(deck)"
+                  (blur)="saveNotes()"
                 ></textarea>
               </div>
             </div>
@@ -1729,7 +1729,7 @@
     <app-cover-picker-modal
       *ngIf="showDetailCoverPicker"
       [currentCoverUri]="deck.coverUri ?? null"
-      (coverSelected)="onDetailCoverSelected(deck, $event)"
+      (coverSelected)="onDetailCoverSelected($event)"
       (closed)="closeDetailCoverPicker()"
     ></app-cover-picker-modal>
   </ng-container>

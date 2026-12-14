@@ -83,19 +83,8 @@ describe('Deck Detail — sideboard and maybeboard tabs', () => {
 
   afterAll(async () => {
     // Delete test deck
-    if (testDeckId) {
-      await driver.get('http://localhost:4200/deck');
-      await deckListPage.waitForVisible(deckListPage.listContent);
-      await driver.executeScript(`
-        const el = document.querySelector('app-deck-list');
-        const comp = ng.getComponent(el);
-        if (comp && comp.deleteDeck) {
-          const deck = comp.decks && comp.decks.find(d => d.id === arguments[0]);
-          if (deck) { comp.confirmDeleteDeck(deck); ng.applyChanges(el); }
-        }
-      `, testDeckId).catch(() => {});
-      await driver.sleep(1000);
-    }
+    // Through the page object, so cleanup takes the same confirm path a user does.
+    if (testDeckId) await deckListPage.deleteDeckByName(TEST_DECK_NAME).catch(() => {});
     await driver.quit();
   });
 
