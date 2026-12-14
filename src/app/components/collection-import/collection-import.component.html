@@ -66,11 +66,7 @@
               tally().copies
             }}
             {{ tally().copies === 1 ? 'card' : 'cards' }}).
-            <ng-container *ngIf="tally().open"
-              >{{ tally().open }} {{ tally().open === 1 ? 'row needs' : 'rows need' }} a printing
-              and {{ tally().open === 1 ? 'is' : 'are' }} skipped until you choose
-              one.</ng-container
-            >
+            {{ skipNote() }}
             <ng-container *ngIf="tally().invalid"
               >{{ tally().invalid }} bad
               {{ tally().invalid === 1 ? 'row is' : 'rows are' }} skipped.</ng-container

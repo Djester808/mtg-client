@@ -118,7 +118,10 @@ describe('Collection CSV import sheet', () => {
 
     expect(text()).toContain('Moxfield export.');
     expect(text()).toContain('1 row is ready (3 cards).');
-    expect(text()).toContain('2 rows need a printing and are skipped until you choose one.');
+    expect(text()).toContain(
+      '1 row needs a printing. 1 card was not found. Both are skipped until you choose or fix them.',
+    );
+    expect(text()).not.toContain('2 rows need a printing');
     expect(text()).toContain('1 bad row is skipped.');
     expect(text()).toContain('Line 3 · 2× foil');
     expect(text()).toContain('Lightnig Bolt');

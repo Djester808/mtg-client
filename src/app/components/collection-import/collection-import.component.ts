@@ -36,6 +36,7 @@ import {
   importFileError,
   importLines,
   importRowMeta,
+  importSkipNote,
   importTally,
   namedCandidate,
   previewErrorText,
@@ -117,6 +118,7 @@ export class CollectionImportComponent {
   readonly step = computed(() => (this.result() ? 'done' : this.preview() ? 'preview' : 'choose'));
   private readonly rows = computed(() => this.preview()?.rows ?? []);
   readonly tally = computed(() => importTally(this.rows(), this.choices()));
+  readonly skipNote = computed(() => importSkipNote(this.tally()));
   readonly toChoose = computed(() => this.rows().filter((r) => r.status === 'ambiguous'));
   readonly notFound = computed(() => this.rows().filter((r) => r.status === 'unmatched'));
   readonly invalid = computed(() => this.rows().filter((r) => r.status === 'invalid'));
