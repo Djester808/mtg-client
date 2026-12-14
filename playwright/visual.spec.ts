@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ROUTES } from './routes';
 import { growToContent } from './support/grow-to-content';
 import { isolate, type ApiLedger } from './support/mock-api';
+import { repaintPage } from './support/repaint-page';
 import { FIXTURE_USER, signIn } from './support/session';
 
 /** Every relative date on screen ("3 days ago") is measured from this instant. */
@@ -34,6 +35,7 @@ for (const route of ROUTES) {
     await page.waitForLoadState('networkidle');
     await page.evaluate(() => document.fonts.ready);
     await growToContent(page);
+    await repaintPage(page);
 
     noUnansweredApi(api);
     await expect(page).toHaveScreenshot(`${route.id}.png`, { fullPage: true });
