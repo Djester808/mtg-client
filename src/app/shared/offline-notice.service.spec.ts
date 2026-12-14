@@ -81,18 +81,29 @@ describe('OfflineNoticeService', () => {
 });
 
 describe('OfflineNoticeService teardown', () => {
-  it('stops listening when the app is torn down', async () => {
+  const shown = async (toasts: ToastService) =>
+    (await firstValueFrom(toasts.toasts$)).map((t) => t.message);
+
+  it('stops hearing the connection drop once the app is torn down', async () => {
+    TestBed.inject(OfflineNoticeService).watch();
+    const toasts = TestBed.inject(ToastService);
+    TestBed.resetTestingModule();
+
+    window.dispatchEvent(new Event('offline'));
+
+    expect(await shown(toasts)).toEqual([]);
+  });
+
+  it('stops hearing the connection return once the app is torn down', async () => {
     TestBed.inject(OfflineNoticeService).watch();
     const toasts = TestBed.inject(ToastService);
     window.dispatchEvent(new Event('offline'));
-    const before = (await firstValueFrom(toasts.toasts$)).map((t) => t.message);
     TestBed.resetTestingModule();
 
     window.dispatchEvent(new Event('online'));
-    window.dispatchEvent(new Event('offline'));
 
-    const after = (await firstValueFrom(toasts.toasts$)).map((t) => t.message);
-    expect(after).withContext('no "Back online." and no second notice').toEqual(before);
-    expect(before.length).toBe(1);
+    expect(await shown(toasts)).toEqual([
+      'You’re offline. Changes won’t save until you reconnect.',
+    ]);
   });
 });
