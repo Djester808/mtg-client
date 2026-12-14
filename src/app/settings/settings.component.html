@@ -42,6 +42,23 @@
         <p>{{ setting.description }}</p>
         <ng-container [ngSwitch]="setting.id">
           <div class="setting-links" *ngSwitchCase="'account'">
+            <p
+              class="setting-verification"
+              *ngIf="verification.status() !== 'unknown'"
+              [class.is-verified]="verification.status() === 'verified'"
+            >
+              <i
+                class="bi"
+                [class.bi-patch-check-fill]="verification.status() === 'verified'"
+                [class.bi-envelope-exclamation]="verification.status() === 'unverified'"
+                aria-hidden="true"
+              ></i>
+              {{
+                verification.status() === 'verified'
+                  ? 'Email verified'
+                  : 'Email not verified. Enter the code we emailed you on Account & security.'
+              }}
+            </p>
             <a routerLink="/account/security">Account &amp; security</a
             ><a routerLink="/account">Edit profile</a
             ><a routerLink="/recover-account">Recover account</a>

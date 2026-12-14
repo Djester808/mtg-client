@@ -1,0 +1,54 @@
+<div class="account-page email-verification">
+  <section id="email-verification" aria-labelledby="email-verification-title">
+    <h2 id="email-verification-title">Email verification</h2>
+    <ng-container *ngIf="verification.account() as me; else loading">
+      <p class="verification-status" [class.is-verified]="me.emailVerified">
+        <i
+          class="bi"
+          [class.bi-patch-check-fill]="me.emailVerified"
+          [class.bi-envelope-exclamation]="!me.emailVerified"
+          aria-hidden="true"
+        ></i>
+        <strong>{{ me.emailVerified ? 'Verified' : 'Not verified' }}</strong>
+        <span class="verification-email">{{ me.email }}</span>
+      </p>
+      <form *ngIf="!me.emailVerified" #form="ngForm" (ngSubmit)="verify()">
+        <p>Enter the six-digit code we emailed you. A code expires after 10 minutes.</p>
+        <label for="verification-code">Six-digit email code</label
+        ><input
+          id="verification-code"
+          name="code"
+          [(ngModel)]="code"
+          required
+          pattern="[0-9]{6}"
+          maxlength="6"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          [attr.aria-describedby]="error() ? 'verification-error' : null"
+        />
+        <div class="account-actions">
+          <button [disabled]="busy() || form.invalid">Verify email</button
+          ><button
+            type="button"
+            class="verification-resend"
+            (click)="resend()"
+            [disabled]="busy() || retryIn() > 0"
+          >
+            {{ retryIn() > 0 ? 'Send new code in ' + retryIn() + ' s' : 'Send new code' }}
+          </button>
+        </div>
+      </form>
+    </ng-container>
+    <ng-template #loading>
+      <p *ngIf="!verification.loadFailed(); else failed">Checking your email status…</p>
+    </ng-template>
+    <ng-template #failed>
+      <p>
+        Your email status could not load.
+        <button type="button" (click)="verification.refresh()">Try again</button>
+      </p>
+    </ng-template>
+    <p class="account-error" id="verification-error" role="alert">{{ error() }}</p>
+    <p class="account-notice" role="status">{{ notice() }}</p>
+  </section>
+</div>
