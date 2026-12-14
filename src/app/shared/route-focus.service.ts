@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
-import { inject, Injectable, NgZone, signal } from '@angular/core';
+import { DestroyRef, inject, Injectable, NgZone, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
@@ -30,11 +31,19 @@ export class RouteFocusService {
   private readonly zone = inject(NgZone);
   private lastPath: string | null = null;
   private stopSettling: (() => void) | null = null;
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.stopSettling?.());
+  }
 
   /** Starts moving focus into `main` after each navigation. Called once, by the shell. */
   watch(main: HTMLElement): void {
     this.router.events
-      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe((event) => {
         const path = event.urlAfterRedirects.split(/[?#]/)[0];
         const previous = this.lastPath;
@@ -65,12 +74,8 @@ export class RouteFocusService {
       const active = this.doc.activeElement;
       if (active === main || active === this.doc.body) focusHeading();
     });
-    const stop = () => observer.disconnect();
-    this.stopSettling = stop;
-
     // The routed page renders on the next change detection, after NavigationEnd.
-    setTimeout(() => {
-      if (this.stopSettling !== stop) return; // a newer navigation took over
+    const start = setTimeout(() => {
       if (!focusHeading()) {
         target = main;
         main.focus();
@@ -83,5 +88,12 @@ export class RouteFocusService {
         setTimeout(stop, this.settleMs);
       });
     });
+    // A newer navigation, or the app going away, cancels everything this one scheduled: a
+    // start that had not run yet would otherwise focus and observe for a page that is gone.
+    const stop = () => {
+      clearTimeout(start);
+      observer.disconnect();
+    };
+    this.stopSettling = stop;
   }
 }

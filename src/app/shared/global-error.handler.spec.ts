@@ -80,4 +80,13 @@ describe('GlobalErrorHandler', () => {
 
     expect(insideAngular).toBeTrue();
   });
+
+  it('does not loop when showing the toast itself throws', () => {
+    const error = spyOn(toasts, 'error').and.throwError('toast broke');
+
+    expect(() => handler.handleError(new Error('first'))).toThrowError('toast broke');
+    expect(() => handler.handleError(new Error('from the toast'))).not.toThrow();
+
+    expect(error).toHaveBeenCalledTimes(1);
+  });
 });

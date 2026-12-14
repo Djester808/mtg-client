@@ -9,8 +9,12 @@ import { ToastService, Toast } from '../../services/toast.service';
   imports: [CommonModule],
   template: `
     <!-- The stack is the live region, present before any toast: a region inserted together
-         with its text, as each toast used to be, is not announced. -->
-    <div class="toast-stack" role="status">
+         with its text, as each toast used to be, is not announced. role="status" is atomic by
+         default, which would re-read every toast still up (a persistent offline notice, say)
+         each time another arrives, so only the toast just added is read.
+         Errors stay polite like the rest: the global error toast fires at any moment and asks
+         for nothing at once, and a second, assertive region would split the stack's order. -->
+    <div class="toast-stack" role="status" aria-atomic="false" aria-relevant="additions">
       <div
         *ngFor="let t of toastService.toasts$ | async; trackBy: trackById"
         class="toast"
@@ -19,7 +23,7 @@ import { ToastService, Toast } from '../../services/toast.service';
         [@toastAnim]
         (click)="toastService.dismiss(t.id)"
       >
-        <span class="toast-icon">{{ t.icon }}</span>
+        <span class="toast-icon" aria-hidden="true">{{ t.icon }}</span>
         <span class="toast-msg">{{ t.message }}</span>
       </div>
     </div>

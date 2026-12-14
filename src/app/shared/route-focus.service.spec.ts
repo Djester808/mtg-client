@@ -210,4 +210,27 @@ describe('RouteFocusService', () => {
 
     expect(focused()).toBe('body');
   });
+
+  it('drops a navigation that a newer one overtook before it ran', async () => {
+    await go('/alpha');
+    const observe = spyOn(MutationObserver.prototype, 'observe').and.callThrough();
+
+    await harness.navigateByUrl('/beta');
+    await go('/alpha');
+
+    expect(observe).withContext('only the newest navigation watches main').toHaveBeenCalledTimes(1);
+    expect(focused()).toBe('Alpha');
+  });
+
+  it('stops everything when the app is torn down', async () => {
+    await go('/alpha');
+    const observe = spyOn(MutationObserver.prototype, 'observe').and.callThrough();
+    await harness.navigateByUrl('/beta');
+
+    TestBed.resetTestingModule();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(observe).not.toHaveBeenCalled();
+    expect(service.announcement()).toBe('');
+  });
 });
