@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "karma",
+  "karma": {
+    "projectType": "angular-cli",
+    "configFile": "karma.conf.js",
+    "config": {
+      "browsers": ["ChromeHeadless"]
+    }
+  },
+  "ignorers": ["angular"],
+  "reporters": ["progress", "clear-text", "html"],
+  "concurrency": 2
+}
