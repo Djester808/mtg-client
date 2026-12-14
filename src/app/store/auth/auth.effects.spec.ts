@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
@@ -97,6 +97,18 @@ describe('AuthEffects', () => {
       done();
     });
   });
+
+  it('still signs out locally when the server sign-out fails, without an uncaught error', fakeAsync(() => {
+    localStorage.setItem('auth_token', 'ending-jwt');
+    auth.logout.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    actions$ = of(AuthActions.logout());
+
+    TestBed.inject(AuthEffects).clearOnLogout$.subscribe();
+
+    expect(auth.logout).toHaveBeenCalledWith('ending-jwt');
+    expect(() => tick()).not.toThrow();
+    expect(localStorage.getItem('auth_token')).toBeNull();
+  }));
 
   it('persists the server username so a restored session is not stale', (done) => {
     auth.login.and.returnValue(of({ token: 'jwt', username: 'TestUser' }));
