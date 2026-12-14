@@ -4,6 +4,7 @@ import { VirtualContentDirective } from '../../shared/virtual-content.directive'
 import { inject } from '@angular/core';
 import { CopyLanguagePickerComponent } from '../../components/copy-language-picker/copy-language-picker.component';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import {
   Component,
   OnInit,
@@ -21,8 +22,10 @@ import { Observable, Subject, takeUntil, take, map, of, switchMap, catchError } 
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import {
+  CollectionDetailLoad,
   selectActiveCollection,
-  selectCollectionLoading,
+  selectCollectionDetailLoad,
+  selectCollectionQueryNotice,
   selectCollections,
 } from '../../store/collection/collection.selectors';
 import {
@@ -101,6 +104,7 @@ export type CollectionDensity = 'full' | 'half' | 'name';
     SetIconComponent,
     CardGridFiltersComponent,
     CardTileComponent,
+    LoadErrorComponent,
   ],
   templateUrl: './collection-detail.component.html',
   styleUrls: ['./collection-detail.component.scss'],
@@ -113,7 +117,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
   collection$: Observable<CollectionDetailDto | null>;
-  loading$: Observable<boolean>;
+  /** This collection's own load: whether it is in flight and why it failed, if it did. */
+  load$!: Observable<CollectionDetailLoad>;
+  /** Why the server refused the last filter query (a 400 past a limit, or a 429), or ''. */
+  queryNotice$!: Observable<string>;
   /** Every other collection — where a card from this one can be moved. */
   moveTargets$!: Observable<CollectionDto[]>;
 
@@ -260,7 +267,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     private collectionApi: CollectionApiService,
   ) {
     this.collection$ = this.store.select(selectActiveCollection);
-    this.loading$ = this.store.select(selectCollectionLoading);
   }
 
   // ---- Moving a card to another collection ----------------------
@@ -499,6 +505,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
+    this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
+    this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
     this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
       if (col?.pageData && this.selectedCard) this.loadModalRows(this.selectedCard);
     });
@@ -542,6 +550,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   goBack(): void {
     this.router.navigate(['/collection']);
+  }
+
+  /** The error panel's Try again. The panel stays up, busy, until the load settles. */
+  retryLoad(): void {
+    this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
   }
 
   toggleSearchPanel(): void {

@@ -1,12 +1,22 @@
 import { createReducer, on } from '@ngrx/store';
 import { CollectionDto, CollectionDetailDto } from '../../models/card.models';
-import { CollectionActions } from './collection.actions';
+import { CollectionActions, LoadFailure } from './collection.actions';
 
 export interface CollectionState {
   collections: CollectionDto[];
   activeCollection: CollectionDetailDto | null;
-  loading: boolean;
-  error: string | null;
+  /**
+   * One flag and one error per load. The detail page fires both loads at once, and a single
+   * shared pair let whichever finished first settle the other: the list's success cleared
+   * the detail's error and the page went blank instead of saying it had not loaded.
+   */
+  listLoading: boolean;
+  listError: LoadFailure | null;
+  detailLoading: boolean;
+  /** Carries the id so a failure for one collection is never shown on another. */
+  detailError: (LoadFailure & { id: string }) | null;
+  /** Why the server refused this collection's last query, shown in its filter bar. */
+  queryNotice: { id: string; message: string } | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */
   pendingCardUpdates?: Record<string, number>;
 }
@@ -14,44 +24,59 @@ export interface CollectionState {
 const initialState: CollectionState = {
   collections: [],
   activeCollection: null,
-  loading: false,
-  error: null,
+  listLoading: false,
+  listError: null,
+  detailLoading: false,
+  detailError: null,
+  queryNotice: null,
   pendingCardUpdates: {},
 };
 
 export const collectionReducer = createReducer(
   initialState,
 
-  // Load all
-  on(CollectionActions.loadCollections, (state) => ({ ...state, loading: true, error: null })),
+  // Load all. A retry keeps the error until it settles, so the error panel stays where it
+  // is and goes busy rather than flashing to the loading line and taking focus with it.
+  on(CollectionActions.loadCollections, (state) => ({ ...state, listLoading: true })),
   on(CollectionActions.loadCollectionsSuccess, (state, { collections }) => ({
     ...state,
-    loading: false,
+    listLoading: false,
+    listError: null,
     collections,
   })),
-  on(CollectionActions.loadCollectionsFailure, (state, { error }) => ({
+  // Recorded only when nothing is on screen: a failed refresh over a loaded list is a toast,
+  // and an error kept from it would say "didn't load" once the user deleted the last one.
+  on(CollectionActions.loadCollectionsFailure, (state, { status }) => ({
     ...state,
-    loading: false,
-    error,
+    listLoading: false,
+    listError: state.collections.length ? null : { status },
   })),
 
-  // Load one
-  on(CollectionActions.loadCollection, (state) => ({
+  // Load one. The error survives a retry of the same collection, for the same reason.
+  on(CollectionActions.loadCollection, (state, { id }) => ({
     ...state,
-    loading: true,
-    error: null,
+    detailLoading: true,
+    detailError: state.detailError?.id === id ? state.detailError : null,
+    queryNotice: null,
     activeCollection: null,
   })),
   on(CollectionActions.loadCollectionSuccess, (state, { collection }) => ({
     ...state,
-    loading: false,
+    detailLoading: false,
+    detailError: null,
+    queryNotice: null,
     activeCollection: collection,
     pendingCardUpdates: {},
   })),
-  on(CollectionActions.loadCollectionFailure, (state, { error }) => ({
+  on(CollectionActions.loadCollectionFailure, (state, { id, status }) => ({
     ...state,
-    loading: false,
-    error,
+    detailLoading: false,
+    detailError: { id, status },
+  })),
+  // A refused query leaves the last results on screen and says why in the filter bar.
+  on(CollectionActions.refreshCollectionFailure, (state, { id, queryNotice }) => ({
+    ...state,
+    queryNotice: queryNotice ? { id, message: queryNotice } : null,
   })),
 
   // Create
@@ -76,7 +101,6 @@ export const collectionReducer = createReducer(
     ...state,
     collections: state.collections.filter((c) => c.id !== id),
   })),
-  on(CollectionActions.deleteCollectionFailure, (state, { error }) => ({ ...state, error })),
 
   // Update meta
   on(CollectionActions.updateCollectionMetaSuccess, (state, { collection }) => ({
@@ -234,9 +258,4 @@ export const collectionReducer = createReducer(
       },
     };
   }),
-
-  // Card mutation failures — surface error without clearing collection
-  on(CollectionActions.addCardFailure, (state, { error }) => ({ ...state, error })),
-  on(CollectionActions.updateCardFailure, (state, { error }) => ({ ...state, error })),
-  on(CollectionActions.removeCardFailure, (state, { error }) => ({ ...state, error })),
 );

@@ -119,12 +119,14 @@
       <label
         >Language<input
           placeholder="Language code"
+          maxlength="32"
           [(ngModel)]="filters.language"
           (ngModelChange)="filtersChange.emit()"
       /></label>
       <label
         >Tag<input
           placeholder="Exact tag"
+          maxlength="64"
           [(ngModel)]="filters.tag"
           (ngModelChange)="filtersChange.emit()"
       /></label>
@@ -162,7 +164,8 @@
         />Regular expression</label
       >
     </div>
-    <p role="alert" *ngIf="queryError">{{ queryError }}</p>
+    <!-- Only when there is no name box to sit under (see the notice below it). -->
+    <p role="alert" *ngIf="queryError && !showQuery">{{ queryError }}</p>
     <div class="cgf-facets" *ngIf="facets && hasAnyFacetChips">
       <!-- Same shared arrangement the card search panel mounts. -->
       <app-filter-facets
@@ -203,6 +206,7 @@
         <input
           class="filter-input"
           type="text"
+          maxlength="200"
           [ngModel]="filters.query"
           (ngModelChange)="onQuery($event)"
           autocomplete="off"
@@ -224,5 +228,27 @@
         </div>
       </div>
     </div>
+    <ng-container
+      *ngIf="queryError"
+      [ngTemplateOutlet]="notice"
+      [ngTemplateOutletContext]="{ slot: 'in-row' }"
+    ></ng-container>
   </div>
 </div>
+<ng-container
+  *ngIf="queryError && showQuery"
+  [ngTemplateOutlet]="notice"
+  [ngTemplateOutletContext]="{ slot: 'below-row' }"
+></ng-container>
+
+<!-- Why the query did not run (bad pattern, a limit, too many searches), under the box that
+     caused it — never in the controls menu, where closed nobody would see it and the grid
+     would just keep showing the last results. One slot shows at a time (see the stylesheet):
+     in the box's column on a wide bar, below the row on a narrow one, where the controls
+     button is centred on the row and a notice inside it would pull the button off the box.
+     The hidden slot is display:none, so it is never announced twice. -->
+<ng-template #notice let-slot="slot">
+  <p class="cgf-notice" [class]="'cgf-notice--' + slot" role="alert">
+    <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ queryError }}</span>
+  </p>
+</ng-template>

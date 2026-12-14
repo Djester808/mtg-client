@@ -17,11 +17,20 @@
 
   <!-- Content -->
   <div class="list-content">
-    <div class="loading-state" *ngIf="loading$ | async">Loading collections…</div>
+    <ng-container *ngIf="view$ | async as view">
+      <!-- Did not load: not the same as having none, so it must not say "No collections yet". -->
+      <app-load-error
+        *ngIf="view === 'failed'"
+        heading="Your collections didn't load"
+        message="Check your connection and try again. Your cards are safe."
+        [busy]="(loading$ | async) === true"
+        (action)="retry()"
+      />
 
-    <ng-container *ngIf="(loading$ | async) === false">
+      <div class="loading-state" *ngIf="view === 'loading'">Loading collections…</div>
+
       <!-- Empty state -->
-      <div class="empty-state" *ngIf="(collections$ | async)?.length === 0">
+      <div class="empty-state" *ngIf="view === 'empty'">
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         <p class="empty-title">No collections yet</p>
         <p class="empty-sub">Create your first collection to start tracking your cards.</p>
@@ -29,7 +38,7 @@
       </div>
 
       <!-- Grid -->
-      <div class="collection-grid" *ngIf="(collections$ | async)?.length">
+      <div class="collection-grid" *ngIf="view === 'ready'">
         <div
           class="collection-card"
           *ngFor="let col of collections$ | async; trackBy: trackById"

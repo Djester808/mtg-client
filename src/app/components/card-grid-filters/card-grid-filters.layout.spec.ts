@@ -28,6 +28,8 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
       <app-card-grid-filters
         [filters]="filters"
         [showQuery]="showQuery"
+        [serverSearch]="!!queryError"
+        [serverQueryError]="queryError"
         [facets]="true"
         [sortControls]="sortControls"
         [setOptions]="setOptions"
@@ -53,6 +55,7 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
 class HostComponent {
   filters = new CardFilters();
   showQuery = true;
+  queryError = '';
   setOptions = [{ value: '__all', label: 'All Sets' }];
   sortControls = false;
   width = 1400;
@@ -229,4 +232,49 @@ describe('Canvas toolbar without a query', () => {
       fixture.destroy();
     });
   }
+});
+
+describe('Refused-query notice', () => {
+  beforeEach(() => TestBed.configureTestingModule({ imports: [HostComponent] }));
+
+  // 375: the phone bar (controls behind the button); 900: the narrow desktop bar, same
+  // arrangement; 1500: the laid-out bar with the box in its own column.
+  for (const width of [375, 900, 1500]) {
+    it('shows one notice, right under the name box, at ' + width + 'px', () => {
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.componentInstance.width = width;
+      fixture.componentInstance.queryError = 'Too many searches. Wait 3 seconds and try again.';
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      const bar = fixture.nativeElement.querySelector('app-card-grid-filters') as HTMLElement;
+      const shown = Array.from(bar.querySelectorAll<HTMLElement>('.cgf-notice')).filter(
+        (n) => getComputedStyle(n).display !== 'none',
+      );
+      const box = bar.querySelector('.filter-wrap')!.getBoundingClientRect();
+      expect(shown.length).toBe(1);
+      const text = shown[0].querySelector('span')!.getBoundingClientRect();
+      // Below the box, within one line's gap, and starting under its left edge.
+      expect(text.top).toBeGreaterThanOrEqual(box.bottom);
+      expect(text.top - box.bottom).toBeLessThan(20);
+      expect(text.left).toBeGreaterThan(box.left);
+      expect(text.left - box.left).toBeLessThan(24);
+      expect(text.right).toBeLessThanOrEqual(box.right + 1);
+      fixture.destroy();
+    });
+  }
+
+  it('leaves the controls button level with the name box on a narrow bar', () => {
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.componentInstance.width = 375;
+    fixture.componentInstance.queryError =
+      'The field Language must be a string with a maximum length of 32.';
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const bar = fixture.nativeElement.querySelector('app-card-grid-filters') as HTMLElement;
+    const mid = (r: DOMRect) => r.top + r.height / 2;
+    const button = bar.querySelector('.cgf-menu-btn')!.getBoundingClientRect();
+    const box = bar.querySelector('.filter-wrap')!.getBoundingClientRect();
+    expect(Math.abs(mid(button) - mid(box))).toBeLessThanOrEqual(1);
+    fixture.destroy();
+  });
 });

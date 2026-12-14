@@ -43,7 +43,14 @@ function makeCollection(cards: CollectionCardDto[] = []): CollectionDetailDto {
 }
 
 const INITIAL_STATE = {
-  collection: { collections: [], activeCollection: makeCollection(), loading: false, error: null },
+  collection: {
+    collections: [],
+    activeCollection: makeCollection() as CollectionDetailDto | null,
+    listLoading: false,
+    listError: null,
+    detailLoading: false,
+    detailError: null as { id: string; status: number } | null,
+  },
 };
 
 async function setupTestBed() {
@@ -424,8 +431,10 @@ function withCards(store: MockStore, cards: CollectionCardDto[]): void {
     collection: {
       collections: [],
       activeCollection: makeCollection(cards),
-      loading: false,
-      error: null,
+      listLoading: false,
+      listError: null,
+      detailLoading: false,
+      detailError: null,
     },
   });
 }
@@ -1015,6 +1024,151 @@ describe('CollectionDetailComponent — display options', () => {
     const sections = component.getGroups(col);
     expect(sections.length).toBe(1);
     expect(sections[0].label).toBe('');
+  });
+});
+
+// ── Load failure ─────────────────────────────────────────────────────────────
+
+describe('CollectionDetailComponent — load failure', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function failed(patch: object) {
+    await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    store.setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: null, ...patch },
+    });
+    spyOn(store, 'dispatch');
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    (store.dispatch as jasmine.Spy).calls.reset();
+    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, store, el, router: TestBed.inject(Router) };
+  }
+
+  it('shows the load error instead of a blank page when the collection fails to load', async () => {
+    const { el } = await failed({ detailError: { id: 'col-1', status: 0 } });
+    const panel = el.querySelector('app-load-error');
+    expect(panel).not.toBeNull();
+    expect(panel!.querySelector('.empty-title')!.textContent!.trim()).toBe(
+      "This collection didn't load",
+    );
+    expect(el.querySelector('.loading-state')).toBeNull();
+    expect(el.querySelector('.empty-state')).toBeNull();
+    expect(el.querySelector('app-card-grid-filters')).toBeNull();
+    expect(el.querySelector('app-collection-tools')).toBeNull();
+  });
+
+  it('stops saying Loading in the header once the load has failed', async () => {
+    const { el } = await failed({ detailError: { id: 'col-1', status: 0 } });
+    expect(el.querySelector('.detail-header')!.textContent).not.toContain('Loading');
+    expect(el.querySelector('.detail-header .back-btn')).not.toBeNull();
+  });
+
+  it('says Loading in the header while the first load is in flight', async () => {
+    const { el } = await failed({ detailLoading: true });
+    expect(el.querySelector('.detail-header .header-name')!.textContent!.trim()).toBe('Loading…');
+    expect(el.querySelector('app-load-error')).toBeNull();
+  });
+
+  it('Try again reloads this collection, and the panel goes busy while it does', async () => {
+    const { el, store, fixture } = await failed({ detailError: { id: 'col-1', status: 0 } });
+    el.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    expect(store.dispatch).toHaveBeenCalledWith(CollectionActions.loadCollection({ id: 'col-1' }));
+
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        activeCollection: null,
+        detailError: { id: 'col-1', status: 0 },
+        detailLoading: true,
+      },
+    });
+    fixture.detectChanges();
+    const button = el.querySelector<HTMLButtonElement>('app-load-error button')!;
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(el.querySelector('.detail-header')!.textContent).not.toContain('Loading');
+  });
+
+  it('says not found on a 404 and offers the way back instead of a retry', async () => {
+    const { el, router, store } = await failed({ detailError: { id: 'col-1', status: 404 } });
+    const panel = el.querySelector('app-load-error')!;
+    expect(panel.querySelector('.empty-title')!.textContent!.trim()).toBe('Collection not found');
+    const button = panel.querySelector<HTMLButtonElement>('button')!;
+    expect(button.textContent!.trim()).toBe('Back to collections');
+    button.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/collection']);
+    expect(store.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('shows the load error in swap mode too, where the grid area is otherwise not drawn', async () => {
+    localStorage.setItem('collection-swap-mode', '1');
+    try {
+      const { el } = await failed({ detailError: { id: 'col-1', status: 0 } });
+      expect(el.querySelector('app-load-error .empty-title')?.textContent?.trim()).toBe(
+        "This collection didn't load",
+      );
+    } finally {
+      localStorage.removeItem('collection-swap-mode');
+    }
+  });
+
+  it('ignores an error recorded for a different collection', async () => {
+    const { el } = await failed({ detailError: { id: 'other', status: 0 } });
+    expect(el.querySelector('app-load-error')).toBeNull();
+  });
+});
+
+// ── A query the server refused (#29 bounds it: 400 past a limit, 429 too many) ──────────
+
+describe('CollectionDetailComponent — refused query', () => {
+  const paged = (): CollectionDetailDto => ({
+    ...makeCollection([makeCollectionCard()]),
+    pageData: {
+      page: 1,
+      pageSize: 100,
+      total: 1,
+      totalRows: 1,
+      valuation: { value: 0, priced: 0, copies: 1 },
+      insights: [],
+      setOptions: [],
+      queryError: null,
+    },
+  });
+
+  async function render(queryNotice: { id: string; message: string } | null) {
+    await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    store.setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: paged(), queryNotice },
+    });
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it("shows the server's reason in the filter bar and keeps the cards on screen", async () => {
+    const el = await render({ id: 'col-1', message: 'Too many requests — please wait a moment' });
+    // Under the name box, not in the controls menu, which is closed unless opened.
+    expect(el.querySelector('app-card-grid-filters .cgf-clusters [role="alert"]')).toBeNull();
+    expect(el.querySelector('app-card-grid-filters [role="alert"]')?.textContent?.trim()).toBe(
+      'Too many requests — please wait a moment',
+    );
+    expect(el.querySelector('app-load-error')).toBeNull();
+  });
+
+  it("does not show another collection's refused query", async () => {
+    const el = await render({ id: 'other', message: 'Too many requests — please wait a moment' });
+    expect(el.querySelector('app-card-grid-filters [role="alert"]')).toBeNull();
+  });
+
+  it('caps the search, Language and Tag inputs at the server limits (200, 32, 64)', async () => {
+    const el = await render(null);
+    const input = (selector: string) =>
+      el.querySelector<HTMLInputElement>(`app-card-grid-filters ${selector}`)!;
+    expect(input('.filter-input').maxLength).toBe(200);
+    expect(input('input[placeholder="Language code"]').maxLength).toBe(32);
+    expect(input('input[placeholder="Exact tag"]').maxLength).toBe(64);
   });
 });
 

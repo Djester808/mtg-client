@@ -21,7 +21,14 @@ function makeCol(overrides: Partial<CollectionDto> = {}): CollectionDto {
 }
 
 const INITIAL_STATE = {
-  collection: { collections: [], activeCollection: null, loading: false, error: null },
+  collection: {
+    collections: [] as CollectionDto[],
+    activeCollection: null,
+    listLoading: false,
+    listError: null as { status: number } | null,
+    detailLoading: false,
+    detailError: null,
+  },
 };
 
 async function setup() {
@@ -299,6 +306,63 @@ describe('CollectionListComponent — delete and create', () => {
     component.createForm.setValue({ name: '', description: '' });
     component.submitCreate();
     expect(store.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+// ── Load failure ─────────────────────────────────────────────────────────────
+
+describe('CollectionListComponent — load failure', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  function show(ctx: Awaited<ReturnType<typeof setup>>, patch: object) {
+    ctx.store.setState({ collection: { ...INITIAL_STATE.collection, ...patch } });
+    ctx.fixture.detectChanges();
+    return ctx.fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows the load error, not the empty state, when the first load fails', async () => {
+    const ctx = await setup();
+    const el = show(ctx, { listError: { status: 0 } });
+    const panel = el.querySelector('app-load-error');
+    expect(panel).not.toBeNull();
+    expect(panel!.querySelector('.empty-title')!.textContent!.trim()).toBe(
+      "Your collections didn't load",
+    );
+    expect(panel!.querySelector('.empty-sub')!.textContent!.trim()).toBe(
+      'Check your connection and try again. Your cards are safe.',
+    );
+    expect(el.textContent).not.toContain('No collections yet');
+    expect(el.querySelector('.loading-state')).toBeNull();
+  });
+
+  it('Try again reloads the collections', async () => {
+    const ctx = await setup();
+    const el = show(ctx, { listError: { status: 0 } });
+    el.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    expect(ctx.store.dispatch).toHaveBeenCalledWith(CollectionActions.loadCollections());
+  });
+
+  it('keeps the panel and marks it busy while the retry is in flight', async () => {
+    const ctx = await setup();
+    const el = show(ctx, { listError: { status: 0 }, listLoading: true });
+    const button = el.querySelector<HTMLButtonElement>('app-load-error button')!;
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.textContent!.trim()).toBe('Trying again…');
+    expect(el.querySelector('.loading-state')).toBeNull();
+  });
+
+  it('keeps the grid on screen when a refresh fails with collections loaded', async () => {
+    const ctx = await setup();
+    const el = show(ctx, { listError: { status: 0 }, collections: [makeCol()] });
+    expect(el.querySelector('.collection-grid')).not.toBeNull();
+    expect(el.querySelector('app-load-error')).toBeNull();
+  });
+
+  it('still says there are no collections when the load succeeded empty', async () => {
+    const ctx = await setup();
+    const el = show(ctx, {});
+    expect(el.textContent).toContain('No collections yet');
+    expect(el.querySelector('app-load-error')).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import { AccountNavComponent } from '../../components/account-nav/account-nav.component';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -40,6 +41,7 @@ const FORMATS = [
   standalone: true,
   imports: [
     AccountNavComponent,
+    LoadErrorComponent,
     CommonModule,
     FormsModule,
     RouterModule,

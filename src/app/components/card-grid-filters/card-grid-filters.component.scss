@@ -228,6 +228,49 @@
   padding: 0 52px;
 }
 
+// Why the last query did not run, as wide as the name box and right under it. Secondary
+// text, not the red accent: red on the dark bar stays under 4.5:1, so only the icon carries
+// it. Two slots, one shown (the template says why): in the box's column on a wide bar,
+// below the row on a narrow one, inset by the 52px gutters .cgf-center keeps for the button.
+.cgf-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.4;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  i {
+    color: var(--red-accent);
+    line-height: 1.4;
+  }
+}
+
+.cgf-notice--in-row {
+  display: none;
+  max-width: 460px;
+}
+
+.cgf-notice--below-row {
+  max-width: calc(460px + 2 * 52px);
+  margin: 10px auto 0;
+  padding: 0 52px;
+}
+
+@container (min-width: 1440px) {
+  .cgf-notice--in-row {
+    display: flex;
+  }
+
+  .cgf-notice--below-row {
+    display: none;
+  }
+}
+
 // ---- Labelled control column ----------------------------------------
 //
 // `.cgf-group` and `.cgf-label` are deliberately NOT defined here — they live at the top

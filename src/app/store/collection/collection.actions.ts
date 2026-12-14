@@ -12,18 +12,26 @@ import {
   MergeCollectionsResultDto,
 } from '../../models/card.models';
 
+/**
+ * Why a load failed, as the page needs to know it: the HTTP status, or 0 when the request
+ * never reached the server (offline, blocked, CORS). The page words the message itself.
+ */
+export interface LoadFailure {
+  status: number;
+}
+
 export const CollectionActions = createActionGroup({
   source: 'Collection',
   events: {
     // Load all
     'Load Collections': emptyProps(),
     'Load Collections Success': props<{ collections: CollectionDto[] }>(),
-    'Load Collections Failure': props<{ error: string }>(),
+    'Load Collections Failure': props<LoadFailure>(),
 
     // Load one
     'Load Collection': props<{ id: string }>(),
     'Load Collection Success': props<{ collection: CollectionDetailDto }>(),
-    'Load Collection Failure': props<{ error: string }>(),
+    'Load Collection Failure': props<LoadFailure & { id: string }>(),
 
     // Create
     'Create Collection': props<{ request: CreateCollectionRequest }>(),
@@ -38,6 +46,11 @@ export const CollectionActions = createActionGroup({
     // Re-fetch the active collection without blanking it (resync after a failed
     // optimistic card mutation).
     'Refresh Collection': props<{ id: string }>(),
+    // Its own failure: the collection is still on screen, so this is never the "didn't
+    // load" panel that a failed first load shows. A query the server refused (400 past a
+    // limit, 429 too many) carries the server's reason for the filter bar; anything else
+    // is a toast.
+    'Refresh Collection Failure': props<LoadFailure & { id: string; queryNotice: string | null }>(),
 
     // Update meta (name / cover)
     'Update Collection Meta': props<{

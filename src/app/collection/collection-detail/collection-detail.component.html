@@ -61,9 +61,11 @@
       </div>
     </ng-container>
 
+    <!-- Only while it is actually loading. Once the load has failed there is no name to show,
+         and "Loading…" over an error panel says the opposite of the truth. -->
     <ng-template #loadingHeader>
-      <div class="header-center">
-        <h1 class="header-name is-loading">Loading…</h1>
+      <div class="header-center" *ngIf="load$ | async as load">
+        <h1 class="header-name is-loading" *ngIf="load.loading && !load.failure">Loading…</h1>
       </div>
     </ng-template>
   </header>
@@ -76,7 +78,7 @@
     <div
       class="grid-area"
       [class.is-panel-open]="showSearchPanel"
-      *ngIf="!swapMode"
+      *ngIf="!swapMode || (load$ | async)?.failure"
       [style.--card-zoom]="zoomLevel"
       (dragover)="onAreaDragOver($event)"
       (drop)="onAreaDrop($event)"
@@ -95,7 +97,7 @@
           *ngIf="(col.pageData?.totalRows ?? col.cards.length) > 0"
           [filters]="filters"
           [serverSearch]="!!col.pageData"
-          [serverQueryError]="col.pageData?.queryError ?? ''"
+          [serverQueryError]="(queryNotice$ | async) || col.pageData?.queryError || ''"
           [facets]="true"
           [ownableTypes]="true"
           [sortControls]="true"
@@ -267,14 +269,35 @@
         </app-card-grid-filters>
       </ng-container>
 
-      <!-- Loading skeleton -->
-      <div class="loading-state" *ngIf="loading$ | async">Loading…</div>
+      <ng-container *ngIf="load$ | async as load">
+        <!-- Loading skeleton -->
+        <div class="loading-state" *ngIf="load.loading && !load.failure">Loading…</div>
+
+        <!-- Did not load. A 404 is not something a retry fixes, so it offers the way out. -->
+        <ng-container *ngIf="load.failure as failure">
+          <app-load-error
+            *ngIf="failure.status === 404; else retryable"
+            heading="Collection not found"
+            message="It may have been deleted, or the link is out of date."
+            actionLabel="Back to collections"
+            (action)="goBack()"
+          />
+          <ng-template #retryable>
+            <app-load-error
+              heading="This collection didn't load"
+              message="Check your connection and try again. Your cards are safe."
+              [busy]="load.loading"
+              (action)="retryLoad()"
+            />
+          </ng-template>
+        </ng-container>
+      </ng-container>
 
       <!-- Empty collection -->
       <div
         class="empty-state"
         *ngIf="
-          (loading$ | async) === false &&
+          (load$ | async)?.loading === false &&
           ((collection$ | async)?.pageData?.totalRows ?? (collection$ | async)?.cards?.length) === 0
         "
       >

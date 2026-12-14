@@ -1,0 +1,14 @@
+<span class="empty-icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></span>
+<div class="le-text" role="alert">
+  <p class="empty-title">{{ heading }}</p>
+  <p class="empty-sub" *ngIf="message">{{ message }}</p>
+</div>
+<button
+  type="button"
+  class="le-action"
+  [attr.aria-busy]="busy ? 'true' : null"
+  [attr.aria-disabled]="busy ? 'true' : null"
+  (click)="press()"
+>
+  {{ busy ? 'Trying again…' : actionLabel }}
+</button>

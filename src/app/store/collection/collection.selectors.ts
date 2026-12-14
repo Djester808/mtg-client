@@ -1,6 +1,7 @@
 import { createSelector } from '@ngrx/store';
 import { AppState } from '..';
 import { CollectionState } from './collection.reducer';
+import { LoadFailure } from './collection.actions';
 
 const selectCollectionState = (state: AppState) => state.collection as CollectionState;
 
@@ -11,6 +12,59 @@ export const selectActiveCollection = createSelector(
   (s) => s.activeCollection,
 );
 
-export const selectCollectionLoading = createSelector(selectCollectionState, (s) => s.loading);
+export const selectCollectionsLoading = createSelector(selectCollectionState, (s) => s.listLoading);
 
-export const selectCollectionError = createSelector(selectCollectionState, (s) => s.error);
+/** Why the collection list failed to load, or null. */
+export const selectCollectionError = createSelector(selectCollectionState, (s) => s.listError);
+
+export const selectActiveCollectionLoading = createSelector(
+  selectCollectionState,
+  (s) => s.detailLoading,
+);
+
+export const selectActiveCollectionError = createSelector(
+  selectCollectionState,
+  (s) => s.detailError,
+);
+
+/**
+ * Which one of the list page's states is showing. Collections already on screen win over
+ * a refresh in flight and over an error: the grid stays put, and a failed refresh toasts.
+ */
+export type CollectionListView = 'failed' | 'loading' | 'empty' | 'ready';
+
+export const selectCollectionListView = createSelector(
+  selectCollections,
+  selectCollectionsLoading,
+  selectCollectionError,
+  (collections, loading, error): CollectionListView =>
+    error && !collections.length
+      ? 'failed'
+      : loading && !collections.length
+        ? 'loading'
+        : collections.length
+          ? 'ready'
+          : 'empty',
+);
+
+/** Why the server refused this collection's last query, or '' — never another collection's. */
+export const selectCollectionQueryNotice = (id: string) =>
+  createSelector(selectCollectionState, (s) =>
+    s.queryNotice?.id === id ? s.queryNotice.message : '',
+  );
+
+/** The detail load as one collection's page sees it: a failure for another id is not ours. */
+export interface CollectionDetailLoad {
+  loading: boolean;
+  failure: LoadFailure | null;
+}
+
+export const selectCollectionDetailLoad = (id: string) =>
+  createSelector(
+    selectActiveCollectionLoading,
+    selectActiveCollectionError,
+    (loading, error): CollectionDetailLoad => ({
+      loading,
+      failure: error?.id === id ? { status: error.status } : null,
+    }),
+  );

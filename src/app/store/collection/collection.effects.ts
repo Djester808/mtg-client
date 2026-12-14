@@ -1,5 +1,7 @@
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
@@ -15,10 +17,50 @@ import {
 } from 'rxjs';
 import { AppState } from '..';
 import { CollectionActions } from './collection.actions';
-import { selectActiveCollection } from './collection.selectors';
+import { selectActiveCollection, selectCollections } from './collection.selectors';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
+
+/** The HTTP status of a failed load; 0 when the request never got a response. */
+const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
+
+/** What each query field is called on screen, for a 400 that names the field. */
+const FIELD_NAMES: Record<string, string> = {
+  Query: 'The search',
+  Language: 'The language code',
+  Tag: 'The tag',
+};
+
+/**
+ * Why the server refused a collection query — a 400 past a request limit or a 429 — in a
+ * sentence for the filter bar; null for any other failure.
+ *
+ * Only a ProblemDetails object is read, and a non-JSON body (a proxy's HTML page, plain
+ * text) is never shown. A `detail` comes from the API's own handler, which writes it for
+ * people ("Too many searches. Wait 3 seconds and try again."), so it is shown as sent. A
+ * 400 from model validation has no detail, and its field messages are written for
+ * developers ("The field Query must be a string with a maximum length of 200."), so a length
+ * limit is reworded from the field and the number, and anything else gets a fixed sentence.
+ */
+const queryNoticeOf = (err: unknown): string | null => {
+  if (!(err instanceof HttpErrorResponse) || (err.status !== 400 && err.status !== 429)) {
+    return null;
+  }
+  const body =
+    err.error && typeof err.error === 'object'
+      ? (err.error as { detail?: unknown; errors?: Record<string, unknown> })
+      : {};
+  if (typeof body.detail === 'string' && body.detail) return body.detail;
+  if (err.status === 429) return 'Too many searches. Wait a moment and try again.';
+  for (const [field, messages] of Object.entries(body.errors ?? {})) {
+    const limit = /maximum length of (\d+)/.exec(
+      String(Array.isArray(messages) ? messages[0] : ''),
+    );
+    if (limit) return `${FIELD_NAMES[field] ?? 'A filter'} can be at most ${limit[1]} characters.`;
+  }
+  return 'The server could not run this search. Check the filters and try again.';
+};
 
 @Injectable()
 export class CollectionEffects {
@@ -29,7 +71,7 @@ export class CollectionEffects {
         this.api.getCollections().pipe(
           map((collections) => CollectionActions.loadCollectionsSuccess({ collections })),
           catchError((err) =>
-            of(CollectionActions.loadCollectionsFailure({ error: describeHttpError(err) })),
+            of(CollectionActions.loadCollectionsFailure({ status: statusOf(err) })),
           ),
         ),
       ),
@@ -44,7 +86,7 @@ export class CollectionEffects {
         this.api.getCollection(id).pipe(
           map((collection) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
-            of(CollectionActions.loadCollectionFailure({ error: describeHttpError(err) })),
+            of(CollectionActions.loadCollectionFailure({ id, status: statusOf(err) })),
           ),
         ),
       ),
@@ -64,7 +106,13 @@ export class CollectionEffects {
           filter(([collection, active]) => active?.id === collection.id),
           map(([collection]) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
-            of(CollectionActions.loadCollectionFailure({ error: describeHttpError(err) })),
+            of(
+              CollectionActions.refreshCollectionFailure({
+                id,
+                status: statusOf(err),
+                queryNotice: queryNoticeOf(err),
+              }),
+            ),
           ),
         ),
       ),
@@ -294,6 +342,31 @@ export class CollectionEffects {
     { dispatch: false },
   );
 
+  // A failed load with data still on screen says so in a toast and leaves the data alone. A
+  // failed first load with nothing on screen does not toast: the page's error panel says it.
+  notifyLoadFailure$ = createEffect(
+    () =>
+      this.actions$.pipe(
+        ofType(
+          CollectionActions.refreshCollectionFailure,
+          CollectionActions.loadCollectionsFailure,
+        ),
+        withLatestFrom(this.store.select(selectCollections)),
+        tap(([action, collections]) => {
+          if (action.type === CollectionActions.refreshCollectionFailure.type) {
+            // A refused query is explained in the filter bar, next to the box that caused it.
+            if (!action.queryNotice)
+              this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
+            // The detail page loads the list too, for its pickers. A failure there is not the
+            // page's own, and the toast would sit over the page's error panel.
+          } else if (collections.length > 0 && this.onListPage()) {
+            this.toast.error("Collections couldn't refresh. Showing what was last loaded.");
+          }
+        }),
+      ),
+    { dispatch: false },
+  );
+
   // Moves and merges are the two actions whose result isn't visible on the page you are
   // on (the copies land somewhere else), so they confirm in words as well as motion.
   notifyTransferSuccess$ = createEffect(
@@ -334,5 +407,10 @@ export class CollectionEffects {
     private api: CollectionApiService,
     private toast: ToastService,
     private store: Store<AppState>,
+    private router: Router,
   ) {}
+
+  private onListPage(): boolean {
+    return this.router.url.split(/[?#]/)[0] === '/collection';
+  }
 }
