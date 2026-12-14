@@ -1,0 +1,360 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/safe-area' as *;
+@use '../../../styles/dialog' as *;
+@use '../../../styles/detail-page' as *;
+
+// The sheet wears the bulk editor's geometry (centred under the bar, full screen on a phone)
+// and the dialog vocabulary's header and action buttons.
+:host {
+  display: contents;
+}
+
+@include dialog-keyframes;
+
+.import-backdrop {
+  position: fixed;
+  inset: var(--nav-top) 0 0;
+  // Above the undo banner (1400), as the tile quantity sheet is: a modal's own action row must
+  // never sit under a toast from an earlier change.
+  z-index: 1450;
+  background: rgba(6, 6, 8, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  @include safe-area-padding(right bottom left, $gap: 16px);
+  animation: dialog-fade-in 0.15s ease;
+}
+
+.import-sheet {
+  width: min(100%, 640px);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  overflow: hidden;
+  animation: dialog-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.import-header {
+  @include dialog-header;
+  flex-shrink: 0;
+}
+
+.import-close {
+  @include drawer-close;
+  min-width: $tap-min;
+  min-height: $tap-min;
+  border-radius: 8px;
+
+  &:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+}
+
+.import-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 20px;
+}
+
+.import-lead,
+.import-summary {
+  @include dialog-lead;
+}
+
+.import-hint,
+.import-footnote {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.5;
+}
+
+// The native file input stays in the label for the keyboard and screen readers; the label is
+// what is seen and pressed.
+.import-file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: $tap-min;
+  padding: 10px 14px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+
+  input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  i {
+    color: var(--accent-text);
+    font-size: calc(18px * var(--text-scale, 1));
+  }
+
+  &.has-file {
+    border-style: solid;
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+}
+
+.import-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--text-scale, 1));
+  flex: 1;
+  min-width: 0;
+
+  select,
+  input {
+    min-height: $tap-min;
+    padding: 10px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-raised);
+    color: var(--text-primary);
+    // 16px keeps iOS from zooming the page on focus.
+    font: 16px var(--font-body);
+    max-width: 100%;
+  }
+}
+
+.import-group {
+  margin-top: 20px;
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    font-size: calc(12px * var(--text-scale, 1));
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+
+    span {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+.import-ready summary {
+  display: flex;
+  align-items: center;
+  min-height: $tap-min;
+  cursor: pointer;
+  list-style-position: inside;
+
+  h3 {
+    display: inline-flex;
+    margin: 0 0 0 4px;
+  }
+}
+
+.import-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+}
+
+.import-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+// Card names wrap; a cut-off name is not a list.
+.import-row-name {
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.import-row-meta,
+.import-row-reason {
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}
+
+.import-row-reason {
+  color: var(--text-dim);
+}
+
+.import-row-actions,
+.import-fix {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex: 1 1 240px;
+  min-width: 0;
+
+  // The picker's button stretches to its host, so the host carries the tap floor.
+  app-select-menu {
+    flex: 1;
+    min-width: 0;
+    min-height: $tap-min;
+  }
+}
+
+.import-fix .import-field {
+  margin-top: 0;
+}
+
+.import-row button,
+.import-fix button {
+  min-height: $tap-min;
+  padding: 8px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.import-row-error,
+.import-error {
+  flex-basis: 100%;
+  margin: 8px 0 0;
+  color: #ff8a5b;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.import-result {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 0;
+
+  div {
+    padding: 12px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border-dim);
+    border-radius: 8px;
+  }
+
+  dt {
+    color: var(--text-secondary);
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+
+  dd {
+    margin: 4px 0 0;
+    color: var(--text-primary);
+    font: 700 calc(20px * var(--text-scale, 1)) var(--font-display);
+  }
+}
+
+.import-actions {
+  @include dialog-actions;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-dim);
+  background: var(--bg-surface);
+
+  .import-footnote,
+  .import-error {
+    flex-basis: 100%;
+    margin: 0;
+  }
+}
+
+.import-secondary,
+.import-primary {
+  @include dialog-action-btn;
+}
+
+.import-secondary {
+  @include dialog-cancel;
+  color: var(--text-secondary);
+}
+
+.import-primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--on-accent);
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@include upto($bp-phone) {
+  .import-backdrop {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .import-sheet {
+    width: 100%;
+    border-radius: 0;
+    border: 0;
+  }
+
+  // The actions sit at the bottom, in reach of the thumb, clear of the home indicator.
+  .import-actions {
+    @include safe-area-padding(right bottom left, $gap: 16px);
+
+    .import-secondary,
+    .import-primary {
+      flex: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .import-backdrop,
+  .import-sheet {
+    animation: none;
+  }
+}

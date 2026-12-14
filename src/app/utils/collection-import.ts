@@ -1,0 +1,129 @@
+import { PrintingDto } from '../models/card.models';
+import {
+  CollectionImportLine,
+  CollectionImportPrintingDto,
+  CollectionImportRowDto,
+} from '../models/collection-import.models';
+import { SelectMenuOption } from '../components/select-menu/select-menu.component';
+import { printingOption } from './printing-options';
+
+/** The printing the user picked for a row the server could not pin, by the row's file line. */
+export type ImportChoices = ReadonlyMap<number, CollectionImportPrintingDto>;
+
+export interface ImportTally {
+  /** Rows that will be imported: matched, or given a printing. */
+  ready: number;
+  copies: number;
+  /** Ambiguous or unmatched rows still without a printing; they are skipped. */
+  open: number;
+  invalid: number;
+}
+
+export function chosenPrinting(
+  row: CollectionImportRowDto,
+  choices: ImportChoices,
+): CollectionImportPrintingDto | null {
+  return row.match ?? choices.get(row.line) ?? null;
+}
+
+/** The commit body: every row that has a printing, in file order. Rows without one are skipped. */
+export function importLines(
+  rows: readonly CollectionImportRowDto[],
+  choices: ImportChoices,
+): CollectionImportLine[] {
+  const lines: CollectionImportLine[] = [];
+  for (const row of rows) {
+    const printing = row.status === 'invalid' ? null : chosenPrinting(row, choices);
+    if (printing)
+      lines.push({
+        scryfallId: printing.scryfallId,
+        language: row.language,
+        finish: row.finish,
+        quantity: row.quantity,
+        condition: row.condition,
+      });
+  }
+  return lines;
+}
+
+export function importTally(
+  rows: readonly CollectionImportRowDto[],
+  choices: ImportChoices,
+): ImportTally {
+  const tally: ImportTally = { ready: 0, copies: 0, open: 0, invalid: 0 };
+  for (const row of rows) {
+    if (row.status === 'invalid') tally.invalid++;
+    else if (chosenPrinting(row, choices)) {
+      tally.ready++;
+      tally.copies += row.quantity;
+    } else tally.open++;
+  }
+  return tally;
+}
+
+const FINISHES = { nonfoil: '', foil: 'foil', etched: 'etched' } as const;
+
+/** "Line 4 · 2× foil · DE · MID #2": what the file said about the row, in one line. */
+export function importRowMeta(row: CollectionImportRowDto): string {
+  const copies = [row.quantity + '×', FINISHES[row.finish]].filter(Boolean).join(' ');
+  const set = row.match
+    ? row.match.setCode.toUpperCase() +
+      (row.match.collectorNumber ? ' #' + row.match.collectorNumber : '')
+    : row.setCode
+      ? row.setCode.toUpperCase() + (row.collectorNumber ? ' #' + row.collectorNumber : '')
+      : '';
+  return [
+    'Line ' + row.line,
+    row.status === 'invalid' ? '' : copies,
+    row.language === 'en' ? '' : row.language.toUpperCase(),
+    set,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** A catalogue printing, as the import's candidate list carries it. */
+export function importCandidates(
+  name: string,
+  oracleId: string,
+  printings: readonly PrintingDto[],
+): CollectionImportPrintingDto[] {
+  return printings.map((p) => ({
+    scryfallId: p.scryfallId,
+    oracleId,
+    name,
+    setCode: p.setCode,
+    setName: p.setName,
+    collectorNumber: p.collectorNumber,
+    imageUriSmall: p.imageUriSmall,
+  }));
+}
+
+/** The candidate the file named by set and collector number, when exactly one fits. */
+export function namedCandidate(
+  row: CollectionImportRowDto,
+  candidates: readonly CollectionImportPrintingDto[],
+): CollectionImportPrintingDto | null {
+  const set = row.setCode?.toLowerCase();
+  if (!set) return null;
+  const fits = candidates.filter(
+    (c) =>
+      c.setCode.toLowerCase() === set &&
+      (!row.collectorNumber ||
+        c.collectorNumber?.toLowerCase() === row.collectorNumber.toLowerCase()),
+  );
+  return fits.length === 1 ? fits[0] : null;
+}
+
+/**
+ * The picker's options. The set name rides in the label, because a phone has no hover to show
+ * the title, and "CLB #187" alone does not tell a set the user may not know by its code.
+ */
+export function candidateOptions(
+  candidates: readonly CollectionImportPrintingDto[],
+): SelectMenuOption[] {
+  return candidates.map((c) => {
+    const short = printingOption(c as unknown as PrintingDto);
+    return { ...short, label: short.label + ' · ' + c.setName, buttonLabel: short.label };
+  });
+}

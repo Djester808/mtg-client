@@ -1,0 +1,159 @@
+import {
+  CollectionImportPrintingDto,
+  CollectionImportRowDto,
+} from '../models/collection-import.models';
+import { PrintingDto } from '../models/card.models';
+import {
+  candidateOptions,
+  importCandidates,
+  importLines,
+  importRowMeta,
+  importTally,
+  namedCandidate,
+} from './collection-import';
+
+export function importPrinting(
+  id: string,
+  setCode: string,
+  collectorNumber: string | null,
+  setName = setCode.toUpperCase() + ' set',
+): CollectionImportPrintingDto {
+  return {
+    scryfallId: id,
+    oracleId: 'oracle',
+    name: 'Lightning Bolt',
+    setCode,
+    setName,
+    collectorNumber,
+    imageUriSmall: null,
+  };
+}
+
+export function importRow(over: Partial<CollectionImportRowDto>): CollectionImportRowDto {
+  return {
+    line: 2,
+    status: 'matched',
+    reason: null,
+    name: 'Lightning Bolt',
+    setCode: null,
+    collectorNumber: null,
+    finish: 'nonfoil',
+    quantity: 1,
+    language: 'en',
+    condition: null,
+    oracleId: 'oracle',
+    match: null,
+    candidates: [],
+    ...over,
+  };
+}
+
+describe('collection import rows', () => {
+  const clb = importPrinting('clb', 'clb', '187'),
+    m11 = importPrinting('m11', 'm11', '149');
+  const rows = [
+    importRow({
+      line: 2,
+      match: clb,
+      quantity: 4,
+      finish: 'foil',
+      language: 'ja',
+      condition: 'LP',
+    }),
+    importRow({ line: 3, status: 'ambiguous', candidates: [clb, m11], quantity: 2 }),
+    importRow({ line: 4, status: 'unmatched', name: 'Bolt', quantity: 3 }),
+    importRow({ line: 5, status: 'invalid', quantity: 0, reason: 'Bad quantity.' }),
+    importRow({ line: 6, status: 'invalid', match: clb, quantity: 9 }),
+  ];
+
+  it('commits matched rows and chosen printings, in file order, and skips the rest', () => {
+    expect(importLines(rows, new Map())).toEqual([
+      { scryfallId: 'clb', language: 'ja', finish: 'foil', quantity: 4, condition: 'LP' },
+    ]);
+    expect(
+      importLines(
+        rows,
+        new Map([
+          [4, m11],
+          [3, clb],
+          [5, m11],
+        ]),
+      ),
+    ).toEqual([
+      { scryfallId: 'clb', language: 'ja', finish: 'foil', quantity: 4, condition: 'LP' },
+      { scryfallId: 'clb', language: 'en', finish: 'nonfoil', quantity: 2, condition: null },
+      { scryfallId: 'm11', language: 'en', finish: 'nonfoil', quantity: 3, condition: null },
+    ]);
+  });
+
+  it('counts ready rows and their copies, rows still open, and bad rows', () => {
+    expect(importTally(rows, new Map())).toEqual({ ready: 1, copies: 4, open: 2, invalid: 2 });
+    expect(importTally(rows, new Map([[3, m11]]))).toEqual({
+      ready: 2,
+      copies: 6,
+      open: 1,
+      invalid: 2,
+    });
+  });
+
+  it('turns catalogue printings into candidates for a fixed row', () => {
+    const printing = {
+      scryfallId: 'p1',
+      setCode: 'lea',
+      setName: 'Limited Edition Alpha',
+      collectorNumber: '161',
+      imageUriSmall: 'small.jpg',
+    } as PrintingDto;
+    expect(importCandidates('Lightning Bolt', 'o1', [printing])).toEqual([
+      {
+        scryfallId: 'p1',
+        oracleId: 'o1',
+        name: 'Lightning Bolt',
+        setCode: 'lea',
+        setName: 'Limited Edition Alpha',
+        collectorNumber: '161',
+        imageUriSmall: 'small.jpg',
+      },
+    ]);
+  });
+
+  it('picks the candidate the file named only when exactly one fits', () => {
+    const clb401 = importPrinting('clb401', 'clb', '401');
+    const candidates = [clb, clb401, m11];
+    expect(namedCandidate(importRow({ setCode: 'CLB', collectorNumber: '187' }), candidates)).toBe(
+      clb,
+    );
+    expect(namedCandidate(importRow({ setCode: 'm11' }), candidates)).toBe(m11);
+    expect(namedCandidate(importRow({ setCode: 'clb' }), candidates)).toBeNull();
+    expect(
+      namedCandidate(importRow({ setCode: 'clb', collectorNumber: '9' }), candidates),
+    ).toBeNull();
+    expect(namedCandidate(importRow({}), candidates)).toBeNull();
+  });
+
+  it('labels each candidate with its set name, which a phone cannot show on hover', () => {
+    expect(candidateOptions([clb]).map((o) => [o.label, o.buttonLabel])).toEqual([
+      ['CLB #187 · CLB set', 'CLB #187'],
+    ]);
+    expect(candidateOptions([importPrinting('x', 'plst', null, 'The List')])[0]).toEqual(
+      jasmine.objectContaining({
+        value: 'x',
+        label: 'PLST · The List',
+        buttonLabel: 'PLST',
+        iconCode: 'plst',
+        title: 'The List',
+      }),
+    );
+  });
+
+  it('describes a row by line, copies, finish, language and printing', () => {
+    expect(importRowMeta(rows[0])).toBe('Line 2 · 4× foil · JA · CLB #187');
+    expect(importRowMeta(importRow({ line: 9, setCode: 'mid', collectorNumber: '2' }))).toBe(
+      'Line 9 · 1× · MID #2',
+    );
+    expect(importRowMeta(importRow({ setCode: 'mid', finish: 'etched', quantity: 2 }))).toBe(
+      'Line 2 · 2× etched · MID',
+    );
+    expect(importRowMeta(rows[3])).toBe('Line 5');
+  });
+});

@@ -31,6 +31,59 @@ describe('SelectMenuComponent', () => {
     return Array.from(document.querySelectorAll('.app-menu-item'));
   }
 
+  it('opens its menu above a modal it sits in, and never below the page menu layer', () => {
+    const host = fixture.nativeElement as HTMLElement,
+      modal = document.createElement('div'),
+      tile = document.createElement('div');
+    modal.style.cssText = 'position: fixed; z-index: 1450';
+    tile.style.cssText = 'position: relative; z-index: 2';
+    document.body.appendChild(modal);
+    modal.appendChild(tile);
+    tile.appendChild(host);
+
+    button().click();
+    fixture.detectChanges();
+    expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('1451');
+    button().click();
+    fixture.detectChanges();
+
+    modal.style.zIndex = '5';
+    button().click();
+    fixture.detectChanges();
+    expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('');
+    expect(getComputedStyle(document.querySelector('.asm-menu')!).zIndex).toBe('400');
+    button().click();
+    modal.remove();
+  });
+
+  it('shows a short button label when the option has one, and the full label in the menu', () => {
+    fixture.componentRef.setInput('options', [
+      {
+        value: 'x',
+        label: 'CLB #187 · Commander Legends: Battle for Baldur’s Gate',
+        buttonLabel: 'CLB #187',
+      },
+    ]);
+    fixture.componentRef.setInput('value', 'x');
+    fixture.detectChanges();
+    expect(button().querySelector('.asm-label')?.textContent?.trim()).toBe('CLB #187');
+
+    button().click();
+    expect(menuItems()[0].textContent).toContain('Battle for Baldur’s Gate');
+    button().click();
+  });
+
+  it('keeps the open menu inside the screen, however long its labels', () => {
+    fixture.componentRef.setInput('options', [{ value: 'x', label: 'word '.repeat(400) }]);
+    fixture.detectChanges();
+    button().click();
+    const menu = document.querySelector('.asm-menu') as HTMLElement,
+      r = menu.getBoundingClientRect();
+    expect(r.right).toBeLessThanOrEqual(window.innerWidth - 8 + 0.5);
+    expect(r.left).toBeGreaterThanOrEqual(8 - 0.5);
+    button().click();
+  });
+
   it('shows the placeholder until a value is selected', () => {
     // setInput, not direct assignment: the component is OnPush and a bare property
     // write would not mark it for check.

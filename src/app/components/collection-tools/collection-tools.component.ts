@@ -1,6 +1,9 @@
 import { CollectionInsightsComponent } from '../collection-insights/collection-insights.component';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, inject, signal } from '@angular/core';
+import { Store } from '@ngrx/store';
+import { CollectionActions } from '../../store/collection/collection.actions';
+import { CollectionImportComponent } from '../collection-import/collection-import.component';
 import { CollectionDetailDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
@@ -8,7 +11,7 @@ import { describeHttpError } from '../../utils/http-error.utils';
 @Component({
   selector: 'app-collection-tools',
   standalone: true,
-  imports: [CommonModule, CollectionInsightsComponent],
+  imports: [CommonModule, CollectionInsightsComponent, CollectionImportComponent],
   templateUrl: './collection-tools.component.html',
   styleUrls: ['./collection-tools.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -16,6 +19,8 @@ import { describeHttpError } from '../../utils/http-error.utils';
 export class CollectionToolsComponent {
   @Input({ required: true }) collection!: CollectionDetailDto;
   readonly showInsights = signal(false);
+  readonly showImport = signal(false);
+  private readonly store = inject(Store);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
@@ -45,6 +50,10 @@ export class CollectionToolsComponent {
       }
     }
     return this.summary;
+  }
+  /** Reloads the open collection after an import or its Undo. */
+  refresh() {
+    this.store.dispatch(CollectionActions.refreshCollection({ id: this.collection.id }));
   }
   toggleValue() {
     this.preferences.update({ hideCollectionValue: !this.preferences.state().hideCollectionValue });

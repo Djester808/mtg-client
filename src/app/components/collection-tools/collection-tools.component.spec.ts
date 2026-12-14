@@ -1,7 +1,9 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CollectionToolsComponent } from './collection-tools.component';
+import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto } from '../../models/card.models';
 import { UI_PREFERENCES_KEY, UiPreferencesService } from '../../services/ui-preferences.service';
 describe('Collection value and exports', () => {
@@ -10,9 +12,29 @@ describe('Collection value and exports', () => {
     localStorage.removeItem(UI_PREFERENCES_KEY);
     TestBed.configureTestingModule({
       imports: [CollectionToolsComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideMockStore()],
     });
     http = TestBed.inject(HttpTestingController);
+  });
+  it('opens the import sheet beside the exports and reloads the collection after an import', () => {
+    const f = setup(),
+      store = TestBed.inject(MockStore),
+      dispatch = spyOn(store, 'dispatch');
+    const button = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Import CSV',
+    ) as HTMLButtonElement;
+    button.click();
+    f.detectChanges();
+    const sheet = document.querySelector('app-collection-import');
+    expect(sheet?.querySelector('h2')?.textContent).toBe('Import CSV');
+    expect(sheet?.textContent).toContain('All cards');
+    f.componentInstance.refresh();
+    expect(dispatch).toHaveBeenCalledWith(
+      CollectionActions.refreshCollection({ id: 'collection' }),
+    );
+    (sheet?.querySelector('.import-close') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(document.querySelector('app-collection-import')).toBeNull();
   });
   afterEach(() => {
     http.verify();

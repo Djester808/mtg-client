@@ -18,6 +18,8 @@ export interface SelectMenuOption {
   title?: string;
   /** Set code to draw a set symbol beside the label (printing/set pickers). */
   iconCode?: string | null;
+  /** A shorter label for the closed button, when the menu's label carries more than fits. */
+  buttonLabel?: string;
 }
 
 /**
@@ -49,7 +51,7 @@ export interface SelectMenuOption {
         [setName]="selected?.title"
       ></app-set-icon>
       <span class="asm-label" [class.is-placeholder]="!selected">{{
-        selected?.label ?? placeholder
+        selected?.buttonLabel ?? selected?.label ?? placeholder
       }}</span>
       <i class="bi bi-chevron-down asm-chev" [class.is-open]="open"></i>
     </button>
@@ -60,6 +62,7 @@ export interface SelectMenuOption {
       [style.left.px]="menuX"
       [style.top.px]="menuY"
       [style.minWidth.px]="menuW"
+      [style.maxWidth.px]="menuMaxW"
     >
       <button
         type="button"
@@ -148,6 +151,10 @@ export interface SelectMenuOption {
         display: flex;
         align-items: center;
         gap: 6px;
+        /* The menu stops at the screen edge (maxWidth below); a longer label wraps rather
+           than running off a phone. */
+        white-space: normal;
+        overflow-wrap: anywhere;
       }
     `,
   ],
@@ -169,6 +176,8 @@ export class SelectMenuComponent implements OnDestroy {
   menuX = 0;
   menuY = 0;
   menuW = 0;
+  /** From the menu's left edge to 8 px short of the screen's right edge. */
+  menuMaxW = 0;
   /** Keyboard-highlighted option index while the menu is open. */
   activeIdx = -1;
 
@@ -201,7 +210,8 @@ export class SelectMenuComponent implements OnDestroy {
     if (!btn) return;
     const r = btn.getBoundingClientRect();
     this.menuW = Math.max(r.width, 120);
-    this.menuX = Math.min(r.left, window.innerWidth - this.menuW - 8);
+    this.menuX = Math.max(8, Math.min(r.left, window.innerWidth - this.menuW - 8));
+    this.menuMaxW = window.innerWidth - this.menuX - 8;
     // Estimate the rendered height from the option count (capped by the menu's
     // max-height) so short menus hug the button when flipping upward and tall ones
     // don't overhang the viewport bottom.
@@ -242,7 +252,24 @@ export class SelectMenuComponent implements OnDestroy {
     if (!menu?.parentNode) return;
     this.movedMenu = menu;
     this.menuHome = menu.parentNode;
+    // On <body> the menu leaves its opener's stacking context, so a picker inside a modal
+    // (the CSV import sheet, at 1450) opened its menu *under* the modal. It takes the layer
+    // of the highest layered ancestor instead, one above it. It only ever rises: on the page
+    // the global .app-menu layer (400) still applies.
+    const layer = SelectMenuComponent.layerOf(this.host.nativeElement);
+    menu.style.zIndex = layer !== null && layer >= 400 ? String(layer + 1) : '';
     document.body.appendChild(menu);
+  }
+
+  /** The highest z-index among the positioned ancestors of `el`, or null when none sets one. */
+  static layerOf(el: HTMLElement): number | null {
+    let layer: number | null = null;
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const style = getComputedStyle(e);
+      const z = parseInt(style.zIndex, 10);
+      if (style.position !== 'static' && Number.isFinite(z)) layer = Math.max(layer ?? z, z);
+    }
+    return layer;
   }
 
   /**
