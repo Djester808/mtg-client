@@ -145,4 +145,67 @@ describe('SelectMenuComponent', () => {
 
     expect(document.querySelector('.app-menu-empty')!.textContent).toContain('Loading…');
   });
+
+  // ---- The safe area (MtgEngine#259) ----------------------------------------------------
+  // A desktop browser has no notch, so --safe-* stand in for env(safe-area-inset-*), which is
+  // all they read on a phone. The menu must stay off the glass, not merely on the viewport.
+
+  describe('on a notched screen', () => {
+    const root = document.documentElement;
+    const host = (): HTMLElement => fixture.nativeElement;
+    /** The menu's box where it settles: app-menu-in starts it 4px higher. */
+    function menu(): DOMRect {
+      const el = document.querySelector<HTMLElement>('.asm-menu')!;
+      el.style.animation = 'none';
+      return el.getBoundingClientRect();
+    }
+
+    /** Pins the trigger, 140 wide and flush with the right edge, at `top`. */
+    function parkTrigger(top: number): void {
+      Object.assign(host().style, {
+        position: 'fixed',
+        right: '0',
+        width: '140px',
+        top: `${top}px`,
+      });
+    }
+
+    afterEach(() =>
+      ['right', 'bottom'].forEach((edge) => root.style.removeProperty(`--safe-${edge}`)),
+    );
+
+    it('opens from a bottom-right trigger without crossing the right or bottom inset', () => {
+      root.style.setProperty('--safe-right', '40px');
+      root.style.setProperty('--safe-bottom', '34px');
+      // 130 below the trigger: room for the three options on a bare viewport, not above the
+      // home indicator.
+      parkTrigger(innerHeight - 130 - 30);
+
+      button().click();
+      fixture.detectChanges();
+
+      const trigger = button().getBoundingClientRect();
+      expect(menu().right).toBeLessThanOrEqual(root.clientWidth - 40);
+      expect(menu().bottom).toBeLessThanOrEqual(root.clientHeight - 34);
+      // Flipped above its trigger, and a short menu hugs it rather than floating off: its
+      // height is estimated at 33px a row, so it lands within a row of the 4px gap.
+      const gap = trigger.top - menu().bottom;
+      expect(gap).toBeGreaterThanOrEqual(4);
+      expect(gap).toBeLessThan(4 + 33);
+    });
+
+    it('scrolls rather than run under the home indicator when it can only open downward', () => {
+      component.options = Array.from({ length: 20 }, (_, i) => ({ value: `${i}`, label: `${i}` }));
+      fixture.detectChanges();
+      parkTrigger(40);
+      const bottomInset = innerHeight - 40 - 30 - 150;
+      root.style.setProperty('--safe-bottom', `${bottomInset}px`);
+
+      button().click();
+      fixture.detectChanges();
+
+      expect(menu().top).toBeGreaterThan(button().getBoundingClientRect().bottom);
+      expect(menu().bottom).toBeLessThanOrEqual(root.clientHeight - bottomInset);
+    });
+  });
 });
