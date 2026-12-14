@@ -36,9 +36,10 @@ export const DeckActions = createActionGroup({
     'Update Deck Meta Failure': props<{ error: string }>(),
 
     // Delete
-    'Delete Deck': props<{ id: string }>(),
+    // `name` is what the undo banner says was deleted.
+    'Delete Deck': props<{ id: string; name: string }>(),
     'Delete Deck Success': props<{ id: string }>(),
-    'Delete Deck Failure': props<{ error: string }>(),
+    'Delete Deck Failure': props<{ id: string; error: string }>(),
 
     // Re-fetch the active deck without blanking it (used to resync after a
     // failed optimistic card mutation).

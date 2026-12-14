@@ -44,6 +44,8 @@
           *ngFor="let col of collections$ | async; trackBy: trackById"
           [attr.data-col-id]="col.id"
           [class.is-merged-into]="mergedIntoId === col.id"
+          [class.is-pending]="deleting().has(col.id)"
+          [attr.aria-busy]="deleting().has(col.id) || null"
         >
           <!-- Cover art -->
           <div
@@ -59,7 +61,13 @@
           <div class="col-info">
             <!-- Name or rename input -->
             <h2 class="col-name" *ngIf="renamingColId !== col.id">
-              <a class="col-link" [routerLink]="['/collection', col.id]">{{ col.name }}</a>
+              <a
+                class="col-link"
+                [routerLink]="['/collection', col.id]"
+                [attr.aria-disabled]="deleting().has(col.id) || null"
+                [attr.tabindex]="deleting().has(col.id) ? -1 : null"
+                >{{ col.name }}</a
+              >
             </h2>
             <input
               *ngIf="renamingColId === col.id"
@@ -77,14 +85,16 @@
             </p>
 
             <div class="col-meta">
-              <span class="card-count"
+              <span class="card-count" *ngIf="!deleting().has(col.id); else deletingNote"
                 >{{ col.cardCount }} card{{ col.cardCount !== 1 ? 's' : '' }}</span
               >
+              <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
 
               <div class="col-actions" (click)="$event.stopPropagation()">
                 <button
                   type="button"
                   class="menu-btn"
+                  [disabled]="deleting().has(col.id)"
                   (click)="toggleMenu($event, col.id)"
                   [attr.aria-label]="'Options for ' + col.name"
                   aria-haspopup="menu"
@@ -211,7 +221,7 @@
     (closed)="closeMerge()"
   ></app-collection-picker-dialog>
 
-  <!-- Delete confirmation — the server delete is permanent. -->
+  <!-- Delete confirmation — the server hides the collection and offers a short Undo. -->
   <app-confirm-dialog
     *ngIf="deleteTarget as target"
     heading="Delete collection?"

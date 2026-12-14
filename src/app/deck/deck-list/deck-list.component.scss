@@ -1,5 +1,6 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/dialog' as *;
 
 :host {
   display: block;
@@ -230,6 +231,12 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+
+  // Its delete is in flight: dimmed and inert, so a late tap cannot open it (MtgEngine#27).
+  &.is-pending {
+    opacity: 0.55;
+    pointer-events: none;
+  }
 
   &:hover:not(.is-dragging) {
     border-color: rgba(167, 139, 250, 0.4);
@@ -584,19 +591,14 @@
 }
 
 .format-opt {
+  @include dialog-action-btn;
   flex: 1;
   padding: 9px 12px;
   background: var(--bg-raised);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   color: var(--text-secondary);
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
   letter-spacing: 0.12em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: all 0.15s;
 
   &:hover {
     border-color: var(--border-lit);
@@ -670,19 +672,13 @@
 }
 
 .import-tab {
+  @include dialog-action-btn;
   flex: 1;
   padding: 7px 12px;
   background: none;
   border: none;
-  border-radius: 6px;
   color: var(--text-dim);
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: all 0.15s;
 
   &:hover:not(:disabled) {
     color: var(--text-secondary);

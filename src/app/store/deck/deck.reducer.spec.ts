@@ -303,7 +303,27 @@ describe('deckReducer', () => {
   it('removes a deck on deleteDeckSuccess and stores error on deleteDeckFailure', () => {
     const base: DeckState = { ...initialState(), decks: [makeDeckDto({ id: 'deck-1' })] };
     expect(deckReducer(base, DeckActions.deleteDeckSuccess({ id: 'deck-1' })).decks).toHaveSize(0);
-    expect(deckReducer(base, DeckActions.deleteDeckFailure({ error: 'nope' })).error).toBe('nope');
+    expect(
+      deckReducer(base, DeckActions.deleteDeckFailure({ id: 'deck-1', error: 'nope' })).error,
+    ).toBe('nope');
+  });
+
+  // The tile stays on screen, pending, until the server answers (MtgEngine#27).
+  it('marks a deck pending while its delete is in flight, and clears it either way', () => {
+    const base: DeckState = {
+      ...initialState(),
+      decks: [makeDeckDto({ id: 'deck-1' }), makeDeckDto({ id: 'deck-2' })],
+    };
+    let state = deckReducer(base, DeckActions.deleteDeck({ id: 'deck-1', name: 'One' }));
+    state = deckReducer(state, DeckActions.deleteDeck({ id: 'deck-2', name: 'Two' }));
+    expect(state.deletingIds).toEqual(['deck-1', 'deck-2']);
+    expect(state.decks.map((d) => d.id)).toEqual(['deck-1', 'deck-2']);
+    state = deckReducer(state, DeckActions.deleteDeckSuccess({ id: 'deck-1' }));
+    expect(state.deletingIds).toEqual(['deck-2']);
+    expect(state.decks.map((d) => d.id)).toEqual(['deck-2']);
+    state = deckReducer(state, DeckActions.deleteDeckFailure({ id: 'deck-2', error: 'x' }));
+    expect(state.deletingIds).toEqual([]);
+    expect(state.decks.map((d) => d.id)).toEqual(['deck-2']);
   });
 
   it('marks only the published deck as published, so its delete warning is current', () => {

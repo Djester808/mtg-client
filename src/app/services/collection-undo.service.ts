@@ -10,6 +10,8 @@ export interface CollectionUndoOffer {
   collections: string[];
   kind: string;
   owner: string;
+  /** What the banner says instead of the generic sentence, e.g. which collection was deleted. */
+  label?: string;
 }
 @Injectable({ providedIn: 'root' })
 export class CollectionUndoService {
@@ -26,7 +28,7 @@ export class CollectionUndoService {
     for (const offer of this.additions()) map.set(offer.owner + '|' + offer.collections[0], offer);
     return map;
   });
-  accept(headers: HttpHeaders, owner: string | null): void {
+  accept(headers: HttpHeaders, owner: string | null, label?: string): void {
     const token = headers.get('X-Compleat-Undo'),
       expires = Date.parse(headers.get('X-Compleat-Undo-Expires') ?? '');
     if (
@@ -43,6 +45,7 @@ export class CollectionUndoService {
       collections: (headers.get('X-Compleat-Undo-Collections') ?? '').split(',').filter(Boolean),
       kind: headers.get('X-Compleat-Undo-Kind') ?? 'edit',
       owner,
+      label,
     };
     if (!offer.collections.length) return;
     this.error.set('');

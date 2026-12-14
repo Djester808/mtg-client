@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
 
 @Component({
@@ -43,6 +43,9 @@ describe('ConfirmDialogComponent', () => {
   });
 
   afterEach(() => {
+    // A fresh click ends any double-click guard a Confirm left armed, so it cannot reach the
+    // next test.
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     fixture.destroy();
     (fixture.nativeElement as HTMLElement).remove();
   });
@@ -104,5 +107,51 @@ describe('ConfirmDialogComponent', () => {
     ok.dispatchEvent(tab);
     expect(tab.defaultPrevented).toBeTrue();
     expect(document.activeElement).toBe(panel()!.querySelector('.confirm-cancel'));
+  });
+
+  // The dialog closes on the first click of a double-click, so the second lands on whatever was
+  // under it: on the collection list, the tile of the collection being deleted (MtgEngine#27).
+  describe('after Confirm', () => {
+    const click = (target: HTMLElement, detail: number): MouseEvent => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    it('drops the second click of a double-click before anything under it sees it', fakeAsync(() => {
+      const trigger = fixture.nativeElement.querySelector('.trigger') as HTMLButtonElement;
+      const seen = jasmine.createSpy('seen');
+      trigger.addEventListener('click', seen);
+      panel()!.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+      fixture.detectChanges();
+
+      tick(599);
+      const second = click(trigger, 2);
+      expect(second.defaultPrevented).toBeTrue();
+      expect(seen).not.toHaveBeenCalled();
+      tick(1);
+      expect(click(trigger, 2).defaultPrevented).toBeFalse();
+      expect(seen).toHaveBeenCalledTimes(1);
+    }));
+
+    it('ends the guard at the next fresh click, which goes through', fakeAsync(() => {
+      const trigger = fixture.nativeElement.querySelector('.trigger') as HTMLButtonElement;
+      const seen = jasmine.createSpy('seen');
+      trigger.addEventListener('click', seen);
+      panel()!.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+      fixture.detectChanges();
+
+      expect(click(trigger, 2).defaultPrevented).toBeTrue();
+      expect(click(trigger, 1).defaultPrevented).toBeFalse();
+      expect(click(trigger, 2).defaultPrevented).toBeFalse();
+      expect(seen).toHaveBeenCalledTimes(2);
+    }));
+
+    it('leaves clicks alone when the dialog is cancelled', () => {
+      const trigger = fixture.nativeElement.querySelector('.trigger') as HTMLButtonElement;
+      panel()!.querySelector<HTMLButtonElement>('.confirm-cancel')!.click();
+      fixture.detectChanges();
+      expect(click(trigger, 2).defaultPrevented).toBeFalse();
+    });
   });
 });
