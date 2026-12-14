@@ -30,6 +30,10 @@
           {
             "selector": "CallExpression[callee.property.name='matchMedia'] > Literal[value=/width:/]",
             "message": "Breakpoints live in shared/breakpoints.service.ts, not inline. Three components each grew their own matchMedia('(max-width: 639.98px)') and the width ended up in five files, agreeing with styles/_breakpoints.scss by luck. Inject BreakpointsService and read isPhone()/isNavCollapsed()."
+          },
+          {
+            "selector": "MemberExpression[property.name='randomUUID']",
+            "message": "crypto.randomUUID() exists only in a secure context, so on plain http over the LAN it is undefined and the call throws (it blanked the life counter, MtgEngine#185). Use randomUuid() from utils/uuid.ts."
           }
         ]
       }

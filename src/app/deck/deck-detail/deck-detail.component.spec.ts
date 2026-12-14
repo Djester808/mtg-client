@@ -747,6 +747,24 @@ describe('DeckDetailComponent — free column target', () => {
     localStorage.clear();
   });
 
+  it('adds a free column with a fresh id on plain http, where crypto.randomUUID does not exist', async () => {
+    const { component } = await setup();
+    component.freeColumns = [{ id: 'col-a', label: 'A', cardIds: [] }];
+    const proto = Crypto.prototype as { randomUUID?: unknown };
+    const original = Object.getOwnPropertyDescriptor(proto, 'randomUUID');
+    delete proto.randomUUID;
+    try {
+      component.addFreeColumn();
+    } finally {
+      if (original) Object.defineProperty(proto, 'randomUUID', original);
+    }
+    expect(component.freeColumns.length).toBe(2);
+    expect(component.freeColumns[1].label).toBe('New Column');
+    expect(component.freeColumns[1].id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+
   it('selectFreeCol sets selectedFreeColId', async () => {
     const { component } = await setup();
     component.freeColumns = [

@@ -43,6 +43,7 @@ import {
   buildTypeLine,
   colorIdentityViolations as identityViolations,
 } from '../../utils/card.utils';
+import { randomUuid } from '../../utils/uuid';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardFilters } from '../../models/card-filters';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -609,7 +610,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const prevFilter = this.filters.query;
     this.filters.query = '';
     this.freeColumns = this.getGroups(deck).map((g) => ({
-      id: crypto.randomUUID(),
+      id: randomUuid(),
       label: g.label,
       cardIds: g.cards.flatMap((c) => Array(this.cardCount(c)).fill(c.id)),
     }));
@@ -936,7 +937,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.freeColumns = [
       ...this.freeColumns,
       {
-        id: crypto.randomUUID(),
+        id: randomUuid(),
         label: 'New Column',
         cardIds: [],
       },
