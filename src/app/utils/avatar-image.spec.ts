@@ -48,6 +48,18 @@ describe('prepareImage', () => {
     expect(prepared.blob.size).toBeLessThanOrEqual(512 * 1024);
   });
 
+  it('lets go of the photo once it is encoded', async () => {
+    // The picked file is read through an object URL; one left alive pins the whole original
+    // photo in memory for as long as the page is open.
+    let url = '';
+    const create = URL.createObjectURL.bind(URL);
+    spyOn(URL, 'createObjectURL').and.callFake((blob: Blob | MediaSource) => (url = create(blob)));
+
+    await prepareImage(await pngFile(64, 64), 256, 512 * 1024);
+
+    await expectAsync(fetch(url)).toBeRejected();
+  });
+
   it('rejects a file that is not an image', async () => {
     const notAnImage = new File(['hello'], 'notes.txt', { type: 'text/plain' });
 
