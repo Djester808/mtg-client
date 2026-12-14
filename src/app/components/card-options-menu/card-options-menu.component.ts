@@ -8,9 +8,13 @@ import {
   EventEmitter,
   HostListener,
   Input,
+  OnChanges,
   OnDestroy,
+  OnInit,
   Output,
 } from '@angular/core';
+import { safeAreaBox } from '../../shared/shell-metrics';
+import { MenuPlacement, placeMenu } from '../../shared/menu-placement';
 @Component({
   selector: 'app-card-options-menu',
   standalone: true,
@@ -18,8 +22,9 @@ import {
   template: `<div
     class="card-options"
     role="menu"
-    [style.left.px]="left"
-    [style.top.px]="top"
+    [style.left.px]="placement.left"
+    [style.top.px]="placement.top"
+    [style.maxHeight.px]="placement.maxHeight"
     (pointerdown)="$event.stopPropagation()"
     (click)="$event.stopPropagation()"
     (keydown)="key($event)"
@@ -46,7 +51,7 @@ import {
   styleUrls: ['./card-options-menu.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CardOptionsMenuComponent implements AfterViewInit, OnDestroy {
+export class CardOptionsMenuComponent implements OnChanges, OnInit, AfterViewInit, OnDestroy {
   @Input() extraActions: readonly { id: string; label: string }[] = [];
   @Output() extraAction = new EventEmitter<string>();
   @Input() actionLabel = '';
@@ -62,20 +67,31 @@ export class CardOptionsMenuComponent implements AfterViewInit, OnDestroy {
     private host: ElementRef<HTMLElement>,
     private changes: ChangeDetectorRef,
   ) {}
+  /**
+   * Where the menu sits: at the pointer, inside the safe area rather than the viewport, so no
+   * edge lands under a notch, a rounded corner or the home indicator. Worked out when the
+   * inputs change and on resize, not on every change-detection pass.
+   */
+  placement: MenuPlacement = { left: 0, top: 0, maxHeight: 0, maxWidth: 0, bottom: null };
+  ngOnChanges(): void {
+    this.place();
+  }
+  /** ngOnChanges does not run for a menu whose host binds no inputs. */
+  ngOnInit(): void {
+    this.place();
+  }
   @HostListener('window:resize') onResize(): void {
+    this.place();
     this.changes.markForCheck();
   }
-  get left(): number {
-    return Math.max(4, Math.min(this.x, innerWidth - 190));
-  }
-  get top(): number {
-    return Math.max(
-      4,
-      Math.min(
-        this.y,
-        innerHeight - ((this.actionLabel ? 148 : 104) + this.extraActions.length * 44),
-      ),
-    );
+  private place(): void {
+    // 180 is .card-options' min-width; each item is a 44px row inside 4px padding.
+    const height = (this.actionLabel ? 148 : 104) + this.extraActions.length * 44;
+    const point = { left: this.x, top: this.y, right: this.x, bottom: this.y };
+    this.placement = placeMenu(point, { width: 180, height }, safeAreaBox(document), {
+      gap: 0,
+      edge: 4,
+    });
   }
   ngAfterViewInit(): void {
     this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
