@@ -1,5 +1,6 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/safe-area' as *;
 
 :host {
   display: contents;
@@ -60,6 +61,8 @@
     max-height: none;
     border-radius: 0;
     border: none;
+    // The whole screen, above the bar, so .modal-close-btn would sit under the island.
+    @include safe-area-padding;
   }
   background: var(--bg-deep);
   border: 1px solid var(--border-dim);

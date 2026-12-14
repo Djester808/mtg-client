@@ -19,11 +19,13 @@ describe('navBarBottom', () => {
     expect(navBarBottom(document)).toBe(99);
   });
 
-  it('is 0 for a document with no window to compute styles in', () => {
-    expect(navBarBottom(document.implementation.createHTMLDocument(''))).toBe(0);
+  it('leaves nothing behind in the page it measured', () => {
+    const before = document.body.childElementCount;
+    navBarBottom(document);
+    expect(document.body.childElementCount).toBe(before);
   });
 
-  it('is 0 in a document that does not carry the shell tokens', () => {
+  it('is 0, the top of the screen, in a document that does not carry the shell tokens', () => {
     const frame = document.createElement('iframe');
     document.body.appendChild(frame);
     try {

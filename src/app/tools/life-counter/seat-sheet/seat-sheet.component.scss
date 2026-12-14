@@ -1,5 +1,6 @@
 @use '../../../../styles/breakpoints' as *;
 @use '../../../../styles/detail-page' as *;
+@use '../../../../styles/safe-area' as *;
 
 :host {
   position: fixed;
@@ -26,6 +27,8 @@
   background: var(--bg-surface);
   border-left: 1px solid var(--border-subtle);
   box-shadow: -12px 0 40px rgb(0 0 0 / 0.5);
+  // Docked right, top to bottom, above the bar: its header would sit under the island.
+  @include safe-area-padding((top, right, bottom));
 }
 
 // Below the phone breakpoint a side panel is the screen, not a strip beside it.
@@ -34,6 +37,7 @@
     inset: 0;
     width: 100%;
     border-left: none;
+    @include safe-area-padding;
   }
 }
 

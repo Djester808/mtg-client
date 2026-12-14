@@ -41,6 +41,10 @@ describe('TileQtySheetComponent', () => {
       await render();
       const sheet = document.querySelector<HTMLElement>('.qty-sheet')!;
       expect(getComputedStyle(sheet).paddingBottom).toBe('34px');
+      // Layout box, not the client rect: the entry animation translates the sheet.
+      expect(sheet.offsetTop + sheet.offsetHeight)
+        .withContext('still runs to the bottom edge, under the indicator')
+        .toBe(window.innerHeight);
     } finally {
       document.documentElement.style.removeProperty('--safe-bottom');
     }

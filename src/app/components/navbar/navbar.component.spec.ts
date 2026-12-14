@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
@@ -8,6 +8,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { ProfileApiService } from '../../services/profile-api.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
+import { StyledFrame, styledFrame } from '../../testing/styled-frame';
 
 /**
  * A BreakpointsService whose answers the test drives, so these run at whatever width the
@@ -372,5 +373,74 @@ describe('NavbarComponent safe areas', () => {
     const plain = measure().logo.left;
     root.style.setProperty('--safe-left', '59px');
     expect(measure().logo.left).toBe(plain + 59);
+  });
+});
+
+/**
+ * The toggle and drawer exist below $bp-nav and the rail above it, so the rendered navbar is
+ * laid out in styled frames of a landscape phone's size, on each side of the breakpoint,
+ * with iPhone 15 Pro landscape insets standing in for env(safe-area-inset-*).
+ */
+describe('NavbarComponent safe areas in landscape', () => {
+  let markup: string;
+  let fixture: ComponentFixture<NavbarComponent>;
+  const frames: StyledFrame[] = [];
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [NavbarComponent, HttpClientTestingModule],
+      providers: [
+        provideRouter([]),
+        provideMockStore({ initialState: { auth: { user: null, token: null } } }),
+        { provide: BreakpointsService, useValue: new FakeBreakpoints() },
+        { provide: UiPreferencesService, useValue: { state: signal({ navigation: 'compact' }) } },
+      ],
+    });
+    // Kept alive until the test ends: Angular drops a component's styles from the page
+    // once its last instance is destroyed, and the frames copy them from there.
+    fixture = TestBed.createComponent(NavbarComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleMenu();
+    fixture.detectChanges();
+    markup = fixture.nativeElement.outerHTML;
+  });
+
+  afterEach(() => {
+    frames.splice(0).forEach((f) => f.frame.remove());
+    fixture.destroy();
+  });
+
+  async function landscape(width: number, height: number): Promise<StyledFrame> {
+    const f = await styledFrame(width, height);
+    frames.push(f);
+    const root = f.doc.documentElement.style;
+    root.setProperty('--safe-left', '59px');
+    root.setProperty('--safe-right', '59px');
+    root.setProperty('--safe-bottom', '21px');
+    f.doc.body.innerHTML = markup;
+    return f;
+  }
+
+  it('keeps the toggle and the drawer rows clear of the notch and the corners', async () => {
+    const { doc, win } = await landscape(852, 393);
+    const toggle = doc.querySelector('.nav-toggle')!.getBoundingClientRect();
+    expect(toggle.right)
+      .withContext('12px in from the right inset')
+      .toBe(852 - 59 - 12);
+    const row = doc.querySelector('.mobile-nav-link')!.getBoundingClientRect();
+    expect(row.left)
+      .withContext('12px in from the left inset')
+      .toBe(59 + 12);
+    expect(row.right).toBe(852 - 59 - 12);
+    const drawer = win.getComputedStyle(doc.querySelector('.mobile-nav')!);
+    expect(drawer.paddingBottom).withContext('12px above the home indicator').toBe('33px');
+  });
+
+  it('widens the rail by the left inset and keeps its icons out of it', async () => {
+    const { doc, win } = await landscape(932, 430);
+    const rail = doc.querySelector<HTMLElement>('.desktop-rail')!;
+    expect(rail.getBoundingClientRect().width).toBe(64 + 59);
+    expect(rail.querySelector('a')!.getBoundingClientRect().left).toBe(59 + 8);
+    expect(win.getComputedStyle(rail).paddingBottom).toBe('33px');
   });
 });

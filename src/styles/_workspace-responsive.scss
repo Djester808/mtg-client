@@ -1,4 +1,5 @@
 @use 'breakpoints' as *;
+@use 'safe-area' as *;
 
 @mixin workspace-layouts {
   // Computed grids reflow. A saved free board keeps its authored coordinates.
@@ -131,6 +132,8 @@
       z-index: 400;
       border-left: 0;
       transition: none;
+      // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+      @include safe-area-padding((bottom));
     }
     :is(app-card-search-panel, app-mana-suggest-panel, app-deck-suggestions-panel) .panel-close,
     app-deck-detail .panel-close {

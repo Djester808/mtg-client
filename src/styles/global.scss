@@ -7,6 +7,7 @@
 @use 'breakpoints' as *;
 @use 'filter-bar' as *;
 @use 'detail-page' as *;
+@use 'safe-area' as *;
 @tailwind components;
 @tailwind utilities;
 
@@ -79,14 +80,6 @@
   // Where the page starts: the bottom edge of the bar. Everything pinned under the bar
   // (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top));
-}
-
-// Registered so that it computes to a length: getComputedStyle then reads "99px" rather than
-// the unresolved calc(), which is what shell-metrics.ts needs to place menus below the bar.
-@property --nav-top {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0px;
 }
 
 // ---- Reset ------------------------------------------------
@@ -1058,6 +1051,8 @@ app-card-search-panel {
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 
@@ -4059,6 +4054,8 @@ app-deck-detail {
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 
@@ -4104,6 +4101,8 @@ app-deck-detail {
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 
@@ -4145,6 +4144,8 @@ app-deck-detail {
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 
@@ -4191,6 +4192,8 @@ app-deck-detail {
         z-index: 400;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
+        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
+        @include safe-area-padding((bottom));
       }
     }
 

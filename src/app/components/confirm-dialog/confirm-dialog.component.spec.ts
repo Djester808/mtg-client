@@ -58,6 +58,28 @@ describe('ConfirmDialogComponent', () => {
     expect(description?.textContent).toContain('cannot be undone');
   });
 
+  // The overlay covers the screen above the bar. A desktop browser has no notch: the --safe-*
+  // tokens stand in for env(safe-area-inset-*) on a phone.
+  it('keeps even a full panel inside the safe area, clear of the island and indicator', () => {
+    const root = document.documentElement;
+    root.style.setProperty('--safe-top', '59px');
+    root.style.setProperty('--safe-bottom', '34px');
+    try {
+      const p = panel()!;
+      // Content taller than any screen, so the height cap is what decides where it sits.
+      p.style.height = '5000px';
+      p.style.animation = 'none'; // measure where it rests, not mid-entry
+      const box = p.getBoundingClientRect();
+      expect(box.top).withContext('below the island').toBeGreaterThanOrEqual(59);
+      expect(box.bottom)
+        .withContext('above the indicator')
+        .toBeLessThanOrEqual(window.innerHeight - 34);
+    } finally {
+      root.style.removeProperty('--safe-top');
+      root.style.removeProperty('--safe-bottom');
+    }
+  });
+
   it('labels the confirm button with the action', () => {
     expect(panel()!.querySelector('.confirm-ok')!.textContent!.trim()).toBe('Delete');
   });
