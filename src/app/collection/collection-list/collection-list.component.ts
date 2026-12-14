@@ -189,11 +189,9 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   closeMenuFromKeys(): void {
     const id = this.menuColId;
     this.closeMenu();
-    if (id) {
-      this.host.nativeElement
-        .querySelector<HTMLElement>(`.collection-card[data-col-id="${id}"] .menu-btn`)
-        ?.focus({ preventScroll: true });
-    }
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`.collection-card[data-col-id="${id}"] .menu-btn`)
+      ?.focus({ preventScroll: true });
   }
 
   // ---- Inline rename -------------------------------------
