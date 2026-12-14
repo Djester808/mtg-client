@@ -113,6 +113,18 @@ describe('AccountSafetyComponent (MtgEngine#139)', () => {
     expect(button('Show deck again').disabled).toBeFalse();
   });
 
+  it('keeps a player blocked and says what failed when an unblock fails', () => {
+    load();
+    button('Unblock alice').click();
+    http
+      .expectOne('/api/safety/blocks/alice')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(rows().some((r) => r.includes('alice'))).toBeTrue();
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
+    expect(button('Unblock alice').disabled).toBeFalse();
+  });
+
   it('offers Try again when the lists do not load, and loads again', () => {
     const hidden = http.expectOne('/api/safety/hidden');
     http.expectOne('/api/safety/blocks').flush(null, { status: 500, statusText: 'Server Error' });

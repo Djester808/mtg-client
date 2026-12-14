@@ -347,7 +347,11 @@ describe('Forum copy finish preservation', () => {
 });
 
 describe('Forum detail report, hide and block (MtgEngine#139)', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  // overrideSelector changes the shared memoized selector; undo it or later suites see this viewer.
+  afterEach(() => {
+    TestBed.inject(MockStore).resetSelectors();
+    TestBed.resetTestingModule();
+  });
 
   const comment = (id: string, authorUsername: string) => ({
     id,

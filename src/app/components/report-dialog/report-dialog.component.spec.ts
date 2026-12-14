@@ -1,6 +1,7 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { ReportDialogComponent } from './report-dialog.component';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ReportDialogComponent, reportError } from './report-dialog.component';
 import { REPORT_REASONS } from '../../models/safety.models';
 
 describe('ReportDialogComponent (MtgEngine#139)', () => {
@@ -97,6 +98,17 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
       .flush({ detail: 'internal' }, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
     expect(el.querySelector('.report-error')?.textContent).toContain('did not send');
+  });
+
+  it("trusts the server's sentence only for a 4xx that carries one", () => {
+    const fallback = 'The report did not send. Check your connection and try again.';
+    const err = (status: number, error: unknown) => new HttpErrorResponse({ status, error });
+    expect(reportError(err(400, { detail: 'Bad kind.' }))).toBe('Bad kind.');
+    expect(reportError(err(499, { detail: 'Edge.' }))).toBe('Edge.');
+    expect(reportError(err(399, { detail: 'Redirect.' }))).toBe(fallback);
+    expect(reportError(err(500, { detail: 'Stack trace' }))).toBe(fallback);
+    expect(reportError(err(409, { detail: 42 }))).toBe(fallback);
+    expect(reportError(err(0, null))).toBe(fallback);
   });
 
   it('cancels on Escape, but not while sending', async () => {

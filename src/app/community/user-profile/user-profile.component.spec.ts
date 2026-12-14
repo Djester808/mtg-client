@@ -109,9 +109,10 @@ describe('UserProfileComponent', () => {
       const fixture = TestBed.createComponent(UserProfileComponent);
       fixture.detectChanges();
       http.expectOne('/api/users/Nissa').flush(makeProfile());
-      http
-        .expectOne('/api/safety/blocks')
-        .flush([{ username: 'NISSA', blockedAt: '2026-12-01T00:00:00Z' }]);
+      http.expectOne('/api/safety/blocks').flush([
+        { username: 'Liliana', blockedAt: '2026-11-01T00:00:00Z' },
+        { username: 'NISSA', blockedAt: '2026-12-01T00:00:00Z' },
+      ]);
       fixture.detectChanges();
       expect(menu(fixture)).not.toBeNull();
       expect(fixture.nativeElement.querySelector('.up-blocked')?.textContent).toContain(
@@ -136,7 +137,11 @@ describe('UserProfileComponent', () => {
     });
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    // signIn() overrides the shared memoized selector; undo it or later suites see this viewer.
+    TestBed.inject(MockStore).resetSelectors();
+  });
   it('cancels old profiles and resets pagination when the route changes', () => {
     const fixture = TestBed.createComponent(UserProfileComponent);
     fixture.detectChanges();

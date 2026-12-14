@@ -38,7 +38,8 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     fixture.destroy();
   });
 
-  const trigger = () => fixture.nativeElement.querySelector('.content-menu-btn') as HTMLButtonElement;
+  const trigger = () =>
+    fixture.nativeElement.querySelector('.content-menu-btn') as HTMLButtonElement;
   const open = () => {
     trigger().click();
     fixture.detectChanges();
@@ -157,7 +158,7 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       .expectOne('/api/safety/hidden/Post/id-1')
       .flush(null, { status: 500, statusText: 'Server Error' });
     expect(removed).toBe(0);
-    expect(toasts[0]).toContain('ERR');
+    expect(toasts).toEqual(['ERR That did not go through. Check your connection and try again.']);
     expect(trigger().disabled).toBeFalse();
   });
 

@@ -43,7 +43,9 @@ export class AccountSafetyComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err) => {
-        this.error.set(describeHttpError(err, 'Your hidden and blocked lists could not be loaded.'));
+        this.error.set(
+          describeHttpError(err, 'Your hidden and blocked lists could not be loaded.'),
+        );
         this.loading.set(false);
       },
     });

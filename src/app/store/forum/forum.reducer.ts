@@ -132,14 +132,18 @@ export const forumReducer = createReducer(
     };
   }),
 
-  on(ForumActions.deleteCommentSuccess, ForumActions.commentHidden, (state, { commentId, postId }) => {
-    if (!state.activePost || state.activePost.id !== postId) return state;
-    return {
-      ...state,
-      activePost: {
-        ...state.activePost,
-        comments: state.activePost.comments.filter((c) => c.id !== commentId),
-      },
-    };
-  }),
+  on(
+    ForumActions.deleteCommentSuccess,
+    ForumActions.commentHidden,
+    (state, { commentId, postId }) => {
+      if (!state.activePost || state.activePost.id !== postId) return state;
+      return {
+        ...state,
+        activePost: {
+          ...state.activePost,
+          comments: state.activePost.comments.filter((c) => c.id !== commentId),
+        },
+      };
+    },
+  ),
 );
