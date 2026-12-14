@@ -8,3 +8,8 @@ export const selectDecks = createSelector(selectDeckState, (s) => s.decks);
 export const selectActiveDeck = createSelector(selectDeckState, (s) => s.activeDeck);
 export const selectDeckLoading = createSelector(selectDeckState, (s) => s.loading);
 export const selectDeckError = createSelector(selectDeckState, (s) => s.error);
+/** Decks whose delete is still in flight. */
+export const selectDeletingDeckIds = createSelector(
+  (state: AppState) => selectDeckState(state).deletingIds,
+  (ids): ReadonlySet<string> => new Set(ids ?? []),
+);

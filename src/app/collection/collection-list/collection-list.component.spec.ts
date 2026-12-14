@@ -219,7 +219,7 @@ describe('CollectionListComponent — delete and create', () => {
     return { ...ctx, el, dialog };
   }
 
-  const deleteAction = CollectionActions.deleteCollection({ id: 'col-1' });
+  const deleteAction = CollectionActions.deleteCollection({ id: 'col-1', name: 'Binder A' });
 
   it('clicking Delete in the menu sends nothing until the user confirms', async () => {
     const { store, dialog } = await clickDelete();
@@ -227,12 +227,12 @@ describe('CollectionListComponent — delete and create', () => {
     expect(dialog()).not.toBeNull();
   });
 
-  it('the confirmation names the collection, its card count, and that it cannot be undone', async () => {
+  it('the confirmation names the collection, its card count, and how long Undo lasts', async () => {
     const { dialog } = await clickDelete('Binder A', 3);
     const text = dialog()!.textContent ?? '';
     expect(text).toContain('Binder A');
     expect(text).toContain('3 cards');
-    expect(text).toContain('cannot be undone');
+    expect(text).toContain('You can undo it for a few seconds afterwards.');
     expect(dialog()!.getAttribute('role')).toBe('alertdialog');
   });
 
@@ -400,6 +400,37 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     ]);
     expect(links.map((a) => a.textContent!.trim())).toEqual(['Binder A', 'Binder B']);
     expect(links[0].closest('h2')).not.toBeNull();
+  });
+
+  // While its delete is in flight the tile stays, but cannot be opened or deleted again
+  // (MtgEngine#27); the other tiles are untouched.
+  it('marks only the tile being deleted as pending, busy and unopenable', async () => {
+    const { el, fixture, store } = await withTiles();
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: [
+          makeCol({ id: 'col-1', name: 'Binder A' }),
+          makeCol({ id: 'col-2', name: 'Binder B' }),
+        ],
+        deletingIds: ['col-2'],
+      },
+    });
+    fixture.detectChanges();
+    const tiles = Array.from(el.querySelectorAll<HTMLElement>('.collection-card'));
+    expect(tiles.map((t) => t.classList.contains('is-pending'))).toEqual([false, true]);
+    expect(tiles.map((t) => t.getAttribute('aria-busy'))).toEqual([null, 'true']);
+    expect(tiles.map((t) => t.querySelector('.card-count')!.textContent!.trim())).toEqual([
+      '3 cards',
+      'Deleting…',
+    ]);
+    expect(tiles.map((t) => t.querySelector<HTMLButtonElement>('.menu-btn')!.disabled)).toEqual([
+      false,
+      true,
+    ]);
+    const links = tiles.map((t) => t.querySelector<HTMLAnchorElement>('a.col-link')!);
+    expect(links.map((a) => a.getAttribute('aria-disabled'))).toEqual([null, 'true']);
+    expect(links.map((a) => a.getAttribute('tabindex'))).toEqual([null, '-1']);
   });
 
   it('the 3-dot trigger is named for its collection and reports the menu it opens', async () => {

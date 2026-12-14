@@ -250,6 +250,12 @@
   &.is-merged-into {
     animation: cl-merge-land 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
+
+  // Its delete is in flight: dimmed and inert, so a late tap cannot open it (MtgEngine#27).
+  &.is-pending {
+    opacity: 0.55;
+    pointer-events: none;
+  }
 }
 
 @keyframes cl-merge-land {

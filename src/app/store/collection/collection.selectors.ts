@@ -12,6 +12,12 @@ export const selectActiveCollection = createSelector(
   (s) => s.activeCollection,
 );
 
+/** Collections whose delete is still in flight. */
+export const selectDeletingCollectionIds = createSelector(
+  (state: AppState) => selectCollectionState(state).deletingIds,
+  (ids): ReadonlySet<string> => new Set(ids ?? []),
+);
+
 export const selectCollectionsLoading = createSelector(selectCollectionState, (s) => s.listLoading);
 
 /** Why the collection list failed to load, or null. */
