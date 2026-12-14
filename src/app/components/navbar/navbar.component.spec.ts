@@ -362,7 +362,9 @@ describe('NavbarComponent safe areas', () => {
     const { bar, logo } = measure();
     expect(bar.top).withContext('the bar still starts at the screen edge').toBe(0);
     expect(bar.height).withContext('the 52px row plus the inset').toBe(99);
-    expect(logo.top).withContext('nothing in the row sits under the notch').toBeGreaterThanOrEqual(47);
+    expect(logo.top)
+      .withContext('nothing in the row sits under the notch')
+      .toBeGreaterThanOrEqual(47);
     expect(logo.bottom).toBeLessThanOrEqual(99);
   });
 

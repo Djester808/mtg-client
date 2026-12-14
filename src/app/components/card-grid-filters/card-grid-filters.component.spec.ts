@@ -210,10 +210,16 @@ describe('CardGridFiltersComponent', () => {
 
 describe('Grid controls viewport placement', () => {
   it('uses the space below when there is room for controls', () => {
-    expect(gridMenuPlacement({ top: 100, bottom: 160 }, 800, 52)).toEqual({ up: false, height: 624 });
+    expect(gridMenuPlacement({ top: 100, bottom: 160 }, 800, 52)).toEqual({
+      up: false,
+      height: 624,
+    });
   });
   it('opens upward when controls would otherwise run below the screen', () => {
-    expect(gridMenuPlacement({ top: 550, bottom: 610 }, 667, 52)).toEqual({ up: true, height: 482 });
+    expect(gridMenuPlacement({ top: 550, bottom: 610 }, 667, 52)).toEqual({
+      up: true,
+      height: 482,
+    });
   });
   it('opens, marks the OnPush view, and closes through the same control', () => {
     const { c, marks, el } = make();

@@ -135,11 +135,15 @@ describe('AppComponent', () => {
       const bar = fixture.nativeElement.querySelector('.top-bar').getBoundingClientRect();
       expect(bar.height).withContext('bar box, notch included').toBe(99);
       expect(main.marginTop).withContext('page starts where the bar ends').toBe('99px');
-      expect(main.height).withContext('and fills the rest').toBe(`${window.innerHeight - 99}px`);
+      expect(main.height)
+        .withContext('and fills the rest')
+        .toBe(`${window.innerHeight - 99}px`);
       expect(main.paddingLeft).toBe('59px');
       expect(main.paddingRight).toBe('31px');
       const skip = fixture.nativeElement.querySelector('.skip-link').getBoundingClientRect();
-      expect(skip.bottom).withContext('the unfocused skip link stays off screen').toBeLessThanOrEqual(0);
+      expect(skip.bottom)
+        .withContext('the unfocused skip link stays off screen')
+        .toBeLessThanOrEqual(0);
     } finally {
       fixture.destroy();
       ['--safe-top', '--safe-left', '--safe-right'].forEach((p) => root.style.removeProperty(p));

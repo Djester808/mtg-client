@@ -9,6 +9,8 @@
 export function navBarBottom(doc: Document): number {
   const view = doc.defaultView;
   if (!view) return 0;
-  const value = parseFloat(view.getComputedStyle(doc.documentElement).getPropertyValue('--nav-top'));
+  const value = parseFloat(
+    view.getComputedStyle(doc.documentElement).getPropertyValue('--nav-top'),
+  );
   return Number.isFinite(value) ? value : 0;
 }
