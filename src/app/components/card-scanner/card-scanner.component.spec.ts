@@ -1,7 +1,10 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { CardScannerComponent } from './card-scanner.component';
-import { CardApiService } from '../../services/card-api.service';
+import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
+import { ChangeDetectorRef } from '@angular/core';
+import { Observable, of, throwError } from 'rxjs';
+import { CardScannerComponent, ScannedCard } from './card-scanner.component';
+import { CardApiService, CardVisionResult } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
+import { CardDto, PrintingDto } from '../../models/card.models';
 
 describe('CardScannerComponent — dialog semantics', () => {
   let fixture: ComponentFixture<CardScannerComponent>;
@@ -62,4 +65,133 @@ describe('CardScannerComponent — dialog semantics', () => {
     );
     expect(closed).toBe(1);
   });
+});
+
+// MtgEngine#123: the review used to show the scanned printing and then add the card's
+// default printing as a nonfoil. These drive a scan with the camera and the vision call
+// replaced (the services are the boundary), then press the review's own controls.
+describe('CardScannerComponent — what Add to Collection hands back', () => {
+  const card = {
+    oracleId: 'oracle-bolt',
+    name: 'Lightning Bolt',
+    cardTypes: ['Instant'],
+  } as unknown as CardDto;
+  const printing = (scryfallId: string, setCode: string) =>
+    ({ scryfallId, setCode, setName: setCode, collectorNumber: '1' }) as PrintingDto;
+  // The catalog's default printing comes first, as the API lists them.
+  const PRINTINGS = [
+    printing('scry-msc', 'msc'),
+    printing('scry-m11', 'm11'),
+    printing('scry-a25', 'a25'),
+  ];
+  const IDENTIFIED: CardVisionResult = {
+    cardName: 'Lightning Bolt',
+    collectorNumber: '149',
+    setName: 'Magic 2011',
+    setCode: 'm11',
+    oracleId: 'oracle-bolt',
+    scryfallId: 'scry-m11',
+    verified: true,
+    error: null,
+  };
+
+  let fixture: ComponentFixture<CardScannerComponent>;
+  let el: HTMLElement;
+  let found: ScannedCard[];
+
+  function setup(printings: () => Observable<PrintingDto[]>): void {
+    TestBed.configureTestingModule({
+      imports: [CardScannerComponent],
+      providers: [
+        {
+          provide: CardApiService,
+          useValue: { identifyCard: () => of(IDENTIFIED), loadCard: () => of(card) },
+        },
+        { provide: PrintingsService, useValue: { get: printings } },
+      ],
+    });
+    fixture = TestBed.createComponent(CardScannerComponent);
+    el = fixture.nativeElement;
+    found = [];
+    fixture.componentInstance.cardFound.subscribe((s) => found.push(s));
+    fixture.detectChanges();
+  }
+
+  /** A scan that the camera has already framed: press Scan Now and let the review load. */
+  function scan(): void {
+    const c = fixture.componentInstance;
+    c.state = 'previewing';
+    (c as unknown as { active: boolean }).active = true; // set by the camera starting
+    c.cardDetected = true;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck(); // OnPush
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.scan-now-btn')!.click();
+    flushMicrotasks();
+    tick(60);
+    fixture.detectChanges();
+  }
+
+  const add = () =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.result-actions button'))
+      .find((b) => b.textContent!.includes('Add to Collection'))!
+      .click();
+
+  afterEach(() => fixture.destroy());
+
+  it('adds the printing the scanner identified, as a nonfoil, not the default printing', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    scan();
+    expect(el.querySelector('.printing-thumb.selected')!.textContent).toContain('M11');
+
+    add();
+
+    expect(found).toEqual([{ oracleId: 'oracle-bolt', scryfallId: 'scry-m11', finish: 'nonfoil' }]);
+  }));
+
+  it('adds the printing picked in review instead', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    scan();
+
+    el.querySelectorAll<HTMLButtonElement>('.printing-thumb')[2].click();
+    tick(60);
+    add();
+
+    expect(found.map((s) => s.scryfallId)).toEqual(['scry-a25']);
+  }));
+
+  it('keeps the identified printing when the printing list fails to load', fakeAsync(() => {
+    setup(() => throwError(() => new Error('offline')));
+    scan();
+
+    add();
+
+    expect(found.map((s) => s.scryfallId)).toEqual(['scry-m11']);
+  }));
+
+  for (const finish of ['foil', 'etched'] as const) {
+    it(`adds the ${finish} finish chosen in review`, fakeAsync(() => {
+      setup(() => of(PRINTINGS));
+      scan();
+
+      el.querySelector<HTMLInputElement>(`.finish-option input[value="${finish}"]`)!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('.finish-option.selected')!.textContent!.trim()).toBe(
+        finish === 'foil' ? 'Foil' : 'Etched',
+      );
+      add();
+
+      expect(found.map((s) => [s.scryfallId, s.finish])).toEqual([['scry-m11', finish]]);
+    }));
+  }
+
+  it('names the finish group and starts on Nonfoil', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    scan();
+
+    const group = el.querySelector('fieldset.finish-section')!;
+    expect(group.querySelector('legend')!.textContent!.trim()).toBe('Finish');
+    const checked = group.querySelector<HTMLInputElement>('input:checked')!;
+    expect(checked.value).toBe('nonfoil');
+    expect(checked.closest('label')!.textContent!.trim()).toBe('Nonfoil');
+  }));
 });

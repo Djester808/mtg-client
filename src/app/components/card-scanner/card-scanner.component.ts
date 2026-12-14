@@ -13,6 +13,7 @@ import { firstValueFrom } from 'rxjs';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
+import { CardFinish } from '../../models/collection.models';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -27,6 +28,17 @@ interface CardRegion {
   y: number;
   w: number;
   h: number; // video-pixel coords
+}
+
+/**
+ * What the scanner hands back when the user adds the card: the card, the printing to
+ * store, and the finish of the copy. `scryfallId` is null only when no printing could be
+ * determined.
+ */
+export interface ScannedCard {
+  oracleId: string;
+  scryfallId: string | null;
+  finish: CardFinish;
 }
 
 // Downsample resolution for edge detection
@@ -53,7 +65,15 @@ const ALPHA = 0.25; // smoothing factor for bounding box
 })
 export class CardScannerComponent implements OnDestroy {
   @Output() closed = new EventEmitter<void>();
-  @Output() cardFound = new EventEmitter<CardDto>();
+  @Output() cardFound = new EventEmitter<ScannedCard>();
+
+  readonly finishes: readonly { value: CardFinish; label: string }[] = [
+    { value: 'nonfoil', label: 'Nonfoil' },
+    { value: 'foil', label: 'Foil' },
+    { value: 'etched', label: 'Etched' },
+  ];
+  /** Finish of the copy in hand. Kept across Scan Again: it is usually the same card. */
+  finish: CardFinish = 'nonfoil';
 
   @ViewChild('videoEl') videoEl!: ElementRef<HTMLVideoElement>;
   @ViewChild('canvasEl') canvasEl!: ElementRef<HTMLCanvasElement>;
@@ -506,6 +526,11 @@ export class CardScannerComponent implements OnDestroy {
     }, 50);
   }
 
+  selectFinish(finish: CardFinish): void {
+    this.finish = finish;
+    this.cdr.markForCheck();
+  }
+
   private scrollSelectedIntoView(): void {
     const el = this.host.nativeElement.querySelector(
       '.printing-thumb.selected',
@@ -517,18 +542,9 @@ export class CardScannerComponent implements OnDestroy {
 
   confirm(): void {
     if (!this.matchedCard) return;
-    const card: CardDto = this.selectedPrinting
-      ? {
-          ...this.matchedCard,
-          setCode: this.selectedPrinting.setCode,
-          imageUriNormal: this.selectedPrinting.imageUriNormal ?? this.matchedCard.imageUriNormal,
-          imageUriSmall: this.selectedPrinting.imageUriSmall ?? this.matchedCard.imageUriSmall,
-          imageUriLarge: this.selectedPrinting.imageUriLarge ?? this.matchedCard.imageUriLarge,
-          imageUriNormalBack:
-            this.selectedPrinting.imageUriNormalBack ?? this.matchedCard.imageUriNormalBack,
-        }
-      : this.matchedCard;
-    this.cardFound.emit(card);
+    // The picked printing wins; without a printing list, the one the API identified.
+    const scryfallId = this.selectedPrinting?.scryfallId ?? this.detectedScryfallId;
+    this.cardFound.emit({ oracleId: this.matchedCard.oracleId, scryfallId, finish: this.finish });
   }
 
   retry(): void {

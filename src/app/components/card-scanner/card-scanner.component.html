@@ -115,6 +115,26 @@
         </div>
       </div>
 
+      <fieldset class="finish-section">
+        <legend class="printing-label">Finish</legend>
+        <div class="finish-options">
+          <label
+            class="finish-option"
+            *ngFor="let f of finishes"
+            [class.selected]="finish === f.value"
+          >
+            <input
+              type="radio"
+              name="scan-finish"
+              [value]="f.value"
+              [checked]="finish === f.value"
+              (change)="selectFinish(f.value)"
+            />
+            {{ f.label }}
+          </label>
+        </div>
+      </fieldset>
+
       <div class="result-actions">
         <button class="scan-btn secondary" (click)="retry()">
           <i class="bi bi-arrow-repeat"></i> Scan Again
