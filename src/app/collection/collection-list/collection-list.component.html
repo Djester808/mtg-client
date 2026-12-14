@@ -69,7 +69,13 @@
               >
 
               <div class="col-actions" (click)="$event.stopPropagation()">
-                <button class="menu-btn" (click)="toggleMenu($event, col.id)" title="Options">
+                <button
+                  class="menu-btn"
+                  (click)="toggleMenu($event, col.id)"
+                  title="Options"
+                  [attr.aria-label]="'Options for ' + col.name"
+                  [attr.aria-expanded]="menuColId === col.id"
+                >
                   <i class="bi bi-three-dots-vertical"></i>
                 </button>
 

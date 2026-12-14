@@ -4,6 +4,7 @@ import {
   OnDestroy,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  ElementRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
@@ -22,12 +23,25 @@ import { DeckActions } from '../../store/deck/deck.actions';
 import { selectDecks, selectDeckLoading } from '../../store/deck/deck.selectors';
 import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
+import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
+import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
+import {
+  focusListCreateButton,
+  focusTileMenuButton,
+} from '../../components/confirm-dialog/delete-focus';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 @Component({
   selector: 'app-deck-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, CoverPickerModalComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    ReactiveFormsModule,
+    RouterLink,
+    CoverPickerModalComponent,
+    ConfirmDialogComponent,
+  ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,6 +64,10 @@ export class DeckListComponent implements OnInit, OnDestroy {
   renameDraft = '';
 
   coverPickerDeck: DeckDto | null = null;
+
+  /** The deck waiting on the delete confirmation, or null when it is closed. */
+  deleteTarget: DeckDto | null = null;
+  deleteMessage = '';
 
   dragDeckId: string | null = null;
   dragOverDeckId: string | null = null;
@@ -74,6 +92,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
     private fb: FormBuilder,
     private cdr: ChangeDetectorRef,
     private deckApi: DeckApiService,
+    private host: ElementRef<HTMLElement>,
   ) {
     this.decks$ = this.store.select(selectDecks);
     this.loading$ = this.store.select(selectDeckLoading);
@@ -170,9 +189,40 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.closeFormatModal();
   }
 
-  deleteDeck(event: Event, id: string): void {
+  // ---- Delete --------------------------------------------
+
+  /**
+   * Deleting a deck is permanent on the server, and a published deck takes its forum post and
+   * every comment on it along, so the menu item only opens the confirmation. Focus moves to the
+   * tile's menu button first because the menu item goes away when the menu closes; the dialog
+   * hands focus back to whatever was focused when it opened.
+   */
+  requestDelete(event: Event, deck: DeckDto): void {
     event.stopPropagation();
-    this.store.dispatch(DeckActions.deleteDeck({ id }));
+    focusTileMenuButton(event, '.deck-actions');
+    this.menuDeckId = null;
+    this.deleteTarget = deck;
+    this.deleteMessage = describeDeletion(
+      'deck',
+      deck.cardCount,
+      deck.isPublished ? 'its forum post and every comment on it' : undefined,
+    );
+    this.cdr.markForCheck();
+  }
+
+  confirmDelete(): void {
+    const deck = this.deleteTarget;
+    if (!deck) return;
+    this.store.dispatch(DeckActions.deleteDeck({ id: deck.id }));
+    this.deleteTarget = null;
+    // Close the dialog now, so its focus return happens before ours.
+    this.cdr.detectChanges();
+    focusListCreateButton(this.host.nativeElement);
+  }
+
+  cancelDelete(): void {
+    this.deleteTarget = null;
+    this.cdr.markForCheck();
   }
 
   coverUri(deck: DeckDto): string | null {

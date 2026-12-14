@@ -25,6 +25,8 @@ export interface DeckDto {
   commanderOracleId: string | null;
   secondaryCommanderOracleId?: string | null;
   cardCount: number;
+  /** The deck has a forum post; deleting the deck removes the post and its comments. */
+  isPublished: boolean;
   createdAt: string;
   updatedAt: string;
 }

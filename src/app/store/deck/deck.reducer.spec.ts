@@ -1,5 +1,6 @@
 import { deckReducer, DeckState } from './deck.reducer';
 import { DeckActions } from './deck.actions';
+import { ForumActions } from '../forum/forum.actions';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { CollectionCardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
@@ -16,6 +17,7 @@ function makeDeckDto(overrides: Partial<DeckDto> = {}): DeckDto {
     format: 'commander',
     commanderOracleId: null,
     cardCount: 0,
+    isPublished: false,
     createdAt: '2024-01-01',
     updatedAt: '2024-01-01',
     ...overrides,
@@ -264,6 +266,31 @@ describe('deckReducer', () => {
     const base: DeckState = { ...initialState(), decks: [makeDeckDto({ id: 'deck-1' })] };
     expect(deckReducer(base, DeckActions.deleteDeckSuccess({ id: 'deck-1' })).decks).toHaveSize(0);
     expect(deckReducer(base, DeckActions.deleteDeckFailure({ error: 'nope' })).error).toBe('nope');
+  });
+
+  it('marks only the published deck as published, so its delete warning is current', () => {
+    const base: DeckState = {
+      ...initialState(),
+      decks: [makeDeckDto({ id: 'deck-1' }), makeDeckDto({ id: 'deck-2' })],
+    };
+    const post = {
+      id: 'post-1',
+      deckId: 'deck-2',
+      authorUsername: 'player1',
+      deckName: 'My Deck',
+      deckCoverUri: null,
+      deckFormat: 'commander',
+      description: null,
+      colorIdentity: [],
+      cardCount: 0,
+      commentCount: 0,
+      publishedAt: '2024-01-01T00:00:00Z',
+    };
+    const decks = deckReducer(base, ForumActions.publishDeckSuccess({ post })).decks;
+    expect(decks.map((d) => [d.id, d.isPublished])).toEqual([
+      ['deck-1', false],
+      ['deck-2', true],
+    ]);
   });
 
   it('stores error on card mutation failures', () => {
