@@ -4,6 +4,7 @@ import {
   Directive,
   ElementRef,
   HostListener,
+  Input,
   OnDestroy,
   inject,
 } from '@angular/core';
@@ -11,6 +12,19 @@ import {
 /** Keeps keyboard focus in a modal and returns it to the control that opened it. */
 @Directive({ selector: '[appDialogFocus]', standalone: true })
 export class DialogFocusDirective implements AfterViewInit, OnDestroy {
+  /**
+   * Whether Tab stays inside. A dialog shown without its backdrop (the search panel's
+   * floating preview) is not modal: focus goes in and comes back, but Tab may leave it.
+   */
+  @Input() trapFocus = true;
+  /**
+   * Where focus goes back to, as a selector looked up when the dialog closes. For an opener
+   * that can be re-rendered while the dialog is open (an edit in a tile's touch sheet
+   * rebuilds the tile), so the element focused at open may be gone by then. Falls back to
+   * that element when nothing matches.
+   */
+  @Input() returnFocusTo: string | null = null;
+
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private previous: HTMLElement | null = null;
@@ -22,7 +36,7 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
     (preferred ?? this.controls()[0])?.focus({ preventScroll: true });
   }
   @HostListener('keydown', ['$event']) keydown(event: KeyboardEvent) {
-    if (event.key !== 'Tab') return;
+    if (event.key !== 'Tab' || !this.trapFocus) return;
     const controls = this.controls();
     if (!controls.length) {
       event.preventDefault();
@@ -39,7 +53,11 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
     }
   }
   ngOnDestroy() {
-    if (this.previous?.isConnected) this.previous.focus({ preventScroll: true });
+    const named = this.returnFocusTo
+      ? this.document.querySelector<HTMLElement>(this.returnFocusTo)
+      : null;
+    const target = named ?? this.previous;
+    if (target?.isConnected) target.focus({ preventScroll: true });
   }
   private controls() {
     return Array.from(

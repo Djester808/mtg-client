@@ -1,7 +1,6 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/detail-page' as *;
-@use '../../../styles/dialog' as *;
 
 :host {
   display: block;
@@ -255,56 +254,24 @@
 }
 
 // A tap leaves a sticky :hover behind on a touch screen, which would slide up the
-// 22 px strip under the finger. Touch gets the sheet below; the strip stays a keyboard
-// surface (focus-within) only.
+// 22 px strip under the finger, and the sheet hands focus back to the card when it closes.
+// Touch gets the sheet below; the strip rises only for a key on one of its own controls,
+// as on the deck's tiles.
 @include touch {
   .card-tile:hover {
     transform: none;
   }
 
-  .card-tile:not(:focus-within) .card-bottom {
+  .card-tile .card-bottom:not(:has(:focus-visible)) {
     @include tile-hover-strip-hidden;
   }
 }
 
-// The same controls in the touch sheet (projected, so this sheet's styles apply): one
-// row per finish, each button a full touch target.
+// The same controls in the touch sheet: app-tile-qty-sheet sizes them for a thumb.
 .qty-sheet-controls {
   display: flex;
   flex-direction: column;
   gap: 12px;
-
-  .ctrl-strip-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
-
-  .ctrl-btn {
-    width: $tap-min;
-    height: $tap-min;
-    border-radius: 8px;
-    font-size: calc(18px * var(--text-scale, 1));
-
-    // A finger gets no hover tint, so the press itself answers, at once.
-    &:active {
-      transform: scale(0.94);
-    }
-  }
-
-  .ctrl-label {
-    font-size: calc(15px * var(--text-scale, 1));
-  }
-
-  .set-select-menu ::ng-deep .asm-btn {
-    min-height: $tap-min;
-  }
-}
-
-.qty-sheet-details {
-  @include dialog-action-btn;
-  @include dialog-cancel;
-  width: 100%;
 }
 
 // Quantity control family (strip rows, −/+ buttons, labels) — shared mixin.

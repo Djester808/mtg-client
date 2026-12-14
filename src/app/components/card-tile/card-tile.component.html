@@ -6,6 +6,13 @@
 >
   <span class="ct-placeholder" *ngIf="!image">◈</span>
 
+  <!-- The tile's one keyboard stop (see CardOpenDirective): a key opens the card, a pointer
+       keeps the page's own click handling. -->
+  <button
+    [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
+    (keyOpen)="details.emit()"
+  ></button>
+
   <button
     class="ct-flip"
     *ngIf="hasBack"

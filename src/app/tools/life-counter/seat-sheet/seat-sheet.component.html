@@ -1,45 +1,36 @@
 <div class="sheet-scrim" (click)="closed.emit()"></div>
 
-<section class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="seat.name + ' options'">
+<section
+  class="sheet"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="seat.name + ' options'"
+  appDialogFocus
+>
   <header class="sheet-header">
     <h2 class="sheet-title"><i aria-hidden="true">◆</i>{{ seat.name }}</h2>
     <button type="button" class="sheet-close" (click)="closed.emit()" aria-label="Close">✕</button>
   </header>
 
-  <nav class="sheet-tabs" role="tablist">
+  <!-- Tabs: the shared tab keyboard model (arrows move and select). -->
+  <nav class="sheet-tabs" role="tablist" aria-label="Seat options" appTabKeys>
     <button
       type="button"
       role="tab"
       class="sheet-tab"
-      [class.active]="section === 'counters'"
-      [attr.aria-selected]="section === 'counters'"
-      (click)="section = 'counters'"
+      *ngFor="let tab of sections"
+      [id]="tabId(tab.key)"
+      [attr.aria-controls]="panelId"
+      [class.active]="section === tab.key"
+      [attr.aria-selected]="section === tab.key"
+      [attr.tabindex]="section === tab.key ? 0 : -1"
+      (click)="section = tab.key"
     >
-      Counters
-    </button>
-    <button
-      type="button"
-      role="tab"
-      class="sheet-tab"
-      [class.active]="section === 'commander'"
-      [attr.aria-selected]="section === 'commander'"
-      (click)="section = 'commander'"
-    >
-      Commander
-    </button>
-    <button
-      type="button"
-      role="tab"
-      class="sheet-tab"
-      [class.active]="section === 'seat'"
-      [attr.aria-selected]="section === 'seat'"
-      (click)="section = 'seat'"
-    >
-      Seat
+      {{ tab.label }}
     </button>
   </nav>
 
-  <div class="sheet-body">
+  <div class="sheet-body" role="tabpanel" [id]="panelId" [attr.aria-labelledby]="tabId(section)">
     <!-- ---- Counters ------------------------------------------------------------------ -->
     <ng-container *ngIf="section === 'counters'">
       <div class="row" *ngFor="let spec of counterSpecs" [class.is-lethal]="isLethal(spec)">
