@@ -6,14 +6,6 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable, tap, map } from 'rxjs';
 
-/** The collection export formats the API writes (MtgEngine `CollectionExportPresets`, #117). */
-export type CollectionExportFormat =
-  | 'csv'
-  | 'text'
-  | 'manabox'
-  | 'moxfield'
-  | 'archidekt'
-  | 'tcgplayer';
 import {
   CollectionDto,
   CollectionDetailDto,
@@ -36,6 +28,15 @@ import {
   CollectionImportResultDto,
   CollectionImportSource,
 } from '../models/collection-import.models';
+
+/** The collection export formats the API writes (MtgEngine `CollectionExportPresets`, #117). */
+export type CollectionExportFormat =
+  | 'csv'
+  | 'text'
+  | 'manabox'
+  | 'moxfield'
+  | 'archidekt'
+  | 'tcgplayer';
 
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {

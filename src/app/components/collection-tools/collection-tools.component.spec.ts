@@ -141,17 +141,16 @@ describe('Collection value and exports', () => {
       'Archidekt',
       'TCGplayer',
     ]);
-    // The plan on MtgEngine#117: Full CSV keeps everything (printings, finishes, prices, tags,
-    // notes) and reads back here; each app preset says which app's import it is for.
-    const full = exportRow('Full CSV').querySelector('.export-desc')!.textContent!;
-    for (const word of ['Keeps everything', 'printings', 'finishes', 'prices', 'tags', 'notes']) {
-      expect(full).withContext(word).toContain(word);
-    }
-    expect(full).toContain('Reads back here.');
-    // "One plain line on what it is for": the plan fixes no words for the plain list.
-    expect(
-      exportRow('Plain text').querySelector('.export-desc')!.textContent!.trim().length,
-    ).toBeGreaterThan(20);
+    // Full CSV keeps everything the file writes. It must not claim to read back: the import
+    // cannot read it yet (MtgEngine#338).
+    expect(exportRow('Full CSV').querySelector('.export-desc')!.textContent!.trim()).toBe(
+      'Keeps everything: printings, finishes, prices, tags and notes.',
+    );
+    // Plain text is what the export writes: a line per card and finish, *F* foil, *E* etched,
+    // then a details suffix. It is not a paste list.
+    expect(exportRow('Plain text').querySelector('.export-desc')!.textContent!.trim()).toBe(
+      'One line per card and finish: the count, the name (*F* foil, *E* etched) and its details, to read.',
+    );
     for (const app of ['ManaBox', 'Moxfield', 'Archidekt', 'TCGplayer']) {
       expect(exportRow(app).querySelector('.export-desc')!.textContent)
         .withContext(app)

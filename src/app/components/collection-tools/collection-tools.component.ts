@@ -20,14 +20,15 @@ const COLLECTION_EXPORT_OPTIONS: readonly ExportOption<CollectionExportFormat>[]
   {
     format: 'csv',
     label: 'Full CSV',
-    description: 'Keeps everything: printings, finishes, prices, tags and notes. Reads back here.',
+    description: 'Keeps everything: printings, finishes, prices, tags and notes.',
     copyable: false,
     fallbackFile: 'collection.csv',
   },
   {
     format: 'text',
     label: 'Plain text',
-    description: 'One line per card with its count, and *F* for foils, to read or paste.',
+    description:
+      'One line per card and finish: the count, the name (*F* foil, *E* etched) and its details, to read.',
     copyable: false,
     fallbackFile: 'collection.txt',
   },
