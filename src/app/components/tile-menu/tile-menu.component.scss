@@ -1,0 +1,77 @@
+@use '../../../styles/breakpoints' as *;
+
+// The one definition of a list tile's menu (MtgEngine#181). The deck and collection lists
+// each had a byte-identical copy of these rules, and only one of them had the 44 px rows.
+
+.tile-menu {
+  position: fixed;
+  // The layer every lifted popup uses (global .app-menu). It closes before any dialog its
+  // items open, so it never has to sit over one.
+  z-index: 400;
+  min-width: 160px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-lit);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+  animation: tile-menu-in 0.12s ease-out;
+}
+
+@keyframes tile-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  // Every row is a full touch target at every width: Delete sits one row from Merge and
+  // Cover, and a mis-tap on a phone lands on a neighbour.
+  min-height: $tap-min;
+  padding: 10px 16px;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--text-scale, 1));
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    background 0.12s,
+    color 0.12s;
+
+  &.menu-item-danger {
+    color: #e25050;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
+
+// On a touch screen :hover sticks to the last row tapped, so the tint is for real pointers.
+@include can-hover {
+  .menu-item:hover {
+    background: var(--bg-raised);
+    color: var(--text-primary);
+  }
+
+  .menu-item-danger:hover {
+    background: rgba(226, 80, 80, 0.1);
+    color: #ff6b6b;
+  }
+}
+
+.menu-divider {
+  height: 1px;
+  margin: 2px 0;
+  background: var(--border-dim);
+}

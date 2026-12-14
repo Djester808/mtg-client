@@ -33,13 +33,10 @@ import { CollectionPickerDialogComponent } from '../../components/collection-pic
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
-import {
-  focusListCreateButton,
-  focusTileMenuButton,
-} from '../../components/confirm-dialog/delete-focus';
+import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
+import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { flyCardGhost } from '../../shared/fly-card';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
-import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 
 @Component({
   selector: 'app-collection-list',
@@ -54,7 +51,7 @@ import { MenuKeysDirective } from '../../shared/menu-keys.directive';
     LoadErrorComponent,
     RouterLink,
     DialogFocusDirective,
-    MenuKeysDirective,
+    TileMenuComponent,
   ],
   templateUrl: './collection-list.component.html',
   styleUrls: ['./collection-list.component.scss'],
@@ -150,13 +147,11 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   /**
    * Deleting a collection takes every card row with it (Undo can bring them back for a few
-   * seconds), so the menu item only opens the confirmation. Focus moves to the tile's menu button first,
-   * because the menu item itself is removed when the menu closes; the dialog returns focus
-   * to whatever was focused when it opened.
+   * seconds), so the menu item only opens the confirmation. The tile menu has already given
+   * focus back to its trigger, and the dialog returns focus to whatever was focused when it
+   * opened.
    */
-  requestDelete(event: Event, col: CollectionDto): void {
-    event.stopPropagation();
-    focusTileMenuButton(event, '.col-actions');
+  requestDelete(col: CollectionDto): void {
     this.menuColId = null;
     this.deleteTarget = col;
     this.deleteMessage = describeDeletion('collection', col.cardCount);
@@ -199,19 +194,24 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** Escape or Tab in the menu: focus goes back to the trigger (Tab then moves on from it). */
-  closeMenuFromKeys(): void {
-    const id = this.menuColId;
-    this.closeMenu();
-    this.host.nativeElement
-      .querySelector<HTMLElement>(`.collection-card[data-col-id="${id}"] .menu-btn`)
-      ?.focus({ preventScroll: true });
+  readonly menuItems: readonly TileMenuItem[] = [
+    { id: 'rename', label: 'Rename', icon: 'bi-pencil' },
+    { id: 'cover', label: 'Set Cover Image', icon: 'bi-image' },
+    { id: 'merge', label: 'Merge Into…', icon: 'bi-box-arrow-in-right' },
+    { id: 'delete', label: 'Delete', icon: 'bi-trash', danger: true },
+  ];
+
+  /** The tile menu has already given focus back to the trigger, so a dialog returns it there. */
+  onMenuPick(id: string, col: CollectionDto): void {
+    if (id === 'rename') this.startRename(col);
+    else if (id === 'cover') this.openCoverPicker(col);
+    else if (id === 'merge') this.openMerge(col);
+    else if (id === 'delete') this.requestDelete(col);
   }
 
   // ---- Inline rename -------------------------------------
 
-  startRename(event: Event, col: CollectionDto): void {
-    event.stopPropagation();
+  startRename(col: CollectionDto): void {
     this.menuColId = null;
     this.renamingColId = col.id;
     this.renameDraft = col.name;
@@ -241,8 +241,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   // ---- Merge ----------------------------------------------
 
-  openMerge(event: Event, col: CollectionDto): void {
-    event.stopPropagation();
+  openMerge(col: CollectionDto): void {
     this.menuColId = null;
     this.mergeSource = col;
     this.mergeTargetId = null;
@@ -323,8 +322,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   // ---- Cover picker ---------------------------------------
 
-  openCoverPicker(event: Event, col: CollectionDto): void {
-    event.stopPropagation();
+  openCoverPicker(col: CollectionDto): void {
     this.menuColId = null;
     this.coverPickerCol = col;
     this.cdr.markForCheck();

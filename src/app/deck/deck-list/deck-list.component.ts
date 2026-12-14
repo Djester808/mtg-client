@@ -30,13 +30,10 @@ import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-a
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
-import {
-  focusListCreateButton,
-  focusTileMenuButton,
-} from '../../components/confirm-dialog/delete-focus';
+import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
+import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
-import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 @Component({
@@ -50,7 +47,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
     CoverPickerModalComponent,
     ConfirmDialogComponent,
     DialogFocusDirective,
-    MenuKeysDirective,
+    TileMenuComponent,
     TabKeysDirective,
   ],
   templateUrl: './deck-list.component.html',
@@ -177,10 +174,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   // ---- Format modal --------------------------------------
 
-  openFormatModal(event: Event, deck: DeckDto): void {
-    event.stopPropagation();
-    // The menu item goes away with the menu; the dialog returns focus to the trigger.
-    focusTileMenuButton(event, '.deck-actions');
+  openFormatModal(deck: DeckDto): void {
     this.menuDeckId = null;
     this.formatModalDeck = deck;
     this.formatDraft = deck.format ?? null;
@@ -209,9 +203,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
    * tile's menu button first because the menu item goes away when the menu closes; the dialog
    * hands focus back to whatever was focused when it opened.
    */
-  requestDelete(event: Event, deck: DeckDto): void {
-    event.stopPropagation();
-    focusTileMenuButton(event, '.deck-actions');
+  requestDelete(deck: DeckDto): void {
     this.menuDeckId = null;
     this.deleteTarget = deck;
     this.deleteMessage = describeDeletion(
@@ -258,10 +250,24 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  readonly menuItems: readonly TileMenuItem[] = [
+    { id: 'rename', label: 'Rename', icon: 'bi-pencil' },
+    { id: 'format', label: 'Set Format', icon: 'bi-grid' },
+    { id: 'cover', label: 'Set Cover Image', icon: 'bi-image' },
+    { id: 'delete', label: 'Delete', icon: 'bi-trash', danger: true },
+  ];
+
+  /** The tile menu has already given focus back to the trigger, so a dialog returns it there. */
+  onMenuPick(id: string, deck: DeckDto): void {
+    if (id === 'rename') this.startRename(deck);
+    else if (id === 'format') this.openFormatModal(deck);
+    else if (id === 'cover') this.openCoverPicker(deck);
+    else if (id === 'delete') this.requestDelete(deck);
+  }
+
   // ---- Inline rename -------------------------------------
 
-  startRename(event: Event, deck: DeckDto): void {
-    event.stopPropagation();
+  startRename(deck: DeckDto): void {
     this.menuDeckId = null;
     this.renamingDeckId = deck.id;
     this.renameDraft = deck.name;
@@ -363,9 +369,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   // ---- Cover picker ---------------------------------------
 
-  openCoverPicker(event: Event, deck: DeckDto): void {
-    event.stopPropagation();
-    focusTileMenuButton(event, '.deck-actions');
+  openCoverPicker(deck: DeckDto): void {
     this.menuDeckId = null;
     this.coverPickerDeck = deck;
     this.cdr.markForCheck();

@@ -90,7 +90,7 @@ describe('CollectionListComponent — inline rename', () => {
     const { component } = await setup();
     component.menuColId = 'col-1';
     const col = makeCol({ id: 'col-1', name: 'Deck Box' });
-    component.startRename(new MouseEvent('click'), col);
+    component.startRename(col);
     expect(component.renamingColId).toBe('col-1');
     expect(component.renameDraft).toBe('Deck Box');
     expect(component.menuColId).toBeNull();
@@ -154,7 +154,7 @@ describe('CollectionListComponent — cover picker', () => {
     const { component } = await setup();
     const col = makeCol({ id: 'col-1' });
     component.menuColId = 'col-1';
-    component.openCoverPicker(new MouseEvent('click'), col);
+    component.openCoverPicker(col);
     expect(component.coverPickerCol).toEqual(col);
     expect(component.menuColId).toBeNull();
   });
@@ -212,9 +212,9 @@ describe('CollectionListComponent — delete and create', () => {
     const el: HTMLElement = ctx.fixture.nativeElement;
     el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
     ctx.fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.menu-item-danger')!.click();
+    // The tile menu and the dialog both re-parent themselves to <body>.
+    document.querySelector<HTMLButtonElement>('.tile-menu .menu-item-danger')!.click();
     ctx.fixture.detectChanges();
-    // The dialog re-parents itself to <body>.
     const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
     return { ...ctx, el, dialog };
   }
@@ -441,13 +441,43 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     trigger.click();
     fixture.detectChanges();
-    const menu = el.querySelector<HTMLElement>('[role="menu"]')!;
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.getAttribute('aria-label')).toBe('Options for Binder B');
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
     expect(
       Array.from(menu.querySelectorAll('[role="menuitem"]')).map((i) => i.textContent!.trim()),
     ).toEqual(['Rename', 'Set Cover Image', 'Merge Into…', 'Delete']);
     expect(document.activeElement!.textContent!.trim()).toBe('Rename');
+  });
+
+  it('each tile menu row opens its own action for that collection, and nothing else', async () => {
+    const { component } = await withTiles();
+    const col = makeCol({ id: 'col-2', name: 'Binder B' });
+    const reset = () => {
+      component.renamingColId = null;
+      component.coverPickerCol = null;
+      component.mergeSource = null;
+      component.deleteTarget = null;
+      component.menuColId = 'col-2';
+    };
+    const state = () => [
+      component.menuColId,
+      component.renamingColId,
+      component.coverPickerCol?.id ?? null,
+      component.mergeSource?.id ?? null,
+      component.deleteTarget?.id ?? null,
+    ];
+    const after = (id: string) => {
+      reset();
+      component.onMenuPick(id, col);
+      return state();
+    };
+    expect(after('rename')).toEqual([null, 'col-2', null, null, null]);
+    expect(after('cover')).toEqual([null, null, 'col-2', null, null]);
+    expect(after('merge')).toEqual([null, null, null, 'col-2', null]);
+    expect(after('delete')).toEqual([null, null, null, null, 'col-2']);
+    expect(after('nonsense')).toEqual(['col-2', null, null, null, null]);
   });
 
   it("Escape in the menu closes it and puts focus back on that tile's trigger", async () => {
@@ -457,7 +487,7 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     fixture.detectChanges();
     key(document.activeElement!, 'Escape');
     fixture.detectChanges();
-    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -466,10 +496,10 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     const trigger = el.querySelectorAll<HTMLButtonElement>('.menu-btn')[1];
     trigger.click();
     fixture.detectChanges();
-    expect(el.querySelector('.col-menu')).not.toBeNull();
+    expect(document.querySelector('.tile-menu')).not.toBeNull();
     key(document.activeElement!, 'Tab');
     fixture.detectChanges();
-    expect(el.querySelector('.col-menu')).toBeNull();
+    expect(document.querySelector('.tile-menu')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
