@@ -37,8 +37,8 @@ export class TileQtySheetComponent {
    * (`CardOpenDirective`), looked up at close: a tap focuses nothing, and a − or + made in
    * the sheet can re-render the tile, so nothing held from the tap is reliable by then.
    */
-  @Input() set tileKey(key: string | null) {
-    this.returnTo = key === null ? null : `[data-tile-key="${CSS.escape(key)}"] .card-open`;
+  @Input() set tileKey(key: string) {
+    this.returnTo = `[data-tile-key="${CSS.escape(key)}"] .card-open`;
   }
   /** What `appDialogFocus` hands focus back to. */
   returnTo: string | null = null;

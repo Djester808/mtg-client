@@ -80,8 +80,12 @@ describe('DialogFocusDirective', () => {
     fixture.detectChanges();
     try {
       page.innerHTML = '<div data-tile="b"><button class="new">New</button></div>';
+      const fresh = page.querySelector<HTMLElement>('.new')!;
+      const focus = spyOn(fresh, 'focus').and.callThrough();
       fixture.destroy();
-      expect(document.activeElement).toBe(page.querySelector('.new'));
+      expect(document.activeElement).toBe(fresh);
+      // The card is already where the finger is: returning focus must not scroll the page.
+      expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
     } finally {
       page.remove();
     }
@@ -111,6 +115,20 @@ describe('DialogFocusDirective', () => {
     root.dispatchEvent(tab);
     expect(tab.defaultPrevented).toBeFalse();
     expect(document.activeElement).toBe(buttons[1]);
+    fixture.destroy();
+  });
+
+  it('leaves keys other than Tab alone, even on the last control of a trap', () => {
+    TestBed.configureTestingModule({ imports: [DialogHostComponent] });
+    const fixture = TestBed.createComponent(DialogHostComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement.querySelector('div');
+    const last = root.querySelectorAll<HTMLElement>('button')[1];
+    last.focus();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    root.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBeFalse();
+    expect(document.activeElement).toBe(last);
     fixture.destroy();
   });
 });
