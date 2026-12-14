@@ -19,6 +19,9 @@ class AlphaPageComponent {}
 })
 class BetaPageComponent {}
 
+@Component({ standalone: true, template: '<h1 tabindex="0">Tabbable</h1>' })
+class TabbablePageComponent {}
+
 @Component({ standalone: true, template: '<p>A full-screen tool with no heading.</p>' })
 class BarePageComponent {}
 
@@ -81,6 +84,7 @@ describe('RouteFocusService', () => {
           { path: 'alpha', title: 'Alpha', component: AlphaPageComponent },
           { path: 'beta', title: 'Beta', component: BetaPageComponent },
           { path: 'bare', title: 'Bare', component: BarePageComponent },
+          { path: 'tabbable', title: 'Tabbable', component: TabbablePageComponent },
           { path: 'late', title: 'Late', component: LatePageComponent },
           { path: 'swap', title: 'Swap', component: SwapPageComponent },
         ]),
@@ -182,5 +186,28 @@ describe('RouteFocusService', () => {
     await settle();
 
     expect(focused()).toBe('main');
+  });
+
+  it('keeps a tabindex the page gave its own heading', async () => {
+    await go('/alpha');
+
+    await go('/tabbable');
+
+    expect(focused()).toBe('Tabbable');
+    expect(main.querySelector('h1')!.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('does not pull focus back to a heading the person clicked away from', async () => {
+    await go('/alpha');
+    await go('/late');
+    dataArrived.set(true);
+    await settle();
+    expect(focused()).withContext('heading focused once it arrived').toBe('Late');
+
+    (document.activeElement as HTMLElement).blur();
+    main.appendChild(document.createElement('p'));
+    await settle();
+
+    expect(focused()).toBe('body');
   });
 });

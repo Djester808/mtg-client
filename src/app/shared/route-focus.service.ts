@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, inject, Injectable, NgZone, signal } from '@angular/core';
+import { inject, Injectable, NgZone, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
@@ -31,10 +31,6 @@ export class RouteFocusService {
   private lastPath: string | null = null;
   private stopSettling: (() => void) | null = null;
 
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopSettling?.());
-  }
-
   /** Starts moving focus into `main` after each navigation. Called once, by the shell. */
   watch(main: HTMLElement): void {
     this.router.events
@@ -55,43 +51,36 @@ export class RouteFocusService {
     const focusHeading = (): boolean => {
       const heading = main.querySelector('h1');
       if (!heading) return false;
-      if (heading === target && heading.isConnected) return true;
+      // Already ours: the person moved off it (to <body>, by clicking the page) on purpose.
+      if (heading === target) return true;
       if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
       target = heading;
       heading.focus();
       return true;
     };
-    // A focus that is not ours means the person (or the page itself) chose where to be.
-    const onFocusIn = (event: FocusEvent) => {
-      if (event.target !== target && event.target !== main) stop();
-    };
+    // Re-take focus only while it is still where we left it — on main, or dropped to <body>
+    // because the heading we focused was removed. Anything else the person (or the page
+    // itself) chose, and stays.
     const observer = new MutationObserver(() => {
       const active = this.doc.activeElement;
-      // Only re-take focus that was ours: still on main, or dropped to <body> because the
-      // heading we focused was removed.
-      if (active === main || active === this.doc.body || active === null) focusHeading();
+      if (active === main || active === this.doc.body) focusHeading();
     });
-    // Outside Angular: a pending timer in the zone would hold the app "unstable" for its length.
-    const timer = this.zone.runOutsideAngular(() => setTimeout(() => stop(), this.settleMs));
-    const stop = () => {
-      clearTimeout(timer);
-      observer.disconnect();
-      this.doc.removeEventListener('focusin', onFocusIn, true);
-      if (this.stopSettling === stop) this.stopSettling = null;
-    };
+    const stop = () => observer.disconnect();
     this.stopSettling = stop;
 
     // The routed page renders on the next change detection, after NavigationEnd.
     setTimeout(() => {
-      if (this.stopSettling !== stop) return;
+      if (this.stopSettling !== stop) return; // a newer navigation took over
       if (!focusHeading()) {
         target = main;
         main.focus();
         this.announcement.set(this.doc.title);
       }
+      // Outside Angular: a pending timer in the zone would hold the app "unstable" for its
+      // length, and the observer needs no change detection.
       this.zone.runOutsideAngular(() => {
-        this.doc.addEventListener('focusin', onFocusIn, true);
         observer.observe(main, { childList: true, subtree: true });
+        setTimeout(stop, this.settleMs);
       });
     });
   }

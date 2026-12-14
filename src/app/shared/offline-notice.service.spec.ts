@@ -84,10 +84,15 @@ describe('OfflineNoticeService teardown', () => {
   it('stops listening when the app is torn down', async () => {
     TestBed.inject(OfflineNoticeService).watch();
     const toasts = TestBed.inject(ToastService);
+    window.dispatchEvent(new Event('offline'));
+    const before = (await firstValueFrom(toasts.toasts$)).map((t) => t.message);
     TestBed.resetTestingModule();
 
+    window.dispatchEvent(new Event('online'));
     window.dispatchEvent(new Event('offline'));
 
-    expect(await firstValueFrom(toasts.toasts$)).toEqual([]);
+    const after = (await firstValueFrom(toasts.toasts$)).map((t) => t.message);
+    expect(after).withContext('no "Back online." and no second notice').toEqual(before);
+    expect(before.length).toBe(1);
   });
 });

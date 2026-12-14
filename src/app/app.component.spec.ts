@@ -3,6 +3,7 @@ import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideMockStore } from '@ngrx/store/testing';
 import { AppComponent } from './app.component';
 import { RouteFocusService } from './shared/route-focus.service';
@@ -10,7 +11,7 @@ import { RouteFocusService } from './shared/route-focus.service';
 describe('AppComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [AppComponent, HttpClientTestingModule, RouterTestingModule],
+      imports: [AppComponent, HttpClientTestingModule, RouterTestingModule, NoopAnimationsModule],
       providers: [provideMockStore({ initialState: { auth: { user: null, token: null } } })],
     });
   });
@@ -86,6 +87,20 @@ describe('AppComponent', () => {
     expect(fixture.nativeElement.querySelector('app-navbar')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-toast-container')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('router-outlet')).not.toBeNull();
+  });
+
+  it('puts up the offline notice when the connection drops', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+
+    window.dispatchEvent(new Event('offline'));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-toast-container').textContent).toContain(
+      'You’re offline',
+    );
+    window.dispatchEvent(new Event('online'));
+    fixture.destroy();
   });
 
   it('announces through a polite live region that is in the page before it speaks', () => {
