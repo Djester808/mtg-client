@@ -1,0 +1,37 @@
+// Sits inside the account page's column, which already carries the page padding.
+.email-verification {
+  padding: 0;
+  margin: 0;
+  max-width: none;
+}
+.verification-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  strong {
+    color: #ff8a5b;
+  }
+  i {
+    color: #ff8a5b;
+  }
+}
+.verification-status.is-verified {
+  strong,
+  i {
+    color: #6fcf8f;
+  }
+}
+.verification-email {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+// The live regions stay in the page so a message written into them is announced; empty,
+// they take no space. (Not display: none, which takes a region out of the tree.)
+.account-error:empty,
+.account-notice:empty {
+  margin: 0;
+}
+.verification-resend {
+  font-variant-numeric: tabular-nums;
+}

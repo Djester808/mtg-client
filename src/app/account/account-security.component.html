@@ -11,28 +11,8 @@
   <p class="account-notice" role="status" *ngIf="notice()">{{ notice() }}</p>
   <p role="status" *ngIf="busy()">Working…</p>
   <ng-container *ngIf="account() as me">
+    <app-email-verification />
     <app-account-identity />
-    <section>
-      <h2>Email verification</h2>
-      <p>{{ me.email }} · {{ me.emailVerified ? 'Verified' : 'Not verified' }}</p>
-      <form *ngIf="!me.emailVerified" #verification="ngForm" (ngSubmit)="verify()">
-        <label for="verification-code">Six-digit email code</label
-        ><input
-          id="verification-code"
-          name="code"
-          [(ngModel)]="code"
-          required
-          pattern="[0-9]{6}"
-          maxlength="6"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-        />
-        <div class="account-actions">
-          <button [disabled]="busy() || verification.invalid">Verify email</button
-          ><button type="button" (click)="resend()" [disabled]="busy()">Send new code</button>
-        </div>
-      </form>
-    </section>
     <section>
       <h2>Change password</h2>
       <p>Changing your password signs out every device, including this one.</p>

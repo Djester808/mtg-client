@@ -15,8 +15,6 @@ describe('Account management screens', () => {
       'deckPrivacy',
       'get',
       'sessions',
-      'verify',
-      'resend',
       'changePassword',
       'changeEmail',
       'revoke',
@@ -37,8 +35,6 @@ describe('Account management screens', () => {
     );
     api.sessions.and.returnValue(of([]));
     for (const method of [
-      'verify',
-      'resend',
       'changePassword',
       'changeEmail',
       'revoke',
@@ -52,23 +48,25 @@ describe('Account management screens', () => {
       imports: [AccountSecurityComponent, AccountRecoveryComponent],
       providers: [
         provideRouter([]),
-        provideMockStore(),
+        provideMockStore({ initialState: { auth: { token: 'jwt' } } }),
         { provide: AccountApiService, useValue: api },
         // The "Hidden and blocked" section has its own spec; here it only needs to load.
         { provide: SafetyApiService, useValue: { blocks: () => of([]), hidden: () => of([]) } },
       ],
     });
   });
-  it('shows account state and supports verification and session revocation', () => {
+  it('leads with the verification form and supports session revocation', async () => {
     const fixture = TestBed.createComponent(AccountSecurityComponent);
     fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
     const page = fixture.componentInstance;
-    expect(fixture.nativeElement.textContent).toContain('nissa@example.test');
-    page.code = '123456';
-    page.verify();
-    expect(api.verify).toHaveBeenCalledWith('123456');
-    page.resend();
-    expect(api.resend).toHaveBeenCalled();
+    // The verification form leads the page (its behaviour: email-verification.component.spec).
+    const first = fixture.nativeElement.querySelector(
+      'app-email-verification, app-account-identity',
+    );
+    expect(first.tagName.toLowerCase()).toBe('app-email-verification');
+    expect(first.textContent).toContain('nissa@example.test');
     page.revoke({
       id: 'other',
       deviceLabel: 'Other',
@@ -109,8 +107,8 @@ describe('Account management screens', () => {
     const fixture = TestBed.createComponent(AccountSecurityComponent);
     fixture.detectChanges();
     expect(fixture.componentInstance.error()).toContain('could not load');
-    api.resend.and.returnValue(throwError(() => new Error('offline')));
-    fixture.componentInstance.resend();
+    api.signOutAll.and.returnValue(throwError(() => new Error('offline')));
+    fixture.componentInstance.signOutAll();
     expect(fixture.componentInstance.error()).toContain('could not be saved');
     fixture.destroy();
   });

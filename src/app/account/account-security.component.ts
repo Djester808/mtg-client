@@ -1,6 +1,7 @@
 import { AccountIdentityComponent } from '../components/account-identity/account-identity.component';
 import { AccountNavComponent } from '../components/account-nav/account-nav.component';
 import { AccountSafetyComponent } from './account-safety.component';
+import { EmailVerificationComponent } from '../components/email-verification/email-verification.component';
 import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -19,6 +20,7 @@ import { describeHttpError } from '../utils/http-error.utils';
     AccountNavComponent,
     AccountSafetyComponent,
     CommonModule,
+    EmailVerificationComponent,
     FormsModule,
     RouterLink,
   ],
@@ -32,7 +34,6 @@ export class AccountSecurityComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  code = '';
   password = '';
   newPassword = '';
   email = '';
@@ -80,15 +81,6 @@ export class AccountSecurityComponent implements OnInit {
         this.error.set(describeHttpError(error, 'That change could not be saved.'));
       },
     });
-  }
-  verify() {
-    this.run(this.api.verify(this.code), 'Your email is verified.', false, true);
-  }
-  resend() {
-    this.run(
-      this.api.resend(),
-      'A new code has been requested. Check your inbox; requests are limited to one per minute.',
-    );
   }
   changePassword() {
     this.run(

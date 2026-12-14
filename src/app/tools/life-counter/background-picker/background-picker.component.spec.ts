@@ -36,7 +36,12 @@ describe('BackgroundPickerComponent', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    // The override sticks to the shared memoized selector; left in place it signs in every
+    // later spec that reads the session.
+    store.resetSelectors();
+  });
 
   it('searches cards once the typing settles', fakeAsync(() => {
     component.onQuery('ashaya');

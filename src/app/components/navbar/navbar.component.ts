@@ -20,6 +20,7 @@ import { UserAvatarComponent } from '../user-avatar/user-avatar.component';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { ProfileApiService } from '../../services/profile-api.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { EmailVerificationService } from '../../services/email-verification.service';
 
 /** One destination in the primary nav. */
 interface NavLink {
@@ -39,6 +40,14 @@ interface NavLink {
 })
 export class NavbarComponent {
   readonly preferences = inject(UiPreferencesService);
+  private readonly verification = inject(EmailVerificationService);
+  /**
+   * The account still has to enter its email code. The bar is on every page, so this is
+   * the prompt that survives where the shell banner cannot go (pages that fill the
+   * viewport, Home included) and after "Later": a dot on the account control and a
+   * "Verify your email" entry in its menu. Neither moves anything on the page.
+   */
+  readonly needsVerification = computed(() => this.verification.status() === 'unverified');
   readonly navSymbols = ['⌕', '▶', '▤', '▣', '♧', '◇', '?'];
   isLoggedIn$ = this.store.select(selectIsLoggedIn);
   accountOpen = signal(false);
