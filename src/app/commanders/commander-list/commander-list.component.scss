@@ -121,6 +121,13 @@
   display: flex;
   align-items: center;
   gap: 10px;
+
+  @include upto($bp-phone) {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+  }
 }
 
 .clf-row-top {
@@ -156,17 +163,6 @@
     .clf-sep {
       display: none;
     }
-  }
-}
-
-.clf-group {
-  @include upto($bp-phone) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    width: 100%;
   }
 }
 
@@ -240,10 +236,6 @@
 }
 
 .clf-clear {
-  @include touch {
-    min-height: $tap-min;
-  }
-
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -259,6 +251,10 @@
   &:hover {
     background: rgba(184, 0, 224, 0.1);
     color: var(--accent-text);
+  }
+
+  @include touch {
+    min-height: $tap-min;
   }
 }
 
