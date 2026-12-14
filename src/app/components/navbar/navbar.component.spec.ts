@@ -7,6 +7,7 @@ import { NavbarComponent } from './navbar.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { ProfileApiService } from '../../services/profile-api.service';
+import { UiPreferencesService } from '../../services/ui-preferences.service';
 
 /**
  * A BreakpointsService whose answers the test drives, so these run at whatever width the
@@ -183,5 +184,132 @@ describe('NavbarComponent avatar', () => {
     expect(profiles.myProfile()).toBeNull();
     expect(fixture.componentInstance.avatarUrl()).toBeNull();
     http.verify();
+  });
+});
+
+describe('NavbarComponent landmarks and keyboard', () => {
+  let bp: FakeBreakpoints;
+
+  beforeEach(() => {
+    bp = new FakeBreakpoints();
+    TestBed.configureTestingModule({
+      imports: [NavbarComponent, HttpClientTestingModule],
+      providers: [
+        provideRouter([]),
+        provideMockStore({
+          initialState: { auth: { username: 'Nissa', token: 'jwt' } },
+          selectors: [{ selector: selectIsLoggedIn, value: true }],
+        }),
+        { provide: BreakpointsService, useValue: bp },
+        // The rail renders only off the default 'top' preference; a stub keeps the choice
+        // out of localStorage, where it would leak into every later spec.
+        { provide: UiPreferencesService, useValue: { state: signal({ navigation: 'compact' }) } },
+      ],
+    });
+  });
+
+  afterEach(() => TestBed.inject(MockStore).resetSelectors());
+
+  /** Focus needs a connected element; a detached fixture never holds document.activeElement. */
+  function mount() {
+    const fixture = TestBed.createComponent(NavbarComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('names the bar, the drawer and the rail as three distinct navigation regions', () => {
+    const fixture = mount();
+    fixture.componentInstance.toggleMenu();
+    fixture.detectChanges();
+
+    const labels = Array.from(
+      fixture.nativeElement.querySelectorAll('nav') as NodeListOf<Element>,
+    ).map((n) => n.getAttribute('aria-label'));
+    expect(labels).toEqual(['Primary', 'Menu', 'Sidebar']);
+    expect(fixture.nativeElement.querySelector('aside'))
+      .withContext('no unlabelled aside left')
+      .toBeNull();
+    fixture.destroy();
+  });
+
+  it('announces whether the account menu is open', () => {
+    const fixture = mount();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.account-btn');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('type')).toBe('button');
+
+    button.click();
+    fixture.detectChanges();
+
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const controlled = fixture.nativeElement.querySelector(
+      '#' + button.getAttribute('aria-controls'),
+    );
+    expect(controlled).withContext('aria-controls names the open dropdown').not.toBeNull();
+    expect(controlled.classList).toContain('account-dropdown');
+    fixture.destroy();
+  });
+
+  it('returns focus to the account button when Escape closes the menu', () => {
+    // Spied rather than read from document.activeElement: below $bp-nav (the Karma window)
+    // the account cluster is display:none, and nothing in it can hold focus.
+    const fixture = mount();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.account-btn');
+    const focus = spyOn(button, 'focus');
+    button.click();
+    fixture.detectChanges();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.account-dropdown')).toBeNull();
+    expect(focus).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('leaves focus alone when Escape has no account menu to close', () => {
+    const fixture = mount();
+    const focus = spyOn(
+      fixture.nativeElement.querySelector('.account-btn') as HTMLElement,
+      'focus',
+    );
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(focus).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it('keeps focus in the open drawer and hands it back to the toggle on Escape', () => {
+    const fixture = mount();
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.nav-toggle');
+    toggle.focus();
+    toggle.click();
+    fixture.detectChanges();
+
+    const drawer: HTMLElement = fixture.nativeElement.querySelector('.mobile-nav');
+    expect(drawer.contains(document.activeElement))
+      .withContext('focus moves into the drawer')
+      .toBeTrue();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.mobile-nav')).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    fixture.destroy();
+  });
+
+  it('makes the rail inert while the drawer is open', () => {
+    const fixture = mount();
+    const rail: HTMLElement = fixture.nativeElement.querySelector('.desktop-rail');
+    expect(rail.hasAttribute('inert')).toBeFalse();
+
+    fixture.componentInstance.toggleMenu();
+    fixture.detectChanges();
+
+    expect(rail.hasAttribute('inert')).toBeTrue();
+    fixture.destroy();
   });
 });
