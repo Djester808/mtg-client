@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Actions, getEffectsMetadata } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
-import { BehaviorSubject, Subject, Subscription, map, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, Subscription, map, of, throwError } from 'rxjs';
 import { CollectionEffects } from './collection.effects';
 import { CollectionActions } from './collection.actions';
 import { CollectionDto } from '../../models/card.models';
@@ -230,5 +230,39 @@ describe('CollectionEffects — load failures', () => {
     sub = effects.notifyLoadFailure$.subscribe();
     actions.next(CollectionActions.loadCollectionFailure({ id: 'col-1', status: 0 }));
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+// The label is what the undo banner announces; the id on the failure is what lets the reducer
+// take the tile out of its pending state (MtgEngine#27).
+describe('CollectionEffects — delete', () => {
+  it('asks for an undo offer named after the collection, and reports which one failed', () => {
+    const actions = new Subject<Action>();
+    const api = jasmine.createSpyObj('api', ['deleteCollection']);
+    api.deleteCollection.and.returnValues(
+      of(void 0),
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+    const effects = new CollectionEffects(
+      new Actions(actions),
+      api as never,
+      {} as never,
+      { select: () => of(null) } as never,
+      { url: '/collection' } as never,
+    );
+    const out: Action[] = [];
+    const sub = effects.deleteCollection$.subscribe((a) => out.push(a));
+
+    actions.next(CollectionActions.deleteCollection({ id: 'col-1', name: 'Trade binder' }));
+    actions.next(CollectionActions.deleteCollection({ id: 'col-2', name: 'Bulk' }));
+
+    expect(api.deleteCollection.calls.allArgs()).toEqual([
+      ['col-1', 'Deleted “Trade binder”.'],
+      ['col-2', 'Deleted “Bulk”.'],
+    ]);
+    expect(out[0]).toEqual(CollectionActions.deleteCollectionSuccess({ id: 'col-1' }));
+    expect(out[1].type).toBe(CollectionActions.deleteCollectionFailure.type);
+    expect(out[1]).toEqual(jasmine.objectContaining({ id: 'col-2' }));
+    sub.unsubscribe();
   });
 });
