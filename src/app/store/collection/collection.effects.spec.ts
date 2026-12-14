@@ -233,8 +233,6 @@ describe('CollectionEffects — load failures', () => {
   });
 });
 
-// The label is what the undo banner announces; the id on the failure is what lets the reducer
-// take the tile out of its pending state (MtgEngine#27).
 // MtgEngine#218: a collection created over the "didn't load" panel is not added to a list
 // that never loaded. The page reloads the list instead, and says the create worked.
 describe('CollectionEffects — create after a failed list load', () => {
@@ -291,6 +289,8 @@ describe('CollectionEffects — create after a failed list load', () => {
   });
 });
 
+// The label is what the undo banner announces; the id on the failure is what lets the reducer
+// take the tile out of its pending state (MtgEngine#27).
 describe('CollectionEffects — delete', () => {
   it('asks for an undo offer named after the collection, and reports which one failed', () => {
     const actions = new Subject<Action>();

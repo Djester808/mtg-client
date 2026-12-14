@@ -267,7 +267,7 @@ describe('collectionReducer', () => {
   // ---- createCollection ----------------------------------------
 
   it('appends new collection summary on createCollectionSuccess', () => {
-    const detail = makeCollectionDetail({ id: 'new-col', name: 'New' });
+    const detail = makeCollectionDetail({ id: 'new-col', name: 'New', coverUri: 'https://c/1' });
     const base: CollectionState = {
       ...initialState(),
       collections: [makeCollectionDto({ id: 'existing' })],
@@ -279,6 +279,7 @@ describe('collectionReducer', () => {
     expect(state.collections).toHaveSize(2);
     expect(state.collections[1].id).toBe('new-col');
     expect(state.collections[1].cardCount).toBe(0);
+    expect(state.collections[1].coverUri).toBe('https://c/1');
   });
 
   // ---- deleteCollection ----------------------------------------
