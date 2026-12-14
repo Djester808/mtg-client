@@ -11,6 +11,11 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
+import { safeAreaBox } from '../../shared/shell-metrics';
+import { placeMenu } from '../../shared/menu-placement';
+
+/** The tallest the menu grows before it scrolls: `.app-menu`'s max-height in global.scss. */
+const MENU_MAX_H = 300;
 
 export interface SelectMenuOption {
   value: string;
@@ -60,6 +65,7 @@ export interface SelectMenuOption {
       [style.left.px]="menuX"
       [style.top.px]="menuY"
       [style.minWidth.px]="menuW"
+      [style.maxHeight.px]="menuMaxH"
     >
       <button
         type="button"
@@ -169,6 +175,7 @@ export class SelectMenuComponent implements OnDestroy {
   menuX = 0;
   menuY = 0;
   menuW = 0;
+  menuMaxH = MENU_MAX_H;
   /** Keyboard-highlighted option index while the menu is open. */
   activeIdx = -1;
 
@@ -201,16 +208,19 @@ export class SelectMenuComponent implements OnDestroy {
     if (!btn) return;
     const r = btn.getBoundingClientRect();
     this.menuW = Math.max(r.width, 120);
-    this.menuX = Math.min(r.left, window.innerWidth - this.menuW - 8);
     // Estimate the rendered height from the option count (capped by the menu's
     // max-height) so short menus hug the button when flipping upward and tall ones
-    // don't overhang the viewport bottom.
-    const est = Math.min(300, Math.max(1, this.options.length) * 33 + 10);
-    const below = window.innerHeight - r.bottom;
+    // don't overhang the bottom.
+    const height = Math.min(MENU_MAX_H, Math.max(1, this.options.length) * 33 + 10);
     // Viewport coordinates — correct only because the menu is lifted to <body> below.
     // Left in the template it would be laid out against any ancestor that establishes a
     // containing block for position: fixed (a transform or backdrop-filter is enough).
-    this.menuY = below < est + 12 && r.top > below ? Math.max(8, r.top - est - 6) : r.bottom + 4;
+    // Clamped to the safe area, not the viewport, whose edge on a notched phone is under the
+    // glass, a rounded corner or the home indicator.
+    const at = placeMenu(r, { width: this.menuW, height }, safeAreaBox(document));
+    this.menuX = at.left;
+    this.menuY = at.top;
+    this.menuMaxH = Math.min(MENU_MAX_H, at.maxHeight);
     this.activeIdx = this.options.findIndex((o) => o.value === this.value);
     this.open = true;
     // Render the menu now, then lift it out to <body>. position: fixed is only relative

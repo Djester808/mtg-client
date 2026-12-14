@@ -47,13 +47,90 @@ describe('CardOptionsMenuComponent', () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
     fixture.destroy();
   });
-  it('keeps the popup on screen near the bottom-right edge', () => {
-    const fixture = TestBed.createComponent(CardOptionsMenuComponent);
-    fixture.componentRef.setInput('x', innerWidth);
-    fixture.componentRef.setInput('y', innerHeight);
-    expect(fixture.componentInstance.left).toBeLessThan(innerWidth);
-    expect(fixture.componentInstance.top).toBeLessThan(innerHeight);
-    fixture.destroy();
+  // The safe area (MtgEngine#259). A desktop browser has no notch, so --safe-* stand in for
+  // env(safe-area-inset-*), which is all they read on a phone.
+  describe('on a notched screen', () => {
+    const root = document.documentElement;
+    const INSETS = { top: 47, right: 21, bottom: 34, left: 59 };
+    const setInsets = (insets: Partial<typeof INSETS>) =>
+      Object.entries(insets).forEach(([edge, px]) =>
+        root.style.setProperty(`--safe-${edge}`, `${px}px`),
+      );
+    afterEach(() => Object.keys(INSETS).forEach((e) => root.style.removeProperty(`--safe-${e}`)));
+
+    function openAt(x: number, y: number) {
+      const fixture = TestBed.createComponent(CardOptionsMenuComponent);
+      fixture.componentRef.setInput('actionLabel', 'Cast spell');
+      fixture.componentRef.setInput('x', x);
+      fixture.componentRef.setInput('y', y);
+      fixture.detectChanges();
+      const box = () =>
+        fixture.nativeElement.querySelector('.card-options').getBoundingClientRect();
+      return { fixture, box };
+    }
+
+    it('opens from the bottom-right corner inside the right and bottom insets', () => {
+      setInsets(INSETS);
+      const { fixture, box } = openAt(innerWidth, innerHeight);
+      expect(box().right).toBeLessThanOrEqual(root.clientWidth - INSETS.right);
+      expect(box().bottom).toBeLessThanOrEqual(root.clientHeight - INSETS.bottom);
+      fixture.destroy();
+    });
+
+    it('opens from the top-left corner clear of the notch', () => {
+      setInsets(INSETS);
+      const { fixture, box } = openAt(0, 0);
+      expect(box().left).toBe(INSETS.left + 4);
+      expect(box().top).toBe(INSETS.top + 4);
+      fixture.destroy();
+    });
+
+    it('makes room for every extra action, so none of them has to be scrolled to', () => {
+      setInsets(INSETS);
+      const fixture = TestBed.createComponent(CardOptionsMenuComponent);
+      fixture.componentRef.setInput('actionLabel', 'Cast spell');
+      fixture.componentRef.setInput('extraActions', [
+        { id: 'a', label: 'Add to deck' },
+        { id: 'b', label: 'Add to collection' },
+      ]);
+      fixture.componentRef.setInput('x', innerWidth);
+      fixture.componentRef.setInput('y', innerHeight);
+      fixture.detectChanges();
+      const menu: HTMLElement = fixture.nativeElement.querySelector('.card-options');
+      expect(menu.scrollHeight).toBeLessThanOrEqual(menu.clientHeight);
+      expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        root.clientHeight - INSETS.bottom,
+      );
+      fixture.destroy();
+    });
+
+    it('follows the pointer when the host moves it while open', () => {
+      const { fixture, box } = openAt(100, 100);
+      fixture.componentRef.setInput('x', 150);
+      fixture.componentRef.setInput('y', 120);
+      fixture.detectChanges();
+      expect([box().left, box().top]).toEqual([150, 120]);
+      fixture.destroy();
+    });
+
+    it('lays itself out even when the host binds no position', () => {
+      const fixture = TestBed.createComponent(CardOptionsMenuComponent);
+      fixture.detectChanges();
+      const menu: HTMLElement = fixture.nativeElement.querySelector('.card-options');
+      expect(menu.getBoundingClientRect().height).toBeGreaterThan(0);
+      expect(menu.scrollHeight).toBeLessThanOrEqual(menu.clientHeight);
+      fixture.destroy();
+    });
+
+    it('moves off an inset that appears when the screen turns', () => {
+      const { fixture, box } = openAt(0, 100);
+      expect(box().left).toBe(4);
+      setInsets({ left: INSETS.left });
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      expect(box().left).toBe(INSETS.left + 4);
+      fixture.destroy();
+    });
   });
 
   it('restores focus to the original card when the menu closes', () => {
