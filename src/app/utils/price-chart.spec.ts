@@ -3,7 +3,6 @@ import {
   formatDay,
   formatEur,
   formatUsd,
-  SERIES_ETCHED_COLOR,
   SERIES_FOIL_COLOR,
   SERIES_USD_COLOR,
 } from './price-chart';
@@ -63,7 +62,8 @@ describe('price-chart', () => {
     expect(etched.series.map((s) => s.key)).toEqual(['usd', 'usdEtched']);
     const series = etched.series[1];
     expect(series.label).toBe('Etched');
-    expect(series.color).toBe(SERIES_ETCHED_COLOR);
+    // The validated magenta, distinct from the blue and yellow lines it can cross.
+    expect(series.color).toBe('#e24d8b');
     expect(series.areaPath).toBeNull();
     // One y-axis: the etched $40 sets the top of the domain.
     expect(etched.yTicks[etched.yTicks.length - 1].label).toBe('$40.00');
@@ -152,6 +152,15 @@ describe('price-chart', () => {
   it('formats whole dollars without cents above $100', () => {
     expect(formatUsd(3.5)).toBe('$3.50');
     expect(formatUsd(250)).toBe('$250');
+    expect(formatUsd(100)).toBe('$100');
+  });
+
+  it('charts a foil-only printing on a domain set by its own prices', () => {
+    const model = buildPriceChart([point('2026-08-01', null, 50), point('2026-08-02', null, 60)]);
+    expect(model.empty).toBeFalse();
+    expect(model.series.map((s) => [s.key, s.label])).toEqual([['usdFoil', 'Foil']]);
+    // A missing non-foil price must not drag the axis to $0.
+    expect(model.yTicks[0].label).toBe('$50.00');
   });
 
   it('formats euros the same way, with the euro sign', () => {

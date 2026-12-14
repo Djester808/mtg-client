@@ -40,6 +40,20 @@ describe('PriceHistoryChartComponent table', () => {
     fixture = TestBed.createComponent(PriceHistoryChartComponent);
   });
 
+  it('keeps the card modal wording when the host passes no labels', () => {
+    fixture.componentRef.setInput('points', []);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.chart-empty')!.textContent!.trim()).toBe(
+      'No price history recorded yet. Prices are captured daily once a card is in a collection.',
+    );
+
+    render([day('2026-12-01T00:00:00Z', { usd: 1 })]);
+    fixture.componentRef.setInput('view', 'chart');
+    fixture.detectChanges();
+    expect(el.querySelector('svg.chart-svg')!.getAttribute('aria-label')).toBe('Price history');
+  });
+
   it('lists only the non-foil column for a plain printing', () => {
     const el = render([day('2026-12-01T00:00:00Z', { usd: 1.25, eur: 1 })]);
     expect(headers(el)).toEqual(['Date', 'Non-foil']);

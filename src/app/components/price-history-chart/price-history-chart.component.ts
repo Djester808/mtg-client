@@ -62,6 +62,7 @@ export class PriceHistoryChartComponent implements OnChanges {
   constructor(private cdr: ChangeDetectorRef) {}
 
   /** The table's price columns: only the finishes this printing has a price for. */
+  // mutation-gate equivalent `["Stryker was here"]`: the table renders only for a non-empty model, which needs a points binding, and ngOnChanges rebuilds the columns before that first render.
   columns: TableColumn[] = [];
 
   ngOnChanges(): void {
