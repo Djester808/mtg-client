@@ -2079,6 +2079,13 @@ app-deck-detail {
     flex: 1;
   }
 
+  // Export and Publish: the deck's two outward actions, side by side.
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
   .header-labeled-group {
     display: flex;
     flex-direction: row;
@@ -2284,7 +2291,8 @@ app-deck-detail {
     @include page-add-btn(#b800e0, #9800ba, #fff, rgba(124, 58, 237, 0.4));
   }
 
-  .publish-btn {
+  .publish-btn,
+  .export-btn {
     padding: 9px 16px;
     background: transparent;
     border: 1px solid rgba(184, 0, 224, 0.4);
@@ -6610,7 +6618,7 @@ app-deck-detail {
       }
     }
 
-    .publish-btn {
+    .header-actions {
       order: 4;
       margin-left: auto;
     }

@@ -729,6 +729,64 @@ describe('DeckDetailComponent — rename', () => {
   });
 });
 
+// ── Export ───────────────────────────────────────────────────────────────────
+
+describe('DeckDetailComponent — export', () => {
+  afterEach(() => {
+    document.querySelectorAll('app-deck-export-dialog').forEach((dialog) => dialog.remove());
+    TestBed.resetTestingModule();
+  });
+
+  it('opens the export dialog for this deck with every maybeboard copy counted', async () => {
+    const { fixture, store } = await setup();
+    store.setState({
+      ...INITIAL_STATE,
+      deck: {
+        decks: [],
+        activeDeck: makeDeck([
+          makeDeckCard({ id: 'm1', board: 'main', quantity: 4 }),
+          makeDeckCard({ id: 's1', board: 'side', quantity: 2 }),
+          makeDeckCard({
+            id: 'y1',
+            board: 'maybe',
+            quantity: 1,
+            quantityFoil: 2,
+            quantityEtched: 1,
+          }),
+          makeDeckCard({ id: 'y2', board: 'maybe', quantity: 1 }),
+        ]),
+        loading: false,
+        error: null,
+      },
+    });
+    fixture.detectChanges();
+
+    (
+      fixture.nativeElement.querySelector('.header-actions .export-btn') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    const dialog = document.querySelector('app-deck-export-dialog')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.querySelector('.export-note')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Leaves out the maybeboard (5 cards).',
+    );
+  });
+
+  it('closes the dialog when it asks to close', async () => {
+    const { fixture } = await setup();
+    (
+      fixture.nativeElement.querySelector('.header-actions .export-btn') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    (document.querySelector('app-deck-export-dialog .export-close') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(document.querySelector('app-deck-export-dialog')).toBeNull();
+  });
+});
+
 // ── View mode ────────────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — view mode', () => {
