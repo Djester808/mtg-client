@@ -72,6 +72,42 @@ describe('deckReducer', () => {
       expect(state.decks[0].secondaryCommanderOracleId).toBe(secondaryCommanderOracleId);
     }
   });
+  // ---- legality (#129) ----------------------------------------------
+
+  const ILLEGAL = { isLegal: false, cardCount: 1, issues: ['DeckSize' as const], cards: [] };
+
+  it('puts a rechecked legality on the active deck and leaves its cards alone', () => {
+    const cards = [makeDeckCard()];
+    const base: DeckState = { ...initialState(), activeDeck: makeDeckDetail({ cards }) };
+    const state = deckReducer(
+      base,
+      DeckActions.refreshLegalitySuccess({ deckId: 'deck-1', legality: ILLEGAL }),
+    );
+    expect(state.activeDeck?.legality).toEqual(ILLEGAL);
+    expect(state.activeDeck?.cards).toBe(cards);
+  });
+
+  it('ignores a legality answer for a deck that is no longer open', () => {
+    const base: DeckState = { ...initialState(), activeDeck: makeDeckDetail() };
+    const state = deckReducer(
+      base,
+      DeckActions.refreshLegalitySuccess({ deckId: 'deck-2', legality: ILLEGAL }),
+    );
+    expect(state).toBe(base);
+  });
+
+  it('takes the legality from a meta save, so a format change shows its verdict at once', () => {
+    const base: DeckState = {
+      ...initialState(),
+      activeDeck: makeDeckDetail({ legality: ILLEGAL }),
+    };
+    const state = deckReducer(
+      base,
+      DeckActions.updateDeckMetaSuccess({ deck: makeDeckDetail({ format: 'modern' }) }),
+    );
+    expect(state.activeDeck?.legality).toBeNull();
+  });
+
   // ---- load ---------------------------------------------------------
 
   it('sets loading and clears active deck on loadDeck', () => {

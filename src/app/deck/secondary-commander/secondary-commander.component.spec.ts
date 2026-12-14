@@ -55,6 +55,26 @@ describe('SecondaryCommanderComponent', () => {
     expect(details).toHaveBeenCalledWith(second);
   });
 
+  // #129: the server judges the pair (CR 702.124) and the picker says so in words.
+  it('says the pair cannot share command only when the server reports it', () => {
+    const fixture = TestBed.createComponent(SecondaryCommanderComponent);
+    const text = (issues: string[]) => {
+      fixture.componentRef.setInput('deck', {
+        secondaryCommanderOracleId: 'second',
+        cards: [card('second')],
+        legality: { isLegal: issues.length === 0, cardCount: 100, issues, cards: [] },
+      });
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector('p')?.textContent?.trim();
+    };
+    expect(text(['DeckSize'])).toBe(
+      'Choose a legendary card already in this deck. Both need matching partner abilities.',
+    );
+    expect(text(['IncompatiblePair'])).toBe(
+      'These two cannot be commanders together: their partner abilities do not match.',
+    );
+  });
+
   it('shares commander membership across views and excludes sideboard matches', () => {
     const first = card('first'),
       second = card('second'),

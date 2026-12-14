@@ -250,19 +250,20 @@
             ></span>
             Card Count {{ totalCount(deck) }}/100
           </span>
-          <!-- The commander is the CARD, not the id. A deck whose commanderOracleId outlived
-               the card it names has no commander in play, and reporting that check green is
-               the same lie the commander panel used to tell under its Remove button. -->
+          <!-- The server judges the designation (CR 903.3, 702.124): missing, not in the
+               main deck, ineligible, or a pair whose partner abilities do not match. The
+               reason is spoken, not only coloured, so it reaches a screen reader too. -->
           <span
             class="cp-check"
-            [class.ok]="!!commanderCard(deck)"
-            [class.bad]="!commanderCard(deck)"
+            [class.ok]="!commanderProblem(deck)"
+            [class.bad]="!!commanderProblem(deck)"
+            [attr.title]="commanderProblem(deck)"
           >
             <span class="cp-check-icon"
               ><i
                 class="bi"
-                [class.bi-check-lg]="!!commanderCard(deck)"
-                [class.bi-x-lg]="!commanderCard(deck)"
+                [class.bi-check-lg]="!commanderProblem(deck)"
+                [class.bi-x-lg]="!!commanderProblem(deck)"
               ></i
             ></span>
             Commander
@@ -311,21 +312,21 @@
           </span>
           <span
             class="cp-check"
-            [class.ok]="bannedInCommander(deck).length === 0"
-            [class.bad-banned]="bannedInCommander(deck).length > 0"
+            [class.ok]="notLegalInCommander(deck).length === 0"
+            [class.bad-banned]="notLegalInCommander(deck).length > 0"
             [class.is-open]="violationPanelType === 'banned'"
-            [class.clickable]="bannedInCommander(deck).length > 0"
-            (click)="bannedInCommander(deck).length > 0 && openViolationPanel('banned', $event)"
+            [class.clickable]="notLegalInCommander(deck).length > 0"
+            (click)="notLegalInCommander(deck).length > 0 && openViolationPanel('banned', $event)"
           >
             <span class="cp-check-icon"
               ><i
                 class="bi"
-                [class.bi-check-lg]="bannedInCommander(deck).length === 0"
-                [class.bi-x-lg]="bannedInCommander(deck).length > 0"
+                [class.bi-check-lg]="notLegalInCommander(deck).length === 0"
+                [class.bi-x-lg]="notLegalInCommander(deck).length > 0"
               ></i
             ></span>
-            Banned<ng-container *ngIf="bannedInCommander(deck).length > 0">
-              ({{ bannedInCommander(deck).length }})</ng-container
+            Legality<ng-container *ngIf="notLegalInCommander(deck).length > 0">
+              ({{ notLegalInCommander(deck).length }})</ng-container
             >
           </span>
           <span
@@ -353,7 +354,12 @@
             ><span class="cp-legend-dot dot-color-id"></span>Wrong color</span
           >
           <span class="cp-legend-item"><span class="cp-legend-dot dot-both"></span>Both</span>
-          <span class="cp-legend-item"><span class="cp-legend-dot dot-banned"></span>Banned</span>
+          <span class="cp-legend-item"
+            ><span class="cp-legend-dot dot-banned"></span>Not legal</span
+          >
+          <span class="cp-problem" *ngIf="commanderProblem(deck) as problem" role="status">{{
+            problem
+          }}</span>
         </div>
       </div>
 
@@ -407,7 +413,7 @@
                 Illegal colors: {{ colorIdViolationColors(c, deck) }}
               </span>
               <span class="vp-card-note" *ngIf="violationPanelType === 'banned'">
-                Banned in Commander
+                {{ notLegalNote(c, deck) }}
               </span>
             </div>
             <button class="vp-remove-btn" (click)="removeViolatingCard(c)" title="Remove from deck">
