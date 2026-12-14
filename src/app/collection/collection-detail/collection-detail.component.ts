@@ -765,11 +765,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** The tile whose quantity sheet a touch tap opened, or null. */
   qtySheetId: string | null = null;
-  private qtySheetMemo: {
-    groups: CardSection[];
-    id: string;
-    card: CollectionCardDto | null;
-  } | null = null;
 
   onTileClick(card: CollectionCardDto, e: MouseEvent): void {
     e.stopPropagation();
@@ -779,7 +774,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.lastTileClick = null;
       this.tileInfoId = null;
       this.qtySheetId = card.id;
-      this.cdr.markForCheck();
       return;
     }
     const now = performance.now();
@@ -807,14 +801,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   qtySheetCard(groups: CardSection[]): CollectionCardDto | null {
     const id = this.qtySheetId;
     if (id === null) return null;
-    const memo = this.qtySheetMemo;
-    if (memo && memo.groups === groups && memo.id === id) return memo.card;
-    let card: CollectionCardDto | null = null;
-    for (const group of groups) {
-      card = group.cards.find((c) => c.id === id) ?? null;
-      if (card) break;
-    }
-    this.qtySheetMemo = { groups, id, card };
+    const card = groups.flatMap((g) => g.cards).find((c) => c.id === id) ?? null;
     // Gone for good (the last copy was removed): forget it, so an Undo that brings the
     // card back does not reopen a sheet nobody asked for.
     if (!card) this.qtySheetId = null;
@@ -823,7 +810,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   closeQtySheet(): void {
     this.qtySheetId = null;
-    this.cdr.markForCheck();
   }
 
   openCardFromSheet(card: CollectionCardDto): void {

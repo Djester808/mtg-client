@@ -1295,6 +1295,19 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     expect(el.querySelector('.card-tile.has-info')).toBeNull();
   });
 
+  it('the sheet holds the tapped card, not the first one on the page', async () => {
+    const counterspell = makeCollectionCard({
+      id: 'counterspell',
+      cardDetails: {
+        name: 'Counterspell',
+        cardTypes: ['Instant'],
+      } as unknown as CollectionCardDto['cardDetails'],
+    });
+    const { tap, sheet } = await render([counterspell, bolt()]);
+    tap(pointerClick('touch'));
+    expect(sheet()?.querySelector('.qty-sheet-title')?.textContent?.trim()).toBe('Lightning Bolt');
+  });
+
   it('a mouse click still toggles the description, with no sheet', async () => {
     const { el, tap, sheet } = await render([bolt()]);
     tap(pointerClick('mouse'));
