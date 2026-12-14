@@ -34,6 +34,7 @@ const ROUTES = [
   { id: 'login', path: '/login', auth: false, label: 'Sign in', ready:'app-login .remember-choice' },
   { id: 'register', path: '/register', auth: false, label: 'Create account', ready:'app-register .auth-terms' },
   { id: 'kb', path: '/kb', auth: false, label: 'Knowledge base' },
+  { id: 'not-found', path: '/no-such-page', auth: false, label: 'Page not found', ready: 'app-not-found .nf-home' },
   { id: 'forum', path: '/community/forum', auth: false, label: 'Community — forum' },
   { id: 'commanders', path: '/community/commanders', auth: false, label: 'Community — commanders' },
   { id: 'players', path: '/community/players', auth: false, label: 'Community — players' },
