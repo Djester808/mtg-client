@@ -30,6 +30,11 @@ import { CoverPickerModalComponent } from '../../components/cover-picker-modal/c
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
+import {
+  focusListCreateButton,
+  focusTileMenuButton,
+} from '../../components/confirm-dialog/delete-focus';
 import { flyCardGhost } from '../../shared/fly-card';
 
 @Component({
@@ -145,15 +150,10 @@ export class CollectionListComponent implements OnInit, OnDestroy {
    */
   requestDelete(event: Event, col: CollectionDto): void {
     event.stopPropagation();
-    (event.currentTarget as HTMLElement | null)
-      ?.closest('.col-actions')
-      ?.querySelector<HTMLElement>('.menu-btn')
-      ?.focus({ preventScroll: true });
+    focusTileMenuButton(event, '.col-actions');
     this.menuColId = null;
     this.deleteTarget = col;
-    const cards = `${col.cardCount} card${col.cardCount === 1 ? '' : 's'}`;
-    const what = col.cardCount > 0 ? `This collection and its ${cards}` : 'This empty collection';
-    this.deleteMessage = `${what} will be deleted. This cannot be undone.`;
+    this.deleteMessage = describeDeletion('collection', col.cardCount);
     this.cdr.markForCheck();
   }
 
@@ -162,12 +162,9 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     if (!col) return;
     this.store.dispatch(CollectionActions.deleteCollection({ id: col.id }));
     this.deleteTarget = null;
-    // Closing the dialog hands focus back to the tile's menu button, but that tile goes
-    // away when the delete lands and focus would drop to <body>. The header stays.
+    // Close the dialog now, so its focus return happens before ours.
     this.cdr.detectChanges();
-    this.host.nativeElement
-      .querySelector<HTMLElement>('.list-header .create-btn')
-      ?.focus({ preventScroll: true });
+    focusListCreateButton(this.host.nativeElement);
   }
 
   cancelDelete(): void {

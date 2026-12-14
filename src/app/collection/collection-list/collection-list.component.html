@@ -16,7 +16,7 @@
   </header>
 
   <!-- Content -->
-  <main class="list-content">
+  <div class="list-content">
     <ng-container *ngIf="view$ | async as view">
       <!-- Did not load: not the same as having none, so it must not say "No collections yet". -->
       <app-load-error
@@ -78,7 +78,13 @@
               >
 
               <div class="col-actions" (click)="$event.stopPropagation()">
-                <button class="menu-btn" (click)="toggleMenu($event, col.id)" title="Options">
+                <button
+                  class="menu-btn"
+                  (click)="toggleMenu($event, col.id)"
+                  title="Options"
+                  [attr.aria-label]="'Options for ' + col.name"
+                  [attr.aria-expanded]="menuColId === col.id"
+                >
                   <i class="bi bi-three-dots-vertical"></i>
                 </button>
 
@@ -103,7 +109,7 @@
         </div>
       </div>
     </ng-container>
-  </main>
+  </div>
 
   <!-- Create modal -->
   <div class="modal-overlay" *ngIf="showCreateForm" (click)="closeCreateForm()">

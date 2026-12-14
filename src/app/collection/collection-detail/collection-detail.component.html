@@ -73,7 +73,7 @@
   <!-- Body: grid + optional search panel -->
   <div class="detail-body">
     <!-- Card grid area -->
-    <main
+    <div
       class="grid-area"
       [class.is-panel-open]="showSearchPanel"
       *ngIf="!swapMode || (load$ | async)?.failure"
@@ -475,7 +475,7 @@
           </div>
         </ng-container></ng-container
       >
-    </main>
+    </div>
 
     <!-- Cover sidebar -->
 
