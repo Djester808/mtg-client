@@ -1,0 +1,93 @@
+import { TestBed } from '@angular/core/testing';
+import { firstValueFrom } from 'rxjs';
+import { Toast, ToastService } from '../services/toast.service';
+import { OfflineNoticeService } from './offline-notice.service';
+
+describe('OfflineNoticeService', () => {
+  let onLine: jasmine.Spy<() => boolean>;
+  let toasts: ToastService;
+
+  const visible = (): Promise<Toast[]> => firstValueFrom(toasts.toasts$);
+
+  function start(): void {
+    toasts = TestBed.inject(ToastService);
+    TestBed.inject(OfflineNoticeService).watch();
+  }
+
+  /** A real event on the real window, as the browser sends it. */
+  const send = (type: 'online' | 'offline') => window.dispatchEvent(new Event(type));
+
+  beforeEach(() => {
+    onLine = spyOnProperty(Navigator.prototype, 'onLine', 'get').and.returnValue(true);
+  });
+
+  it('says nothing while the connection is up', async () => {
+    start();
+
+    expect(await visible()).toEqual([]);
+  });
+
+  it('keeps a notice up for as long as the connection is down', async () => {
+    jasmine.clock().install();
+    try {
+      start();
+      send('offline');
+      jasmine.clock().tick(60_000);
+
+      const shown = await visible();
+      expect(shown.map((t) => t.message)).toEqual([
+        'You’re offline. Changes won’t save until you reconnect.',
+      ]);
+      expect(shown[0].kind).toBe('warn');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('does not stack a second notice when the browser repeats the event', async () => {
+    start();
+    send('offline');
+    send('offline');
+
+    expect((await visible()).length).toBe(1);
+  });
+
+  it('swaps the notice for "Back online." when the connection returns', async () => {
+    start();
+    send('offline');
+
+    send('online');
+
+    const shown = await visible();
+    expect(shown.map((t) => t.message)).toEqual(['Back online.']);
+    expect(shown[0].kind).toBe('success');
+  });
+
+  it('does not claim to be back online when it never said it was offline', async () => {
+    start();
+
+    send('online');
+
+    expect(await visible()).toEqual([]);
+  });
+
+  it('shows the notice at start-up when the app opens without a connection', async () => {
+    onLine.and.returnValue(false);
+
+    start();
+
+    expect((await visible()).length).toBe(1);
+  });
+});
+
+describe('OfflineNoticeService teardown', () => {
+  it('stops listening when the app is torn down', async () => {
+    TestBed.inject(OfflineNoticeService).watch();
+    const toasts = TestBed.inject(ToastService);
+    TestBed.resetTestingModule();
+
+    window.dispatchEvent(new Event('offline'));
+
+    expect(await firstValueFrom(toasts.toasts$)).toEqual([]);
+  });
+});

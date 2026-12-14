@@ -1,6 +1,8 @@
-import { ApplicationConfig, APP_INITIALIZER, isDevMode } from '@angular/core';
-import { provideRouter, RouteReuseStrategy } from '@angular/router';
+import { ApplicationConfig, APP_INITIALIZER, ErrorHandler, isDevMode } from '@angular/core';
+import { provideRouter, RouteReuseStrategy, TitleStrategy } from '@angular/router';
 import { DetailRouteReuseStrategy } from './shared/detail-route-reuse.strategy';
+import { AppTitleStrategy } from './shared/app-title.strategy';
+import { GlobalErrorHandler } from './shared/global-error.handler';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideStore, Store } from '@ngrx/store';
@@ -35,6 +37,8 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideRouter(routes),
     { provide: RouteReuseStrategy, useClass: DetailRouteReuseStrategy },
+    { provide: TitleStrategy, useClass: AppTitleStrategy },
+    { provide: ErrorHandler, useClass: GlobalErrorHandler },
     provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
     provideAnimations(),
     provideStore(appReducers, { metaReducers: appMetaReducers }),

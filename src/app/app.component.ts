@@ -1,5 +1,5 @@
 import { CollectionUndoComponent } from './components/collection-undo/collection-undo.component';
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, take } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -8,6 +8,8 @@ import { UiPreferencesService } from './services/ui-preferences.service';
 import { NavbarComponent } from './components/navbar/navbar.component';
 import { ToastContainerComponent } from './components/toast/toast-container.component';
 import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.component';
+import { RouteFocusService } from './shared/route-focus.service';
+import { OfflineNoticeService } from './shared/offline-notice.service';
 
 @Component({
   selector: 'app-root',
@@ -35,6 +37,11 @@ import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.
       >
         <router-outlet />
       </main>
+      <!-- Route changes on a page with no h1 are read out from here (RouteFocusService). It
+           is in the page from the start: a region created with its text is not announced. -->
+      <div class="sr-only" aria-live="polite" aria-atomic="true">
+        {{ routeFocus.announcement() }}
+      </div>
       <app-toast-container />
       <app-collection-undo />
       <app-keyword-sheet />
@@ -55,8 +62,9 @@ import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.
         margin-top: 52px;
         overflow-y: auto;
       }
-      /* Focus only ever lands here from the skip link, which already says where it went;
-         a ring around the whole page would be noise. tabindex=-1 keeps it out of Tab. */
+      /* Focus lands here from the skip link, which already says where it went, and after a
+         navigation to a page with no h1; a ring around the whole page would be noise.
+         tabindex=-1 keeps it out of Tab. */
       .app-content:focus {
         outline: none;
       }
@@ -90,10 +98,12 @@ import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.
     `,
   ],
 })
-export class AppComponent {
+export class AppComponent implements OnInit {
   readonly introVisible = signal(true);
   readonly preferences = inject(UiPreferencesService);
+  readonly routeFocus = inject(RouteFocusService);
   private readonly router = inject(Router);
+  @ViewChild('main', { static: true }) private readonly main!: ElementRef<HTMLElement>;
 
   /**
    * Moves focus into the page rather than letting the browser follow the fragment: the
@@ -105,7 +115,12 @@ export class AppComponent {
     main.focus();
   }
 
+  ngOnInit(): void {
+    this.routeFocus.watch(this.main.nativeElement);
+  }
+
   constructor() {
+    inject(OfflineNoticeService).watch();
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),

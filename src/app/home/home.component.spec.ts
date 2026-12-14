@@ -65,6 +65,12 @@ describe('HomeComponent — search flags', () => {
 
   // ---- Initial state ------------------------------------------
 
+  it('names the page in one heading, for screen readers and route-change focus', () => {
+    const headings = fixture.nativeElement.querySelectorAll('h1');
+    expect(headings.length).toBe(1);
+    expect(headings[0].textContent.trim()).toBe('Card search');
+  });
+
   it('cancels an old page when the query changes', fakeAsync(() => {
     gameApi.searchCards.and.returnValue(of(makeCards(component.PAGE_SIZE)));
     component.searchText.setValue('old');

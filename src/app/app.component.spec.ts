@@ -1,8 +1,11 @@
+import { Component } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { provideMockStore } from '@ngrx/store/testing';
 import { AppComponent } from './app.component';
+import { RouteFocusService } from './shared/route-focus.service';
 
 describe('AppComponent', () => {
   beforeEach(() => {
@@ -83,5 +86,59 @@ describe('AppComponent', () => {
     expect(fixture.nativeElement.querySelector('app-navbar')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-toast-container')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('router-outlet')).not.toBeNull();
+  });
+
+  it('announces through a polite live region that is in the page before it speaks', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const region: HTMLElement = fixture.nativeElement.querySelector(
+      '.app-shell [aria-live="polite"]',
+    );
+    expect(region).withContext('live region present while silent').not.toBeNull();
+    expect(region.textContent!.trim()).toBe('');
+
+    TestBed.inject(RouteFocusService).announcement.set('Life counter - Compleat');
+    fixture.detectChanges();
+
+    expect(region.textContent!.trim()).toBe('Life counter - Compleat');
+    fixture.destroy();
+  });
+});
+
+@Component({ standalone: true, template: '<h1>First page</h1>' })
+class FirstPageComponent {}
+
+@Component({ standalone: true, template: '<h1>Second page</h1>' })
+class SecondPageComponent {}
+
+describe('AppComponent route changes', () => {
+  it('lands keyboard focus on the new page heading inside main after a navigation', async () => {
+    TestBed.configureTestingModule({
+      imports: [AppComponent, HttpClientTestingModule],
+      providers: [
+        provideRouter([
+          { path: 'first', component: FirstPageComponent },
+          { path: 'second', component: SecondPageComponent },
+        ]),
+        provideMockStore({ initialState: { auth: { user: null, token: null } } }),
+      ],
+    });
+    const fixture = TestBed.createComponent(AppComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.componentInstance.introVisible.set(false);
+    fixture.detectChanges();
+    fixture.autoDetectChanges();
+    const router = TestBed.inject(Router);
+
+    await router.navigateByUrl('/first');
+    await router.navigateByUrl('/second');
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    const active = document.activeElement as HTMLElement;
+    expect(active.tagName).toBe('H1');
+    expect(active.textContent!.trim()).toBe('Second page');
+    expect(active.closest('main')).toBe(fixture.nativeElement.querySelector('main'));
+    fixture.destroy();
   });
 });

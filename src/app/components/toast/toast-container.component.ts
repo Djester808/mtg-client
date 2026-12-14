@@ -8,13 +8,14 @@ import { ToastService, Toast } from '../../services/toast.service';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="toast-stack">
+    <!-- The stack is the live region, present before any toast: a region inserted together
+         with its text, as each toast used to be, is not announced. -->
+    <div class="toast-stack" role="status">
       <div
         *ngFor="let t of toastService.toasts$ | async; trackBy: trackById"
         class="toast"
         [ngClass]="t.kind"
         [class.is-persistent]="t.durationMs <= 0"
-        role="status"
         [@toastAnim]
         (click)="toastService.dismiss(t.id)"
       >

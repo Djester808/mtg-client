@@ -156,6 +156,13 @@ describe('KbComponent', () => {
   describe('on load', () => {
     beforeEach(() => setup());
 
+    it('names the page in its one heading, the title in the top bar', () => {
+      const headings = fixture.nativeElement.querySelectorAll('h1');
+      expect(headings.length).toBe(1);
+      expect(headings[0].textContent.replace(/\s+/g, ' ').trim()).toBe('MTG Rules');
+      flushIndex();
+    });
+
     it('shows a loading state before the index arrives', () => {
       expect(component.loading).toBe(true);
       expect(fixture.nativeElement.textContent).toContain('Loading the rules');
