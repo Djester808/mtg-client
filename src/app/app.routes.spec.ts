@@ -28,6 +28,9 @@ describe('app routes', () => {
       .map(({ path }) => path);
 
     expect(marked).toEqual([
+      '',
+      'login',
+      'register',
       'tools/life-counter',
       'collection',
       'collection/:id',

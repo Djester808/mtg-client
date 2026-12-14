@@ -68,17 +68,21 @@ export const routes: Routes = [
   {
     path: '',
     title: 'Card search',
+    data: fillsViewport,
     loadComponent: () => import('./home/home.component').then((m) => m.HomeComponent),
     pathMatch: 'full',
   },
   {
     path: 'login',
     title: 'Sign in',
+    // Centred in the full height, and still reachable while signed in: nothing redirects.
+    data: fillsViewport,
     loadComponent: () => import('./auth/login/login.component').then((m) => m.LoginComponent),
   },
   {
     path: 'register',
     title: 'Create account',
+    data: fillsViewport,
     loadComponent: () =>
       import('./auth/register/register.component').then((m) => m.RegisterComponent),
   },

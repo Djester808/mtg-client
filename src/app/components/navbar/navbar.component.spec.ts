@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
@@ -443,4 +443,87 @@ describe('NavbarComponent safe areas in landscape', () => {
     expect(rail.querySelector('a')!.getBoundingClientRect().left).toBe(59 + 8);
     expect(win.getComputedStyle(rail).paddingBottom).toBe('33px');
   });
+});
+
+describe('NavbarComponent email verification prompt', () => {
+  const ACCOUNT = {
+    id: 'user',
+    username: 'Nissa',
+    email: 'nissa@example.test',
+    emailVerified: false,
+    createdAt: '2026-01-01T00:00:00Z',
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [NavbarComponent, HttpClientTestingModule],
+      providers: [
+        provideRouter([]),
+        provideMockStore({
+          initialState: { auth: { username: 'Nissa', token: 'jwt' } },
+          selectors: [{ selector: selectIsLoggedIn, value: true }],
+        }),
+        { provide: BreakpointsService, useValue: new FakeBreakpoints() },
+      ],
+    });
+  });
+
+  afterEach(() => TestBed.inject(MockStore).resetSelectors());
+
+  /** Mounts the bar and answers its reads; the account is read a turn after the session. */
+  function mount(account: object) {
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(NavbarComponent);
+    fixture.detectChanges();
+    tick();
+    http.match('/api/profile/me').forEach((r) => r.flush({}, { status: 404, statusText: '' }));
+    http.expectOne('/api/account').flush(account);
+    fixture.detectChanges();
+    http.verify();
+    return fixture;
+  }
+  const verifyLinks = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll<HTMLAnchorElement>('a.verify-item'));
+
+  it('marks the account controls and offers the form while the email is unverified', fakeAsync(() => {
+    const fixture = mount(ACCOUNT);
+    const el = fixture.nativeElement as HTMLElement;
+    const toggle = el.querySelector<HTMLButtonElement>('.nav-toggle')!;
+    const account = el.querySelector<HTMLButtonElement>('.account-btn')!;
+
+    expect(toggle.classList).toContain('needs-verification');
+    expect(toggle.getAttribute('aria-label')).toBe('Menu, email not verified');
+    expect(account.classList).toContain('needs-verification');
+    expect(account.textContent).toContain(', email not verified');
+
+    account.click();
+    fixture.detectChanges();
+    const inDropdown = verifyLinks(el.querySelector('#account-menu')!);
+    expect(inDropdown.map((a) => a.textContent!.trim())).toEqual(['Verify your email']);
+    expect(inDropdown[0].getAttribute('href')).toBe('/account/security#email-verification');
+
+    fixture.componentInstance.toggleMenu();
+    fixture.detectChanges();
+    const inDrawer = verifyLinks(el.querySelector('#mobile-nav')!);
+    expect(inDrawer.map((a) => a.getAttribute('href'))).toEqual([
+      '/account/security#email-verification',
+    ]);
+  }));
+
+  it('shows none of it once the server reports the email verified', fakeAsync(() => {
+    const fixture = mount({ ...ACCOUNT, emailVerified: true });
+    const el = fixture.nativeElement as HTMLElement;
+    const toggle = el.querySelector<HTMLButtonElement>('.nav-toggle')!;
+    const account = el.querySelector<HTMLButtonElement>('.account-btn')!;
+
+    expect(toggle.classList).not.toContain('needs-verification');
+    expect(toggle.getAttribute('aria-label')).toBe('Menu');
+    expect(account.classList).not.toContain('needs-verification');
+    expect(account.textContent).not.toContain('not verified');
+
+    account.click();
+    fixture.componentInstance.toggleMenu();
+    fixture.detectChanges();
+    expect(verifyLinks(el)).toEqual([]);
+  }));
 });
