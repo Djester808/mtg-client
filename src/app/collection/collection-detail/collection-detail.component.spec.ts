@@ -1438,10 +1438,13 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     const { fixture, store, tap, sheet } = await render([bolt()]);
     tap(pointerClick('touch'));
     expect(sheet()).withContext('open before the removal').not.toBeNull();
-    withCards(store, []);
+    // Another card stays on the page: the sheet's own card is the one that matters.
+    const other = { ...bolt(), id: 'other' };
+    withCards(store, [other]);
     fixture.detectChanges();
     expect(sheet()).toBeNull();
-    withCards(store, [bolt()]);
+    expect(fixture.componentInstance.qtySheetId).withContext('the card is forgotten').toBeNull();
+    withCards(store, [other, bolt()]);
     fixture.detectChanges();
     expect(sheet()).toBeNull();
   });
@@ -1463,6 +1466,29 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     expect(c.qtySheetCard(empty)).toBeNull();
     expect(c.qtySheetId).withContext('a read leaves the open sheet alone').toBe('bolt');
     expect(c.qtySheetCard(page)?.id).withContext('a new page is a new lookup').toBe('bolt');
+  });
+
+  // The store drops the collection (leaving the page, a reload): nothing to check the sheet
+  // against yet, so it waits for the next page instead of failing.
+  it('keeps the sheet’s card while the store holds no collection', async () => {
+    const { fixture, store, tap } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    const empty = { ...INITIAL_STATE.collection, activeCollection: null };
+    expect(() => store.setState({ ...INITIAL_STATE, collection: empty })).not.toThrow();
+    expect(fixture.componentInstance.qtySheetId).toBe('bolt');
+  });
+
+  it('looks again when the sheet moves to another card on the same page', async () => {
+    const { fixture } = await render([bolt()]);
+    const c = fixture.componentInstance;
+    const other = { ...bolt(), id: 'other' };
+    const page = [{ cards: [bolt(), other] }] as unknown as Parameters<typeof c.qtySheetCard>[0];
+    c.qtySheetId = 'bolt';
+    expect(c.qtySheetCard(page)?.id).toBe('bolt');
+    c.qtySheetId = 'other';
+    expect(c.qtySheetCard(page)?.id).toBe('other');
+    c.qtySheetId = null;
+    expect(c.qtySheetCard(page)).toBeNull();
   });
 
   it('keeps the sheet open while its card is still on the page', async () => {

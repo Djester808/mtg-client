@@ -3707,8 +3707,18 @@ describe('DeckDetailComponent — tiles by touch and by keyboard', () => {
   it('the count follows the deck, and the sheet closes when the last copy goes', async () => {
     const { sheet, update, fire, el } = await page();
     fire(el.querySelector('.visual-card .ct-art')!, touch());
-    update(makeDeck([{ ...BOLT, quantity: 3 }]));
+    // Another card ahead of it in the deck: the sheet follows its own card, not the first.
+    const OTHER = makeDeckCard({
+      id: 'other',
+      oracleId: 'o-other',
+      quantity: 7,
+      cardDetails: makeCard({ name: 'Opt', cardTypes: [CardType.Instant] }),
+    });
+    update(makeDeck([OTHER, { ...BOLT, quantity: 3 }]));
+    expect(sheet()!.querySelector('.qty-sheet-title')!.textContent!.trim()).toBe('Lightning Bolt');
     expect(sheet()!.querySelector('.ctrl-label')!.textContent!.trim()).toBe('3');
+    update(makeDeck([OTHER]));
+    expect(sheet()).withContext('its own card left; the other one is no reason to stay').toBeNull();
     update(makeDeck([]));
     expect(sheet()).toBeNull();
     update(makeDeck([BOLT]));

@@ -17,6 +17,21 @@ describe('focusTappedCard', () => {
     }
   });
 
+  // The finger is already on the card: focusing it must not scroll the grid under it.
+  it('focuses without scrolling the page', () => {
+    const tile = document.createElement('div');
+    tile.innerHTML = '<button class="card-open"></button>';
+    document.body.appendChild(tile);
+    try {
+      const focus = spyOn(tile.querySelector<HTMLElement>('.card-open')!, 'focus');
+      tile.addEventListener('click', (e) => focusTappedCard(e));
+      tile.click();
+      expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    } finally {
+      tile.remove();
+    }
+  });
+
   it('does nothing for a tile with no open button', () => {
     const tile = document.createElement('div');
     document.body.appendChild(tile);

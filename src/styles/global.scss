@@ -3109,7 +3109,6 @@ app-deck-detail {
   .card-actions,
   .list-actions {
     position: relative;
-    z-index: 2;
   }
 
   .list-row:focus-within .list-actions {
@@ -6407,10 +6406,12 @@ app-deck-detail {
 // and Enter opens it. Empty, so nothing is nested in it; the flip and quantity buttons sit
 // above it. Invisible until it has keyboard focus. Top level for the same reason as
 // `.ct-flip`: the deck's list rows carry it outside app-card-tile.
+//
+// No z-index: it is the first positioned child, so every positioned control after it (the
+// flip, the badges, the strip, a row's buttons) paints above it and takes its own clicks.
 .card-open {
   position: absolute;
   inset: 0;
-  z-index: 1;
   margin: 0;
   padding: 0;
   border: 0;
