@@ -19,6 +19,7 @@ import { CollectionDetailDto, CollectionCardDto } from '../../models/card.models
 import { CardFinish } from '../../models/collection.models';
 import { ScannedCard } from '../../components/card-scanner/card-scanner.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { SCRIM_GUARD_MS } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -1437,15 +1438,69 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     const { fixture, store, tap, sheet } = await render([bolt()]);
     tap(pointerClick('touch'));
     expect(sheet()).withContext('open before the removal').not.toBeNull();
-    withCards(store, []);
+    // Another card stays on the page: the sheet's own card is the one that matters.
+    const other = { ...bolt(), id: 'other' };
+    withCards(store, [other]);
     fixture.detectChanges();
     expect(sheet()).toBeNull();
-    withCards(store, [bolt()]);
+    expect(fixture.componentInstance.qtySheetId).withContext('the card is forgotten').toBeNull();
+    withCards(store, [other, bolt()]);
     fixture.detectChanges();
     expect(sheet()).toBeNull();
   });
 
-  it('Close, Escape and the backdrop each close the sheet', async () => {
+  // MtgEngine#248: the template calls this on every pass. It must not write state, and it
+  // must not scan the page again while nothing has changed.
+  it('looks the sheet’s card up without changing anything, once per page', async () => {
+    const { fixture, tap } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    const c = fixture.componentInstance;
+    const page = [{ cards: [bolt()] }] as unknown as Parameters<typeof c.qtySheetCard>[0];
+    const scans = spyOn(page, 'flatMap').and.callThrough();
+
+    expect(c.qtySheetCard(page)?.id).toBe('bolt');
+    expect(c.qtySheetCard(page)?.id).toBe('bolt');
+    expect(scans).withContext('the second call is the memo').toHaveBeenCalledTimes(1);
+
+    const empty = [] as unknown as typeof page;
+    expect(c.qtySheetCard(empty)).toBeNull();
+    expect(c.qtySheetId).withContext('a read leaves the open sheet alone').toBe('bolt');
+    expect(c.qtySheetCard(page)?.id).withContext('a new page is a new lookup').toBe('bolt');
+  });
+
+  // The store drops the collection (leaving the page, a reload): nothing to check the sheet
+  // against yet, so it waits for the next page instead of failing.
+  it('keeps the sheet’s card while the store holds no collection', async () => {
+    const { fixture, store, tap } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    const empty = { ...INITIAL_STATE.collection, activeCollection: null };
+    expect(() => store.setState({ ...INITIAL_STATE, collection: empty })).not.toThrow();
+    expect(fixture.componentInstance.qtySheetId).toBe('bolt');
+  });
+
+  it('looks again when the sheet moves to another card on the same page', async () => {
+    const { fixture } = await render([bolt()]);
+    const c = fixture.componentInstance;
+    const other = { ...bolt(), id: 'other' };
+    const page = [{ cards: [bolt(), other] }] as unknown as Parameters<typeof c.qtySheetCard>[0];
+    c.qtySheetId = 'bolt';
+    expect(c.qtySheetCard(page)?.id).toBe('bolt');
+    c.qtySheetId = 'other';
+    expect(c.qtySheetCard(page)?.id).toBe('other');
+    c.qtySheetId = null;
+    expect(c.qtySheetCard(page)).toBeNull();
+  });
+
+  it('keeps the sheet open while its card is still on the page', async () => {
+    const { fixture, store, tap, sheet } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    withCards(store, [{ ...bolt(), quantity: 1 }]);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.qtySheetId).toBe('bolt');
+    expect(sheet()).not.toBeNull();
+  });
+
+  it('Close and Escape each close the sheet', async () => {
     const { fixture, tap, sheet } = await render([bolt()]);
     const reopen = () => tap(pointerClick('touch'));
 
@@ -1458,16 +1513,38 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(sheet()).withContext('Escape').toBeNull();
-
-    reopen();
-    document.querySelector<HTMLElement>('.qty-sheet-scrim')!.click();
-    fixture.detectChanges();
-    expect(sheet()).withContext('backdrop').toBeNull();
   });
 
-  it('closing the sheet returns focus to the tapped tile', async () => {
+  describe('with the clock held', () => {
+    const opened = new Date(2026, 11, 14, 12, 0, 0, 0);
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(opened);
+    });
+    afterEach(() => jasmine.clock().uninstall());
+
+    // MtgEngine#248: the second tap of a quick double tap lands on the new scrim.
+    it('the backdrop closes the sheet, but not the second tap of a double tap', async () => {
+      const { fixture, tap, sheet } = await render([bolt()]);
+      tap(pointerClick('touch'));
+      jasmine.clock().mockDate(new Date(opened.getTime() + 60));
+      document.querySelector<HTMLElement>('.qty-sheet-scrim')!.click();
+      fixture.detectChanges();
+      expect(sheet()).withContext('60 ms after the opening tap').not.toBeNull();
+
+      jasmine.clock().mockDate(new Date(opened.getTime() + SCRIM_GUARD_MS));
+      document.querySelector<HTMLElement>('.qty-sheet-scrim')!.click();
+      fixture.detectChanges();
+      expect(sheet()).withContext('backdrop').toBeNull();
+    });
+  });
+
+  // The same stop a key reaches, named by the card, as on the deck and search tiles; not
+  // the unnamed tile wrapper.
+  it('closing the sheet returns focus to the tapped card’s named open button', async () => {
     const { fixture, el, tap, sheet } = await render([bolt()]);
-    const tile = el.querySelector<HTMLElement>('.card-wrap[data-card-id="bolt"]')!;
+    const tile = el.querySelector<HTMLElement>('.card-wrap[data-card-id="bolt"] .card-open')!;
+    expect(tile.getAttribute('aria-label')).toBe('Lightning Bolt');
 
     tap(pointerClick('touch'));
     sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -1486,6 +1563,19 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     sheet()!.querySelector<HTMLElement>('.qty-sheet-title')!.click();
     fixture.detectChanges();
     expect(sheet()).not.toBeNull();
+  });
+
+  // MtgEngine#258: a key on the tile opens the card, with no sheet and no description.
+  it('Enter on a tile opens that card’s details', async () => {
+    const { fixture, el } = await render([bolt()]);
+    const open = el.querySelector<HTMLButtonElement>('.card-wrap[data-card-id="bolt"] .card-open')!;
+    expect(open.getAttribute('aria-label')).toBe('Lightning Bolt');
+    open.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    // Not rendered further: the modal's links need a real Router, which this bed stubs.
+    const c = fixture.componentInstance;
+    expect(c.selectedCard?.id).toBe('bolt');
+    expect(c.qtySheetId).withContext('no sheet').toBeNull();
+    expect(c.tileInfoId).withContext('no description overlay').toBeNull();
   });
 
   it('Card details swaps the sheet for the card modal', async () => {

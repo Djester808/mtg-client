@@ -29,6 +29,10 @@ import {
 import { MatchApiService } from '../../../services/match-api.service';
 import { LifeCounterService } from '../life-counter.service';
 import { BackgroundPickerComponent } from '../background-picker/background-picker.component';
+import { TabKeysDirective } from '../../../shared/tab-keys.directive';
+import { DialogFocusDirective } from '../../../shared/dialog-focus.directive';
+
+type SheetSection = 'counters' | 'commander' | 'seat';
 
 /** One opponent commander this seat can be taking damage from. */
 interface CommanderSource {
@@ -49,7 +53,13 @@ interface CommanderSource {
 @Component({
   selector: 'app-seat-sheet',
   standalone: true,
-  imports: [CommonModule, FormsModule, BackgroundPickerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    BackgroundPickerComponent,
+    TabKeysDirective,
+    DialogFocusDirective,
+  ],
   templateUrl: './seat-sheet.component.html',
   styleUrls: ['./seat-sheet.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -79,7 +89,21 @@ export class SeatSheetComponent implements OnChanges {
   readonly lethalCommanderDamage = LETHAL_COMMANDER_DAMAGE;
 
   /** Which section is expanded. One at a time, so the sheet is never a wall of controls. */
-  section: 'counters' | 'commander' | 'seat' = 'counters';
+  section: SheetSection = 'counters';
+
+  /** The tabs, in keyboard order: TabKeysDirective walks them as rendered. */
+  readonly sections: readonly { key: SheetSection; label: string }[] = [
+    { key: 'counters', label: 'Counters' },
+    { key: 'commander', label: 'Commander' },
+    { key: 'seat', label: 'Seat' },
+  ];
+
+  /** One sheet is open at a time (the table renders it under *ngIf), so fixed ids are unique. */
+  readonly panelId = 'seat-sheet-panel';
+
+  tabId(section: SheetSection): string {
+    return `seat-sheet-tab-${section}`;
+  }
 
   pickingArt = false;
 

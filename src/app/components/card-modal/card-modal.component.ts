@@ -34,7 +34,11 @@ import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardApiService } from '../../services/card-api.service';
 import { ToBodyDirective } from '../../shared/to-body.directive';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
+
+let nextTitleId = 0;
 
 /** Today's price measured against what a copy cost when it was added. */
 export interface PriceDelta {
@@ -58,6 +62,7 @@ export interface PriceDelta {
     CardHistoryPanelComponent,
     CardPricesPanelComponent,
     SetIconComponent,
+    DialogFocusDirective,
   ],
   templateUrl: './card-modal.component.html',
   styleUrls: ['./card-modal.component.scss'],
@@ -68,6 +73,10 @@ export interface PriceDelta {
 })
 export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
   readonly ownership = inject(CollectionOwnershipService);
+  /** The title bar's card name labels the dialog. */
+  readonly titleId = `card-modal-title-${nextTitleId++}`;
+  /** `$bp-nav`: below it the title pans, so it takes focus (see the template). */
+  readonly breakpoints = inject(BreakpointsService);
   ownsPrinting(id: string): boolean {
     const count = this.ownership.count(this.card?.oracleId ?? '', id);
     return !!count && count.normal + count.foil + count.etched > 0;

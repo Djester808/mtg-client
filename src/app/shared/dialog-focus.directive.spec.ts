@@ -67,4 +67,82 @@ describe('DialogFocusDirective', () => {
     fixture.destroy();
     opener.remove();
   });
+
+  // The opener can be rebuilt while the dialog is open (a touch sheet's edit re-renders the
+  // tile): the selector finds its replacement at close.
+  it('returns focus to what returnFocusTo names at close, over a stale opener', () => {
+    TestBed.configureTestingModule({ imports: [ReturnToDialogHostComponent] });
+    const page = document.createElement('div');
+    page.innerHTML = '<button class="old">Old</button>';
+    document.body.appendChild(page);
+    page.querySelector<HTMLElement>('.old')!.focus();
+    const fixture = TestBed.createComponent(ReturnToDialogHostComponent);
+    fixture.detectChanges();
+    try {
+      page.innerHTML = '<div data-tile="b"><button class="new">New</button></div>';
+      const fresh = page.querySelector<HTMLElement>('.new')!;
+      const focus = spyOn(fresh, 'focus').and.callThrough();
+      fixture.destroy();
+      expect(document.activeElement).toBe(fresh);
+      // The card is already where the finger is: returning focus must not scroll the page.
+      expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    } finally {
+      page.remove();
+    }
+  });
+
+  it('falls back to the opener when returnFocusTo matches nothing', () => {
+    TestBed.configureTestingModule({ imports: [ReturnToDialogHostComponent] });
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const fixture = TestBed.createComponent(ReturnToDialogHostComponent);
+    fixture.detectChanges();
+    fixture.destroy();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('lets Tab leave a dialog that does not trap focus', () => {
+    TestBed.configureTestingModule({ imports: [UntrappedDialogHostComponent] });
+    const fixture = TestBed.createComponent(UntrappedDialogHostComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement.querySelector('div');
+    const buttons = root.querySelectorAll<HTMLElement>('button');
+    expect(document.activeElement).withContext('focus still goes in').toBe(buttons[0]);
+    buttons[1].focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    root.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBeFalse();
+    expect(document.activeElement).toBe(buttons[1]);
+    fixture.destroy();
+  });
+
+  it('leaves keys other than Tab alone, even on the last control of a trap', () => {
+    TestBed.configureTestingModule({ imports: [DialogHostComponent] });
+    const fixture = TestBed.createComponent(DialogHostComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement.querySelector('div');
+    const last = root.querySelectorAll<HTMLElement>('button')[1];
+    last.focus();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    root.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBeFalse();
+    expect(document.activeElement).toBe(last);
+    fixture.destroy();
+  });
 });
+
+@Component({
+  standalone: true,
+  imports: [DialogFocusDirective],
+  template: '<div appDialogFocus returnFocusTo="[data-tile=b] .new"><button>Close</button></div>',
+})
+class ReturnToDialogHostComponent {}
+
+@Component({
+  standalone: true,
+  imports: [DialogFocusDirective],
+  template: '<div appDialogFocus [trapFocus]="false"><button>A</button><button>B</button></div>',
+})
+class UntrappedDialogHostComponent {}
