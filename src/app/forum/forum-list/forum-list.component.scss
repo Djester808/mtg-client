@@ -173,19 +173,16 @@
       margin: 0 4px 0 0;
     }
 
+    // Six touch-size pips fill the row on their own; the symbols already say "colour",
+    // so the caption goes rather than wrap the last pip onto a line of its own.
+    .ff-colors .ff-label {
+      display: none;
+    }
+
     .ff-chip {
       min-height: 30px;
       padding: 5px 10px;
       font-size: calc(9px * var(--text-scale, 1));
-    }
-
-    .ff-color-btn {
-      width: 34px;
-      height: 34px;
-
-      .ms {
-        font-size: calc(18px * var(--text-scale, 1));
-      }
     }
 
     .ff-sort-btn {
@@ -255,33 +252,7 @@
 }
 
 .ff-color-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
-  cursor: pointer;
-  transition:
-    border-color 0.12s,
-    transform 0.1s,
-    background 0.12s;
-  padding: 0;
-
-  .ms {
-    font-size: calc(17px * var(--text-scale, 1));
-  }
-
-  &:hover {
-    transform: scale(1.12);
-  }
-  &.is-active {
-    border-color: rgba(184, 0, 224, 0.8);
-    background: rgba(184, 0, 224, 0.12);
-    box-shadow: 0 0 8px rgba(184, 0, 224, 0.3);
-  }
+  @include filter-color-toggle;
 }
 
 .ff-chip {

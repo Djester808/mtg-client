@@ -70,6 +70,50 @@ describe('ForumListComponent — manaClass', () => {
   });
 });
 
+// ── colour toggles ───────────────────────────────────────────────────────────
+
+describe('ForumListComponent — colour toggles', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function toggles() {
+    await setup();
+    const fixture = TestBed.createComponent(ForumListComponent);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const buttons = () => Array.from(el.querySelectorAll('.ff-color-btn')) as HTMLElement[];
+    return { fixture, buttons };
+  }
+
+  it('names each toggle by its colour from the shared vocabulary, without Multicolor', async () => {
+    const { buttons } = await toggles();
+    expect(buttons().map((b) => b.getAttribute('aria-label'))).toEqual([
+      'White',
+      'Blue',
+      'Black',
+      'Red',
+      'Green',
+      'Colorless',
+    ]);
+    expect(buttons()[2].querySelector('.ms')!.classList).toContain('ms-b');
+  });
+
+  it('marks only the pressed colour as pressed', async () => {
+    const { fixture, buttons } = await toggles();
+    expect(buttons().map((b) => b.getAttribute('aria-pressed'))).toEqual(Array(6).fill('false'));
+    buttons()[1].click();
+    fixture.detectChanges();
+    expect(buttons().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+      'false',
+      'false',
+    ]);
+    expect(fixture.componentInstance.selectedColors.has('U')).toBeTrue();
+  });
+});
+
 // ── formatLabel ───────────────────────────────────────────────────────────────
 
 describe('ForumListComponent — formatLabel', () => {

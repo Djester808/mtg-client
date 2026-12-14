@@ -6,50 +6,86 @@
 
   <!-- Filter bar -->
   <div class="cl-filters" *ngIf="!loading && commanders.length > 0">
-    <app-search-input
-      class="clf-search-wrap"
-      [value]="searchQuery"
-      (debouncedChange)="onSearchChanged($event)"
-      placeholder="Search all commanders…"
-      title="Search every Commander-legal commander by name or creature type"
-    ></app-search-input>
+    <!-- Search + the filter toggle are one unit; see styles/_filter-bar.scss. -->
+    <div class="clf-row-top">
+      <app-search-input
+        class="clf-search-wrap"
+        [value]="searchQuery"
+        (debouncedChange)="onSearchChanged($event)"
+        placeholder="Search all commanders…"
+        title="Search every Commander-legal commander by name or creature type"
+      ></app-search-input>
 
-    <div class="clf-sep"></div>
-
-    <span class="clf-label" title="Filter by color identity">Colors</span>
-    <button
-      class="clf-color-btn"
-      *ngFor="let c of colorOptions"
-      [class.is-active]="selectedColors.has(c)"
-      (click)="toggleColor(c)"
-      [title]="'Filter: includes ' + c"
-    >
-      <i class="ms ms-cost ms-shadow" [ngClass]="manaClass(c)"></i>
-    </button>
-
-    <div class="clf-sep"></div>
-
-    <span class="clf-label" title="Filter by deck publish date">Period</span>
-    <div class="clf-date-group">
+      <!-- Below $bp-phone the colour and period controls fold behind this pill, the same
+         way the forum bar beside it does. The search field keeps its permanent slot. -->
       <button
-        class="clf-date-btn"
-        *ngFor="let p of datePresets"
-        [class.is-active]="dateMonths === p.months"
-        [title]="p.months === 0 ? 'Show all time' : 'Show last ' + p.label"
-        (click)="setDatePreset(p.months)"
+        class="clf-menu-btn"
+        type="button"
+        [class.is-open]="filtersOpen"
+        [class.has-filters]="hasCollapsedFilters"
+        [attr.aria-expanded]="filtersOpen"
+        aria-controls="clf-collapse"
+        (click)="toggleFilters()"
+        title="Filters"
       >
-        {{ p.label }}
+        <i class="bi bi-sliders"></i>
+        <span>Filters</span>
+        <i
+          class="bi"
+          [class.bi-chevron-up]="filtersOpen"
+          [class.bi-chevron-down]="!filtersOpen"
+        ></i>
       </button>
     </div>
 
-    <button
-      class="clf-clear"
-      *ngIf="hasActiveFilters"
-      (click)="clearFilters()"
-      title="Clear all filters"
-    >
-      <i class="bi bi-x-circle"></i> Clear
-    </button>
+    <div class="clf-collapse" id="clf-collapse" [class.is-open]="filtersOpen">
+      <div class="clf-sep"></div>
+
+      <div class="clf-group clf-colors" role="group" aria-label="Colors">
+        <span class="clf-label" title="Filter by color identity" aria-hidden="true">Colors</span>
+        <button
+          type="button"
+          class="clf-color-btn"
+          *ngFor="let c of colorOptions"
+          [class.is-active]="selectedColors.has(c.code)"
+          [attr.aria-pressed]="selectedColors.has(c.code)"
+          [attr.aria-label]="c.title"
+          (click)="toggleColor(c.code)"
+          [title]="c.title"
+        >
+          <i class="ms ms-cost ms-shadow" [ngClass]="'ms-' + c.symbol"></i>
+        </button>
+      </div>
+
+      <div class="clf-sep"></div>
+
+      <div class="clf-group" role="group" aria-label="Period">
+        <span class="clf-label" title="Filter by deck publish date" aria-hidden="true">Period</span>
+        <div class="clf-date-group">
+          <button
+            type="button"
+            class="clf-date-btn"
+            *ngFor="let p of datePresets"
+            [class.is-active]="dateMonths === p.months"
+            [attr.aria-pressed]="dateMonths === p.months"
+            [title]="p.months === 0 ? 'Show all time' : 'Show last ' + p.label"
+            (click)="setDatePreset(p.months)"
+          >
+            {{ p.label }}
+          </button>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="clf-clear"
+        *ngIf="hasActiveFilters"
+        (click)="clearFilters()"
+        title="Clear all filters"
+      >
+        <i class="bi bi-x-circle"></i> Clear
+      </button>
+    </div>
 
     <span class="clf-result-count"
       >{{ filteredCommanders.length }} commander{{
