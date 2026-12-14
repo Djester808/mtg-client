@@ -155,15 +155,13 @@
       <thead>
         <tr>
           <th scope="col">Date</th>
-          <th scope="col">{{ seriesLabel }}</th>
-          <th scope="col" *ngIf="showLegend">Foil</th>
+          <th scope="col" *ngFor="let c of columns">{{ c.label }}</th>
         </tr>
       </thead>
       <tbody>
         <tr *ngFor="let p of points; trackBy: trackByDate">
-          <td>{{ formatDay(p.date) }}</td>
-          <td>{{ p.usd != null ? formatUsd(p.usd) : '—' }}</td>
-          <td *ngIf="showLegend">{{ p.usdFoil != null ? formatUsd(p.usdFoil) : '—' }}</td>
+          <td>{{ formatDay(p.date, true) }}</td>
+          <td *ngFor="let c of columns">{{ cell(p, c) }}</td>
         </tr>
       </tbody>
     </table>

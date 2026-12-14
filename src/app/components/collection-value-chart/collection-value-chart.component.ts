@@ -99,5 +99,13 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
 
 /** The chart plots a printing's `usd` slot; a day's total goes there. */
 function toPricePoint(row: CollectionValuePointDto): PricePointDto {
-  return { date: row.date, usd: row.valueUsd, usdFoil: null, eur: null, tix: null };
+  return {
+    date: row.date,
+    usd: row.valueUsd,
+    usdFoil: null,
+    usdEtched: null,
+    eur: null,
+    eurFoil: null,
+    tix: null,
+  };
 }

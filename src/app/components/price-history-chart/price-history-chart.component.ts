@@ -11,13 +11,22 @@ import {
   buildPriceChart,
   ChartModel,
   formatDay,
+  formatEur,
   formatUsd,
   HoverSlot,
+  SeriesKey,
 } from '../../utils/price-chart';
 
+interface TableColumn {
+  key: SeriesKey | 'eurFoil';
+  label: string;
+  format: (value: number) => string;
+}
+
 /**
- * Daily price history as a line chart: non-foil (blue) and, when the printing has one,
- * foil (yellow). Both series are USD so they share a single y-axis.
+ * Daily price history as a line chart: non-foil (blue), foil (yellow) and etched (magenta),
+ * each drawn only when the printing has a price in it. All are USD, so they share one
+ * y-axis; EUR foil appears in the table only.
  *
  * The hover layer is part of the deliverable, not an extra: a crosshair snaps to the
  * nearest day and one tooltip reports every series at that day. Everything the tooltip
@@ -52,9 +61,24 @@ export class PriceHistoryChartComponent implements OnChanges {
 
   constructor(private cdr: ChangeDetectorRef) {}
 
+  /** The table's price columns: only the finishes this printing has a price for. */
+  columns: TableColumn[] = [];
+
   ngOnChanges(): void {
-    this.model = buildPriceChart(this.points, true, this.seriesLabel);
+    this.model = buildPriceChart(this.points, this.seriesLabel);
     this.hovered = null;
+    const all: TableColumn[] = [
+      { key: 'usd', label: this.seriesLabel, format: formatUsd },
+      { key: 'usdFoil', label: 'Foil', format: formatUsd },
+      { key: 'usdEtched', label: 'Etched', format: formatUsd },
+      { key: 'eurFoil', label: 'EUR foil', format: formatEur },
+    ];
+    this.columns = all.filter((c) => this.points.some((p) => p[c.key] != null));
+  }
+
+  cell(point: PricePointDto, column: TableColumn): string {
+    const value = point[column.key];
+    return value != null ? column.format(value) : '—';
   }
 
   /** True once there are two series — only then does a legend earn its space. */

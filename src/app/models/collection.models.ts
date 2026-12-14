@@ -124,7 +124,9 @@ export interface PricePointDto {
   date: string;
   usd: number | null;
   usdFoil: number | null;
+  usdEtched: number | null;
   eur: number | null;
+  eurFoil: number | null;
   tix: number | null;
 }
 
