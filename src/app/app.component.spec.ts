@@ -36,6 +36,46 @@ describe('AppComponent', () => {
     fixture.destroy();
   }));
 
+  it('starts the Tab order at a skip link that lands in the one main landmark', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    document.body.appendChild(fixture.nativeElement);
+    // The shell is inert under the intro, and nothing inert can take focus.
+    fixture.componentInstance.introVisible.set(false);
+    fixture.detectChanges();
+    const shell: HTMLElement = fixture.nativeElement.querySelector('.app-shell');
+
+    const first = shell.querySelector<HTMLElement>('a[href], button, [tabindex="0"]');
+    expect(first?.classList).withContext('first focusable in the shell').toContain('skip-link');
+    expect(first?.textContent?.trim()).toBe('Skip to content');
+
+    const mains = fixture.nativeElement.querySelectorAll('main');
+    expect(mains.length).withContext('exactly one main landmark').toBe(1);
+    expect(first?.getAttribute('href')).toBe('#' + mains[0].id);
+    expect(mains[0].querySelector('router-outlet'))
+      .withContext('pages render inside it')
+      .not.toBeNull();
+
+    const click = new MouseEvent('click', { cancelable: true, bubbles: true });
+    first!.dispatchEvent(click);
+
+    expect(click.defaultPrevented).withContext('no fragment navigation for the router').toBeTrue();
+    expect(document.activeElement).toBe(mains[0]);
+    fixture.destroy();
+  });
+
+  it('makes the page inert while the navigation drawer is open', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    const main: HTMLElement = fixture.nativeElement.querySelector('main');
+    expect(main.hasAttribute('inert')).toBeFalse();
+
+    fixture.nativeElement.querySelector('.nav-toggle').click();
+    fixture.detectChanges();
+
+    expect(main.hasAttribute('inert')).toBeTrue();
+    fixture.destroy();
+  });
+
   it('keeps the shell chrome it already had', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();

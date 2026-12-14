@@ -1,5 +1,6 @@
 <nav
-  class="fixed top-0 left-0 right-0 z-[1000] h-[52px] flex items-center px-6 gap-8 bg-[rgba(8,8,8,0.85)] backdrop-blur-[12px] border-b border-solid border-dim"
+  aria-label="Primary"
+  class="top-bar fixed top-0 left-0 right-0 z-[1000] h-[52px] flex items-center px-6 gap-8 bg-[rgba(8,8,8,0.85)] backdrop-blur-[12px] border-b border-solid border-dim"
 >
   <a
     class="nav-logo flex items-center gap-2 no-underline shrink-0"
@@ -29,6 +30,10 @@
   <div class="account-menu flex items-center gap-2 relative shrink-0">
     <ng-container *ngIf="isLoggedIn$ | async; else loggedOut">
       <button
+        #accountButton
+        type="button"
+        aria-controls="account-menu"
+        [attr.aria-expanded]="accountOpen()"
         class="account-btn flex items-center gap-2 py-1.5 px-3 bg-raised border border-solid border-dim rounded-lg cursor-pointer transition-[border-color,background] duration-150 hover:border-subtle hover:bg-elevated"
         (click)="toggleAccount()"
       >
@@ -48,7 +53,7 @@
           >&#9660;</span
         >
       </button>
-      <div class="account-dropdown animate-dropdown-in" *ngIf="accountOpen()">
+      <div id="account-menu" class="account-dropdown animate-dropdown-in" *ngIf="accountOpen()">
         <a
           class="dropdown-item block w-full py-2 px-3 font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-muted no-underline bg-transparent border-none rounded-md cursor-pointer text-left transition-[background,color] duration-[120ms] hover:bg-raised hover:text-parchment"
           routerLink="/account"
@@ -100,7 +105,7 @@
      its own backdrop-filter, which would otherwise clip and blur it. -->
 <div class="nav-scrim" *ngIf="menuOpen()" (click)="closeMenu()"></div>
 
-<div class="mobile-nav" id="mobile-nav" *ngIf="menuOpen()">
+<nav class="mobile-nav" id="mobile-nav" aria-label="Menu" appDialogFocus *ngIf="menuOpen()">
   <a
     *ngFor="let link of navLinks"
     class="mobile-nav-link"
@@ -137,13 +142,14 @@
       >Create Account</a
     >
   </ng-template>
-</div>
+</nav>
 
-<aside
+<nav
   class="desktop-rail"
   *ngIf="preferences.state().navigation !== 'top'"
   [class.is-expanded]="preferences.state().navigation === 'expanded'"
-  aria-label="Main navigation"
+  aria-label="Sidebar"
+  [attr.inert]="menuOpen() ? '' : null"
 >
   <a
     *ngFor="let link of navLinks; let index = index"
@@ -159,4 +165,4 @@
     ><span class="rail-symbol" aria-hidden="true">⚙</span
     ><span class="rail-label">Settings</span></a
   >
-</aside>
+</nav>

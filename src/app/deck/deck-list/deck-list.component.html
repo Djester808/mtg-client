@@ -24,7 +24,7 @@
   </header>
 
   <!-- Content -->
-  <main class="list-content">
+  <div class="list-content">
     <div class="loading-state" *ngIf="loading$ | async">Loading decks…</div>
 
     <ng-container *ngIf="(loading$ | async) === false">
@@ -116,7 +116,7 @@
         </div>
       </div>
     </ng-container>
-  </main>
+  </div>
 
   <!-- Delete confirmation: the server delete is permanent and takes any forum discussion. -->
   <app-confirm-dialog

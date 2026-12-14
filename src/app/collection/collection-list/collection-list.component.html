@@ -16,7 +16,7 @@
   </header>
 
   <!-- Content -->
-  <main class="list-content">
+  <div class="list-content">
     <div class="loading-state" *ngIf="loading$ | async">Loading collections…</div>
 
     <ng-container *ngIf="(loading$ | async) === false">
@@ -100,7 +100,7 @@
         </div>
       </div>
     </ng-container>
-  </main>
+  </div>
 
   <!-- Create modal -->
   <div class="modal-overlay" *ngIf="showCreateForm" (click)="closeCreateForm()">
