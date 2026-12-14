@@ -77,9 +77,15 @@ describe('TabKeysDirective', () => {
     expect(focused()).toBe('Lands');
   });
 
-  it('leaves the selected tab as the one stop in the Tab order', () => {
-    press('ArrowRight');
-    expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0', '-1', '-1']);
+  // The directive's whole contract with its host: it moves focus itself (a scripted click
+  // does not), and selects by clicking the new tab once, so the host's own (click) handler
+  // stays the one place selection happens. The host owns aria-selected and tabindex.
+  it('moves focus itself and clicks only the new tab, once', () => {
+    const clicks = tabs.map(() => 0);
+    tabs.forEach((tab, i) => tab.addEventListener('click', () => clicks[i]++));
+    press('End');
+    expect(document.activeElement).toBe(tabs[3]);
+    expect(clicks).toEqual([0, 0, 0, 1]);
   });
 
   it('ignores other keys, and keys pressed on something that is not a tab', () => {

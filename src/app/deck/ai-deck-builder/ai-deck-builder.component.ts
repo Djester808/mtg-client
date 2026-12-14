@@ -182,9 +182,21 @@ export class AiDeckBuilderComponent implements OnDestroy {
   get progressAnnouncement(): string {
     if (this.suggesting) return 'Suggesting commanders. Usually under a minute.';
     if (!this.planning) return '';
-    const label = this.stageLabel || 'Starting';
-    return this.stageStep > 0 ? `${label}, step ${this.stageStep} of ${this.stageTotal}` : label;
+    if (this.stageStep <= 0) return 'Starting';
+    // Built from the step alone. The server's label is live: during step 2 it says
+    // "Choosing cards — 33 named" once per card, and a status region reads every change,
+    // so passing it through spoke about a hundred times in one build.
+    const name = AiDeckBuilderComponent.STEP_NAMES[this.stageStep] ?? 'Building the deck';
+    return `${name}, step ${this.stageStep} of ${this.stageTotal}`;
   }
+
+  /** What a screen reader hears for each build step; the screen shows the server's label. */
+  private static readonly STEP_NAMES: Readonly<Record<number, string>> = {
+    1: 'Reading the commander',
+    2: 'Choosing the cards',
+    3: 'Checking the deck balance',
+    4: 'Finishing',
+  };
 
   /**
    * The card open in the detail modal, or null.

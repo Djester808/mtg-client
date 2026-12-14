@@ -5,7 +5,8 @@ import { Directive, ElementRef, HostListener, inject } from '@angular/core';
  * Keyboard model for a `role="tablist"`: Left/Right move to the previous/next tab and wrap,
  * Home/End jump to the ends. Selection follows focus, so the moved-to tab is clicked and the
  * host's own (click) handler selects it; nothing else needs wiring.
- * The host keeps one tab in the Tab order: the selected one has tabindex 0, the rest -1.
+ * The host owns the state: it binds aria-selected, and keeps one tab in the Tab order (the
+ * selected one has tabindex 0, the rest -1).
  * Tabs are the enabled `[role="tab"]` descendants, read on every key.
  */
 @Directive({ selector: '[appTabKeys]', standalone: true })

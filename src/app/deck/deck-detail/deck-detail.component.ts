@@ -2,6 +2,7 @@ import { DeckCommanders } from '../deck-commanders';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import {
+  AfterViewChecked,
   Component,
   ElementRef,
   OnInit,
@@ -132,7 +133,7 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
   styleUrls: ['./deck-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class DeckDetailComponent implements OnInit, OnDestroy {
+export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked {
   deck$: Observable<DeckDetailDto | null>;
   loading$: Observable<boolean>;
   commanderCardDetails$: Observable<CardDto | null>;
@@ -460,6 +461,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       }
       if (deck) this.loadTokenImages(deck);
+      if (deck && this.violationPanelType) this.closeEmptyViolationPanel(deck);
     });
   }
 
@@ -3156,6 +3158,38 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   colorIdViolationColors(card: CollectionCardDto, deck: DeckDetailDto): string {
     return this.legality.outsideColors(card, deck);
+  }
+
+  /**
+   * Removing the last card a check lists leaves its dialog empty, and the check that opened
+   * it turns back into text, so the dialog has no control to return focus to. Close it, and
+   * move focus to the first check that still has violations or, when none has, to the
+   * checks group named "Validation" (MtgEngine#92 review).
+   */
+  private closeEmptyViolationPanel(deck: DeckDetailDto): void {
+    const open = this.violationChecks(deck).find((c) => c.type === this.violationPanelType);
+    if (!open || open.count > 0) return;
+    this.focusAfterFixed = open.type;
+    this.violationPanelType = null;
+    this.cdr.markForCheck();
+  }
+
+  /** The check whose last violation was just fixed, until the view has caught up. */
+  private focusAfterFixed: ViolationType | null = null;
+
+  ngAfterViewChecked(): void {
+    if (!this.focusAfterFixed) return;
+    const bar = this.host.nativeElement.querySelector<HTMLElement>('.validation-bar');
+    // This runs after every check, and the bar can still be showing the old deck: the
+    // panel's subscriber sees the new deck before the template's `deck$ | async` does.
+    // In the running app the panel closed one pass early, and focus went to the fixed
+    // check just before it turned into text. Wait until that check is text.
+    if (bar?.querySelector(`button[data-check="${this.focusAfterFixed}"]`)) return;
+    this.focusAfterFixed = null;
+    (
+      bar?.querySelector<HTMLElement>('button[data-check]') ??
+      bar?.querySelector<HTMLElement>('.vbar-checks')
+    )?.focus();
   }
 
   removeViolatingCard(card: CollectionCardDto): void {

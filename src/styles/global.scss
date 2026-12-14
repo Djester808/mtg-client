@@ -4741,6 +4741,12 @@ app-deck-detail {
     display: block;
   }
 
+  // Focus lands on the checks group by script when the last violation is fixed. It is not
+  // a control, so it draws no ring (the same rule as the page h1 RouteFocusService focuses).
+  .vbar-checks:focus {
+    outline: none;
+  }
+
   .vbar-right {
     flex: 1;
     display: flex;

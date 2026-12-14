@@ -455,7 +455,8 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     // A failure with nothing to say for itself still says something.
     expect(alert.querySelector('.import-result-sub')!.textContent!.trim()).toBe('Import failed.');
     expect(document.activeElement!.textContent!.trim()).toBe('← Back');
-    expect(document.activeElement!.getAttribute('aria-describedby')).toBe('import-error-summary');
+    // The alert reads the error out; Back must not read it a second time.
+    expect(document.activeElement!.hasAttribute('aria-describedby')).toBeFalse();
 
     (document.activeElement as HTMLButtonElement).click();
     fixture.detectChanges();

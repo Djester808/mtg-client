@@ -120,10 +120,10 @@
           >
             <button
               type="button"
-              role="menuitem"
+              role="menuitemradio"
               class="format-menu-item"
               [class.is-active]="!deck.format"
-              [attr.aria-current]="!deck.format || null"
+              [attr.aria-checked]="!deck.format"
               (click)="setFormat(null)"
             >
               No Format
@@ -132,10 +132,10 @@
             <button
               *ngFor="let f of ['Commander', 'Brawl', 'Oathbreaker']"
               type="button"
-              role="menuitem"
+              role="menuitemradio"
               class="format-menu-item"
               [class.is-active]="deck.format === f.toLowerCase()"
-              [attr.aria-current]="deck.format === f.toLowerCase() || null"
+              [attr.aria-checked]="deck.format === f.toLowerCase()"
               (click)="setFormat(f.toLowerCase())"
             >
               {{ f }}
@@ -144,10 +144,10 @@
             <button
               *ngFor="let f of ['Standard', 'Pioneer', 'Modern', 'Legacy', 'Vintage', 'Pauper']"
               type="button"
-              role="menuitem"
+              role="menuitemradio"
               class="format-menu-item"
               [class.is-active]="deck.format === f.toLowerCase()"
-              [attr.aria-current]="deck.format === f.toLowerCase() || null"
+              [attr.aria-checked]="deck.format === f.toLowerCase()"
               (click)="setFormat(f.toLowerCase())"
             >
               {{ f }}
@@ -250,8 +250,17 @@
 
       <!-- Right column: row 1 = checks, row 2 = legend -->
       <div class="vbar-right">
-        <span class="vbar-section-label">Validation</span>
-        <div class="vbar-row">
+        <span class="vbar-section-label" id="validation-label">Validation</span>
+        <!-- The checks, as a group named "Validation" (the caption is hidden on a phone, and a
+             hidden element still names). When fixing the last violation empties the open
+             list, focus lands here: it is shown at every width (tabindex -1: reachable by
+             script, not by Tab). -->
+        <div
+          class="vbar-row vbar-checks"
+          role="group"
+          aria-labelledby="validation-label"
+          tabindex="-1"
+        >
           <span
             class="cp-check"
             [class.ok]="totalCount(deck) === 100"

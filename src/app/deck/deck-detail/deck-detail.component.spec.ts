@@ -3093,6 +3093,80 @@ describe('DeckDetailComponent — violation panel', () => {
       });
     }
 
+    // The opener turns back into text when its count reaches 0, so the dialog has nothing to
+    // return focus to. It closes, and focus goes to a control that is still there.
+    it('removing the last card a list shows closes it and moves focus to the next failing check', async () => {
+      const { el, fixture, store, check, component } = await judgedPage();
+      const dispatch = store.dispatch as jasmine.Spy;
+      check('singleton').click();
+      fixture.detectChanges();
+      el.querySelector<HTMLButtonElement>('.violation-panel .vp-remove-btn')!.click();
+      expect(dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: DeckActions.removeCard.type, cardId: 'dup' }),
+      );
+
+      // The store answers with the deck without that card.
+      const withoutDup = judged(panelCards.filter((c) => c.id !== 'dup'));
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: withoutDup } });
+      fixture.detectChanges();
+
+      expect(component.violationPanelType).toBeNull();
+      expect(el.querySelector('#violation-panel')).toBeNull();
+      expect(check('singleton')).toBeNull();
+      expect(document.activeElement).toBe(check('color-id'));
+    });
+
+    // Not the "Validation" caption: a phone hides it, and a hidden element cannot take
+    // focus (in the running app at 375 focus fell to <body> that way). The checks group is
+    // shown at every width, and the caption still names it.
+    it('when no check is left failing, focus goes to the checks group named Validation', async () => {
+      const { el, fixture, store, check, component } = await judgedPage();
+      check('banned').click();
+      fixture.detectChanges();
+      const clean = judged(panelCards.filter((c) => c.id === 'ok'));
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: clean } });
+      fixture.detectChanges();
+
+      expect(component.violationPanelType).toBeNull();
+      const group = el.querySelector<HTMLElement>('.validation-bar [role="group"]')!;
+      expect(document.activeElement).toBe(group);
+      expect(group.tabIndex).toBe(-1);
+      const name = el.querySelector('#' + group.getAttribute('aria-labelledby'))!;
+      expect(name.textContent!.trim()).toBe('Validation');
+    });
+
+    // In the running app the panel's deck subscriber saw the new deck one change-detection
+    // pass before the template did: the dialog closed, focus went to the fixed check while
+    // it was still a button, and then it turned to text under the focus (<body>).
+    it('waits for the fixed check to turn into text before moving focus', async () => {
+      const { el, fixture, store, check, component } = await judgedPage();
+      check('banned').click();
+      fixture.detectChanges();
+      const clean = judged(panelCards.filter((c) => c.id === 'ok'));
+      // The subscriber runs; the template still shows the old deck.
+      (component as unknown as { closeEmptyViolationPanel(d: DeckDetailDto): void })[
+        'closeEmptyViolationPanel'
+      ](clean);
+      fixture.detectChanges();
+      expect(el.querySelector('#violation-panel')).toBeNull();
+
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: clean } });
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(el.querySelector('.validation-bar [role="group"]'));
+    });
+
+    it('a list that still has cards stays open when the deck updates', async () => {
+      const { fixture, store, check, component } = await judgedPage();
+      check('singleton').click();
+      fixture.detectChanges();
+      store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: { ...judged(panelCards) } },
+      });
+      fixture.detectChanges();
+      expect(component.violationPanelType).toBe('singleton');
+    });
+
     // Removing a card or any other edit sends a new deck object. The check under the
     // keyboard must be the same element afterwards, or focus drops to <body>.
     it('keeps the focused check, and its focus, when the deck is replaced by an update', async () => {
@@ -3455,7 +3529,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     const menu = el.querySelector<HTMLElement>('#format-menu')!;
     expect(menu.getAttribute('role')).toBe('menu');
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    // One format is chosen of many: radio items, the chosen one checked.
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+    expect(menu.querySelectorAll('[aria-current]').length).toBe(0);
     expect(items.map((i) => i.textContent!.trim())).toEqual([
       'No Format',
       'Commander',
@@ -3468,17 +3544,17 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
       'Vintage',
       'Pauper',
     ]);
-    expect(items.map((i) => i.getAttribute('aria-current'))).toEqual([
-      null,
+    expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual([
+      'false',
       'true',
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
     ]);
     expect(document.activeElement).toBe(items[0]);
     press(document.activeElement!, 'ArrowDown');
@@ -3502,9 +3578,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
     trigger.click();
     fixture.detectChanges();
-    const modern = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
-      (i) => i.textContent!.trim() === 'Modern',
-    )!;
+    const modern = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+    ).find((i) => i.textContent!.trim() === 'Modern')!;
     modern.focus();
     modern.click();
     fixture.detectChanges();

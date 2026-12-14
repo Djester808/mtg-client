@@ -665,6 +665,57 @@ describe('AiDeckBuilderComponent', () => {
       expect(document.activeElement).toBe(heading);
     });
 
+    // The server sends "Choosing cards — {n} named" once per card (AiBuildService
+    // .PlanDeckStreamAsync). A status region reads every change, so a count in the line
+    // would be spoken about a hundred times.
+    it('announces a step once, not once per card the server names', () => {
+      const fixture = create();
+      suggest(fixture, [commander()]);
+      const events = new Subject<BuildStreamEvent>();
+      spyOn(TestBed.inject(AiBuilderApiService), 'planBuildStream').and.returnValue(
+        events.asObservable(),
+      );
+      fixture.componentInstance.buildAround(commander());
+      http
+        .expectOne((r) => r.url === '/api/decks' && r.method === 'POST')
+        .flush({ id: 'deck-9', name: 'Test Commander', cards: [] });
+      const region = el(fixture).querySelector('[role="status"]')!;
+      // Every DOM change to the region is something a screen reader may speak.
+      const observer = new MutationObserver(() => undefined);
+      observer.observe(region, { childList: true, characterData: true, subtree: true });
+
+      events.next({
+        type: 'stage',
+        label: 'Choosing cards — 1 named',
+        step: 2,
+        total: 4,
+        named: 1,
+      });
+      fixture.detectChanges();
+      const announced = status(fixture);
+      events.next({
+        type: 'stage',
+        label: 'Choosing cards — 2 named',
+        step: 2,
+        total: 4,
+        named: 2,
+      });
+      fixture.detectChanges();
+      events.next({ type: 'stage', label: 'Working out the deck', step: 2, total: 4 });
+      fixture.detectChanges();
+      const changes = observer.takeRecords();
+      observer.disconnect();
+
+      expect(announced).toBe('Choosing the cards, step 2 of 4');
+      expect(status(fixture)).toBe(announced);
+      // One change: "Starting" to step 2. The two later events changed nothing.
+      expect(changes.length).toBe(1);
+      // The screen still shows the live count.
+      expect(el(fixture).querySelector('.ab-stage')!.textContent).toContain('Working out the deck');
+      fixture.destroy();
+      http.expectOne((r) => r.url === '/api/decks/deck-9' && r.method === 'DELETE').flush(null);
+    });
+
     it('keeps focus on the build readout, and announces each stage with its step', () => {
       const fixture = create();
       suggest(fixture, [commander()]);
@@ -683,9 +734,9 @@ describe('AiDeckBuilderComponent', () => {
       http
         .expectOne((r) => r.url === '/api/decks' && r.method === 'POST')
         .flush({ id: 'deck-9', name: 'Test Commander', cards: [] });
-      events.next({ type: 'stage', label: 'Choosing cards', step: 2, total: 4 });
+      events.next({ type: 'stage', label: 'Choosing ninety-nine cards', step: 2, total: 4 });
       fixture.detectChanges();
-      expect(status(fixture)).toBe('Choosing cards, step 2 of 4');
+      expect(status(fixture)).toBe('Choosing the cards, step 2 of 4');
 
       const bar = el(fixture).querySelector('.ab-cmd-progress [role="progressbar"]')!;
       expect(bar.getAttribute('aria-label')).toBe('Building Test Commander');
