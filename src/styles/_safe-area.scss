@@ -1,3 +1,5 @@
+@use 'sass:math';
+
 // Safe-area padding for anything that reaches a screen edge on its own: a full-screen sheet,
 // a side panel, an overlay that centres its dialog. index.html sets viewport-fit=cover, so on
 // a notched phone those edges are under the status bar, the island, a rounded corner or the
@@ -10,7 +12,17 @@
 // $gap is the element's own padding on those edges, kept on top of the inset: a backdrop
 // that holds its dialog 16px off the glass holds it 16px off the island instead. The default
 // emits calc(0px + inset), which resolves to the inset alone.
+//
+// calc() refuses a unitless number beside a length, and the browser drops the whole
+// declaration without a word, so a bare 0 becomes 0px here. Any other bare number has no
+// unit anyone could guess, so it fails the build instead.
 @mixin safe-area-padding($edges: top right bottom left, $gap: 0px) {
+  @if math.is-unitless($gap) {
+    @if $gap != 0 {
+      @error '$gap must be a length, e.g. #{$gap}px; got a bare #{$gap}.';
+    }
+    $gap: 0px;
+  }
   @each $edge in $edges {
     padding-#{$edge}: calc(#{$gap} + var(--safe-#{$edge}));
   }

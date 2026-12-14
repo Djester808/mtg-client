@@ -34,6 +34,7 @@
         type="button"
         aria-controls="account-menu"
         [attr.aria-expanded]="accountOpen()"
+        [class.needs-verification]="needsVerification()"
         class="account-btn flex items-center gap-2 py-1.5 px-3 bg-raised border border-solid border-dim rounded-lg cursor-pointer transition-[border-color,background] duration-150 hover:border-subtle hover:bg-elevated"
         (click)="toggleAccount()"
       >
@@ -52,8 +53,16 @@
           [class.open]="accountOpen()"
           >&#9660;</span
         >
+        <span class="sr-only" *ngIf="needsVerification()">, email not verified</span>
       </button>
       <div id="account-menu" class="account-dropdown animate-dropdown-in" *ngIf="accountOpen()">
+        <a
+          *ngIf="needsVerification()"
+          class="dropdown-item verify-item"
+          routerLink="/account/security"
+          fragment="email-verification"
+          >Verify your email</a
+        >
         <a
           class="dropdown-item block w-full py-2 px-3 font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-muted no-underline bg-transparent border-none rounded-md cursor-pointer text-left transition-[background,color] duration-[120ms] hover:bg-raised hover:text-parchment"
           routerLink="/account"
@@ -91,9 +100,10 @@
     class="nav-toggle"
     (click)="toggleMenu()"
     [class.is-open]="menuOpen()"
+    [class.needs-verification]="needsVerification()"
     [attr.aria-expanded]="menuOpen()"
     aria-controls="mobile-nav"
-    aria-label="Menu"
+    [attr.aria-label]="needsVerification() ? 'Menu, email not verified' : 'Menu'"
   >
     <span class="nav-toggle-bar"></span>
     <span class="nav-toggle-bar"></span>
@@ -129,6 +139,14 @@
       ></app-user-avatar>
       <span>{{ accountName() }}</span>
     </p>
+    <a
+      *ngIf="needsVerification()"
+      class="mobile-nav-link verify-item"
+      routerLink="/account/security"
+      fragment="email-verification"
+      (click)="closeMenu()"
+      >Verify your email</a
+    >
     <a class="mobile-nav-link" routerLink="/account" (click)="closeMenu()">Profile</a>
     <a class="mobile-nav-link" routerLink="/account/security" (click)="closeMenu()"
       >Account &amp; security</a
