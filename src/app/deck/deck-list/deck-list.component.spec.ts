@@ -464,7 +464,7 @@ describe('DeckListComponent — keyboard and screen readers', () => {
   });
 
   it('a finished import announces the deck and puts focus on Open Deck', async () => {
-    const { el, fixture, component } = await withDecks();
+    const { el, fixture, component, store } = await withDecks();
     spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(
       of({
         deck: { ...makeDeck({ id: 'deck-9', name: 'Imported' }), tags: [], notes: null, cards: [] },
@@ -479,6 +479,8 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     component.submitImport();
 
     expect(el.querySelector('.import-modal [role="status"]')!.textContent).toContain('Imported');
+    // The new deck joins the list behind the dialog.
+    expect(store.dispatch).toHaveBeenCalledWith(DeckActions.loadDecks());
     const focused = document.activeElement as HTMLElement;
     expect(focused.textContent).toContain('Open Deck');
     // A status region that arrives with its text is not read by every screen reader, so the
