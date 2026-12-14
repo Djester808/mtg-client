@@ -8,10 +8,12 @@
 // collection per run, and deletes it at the end. The sample files are the API's test fixtures
 // (COLLECTION_IMPORT_FIXTURES, default: the sibling MtgEngine checkout). Writes
 // screenshots/<device>/import-<step>.png and screenshots/collection-import.json, which records
-// for each step the overflow check and every control under the 44 px target.
+// for each step the overflow check, every control under the 44 px target, and where keyboard
+// focus is. It also checks that Escape with a picker open closes only the picker, and that a
+// file over 2 MB is refused in the sheet without a request.
 const fs = require('fs');
 const path = require('path');
-const { By, until } = require('selenium-webdriver');
+const { By, Key, until } = require('selenium-webdriver');
 const { buildDriver } = require('./helpers/driver');
 const { api, signIn, sleep } = require('./helpers/app-driver');
 const { baseUrl, username, password } = require('./config');
@@ -40,11 +42,26 @@ const AUDIT = `
     .map((e) => ({ e, r: e.getBoundingClientRect() }))
     .filter(({ r }) => r.height < 44)
     .map(({ e, r }) => (e.textContent || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 40) + ' ' + Math.round(r.height));
+  const active = document.activeElement;
   return {
     overflow: document.documentElement.scrollWidth - innerWidth,
     sheetOverflow: sheet ? sheet.scrollWidth - sheet.clientWidth : null,
     small,
+    focus: active === document.body ? 'body' : (active.className || active.tagName).toString().slice(0, 40),
   };`;
+
+/** The steps after which focus must have moved into the new step, never fallen to <body>. */
+const FOCUS_STEPS = /^(preview-|result-|undone$)/;
+
+/** Presses Escape and reports whether the menu and the sheet are still open. */
+async function escape(d) {
+  await d.actions().sendKeys(Key.ESCAPE).perform();
+  await sleep(200);
+  return {
+    menuOpen: (await d.findElements(By.css('.asm-menu'))).length > 0,
+    sheetOpen: (await d.findElements(By.css('.import-sheet'))).length > 0,
+  };
+}
 
 async function shoot(d, run, step, report) {
   await sleep(250);
@@ -109,6 +126,11 @@ async function main() {
   if (!player.username || !player.password) throw new Error('Set E2E_USERNAME and E2E_PASSWORD.');
   const token = await signIn(player);
   const report = [];
+  fs.mkdirSync(OUT, { recursive: true });
+  // A header row, then blank lines to one byte past the 2 MB the sheet accepts.
+  const tooLarge = Buffer.alloc(2 * 1024 * 1024 + 1, 0x0a);
+  tooLarge.write('Count,Name\n');
+  fs.writeFileSync(path.join(OUT, 'over-2mb.csv'), tooLarge);
 
   for (const run of RUNS) {
     fs.mkdirSync(path.join(OUT, run.id), { recursive: true });
@@ -146,7 +168,19 @@ async function main() {
 
       for (const source of SOURCES) {
         await openSheet(d);
-        if (source === SOURCES[0]) await shoot(d, run, 'choose', report);
+        if (source === SOURCES[0]) {
+          await shoot(d, run, 'choose', report);
+          // The source picker open, then Escape: the menu goes, the sheet stays.
+          await (await d.findElement(By.css('.import-source .asm-btn'))).click();
+          await shoot(d, run, 'source-open', report);
+          report.push({ run: run.id, step: 'source-escape', escape: await escape(d) });
+          // A file one byte over 2 MB: refused in the sheet, nothing sent.
+          await d
+            .findElement(By.css('.import-file input[type=file]'))
+            .sendKeys(path.join(OUT, 'over-2mb.csv'));
+          await click(d, 'Preview import');
+          await shoot(d, run, 'too-large', report);
+        }
         await preview(d, run, report, source);
         await shoot(d, run, 'preview-' + source, report);
 
@@ -156,6 +190,10 @@ async function main() {
           await d.executeScript('arguments[0].scrollIntoView({block: "center"})', picker);
           await picker.click();
           await shoot(d, run, 'picker-open', report);
+          // Escape closes the picker only; the preview and the sheet stay (review of #55).
+          report.push({ run: run.id, step: 'picker-escape', escape: await escape(d) });
+          await shoot(d, run, 'picker-escaped', report);
+          await picker.click();
           await (await d.findElement(By.css('.asm-menu .app-menu-item'))).click();
           // The not-found row: rename it to a real card and let the file's set pick the printing.
           await click(d, 'Fix name');
@@ -202,14 +240,28 @@ async function main() {
   }
 
   fs.writeFileSync(path.join(OUT, 'collection-import.json'), JSON.stringify(report, null, 2));
-  const problems = report.filter((r) => r.overflow > 0 || r.sheetOverflow > 0 || r.small.length);
-  console.log(`collection-import: ${report.length} captures, ${problems.length} with findings`);
+  const problems = report.filter((r) =>
+    r.escape
+      ? r.escape.menuOpen || !r.escape.sheetOpen
+      : r.overflow > 0 ||
+        r.sheetOverflow > 0 ||
+        r.small.length ||
+        (FOCUS_STEPS.test(r.step) && r.focus === 'body'),
+  );
+  console.log(`collection-import: ${report.length} checks, ${problems.length} with findings`);
   for (const p of problems)
     console.log(
       ' ',
       p.run,
       p.step,
-      JSON.stringify({ overflow: p.overflow, sheet: p.sheetOverflow, small: p.small }),
+      JSON.stringify(
+        p.escape ?? {
+          overflow: p.overflow,
+          sheet: p.sheetOverflow,
+          small: p.small,
+          focus: p.focus,
+        },
+      ),
     );
 }
 

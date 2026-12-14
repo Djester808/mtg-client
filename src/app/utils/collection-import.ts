@@ -1,4 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TimeoutError } from 'rxjs';
 import { PrintingDto } from '../models/card.models';
+import { describeHttpError } from './http-error.utils';
 import {
   CollectionImportLine,
   CollectionImportPrintingDto,
@@ -126,4 +129,34 @@ export function candidateOptions(
     const short = printingOption(c as unknown as PrintingDto);
     return { ...short, label: short.label + ' · ' + c.setName, buttonLabel: short.label };
   });
+}
+
+/** The largest file a preview reads: the API's CollectionImportLimits.MaxFileBytes. */
+export const IMPORT_MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+/** The API's own words for a file past the limit, so both refusals read the same. */
+export const IMPORT_TOO_LARGE = 'The file is larger than 2 MB. Split it and import each part.';
+
+/**
+ * How long the sheet waits for a preview. The API reads 5,000 rows in well under a second; a
+ * preview still pending after this is a dropped connection, and the sheet must not sit on
+ * "Reading file…" for minutes.
+ */
+export const IMPORT_PREVIEW_TIMEOUT_MS = 60_000;
+
+/** Why this file cannot be previewed before it is sent, or '' when it can. */
+export function importFileError(file: File | null): string {
+  if (!file) return 'Choose a CSV file to import.';
+  return file.size > IMPORT_MAX_FILE_BYTES ? IMPORT_TOO_LARGE : '';
+}
+
+/**
+ * What the sheet says when a preview fails. A 413 from the server's body limit carries a
+ * generic detail, so it gets the file-size wording; a preview the sheet stopped waiting for
+ * says so rather than "Cannot reach the server".
+ */
+export function previewErrorText(err: unknown): string {
+  if (err instanceof TimeoutError) return 'The server did not answer in time. Please try again.';
+  if (err instanceof HttpErrorResponse && err.status === 413) return IMPORT_TOO_LARGE;
+  return describeHttpError(err, 'The file could not be read. Please try again.');
 }

@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionImportComponent, READY_ROWS_SHOWN } from './collection-import.component';
@@ -6,6 +6,7 @@ import { CollectionImportPreviewDto } from '../../models/collection-import.model
 import { clearAuth, saveAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { importPrinting, importRow } from '../../utils/collection-import.spec';
+import { IMPORT_MAX_FILE_BYTES, IMPORT_PREVIEW_TIMEOUT_MS } from '../../utils/collection-import';
 
 describe('Collection CSV import sheet', () => {
   let http: HttpTestingController;
@@ -146,16 +147,25 @@ describe('Collection CSV import sheet', () => {
   });
 
   it('offers each source by name, and finding it out from the file first', () => {
-    const options = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('select[name="source"] option'),
-    ).map((o) => o.textContent?.trim());
-    expect(options).toEqual([
+    const picker = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.import-source .asm-btn',
+    )!;
+    expect(picker.textContent?.trim()).toBe('Find out from the file');
+    picker.click();
+    fixture.detectChanges();
+    // The open menu is lifted to <body>, out of the sheet's element.
+    const options = Array.from(document.querySelectorAll<HTMLButtonElement>('.app-menu-item'));
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
       'Find out from the file',
       'ManaBox',
       'Moxfield',
       'Archidekt',
       'TCGplayer',
     ]);
+    options[2].click();
+    fixture.detectChanges();
+    expect(sheet.source).toBe('moxfield');
+    expect(picker.textContent?.trim()).toBe('Moxfield');
     for (const [source, name] of [
       ['manabox', 'ManaBox'],
       ['archidekt', 'Archidekt'],
@@ -564,15 +574,178 @@ describe('Collection CSV import sheet', () => {
     expect(banner.offer()?.label).toBe('Imported cards into Binder.');
   });
 
-  it('closes on Escape unless it is busy', () => {
+  const pressEscape = () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+  };
+  const smallFile = () =>
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+  const closeButton = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.import-close')!;
+
+  it('closes on Escape, dropping a preview in flight, but not while an import is saving', () => {
     let closed = 0;
     sheet.closed.subscribe(() => closed++);
-    sheet.escape();
-    expect(closed).toBe(1);
-    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+    smallFile();
     sheet.read();
-    sheet.escape();
+    const pending = http.expectOne('/api/collections/c1/import/preview');
+
+    pressEscape();
+
     expect(closed).toBe(1);
-    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+    expect(pending.cancelled).toBeTrue();
+    expect(sheet.reading()).toBeFalse();
+
+    readFile();
+    click('Import 3 cards');
+    pressEscape();
+    expect(closed).toBe(1);
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ created: 1, updated: 0, unchanged: 0, copies: 3 });
+  });
+
+  it('closes only the printing picker on Escape, and keeps the preview', () => {
+    let closed = 0;
+    sheet.closed.subscribe(() => closed++);
+    readFile();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[aria-labelledby="import-choose"] .asm-btn')!
+      .click();
+    fixture.detectChanges();
+    expect(document.querySelector('.app-menu-item')).withContext('menu open').toBeTruthy();
+
+    pressEscape();
+
+    expect(document.querySelector('.app-menu-item')).withContext('menu closed').toBeNull();
+    expect(closed).toBe(0);
+    expect(sheet.step()).toBe('preview');
+    expect(text()).toContain('Lightnig Bolt');
+
+    // An Escape a layer above the sheet already used, whichever listener heard it first.
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    handled.preventDefault();
+    sheet.escape(handled);
+    expect(closed).toBe(0);
+
+    pressEscape();
+    expect(closed).toBe(1);
+  });
+
+  it('refuses a file over 2 MB before sending it, and says so as soon as it is chosen', () => {
+    sheet.pickFile({
+      files: [new File([new Uint8Array(IMPORT_MAX_FILE_BYTES + 1)], 'big.csv')],
+    } as unknown as HTMLInputElement);
+    fixture.detectChanges();
+    expect(text()).toContain('The file is larger than 2 MB. Split it and import each part.');
+
+    click('Preview import');
+
+    http.expectNone('/api/collections/c1/import/preview');
+    expect(text()).toContain('The file is larger than 2 MB. Split it and import each part.');
+    expect(button('Preview import')?.disabled).toBeFalse();
+    expect(button('Cancel')?.disabled).toBeFalse();
+  });
+
+  it('keeps Cancel and Close live while a file is read, and Cancel drops the request', () => {
+    let closed = 0;
+    sheet.closed.subscribe(() => closed++);
+    smallFile();
+    fixture.detectChanges();
+    click('Preview import');
+    const pending = http.expectOne('/api/collections/c1/import/preview');
+    expect(button('Reading file…')?.disabled).toBeTrue();
+    expect(closeButton().disabled).toBeFalse();
+
+    click('Cancel');
+
+    expect(pending.cancelled).toBeTrue();
+    expect(closed).toBe(1);
+  });
+
+  it('stops waiting for a preview that never answers, and frees the sheet', fakeAsync(() => {
+    smallFile();
+    fixture.detectChanges();
+    click('Preview import');
+    const pending = http.expectOne('/api/collections/c1/import/preview');
+
+    tick(IMPORT_PREVIEW_TIMEOUT_MS - 1);
+    expect(pending.cancelled).toBeFalse();
+    tick(1);
+    fixture.detectChanges();
+
+    expect(pending.cancelled).toBeTrue();
+    expect(text()).toContain('The server did not answer in time. Please try again.');
+    expect(button('Preview import')?.disabled).toBeFalse();
+    expect(closeButton().disabled).toBeFalse();
+  }));
+
+  it('forgets the file and the error when the file picker is cancelled', () => {
+    sheet.pickFile({
+      files: [new File([new Uint8Array(IMPORT_MAX_FILE_BYTES + 1)], 'big.csv')],
+    } as unknown as HTMLInputElement);
+    sheet.pickFile({ files: null } as unknown as HTMLInputElement);
+    fixture.detectChanges();
+
+    expect(sheet.file()).toBeNull();
+    expect(sheet.error()).toBe('');
+    expect(text()).toContain('Choose CSV file');
+  });
+
+  it('drops a preview in flight when the sheet is taken down', () => {
+    smallFile();
+    sheet.read();
+    const pending = http.expectOne('/api/collections/c1/import/preview');
+
+    fixture.destroy();
+
+    expect(pending.cancelled).toBeTrue();
+  });
+
+  it('takes an Undo answer that comes after the sheet closed without drawing it', fakeAsync(() => {
+    readFile();
+    click('Import 3 cards');
+    http.expectOne('/api/collections/c1/import').flush(
+      { created: 1, updated: 0, unchanged: 0, copies: 3 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    fixture.detectChanges();
+    click('Undo import');
+    fixture.destroy();
+
+    // Drawing a destroyed view throws; the throw would surface from the timer queue here.
+    http.expectOne('/api/collections/undo/tok').flush(null);
+    expect(() => flush()).not.toThrow();
+  }));
+
+  it("moves focus to the new step's status line after preview, import and undo", () => {
+    const focused = () => document.activeElement as HTMLElement;
+    readFile();
+    expect(focused().classList).toContain('import-summary');
+
+    click('Import 3 cards');
+    http.expectOne('/api/collections/c1/import').flush(
+      { created: 1, updated: 0, unchanged: 0, copies: 3 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    expect(focused().textContent).toContain('Imported 3 cards into Binder.');
+
+    click('Undo import');
+    http.expectOne('/api/collections/undo/tok').flush(null);
+    expect(focused().textContent).toContain('The import was undone.');
   });
 });

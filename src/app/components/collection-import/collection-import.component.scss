@@ -124,7 +124,6 @@
   flex: 1;
   min-width: 0;
 
-  select,
   input {
     min-height: $tap-min;
     padding: 10px 12px;
@@ -132,10 +131,23 @@
     border-radius: 8px;
     background: var(--bg-raised);
     color: var(--text-primary);
-    // 16px keeps iOS from zooming the page on focus.
-    font: 16px var(--font-body);
+    // 16px at the smallest keeps iOS from zooming the page on focus; it grows with the text.
+    font: calc(16px * var(--text-scale, 1)) var(--font-body);
     max-width: 100%;
   }
+}
+
+// Both pickers (the source, a row's printing) are the app's select menu. Its button stretches
+// to its host, so the host carries the tap floor.
+app-select-menu {
+  min-width: 0;
+  min-height: $tap-min;
+}
+
+// A step's status line takes focus when the step changes (see focusStep). It is not a
+// control, so it draws no ring: the rule the AI deck builder's step headings follow.
+[data-step-focus]:focus {
+  outline: none;
 }
 
 .import-group {
@@ -229,33 +241,13 @@
   flex: 1 1 240px;
   min-width: 0;
 
-  // The picker's button stretches to its host, so the host carries the tap floor.
   app-select-menu {
     flex: 1;
-    min-width: 0;
-    min-height: $tap-min;
   }
 }
 
 .import-fix .import-field {
   margin-top: 0;
-}
-
-.import-row button,
-.import-fix button {
-  min-height: $tap-min;
-  padding: 8px 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font: inherit;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
 }
 
 .import-row-error,
@@ -308,6 +300,9 @@
   }
 }
 
+// One treatment per role, from the dialog vocabulary: every secondary button (Cancel, Back,
+// Undo, and a row's Fix name, Find card and Skip) wears dialog-cancel, the step's action
+// dialog-confirm.
 .import-secondary,
 .import-primary {
   @include dialog-action-btn;
@@ -315,18 +310,15 @@
 
 .import-secondary {
   @include dialog-cancel;
-  color: var(--text-secondary);
-}
-
-.import-primary {
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: var(--on-accent);
 
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
+}
+
+.import-primary {
+  @include dialog-confirm;
 }
 
 @include upto($bp-phone) {

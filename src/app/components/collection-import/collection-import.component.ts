@@ -1,6 +1,9 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
+  DestroyRef,
+  ElementRef,
   EventEmitter,
   HostListener,
   Input,
@@ -11,7 +14,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { map, switchMap } from 'rxjs';
+import { Subscription, map, switchMap, timeout } from 'rxjs';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -27,12 +30,15 @@ import {
   CollectionImportSource,
 } from '../../models/collection-import.models';
 import {
+  IMPORT_PREVIEW_TIMEOUT_MS,
   candidateOptions,
   importCandidates,
+  importFileError,
   importLines,
   importRowMeta,
   importTally,
   namedCandidate,
+  previewErrorText,
 } from '../../utils/collection-import';
 import { describeHttpError } from '../../utils/http-error.utils';
 
@@ -73,6 +79,8 @@ export class CollectionImportComponent {
   private readonly cards = inject(CardApiService);
   private readonly printings = inject(PrintingsService);
   private readonly undoer = inject(CollectionUndoService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly sources: { value: CollectionImportSource | ''; label: string }[] = [
     { value: '', label: 'Find out from the file' },
@@ -90,6 +98,13 @@ export class CollectionImportComponent {
 
   readonly file = signal<File | null>(null);
   source: CollectionImportSource | '' = '';
+  /**
+   * A preview is on its way. Unlike {@link busy} it never locks the sheet: Cancel, Close and
+   * Escape stay live and drop the request, so a lost connection cannot trap the user.
+   */
+  readonly reading = signal(false);
+  private readSub: Subscription | null = null;
+  /** A commit is on its way. It locks the sheet: an import half-seen is worse than a wait. */
   readonly busy = signal(false);
   readonly error = signal('');
   readonly preview = signal<CollectionImportPreviewDto | null>(null);
@@ -118,32 +133,47 @@ export class CollectionImportComponent {
     return options;
   });
 
+  setSource(value: string) {
+    this.source = value as CollectionImportSource | '';
+  }
+
+  /** Takes the chosen file, and says at once when it is too large to send. */
   pickFile(input: HTMLInputElement) {
-    this.file.set(input.files?.[0] ?? null);
-    this.error.set('');
+    const file = input.files?.[0] ?? null;
+    this.file.set(file);
+    this.error.set(file ? importFileError(file) : '');
   }
 
   read() {
     const file = this.file();
-    if (this.busy()) return;
-    if (!file) {
-      this.error.set('Choose a CSV file to import.');
-      return;
-    }
-    this.busy.set(true);
-    this.error.set('');
-    this.api.previewImport(this.collectionId, file, this.source || null).subscribe({
-      next: (preview) => {
-        this.busy.set(false);
-        this.choices.set(new Map());
-        this.fixes.set(new Map());
-        this.preview.set(preview);
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.error.set(describeHttpError(e, 'The file could not be read. Please try again.'));
-      },
-    });
+    if (this.busy() || this.reading()) return;
+    const refused = importFileError(file);
+    this.error.set(refused);
+    if (refused || !file) return;
+    this.reading.set(true);
+    this.readSub = this.api
+      .previewImport(this.collectionId, file, this.source || null)
+      .pipe(timeout({ first: IMPORT_PREVIEW_TIMEOUT_MS }))
+      .subscribe({
+        next: (preview) => {
+          this.endRead();
+          this.choices.set(new Map());
+          this.fixes.set(new Map());
+          this.preview.set(preview);
+          this.focusStep();
+        },
+        error: (e) => {
+          this.endRead();
+          this.error.set(previewErrorText(e));
+        },
+      });
+  }
+
+  /** Drops a preview in flight: the request is aborted, and nothing it returns is shown. */
+  private endRead() {
+    this.readSub?.unsubscribe();
+    this.readSub = null;
+    this.reading.set(false);
   }
 
   back() {
@@ -245,6 +275,7 @@ export class CollectionImportComponent {
           }
           this.result.set(result);
           this.imported.emit();
+          this.focusStep();
         },
         error: (e) => {
           this.busy.set(false);
@@ -268,6 +299,8 @@ export class CollectionImportComponent {
         this.undone.set(true);
         this.imported.emit();
       } else this.error.set(this.undoer.error());
+      // The Undo button is gone either way; the result line says what happened.
+      this.focusStep();
     });
   }
 
@@ -275,13 +308,37 @@ export class CollectionImportComponent {
 
   close() {
     if (this.busy()) return;
+    this.endRead();
     const offer = this.offer();
     if (offer && !this.undone()) this.undoer.show(offer);
     this.closed.emit();
   }
 
-  @HostListener('document:keydown.escape') escape() {
+  /** Escape closes the innermost layer only: an open printing picker, else the sheet. */
+  @HostListener('document:keydown.escape', ['$event']) escape(e: Event) {
+    if (e.defaultPrevented || SelectMenuComponent.isAnyOpen()) return;
     this.close();
+  }
+
+  private destroyed = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.endRead();
+    });
+  }
+
+  /**
+   * Each step replaces the section the pressed button lived in, which drops focus to <body>.
+   * Focus goes to the new step's status line instead, the rule the AI deck builder's steps
+   * follow (`data-step-focus`).
+   */
+  private focusStep() {
+    // An Undo can answer after the sheet was closed; a destroyed view cannot be drawn.
+    if (this.destroyed) return;
+    this.cdr.detectChanges();
+    this.host.nativeElement.querySelector<HTMLElement>('[data-step-focus]')?.focus();
   }
 
   trackLine(_: number, row: CollectionImportRowDto) {

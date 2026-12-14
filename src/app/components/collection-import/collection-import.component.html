@@ -5,7 +5,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="import-title"
-    [attr.aria-busy]="busy() || undoBusy()"
+    [attr.aria-busy]="busy() || reading() || undoBusy()"
   >
     <header class="import-header">
       <h2 id="import-title">Import CSV</h2>
@@ -35,22 +35,32 @@
               type="file"
               accept=".csv,text/csv"
               (change)="pickFile($any($event.target))"
-              [disabled]="busy()"
+              [disabled]="reading()"
             />
             <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>
             <span>{{ file()?.name ?? 'Choose CSV file' }}</span>
           </label>
           <label class="import-field"
-            >Exported from<select name="source" [(ngModel)]="source" [disabled]="busy()">
-              <option *ngFor="let s of sources" [ngValue]="s.value">{{ s.label }}</option>
-            </select></label
-          >
+            >Exported from<app-select-menu
+              class="import-source"
+              [options]="sources"
+              [value]="source"
+              [disabled]="reading()"
+              (valueChange)="setSource($event)"
+            ></app-select-menu
+          ></label>
           <p class="import-hint">A file can hold up to 5,000 card rows and 2 MB.</p>
         </ng-container>
 
         <!-- Step 2: what the file holds, and the choices it needs. -->
         <ng-container *ngSwitchCase="'preview'">
-          <p class="import-summary" role="status" *ngIf="preview() as p">
+          <p
+            class="import-summary"
+            role="status"
+            tabindex="-1"
+            data-step-focus
+            *ngIf="preview() as p"
+          >
             <strong>{{ sourceNames[p.source] }} export.</strong>
             {{ tally().ready }} {{ tally().ready === 1 ? 'row is' : 'rows are' }} ready ({{
               tally().copies
@@ -88,7 +98,7 @@
                   ></app-select-menu>
                   <button
                     type="button"
-                    class="import-skip"
+                    class="import-secondary"
                     *ngIf="choices().has(row.line)"
                     (click)="skip(row)"
                     [attr.aria-label]="'Skip ' + row.name"
@@ -124,7 +134,12 @@
                         autocomplete="off"
                         [disabled]="fix.busy"
                     /></label>
-                    <button type="button" (click)="find(row)" [disabled]="fix.busy">
+                    <button
+                      type="button"
+                      class="import-secondary"
+                      (click)="find(row)"
+                      [disabled]="fix.busy"
+                    >
                       {{ fix.busy ? 'Finding…' : 'Find card' }}
                     </button>
                   </div>
@@ -138,7 +153,7 @@
                     ></app-select-menu>
                     <button
                       type="button"
-                      class="import-skip"
+                      class="import-secondary"
                       *ngIf="choices().has(row.line)"
                       (click)="skip(row)"
                       [attr.aria-label]="'Skip ' + fix.name"
@@ -151,6 +166,7 @@
                   <div class="import-row-actions">
                     <button
                       type="button"
+                      class="import-secondary"
                       (click)="startFix(row)"
                       [attr.aria-label]="'Fix ' + row.name"
                     >
@@ -207,7 +223,7 @@
         <!-- Step 3: what changed, and the way back. -->
         <ng-container *ngSwitchCase="'done'">
           <ng-container *ngIf="result() as r">
-            <p class="import-lead" role="status">
+            <p class="import-lead" role="status" tabindex="-1" data-step-focus>
               <ng-container *ngIf="!undone(); else undoneText"
                 >Imported {{ r.copies }} {{ r.copies === 1 ? 'card' : 'cards' }} into
                 <strong>{{ collectionName }}</strong
@@ -244,8 +260,8 @@
         <button type="button" class="import-secondary" (click)="close()" [disabled]="busy()">
           Cancel
         </button>
-        <button type="button" class="import-primary" (click)="read()" [disabled]="busy()">
-          {{ busy() ? 'Reading file…' : 'Preview import' }}
+        <button type="button" class="import-primary" (click)="read()" [disabled]="reading()">
+          {{ reading() ? 'Reading file…' : 'Preview import' }}
         </button>
       </ng-container>
       <ng-container *ngSwitchCase="'preview'">

@@ -226,6 +226,25 @@ describe('SelectMenuComponent', () => {
     expect(component.open).toBeFalse();
   });
 
+  // A dialog around the menu also hears Escape on the document. The menu is the innermost
+  // layer, so it marks the Escape it used and says it is open; the dialog leaves either alone.
+  it('marks an Escape it closes on as handled, and says while any menu is open', () => {
+    const escape = () => {
+      const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      document.dispatchEvent(e);
+      fixture.detectChanges();
+      return e.defaultPrevented;
+    };
+    expect(SelectMenuComponent.isAnyOpen()).toBeFalse();
+    button().click();
+    fixture.detectChanges();
+    expect(SelectMenuComponent.isAnyOpen()).toBeTrue();
+
+    expect(escape()).toBeTrue();
+    expect(SelectMenuComponent.isAnyOpen()).toBeFalse();
+    expect(escape()).toBeFalse();
+  });
+
   it('closes when any scroll happens while open', () => {
     button().click();
     fixture.detectChanges();

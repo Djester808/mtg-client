@@ -321,9 +321,20 @@ export class SelectMenuComponent implements OnDestroy {
     }
   }
 
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    if (this.open) this.closeAndRefresh();
+  /**
+   * True while any select menu is open. A dialog that closes on Escape asks this first: the
+   * menu is the innermost layer, so Escape closes the menu and leaves the dialog open.
+   */
+  static isAnyOpen(): boolean {
+    return SelectMenuComponent.openInstance !== null;
+  }
+
+  /** Marks the Escape handled, so a dialog that hears it after the menu closed leaves it be. */
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(e: Event): void {
+    if (!this.open) return;
+    e.preventDefault();
+    this.closeAndRefresh();
   }
 
   @HostListener('window:resize')

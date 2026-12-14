@@ -3,13 +3,19 @@ import {
   CollectionImportRowDto,
 } from '../models/collection-import.models';
 import { PrintingDto } from '../models/card.models';
+import { HttpErrorResponse } from '@angular/common/http';
+import { TimeoutError } from 'rxjs';
 import {
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_TOO_LARGE,
   candidateOptions,
   importCandidates,
+  importFileError,
   importLines,
   importRowMeta,
   importTally,
   namedCandidate,
+  previewErrorText,
 } from './collection-import';
 
 export function importPrinting(
@@ -163,5 +169,36 @@ describe('collection import rows', () => {
       'Line 2 · 2× etched · MID',
     );
     expect(importRowMeta(rows[3])).toBe('Line 5');
+  });
+});
+
+describe('collection import file checks', () => {
+  const sized = (bytes: number) => new File([new Uint8Array(bytes)], 'export.csv');
+
+  it('asks for a file, takes one of exactly 2 MB, and refuses one byte more before sending', () => {
+    expect(importFileError(null)).toBe('Choose a CSV file to import.');
+    expect(importFileError(sized(IMPORT_MAX_FILE_BYTES))).toBe('');
+    expect(importFileError(sized(IMPORT_MAX_FILE_BYTES + 1))).toBe(
+      'The file is larger than 2 MB. Split it and import each part.',
+    );
+    expect(IMPORT_MAX_FILE_BYTES).toBe(2_097_152);
+  });
+
+  it('says a stalled preview timed out, a 413 is the file size, and keeps the server reason', () => {
+    const http = (status: number, error: unknown = null) =>
+      new HttpErrorResponse({ status, error, statusText: 'x' });
+
+    expect(previewErrorText(new TimeoutError())).toBe(
+      'The server did not answer in time. Please try again.',
+    );
+    // Kestrel's own 413 says only "The request body is too large."
+    expect(previewErrorText(http(413, { detail: 'The request body is too large.' }))).toBe(
+      IMPORT_TOO_LARGE,
+    );
+    expect(previewErrorText(http(400, { detail: 'The file has no header row.' }))).toBe(
+      'The file has no header row.',
+    );
+    expect(previewErrorText(http(500))).toBe('The file could not be read. Please try again.');
+    expect(previewErrorText(http(0))).toBe('Cannot reach the server');
   });
 });
