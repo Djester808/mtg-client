@@ -10,14 +10,18 @@ import { StyledFrame, styledFrame } from '../testing/styled-frame';
  * env(safe-area-inset-bottom), which is all the token reads on a phone.
  */
 describe('Full-screen phone sheets and the home indicator', () => {
-  let phone: StyledFrame;
+  // Undefined until setup finishes: a setup that throws must not make the cleanup throw too.
+  let phone: StyledFrame | undefined;
 
   beforeEach(async () => {
     phone = await styledFrame(375, 667);
     phone.doc.documentElement.style.setProperty('--safe-bottom', '34px');
   });
 
-  afterEach(() => phone.frame.remove());
+  afterEach(() => {
+    phone?.frame.remove();
+    phone = undefined;
+  });
 
   const SHEETS: [string, string][] = [
     ['card search panel', '<app-card-search-panel class="is-open"></app-card-search-panel>'],
@@ -41,9 +45,10 @@ describe('Full-screen phone sheets and the home indicator', () => {
 
   for (const [name, html] of SHEETS) {
     it(`pads the ${name} so its last row scrolls clear of the indicator`, () => {
-      phone.doc.body.innerHTML = html;
-      const sheet = phone.doc.querySelector<HTMLElement>('.is-open')!;
-      const style = phone.win.getComputedStyle(sheet);
+      const { doc, win } = phone!;
+      doc.body.innerHTML = html;
+      const sheet = doc.querySelector<HTMLElement>('.is-open')!;
+      const style = win.getComputedStyle(sheet);
       expect(style.position).withContext('laid out as the phone sheet').toBe('fixed');
       expect(style.paddingBottom).toBe('34px');
     });

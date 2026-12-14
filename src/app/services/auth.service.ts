@@ -34,8 +34,19 @@ export class AuthService {
     });
   }
 
-  logout(): Observable<void> {
-    return this.http.post<void>(`${this.base}/logout`, {}, { withCredentials: true });
+  /**
+   * Signs out the session `token` belongs to. The store has already forgotten it by the time
+   * this runs, so the caller hands it over and the interceptor leaves the header alone.
+   */
+  logout(token: string | null): Observable<void> {
+    return this.http.post<void>(
+      `${this.base}/logout`,
+      {},
+      {
+        withCredentials: true,
+        ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      },
+    );
   }
 
   login(username: string, password: string, rememberMe?: boolean): Observable<AuthResponse> {
