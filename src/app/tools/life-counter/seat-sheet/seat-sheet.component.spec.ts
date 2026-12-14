@@ -73,6 +73,27 @@ describe('SeatSheetComponent', () => {
     sessionStorage.clear();
   });
 
+  // ---- Safe area ------------------------------------------------------------------------
+
+  // The sheet sits above the bar from the top edge down. A desktop browser has no notch, so
+  // the --safe-* tokens stand in for env(safe-area-inset-*), which is all they read on a phone.
+  it('keeps its close button below the island and its foot above the home indicator', () => {
+    const root = document.documentElement;
+    root.style.setProperty('--safe-top', '59px');
+    root.style.setProperty('--safe-bottom', '34px');
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      const close = fixture.nativeElement.querySelector('.sheet-close').getBoundingClientRect();
+      expect(close.top).withContext('close button clears the inset').toBeGreaterThanOrEqual(59);
+      const sheet = getComputedStyle(fixture.nativeElement.querySelector('.sheet'));
+      expect(sheet.paddingBottom).toBe('34px');
+    } finally {
+      fixture.nativeElement.remove();
+      root.style.removeProperty('--safe-top');
+      root.style.removeProperty('--safe-bottom');
+    }
+  });
+
   // ---- Commander damage ----------------------------------------------------------------
 
   it('lists a row for every other player, not for itself', () => {

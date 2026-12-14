@@ -1,4 +1,5 @@
 @use 'breakpoints' as *;
+@use 'safe-area' as *;
 
 // The centred modal frame. The collection picker (merge, move a card) and the confirm
 // dialog wear the same overlay, panel, header and action row; these are that one look.
@@ -36,12 +37,15 @@
   align-items: center;
   justify-content: center;
   z-index: 1200;
+  // The panel centres inside the safe area, so a tall one stops short of the island.
+  @include safe-area-padding;
   animation: dialog-fade-in 0.15s ease;
 }
 
 @mixin dialog-panel {
   width: min(460px, 92vw);
-  max-height: 88vh;
+  // 100% is the overlay's safe area, which is smaller than 88vh only on a notched phone.
+  max-height: min(88vh, 100%);
   display: flex;
   flex-direction: column;
   background: var(--bg-deep);

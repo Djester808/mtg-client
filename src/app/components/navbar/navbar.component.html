@@ -1,6 +1,6 @@
 <nav
   aria-label="Primary"
-  class="top-bar fixed top-0 left-0 right-0 z-[1000] h-[52px] flex items-center px-6 gap-8 bg-[rgba(8,8,8,0.85)] backdrop-blur-[12px] border-b border-solid border-dim"
+  class="top-bar fixed top-0 left-0 right-0 z-[1000] flex items-center px-6 gap-8 bg-[rgba(8,8,8,0.85)] backdrop-blur-[12px] border-b border-solid border-dim"
 >
   <a
     class="nav-logo flex items-center gap-2 no-underline shrink-0"
@@ -101,7 +101,7 @@
   </button>
 </nav>
 
-<!-- Drawer. Rendered outside <nav> so it is not subject to the bar's 52px height and
+<!-- Drawer. Rendered outside <nav> so it is not subject to the bar's height and
      its own backdrop-filter, which would otherwise clip and blur it. -->
 <div class="nav-scrim" *ngIf="menuOpen()" (click)="closeMenu()"></div>
 

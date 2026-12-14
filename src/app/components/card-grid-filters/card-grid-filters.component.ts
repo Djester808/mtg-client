@@ -18,6 +18,7 @@ import { ownedPattern } from '../../utils/owned-query';
 import { CardFilters, SortBy } from '../../models/card-filters';
 import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { FilterFacetsComponent } from '../filter-facets/filter-facets.component';
+import { navBarBottom } from '../../shared/shell-metrics';
 import { AvailableFacets } from '../../services/card-grid-filter.service';
 import {
   COLOR_CHIPS,
@@ -185,9 +186,11 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
     this.menuOpen = !this.menuOpen;
     if (this.menuOpen) {
       const box = this.host.nativeElement.getBoundingClientRect();
-      const viewport = this.host.nativeElement.ownerDocument.defaultView?.innerHeight ?? 667;
+      const doc = this.host.nativeElement.ownerDocument;
+      const viewport = doc.defaultView?.innerHeight ?? 667;
       const parent = this.host.nativeElement.closest('.groups-area, .grid-area');
-      const boundary = Math.max(52, parent?.getBoundingClientRect().top ?? 52);
+      const barBottom = navBarBottom(doc);
+      const boundary = Math.max(barBottom, parent?.getBoundingClientRect().top ?? barBottom);
       const place = gridMenuPlacement(box, viewport, boundary);
       this.menuOpensUp = place.up;
       this.host.nativeElement.style.setProperty('--cgf-menu-room', place.height + 'px');
@@ -410,7 +413,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
 export function gridMenuPlacement(
   box: { top: number; bottom: number },
   viewport: number,
-  topBoundary = 52,
+  topBoundary: number,
 ): { up: boolean; height: number } {
   const below = Math.max(0, viewport - box.bottom - 16);
   const above = Math.max(0, box.top - topBoundary - 16);
