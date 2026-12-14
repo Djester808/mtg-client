@@ -19,6 +19,11 @@
     "smallTargets": 3,
     "smallSelectors": 3
   },
+  "route:iphone-se:not-found": {
+    "overflows": false,
+    "smallTargets": 1,
+    "smallSelectors": 1
+  },
   "route:iphone-se:forum": {
     "overflows": false,
     "smallTargets": 4,
@@ -88,6 +93,11 @@
     "overflows": false,
     "smallTargets": 3,
     "smallSelectors": 3
+  },
+  "route:iphone-15-pro:not-found": {
+    "overflows": false,
+    "smallTargets": 1,
+    "smallSelectors": 1
   },
   "route:iphone-15-pro:forum": {
     "overflows": false,
@@ -159,6 +169,11 @@
     "smallTargets": 3,
     "smallSelectors": 3
   },
+  "route:pixel-8:not-found": {
+    "overflows": false,
+    "smallTargets": 1,
+    "smallSelectors": 1
+  },
   "route:pixel-8:forum": {
     "overflows": false,
     "smallTargets": 4,
@@ -229,6 +244,11 @@
     "smallTargets": 3,
     "smallSelectors": 3
   },
+  "route:ipad-mini:not-found": {
+    "overflows": false,
+    "smallTargets": 1,
+    "smallSelectors": 1
+  },
   "route:ipad-mini:forum": {
     "overflows": false,
     "smallTargets": 21,
@@ -298,6 +318,11 @@
     "overflows": false,
     "smallTargets": 11,
     "smallSelectors": 5
+  },
+  "route:desktop:not-found": {
+    "overflows": false,
+    "smallTargets": 9,
+    "smallSelectors": 3
   },
   "route:desktop:forum": {
     "overflows": false,

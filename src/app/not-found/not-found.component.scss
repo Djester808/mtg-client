@@ -1,0 +1,33 @@
+@use '../../styles/breakpoints' as *;
+@use '../../styles/detail-page' as *;
+
+// The empty state's footprint and type (the same mixin the "nothing here yet" and load-error
+// states wear), so a missing page reads as one of this app's states rather than a browser
+// error. The address it could not find is shown back in the primary text colour, because a
+// typo is the usual cause and the person has to be able to see it.
+.not-found {
+  @include empty-state;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding-inline: 24px;
+
+  .empty-sub {
+    max-width: 40ch;
+    text-wrap: balance;
+  }
+}
+
+// A pasted address can be one unbroken run of characters; it wraps anywhere rather than
+// pushing the page wider than the phone.
+.nf-path {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.nf-home {
+  @include back-btn;
+  display: inline-flex;
+  align-items: center;
+  min-height: $tap-min;
+  text-decoration: none;
+}
