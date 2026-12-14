@@ -24,6 +24,8 @@ const API: ApiAnswer[] = [
   { method: 'GET', path: /^\/api\/decks$/, fixture: 'decks.json' },
   // Signed in: the navbar's avatar.
   { method: 'GET', path: /^\/api\/profile\/me$/, fixture: 'my-profile.json' },
+  // A player's avatar. The API serves it from its own origin (ProfileService.AvatarUrl).
+  { method: 'GET', path: /^\/api\/users\/[^/]+\/avatar$/, fixture: 'placeholder.png' },
 ];
 
 /** The request lines nobody answered. The spec fails on any entry, naming each. */
@@ -43,7 +45,12 @@ async function answerApi(route: Route, url: URL, ledger: ApiLedger): Promise<voi
     await route.fulfill({ status: 501, contentType: 'application/json', body: '{}' });
     return;
   }
-  await route.fulfill({ contentType: 'application/json', body: fixture(hit.fixture) });
+  if (hit.fixture.endsWith('.png'))
+    await route.fulfill({
+      contentType: 'image/png',
+      body: readFileSync(join(FIXTURES, hit.fixture)),
+    });
+  else await route.fulfill({ contentType: 'application/json', body: fixture(hit.fixture) });
 }
 
 /**
