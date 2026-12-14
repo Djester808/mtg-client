@@ -1,0 +1,68 @@
+@use '../../../../styles/breakpoints' as *;
+@use '../../../../styles/dialog' as *;
+@use '../../../../styles/detail-page' as *;
+
+// The scrim is the dialog's own; only where the panel sits differs. A sheet rides the
+// bottom edge, where the thumb that tapped the tile already is.
+.qty-sheet-scrim {
+  @include dialog-overlay;
+  align-items: flex-end;
+}
+
+@include dialog-keyframes;
+
+.qty-sheet {
+  width: min(440px, 100%);
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-dim);
+  border-bottom: none;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.6);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overflow: hidden;
+  // A sheet enters from the edge it lives on; ease-out, under 300 ms.
+  animation: qty-sheet-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes qty-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qty-sheet {
+    animation: dialog-fade-in 0.15s ease;
+  }
+}
+
+.qty-sheet-header {
+  @include drawer-header;
+}
+
+// The drawer title elides; a card's name here is the only thing saying which card the
+// buttons change, so it wraps instead.
+.qty-sheet-title {
+  @include drawer-title;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.qty-sheet-close {
+  @include drawer-close;
+}
+
+.qty-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  overflow-y: auto;
+}

@@ -1,6 +1,7 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/dialog' as *;
 
 :host {
   display: block;
@@ -22,9 +23,16 @@
 
 // ---- Card grid -------------------------------------------
 
+// Tile tracks at a zoomed minimum, never wider than the grid: at the top zoom steps a
+// track's minimum outgrows a phone (300px x 2 in list layout), and a minmax() minimum
+// past the container overflows the page rather than shrinking.
+@mixin tile-tracks($min) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(#{$min} * var(--card-zoom, 1))), 1fr));
+}
+
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(160px * var(--card-zoom, 1)), 1fr));
+  @include tile-tracks(160px);
   gap: 14px;
   animation: fade-up 0.25s ease;
 }
@@ -78,19 +86,19 @@
 // multiplies it rather than setting a fixed width — the two controls compose instead of
 // fighting over the same number.
 .col-groups.density-half .card-grid {
-  grid-template-columns: repeat(auto-fill, minmax(calc(112px * var(--card-zoom, 1)), 1fr));
+  @include tile-tracks(112px);
   gap: 10px;
 }
 
 .col-groups.density-name .card-grid {
-  grid-template-columns: repeat(auto-fill, minmax(calc(78px * var(--card-zoom, 1)), 1fr));
+  @include tile-tracks(78px);
   gap: 7px;
 }
 
 // ---- List layout -------------------------------------------
 // One wide column of short tiles; the hover strip still carries the quantity controls.
 .col-groups.is-list .card-grid {
-  grid-template-columns: repeat(auto-fill, minmax(calc(300px * var(--card-zoom, 1)), 1fr));
+  @include tile-tracks(300px);
   gap: 8px;
 }
 
@@ -240,9 +248,55 @@
 // While the description overlay is open, the strip stays down — otherwise it covers
 // the overlay's bottom (you are necessarily hovering while reading).
 .card-tile.has-info .card-bottom {
-  transform: translateY(100%);
-  opacity: 0;
-  pointer-events: none;
+  @include tile-hover-strip-hidden;
+}
+
+// A tap leaves a sticky :hover behind on a touch screen, which would slide up the
+// 22 px strip under the finger. Touch gets the sheet below; the strip stays a keyboard
+// surface (focus-within) only.
+@include touch {
+  .card-tile:hover {
+    transform: none;
+  }
+
+  .card-tile:not(:focus-within) .card-bottom {
+    @include tile-hover-strip-hidden;
+  }
+}
+
+// The same controls in the touch sheet (projected, so this sheet's styles apply): one
+// row per finish, each button a full touch target.
+.qty-sheet-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  .ctrl-strip-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .ctrl-btn {
+    width: $tap-min;
+    height: $tap-min;
+    border-radius: 8px;
+    font-size: calc(18px * var(--text-scale, 1));
+  }
+
+  .ctrl-label {
+    font-size: calc(15px * var(--text-scale, 1));
+  }
+
+  .set-select-menu ::ng-deep .asm-btn {
+    min-height: $tap-min;
+  }
+}
+
+.qty-sheet-details {
+  @include dialog-action-btn;
+  @include dialog-cancel;
+  width: 100%;
 }
 
 // Quantity control family (strip rows, −/+ buttons, labels) — shared mixin.

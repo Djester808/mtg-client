@@ -282,6 +282,14 @@
   }
 }
 
+// The strip at rest: below the art, invisible and unclickable. Also what a host applies
+// to keep it down while something else owns the tile (an open description, a touch tap).
+@mixin tile-hover-strip-hidden {
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
 // The control strip that slides up over the card art when the tile is hovered
 // (or focused, for keyboard users). Resting tiles stay pure card art.
 @mixin tile-hover-strip {
@@ -297,9 +305,7 @@
   background: rgba(10, 8, 14, 0.9);
   border-top: 1px solid var(--border-dim);
   backdrop-filter: blur(4px);
-  transform: translateY(100%);
-  opacity: 0;
-  pointer-events: none;
+  @include tile-hover-strip-hidden;
   transition:
     transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.15s ease;

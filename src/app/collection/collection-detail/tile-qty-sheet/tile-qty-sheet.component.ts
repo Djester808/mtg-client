@@ -1,0 +1,30 @@
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { DialogFocusDirective } from '../../../shared/dialog-focus.directive';
+import { ToBodyDirective } from '../../../shared/to-body.directive';
+
+let nextId = 0;
+
+/**
+ * A tile's quantity controls, raised as a bottom sheet for a touch tap.
+ *
+ * On a mouse the tile's strip slides up on hover. A phone has no hover, and a tile can be
+ * narrower than two 44 px buttons at the smaller zoom and density steps, so the strip cannot
+ * simply be made bigger in place. The sheet holds the same controls (the host projects the
+ * strip's own template) at a size a thumb can hit, in the bottom of the screen where the
+ * thumb already is.
+ */
+@Component({
+  selector: 'app-tile-qty-sheet',
+  standalone: true,
+  imports: [DialogFocusDirective, ToBodyDirective],
+  templateUrl: './tile-qty-sheet.component.html',
+  styleUrls: ['./tile-qty-sheet.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class TileQtySheetComponent {
+  /** The card's name: the sheet is about one card, and says which. */
+  @Input({ required: true }) heading!: string;
+  @Output() closed = new EventEmitter<void>();
+
+  readonly titleId = `tile-qty-sheet-title-${nextId++}`;
+}
