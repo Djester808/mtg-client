@@ -24,7 +24,7 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
   standalone: true,
   imports: [CommonModule, CardGridFiltersComponent],
   template: `
-    <div [style.width.px]="width">
+    <div [style.width.px]="width" [style.--text-scale]="textScale">
       <app-card-grid-filters
         [filters]="filters"
         [showQuery]="showQuery"
@@ -32,6 +32,7 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
         [serverQueryError]="queryError"
         [facets]="true"
         [sortControls]="sortControls"
+        [ownableTypes]="ownableTypes"
         [setOptions]="setOptions"
         zoomLabel="100%"
       >
@@ -46,7 +47,7 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
         </ng-container>
         <div class="cgf-group" cgfRight>
           <span class="cgf-label">Display</span>
-          <div class="probe-control" style="height: 30px; width: 200px"></div>
+          <div class="probe-control" style="height: 30px" [style.width.px]="rightW"></div>
         </div>
       </app-card-grid-filters>
     </div>
@@ -58,6 +59,9 @@ class HostComponent {
   queryError = '';
   setOptions = [{ value: '__all', label: 'All Sets' }];
   sortControls = false;
+  ownableTypes = false;
+  rightW = 200;
+  textScale = 1;
   width = 1400;
   /**
    * Group By and Layout at the widths the deck's real controls measure in the running app
@@ -276,5 +280,146 @@ describe('Refused-query notice', () => {
     const box = bar.querySelector('.filter-wrap')!.getBoundingClientRect();
     expect(Math.abs(mid(button) - mid(box))).toBeLessThanOrEqual(1);
     fixture.destroy();
+  });
+});
+
+/**
+ * The collection's bar (MtgEngine#309): Sort chips, the owned-copy filters and the
+ * collection's wider right cluster. At 1520px on master its right cluster ran 215px past
+ * the bar, the chips sat in a centred band away from the name box, and the owned-copy
+ * filters were auto-placed into the bar's grid cells, one ragged row per cell.
+ */
+describe('Collection bar layout (owned-copy filters)', () => {
+  beforeEach(() => TestBed.configureTestingModule({ imports: [HostComponent] }));
+
+  type Fixture = ReturnType<typeof TestBed.createComponent<HostComponent>>;
+  let fixture: Fixture | null = null;
+  afterEach(() => {
+    fixture?.destroy();
+    fixture?.nativeElement.remove();
+    fixture = null;
+  });
+
+  /** The collection's real control set: Group By and Layout left, Select/Group/Display right. */
+  function renderCollectionBar(width: number, textScale = 1): HTMLElement {
+    fixture = TestBed.createComponent(HostComponent);
+    const host = fixture.componentInstance;
+    host.width = width;
+    host.textScale = textScale;
+    host.ownableTypes = true;
+    host.sortControls = true;
+    host.leftGroups = [
+      { label: 'Group By', h: 32, w: 116 },
+      { label: 'Layout', h: 34, w: 112 },
+    ];
+    host.rightW = 260;
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('app-card-grid-filters') as HTMLElement;
+  }
+
+  const rect = (root: HTMLElement, sel: string) =>
+    root.querySelector(sel)!.getBoundingClientRect();
+
+  for (const width of [1440, 1520, 1700, 1920, 2560]) {
+    it(`keeps every control inside the bar at ${width}px`, () => {
+      const bar = renderCollectionBar(width);
+      expect(getComputedStyle(bar.querySelector('.cgf-clusters')!).display).toBe('contents');
+      expect(bar.scrollWidth - bar.clientWidth)
+        .withContext('the bar scrolls sideways')
+        .toBe(0);
+      const right = bar.getBoundingClientRect().right;
+      for (const group of Array.from(bar.querySelectorAll<HTMLElement>('.cgf-group'))) {
+        const r = group.getBoundingClientRect();
+        if (r.width === 0) continue;
+        expect(r.right)
+          .withContext(`${group.querySelector('.cgf-label')?.textContent} runs off the bar`)
+          .toBeLessThanOrEqual(right + 1);
+      }
+    });
+  }
+
+  it('sets the facet chips beside the name box, on the box’s line', () => {
+    const bar = renderCollectionBar(1520);
+    const box = rect(bar, '.filter-wrap');
+    const chips = rect(bar, '.cgf-facets');
+    // Right of the box, not in a band of their own under the whole bar.
+    expect(chips.left).toBeGreaterThanOrEqual(box.right);
+    expect(chips.left - box.right).toBeLessThan(24);
+    // Their last line ends on the box's bottom edge.
+    expect(Math.abs(chips.bottom - box.bottom)).toBeLessThanOrEqual(1);
+  });
+
+  it('lays the owned-copy filters on one line with one bottom edge, at the control height', () => {
+    const bar = renderCollectionBar(1520);
+    const fields = Array.from(
+      bar.querySelectorAll<HTMLElement>('.owned-field select, .owned-field input'),
+    );
+    const checks = Array.from(bar.querySelectorAll<HTMLElement>('.owned-check'));
+    expect(checks.map((c) => c.textContent!.trim())).toEqual([
+      'Duplicates only',
+      'Match case',
+      'Whole word',
+      'Regular expression',
+    ]);
+    const controls = fields.concat(checks);
+    expect(controls.length).toBe(8);
+    for (const c of controls) {
+      expect(Math.round(c.getBoundingClientRect().height))
+        .withContext(`${c.textContent || c.tagName} height`)
+        .toBe(44);
+    }
+    const bottoms = new Set(controls.map((c) => Math.round(c.getBoundingClientRect().bottom)));
+    expect(bottoms.size).withContext('controls on more than one bottom edge').toBe(1);
+  });
+
+  it('gives the owned-copy filters one block, and the deck’s bar none at all', () => {
+    expect(renderCollectionBar(1520).querySelectorAll('.owned-filters').length).toBe(1);
+    fixture!.destroy();
+    fixture!.nativeElement.remove();
+    // The deck: no ownableTypes. Its bar used to carry an empty second block, a band of
+    // padding under the facet chips with nothing in it.
+    fixture = TestBed.createComponent(HostComponent);
+    fixture.componentInstance.width = 1520;
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.owned-filters').length).toBe(0);
+  });
+
+  for (const width of [375, 900]) {
+    it(`makes the controls button a full 44px target, level with the box, at ${width}px`, () => {
+      const bar = renderCollectionBar(width);
+      const button = rect(bar, '.cgf-menu-btn');
+      const box = rect(bar, '.filter-wrap');
+      expect(Math.round(button.width)).toBeGreaterThanOrEqual(44);
+      expect(Math.round(button.height)).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(button.top + button.height / 2 - (box.top + box.height / 2))).toBeLessThanOrEqual(
+        1,
+      );
+    });
+  }
+
+  it('keeps every row of the open menu inside the menu at 375px, at the largest text step', () => {
+    // 160% text: the menu is capped at 460px, so the Sort row only outgrows it in this
+    // harness when the text is scaled — on a real 375px phone (a 343px menu) it already
+    // did at 100%.
+    const bar = renderCollectionBar(375, 1.6);
+    (bar.querySelector('.cgf-menu-btn') as HTMLElement).click();
+    fixture!.detectChanges();
+    const menu = bar.querySelector('.cgf-clusters') as HTMLElement;
+    expect(menu.classList).toContain('is-open');
+    // On master the seven Sort chips held one line, ~380px, in a 343px menu, and the
+    // centred menu cut every row off at both ends.
+    expect(menu.scrollWidth - menu.clientWidth).toBe(0);
+    const inner = menu.getBoundingClientRect();
+    for (const group of Array.from(menu.querySelectorAll<HTMLElement>('.cgf-group'))) {
+      const r = group.getBoundingClientRect();
+      if (r.width === 0) continue;
+      expect(r.left).withContext('cut off at the left').toBeGreaterThanOrEqual(inner.left);
+      expect(r.right).withContext('cut off at the right').toBeLessThanOrEqual(inner.right);
+    }
+    // The empty Filters slot is not held open in the menu.
+    const reserved = menu.querySelector('.cgf-group.is-reserved') as HTMLElement;
+    expect(getComputedStyle(reserved).display).toBe('none');
   });
 });
