@@ -15,6 +15,7 @@ import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto } from '../../models/card.models';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -1229,5 +1230,207 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
       'Remove foil Lightning Bolt',
       'Add foil Lightning Bolt',
     ]);
+  });
+});
+
+describe('CollectionDetailComponent — touch quantity sheet', () => {
+  const bolt = () =>
+    makeCollectionCard({
+      id: 'bolt',
+      quantity: 2,
+      quantityFoil: 1,
+      // A type line, because a mouse click opens the description overlay that prints one.
+      cardDetails: {
+        name: 'Lightning Bolt',
+        cardTypes: ['Instant'],
+      } as unknown as CollectionCardDto['cardDetails'],
+    });
+
+  async function render(cards: CollectionCardDto[], opts: { touchDevice?: boolean } = {}) {
+    await setupTestBed();
+    TestBed.overrideProvider(BreakpointsService, {
+      useValue: {
+        isPhone: () => true,
+        isNavCollapsed: () => true,
+        isShortViewport: () => false,
+        isTouch: () => opts.touchDevice ?? false,
+      },
+    });
+    const store = TestBed.inject(MockStore);
+    withCards(store, cards);
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const tap = (event: Event, cardId = 'bolt') => {
+      el.querySelector(`.card-wrap[data-card-id="${cardId}"] .ct-art`)!.dispatchEvent(event);
+      fixture.detectChanges();
+    };
+    // The sheet re-parents itself to <body>, out of the component's element.
+    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet');
+    return { fixture, el, store, tap, sheet };
+  }
+
+  const pointerClick = (pointerType: string) =>
+    new PointerEvent('click', { pointerType, bubbles: true });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('one touch tap on a tile raises a sheet with that card’s quantity controls', async () => {
+    const { el, tap, sheet } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    expect(sheet()?.querySelector('.qty-sheet-title')?.textContent?.trim()).toBe('Lightning Bolt');
+    const labels = Array.from(sheet()!.querySelectorAll('.ctrl-btn')).map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual([
+      'Remove regular Lightning Bolt',
+      'Add regular Lightning Bolt',
+      'Remove foil Lightning Bolt',
+      'Add foil Lightning Bolt',
+    ]);
+    expect(Array.from(sheet()!.querySelectorAll('.ctrl-label')).map((l) => l.textContent?.trim()))
+      .withContext('the sheet shows the counts it changes')
+      .toEqual(['2', '✦ 1']);
+    // The description overlay is the mouse's single click; it would hide the strip.
+    expect(el.querySelector('.card-tile.has-info')).toBeNull();
+  });
+
+  it('the sheet holds the tapped card, not the first one on the page', async () => {
+    const counterspell = makeCollectionCard({
+      id: 'counterspell',
+      cardDetails: {
+        name: 'Counterspell',
+        cardTypes: ['Instant'],
+      } as unknown as CollectionCardDto['cardDetails'],
+    });
+    const { tap, sheet } = await render([counterspell, bolt()]);
+    tap(pointerClick('touch'));
+    expect(sheet()?.querySelector('.qty-sheet-title')?.textContent?.trim()).toBe('Lightning Bolt');
+  });
+
+  it('a mouse click still toggles the description, with no sheet', async () => {
+    const { el, tap, sheet } = await render([bolt()]);
+    tap(pointerClick('mouse'));
+    expect(sheet()).toBeNull();
+    expect(el.querySelector('.card-tile.has-info')).not.toBeNull();
+  });
+
+  it('a mouse click on a touch-screen laptop still toggles the description, with no sheet', async () => {
+    // (hover: none) only answers for a click that names no pointer; a mouse is a mouse.
+    const { el, tap, sheet } = await render([bolt()], { touchDevice: true });
+    tap(pointerClick('mouse'));
+    expect(sheet()).toBeNull();
+    expect(el.querySelector('.card-tile.has-info')).not.toBeNull();
+  });
+
+  it('a click that names no pointer asks whether the device can hover', async () => {
+    const touchDevice = await render([bolt()], { touchDevice: true });
+    touchDevice.tap(new MouseEvent('click', { bubbles: true }));
+    expect(touchDevice.sheet()).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    const mouseDevice = await render([bolt()], { touchDevice: false });
+    mouseDevice.tap(new MouseEvent('click', { bubbles: true }));
+    expect(mouseDevice.sheet()).toBeNull();
+    expect(mouseDevice.el.querySelector('.card-tile.has-info')).not.toBeNull();
+  });
+
+  it('a touch tap in select mode raises no sheet over the selection', async () => {
+    const { fixture, tap, sheet } = await render([bolt()]);
+    fixture.componentInstance.toggleSelectMode();
+    fixture.detectChanges();
+    tap(pointerClick('touch'));
+    expect(sheet()).toBeNull();
+    // The same tap outside select mode does raise it, so the guard is what held it back.
+    fixture.componentInstance.toggleSelectMode();
+    fixture.detectChanges();
+    tap(pointerClick('touch'));
+    expect(sheet()).not.toBeNull();
+  });
+
+  it('the sheet’s + adds a regular copy of the tapped card', async () => {
+    const { store, tap, sheet } = await render([bolt()]);
+    const dispatch = spyOn(store, 'dispatch').and.callThrough();
+    tap(pointerClick('touch'));
+    sheet()!.querySelector<HTMLButtonElement>('[aria-label="Add regular Lightning Bolt"]')!.click();
+    expect(dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'bolt',
+        request: { quantity: 3, quantityFoil: 1 },
+      }),
+    );
+  });
+
+  it('the counts follow the store while the sheet is open', async () => {
+    const { fixture, store, tap, sheet } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    withCards(store, [{ ...bolt(), quantity: 5 }]);
+    fixture.detectChanges();
+    expect(sheet()!.querySelector('.ctrl-label')!.textContent!.trim()).toBe('5');
+  });
+
+  it('removing the last copy closes the sheet, and an undo does not reopen it', async () => {
+    const { fixture, store, tap, sheet } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    expect(sheet()).withContext('open before the removal').not.toBeNull();
+    withCards(store, []);
+    fixture.detectChanges();
+    expect(sheet()).toBeNull();
+    withCards(store, [bolt()]);
+    fixture.detectChanges();
+    expect(sheet()).toBeNull();
+  });
+
+  it('Close, Escape and the backdrop each close the sheet', async () => {
+    const { fixture, tap, sheet } = await render([bolt()]);
+    const reopen = () => tap(pointerClick('touch'));
+
+    reopen();
+    sheet()!.querySelector<HTMLButtonElement>('.qty-sheet-close')!.click();
+    fixture.detectChanges();
+    expect(sheet()).withContext('Close').toBeNull();
+
+    reopen();
+    sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(sheet()).withContext('Escape').toBeNull();
+
+    reopen();
+    document.querySelector<HTMLElement>('.qty-sheet-scrim')!.click();
+    fixture.detectChanges();
+    expect(sheet()).withContext('backdrop').toBeNull();
+  });
+
+  it('closing the sheet returns focus to the tapped tile', async () => {
+    const { fixture, el, tap, sheet } = await render([bolt()]);
+    const tile = el.querySelector<HTMLElement>('.card-wrap[data-card-id="bolt"]')!;
+
+    tap(pointerClick('touch'));
+    sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).withContext('Escape').toBe(tile);
+
+    tap(pointerClick('touch'));
+    sheet()!.querySelector<HTMLButtonElement>('.qty-sheet-close')!.click();
+    fixture.detectChanges();
+    expect(document.activeElement).withContext('Close').toBe(tile);
+  });
+
+  it('a tap inside the sheet does not close it', async () => {
+    const { fixture, tap, sheet } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    sheet()!.querySelector<HTMLElement>('.qty-sheet-title')!.click();
+    fixture.detectChanges();
+    expect(sheet()).not.toBeNull();
+  });
+
+  it('Card details swaps the sheet for the card modal', async () => {
+    const { fixture, tap, sheet } = await render([bolt()]);
+    tap(pointerClick('touch'));
+    sheet()!.querySelector<HTMLButtonElement>('.qty-sheet-details')!.click();
+    // Not rendered further: the modal's links need a real Router, which this bed stubs.
+    expect(fixture.componentInstance.qtySheetId).toBeNull();
+    expect(fixture.componentInstance.selectedCard?.id).toBe('bolt');
   });
 });
