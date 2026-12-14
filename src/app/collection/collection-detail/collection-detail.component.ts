@@ -2,7 +2,8 @@ import { CollectionQueryState } from '../../services/collection-query-state';
 import { CollectionPageService } from '../../services/collection-page.service';
 import { VirtualContentDirective } from '../../shared/virtual-content.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { TileQtySheetComponent } from './tile-qty-sheet/tile-qty-sheet.component';
+import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
+import { isTouchTap } from '../../shared/touch-tap';
 import { inject } from '@angular/core';
 import { CopyLanguagePickerComponent } from '../../components/copy-language-picker/copy-language-picker.component';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
@@ -515,6 +516,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
     this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
       if (col?.pageData && this.selectedCard) this.loadModalRows(this.selectedCard);
+      // The sheet's card left the page (its last copy was removed): forget it, so an Undo
+      // that brings the card back does not reopen a sheet nobody asked for.
+      const sheetId = this.qtySheetId;
+      if (col && sheetId !== null && !col.cards.some((c) => c.id === sheetId)) {
+        this.qtySheetId = null;
+        this.cdr.markForCheck();
+      }
     });
     this.paging.bind(this.collectionId, () =>
       this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
@@ -772,14 +780,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     e.stopPropagation();
     // A finger cannot hover, so the strip never appears for it, and a double tap is a
     // zoom gesture before it is a modal. One tap raises the tile's controls instead.
-    if (!this.selectMode && this.isTouchTap(e)) {
+    if (!this.selectMode && isTouchTap(e, this.breakpoints.isTouch)) {
       this.lastTileClick = null;
       this.tileInfoId = null;
-      // A tap focuses nothing, so the sheet would hand focus back to the page on close.
-      // Focus the tile first: the sheet takes the focused element as its opener.
-      (e.target as Element | null)
-        ?.closest<HTMLElement>('.card-wrap')
-        ?.focus({ preventScroll: true });
       this.qtySheetId = card.id;
       return;
     }
@@ -795,23 +798,24 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /**
-   * The click says which pointer made it. A browser whose click is not a PointerEvent
-   * falls back to the device question the stylesheet asks.
-   */
-  private isTouchTap(e: MouseEvent): boolean {
-    const pointerType = (e as Partial<PointerEvent>).pointerType;
-    return pointerType === undefined ? this.breakpoints.isTouch() : pointerType === 'touch';
-  }
+  private qtySheetMemo: {
+    groups: CardSection[];
+    id: string;
+    card: CollectionCardDto | null;
+  } | null = null;
 
-  /** The open sheet's card as the page now holds it; null once it has left the page. */
+  /**
+   * The open sheet's card as the page now holds it; null once it has left the page. The
+   * template calls it on every pass, so it is a pure lookup memoized on the page's identity
+   * and the id; forgetting a card that left is the store subscription's job (MtgEngine#248).
+   */
   qtySheetCard(groups: CardSection[]): CollectionCardDto | null {
     const id = this.qtySheetId;
     if (id === null) return null;
+    const m = this.qtySheetMemo;
+    if (m && m.groups === groups && m.id === id) return m.card;
     const card = groups.flatMap((g) => g.cards).find((c) => c.id === id) ?? null;
-    // Gone for good (the last copy was removed): forget it, so an Undo that brings the
-    // card back does not reopen a sheet nobody asked for.
-    if (!card) this.qtySheetId = null;
+    this.qtySheetMemo = { groups, id, card };
     return card;
   }
 
