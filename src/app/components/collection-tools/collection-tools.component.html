@@ -56,5 +56,6 @@
 <app-collection-insights
   *ngIf="showInsights()"
   [cards]="collection.cards"
+  [collectionId]="collection.id"
   [summary]="collection.pageData?.insights ?? null"
 />

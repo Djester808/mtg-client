@@ -1,0 +1,200 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { CollectionValueChartComponent } from './collection-value-chart.component';
+import { UiPreferencesService } from '../../services/ui-preferences.service';
+import { CollectionValuePointDto } from '../../models/collection.models';
+
+// The owner's value-over-time chart (MtgEngine#118). Only the network is faked: the real
+// CollectionApiService builds the request, the real preferences service decides visibility,
+// and the real price-history chart draws what comes back.
+describe('CollectionValueChartComponent', () => {
+  let fixture: ComponentFixture<CollectionValueChartComponent>;
+  let http: HttpTestingController;
+  let preferences: UiPreferencesService;
+
+  const url = '/api/collections/col-1/value-history';
+  const rows: CollectionValuePointDto[] = [
+    { date: '2026-12-01T00:00:00Z', valueUsd: 120.4, pricedCopies: 40 },
+    { date: '2026-12-02T00:00:00Z', valueUsd: 131.6, pricedCopies: 41 },
+  ];
+
+  const text = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
+  const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const rangeButton = (label: string): HTMLButtonElement =>
+    Array.from(el().querySelectorAll<HTMLButtonElement>('[role="group"] button')).find(
+      (b) => b.textContent?.trim() === label,
+    )!;
+  const expectDays = (days: number) =>
+    http.expectOne((r) => r.url === url && r.params.get('days') === String(days));
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [CollectionValueChartComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    preferences = TestBed.inject(UiPreferencesService);
+    preferences.state.set({ ...preferences.state(), hideCollectionValue: false });
+    fixture = TestBed.createComponent(CollectionValueChartComponent);
+    fixture.componentRef.setInput('collectionId', 'col-1');
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
+
+  it('asks for the last 90 days and labels the latest total at the line end', () => {
+    expectDays(90).flush(rows);
+    fixture.detectChanges();
+
+    expect(el().querySelector('svg[aria-label="Collection value over time"]')).not.toBeNull();
+    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(rangeButton('90D').getAttribute('aria-pressed')).toBe('true');
+    expect(rangeButton('30D').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('switches to 30 days and back without refetching a range it already has', () => {
+    expectDays(90).flush(rows);
+    rangeButton('30D').click();
+    fixture.detectChanges();
+    expectDays(30).flush([rows[1]]);
+    fixture.detectChanges();
+    expect(rangeButton('30D').getAttribute('aria-pressed')).toBe('true');
+    expect(text()).toContain('Only today has been recorded so far');
+
+    rangeButton('90D').click();
+    fixture.detectChanges();
+    http.expectNone(url + '?days=90');
+    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(text()).not.toContain('Only today has been recorded so far');
+  });
+
+  it('asks for a full year from the 1Y button', () => {
+    expectDays(90).flush(rows);
+    rangeButton('1Y').click();
+    expectDays(365).flush(rows);
+  });
+
+  it('ignores a slow answer for a range the owner already left', () => {
+    const slow = expectDays(90);
+    rangeButton('1Y').click();
+    expectDays(365).flush([rows[0]]);
+    expect(slow.cancelled).toBeTrue();
+    fixture.detectChanges();
+    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$120');
+  });
+
+  it('says when nothing has been recorded yet instead of drawing an empty plot', () => {
+    expectDays(90).flush([]);
+    fixture.detectChanges();
+
+    expect(el().querySelector('svg.chart-svg')).toBeNull();
+    expect(text()).toContain('No value recorded yet.');
+  });
+
+  it('reports a failed load and retries it on request', () => {
+    expectDays(90).flush('boom', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    const alert = el().querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Value history could not be loaded.');
+
+    (alert!.querySelector('button') as HTMLButtonElement).click();
+    expectDays(90).flush(rows);
+    fixture.detectChanges();
+    expect(el().querySelector('[role="alert"]')).toBeNull();
+    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+  });
+
+  it('shows no money while the owner hides collection value', () => {
+    expectDays(90).flush(rows);
+    preferences.state.set({ ...preferences.state(), hideCollectionValue: true });
+    fixture.detectChanges();
+
+    expect(text()).toContain('Show collection value to see this chart.');
+    expect(text()).not.toContain('$');
+    expect(el().querySelector('[role="group"]')).toBeNull();
+  });
+
+  it('names each range button for a screen reader', () => {
+    expectDays(90).flush(rows);
+    const buttons = Array.from(el().querySelectorAll<HTMLButtonElement>('[role="group"] button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['30D', '90D', '1Y']);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      '30 days',
+      '90 days',
+      '1 year',
+    ]);
+  });
+
+  it('sends no second request when the active range is clicked while it loads', () => {
+    rangeButton('90D').click();
+    fixture.detectChanges();
+
+    const sent = http.match((r) => r.url === url);
+    expect(sent.length).toBe(1);
+    expect(sent[0].cancelled).toBeFalse();
+    sent[0].flush(rows);
+  });
+
+  it('dims the old chart while a new range loads, and not once a loaded range is back', () => {
+    expectDays(90).flush(rows);
+    fixture.detectChanges();
+    const svg = (): Element | null => el().querySelector('svg.chart-svg');
+    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+
+    rangeButton('30D').click();
+    fixture.detectChanges();
+    expect(svg()?.classList.contains('is-loading')).toBeTrue();
+    expectDays(30).flush(rows);
+    fixture.detectChanges();
+    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+
+    rangeButton('90D').click();
+    fixture.detectChanges();
+    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+  });
+
+  it('cancels a pending request when the chart is destroyed', () => {
+    const pending = expectDays(90);
+    fixture.destroy();
+    expect(pending.cancelled).toBeTrue();
+  });
+
+  it('can be destroyed before its first load starts', () => {
+    const early = TestBed.createComponent(CollectionValueChartComponent);
+    early.componentRef.setInput('collectionId', 'col-2');
+    expect(() => early.destroy()).not.toThrow();
+    expectDays(90).flush(rows);
+  });
+
+  it('returns from the table to the chart on a second toggle', () => {
+    expectDays(90).flush(rows);
+    const toggle = el().querySelector<HTMLButtonElement>('button[aria-label="Show as table"]')!;
+    toggle.click();
+    fixture.detectChanges();
+    toggle.click();
+    fixture.detectChanges();
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(el().querySelector('table')).toBeNull();
+    expect(el().querySelector('svg[aria-label="Collection value over time"]')).not.toBeNull();
+  });
+
+  it('lists every day with a Value column in the table view', () => {
+    expectDays(90).flush(rows);
+    const toggle = el().querySelector<HTMLButtonElement>('button[aria-label="Show as table"]')!;
+    toggle.click();
+    fixture.detectChanges();
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    const headers = Array.from(el().querySelectorAll('th')).map((t) => t.textContent?.trim());
+    expect(headers).toEqual(['Date', 'Value']);
+    const cells = Array.from(el().querySelectorAll('tbody td')).map((t) => t.textContent?.trim());
+    expect(cells).toContain('$120');
+    expect(cells).toContain('$132');
+  });
+});
