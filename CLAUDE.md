@@ -345,6 +345,27 @@ Two habits that would have caught all of this session's misses:
 - Take it by injection rather than reading it statically: that is what lets a spec drive
   the width instead of inheriting whatever the Karma window happens to be.
 
+## Pages that fill the viewport carry `FILLS_VIEWPORT`
+
+Some pages size themselves to the screen instead of scrolling: their host is `height: 100%`
+of the shell's scroll area (`main.app-content`), usually with `overflow: hidden`, and they
+scroll inside their own panes. Home (card search), the life counter, the collection and
+deck lists and workspaces, and sign-in and register are pages like that today.
+
+- **What the flag means.** `data: { fillsViewport: true }` on the route, via the
+  `FILLS_VIEWPORT` key in `shared/fills-viewport.ts`, says "this page is exactly one
+  viewport tall". `fillsViewport(snapshot)` reads it off the deepest active route.
+- **Why it matters.** Anything the shell renders above the router outlet pushes such a page
+  down by its own height and puts its bottom edge off screen. The email verification banner
+  did this to the life counter's lower seats (176 px on a phone). Shell prompts check the
+  flag and stay off flagged pages; the navbar carries the always-visible version of any
+  prompt that has to reach every page (the account-control dot and menu entry).
+- **When a route needs it.** If the page's host or its outer shell is `height: 100%`, or
+  the page centres itself in the full height, flag it. A page that grows with its content
+  and lets `main` scroll does not need it.
+- **New full-height pages must set it.** `app.routes.spec.ts` pins the flagged set, so
+  adding one is a deliberate change to that list too.
+
 ## Don't copy-paste — share via a base class or service
 
 - Two components ~90% identical? Extract the shared state/behaviour into an

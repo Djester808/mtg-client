@@ -59,6 +59,9 @@ describe('LifeCounterComponent', () => {
     http.verify();
     localStorage.clear();
     sessionStorage.clear();
+    // The override sticks to the shared memoized selector; left in place it signs in every
+    // later spec that reads the session.
+    store.resetSelectors();
   });
 
   function startTable(count = 4): void {
