@@ -69,17 +69,17 @@ drag interactions, empty and error states. A feature that works at 1440px is not
 `mtg-client/e2e` drives Chrome mobile emulation and is the evidence for any claim about a
 phone layout. Measure the element (`getBoundingClientRect`), then look at the picture.
 
-| script                 | what it gives                                                          |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `shoot.js`             | every route × device, plus the overflow audit                          |
-| `shoot-states.js`      | modals, filter panels, tab states                                      |
-| `shoot-deck-states.js` | each deck view and each drawer                                         |
-| `shoot-flow.js`        | the deck/collection build flows, step by step                          |
-| `verify-same.js`       | pixel-diffs the shared filter block across all four hosts — stays at 0 |
-| `sheet.js`             | builds the contact sheet from all of the above                         |
-| `compare-desktop.js`   | captures a page at 1280 from whichever port you point it at            |
-| `pixdiff.js`           | pixel-diffs two captures, with the rows the difference is in           |
-| `crop.js`              | trims a tall element capture so it can actually be looked at           |
+| script | what it gives |
+|---|---|
+| `shoot.js` | every route × device, plus the overflow audit |
+| `shoot-states.js` | modals, filter panels, tab states |
+| `shoot-deck-states.js` | each deck view and each drawer |
+| `shoot-flow.js` | the deck/collection build flows, step by step |
+| `verify-same.js` | pixel-diffs the shared filter block across all four hosts — stays at 0 |
+| `sheet.js` | builds the contact sheet from all of the above |
+| `compare-desktop.js` | captures a page at 1280 from whichever port you point it at |
+| `pixdiff.js` | pixel-diffs two captures, with the rows the difference is in |
+| `crop.js` | trims a tall element capture so it can actually be looked at |
 
 ### Visual snapshots
 
@@ -145,10 +145,10 @@ build ships.
 - `min-width` beats `max-width` — a fixed `min-width` ignores `max-width: 96vw`.
 - `container-type: size` collapses a stacked child to 0 × 0.
 - A `flex: 1` spacer keeps `order: 0`, so it lands first when the row wraps.
-- Content projected through `ng-content` keeps the _projecting_ page's encapsulation, so
+- Content projected through `ng-content` keeps the *projecting* page's encapsulation, so
   the receiving component's scoped styles never reach it.
 - **`*ngFor` without `trackBy` destroys the child component on every state change.** Stores
-  and signal services here hand back a _new_ object per change, which is the identity ngFor
+  and signal services here hand back a *new* object per change, which is the identity ngFor
   tracks by, so the row is torn down and rebuilt rather than re-bound — and everything the
   child held itself goes with it: timers, animation state, in-progress input. The bindings
   keep working, which is what makes it invisible. The life counter's panels lost their
@@ -157,11 +157,11 @@ build ships.
 - **A hub call is positional, and the server will not fill in what you leave off.** SignalR does
   not apply a C# default for an argument the client omitted, so a hub method that grew a fifth
   parameter stopped accepting the four the board was sending. Every cast failed with `Failed to
-invoke 'CastSpell' due to an error on the server` — no refusal banner, nothing in the game log,
+  invoke 'CastSpell' due to an error on the server` — no refusal banner, nothing in the game log,
   the card just stayed in hand. Send every argument the hub declares, `null` included;
   `signalr.service.spec.ts` counts them.
 - **A selector that names nothing reads exactly like a page with nothing on it.** `e2e/helpers/
-board-driver.js` spoke a `gb-*` vocabulary — `.gb-root`, `.gb-hand .gb-card-name`,
+  board-driver.js` spoke a `gb-*` vocabulary — `.gb-root`, `.gb-hand .gb-card-name`,
   `.gb-field-half:last-child` — that the board stopped rendering long ago. Every read came back
   empty, every script that used it timed out on `.gb-root`, and nothing anywhere said the
   selectors were wrong. The board it was pointed at was fine the whole time. When a harness
@@ -195,13 +195,13 @@ like or how it behaves gets, before any production code:
 **Which skill at which stage.** `/ui-build` (building) and `/ui-design` (reviewing/fixing)
 set the order. Each one loads the skills below at the right stage.
 
-| Stage                | Skills                                                                                                                                                                                                |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Brief and direction  | `impeccable` (shape, the craft floor, the anti-slop refusals), `ux-designer` (heuristics, WCAG 2.2 AA, decision trees), `design-taste-frontend` (Design Read, dials, the AI tells), `frontend-design` |
-| Stack rules and data | `ui-ux-pro-max`: `py -3 -I scripts/search.py "<one outcome>" --stack angular` and `--domain ux`. It recommends; the rules in this file win.                                                           |
-| Motion and feel      | `emil-design-eng`, `animate`, `apple-design` (sheets, drag, springs), `mobile-native` (100dvh, tap highlight, input zoom, safe areas)                                                                 |
-| Before the PR        | `break-ui` (worst-case data), `fixing-accessibility`, `baseline-ui`, `review-animations`, `fixing-motion-performance`, `/impeccable polish`                                                           |
-| Read-only audits     | `improve-ui`, `find-animation-opportunities`, `improve-animations`                                                                                                                                    |
+| Stage | Skills |
+|---|---|
+| Brief and direction | `impeccable` (shape, the craft floor, the anti-slop refusals), `ux-designer` (heuristics, WCAG 2.2 AA, decision trees), `design-taste-frontend` (Design Read, dials, the AI tells), `frontend-design` |
+| Stack rules and data | `ui-ux-pro-max`: `py -3 -I scripts/search.py "<one outcome>" --stack angular` and `--domain ux`. It recommends; the rules in this file win. |
+| Motion and feel | `emil-design-eng`, `animate`, `apple-design` (sheets, drag, springs), `mobile-native` (100dvh, tap highlight, input zoom, safe areas) |
+| Before the PR | `break-ui` (worst-case data), `fixing-accessibility`, `baseline-ui`, `review-animations`, `fixing-motion-performance`, `/impeccable polish` |
+| Read-only audits | `improve-ui`, `find-animation-opportunities`, `improve-animations` |
 
 **Conflict order:** the issue's brief, then this file and the mobile rules above, then
 impeccable's direction, then ux-designer's numbers, then the other skills. Emil leads on
@@ -232,8 +232,8 @@ there and mirrored here.
 
 ## Which rules here are enforced, and which are on you
 
-The API repo's standards put it exactly right: _an instruction the assistant is asked to
-follow is not a control._ This file was read in full, in-session, on the day every rule in
+The API repo's standards put it exactly right: *an instruction the assistant is asked to
+follow is not a control.* This file was read in full, in-session, on the day every rule in
 the right-hand column below was broken — three copies of one breakpoint, a second copy of a
 scroll-edge listener, six mixins that were never included, and new behaviour with no test.
 Everything with a gate held. Everything without one was deferred and then forgotten,
@@ -252,22 +252,22 @@ CI (`.github/workflows/ci.yml`) runs every `verify` gate on each pull request an
 master, scoped to the change, plus `npm audit --omit=dev` at critical. Lint fails on errors and
 on any warning past the 14 already on master. The `visual` job runs `npm run test:visual` (below); `verify:ui` needs the API and stays local.
 
-| Rule                                                                      | What actually stops you                                                         |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Formatting                                                                | `prettier/prettier` as a lint **error**                                         |
-| No `any`, no unused vars, no negated-async                                | eslint errors                                                                   |
-| Breakpoints stay in `shared/breakpoints.service.ts`                       | `no-restricted-syntax` on width `matchMedia` — see below                        |
-| A shared mixin has a caller                                               | `tools/check-dead-styles.js`                                                    |
-| A shared mixin is **included, not rewritten by hand**                     | `tools/check-shared-treatments.js`                                              |
-| A screen you changed is **registered in the capture harness**             | `tools/check-ui-states.js`                                                      |
-| Overflow, tap targets and cut-off names do not get worse                  | `tools/check-ui-audit.js` (in `verify:ui`)                                      |
-| A **new** file is tested; a **changed** file is tested by _something_     | `tools/check-new-coverage.js`                                                   |
-| Components ≤ 500 lines, complexity ≤ 20                                   | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
-| Phone layout stays identical across the four hosts                        | `e2e/verify-same.js` (in `verify:ui`)                                           |
-| Desktop does not regress                                                  | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree                     |
-| The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`, advisory until required)                |
-| **No duplicated logic**                                                   | _nothing_ — you                                                                 |
-| **Delete unused TypeScript and templates**                                | _nothing_; the mixin check covers shared SCSS only                              |
+| Rule | What actually stops you |
+|---|---|
+| Formatting | `prettier/prettier` as a lint **error** |
+| No `any`, no unused vars, no negated-async | eslint errors |
+| Breakpoints stay in `shared/breakpoints.service.ts` | `no-restricted-syntax` on width `matchMedia` — see below |
+| A shared mixin has a caller | `tools/check-dead-styles.js` |
+| A shared mixin is **included, not rewritten by hand** | `tools/check-shared-treatments.js` |
+| A screen you changed is **registered in the capture harness** | `tools/check-ui-states.js` |
+| Overflow, tap targets and cut-off names do not get worse | `tools/check-ui-audit.js` (in `verify:ui`) |
+| A **new** file is tested; a **changed** file is tested by *something* | `tools/check-new-coverage.js` |
+| Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
+| Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
+| Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
+| The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`, advisory until required) |
+| **No duplicated logic** | *nothing* — you |
+| **Delete unused TypeScript and templates** | *nothing*; the mixin check covers shared SCSS only |
 
 The middle three are new, and they exist because the rules above them were followed and the
 rules beside them were not. A whole knowledge base — three list modes, two detail panes, a
@@ -280,7 +280,7 @@ All three ratchet rather than judge. The repo's debt is recorded in `tools/basel
 (43 hand-written treatments, 2 unregistered screens) and in `e2e/ui-baseline.json` (100
 surfaces, 80 of which carry an undersized tap target; the forum's `a.author-link` is 73×15
 and repeats once per post, which is most of the 442 on that route). That is not approval — it is
-what was already true, written down, so that only something _new_ fails a build. Pay a
+what was already true, written down, so that only something *new* fails a build. Pay a
 line down and re-record with `--update`.
 
 One thing `check-ui-states` deliberately does not accept: an underscore-prefixed script.
@@ -337,7 +337,7 @@ Two habits that would have caught all of this session's misses:
 
 - Widths belong to `styles/_breakpoints.scss`. Anything responsive that a stylesheet can
   express, a stylesheet expresses.
-- The handful of decisions CSS genuinely cannot make — which of two _parents_ a node
+- The handful of decisions CSS genuinely cannot make — which of two *parents* a node
   renders under, which array a component is handed, whether a piece of state still means
   anything at this width — read `BreakpointsService` (`shared/breakpoints.service.ts`),
   whose two signals mirror `$bp-phone` and `$bp-nav`. **`window.matchMedia` anywhere else
