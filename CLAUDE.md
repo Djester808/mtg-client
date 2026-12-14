@@ -84,7 +84,7 @@ phone layout. Measure the element (`getBoundingClientRect`), then look at the pi
 the top 12 routes — `/`, `/login`, `/register`, `/settings`, `/kb`, the three community tabs,
 `/tools`, `/tools/life-counter`, and signed-in `/collection` and `/deck` — on every project:
 se-375, fold-344, android-412, ipad-744, phone-landscape, desktop-1280, desktop-1920, plus
-reduced-motion, forced-colors and text-200 (browser zoom 200%) at the 375 floor. It starts
+reduced-motion and forced-colors at the 375 floor. It starts
 its own `ng serve` on `PW_PORT` (default 4280) and needs no API: every `/api` call is
 answered from `playwright/fixtures`, and a call with no fixture **fails the test and names
 the URL**. Other hosts are blocked; their images become one placeholder PNG. The clock is
@@ -246,7 +246,7 @@ npm run verify:ui     # with 4200 + 7001 up: phone captures, contact sheet, audi
 | Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
 | Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
 | Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
-| The top 12 routes do not change by accident, at 7 sizes and 3 preferences | `npm run test:visual` (CI job `visual`) |
+| The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`) |
 | **No duplicated logic** | *nothing* — you |
 | **Delete unused TypeScript and templates** | *nothing*; the mixin check covers shared SCSS only |
 

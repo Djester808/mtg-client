@@ -19,7 +19,7 @@ export async function growToContent(page: Page): Promise<void> {
   if (!viewport) return;
   const hidden = await page.evaluate(() => {
     let most = 0;
-    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       const overflowY = getComputedStyle(el).overflowY;
       if (overflowY !== 'auto' && overflowY !== 'scroll') continue;
       if (el.clientHeight < window.innerHeight / 2) continue;

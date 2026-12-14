@@ -55,6 +55,10 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      # Playwright runs the specs through esbuild, which strips types without checking them.
+      - name: Type-check the suite
+        run: npx tsc -p playwright/tsconfig.json
+
       - name: Visual snapshots
         run: npm run test:visual
 
