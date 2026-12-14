@@ -67,6 +67,7 @@ describe('DeckApiService deleteDeck', () => {
   let http: HttpTestingController;
   let accept: jasmine.Spy;
   beforeEach(() => {
+    localStorage.setItem('auth_username', 'Owner');
     accept = jasmine.createSpy('accept');
     TestBed.configureTestingModule({
       providers: [
@@ -79,7 +80,10 @@ describe('DeckApiService deleteDeck', () => {
     api = TestBed.inject(DeckApiService);
     http = TestBed.inject(HttpTestingController);
   });
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    localStorage.removeItem('auth_username');
+  });
 
   // The deck list's delete offers Undo with the deck's name; the AI builder's clean-up of a
   // draft deck the user never saw must not.
@@ -91,8 +95,11 @@ describe('DeckApiService deleteDeck', () => {
     request.flush(null, { headers: undoHeaders });
     expect(done).toBeTrue();
     expect(accept).toHaveBeenCalledTimes(1);
-    expect(accept.calls.mostRecent().args[0].get('X-Compleat-Undo')).toBe('token');
-    expect(accept.calls.mostRecent().args[2]).toBe('Deleted “Elves”.');
+    const [headers, owner, label] = accept.calls.mostRecent().args;
+    expect(headers.get('X-Compleat-Undo')).toBe('token');
+    // The offer belongs to whoever was signed in when the delete was sent.
+    expect(owner).toBe('Owner');
+    expect(label).toBe('Deleted “Elves”.');
   });
 
   it('offers no undo when the caller gives no label', () => {
