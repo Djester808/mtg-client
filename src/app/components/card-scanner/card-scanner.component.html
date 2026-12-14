@@ -46,8 +46,6 @@
         <div class="scan-counter" *ngIf="scanCount > 0">Scan #{{ scanCount }}</div>
       </div>
 
-      <canvas #canvasEl class="hidden-canvas"></canvas>
-
       <div class="preview-actions">
         <p class="scanner-hint scan-status" *ngIf="scanHint">{{ scanHint }}</p>
         <p class="scanner-hint" *ngIf="!scanHint">
