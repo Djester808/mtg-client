@@ -58,15 +58,19 @@ describe('SecondaryCommanderComponent', () => {
   // #129: the server judges the pair (CR 702.124) and the picker says so in words.
   it('says the pair cannot share command only when the server reports it', () => {
     const fixture = TestBed.createComponent(SecondaryCommanderComponent);
-    const text = (issues: string[]) => {
+    const text = (issues: string[] | null) => {
       fixture.componentRef.setInput('deck', {
         secondaryCommanderOracleId: 'second',
         cards: [card('second')],
-        legality: { isLegal: issues.length === 0, cardCount: 100, issues, cards: [] },
+        legality: issues && { isLegal: issues.length === 0, cardCount: 100, issues, cards: [] },
       });
       fixture.detectChanges();
       return (fixture.nativeElement as HTMLElement).querySelector('p')?.textContent?.trim();
     };
+    // Before the server has judged the deck there is nothing to warn about.
+    expect(text(null)).toBe(
+      'Choose a legendary card already in this deck. Both need matching partner abilities.',
+    );
     expect(text(['DeckSize'])).toBe(
       'Choose a legendary card already in this deck. Both need matching partner abilities.',
     );

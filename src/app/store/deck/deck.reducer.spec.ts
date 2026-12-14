@@ -88,12 +88,14 @@ describe('deckReducer', () => {
   });
 
   it('ignores a legality answer for a deck that is no longer open', () => {
-    const base: DeckState = { ...initialState(), activeDeck: makeDeckDetail() };
-    const state = deckReducer(
-      base,
-      DeckActions.refreshLegalitySuccess({ deckId: 'deck-2', legality: ILLEGAL }),
-    );
-    expect(state).toBe(base);
+    for (const activeDeck of [makeDeckDetail(), null]) {
+      const base: DeckState = { ...initialState(), activeDeck };
+      const state = deckReducer(
+        base,
+        DeckActions.refreshLegalitySuccess({ deckId: 'deck-2', legality: ILLEGAL }),
+      );
+      expect(state).toBe(base);
+    }
   });
 
   it('takes the legality from a meta save, so a format change shows its verdict at once', () => {

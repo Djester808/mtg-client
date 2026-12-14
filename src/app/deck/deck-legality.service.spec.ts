@@ -96,12 +96,25 @@ describe('DeckLegalityService', () => {
     expect(svc.hasCommanderViolations(deck)).toBeTrue();
   });
 
-  it('says banned for a banned card', () => {
-    const card = makeDeckCard({ id: 'b', oracleId: 'b' });
-    const deck = makeDeck([card], { legality: verdict({ b: ['Banned'] }) });
+  it('says banned for a banned card and reads each card its own verdict', () => {
+    const banned = makeDeckCard({ id: 'b', oracleId: 'b' });
+    const notLegal = makeDeckCard({ id: 'n', oracleId: 'n' });
+    const deck = makeDeck([banned, notLegal], {
+      legality: verdict({ b: ['Banned'], n: ['NotLegal'] }),
+    });
 
-    expect(svc.notLegalInCommander(deck)).toEqual([card]);
-    expect(svc.notLegalNote(card, deck)).toBe('Banned in Commander');
+    expect(svc.notLegalInCommander(deck)).toEqual([banned, notLegal]);
+    expect(svc.notLegalNote(banned, deck)).toBe('Banned in Commander');
+    expect(svc.notLegalNote(notLegal, deck)).toBe('Not legal in Commander');
+  });
+
+  it('words the note without a verdict or a verdict row instead of throwing', () => {
+    const card = makeDeckCard({ id: 'x', oracleId: 'x' });
+
+    expect(svc.notLegalNote(card, makeDeck([card]))).toBe('Not legal in Commander');
+    expect(
+      svc.notLegalNote(card, makeDeck([card], { legality: verdict({ other: ['Banned'] }) })),
+    ).toBe('Not legal in Commander');
   });
 
   it('flags every printing row of a card the server reports as too many copies', () => {
