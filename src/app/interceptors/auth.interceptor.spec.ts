@@ -73,11 +73,28 @@ describe('authInterceptor', () => {
     expect(authorization('/api/decks')).toBeNull();
   });
 
-  it('signs the sign-out request with the session it ends', () => {
+  it('leaves an Authorization header the caller set itself', () => {
+    // A life-counter seat signs as that seat's player, not as whoever holds the device.
+    store.dispatch(AuthActions.loginSuccess({ token: 'device-jwt', username: 'Nissa' }));
+
+    http.get('/api/matches', { headers: { Authorization: 'Bearer seat-jwt' } }).subscribe();
+
+    expect(authorization('/api/matches')).toBe('Bearer seat-jwt');
+  });
+
+  it('signs the sign-out request with the session it ends, and sends the refresh cookie', () => {
     store.dispatch(AuthActions.loginSuccess({ token: 'ending-jwt', username: 'Nissa' }));
 
     store.dispatch(AuthActions.logout());
 
-    expect(authorization('/api/auth/logout')).toBe('Bearer ending-jwt');
+    const request = backend.expectOne('/api/auth/logout').request;
+    expect(request.headers.get('Authorization')).toBe('Bearer ending-jwt');
+    expect(request.withCredentials).toBeTrue();
+  });
+
+  it('sends the sign-out request unsigned when there was no session', () => {
+    store.dispatch(AuthActions.logout());
+
+    expect(authorization('/api/auth/logout')).toBeNull();
   });
 });
