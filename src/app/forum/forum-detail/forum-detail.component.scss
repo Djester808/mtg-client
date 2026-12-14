@@ -730,7 +730,10 @@ $fd-page-width: 1300px;
   margin-bottom: 6px;
 }
 
+// A 32-character username has no break point: let it wrap instead of widening the card.
 .comment-author {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 600;
   color: var(--accent-text);
@@ -753,11 +756,18 @@ $fd-page-width: 1300px;
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
   margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .comment-actions {
   display: flex;
   gap: 4px;
+}
+
+// The 44px target overhangs the header row instead of making every comment taller.
+.comment-menu {
+  margin: -12px -10px -12px auto;
 }
 
 .comment-action-btn {

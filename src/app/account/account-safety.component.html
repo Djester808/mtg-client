@@ -1,0 +1,55 @@
+<section aria-labelledby="account-safety-heading">
+  <h2 id="account-safety-heading">Hidden and blocked</h2>
+  <p class="safety-lead">
+    Blocked players' decks and comments don't appear for you in the forum, and they can't
+    comment on your decks. Nobody is told when you block, hide or report.
+  </p>
+
+  <p role="status" *ngIf="loading()">Loading…</p>
+  <p class="safety-error" role="alert" *ngIf="error()">
+    {{ error() }} <button type="button" (click)="load()">Try again</button>
+  </p>
+
+  <ng-container *ngIf="!loading()">
+    <h3>Blocked players</h3>
+    <p class="safety-empty" *ngIf="!blocks().length">You haven't blocked anyone.</p>
+    <article class="safety-row" *ngFor="let user of blocks(); trackBy: trackBlock">
+      <div>
+        <a class="safety-name" [routerLink]="['/u', user.username]" dir="auto">{{
+          user.username
+        }}</a>
+        <p class="safety-meta">Blocked {{ user.blockedAt | date: 'mediumDate' }}</p>
+      </div>
+      <button
+        type="button"
+        [disabled]="pending() === 'user:' + user.username"
+        [attr.aria-label]="'Unblock ' + user.username"
+        (click)="unblock(user)"
+      >
+        Unblock
+      </button>
+    </article>
+
+    <h3>Hidden decks and comments</h3>
+    <p class="safety-empty" *ngIf="!hidden().length">Nothing hidden.</p>
+    <article class="safety-row" *ngFor="let item of hidden(); trackBy: trackHidden">
+      <div>
+        <a class="safety-name" [routerLink]="['/forum', item.postId]" dir="auto">{{
+          item.excerpt
+        }}</a>
+        <p class="safety-meta">
+          {{ item.kind === 'Post' ? 'Deck' : 'Comment' }} by {{ item.authorUsername }} · hidden
+          {{ item.hiddenAt | date: 'mediumDate' }}
+        </p>
+      </div>
+      <button
+        type="button"
+        [disabled]="pending() === item.kind + ':' + item.id"
+        [attr.aria-label]="'Show ' + (item.kind === 'Post' ? 'deck' : 'comment') + ' again'"
+        (click)="unhide(item)"
+      >
+        Show again
+      </button>
+    </article>
+  </ng-container>
+</section>

@@ -5,6 +5,8 @@ import { provideRouter } from '@angular/router';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { UserProfileComponent } from './user-profile.component';
 import { UserComment, UserProfile } from '../../models/profile.models';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { selectUsername } from '../../store/auth/auth.selectors';
 
 function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
   return {
@@ -62,6 +64,7 @@ describe('UserProfileComponent', () => {
       imports: [UserProfileComponent, HttpClientTestingModule],
       providers: [
         provideRouter([]),
+        provideMockStore({ selectors: [{ selector: selectUsername, value: null }] }),
         {
           provide: ActivatedRoute,
           useValue: { paramMap: params },
@@ -69,6 +72,68 @@ describe('UserProfileComponent', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+  });
+
+  /** Signs a member in before the component reads the store. */
+  const signIn = (name: string) => {
+    const store = TestBed.inject(MockStore);
+    store.overrideSelector(selectUsername, name);
+    store.refreshState();
+  };
+
+  describe('report and block (MtgEngine#139)', () => {
+    const menu = (fixture: { nativeElement: HTMLElement }) =>
+      fixture.nativeElement.querySelector('app-content-menu');
+
+    it('offers no menu to a signed-out visitor and asks for no block list', () => {
+      const fixture = TestBed.createComponent(UserProfileComponent);
+      fixture.detectChanges();
+      http.expectOne('/api/users/Nissa').flush(makeProfile());
+      fixture.detectChanges();
+      expect(menu(fixture)).toBeNull();
+      http.expectNone('/api/safety/blocks');
+    });
+
+    it('offers no menu on your own profile, whatever the case of the name', () => {
+      signIn('nissa');
+      const fixture = TestBed.createComponent(UserProfileComponent);
+      fixture.detectChanges();
+      http.expectOne('/api/users/Nissa').flush(makeProfile());
+      fixture.detectChanges();
+      expect(menu(fixture)).toBeNull();
+      http.expectNone('/api/safety/blocks');
+    });
+
+    it('reads the block list and says when you already block this player', () => {
+      signIn('Chandra');
+      const fixture = TestBed.createComponent(UserProfileComponent);
+      fixture.detectChanges();
+      http.expectOne('/api/users/Nissa').flush(makeProfile());
+      http
+        .expectOne('/api/safety/blocks')
+        .flush([{ username: 'NISSA', blockedAt: '2026-12-01T00:00:00Z' }]);
+      fixture.detectChanges();
+      expect(menu(fixture)).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.up-blocked')?.textContent).toContain(
+        'You blocked this player',
+      );
+      fixture.componentInstance.blockChanged(false);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.up-blocked')).toBeNull();
+    });
+
+    it('shows no blocked notice when the player is not on the list', () => {
+      signIn('Chandra');
+      const fixture = TestBed.createComponent(UserProfileComponent);
+      fixture.detectChanges();
+      http.expectOne('/api/users/Nissa').flush(makeProfile());
+      http
+        .expectOne('/api/safety/blocks')
+        .flush([{ username: 'Nissa2', blockedAt: '2026-12-01T00:00:00Z' }]);
+      fixture.detectChanges();
+      expect(menu(fixture)).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.up-blocked')).toBeNull();
+    });
   });
 
   afterEach(() => http.verify());

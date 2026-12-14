@@ -132,7 +132,7 @@ export const forumReducer = createReducer(
     };
   }),
 
-  on(ForumActions.deleteCommentSuccess, (state, { commentId, postId }) => {
+  on(ForumActions.deleteCommentSuccess, ForumActions.commentHidden, (state, { commentId, postId }) => {
     if (!state.activePost || state.activePost.id !== postId) return state;
     return {
       ...state,

@@ -35,5 +35,8 @@ export const ForumActions = createActionGroup({
     'Delete Comment': props<{ postId: string; commentId: string }>(),
     'Delete Comment Success': props<{ commentId: string; postId: string }>(),
     'Delete Comment Failure': props<{ error: string }>(),
+
+    /** The member hid or reported a comment, so it leaves their view (MtgEngine#139). */
+    'Comment Hidden': props<{ commentId: string; postId: string }>(),
   },
 });

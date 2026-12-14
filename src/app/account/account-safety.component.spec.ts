@@ -1,0 +1,127 @@
+import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { AccountSafetyComponent } from './account-safety.component';
+
+const BLOCKS = [
+  { username: 'alice', blockedAt: '2026-12-01T00:00:00Z' },
+  { username: 'mallory', blockedAt: '2026-11-01T00:00:00Z' },
+];
+const HIDDEN = [
+  {
+    kind: 'Comment',
+    id: 'c-1',
+    postId: 'p-1',
+    authorUsername: 'eve',
+    excerpt: 'Buy cheap cards',
+    hiddenAt: '2026-12-02T00:00:00Z',
+  },
+  {
+    kind: 'Post',
+    id: 'p-2',
+    postId: 'p-2',
+    authorUsername: 'eve',
+    excerpt: 'Spam deck',
+    hiddenAt: '2026-12-01T00:00:00Z',
+  },
+];
+
+describe('AccountSafetyComponent (MtgEngine#139)', () => {
+  let fixture: ComponentFixture<AccountSafetyComponent>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [AccountSafetyComponent, HttpClientTestingModule],
+      providers: [provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AccountSafetyComponent);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => http.verify());
+
+  const load = (blocks: object[] = BLOCKS, hidden: object[] = HIDDEN) => {
+    http.expectOne('/api/safety/blocks').flush(blocks);
+    http.expectOne('/api/safety/hidden').flush(hidden);
+    fixture.detectChanges();
+  };
+  const rows = () => Array.from(el.querySelectorAll('.safety-row')).map((r) => r.textContent!);
+  const button = (label: string) =>
+    el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+
+  it('says it is loading until both lists arrive', () => {
+    expect(el.textContent).toContain('Loading');
+    load();
+    expect(el.textContent).not.toContain('Loading');
+  });
+
+  it('lists blocked players and hidden items, each linked to where it lives', () => {
+    load();
+    expect(rows().length).toBe(4);
+    expect(rows()[0]).toContain('alice');
+    expect(rows()[2]).toContain('Buy cheap cards');
+    expect(rows()[2]).toContain('Comment by eve');
+    expect(rows()[3]).toContain('Deck by eve');
+    const links = Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/u/alice', '/u/mallory', '/forum/p-1', '/forum/p-2']);
+  });
+
+  it('says so when nothing is blocked or hidden', () => {
+    load([], []);
+    expect(el.textContent).toContain("You haven't blocked anyone.");
+    expect(el.textContent).toContain('Nothing hidden.');
+  });
+
+  it('unblocks one player and drops only that row', () => {
+    load();
+    button('Unblock alice').click();
+    fixture.detectChanges();
+    expect(button('Unblock alice').disabled).toBeTrue();
+    expect(button('Unblock mallory').disabled).toBeFalse();
+    const req = http.expectOne('/api/safety/blocks/alice');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null);
+    fixture.detectChanges();
+    expect(rows().some((r) => r.includes('alice'))).toBeFalse();
+    expect(rows().some((r) => r.includes('mallory'))).toBeTrue();
+  });
+
+  it('shows a hidden comment again', () => {
+    load();
+    button('Show comment again').click();
+    const req = http.expectOne('/api/safety/hidden/Comment/c-1');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null);
+    fixture.detectChanges();
+    expect(rows().some((r) => r.includes('Buy cheap cards'))).toBeFalse();
+    expect(rows().some((r) => r.includes('Spam deck'))).toBeTrue();
+  });
+
+  it('keeps the row and says what failed when an undo fails', () => {
+    load();
+    button('Show deck again').click();
+    http
+      .expectOne('/api/safety/hidden/Post/p-2')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(rows().some((r) => r.includes('Spam deck'))).toBeTrue();
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
+    expect(button('Show deck again').disabled).toBeFalse();
+  });
+
+  it('offers Try again when the lists do not load, and loads again', () => {
+    const hidden = http.expectOne('/api/safety/hidden');
+    http.expectOne('/api/safety/blocks').flush(null, { status: 500, statusText: 'Server Error' });
+    expect(hidden.cancelled).toBeTrue();
+    fixture.detectChanges();
+    const alert = el.querySelector('[role=alert]')!;
+    expect(alert.textContent).toContain('could not be loaded');
+    alert.querySelector('button')!.click();
+    load();
+    expect(rows().length).toBe(4);
+  });
+});

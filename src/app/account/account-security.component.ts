@@ -1,5 +1,6 @@
 import { AccountIdentityComponent } from '../components/account-identity/account-identity.component';
 import { AccountNavComponent } from '../components/account-nav/account-nav.component';
+import { AccountSafetyComponent } from './account-safety.component';
 import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -13,7 +14,14 @@ import { describeHttpError } from '../utils/http-error.utils';
 @Component({
   selector: 'app-account-security',
   standalone: true,
-  imports: [AccountIdentityComponent, AccountNavComponent, CommonModule, FormsModule, RouterLink],
+  imports: [
+    AccountIdentityComponent,
+    AccountNavComponent,
+    AccountSafetyComponent,
+    CommonModule,
+    FormsModule,
+    RouterLink,
+  ],
   templateUrl: './account-security.component.html',
   styleUrls: ['./account-security.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

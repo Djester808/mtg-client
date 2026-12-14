@@ -1,0 +1,74 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/popup-menu' as *;
+
+:host {
+  display: inline-flex;
+  flex: none;
+}
+
+.content-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $tap-min;
+  height: $tap-min;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: calc(18px * var(--text-scale, 1));
+  transition:
+    color 0.15s,
+    background 0.15s;
+
+  &:hover:not(:disabled) {
+    color: var(--text-primary);
+    background: var(--bg-raised);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+// Re-parented to <body> and placed in viewport coordinates by the component.
+.content-menu {
+  position: fixed;
+  @include popup-menu-panel;
+  // Above the page and the navbar, below the dialogs (1200).
+  z-index: 1100;
+  min-width: 200px;
+  max-width: min(280px, calc(100vw - 24px));
+}
+
+@include popup-menu-keyframes;
+
+.menu-item {
+  @include popup-menu-item;
+
+  i {
+    margin-right: 8px;
+  }
+
+  &.menu-item-danger {
+    @include popup-menu-item-danger;
+  }
+}
+
+.menu-name {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-menu {
+    animation: none;
+  }
+}

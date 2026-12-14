@@ -5,7 +5,10 @@ import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { ForumActions } from '../../store/forum/forum.actions';
+import { selectActiveForumPost } from '../../store/forum/forum.selectors';
+import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { provideHttpClient } from '@angular/common/http';
 import { ForumDetailComponent } from './forum-detail.component';
 import { ForumPostDetail, PublicDeckCard } from '../../models/forum.models';
@@ -340,6 +343,78 @@ describe('Forum copy finish preservation', () => {
     first.complete();
     expect(add.calls.count()).toBe(2);
     expect(router.navigate).toHaveBeenCalledWith(['/deck', 'copy']);
+  });
+});
+
+describe('Forum detail report, hide and block (MtgEngine#139)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const comment = (id: string, authorUsername: string) => ({
+    id,
+    authorUsername,
+    content: 'text',
+    createdAt: '2024-01-01T00:00:00Z',
+    updatedAt: '2024-01-01T00:00:00Z',
+  });
+
+  async function render(viewer: string | null) {
+    await setup();
+    const store = TestBed.inject(MockStore);
+    store.overrideSelector(selectIsLoggedIn, viewer !== null);
+    store.overrideSelector(selectUsername, viewer);
+    store.overrideSelector(
+      selectActiveForumPost,
+      makePost({ comments: [comment('c1', 'player1'), comment('c2', 'bob')] }),
+    );
+    store.refreshState();
+    const fixture = TestBed.createComponent(ForumDetailComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    return {
+      fixture,
+      store,
+      postMenu: () => el.querySelector('.post-menu'),
+      commentMenus: () =>
+        Array.from(el.querySelectorAll('.comment')).map((c) => !!c.querySelector('.comment-menu')),
+    };
+  }
+
+  it('offers nothing to a signed-out reader', async () => {
+    const page = await render(null);
+    expect(page.postMenu()).toBeNull();
+    expect(page.commentMenus()).toEqual([false, false]);
+  });
+
+  it("offers the menu on someone else's deck and comments, never on your own", async () => {
+    const page = await render('bob');
+    expect(page.postMenu()).not.toBeNull();
+    expect(page.commentMenus()).toEqual([true, false]);
+  });
+
+  it("the deck's author gets no menu on the deck", async () => {
+    const page = await render('player1');
+    expect(page.postMenu()).toBeNull();
+    expect(page.commentMenus()).toEqual([false, true]);
+  });
+
+  it('a hidden comment leaves the store; a blocked author reloads the post', async () => {
+    const { fixture, store } = await render('bob');
+    const dispatch = spyOn(store, 'dispatch');
+    fixture.componentInstance.hideComment('post-1', 'c1');
+    expect(dispatch).toHaveBeenCalledWith(
+      ForumActions.commentHidden({ postId: 'post-1', commentId: 'c1' }),
+    );
+    fixture.componentInstance.authorBlocked('post-1');
+    expect(dispatch).toHaveBeenCalledWith(ForumActions.loadPost({ id: 'post-1' }));
+  });
+
+  it('leaving a hidden deck refreshes the list and goes back to it', async () => {
+    const { fixture, store } = await render('bob');
+    const dispatch = spyOn(store, 'dispatch');
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    fixture.componentInstance.leavePost();
+    expect(dispatch).toHaveBeenCalledWith(ForumActions.loadPosts());
+    expect(navigate).toHaveBeenCalledWith(['/community/forum']);
   });
 });
 

@@ -37,6 +37,23 @@
   min-width: 0;
 }
 
+// Report / block sits at the far end of the hero row, top-aligned with the name.
+.up-menu {
+  align-self: flex-start;
+  margin-left: auto;
+}
+
+.up-blocked {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--text-secondary);
+}
+
 .up-name {
   font-family: var(--font-display);
   font-size: calc(22px * var(--text-scale, 1));
