@@ -412,6 +412,7 @@
                       [showInfo]="tileInfoId === card.id"
                       (flip)="toggleTileFlip(card, $event)"
                       (artClick)="onTileClick(card, $event)"
+                      (details)="openCard(card)"
                     >
                       <div class="tile-badges" tileBadges>
                         <span class="qty-pill" *ngIf="card.quantity > 0">×{{ card.quantity }}</span>
@@ -449,18 +450,15 @@
             *ngIf="qtySheetCard(pageGroups) as card"
             [heading]="card.cardDetails?.name ?? 'Card'"
             (closed)="closeQtySheet()"
+            (details)="openCardFromSheet(card)"
           >
             <div class="qty-sheet-controls">
               <ng-container
                 *ngTemplateOutlet="tileControls; context: { $implicit: card }"
               ></ng-container>
             </div>
-            <button type="button" class="qty-sheet-details" (click)="openCardFromSheet(card)">
-              Card details
-            </button>
-          </app-tile-qty-sheet>
-        </ng-container></ng-container
-      >
+          </app-tile-qty-sheet> </ng-container
+      ></ng-container>
     </div>
 
     <!-- Cover sidebar -->

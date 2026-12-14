@@ -3618,3 +3618,157 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     expect(component.showSortResetModal).toBeFalse();
   });
 });
+
+// ── Touch quantity sheet and keyboard open (MtgEngine#244, #258) ─────────────
+
+describe('DeckDetailComponent — tiles by touch and by keyboard', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const BOLT = makeDeckCard({
+    id: 'bolt',
+    oracleId: 'o-bolt',
+    cardDetails: makeCard({ name: 'Lightning Bolt', cardTypes: [CardType.Instant] }),
+  });
+  const touch = () => new PointerEvent('click', { pointerType: 'touch', bubbles: true });
+  const mouse = () => new PointerEvent('click', { pointerType: 'mouse', bubbles: true, detail: 1 });
+  const key = () => new MouseEvent('click', { bubbles: true, detail: 0 });
+
+  async function page(view: 'visual' | 'free' | 'list' = 'visual', deck = makeDeck([BOLT])) {
+    const ctx = await setup();
+    ctx.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    if (view !== 'visual') ctx.component.setViewMode(view, deck);
+    ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    ctx.fixture.detectChanges();
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet');
+    const update = (d: DeckDetailDto) => {
+      ctx.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: d } });
+      ctx.fixture.detectChanges();
+    };
+    const fire = (target: Element, e: Event) => {
+      target.dispatchEvent(e);
+      ctx.fixture.detectChanges();
+    };
+    return { ...ctx, el, sheet, update, fire };
+  }
+
+  it('one touch tap on a visual tile raises the sheet with that card’s controls', async () => {
+    const { el, sheet, fire } = await page();
+    fire(el.querySelector('.visual-card .ct-art')!, touch());
+    expect(sheet()?.querySelector('.qty-sheet-title')?.textContent?.trim()).toBe('Lightning Bolt');
+    expect(
+      Array.from(sheet()!.querySelectorAll('.ctrl-btn')).map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Remove one Lightning Bolt', 'Add one Lightning Bolt']);
+    expect(sheet()!.querySelector('.ctrl-label')!.textContent!.trim()).toBe('1');
+    expect(el.querySelector('.visual-card.has-info'))
+      .withContext('no description overlay under the sheet')
+      .toBeNull();
+  });
+
+  // A tap focuses nothing; the sheet hands focus back to whatever had it when it closes.
+  it('the tap focuses the tapped card, so closing the sheet returns focus to it', async () => {
+    const { el, sheet, fire } = await page();
+    fire(el.querySelector('.visual-card .ct-art')!, touch());
+    expect(sheet()!.contains(document.activeElement)).withContext('the sheet has focus').toBeTrue();
+    fire(sheet()!, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(sheet()).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.visual-card .card-open'));
+  });
+
+  it('a mouse click still toggles the description, with no sheet', async () => {
+    const { el, sheet, fire } = await page();
+    fire(el.querySelector('.visual-card .ct-art')!, mouse());
+    expect(sheet()).toBeNull();
+    expect(el.querySelector('.visual-card.has-info')).not.toBeNull();
+  });
+
+  it('the sheet’s + and − change the tapped card', async () => {
+    const { component, el, sheet, fire } = await page();
+    const inc = spyOn(component, 'increment');
+    const dec = spyOn(component, 'decrement');
+    fire(el.querySelector('.visual-card .ct-art')!, touch());
+    sheet()!.querySelector<HTMLButtonElement>('[aria-label="Add one Lightning Bolt"]')!.click();
+    sheet()!.querySelector<HTMLButtonElement>('[aria-label="Remove one Lightning Bolt"]')!.click();
+    expect(inc).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'bolt' }));
+    expect(dec).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'bolt' }));
+  });
+
+  it('on a free-layout tile the sheet edits that column', async () => {
+    const { component, el, sheet, fire } = await page('free');
+    const inc = spyOn(component, 'freeIncrement');
+    const tile = el.querySelector('.free-card .ct-art')!;
+    fire(tile, touch());
+    const colId = component.qtySheet!.colId;
+    expect(colId).withContext('the tapped tile’s column').toBe(component.freeColumns[0].id);
+    sheet()!.querySelector<HTMLButtonElement>('[aria-label="Add one Lightning Bolt"]')!.click();
+    expect(inc).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'bolt' }), colId!);
+  });
+
+  it('the count follows the deck, and the sheet closes when the last copy goes', async () => {
+    const { sheet, update, fire, el } = await page();
+    fire(el.querySelector('.visual-card .ct-art')!, touch());
+    update(makeDeck([{ ...BOLT, quantity: 3 }]));
+    expect(sheet()!.querySelector('.ctrl-label')!.textContent!.trim()).toBe('3');
+    update(makeDeck([]));
+    expect(sheet()).toBeNull();
+    update(makeDeck([BOLT]));
+    expect(sheet()).withContext('an undo does not reopen it').toBeNull();
+  });
+
+  it('Card details swaps the sheet for the card modal on that slot', async () => {
+    const { component, el, sheet, fire } = await page();
+    const open = spyOn(component, 'openCard');
+    fire(el.querySelector('.visual-card .ct-art')!, touch());
+    const slot = component.qtySheet!.slotKey;
+    sheet()!.querySelector<HTMLButtonElement>('.qty-sheet-details')!.click();
+    expect(component.qtySheet).toBeNull();
+    expect(open).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'bolt' }), slot);
+  });
+
+  it('Card details with no sheet open does nothing', async () => {
+    const { component } = await page();
+    const open = spyOn(component, 'openCard');
+    component.openCardFromSheet();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  // MtgEngine#258: one named stop per card, in every view, with nothing nested inside it.
+  const views: {
+    view: 'visual' | 'free' | 'list';
+    text?: boolean;
+    row: string;
+    slot: (c: DeckDetailComponent) => [string] | [];
+  }[] = [
+    {
+      view: 'visual',
+      row: '.visual-card',
+      slot: (c) => [`${c.getGroups(makeDeck([BOLT]))[0].key}/0`],
+    },
+    { view: 'free', row: '.free-card', slot: (c) => [`${c.freeColumns[0].id}/0`] },
+    { view: 'free', text: true, row: '.list-row', slot: (c) => [`${c.freeColumns[0].id}/0`] },
+    // A list row opens the card itself, with no tile slot to flip.
+    { view: 'list', row: '.list-drag-row', slot: () => [] },
+  ];
+  for (const { view, text, row, slot } of views) {
+    it(`Enter on a ${view}${text ? ' text' : ''} card opens its details`, async () => {
+      const { component, el, sheet, fire, fixture } = await page(view);
+      if (text) {
+        component.setTextStyle(true);
+        fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+        fixture.detectChanges();
+      }
+      const open = spyOn(component, 'openCard');
+      const button = el.querySelector<HTMLButtonElement>(`${row} .card-open`)!;
+      expect(button.getAttribute('aria-label')).toBe('Lightning Bolt');
+      expect(button.children.length).withContext('nothing nested inside it').toBe(0);
+
+      fire(button, key());
+      expect(open).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ id: 'bolt' }),
+        ...slot(component),
+      );
+      expect(sheet()).toBeNull();
+      expect(el.querySelector('.has-info')).withContext('no description overlay').toBeNull();
+    });
+  }
+});

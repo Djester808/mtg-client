@@ -69,6 +69,9 @@ import { ForumActions } from '../../store/forum/forum.actions';
 import { selectForumPublishLoading } from '../../store/forum/forum.selectors';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
+import { CardOpenDirective } from '../../shared/card-open.directive';
+import { focusTappedCard, isTouchTap } from '../../shared/touch-tap';
+import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 
 export type ViewMode = 'list' | 'visual' | 'free';
 
@@ -128,6 +131,8 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     ScrollEdgesDirective,
     DialogFocusDirective,
     MenuKeysDirective,
+    TileQtySheetComponent,
+    CardOpenDirective,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
@@ -455,6 +460,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         } else {
           this.closeCard();
         }
+      }
+      // The sheet shows the card as the deck holds it now; its last copy gone, it closes.
+      if (this.qtySheet && deck) {
+        const id = this.qtySheet.card.id;
+        const updated = deck.cards.find((c) => c.id === id);
+        this.qtySheet = updated ? { ...this.qtySheet, card: updated } : null;
+        this.cdr.markForCheck();
       }
       if (deck && this.viewMode === 'free' && this.freeColumns.length > 0) {
         this.syncFreeColumns(deck);
@@ -2433,9 +2445,22 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     setTimeout(() => (this.suppressTileClick = false));
   }
 
-  onTileClick(card: CollectionCardDto, slotKey: string, e: MouseEvent): void {
+  /** The tile whose quantity sheet a touch tap opened; `colId` for a free-layout tile. */
+  qtySheet: { card: CollectionCardDto; slotKey: string; colId: string | null } | null = null;
+
+  onTileClick(card: CollectionCardDto, slotKey: string, e: MouseEvent, colId?: string): void {
     e.stopPropagation();
     if (this.suppressTileClick) return;
+    // A finger cannot hover, so the strip never appears for it, and a double tap is a zoom
+    // gesture before it is a modal. One tap raises the tile's controls instead (MtgEngine#244).
+    if (isTouchTap(e, this.breakpoints.isTouch)) {
+      this.lastTileClick = null;
+      this.tileInfoKey = null;
+      focusTappedCard(e);
+      this.qtySheet = { card, slotKey, colId: colId ?? null };
+      this.cdr.markForCheck();
+      return;
+    }
     // Double-click detection from the click stream itself: the drag handler's
     // preventDefault on pointerdown makes the native dblclick event unreliable.
     const now = performance.now();
@@ -2448,6 +2473,18 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.lastTileClick = { key: slotKey, time: now };
     this.tileInfoKey = this.tileInfoKey === slotKey ? null : slotKey;
     this.cdr.markForCheck();
+  }
+
+  closeQtySheet(): void {
+    this.qtySheet = null;
+    this.cdr.markForCheck();
+  }
+
+  openCardFromSheet(): void {
+    const sheet = this.qtySheet;
+    if (!sheet) return;
+    this.closeQtySheet();
+    this.openCard(sheet.card, sheet.slotKey);
   }
 
   /** List rows keep single-click-to-open, but never from the click a drag leaves behind. */

@@ -838,6 +838,10 @@
                   "
                   (click)="onListRowClick(card)"
                 >
+                  <button
+                    [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
+                    (keyOpen)="onListRowClick(card)"
+                  ></button>
                   <div
                     class="card-thumb"
                     [style.backgroundImage]="
@@ -932,6 +936,10 @@
                   "
                   (click)="onListRowClick(card)"
                 >
+                  <button
+                    [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
+                    (keyOpen)="onListRowClick(card)"
+                  ></button>
                   <span class="list-qty">{{ cardCount(card) }}</span>
                   <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
                   <app-mana-cost
@@ -1006,15 +1014,14 @@
                 [flipped]="flippedCardIds.has(group.key + '/' + i)"
                 [showInfo]="tileInfoKey === group.key + '/' + i"
                 (flip)="toggleTileFlip(group.key + '/' + i, card, $event)"
+                (details)="openCard(card, group.key + '/' + i)"
               >
+                <!-- Hover strip. A touch tap has no hover, so it raises the same controls
+                     in the quantity sheet instead. -->
                 <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
-                  <div class="ctrl-row">
-                    <button class="ctrl-btn ctrl-dec" (click)="decrement(card)">−</button>
-                    <span class="ctrl-label"
-                      ><i class="bi bi-layers"></i> {{ cardCount(card) }}</span
-                    >
-                    <button class="ctrl-btn ctrl-inc" (click)="increment(card)">+</button>
-                  </div>
+                  <ng-container
+                    *ngTemplateOutlet="tileControls; context: { $implicit: card, deck: deck }"
+                  ></ng-container>
                 </div>
               </app-card-tile>
             </div>
@@ -1144,26 +1151,22 @@
                   "
                   [class.has-info]="tileInfoKey === col.id + '/' + i"
                   (pointerdown)="onFreeCardPointerDown(card, col.id, i, $event)"
-                  (click)="onTileClick(card, col.id + '/' + i, $event)"
+                  (click)="onTileClick(card, col.id + '/' + i, $event, col.id)"
                   [card]="card"
                   [image]="tileImage(card, col.id + '/' + i)"
                   [hasBack]="tileHasBack(card)"
                   [flipped]="flippedCardIds.has(col.id + '/' + i)"
                   [showInfo]="tileInfoKey === col.id + '/' + i"
                   (flip)="toggleTileFlip(col.id + '/' + i, card, $event)"
+                  (details)="openCard(card, col.id + '/' + i)"
                 >
                   <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
-                    <div class="ctrl-row">
-                      <button class="ctrl-btn ctrl-dec" (click)="freeDecrement(card, col.id)">
-                        −
-                      </button>
-                      <span class="ctrl-label"
-                        ><i class="bi bi-layers"></i> {{ totalOracleCount(card, deck) }}</span
-                      >
-                      <button class="ctrl-btn ctrl-inc" (click)="freeIncrement(card, col.id)">
-                        +
-                      </button>
-                    </div>
+                    <ng-container
+                      *ngTemplateOutlet="
+                        tileControls;
+                        context: { $implicit: card, deck: deck, colId: col.id }
+                      "
+                    ></ng-container>
                   </div>
                 </app-card-tile>
                 <!-- Text row view -->
@@ -1174,6 +1177,10 @@
                   [class.is-unowned]="isUnowned(card)"
                   (click)="$event.stopPropagation(); openCard(card, col.id + '/' + i)"
                 >
+                  <button
+                    [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
+                    (keyOpen)="openCard(card, col.id + '/' + i)"
+                  ></button>
                   <span class="list-qty">1</span>
                   <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
                   <app-mana-cost
@@ -1806,6 +1813,24 @@
     ></app-cover-picker-modal>
   </ng-container>
 
+  <!-- Touch: the tapped tile's quantity controls at thumb size (MtgEngine#244). The card is
+       the one the deck holds now, so the count stays live and a removed card closes it. -->
+  <ng-container *ngIf="qtySheet as sheet">
+    <app-tile-qty-sheet
+      *ngIf="deck$ | async as sheetDeck"
+      [heading]="sheet.card.cardDetails?.name ?? 'Card'"
+      (closed)="closeQtySheet()"
+      (details)="openCardFromSheet()"
+    >
+      <ng-container
+        *ngTemplateOutlet="
+          tileControls;
+          context: { $implicit: sheet.card, deck: sheetDeck, colId: sheet.colId }
+        "
+      ></ng-container>
+    </app-tile-qty-sheet>
+  </ng-container>
+
   <!-- Card detail modal -->
   <ng-container *ngIf="deck$ | async as modalDeck">
     <ng-container *ngIf="selectedCard as card">
@@ -1902,3 +1927,30 @@
     </div>
   </div>
 </div>
+
+<!-- One deck tile's quantity buttons: the hover strip and the touch sheet both render this, so
+     the two can never drift apart. A free-layout tile (colId) counts and edits its column. -->
+<ng-template #tileControls let-card let-deck="deck" let-colId="colId">
+  <div class="ctrl-row">
+    <button
+      type="button"
+      class="ctrl-btn ctrl-dec"
+      [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
+      (click)="colId ? freeDecrement(card, colId) : decrement(card)"
+    >
+      −
+    </button>
+    <span class="ctrl-label"
+      ><i class="bi bi-layers" aria-hidden="true"></i>
+      {{ colId ? totalOracleCount(card, deck) : cardCount(card) }}</span
+    >
+    <button
+      type="button"
+      class="ctrl-btn ctrl-inc"
+      [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+      (click)="colId ? freeIncrement(card, colId) : increment(card)"
+    >
+      +
+    </button>
+  </div>
+</ng-template>

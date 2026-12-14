@@ -908,3 +908,98 @@ describe('Card search build results at narrow widths', () => {
     expect(fixture.nativeElement.querySelectorAll('.result-row').length).toBe(0);
   }));
 });
+
+// MtgEngine#244 (touch) and #258 (keyboard). Result tiles render from $bp-nav up, so the
+// touch case is a tablet; the bed is wide.
+describe('Card search result tiles by touch and by keyboard', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  function render() {
+    const { gameApi, printings } = makeSpies();
+    buildModule(gameApi, printings);
+    TestBed.overrideProvider(BreakpointsService, {
+      useValue: { isNavCollapsed: signal(false), isTouch: () => false },
+    });
+    const fixture = TestBed.createComponent(CardSearchPanelComponent);
+    const c = fixture.componentInstance;
+    c.boardMode = true;
+    c.isOpen = true;
+    c.isDeckContext = true;
+    initComponent(fixture);
+    c.results = makeCards(2);
+    fixture.changeDetectorRef.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const tile = (i: number) => el.querySelectorAll<HTMLElement>('.result-tile .tile-art')[i];
+    const fire = (target: Element, e: Event) => {
+      target.dispatchEvent(e);
+      fixture.changeDetectorRef.detectChanges();
+    };
+    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet');
+    return { fixture, c, el, tile, fire, sheet };
+  }
+
+  const touch = () => new PointerEvent('click', { pointerType: 'touch', bubbles: true });
+  const mouse = () => new PointerEvent('click', { pointerType: 'mouse', bubbles: true, detail: 1 });
+
+  it('one touch tap raises the tapped result’s controls in the sheet', fakeAsync(() => {
+    const { c, tile, fire, sheet } = render();
+    const add = spyOn(c, 'addCard');
+    fire(tile(1), touch());
+    expect(sheet()?.querySelector('.qty-sheet-title')?.textContent?.trim()).toBe('Card 1');
+    expect(c.tileInfoId).withContext('no description overlay').toBeNull();
+    const addBtn = sheet()!.querySelector<HTMLButtonElement>(
+      '.result-sheet-controls .add-result-btn',
+    )!;
+    addBtn.click();
+    expect(add).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ oracleId: 'oracle-1' }),
+      jasmine.any(Event),
+    );
+    fire(sheet()!, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(sheet()).toBeNull();
+    expect(document.activeElement)
+      .withContext('closing hands focus back to the tapped card')
+      .toBe(tile(1).querySelector('.card-open'));
+  }));
+
+  it('a mouse click still toggles the description, with no sheet', fakeAsync(() => {
+    const { c, tile, fire, sheet } = render();
+    fire(tile(0), mouse());
+    expect(sheet()).toBeNull();
+    expect(c.tileInfoId).toBe('oracle-0');
+  }));
+
+  it('Card details swaps the sheet for the preview', fakeAsync(() => {
+    const { c, tile, fire, sheet } = render();
+    const preview = spyOn(c, 'openPreview');
+    fire(tile(1), touch());
+    sheet()!.querySelector<HTMLButtonElement>('.qty-sheet-details')!.click();
+    expect(c.qtySheetCard).toBeNull();
+    expect(preview).toHaveBeenCalledOnceWith(jasmine.objectContaining({ oracleId: 'oracle-1' }));
+  }));
+
+  it('Close puts the sheet away, and so does closing the panel', fakeAsync(() => {
+    const { c, fixture, tile, fire, sheet } = render();
+    fire(tile(0), touch());
+    sheet()!.querySelector<HTMLButtonElement>('.qty-sheet-close')!.click();
+    fixture.changeDetectorRef.detectChanges();
+    expect(sheet()).toBeNull();
+
+    fire(tile(0), touch());
+    c.isOpen = false;
+    fixture.changeDetectorRef.detectChanges();
+    expect(c.qtySheetCard).toBeNull();
+  }));
+
+  it('Enter on a result tile opens its preview; a click does not', fakeAsync(() => {
+    const { c, tile, fire, sheet } = render();
+    const preview = spyOn(c, 'openPreview');
+    const button = tile(1).querySelector<HTMLButtonElement>('.card-open')!;
+    expect(button.getAttribute('aria-label')).toBe('Card 1');
+    expect(button.children.length).toBe(0);
+    fire(button, new MouseEvent('click', { bubbles: true, detail: 0 }));
+    expect(preview).toHaveBeenCalledOnceWith(jasmine.objectContaining({ oracleId: 'oracle-1' }));
+    expect(sheet()).toBeNull();
+    expect(c.tileInfoId).toBeNull();
+  }));
+});

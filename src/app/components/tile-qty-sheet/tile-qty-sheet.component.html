@@ -1,4 +1,4 @@
-<div class="qty-sheet-scrim" appToBody (click)="closed.emit()">
+<div class="qty-sheet-scrim" appToBody (click)="onScrimClick()">
   <section
     class="qty-sheet"
     role="dialog"
@@ -16,6 +16,7 @@
     </header>
     <div class="qty-sheet-body">
       <ng-content></ng-content>
+      <button type="button" class="qty-sheet-details" (click)="details.emit()">Card details</button>
     </div>
   </section>
 </div>

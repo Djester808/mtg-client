@@ -19,6 +19,9 @@ import {
   ViewChild,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { focusTappedCard, isTouchTap } from '../../shared/touch-tap';
+import { CardOpenDirective } from '../../shared/card-open.directive';
+import { TileQtySheetComponent } from '../tile-qty-sheet/tile-qty-sheet.component';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { escapeRegExp } from '../../utils/regex.utils';
@@ -95,6 +98,8 @@ export function setMenuPlacement(
     FilterChipsComponent,
     FilterFacetsComponent,
     OracleSymbolsPipe,
+    TileQtySheetComponent,
+    CardOpenDirective,
   ],
   templateUrl: './card-search-panel.component.html',
   styleUrls: ['./card-search-panel.component.scss'],
@@ -511,8 +516,21 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   tileInfoId: string | null = null;
   private lastTileClick: { id: string; time: number } | null = null;
 
+  /** The result whose quantity sheet a touch tap opened (MtgEngine#244). */
+  qtySheetCard: CardDto | null = null;
+
   onTileClick(card: CardDto, e: MouseEvent): void {
     e.stopPropagation();
+    // A finger cannot hover, so the strip never appears for it: one tap raises the
+    // result's controls in the quantity sheet, as on the deck and collection grids.
+    if (isTouchTap(e, this.breakpoints.isTouch)) {
+      this.lastTileClick = null;
+      this.tileInfoId = null;
+      focusTappedCard(e);
+      this.qtySheetCard = card;
+      this.cdr.markForCheck();
+      return;
+    }
     const now = performance.now();
     if (this.lastTileClick?.id === card.oracleId && now - this.lastTileClick.time < 350) {
       this.lastTileClick = null;
@@ -523,6 +541,16 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.lastTileClick = { id: card.oracleId, time: now };
     this.tileInfoId = this.tileInfoId === card.oracleId ? null : card.oracleId;
     this.cdr.markForCheck();
+  }
+
+  closeQtySheet(): void {
+    this.qtySheetCard = null;
+    this.cdr.markForCheck();
+  }
+
+  openPreviewFromSheet(card: CardDto): void {
+    this.closeQtySheet();
+    this.openPreview(card);
   }
 
   typeLine(card: CardDto): string {
@@ -812,6 +840,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.addErrors.clear();
     this.previewCard = null;
     this.tileInfoId = null;
+    this.qtySheetCard = null;
   }
 
   private buildQuery(text: string): string {

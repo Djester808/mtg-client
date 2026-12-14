@@ -1,7 +1,13 @@
 <div class="modal-overlay" *ngIf="showOverlay" [class.is-closing]="closing" (click)="close()"></div>
 
+<!-- A dialog named by the card. Focus goes in and comes back to the tile or row that opened
+     it (MtgEngine#258). Modal only over its scrim; the search panel's floating preview is not. -->
 <div
   class="card-modal"
+  role="dialog"
+  [attr.aria-modal]="showOverlay ? 'true' : null"
+  [attr.aria-labelledby]="titleId"
+  appDialogFocus
   [class.is-closing]="closing"
   [class.is-dragging]="isDragging"
   [class.is-resizing]="isResizing"
@@ -13,7 +19,14 @@
 >
   <!-- Drag handle / title bar -->
   <div class="modal-drag" (mousedown)="onDragStart($event)">
-    <span class="modal-drag-name">{{ displayName }}</span>
+    <!-- Below $bp-nav a name too long for the bar pans sideways; a key has to be able to
+         pan it too, so there it is a focus stop. -->
+    <span
+      class="modal-drag-name"
+      [id]="titleId"
+      [attr.tabindex]="breakpoints.isNavCollapsed() ? 0 : null"
+      >{{ displayName }}</span
+    >
     <!-- When this copy entered the collection. Lives in the title bar because it is a fact
          about the copy, not about the card — the Details tab is card data only. -->
     <span class="modal-added-chip" *ngIf="ownedEntry?.addedAt as added">
@@ -25,7 +38,9 @@
          pressing one does not start dragging the window. -->
     <div class="modal-title-actions" (mousedown)="$event.stopPropagation()">
       <ng-content select="[title-action]"></ng-content>
-      <button class="modal-close-btn" (click)="close()"><i class="bi bi-x-lg"></i></button>
+      <button type="button" class="modal-close-btn" aria-label="Close" (click)="close()">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
     </div>
   </div>
 

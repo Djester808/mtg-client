@@ -239,6 +239,8 @@
           (click)="onTileClick(card, $event)"
         >
           <div class="art-placeholder" *ngIf="!tileImage(card)">◈</div>
+          <!-- The tile's one keyboard stop: a key opens the preview -->
+          <button [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
           <!-- Click-toggled description overlay (double click opens the preview modal) -->
           <div class="card-info-panel" *ngIf="tileInfoId === card.oracleId">
             <div class="info-top">
@@ -301,122 +303,12 @@
             >
           </div>
         </div>
+        <!-- Hover strip. A touch tap has no hover, so it raises the same controls in the
+             quantity sheet instead (MtgEngine#244). -->
         <div class="card-bottom" (click)="$event.stopPropagation()">
-          <!-- One known printing → nothing to pick, plain text instead of a menu -->
-          <span class="set-static" *ngIf="singlePrintingOption(card.oracleId) as single">
-            <app-set-icon [setCode]="single.iconCode" [setName]="single.title"></app-set-icon>
-            {{ single.label }}
-          </span>
-          <app-select-menu
-            *ngIf="!singlePrintingLabel(card.oracleId)"
-            class="result-set-menu"
-            [options]="printingOptions(card.oracleId)"
-            [value]="searchSelectedScryfallId.get(card.oracleId) ?? null"
-            placeholder="SET"
-            [hasError]="addErrors.has(card.oracleId)"
-            (opened)="onSelectFocus(card.oracleId)"
-            (valueChange)="onSetChange(card.oracleId, $event)"
-          ></app-select-menu>
-
-          <!-- Deck context: fit analysis + add/remove -->
-          <div class="tile-actions-row" *ngIf="isDeckContext">
-            <ng-container *ngIf="commanderCard">
-              <button
-                class="fit-btn"
-                *ngIf="!synergyScores.has(card.oracleId)"
-                (click)="requestFit(card, $event)"
-                title="Analyze fit with commander"
-              >
-                <i class="bi bi-stars"></i> Fit?
-              </button>
-              <span class="fit-loading" *ngIf="isSynergyLoading(card.oracleId)">
-                <i class="bi bi-arrow-repeat"></i>
-              </span>
-              <span
-                class="fit-score"
-                *ngIf="getSynergyScore(card.oracleId) as score"
-                [class.score-high]="score.score >= 70"
-                [class.score-mid]="score.score >= 40 && score.score < 70"
-                [class.score-low]="score.score < 40"
-                (click)="requestFit(card, $event)"
-                title="Re-analyze"
-              >
-                {{ score.score }}%
-              </span>
-            </ng-container>
-            <span class="tile-actions-spacer"></span>
-            <button
-              class="add-result-btn"
-              [class.is-labeled]="commanderFilter"
-              (click)="addCard(card, $event)"
-              [title]="commanderFilter ? 'Add and set as commander' : 'Add to deck'"
-            >
-              <i class="bi bi-plus-lg"></i><span *ngIf="commanderFilter">Commander</span>
-            </button>
-            <button
-              class="remove-deck-btn"
-              *ngIf="!commanderFilter && isInDeck(card)"
-              (click)="removeFromDeck(card)"
-              title="Remove from deck"
-            >
-              <i class="bi bi-dash-lg"></i>
-            </button>
-          </div>
-
-          <!-- Collection context: the same normal/foil pairs as the collection grid -->
-          <div class="ctrl-strip-row" *ngIf="!isDeckContext">
-            <div class="ctrl-row">
-              <button
-                class="ctrl-btn ctrl-dec"
-                [disabled]="!ownedEntry(card.oracleId)?.quantity"
-                (click)="decrementOwned(card.oracleId, false)"
-                title="Remove regular"
-              >
-                −
-              </button>
-              <span class="ctrl-label"
-                ><i class="bi bi-layers"></i> {{ ownedEntry(card.oracleId)?.quantity ?? 0 }}</span
-              >
-              <button class="ctrl-btn ctrl-inc" (click)="addCard(card, $event)" title="Add regular">
-                +
-              </button>
-            </div>
-            <div
-              class="ctrl-row ctrl-row-foil"
-              [class.has-foil]="(ownedEntry(card.oracleId)?.quantityFoil ?? 0) > 0"
-            >
-              <button
-                class="ctrl-btn ctrl-dec"
-                [disabled]="!ownedEntry(card.oracleId)?.quantityFoil"
-                (click)="decrementOwned(card.oracleId, true)"
-                title="Remove foil"
-              >
-                −
-              </button>
-              <span class="ctrl-label ctrl-label-foil"
-                >✦ {{ ownedEntry(card.oracleId)?.quantityFoil ?? 0 }}</span
-              >
-              <button
-                class="ctrl-btn ctrl-inc"
-                (click)="addCard(card, $event, true)"
-                title="Add foil"
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          <button
-            *ngIf="collectionId"
-            class="ctrl-btn ctrl-inc"
-            (click)="addCard(card, $event, false, true)"
-            title="Add etched"
-          >
-            + Etched
-          </button>
-          <div class="fit-reason tile-fit-reason" *ngIf="getSynergyScore(card.oracleId) as score">
-            {{ score.reason }}
-          </div>
+          <ng-container
+            *ngTemplateOutlet="resultControls; context: { $implicit: card }"
+          ></ng-container>
         </div>
       </div>
 
@@ -648,3 +540,133 @@
     </button>
   </div>
 </app-card-modal>
+
+<!-- Touch: the tapped result's controls at thumb size (MtgEngine#244) -->
+<app-tile-qty-sheet
+  *ngIf="qtySheetCard as card"
+  [heading]="card.name"
+  (closed)="closeQtySheet()"
+  (details)="openPreviewFromSheet(card)"
+>
+  <!-- On <body>, outside this panel: .result-sheet-controls is what the strip's styles
+       answer to there (global.scss). -->
+  <div class="result-sheet-controls">
+    <ng-container *ngTemplateOutlet="resultControls; context: { $implicit: card }"></ng-container>
+  </div>
+</app-tile-qty-sheet>
+
+<!-- One result's printing picker and quantity buttons: the tile's hover strip and the touch
+     sheet both render this, so the two can never drift apart. -->
+<ng-template #resultControls let-card>
+  <!-- One known printing → nothing to pick, plain text instead of a menu -->
+  <span class="set-static" *ngIf="singlePrintingOption(card.oracleId) as single">
+    <app-set-icon [setCode]="single.iconCode" [setName]="single.title"></app-set-icon>
+    {{ single.label }}
+  </span>
+  <app-select-menu
+    *ngIf="!singlePrintingLabel(card.oracleId)"
+    class="result-set-menu"
+    [options]="printingOptions(card.oracleId)"
+    [value]="searchSelectedScryfallId.get(card.oracleId) ?? null"
+    placeholder="SET"
+    [hasError]="addErrors.has(card.oracleId)"
+    (opened)="onSelectFocus(card.oracleId)"
+    (valueChange)="onSetChange(card.oracleId, $event)"
+  ></app-select-menu>
+
+  <!-- Deck context: fit analysis + add/remove -->
+  <div class="tile-actions-row" *ngIf="isDeckContext">
+    <ng-container *ngIf="commanderCard">
+      <button
+        class="fit-btn"
+        *ngIf="!synergyScores.has(card.oracleId)"
+        (click)="requestFit(card, $event)"
+        title="Analyze fit with commander"
+      >
+        <i class="bi bi-stars"></i> Fit?
+      </button>
+      <span class="fit-loading" *ngIf="isSynergyLoading(card.oracleId)">
+        <i class="bi bi-arrow-repeat"></i>
+      </span>
+      <span
+        class="fit-score"
+        *ngIf="getSynergyScore(card.oracleId) as score"
+        [class.score-high]="score.score >= 70"
+        [class.score-mid]="score.score >= 40 && score.score < 70"
+        [class.score-low]="score.score < 40"
+        (click)="requestFit(card, $event)"
+        title="Re-analyze"
+      >
+        {{ score.score }}%
+      </span>
+    </ng-container>
+    <span class="tile-actions-spacer"></span>
+    <button
+      class="add-result-btn"
+      [class.is-labeled]="commanderFilter"
+      (click)="addCard(card, $event)"
+      [title]="commanderFilter ? 'Add and set as commander' : 'Add to deck'"
+    >
+      <i class="bi bi-plus-lg"></i><span *ngIf="commanderFilter">Commander</span>
+    </button>
+    <button
+      class="remove-deck-btn"
+      *ngIf="!commanderFilter && isInDeck(card)"
+      (click)="removeFromDeck(card)"
+      title="Remove from deck"
+    >
+      <i class="bi bi-dash-lg"></i>
+    </button>
+  </div>
+
+  <!-- Collection context: the same normal/foil pairs as the collection grid -->
+  <div class="ctrl-strip-row" *ngIf="!isDeckContext">
+    <div class="ctrl-row">
+      <button
+        class="ctrl-btn ctrl-dec"
+        [disabled]="!ownedEntry(card.oracleId)?.quantity"
+        (click)="decrementOwned(card.oracleId, false)"
+        title="Remove regular"
+      >
+        −
+      </button>
+      <span class="ctrl-label"
+        ><i class="bi bi-layers"></i> {{ ownedEntry(card.oracleId)?.quantity ?? 0 }}</span
+      >
+      <button class="ctrl-btn ctrl-inc" (click)="addCard(card, $event)" title="Add regular">
+        +
+      </button>
+    </div>
+    <div
+      class="ctrl-row ctrl-row-foil"
+      [class.has-foil]="(ownedEntry(card.oracleId)?.quantityFoil ?? 0) > 0"
+    >
+      <button
+        class="ctrl-btn ctrl-dec"
+        [disabled]="!ownedEntry(card.oracleId)?.quantityFoil"
+        (click)="decrementOwned(card.oracleId, true)"
+        title="Remove foil"
+      >
+        −
+      </button>
+      <span class="ctrl-label ctrl-label-foil"
+        >✦ {{ ownedEntry(card.oracleId)?.quantityFoil ?? 0 }}</span
+      >
+      <button class="ctrl-btn ctrl-inc" (click)="addCard(card, $event, true)" title="Add foil">
+        +
+      </button>
+    </div>
+  </div>
+
+  <button
+    *ngIf="collectionId"
+    class="ctrl-btn ctrl-inc"
+    (click)="addCard(card, $event, false, true)"
+    title="Add etched"
+  >
+    + Etched
+  </button>
+  <div class="fit-reason tile-fit-reason" *ngIf="getSynergyScore(card.oracleId) as score">
+    {{ score.reason }}
+  </div>
+</ng-template>
