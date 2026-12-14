@@ -967,16 +967,6 @@ body.is-dragging-card * {
 // ("ROUP BY", "ORT"). There, the chips wrap under their caption like the facet rows do.
 // The bar's own container (app-card-grid-filters) answers the query; below 1440 is the
 // menu, the same line its stylesheet switches on.
-// The collection's wide bar sets the facet rows beside the name box (see `has-owned` in
-// card-grid-filters.component.scss), so they start at the box's edge instead of centring
-// in what is left of the line. Global because `.chip-row` sits behind app-filter-chips'
-// encapsulation, two components down.
-@container cgf (min-width: 1440px) {
-  app-card-grid-filters.has-owned .cgf-facets app-filter-chips .chip-row {
-    justify-content: flex-start;
-  }
-}
-
 @container cgf (max-width: 1439px) {
   .cgf-clusters :is(.cgf-sort-chips, .cgf-sort-chips app-filter-chips .chip-row) {
     flex-wrap: wrap;
@@ -989,6 +979,16 @@ body.is-dragging-card * {
   // menu at every width below the bar's breakpoint.
   .cgf-clusters .cgf-group.is-reserved {
     display: none;
+  }
+}
+
+// The collection's wide bar sets the facet rows beside the name box (see `has-owned` in
+// card-grid-filters.component.scss), so they start at the box's edge instead of centring
+// in what is left of the line. Global because `.chip-row` sits behind app-filter-chips'
+// encapsulation, two components down.
+@container cgf (min-width: 1440px) {
+  app-card-grid-filters.has-owned .cgf-facets app-filter-chips .chip-row {
+    justify-content: flex-start;
   }
 }
 

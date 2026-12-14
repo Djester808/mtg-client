@@ -14,16 +14,20 @@ import { FilterChip, FilterChipsComponent } from './filter-chips.component';
   standalone: true,
   imports: [FilterChipsComponent],
   template: `
-    <div style="padding: 60px">
+    <div style="padding: 60px; width: 110px">
       <app-filter-chips [chips]="chips"></app-filter-chips>
     </div>
   `,
 })
 class HostComponent {
+  // Narrow enough to wrap into two rows, so a chip has a neighbour beside it and below it.
   chips: FilterChip[] = [
     { code: 'W', symbol: 'w' },
+    { code: 'U', symbol: 'u' },
     { code: 'common', label: 'C', rarity: 'common' },
     { code: 'owned', label: 'Owned' },
+    { code: 'B', symbol: 'b' },
+    { code: 'rare', label: 'R', rarity: 'rare' },
   ];
 }
 
@@ -60,22 +64,48 @@ describe('FilterChipsComponent touch targets', () => {
     return Array.from(fixture.nativeElement.querySelectorAll('app-filter-chips button'));
   }
 
-  for (const [index, kind] of [
-    [0, 'colour pip'],
-    [1, 'rarity badge'],
-    [2, 'text chip'],
-  ] as const) {
-    it(`takes a tap 20px above a ${kind}'s centre, outside its drawn edge`, () => {
-      const chip = render()[index];
-      removeTouchRules = applyTouchRules();
-      const box = chip.getBoundingClientRect();
-      const x = box.left + box.width / 2;
-      const y = box.top + box.height / 2 - 20;
-
-      expect(y).toBeLessThan(box.top);
-      expect(document.elementFromPoint(x, y)?.closest('button')).toBe(chip);
-    });
+  function hit(x: number, y: number): Element | null | undefined {
+    return document.elementFromPoint(x, y)?.closest('button');
   }
+
+  it('lays the chips out in two rows, so each one has neighbours to lose a tap to', () => {
+    const chips = render();
+    removeTouchRules = applyTouchRules();
+    const tops = new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top)));
+
+    expect(tops.size).toBeGreaterThan(1);
+  });
+
+  it('gives a tap 2px inside any edge of a drawn chip to that chip, not a neighbour', () => {
+    const chips = render();
+    removeTouchRules = applyTouchRules();
+    const misses: string[] = [];
+
+    chips.forEach((chip, i) => {
+      const box = chip.getBoundingClientRect();
+      const midX = box.left + box.width / 2;
+      const midY = box.top + box.height / 2;
+      const edges: [string, number, number][] = [
+        ['top', midX, box.top + 2],
+        ['right', box.right - 2, midY],
+        ['bottom', midX, box.bottom - 2],
+        ['left', box.left + 2, midY],
+      ];
+      for (const [edge, x, y] of edges) {
+        if (hit(x, y) !== chip) misses.push(`chip ${i} ${edge}`);
+      }
+    });
+
+    expect(misses).toEqual([]);
+  });
+
+  it('takes a tap in the gap just outside a chip for that chip', () => {
+    const chip = render()[0];
+    removeTouchRules = applyTouchRules();
+    const box = chip.getBoundingClientRect();
+
+    expect(hit(box.right + 1, box.top + box.height / 2)).toBe(chip);
+  });
 
   it('keeps the drawn chips their size, so the phone facet line still fits', () => {
     const chips = render();

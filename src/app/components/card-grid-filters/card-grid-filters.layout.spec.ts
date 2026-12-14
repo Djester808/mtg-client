@@ -440,4 +440,22 @@ describe('Collection bar layout (owned-copy filters)', () => {
     const reserved = menu.querySelector('.cgf-group.is-reserved') as HTMLElement;
     expect(getComputedStyle(reserved).display).toBe('none');
   });
+
+  // 1400: inside the 900-1439 range where the menu is wider than the phone's, the range a
+  // 1494px window's bar falls in.
+  it('gives the facet chips the menu’s width, several to a line, at a 1400px bar', () => {
+    const bar = renderCollectionBar(1400);
+    (bar.querySelector('.cgf-menu-btn') as HTMLElement).click();
+    fixture!.detectChanges();
+    const menu = bar.querySelector('.cgf-clusters') as HTMLElement;
+    expect(menu.classList).toContain('is-open');
+
+    // On master the block measured 0px and every chip took a line of its own.
+    const facets = rect(menu, '.cgf-facets');
+    expect(facets.width).toBeGreaterThan(menu.getBoundingClientRect().width / 2);
+    const chips = Array.from(menu.querySelectorAll<HTMLElement>('.cgf-facets button'));
+    expect(chips.length).toBeGreaterThan(4);
+    const lines = new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top)));
+    expect(lines.size).toBeLessThan(chips.length / 2);
+  });
 });

@@ -13,7 +13,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  // A custom property so the touch hit area below can reach exactly half-way to the next chip.
+  --chip-gap: 5px;
+  gap: var(--chip-gap);
   flex-wrap: wrap;
 }
 
@@ -111,7 +113,7 @@
     // overshot the block's fixed 302px by six pixels, which is the entire reason
     // C/U/R/M kept wrapping onto their own line instead of sitting beside the mana
     // symbols. At 3px the full line is 297px and fits.
-    gap: 3px;
+    --chip-gap: 3px;
   }
 
   .chip-row-label {
@@ -157,11 +159,13 @@
 
 // ---- Touch hit area (MtgEngine#313) ---------------------------
 //
-// A finger needs $tap-min, but the drawn chip cannot grow: the 22-24px size above is what
-// keeps pips and rarities on one line of the 302px phone facet block. So the tap target
-// is a transparent $tap-min square centred on the chip, and only the hit area grows.
-// Neighbouring squares overlap; the later chip wins the shared strip, which still leaves
-// every chip its own centre column.
+// The drawn chip cannot grow: the 22-24px size above is what keeps pips and rarities on
+// one line of the 302px phone facet block. So the hit area grows instead, by half the gap
+// on every side, and stops there. A centred $tap-min square was tried first and it
+// overlapped the neighbours: a tap on the lower or right part of a chip toggled the next
+// chip, a third of all drawn chip pixels went to another filter. Half the gap meets the
+// neighbour's half and never covers a drawn chip, so a tap inside a chip always hits it
+// and a tap in the gap goes to the nearer chip.
 @include touch {
   .color-chip,
   .rarity-badge,
@@ -171,10 +175,9 @@
     &::before {
       content: '';
       position: absolute;
-      inset: 50% auto auto 50%;
-      width: $tap-min;
-      height: $tap-min;
-      transform: translate(-50%, -50%);
+      inset: calc(var(--chip-gap, 0px) / -2);
+      // The pseudo sits on the chip's border box, not its padding box.
+      margin: -1px;
     }
   }
 }

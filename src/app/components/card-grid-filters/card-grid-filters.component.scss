@@ -564,6 +564,14 @@
     flex: 0 0 16px;
     width: 1px;
   }
+
+  // The menu is a centred column, and a centred item takes its content width. The facet
+  // block is an inline-size container, which has none, so it measured 0px and every chip
+  // row broke after each chip: 27 chips in a column 27 rows tall. Stretched, it takes the
+  // menu's width and the rows wrap where the menu ends.
+  .cgf-clusters .cgf-facets {
+    align-self: stretch;
+  }
 }
 
 // A canvas toolbar has no search box: use its full width rather than reserving a
