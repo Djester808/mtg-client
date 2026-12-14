@@ -216,7 +216,7 @@
                  to it, which is how a screen reader hears it: no role="alert", or it is read
                  twice (MtgEngine#298). -->
             <p
-              class="ab-error ab-cmd-error"
+              class="ab-error ab-cmd-error ab-build-error"
               tabindex="-1"
               *ngIf="buildError && picked?.oracleId === c.oracleId"
             >
@@ -253,6 +253,10 @@
       You can still save it and fill the rest by hand.
       <span class="ab-note" *ngIf="skippedSummary"> Rejected: {{ skippedSummary }}.</span>
     </p>
+
+    <!-- The deck arrives before its assessment, so a build can still fail on this step. The
+         reason takes the place of the assessment's progress, with focus (MtgEngine#298). -->
+    <p class="ab-error ab-build-error" tabindex="-1" *ngIf="buildError">{{ buildError }}</p>
 
     <div class="ab-progress" *ngIf="assessing">
       <div class="ab-progress-head">

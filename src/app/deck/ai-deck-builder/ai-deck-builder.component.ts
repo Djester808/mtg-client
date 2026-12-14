@@ -221,7 +221,8 @@ export class AiDeckBuilderComponent implements OnDestroy {
   error: string | null = null;
 
   /**
-   * Why the last build failed, shown in the picked commander's card (MtgEngine#298).
+   * Why the last build failed (MtgEngine#298): shown in the picked commander's card, or in
+   * the review when the deck had already arrived before the failure.
    *
    * Kept apart from `error`, the page-level alert at the top. A build fails after the list
    * of commanders has grown back under the picked card, so the top of the page is often
@@ -538,19 +539,20 @@ export class AiDeckBuilderComponent implements OnDestroy {
   }
 
   /**
-   * Ends a build that failed, and says why in the picked card (MtgEngine#298).
+   * Ends a build that failed, and says why where the player is looking (MtgEngine#298).
    *
    * The progress readout that held focus goes away with the build, which dropped focus to
    * <body>, and the other commanders come back above the picked one, so the page-level alert
-   * ended up off screen. Focus goes to the message in the card instead: focusing it scrolls
-   * it into view and a screen reader reads it once, and the next Tab is that card's build
-   * button, to try again.
+   * ended up off screen. Focus goes to the message instead: in the picked card, or, when the
+   * deck had already arrived and only its assessment failed, in the review where the
+   * assessment's progress was. Focusing it scrolls it into view and a screen reader reads it
+   * once.
    */
   private failBuild(message: string): void {
     this.planning = false;
     this.stopTimer();
     this.buildError = message;
-    this.focusAfterRender('.ab-cmd-error');
+    this.focusAfterRender('.ab-build-error');
     this.cdr.markForCheck();
   }
 

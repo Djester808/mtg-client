@@ -5,9 +5,10 @@ import { provideMockStore } from '@ngrx/store/testing';
 import { AiDeckBuilderComponent } from './ai-deck-builder.component';
 import { ToastService } from '../../services/toast.service';
 import { AiBuildPlan, CommanderSuggestion, PlannedCard } from '../../models/ai-builder.models';
-import { Subject } from 'rxjs';
+import { Subject, throwError } from 'rxjs';
 import { ChangeDetectorRef } from '@angular/core';
 import { AiBuilderApiService, BuildStreamEvent } from '../../services/ai-builder-api.service';
+import { DeckApiService } from '../../services/deck-api.service';
 
 function commander(overrides: Partial<CommanderSuggestion> = {}): CommanderSuggestion {
   return {
@@ -918,6 +919,49 @@ describe('AiDeckBuilderComponent', () => {
       } finally {
         jasmine.clock().uninstall();
       }
+    });
+
+    it('a deck that fails to be created for no stated reason still says why', () => {
+      const fixture = create();
+      suggest(fixture, three);
+      spyOn(TestBed.inject(DeckApiService), 'createDeck').and.returnValue(
+        throwError(() => new Error('socket hang up')),
+      );
+      const build = buildButton(cards(fixture)[2]);
+      build.focus();
+      build.click();
+      fixture.detectChanges();
+
+      expect(failureState(fixture)).toEqual({
+        cards: 3,
+        reason: 'Could not create the deck.',
+        reasonCount: 1,
+        focusIsReason: true,
+        nextIsRetry: true,
+        alerts: 0,
+      });
+    });
+
+    // The server sends the deck ('plan') before it assesses it, so a build can still fail
+    // with the review on screen, where there is no commander card to say it in.
+    it('a build that fails after the deck arrived says why in the review, with focus', () => {
+      const fixture = create();
+      const events = pressBuildOnThird(fixture);
+      createDeck();
+      events.next({ type: 'plan', plan: planFor('deck-9') });
+      fixture.detectChanges();
+      events.next({ type: 'error', message: 'The assessment timed out.' });
+      fixture.detectChanges();
+
+      const page = fixture.componentInstance;
+      expect(page.step).toBe('plan');
+      expect(page.planning).toBeFalse();
+      const reason = el(fixture).querySelector<HTMLElement>('.ab-build-error');
+      expect(reason?.textContent!.trim()).toBe('The assessment timed out.');
+      expect(document.activeElement).toBe(reason);
+      expect(el(fixture).querySelectorAll('.ab-error').length).toBe(1);
+      expect(el(fixture).querySelectorAll('[role="alert"]').length).toBe(0);
+      cleanUp(fixture);
     });
 
     it('a retry that ends without a failure does not bring back the old reason', () => {

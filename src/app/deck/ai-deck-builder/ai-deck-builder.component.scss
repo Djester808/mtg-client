@@ -862,9 +862,9 @@
 // Each step moves focus to its heading, and a build moves it to the progress readout that
 // took the pressed button's place (MtgEngine#92). Neither is a control, so neither draws a
 // ring: the same rule as the page h1 RouteFocusService focuses. A failed build moves it to
-// the reason in the card (MtgEngine#298), which is not a control either.
+// its reason, in the card or the review (MtgEngine#298), which is not a control either.
 [data-step-focus]:focus,
 .ab-cmd-progress:focus,
-.ab-cmd-error:focus {
+.ab-build-error:focus {
   outline: none;
 }
