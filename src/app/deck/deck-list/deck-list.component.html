@@ -113,51 +113,17 @@
                   <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                 </button>
 
-                <!-- Dropdown: the shared menu keyboard model (MtgEngine#91). Escape and Tab
-                     close it and focus goes back to its trigger. -->
-                <div
-                  class="deck-menu"
+                <!-- The shared tile menu (MtgEngine#181): lifted to <body>, placed by
+                     placeMenu, the shared keyboard model (MtgEngine#91). -->
+                <app-tile-menu
                   *ngIf="menuDeckId === deck.id"
-                  role="menu"
-                  [id]="'deck-menu-' + deck.id"
-                  [attr.aria-label]="'Options for ' + deck.name"
-                  appMenuKeys
-                  (menuClose)="closeMenu(); menuBtn.focus({ preventScroll: true })"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="menu-item"
-                    (click)="startRename($event, deck)"
-                  >
-                    <i class="bi bi-pencil" aria-hidden="true"></i> Rename
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="menu-item"
-                    (click)="openFormatModal($event, deck)"
-                  >
-                    <i class="bi bi-grid" aria-hidden="true"></i> Set Format
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="menu-item"
-                    (click)="openCoverPicker($event, deck)"
-                  >
-                    <i class="bi bi-image" aria-hidden="true"></i> Set Cover Image
-                  </button>
-                  <div class="menu-divider" role="separator"></div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="menu-item menu-item-danger"
-                    (click)="requestDelete($event, deck)"
-                  >
-                    <i class="bi bi-trash" aria-hidden="true"></i> Delete
-                  </button>
-                </div>
+                  [anchor]="menuBtn"
+                  [menuId]="'deck-menu-' + deck.id"
+                  [label]="'Options for ' + deck.name"
+                  [items]="menuItems"
+                  (pick)="onMenuPick($event, deck)"
+                  (closed)="closeMenu()"
+                ></app-tile-menu>
               </div>
             </div>
           </div>

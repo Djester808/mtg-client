@@ -1,0 +1,147 @@
+import { NgFor, NgIf } from '@angular/common';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  Input,
+  OnDestroy,
+  Output,
+  ViewChild,
+} from '@angular/core';
+import { MenuKeysDirective } from '../../shared/menu-keys.directive';
+import { placeMenu } from '../../shared/menu-placement';
+import { safeAreaBox } from '../../shared/shell-metrics';
+import { ToBodyDirective } from '../../shared/to-body.directive';
+
+/** One row of a list tile's menu. A danger row (Delete) sits under a divider, in red. */
+export interface TileMenuItem {
+  id: string;
+  label: string;
+  /** A Bootstrap Icons class, e.g. `bi-pencil`. */
+  icon: string;
+  danger?: boolean;
+}
+
+/**
+ * The menu behind a list tile's ⋮ button: the deck list and the collection list both use
+ * it (MtgEngine#181). It is lifted to <body> and placed by `placeMenu`, so neither the
+ * tile's `overflow: hidden`, the list's scroller nor a hovered tile's `transform` can clip
+ * or move it, and it opens below its trigger or above it, wherever there is room.
+ *
+ * The caller renders it while its menu is open and removes it on `closed` or `pick`.
+ * Picking an item, Escape and Tab all give focus back to the trigger first, so a dialog
+ * the pick opens returns focus there, and focus never drops to <body>.
+ */
+@Component({
+  selector: 'app-tile-menu',
+  standalone: true,
+  imports: [NgFor, NgIf, MenuKeysDirective, ToBodyDirective],
+  template: `<div
+    #menu
+    class="tile-menu"
+    role="menu"
+    [id]="menuId"
+    [attr.aria-label]="label"
+    appToBody
+    appMenuKeys
+    (menuClose)="closeToTrigger()"
+    (click)="$event.stopPropagation()"
+  >
+    <ng-container *ngFor="let item of items; let i = index; trackBy: byId">
+      <div
+        *ngIf="item.danger && i > 0 && !items[i - 1].danger"
+        class="menu-divider"
+        role="separator"
+      ></div>
+      <button
+        type="button"
+        role="menuitem"
+        class="menu-item"
+        [class.menu-item-danger]="item.danger"
+        (click)="choose(item)"
+      >
+        <i class="bi" [class]="item.icon" aria-hidden="true"></i>{{ item.label }}
+      </button>
+    </ng-container>
+  </div>`,
+  styleUrls: ['./tile-menu.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class TileMenuComponent implements AfterViewInit, OnDestroy {
+  /** The ⋮ button that opened the menu: what it is placed against and where focus returns. */
+  @Input({ required: true }) anchor!: HTMLElement;
+  @Input({ required: true }) menuId!: string;
+  /** The menu's accessible name, e.g. "Options for Goblin Avalanche". */
+  @Input({ required: true }) label!: string;
+  @Input({ required: true }) items!: readonly TileMenuItem[];
+  /** An item was chosen; focus is already back on the trigger. */
+  @Output() readonly pick = new EventEmitter<string>();
+  /** Escape, Tab, a press outside it or a scroll: the menu should go. */
+  @Output() readonly closed = new EventEmitter<void>();
+
+  @ViewChild('menu', { static: true }) private menu!: ElementRef<HTMLElement>;
+
+  readonly byId = (_: number, item: TileMenuItem): string => item.id;
+
+  ngAfterViewInit(): void {
+    this.place();
+    // Capture phase: the list scrolls inside its own pane, and that never reaches window.
+    // A fixed menu would stay where it was measured while its tile moved away under it.
+    document.addEventListener('scroll', this.onScroll, true);
+  }
+
+  ngOnDestroy(): void {
+    document.removeEventListener('scroll', this.onScroll, true);
+  }
+
+  /**
+   * Measured once it is on the page, then written straight to its style: the size it renders
+   * at is the size it is placed with, so an upward menu's foot sits exactly over its trigger.
+   */
+  @HostListener('window:resize') place(): void {
+    const el = this.menu.nativeElement;
+    const at = placeMenu(
+      this.anchor.getBoundingClientRect(),
+      { width: el.offsetWidth, height: el.offsetHeight },
+      safeAreaBox(document),
+      // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
+      { align: 'end' },
+    );
+    el.style.left = `${at.left}px`;
+    el.style.top = `${at.top}px`;
+    el.style.maxHeight = `${at.maxHeight}px`;
+    el.style.maxWidth = `${at.maxWidth}px`;
+    // It grows from the trigger's corner, whichever side of the trigger it opened on.
+    el.style.transformOrigin = at.bottom === null ? 'top right' : 'bottom right';
+  }
+
+  choose(item: TileMenuItem): void {
+    this.focusTrigger();
+    this.pick.emit(item.id);
+  }
+
+  /** Escape and Tab: Escape leaves focus on the trigger; Tab's default then moves on from it. */
+  closeToTrigger(): void {
+    this.focusTrigger();
+    this.closed.emit();
+  }
+
+  /** A press anywhere but the menu or its own trigger (the trigger toggles it itself). */
+  @HostListener('document:pointerdown', ['$event']) outside(event: PointerEvent): void {
+    const target = event.target as Node | null;
+    if (this.menu.nativeElement.contains(target) || this.anchor.contains(target)) return;
+    this.closed.emit();
+  }
+
+  private readonly onScroll = (event: Event): void => {
+    if (this.menu.nativeElement.contains(event.target as Node | null)) return;
+    this.closed.emit();
+  };
+
+  private focusTrigger(): void {
+    this.anchor.focus({ preventScroll: true });
+  }
+}

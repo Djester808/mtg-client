@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
 import { ReactiveFormsModule } from '@angular/forms';
 import { Router, provideRouter } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -35,7 +36,12 @@ async function setup() {
   await TestBed.configureTestingModule({
     imports: [CollectionListComponent, ReactiveFormsModule],
     schemas: [NO_ERRORS_SCHEMA],
-    providers: [provideMockStore({ initialState: INITIAL_STATE }), provideRouter([])],
+    // HttpClient: the cover picker a menu row opens loads printings through CardApiService.
+    providers: [
+      provideMockStore({ initialState: INITIAL_STATE }),
+      provideHttpClient(),
+      provideRouter([]),
+    ],
   }).compileComponents();
 
   const fixture = TestBed.createComponent(CollectionListComponent);
@@ -90,10 +96,27 @@ describe('CollectionListComponent — inline rename', () => {
     const { component } = await setup();
     component.menuColId = 'col-1';
     const col = makeCol({ id: 'col-1', name: 'Deck Box' });
-    component.startRename(new MouseEvent('click'), col);
+    component.startRename(col);
     expect(component.renamingColId).toBe('col-1');
     expect(component.renameDraft).toBe('Deck Box');
     expect(component.menuColId).toBeNull();
+  });
+
+  it('choosing Rename from the tile menu puts focus in the name field', async () => {
+    const { fixture } = await setup();
+    TestBed.inject(MockStore).setState({
+      collection: { ...INITIAL_STATE.collection, collections: [makeCol({ name: 'Binder A' })] },
+    });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    fixture.detectChanges();
+    const rename = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.tile-menu [role="menuitem"]'),
+    ).find((item) => item.textContent?.includes('Rename'))!;
+    rename.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(el.querySelector('.rename-input'));
   });
 
   it('commitRename dispatches updateCollectionMeta when name changed', async () => {
@@ -154,7 +177,7 @@ describe('CollectionListComponent — cover picker', () => {
     const { component } = await setup();
     const col = makeCol({ id: 'col-1' });
     component.menuColId = 'col-1';
-    component.openCoverPicker(new MouseEvent('click'), col);
+    component.openCoverPicker(col);
     expect(component.coverPickerCol).toEqual(col);
     expect(component.menuColId).toBeNull();
   });
@@ -212,9 +235,9 @@ describe('CollectionListComponent — delete and create', () => {
     const el: HTMLElement = ctx.fixture.nativeElement;
     el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
     ctx.fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('.menu-item-danger')!.click();
+    // The tile menu and the dialog both re-parent themselves to <body>.
+    document.querySelector<HTMLButtonElement>('.tile-menu .menu-item-danger')!.click();
     ctx.fixture.detectChanges();
-    // The dialog re-parents itself to <body>.
     const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
     return { ...ctx, el, dialog };
   }
@@ -441,13 +464,87 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     trigger.click();
     fixture.detectChanges();
-    const menu = el.querySelector<HTMLElement>('[role="menu"]')!;
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.getAttribute('aria-label')).toBe('Options for Binder B');
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
     expect(
       Array.from(menu.querySelectorAll('[role="menuitem"]')).map((i) => i.textContent!.trim()),
     ).toEqual(['Rename', 'Set Cover Image', 'Merge Into…', 'Delete']);
     expect(document.activeElement!.textContent!.trim()).toBe('Rename');
+  });
+
+  it('each tile menu row opens its own action for that collection, and nothing else', async () => {
+    const { component } = await withTiles();
+    const col = makeCol({ id: 'col-2', name: 'Binder B' });
+    const reset = () => {
+      component.renamingColId = null;
+      component.coverPickerCol = null;
+      component.mergeSource = null;
+      component.deleteTarget = null;
+      component.menuColId = 'col-2';
+    };
+    const state = () => [
+      component.menuColId,
+      component.renamingColId,
+      component.coverPickerCol?.id ?? null,
+      component.mergeSource?.id ?? null,
+      component.deleteTarget?.id ?? null,
+    ];
+    const after = (id: string) => {
+      reset();
+      component.onMenuPick(id, col);
+      return state();
+    };
+    expect(after('rename')).toEqual([null, 'col-2', null, null, null]);
+    expect(after('cover')).toEqual([null, null, 'col-2', null, null]);
+    expect(after('merge')).toEqual([null, null, null, 'col-2', null]);
+    expect(after('delete')).toEqual([null, null, null, null, 'col-2']);
+    expect(after('nonsense')).toEqual(['col-2', null, null, null, null]);
+  });
+
+  it('each row of the open tile menu shows its icon, and clicked, starts its own action for that collection', async () => {
+    const { el, fixture, component } = await withTiles();
+    const trigger = el.querySelectorAll<HTMLButtonElement>('.menu-btn')[1];
+    const open = () => {
+      component.renamingColId = null;
+      component.coverPickerCol = null;
+      component.mergeSource = null;
+      component.deleteTarget = null;
+      component.menuColId = null;
+      fixture.detectChanges();
+      trigger.click();
+      fixture.detectChanges();
+      return Array.from(
+        document.querySelectorAll<HTMLButtonElement>('.tile-menu [role="menuitem"]'),
+      );
+    };
+    const state = () => [
+      component.renamingColId,
+      component.coverPickerCol?.id ?? null,
+      component.mergeSource?.id ?? null,
+      component.deleteTarget?.id ?? null,
+    ];
+    const rows = open();
+    expect(
+      rows.map((r) => [
+        r.textContent!.trim(),
+        ...Array.from(r.querySelector('i')!.classList).sort(),
+      ]),
+    ).toEqual([
+      ['Rename', 'bi', 'bi-pencil'],
+      ['Set Cover Image', 'bi', 'bi-image'],
+      ['Merge Into…', 'bi', 'bi-box-arrow-in-right'],
+      ['Delete', 'bi', 'bi-trash'],
+    ]);
+    const click = (i: number) => {
+      open()[i].click();
+      fixture.detectChanges();
+      return state();
+    };
+    expect(click(0)).toEqual(['col-2', null, null, null]);
+    expect(click(1)).toEqual([null, 'col-2', null, null]);
+    expect(click(2)).toEqual([null, null, 'col-2', null]);
   });
 
   it("Escape in the menu closes it and puts focus back on that tile's trigger", async () => {
@@ -457,7 +554,7 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     fixture.detectChanges();
     key(document.activeElement!, 'Escape');
     fixture.detectChanges();
-    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -466,10 +563,10 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     const trigger = el.querySelectorAll<HTMLButtonElement>('.menu-btn')[1];
     trigger.click();
     fixture.detectChanges();
-    expect(el.querySelector('.col-menu')).not.toBeNull();
+    expect(document.querySelector('.tile-menu')).not.toBeNull();
     key(document.activeElement!, 'Tab');
     fixture.detectChanges();
-    expect(el.querySelector('.col-menu')).toBeNull();
+    expect(document.querySelector('.tile-menu')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 

@@ -1,0 +1,62 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/popup-menu' as *;
+
+// The one definition of a list tile's menu (MtgEngine#181). The deck and collection lists
+// each had a byte-identical copy of these rules, and only one of them had the 44 px rows.
+// The frame, rows and danger row are the shared popup menu (styles/_popup-menu.scss); what
+// is left here is only what a lifted, scrolling tile menu needs on top of it.
+
+.tile-menu {
+  @include popup-menu-panel;
+  position: fixed;
+  // The layer every lifted popup uses (global .app-menu). It closes before any dialog its
+  // items open, so it never has to sit over one.
+  z-index: 400;
+  // The list can be taller than the room beside the tile: it scrolls instead of clipping.
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// Angular scopes @keyframes per component, so this component emits the panel's own.
+@include popup-menu-keyframes;
+
+.menu-item {
+  @include popup-menu-item;
+  // Icon and label on one line; the shared row is a plain block. Its 44 px height is the
+  // mixin's, so Delete sits one full touch target from Merge and Cover.
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+
+  &.menu-item-danger {
+    @include popup-menu-item-danger;
+  }
+}
+
+// The shared row tints on :hover everywhere; on a touch screen :hover sticks to the last
+// row tapped, so a touch screen gets the resting colours back.
+@include touch {
+  .menu-item:hover {
+    background: none;
+    color: var(--text-secondary);
+  }
+
+  .menu-item.menu-item-danger:hover {
+    background: none;
+    color: #e25050;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile-menu {
+    animation: none;
+  }
+}
+
+.menu-divider {
+  height: 1px;
+  margin: 2px 0;
+  background: var(--border-dim);
+}
