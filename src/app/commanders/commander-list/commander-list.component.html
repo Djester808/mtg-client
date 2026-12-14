@@ -49,9 +49,9 @@
           *ngFor="let c of colorOptions"
           [class.is-active]="selectedColors.has(c.code)"
           [attr.aria-pressed]="selectedColors.has(c.code)"
-          [attr.aria-label]="'Includes ' + c.title"
+          [attr.aria-label]="c.title"
           (click)="toggleColor(c.code)"
-          [title]="'Filter: includes ' + c.title"
+          [title]="c.title"
         >
           <i class="ms ms-cost ms-shadow" [ngClass]="'ms-' + c.symbol"></i>
         </button>
