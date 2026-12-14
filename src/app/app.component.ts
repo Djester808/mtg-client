@@ -93,7 +93,8 @@ import { OfflineNoticeService } from './shared/offline-notice.service';
         letter-spacing: 0.1em;
         text-transform: uppercase;
         text-decoration: none;
-        transform: translateY(-200%);
+        /* Lifted past its own top offset, notch included, so no sliver of it shows. */
+        transform: translateY(calc(-100% - 8px - var(--safe-top)));
       }
       .skip-link:focus-visible {
         transform: none;

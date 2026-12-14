@@ -138,6 +138,8 @@ describe('AppComponent', () => {
       expect(main.height).withContext('and fills the rest').toBe(`${window.innerHeight - 99}px`);
       expect(main.paddingLeft).toBe('59px');
       expect(main.paddingRight).toBe('31px');
+      const skip = fixture.nativeElement.querySelector('.skip-link').getBoundingClientRect();
+      expect(skip.bottom).withContext('the unfocused skip link stays off screen').toBeLessThanOrEqual(0);
     } finally {
       fixture.destroy();
       ['--safe-top', '--safe-left', '--safe-right'].forEach((p) => root.style.removeProperty(p));
