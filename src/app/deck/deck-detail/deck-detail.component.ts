@@ -2,6 +2,7 @@ import { DeckCommanders } from '../deck-commanders';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import {
+  AfterViewChecked,
   Component,
   ElementRef,
   OnInit,
@@ -67,8 +68,19 @@ import {
 } from '../../components/select-menu/select-menu.component';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { selectForumPublishLoading } from '../../store/forum/forum.selectors';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 
 export type ViewMode = 'list' | 'visual' | 'free';
+
+/** A validation check that lists the cards breaking it. */
+export type ViolationType = 'banned' | 'singleton' | 'color-id';
+
+export interface ViolationCheck {
+  type: ViolationType;
+  label: string;
+  count: number;
+}
 
 export interface FreeColumn {
   id: string;
@@ -116,12 +128,14 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     OracleSymbolsPipe,
     ScrollEdgesDirective,
     DeckExportDialogComponent,
+    DialogFocusDirective,
+    MenuKeysDirective,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class DeckDetailComponent implements OnInit, OnDestroy {
+export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked {
   deck$: Observable<DeckDetailDto | null>;
   loading$: Observable<boolean>;
   commanderCardDetails$: Observable<CardDto | null>;
@@ -449,6 +463,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       }
       if (deck) this.loadTokenImages(deck);
+      if (deck && this.violationPanelType) this.closeEmptyViolationPanel(deck);
     });
   }
 
@@ -485,13 +500,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   exportDeck: { id: string; maybeboardCount: number } | null = null;
 
   openExport(deck: DeckDetailDto): void {
-    const maybeboardCount = deck.cards
-      .filter((card) => card.board === 'maybe')
-      .reduce(
-        (sum, card) => sum + card.quantity + card.quantityFoil + (card.quantityEtched ?? 0),
-        0,
-      );
-    this.exportDeck = { id: deck.id, maybeboardCount };
+    this.exportDeck = { id: deck.id, maybeboardCount: this.boardCount(deck, 'maybe') };
     this.cdr.markForCheck();
   }
 
@@ -3106,9 +3115,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   // ---- Violation detail panel ------------------------------------
 
-  violationPanelType: 'banned' | 'singleton' | 'color-id' | null = null;
+  violationPanelType: ViolationType | null = null;
 
-  openViolationPanel(type: 'banned' | 'singleton' | 'color-id', e: MouseEvent): void {
+  private checksMemo: { deck: DeckDetailDto; checks: ViolationCheck[] } | null = null;
+
+  /** The three checks that can open a violation list, with how many cards break each. */
+  violationChecks(deck: DeckDetailDto): ViolationCheck[] {
+    if (this.checksMemo?.deck === deck) return this.checksMemo.checks;
+    const checks: ViolationCheck[] = [
+      { type: 'singleton', label: 'Singleton', count: this.singletonViolations(deck).length },
+      { type: 'color-id', label: 'Color ID', count: this.colorIdentityViolations(deck).length },
+      { type: 'banned', label: 'Legality', count: this.notLegalInCommander(deck).length },
+    ];
+    this.checksMemo = { deck, checks };
+    return checks;
+  }
+
+  trackCheck(_: number, check: ViolationCheck): ViolationType {
+    return check.type;
+  }
+
+  openViolationPanel(type: ViolationType, e: MouseEvent): void {
     e.stopPropagation();
     this.bracketInfoOpen = false;
     this.violationPanelType = this.violationPanelType === type ? null : type;
@@ -3148,7 +3175,41 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.legality.outsideColors(card, deck);
   }
 
+  /**
+   * Removing the last card a check lists leaves its dialog empty, and the check that opened
+   * it turns back into text, so the dialog has no control to return focus to. Close it, and
+   * move focus to the first check that still has violations or, when none has, to the
+   * checks group named "Validation" (MtgEngine#92 review).
+   */
+  private closeEmptyViolationPanel(deck: DeckDetailDto): void {
+    const open = this.violationChecks(deck).find((c) => c.type === this.violationPanelType);
+    if (!open || open.count > 0) return;
+    this.focusAfterFixed = open.type;
+    this.violationPanelType = null;
+    this.cdr.markForCheck();
+  }
+
+  /** The check whose last violation was just fixed, until the view has caught up. */
+  private focusAfterFixed: ViolationType | null = null;
+
+  ngAfterViewChecked(): void {
+    if (!this.focusAfterFixed) return;
+    const bar = this.host.nativeElement.querySelector<HTMLElement>('.validation-bar');
+    // This runs after every check, and the bar can still be showing the old deck: the
+    // panel's subscriber sees the new deck before the template's `deck$ | async` does.
+    // In the running app the panel closed one pass early, and focus went to the fixed
+    // check just before it turned into text. Wait until that check is text.
+    if (bar?.querySelector(`button[data-check="${this.focusAfterFixed}"]`)) return;
+    this.focusAfterFixed = null;
+    (
+      bar?.querySelector<HTMLElement>('button[data-check]') ??
+      bar?.querySelector<HTMLElement>('.vbar-checks')
+    )?.focus();
+  }
+
   removeViolatingCard(card: CollectionCardDto): void {
+    // The card's row, and the button that was pressed, leave the list; keep focus in it.
+    this.host.nativeElement.querySelector<HTMLElement>('.violation-panel .vp-close')?.focus();
     this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId: card.id }));
   }
 
@@ -3166,6 +3227,18 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   formatLabel(format: string | null): string {
     return this.legality.formatLabel(format);
+  }
+
+  /**
+   * The format button's accessible name (MtgEngine#92). The button shows a short label
+   * ("CMDR"), which a screen reader spells out letter by letter, so the name adds the whole
+   * format name. It starts with the shown label so that voice control can still say what it
+   * sees (WCAG 2.5.3, Label in Name).
+   */
+  formatButtonName(format: string | null): string {
+    const shown = this.formatLabel(format);
+    if (!format) return `${shown}: none chosen`;
+    return `${shown}: ${format.charAt(0).toUpperCase() + format.slice(1)} format`;
   }
 
   hasFormatViolations(deck: DeckDetailDto): boolean {

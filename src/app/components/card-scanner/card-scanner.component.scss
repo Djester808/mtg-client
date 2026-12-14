@@ -220,6 +220,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  min-height: $tap-min;
   padding: 9px 20px;
   border-radius: 6px;
   font-size: calc(13px * var(--text-scale, 1));
@@ -430,6 +431,63 @@
   font-size: calc(9px * var(--text-scale, 1));
   color: #8a7860;
   letter-spacing: 0.05em;
+}
+
+// The finish of the copy being added. Native radios give the group its name, the arrow-key
+// path and the checked state; the selected treatment matches the printing thumbs above.
+.finish-section {
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.finish-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.finish-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: $tap-min;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--text-scale, 1));
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+
+  input {
+    margin: 0;
+    accent-color: #c8a050;
+  }
+
+  &.selected {
+    border-color: #c8a050;
+    background: rgba(200, 160, 80, 0.12);
+    color: var(--text-primary);
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid #c8a050;
+    outline-offset: 2px;
+  }
+
+  @include can-hover {
+    &:hover:not(.selected) {
+      border-color: rgba(200, 160, 80, 0.5);
+      background: rgba(255, 255, 255, 0.07);
+    }
+  }
 }
 
 .result-actions {
