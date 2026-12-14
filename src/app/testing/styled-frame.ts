@@ -35,6 +35,12 @@ export async function styledFrame(width: number, height: number): Promise<Styled
  * `%COMP%` where Angular writes its encapsulation id; this picks one and stamps the matching
  * host and content attributes on the markup, which is what a rendered component carries.
  * Omit `component` for markup styled by the global stylesheet alone.
+ *
+ * Risk: `ɵcmp.styles` is a private Angular API with no stability promise. An Angular upgrade
+ * (Djester808/MtgEngine#47) can rename or reshape it. The failure is loud, never a false
+ * green: a missing `styles` throws a TypeError here, and an empty or unstyled result makes
+ * the layout and inset assertions in the specs that use this (safe-area-audit and the others)
+ * fail. If those specs go red after an upgrade, look here first.
  */
 export function mountStyled(
   target: StyledFrame,

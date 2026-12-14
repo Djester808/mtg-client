@@ -29,6 +29,9 @@
 
 // ── Hero ────────────────────────────────────────────────────────────────────
 
+// The 68px is the hero's own space, not bar clearance: the shell's .app-content already
+// starts at var(--nav-top), notch included. Adding --nav-top here would count the inset
+// twice. The commander-detail spec holds both sides of that.
 .cd-hero {
   position: relative;
   min-height: 340px;
