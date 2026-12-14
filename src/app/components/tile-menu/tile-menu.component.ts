@@ -107,6 +107,7 @@ export class TileMenuComponent implements AfterViewInit, OnDestroy {
       this.anchor.getBoundingClientRect(),
       { width: el.offsetWidth, height: el.offsetHeight },
       safeAreaBox(document),
+      // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
       { align: 'end' },
     );
     el.style.left = `${at.left}px`;
