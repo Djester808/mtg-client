@@ -6,8 +6,15 @@
 // Name only the edges the element actually touches: a panel docked right touches top, right
 // and bottom; a sheet pinned under the bar touches only the bottom. Every inset is 0 on a
 // desktop, so including this changes nothing there.
-@mixin safe-area-padding($edges: top right bottom left) {
+//
+// $gap is the element's own padding on those edges, kept on top of the inset: a backdrop
+// that holds its dialog 16px off the glass holds it 16px off the island instead.
+@mixin safe-area-padding($edges: top right bottom left, $gap: 0px) {
   @each $edge in $edges {
-    padding-#{$edge}: var(--safe-#{$edge});
+    @if $gap == 0 {
+      padding-#{$edge}: var(--safe-#{$edge});
+    } @else {
+      padding-#{$edge}: calc(#{$gap} + var(--safe-#{$edge}));
+    }
   }
 }

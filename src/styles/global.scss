@@ -2332,6 +2332,8 @@ app-deck-detail {
     align-items: center;
     justify-content: center;
     backdrop-filter: blur(4px);
+    // Above the bar and edge to edge, so the modal is centred in what the insets leave.
+    @include safe-area-padding($gap: 16px);
   }
 
   .publish-modal {
@@ -2341,6 +2343,9 @@ app-deck-detail {
     padding: 28px;
     width: 440px;
     max-width: calc(100vw - 40px);
+    // Inside the backdrop's padding, so a landscape phone scrolls it rather than clip it.
+    max-height: 100%;
+    overflow-y: auto;
     box-shadow: 0 16px 64px rgba(0, 0, 0, 0.7);
   }
 

@@ -1,4 +1,5 @@
 @use '../../styles/breakpoints' as *;
+@use '../../styles/safe-area' as *;
 
 .explore-page {
   max-width: 1200px;
@@ -171,12 +172,15 @@
   z-index: 2000;
   background: #000b;
   display: grid;
+  // One definite cell, so the dialog's max-height: 100% is what the padding leaves.
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  padding: 16px;
+  // Above the bar and edge to edge: 16px off the island and the indicator, not the glass.
+  @include safe-area-padding($gap: 16px);
 }
 .explore-dialog {
   width: min(460px, 100%);
-  max-height: calc(100dvh - 32px);
+  max-height: 100%;
   overflow-y: auto;
   padding: 24px;
   background: var(--bg-surface);

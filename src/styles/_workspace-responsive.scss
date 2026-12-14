@@ -132,8 +132,9 @@
       z-index: 400;
       border-left: 0;
       transition: none;
-      // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
-      @include safe-area-padding((bottom));
+      // Runs to the bottom and both side edges below $bp-nav, which takes in a landscape
+      // phone: its rows have to clear the home indicator and the notch on either side.
+      @include safe-area-padding(right bottom left);
     }
     :is(app-card-search-panel, app-mana-suggest-panel, app-deck-suggestions-panel) .panel-close,
     app-deck-detail .panel-close {
