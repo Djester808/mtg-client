@@ -3,13 +3,16 @@
 :host {
   display: block;
 }
+// Two groups, not three: what the collection is worth with the Insights that explain it on
+// the left, the file actions on the right. `space-between` over three children floated
+// Insights in the middle of the bar, attached to neither (#309). The 32px inset is the
+// page header's, so the value lines up under the header's first control.
 .collection-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 12px 24px;
+  padding: 12px 32px;
   border-bottom: 1px solid var(--border-dim);
   background: var(--bg-surface);
 }
@@ -19,6 +22,9 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+.export-actions {
+  margin-left: auto;
 }
 .value-label {
   color: var(--text-secondary);
