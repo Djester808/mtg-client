@@ -8,13 +8,10 @@
 // desktop, so including this changes nothing there.
 //
 // $gap is the element's own padding on those edges, kept on top of the inset: a backdrop
-// that holds its dialog 16px off the glass holds it 16px off the island instead.
+// that holds its dialog 16px off the glass holds it 16px off the island instead. The default
+// emits calc(0px + inset), which resolves to the inset alone.
 @mixin safe-area-padding($edges: top right bottom left, $gap: 0px) {
   @each $edge in $edges {
-    @if $gap == 0 {
-      padding-#{$edge}: var(--safe-#{$edge});
-    } @else {
-      padding-#{$edge}: calc(#{$gap} + var(--safe-#{$edge}));
-    }
+    padding-#{$edge}: calc(#{$gap} + var(--safe-#{$edge}));
   }
 }
