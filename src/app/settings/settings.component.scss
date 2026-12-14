@@ -94,6 +94,19 @@
     gap: 10px;
     flex-wrap: wrap;
   }
+  // The status takes the whole row; the links wrap beneath it.
+  .setting-verification {
+    flex-basis: 100%;
+    margin: 0 0 4px;
+    color: var(--text-primary);
+    i {
+      color: #ff8a5b;
+      margin-right: 6px;
+    }
+  }
+  .setting-verification.is-verified i {
+    color: #6fcf8f;
+  }
   .setting-preview {
     padding: 12px;
     border: 1px solid var(--border-subtle);

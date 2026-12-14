@@ -55,6 +55,9 @@ export class RouteFocusService {
   private settle(main: HTMLElement): void {
     this.stopSettling?.();
     this.announcement.set('');
+    // `main` is the scroll container, not the document, so the router's own scroll handling
+    // never reaches it: a new page opened at the old page's offset, past anything at its top.
+    main.scrollTop = 0;
     let target: HTMLElement | null = null;
 
     const focusHeading = (): boolean => {

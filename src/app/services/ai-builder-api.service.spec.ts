@@ -139,9 +139,17 @@ describe('AiBuilderApiService', () => {
     expect(seen[0].type).toBe('error');
   });
 
-  it('surfaces a server-sent error event', async () => {
+  it('shows the detail of a typed error event that arrives mid-stream, past a keep-alive', async () => {
+    // MtgEngine#75: a failure after the 200 is `{ status, title, detail }`, and a quiet build
+    // carries `: keep-alive` comments that must not become events. An event it does not know is
+    // ignored, never shown as a failure.
     spyOn(window, 'fetch').and.resolveTo(
-      streamingResponse('event: error\ndata: {"message":"Failed to build the deck."}\n\n'),
+      streamingResponse(
+        'event: stage\ndata: {"label":"Choosing ninety-nine cards","step":2,"total":4}\n\n' +
+          ': keep-alive\n\n' +
+          'event: note\ndata: {"text":"an event this client does not know"}\n\n' +
+          'event: error\ndata: {"status":404,"title":"Not found","detail":"Deck not found: d1"}\n\n',
+      ),
     );
 
     const seen: BuildStreamEvent[] = [];
@@ -151,6 +159,22 @@ describe('AiBuilderApiService', () => {
         .subscribe({ next: (e) => seen.push(e), complete: () => done() }),
     );
 
-    expect(seen[0]).toEqual({ type: 'error', message: 'Failed to build the deck.' });
+    expect(seen.map((e) => e.type)).toEqual(['stage', 'error']);
+    expect(seen[1]).toEqual({ type: 'error', message: 'Deck not found: d1' });
+  });
+
+  it('falls back to its own wording for an error event without a detail', async () => {
+    spyOn(window, 'fetch').and.resolveTo(
+      streamingResponse('event: error\ndata: {"status":500}\n\n'),
+    );
+
+    const seen: BuildStreamEvent[] = [];
+    await new Promise<void>((done) =>
+      service
+        .planBuildStream('deck-1', 'o1', 3, 'any', null)
+        .subscribe({ next: (e) => seen.push(e), complete: () => done() }),
+    );
+
+    expect(seen).toEqual([{ type: 'error', message: 'Build failed' }]);
   });
 });
