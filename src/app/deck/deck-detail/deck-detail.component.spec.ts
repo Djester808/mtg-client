@@ -838,14 +838,7 @@ describe('DeckDetailComponent — rename', () => {
     component.renameDraft = 'New Deck Name';
     component.commitRename(deck);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-1',
-        name: 'New Deck Name',
-        coverUri: null,
-        format: null,
-        commanderOracleId: null,
-        tags: [],
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Deck Name' }),
     );
     expect(component.isRenaming).toBeFalse();
   });
@@ -1942,35 +1935,19 @@ describe('DeckDetailComponent — detail cover picker', () => {
 
   it('onDetailCoverSelected dispatches updateDeckMeta and closes picker', async () => {
     const { component, store } = await setup();
-    const deck = makeDeck();
     component.showDetailCoverPicker = true;
-    component.onDetailCoverSelected(deck, 'new-art.jpg');
+    component.onDetailCoverSelected('new-art.jpg');
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-1',
-        name: 'Test Deck',
-        coverUri: 'new-art.jpg',
-        format: null,
-        commanderOracleId: null,
-        tags: [],
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-1', coverUri: 'new-art.jpg' }),
     );
     expect(component.showDetailCoverPicker).toBeFalse();
   });
 
   it('onDetailCoverSelected with null removes cover', async () => {
     const { component, store } = await setup();
-    const deck = { ...makeDeck(), coverUri: 'old.jpg' };
-    component.onDetailCoverSelected(deck, null);
+    component.onDetailCoverSelected(null);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-1',
-        name: 'Test Deck',
-        coverUri: null,
-        format: null,
-        commanderOracleId: null,
-        tags: [],
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-1', coverUri: null }),
     );
   });
 });
@@ -2226,33 +2203,20 @@ describe('DeckDetailComponent — Commander format', () => {
   it('dispatches updateDeckMeta with format:commander when Commander is selected', async () => {
     const { component, store } = await setup();
     component.toggleFormatMenu();
-    component.setFormat('commander', makeDeck());
+    component.setFormat('commander');
+    // The commander is left alone: the patch carries only the format.
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-1',
-        name: 'Test Deck',
-        coverUri: null,
-        format: 'commander',
-        commanderOracleId: null,
-        tags: [],
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-1', format: 'commander' }),
     );
     expect(component.showFormatMenu).toBeFalse();
   });
 
   it('dispatches updateDeckMeta with format:null when No Format is selected', async () => {
     const { component, store } = await setup();
-    const commanderDeck = { ...makeDeck(), format: 'commander', commanderOracleId: 'oracle-cmdr' };
-    component.setFormat(null, commanderDeck);
+    component.setFormat(null);
+    // Leaving the commander format clears the commander too.
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-1',
-        name: 'Test Deck',
-        coverUri: null,
-        format: null,
-        commanderOracleId: null,
-        tags: [],
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-1', format: null, commanderOracleId: null }),
     );
   });
 
@@ -2264,7 +2228,7 @@ describe('DeckDetailComponent — Commander format', () => {
     expect(component.showFormatMenu).toBeTrue();
 
     // Select Commander from the menu
-    component.setFormat('commander', makeDeck());
+    component.setFormat('commander');
     expect(component.showFormatMenu).toBeFalse();
 
     // Simulate store update (optimistic reducer + server response)
@@ -3627,6 +3591,32 @@ describe('DeckDetailComponent — tagHistory', () => {
     expect(component.tagHistory).toEqual(['aggro', 'combo']);
   });
 
+  it('addTag and removeTag dispatch only the new tag list', async () => {
+    const { component, store } = await setup();
+    const deck = { ...makeDeck(), tags: ['combo'] };
+    component.addTag(deck, 'Ramp');
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', tags: ['combo', 'ramp'] }),
+    );
+    component.removeTag(deck, 'combo');
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', tags: [] }),
+    );
+  });
+
+  it('saveNotes and setSecondaryCommander dispatch only their own field', async () => {
+    const { component, store } = await setup();
+    component.notesDraft = 'Mulligan aggressively';
+    component.saveNotes();
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', notes: 'Mulligan aggressively' }),
+    );
+    component.setSecondaryCommander('partner');
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', secondaryCommanderOracleId: 'partner' }),
+    );
+  });
+
   it('addTag saves tag to localStorage and prepends to tagHistory', async () => {
     const { component } = await setup();
     component.addTag(makeDeck(), 'ramp');
@@ -3696,7 +3686,7 @@ describe('DeckDetailComponent — the commander slot controls', () => {
 
   // Removing the stale-clear button took the only spec that dispatched a null commander
   // with it, leaving this control — the one a player actually reaches — uncovered. It is
-  // the same `setCommander(null, deck)` call, so it is the one worth keeping under test.
+  // the same `setCommander(null)` call, so it is the one worth keeping under test.
   it('Remove dispatches updateDeckMeta with a null commander', async () => {
     const { fixture, store } = await setup();
     openCommanderPanel(fixture, { ...makeDeck([CMDR], 'commander'), commanderOracleId: 'o-cmdr' });
@@ -3706,14 +3696,7 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     el.querySelector<HTMLButtonElement>('.cp-clear-btn-overlay')!.click();
 
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({
-        id: 'deck-1',
-        name: 'Test Deck',
-        coverUri: null,
-        format: 'commander',
-        commanderOracleId: null,
-        tags: [],
-      }),
+      DeckActions.updateDeckMeta({ id: 'deck-1', commanderOracleId: null }),
     );
   });
 
