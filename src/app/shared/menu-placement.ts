@@ -14,6 +14,14 @@ export interface MenuPlacement {
   top: number;
   /** The most it can grow before it has to scroll, so its foot stays inside the safe area. */
   maxHeight: number;
+  /** The most it can widen before its right edge crosses the safe area's. */
+  maxWidth: number;
+  /**
+   * When it opens upward, the y its bottom edge belongs at; null when it opens downward. A menu
+   * whose height is not known pins here (CSS `bottom: clientHeight - bottom`) and grows up to
+   * maxHeight, so it hugs the anchor at whatever height it renders.
+   */
+  bottom: number | null;
 }
 
 export interface PlaceMenuOptions {
@@ -35,26 +43,30 @@ export interface PlaceMenuOptions {
  */
 export function placeMenu(
   anchor: Anchor,
-  size: { width: number; height: number },
+  size: { width: number; height?: number },
   safe: SafeAreaBox,
   { align = 'start', gap = 4, edge = 8 }: PlaceMenuOptions = {},
 ): MenuPlacement {
   const minLeft = safe.left + edge;
   const maxLeft = safe.right - edge - size.width;
   const wanted = align === 'start' ? anchor.left : anchor.right - size.width;
-  // max() last: a menu wider than the safe area keeps its left edge on screen.
+  // max() last: a menu wider than the safe area keeps its left edge on screen, and maxWidth
+  // keeps its right edge there too.
   const left = Math.max(minLeft, Math.min(wanted, maxLeft));
+  const maxWidth = Math.max(0, safe.right - edge - left);
 
+  // No height: open on whichever side has more room (Infinity never fits below).
+  const height = size.height ?? Infinity;
   const below = safe.bottom - anchor.bottom - gap - edge;
   const above = anchor.top - safe.top - gap - edge;
-  if (below < size.height && above > below) {
+  if (below < height && above > below) {
     // min(): an anchor down in the home indicator (a press at the foot of the screen) still
     // gets a menu that ends above it.
     const foot = Math.min(anchor.top - gap, safe.bottom - edge);
-    const top = Math.max(safe.top + edge, foot - size.height);
-    return { left, top, maxHeight: foot - top };
+    const top = Math.max(safe.top + edge, foot - height);
+    return { left, top, maxHeight: Math.max(0, foot - top), maxWidth, bottom: foot };
   }
   // max(): an anchor up under the top inset (a point at y 0) still opens below the inset.
   const top = Math.max(safe.top + edge, anchor.bottom + gap);
-  return { left, top, maxHeight: safe.bottom - edge - top };
+  return { left, top, maxHeight: Math.max(0, safe.bottom - edge - top), maxWidth, bottom: null };
 }

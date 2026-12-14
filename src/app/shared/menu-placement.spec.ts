@@ -15,7 +15,13 @@ describe('placeMenu', () => {
   });
 
   it('opens below the anchor, its foot kept above the bottom inset', () => {
-    expect(placeMenu(at(100, 100), size, safe)).toEqual({ left: 100, top: 134, maxHeight: 628 });
+    expect(placeMenu(at(100, 100), size, safe)).toEqual({
+      left: 100,
+      top: 134,
+      maxHeight: 628,
+      maxWidth: 272,
+      bottom: null,
+    });
   });
 
   it('still opens below when the menu exactly fits there', () => {
@@ -24,7 +30,13 @@ describe('placeMenu', () => {
   });
 
   it('flips above the anchor when it does not fit below and there is more room above', () => {
-    expect(placeMenu(at(100, 529), size, safe)).toEqual({ left: 100, top: 325, maxHeight: 200 });
+    expect(placeMenu(at(100, 529), size, safe)).toEqual({
+      left: 100,
+      top: 325,
+      maxHeight: 200,
+      maxWidth: 272,
+      bottom: 525,
+    });
   });
 
   it('stays below, and scrolls, when there is no more room above than below', () => {
@@ -42,13 +54,25 @@ describe('placeMenu', () => {
   });
 
   it('opens below the top inset when its anchor is up under it', () => {
-    expect(placeMenu(at(100, 10), size, safe)).toEqual({ left: 100, top: 58, maxHeight: 704 });
+    expect(placeMenu(at(100, 10), size, safe)).toEqual({
+      left: 100,
+      top: 58,
+      maxHeight: 704,
+      maxWidth: 272,
+      bottom: null,
+    });
   });
 
   it('ends above the bottom inset when its anchor is down in it', () => {
     // A press at y 790, inside the 30px home-indicator zone.
     const point = { left: 100, top: 790, right: 100, bottom: 790 };
-    expect(placeMenu(point, size, safe)).toEqual({ left: 100, top: 562, maxHeight: 200 });
+    expect(placeMenu(point, size, safe)).toEqual({
+      left: 100,
+      top: 562,
+      maxHeight: 200,
+      maxWidth: 272,
+      bottom: 762,
+    });
   });
 
   it('pulls a menu back inside the right inset', () => {
@@ -59,8 +83,50 @@ describe('placeMenu', () => {
     expect(placeMenu(at(5, 100), size, safe).left).toBe(28);
   });
 
-  it('keeps the left edge on screen when the menu is wider than the safe area', () => {
-    expect(placeMenu(at(100, 100), { width: 500, height: 200 }, safe).left).toBe(28);
+  it('keeps both edges inside the safe area when the menu is wider than it', () => {
+    const placed = placeMenu(at(100, 100), { width: 500, height: 200 }, safe);
+    expect(placed.left).toBe(28);
+    // 380 - 8 - 28: capped at maxWidth, its right edge stops at the right inset's margin.
+    expect(placed.maxWidth).toBe(344);
+  });
+
+  it('gives an end-aligned menu the room from its left edge to the right inset', () => {
+    expect(placeMenu(at(300, 100), size, safe, { align: 'end' })).toEqual(
+      jasmine.objectContaining({ left: 240, maxWidth: 132 }),
+    );
+  });
+
+  describe('without a height', () => {
+    const width = { width: 100 };
+
+    it('opens below when there is more room below, up to the bottom inset', () => {
+      expect(placeMenu(at(100, 300), width, safe)).toEqual(
+        jasmine.objectContaining({ top: 334, maxHeight: 428, bottom: null }),
+      );
+    });
+
+    it('pins its foot to the anchor and grows up to the top inset when above is roomier', () => {
+      // Room above 500 - 4 - 8 - 50 = 438; below 770 - 530 - 12 = 228.
+      expect(placeMenu(at(100, 500), width, safe)).toEqual(
+        jasmine.objectContaining({ top: 58, maxHeight: 438, bottom: 496 }),
+      );
+    });
+
+    it('stays below when the room is equal', () => {
+      const anchor = { left: 100, top: 366, right: 140, bottom: 454 };
+      expect(placeMenu(anchor, width, safe).bottom).toBeNull();
+    });
+  });
+
+  it('never asks for a negative height when the anchor covers the safe area', () => {
+    const placed = placeMenu({ left: 0, top: 0, right: 400, bottom: 800 }, size, safe);
+    expect(placed.maxHeight).toBe(0);
+    const flipped = placeMenu({ left: 0, top: 765, right: 400, bottom: 800 }, size, {
+      ...safe,
+      top: 760,
+    });
+    expect(flipped.bottom).not.toBeNull();
+    expect(flipped.maxHeight).toBe(0);
   });
 
   it('lines its right edge up with the anchor when aligned to the end', () => {
@@ -73,6 +139,8 @@ describe('placeMenu', () => {
       left: 276,
       top: 100,
       maxHeight: 666,
+      maxWidth: 100,
+      bottom: null,
     });
   });
 });

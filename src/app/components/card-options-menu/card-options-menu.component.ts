@@ -72,7 +72,7 @@ export class CardOptionsMenuComponent implements OnChanges, OnInit, AfterViewIni
    * edge lands under a notch, a rounded corner or the home indicator. Worked out when the
    * inputs change and on resize, not on every change-detection pass.
    */
-  placement: MenuPlacement = { left: 0, top: 0, maxHeight: 0 };
+  placement: MenuPlacement = { left: 0, top: 0, maxHeight: 0, maxWidth: 0, bottom: null };
   ngOnChanges(): void {
     this.place();
   }
