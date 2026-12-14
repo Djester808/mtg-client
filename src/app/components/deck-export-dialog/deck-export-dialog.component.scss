@@ -1,0 +1,152 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/detail-page' as *;
+@use '../../../styles/dialog' as *;
+
+// The frame comes from styles/_dialog.scss; only the format rows are this dialog's own.
+:host {
+  display: contents;
+}
+
+.export-overlay {
+  @include dialog-overlay;
+}
+
+.export-modal {
+  @include dialog-panel;
+  width: min(520px, 92vw);
+}
+
+@include dialog-keyframes;
+
+.export-header {
+  @include dialog-header;
+  padding-block: 6px;
+}
+
+.export-close {
+  @include drawer-close;
+  border-radius: 6px;
+
+  @include can-hover {
+    &:hover {
+      color: var(--text-primary);
+      background: var(--bg-surface);
+    }
+  }
+}
+
+.export-body {
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+}
+
+.export-lead {
+  @include dialog-lead;
+}
+
+.export-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.export-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-dim);
+
+  &:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+}
+
+.export-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.export-name {
+  font-family: var(--font-display);
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.export-desc,
+.export-note {
+  font-family: var(--font-body);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.export-note {
+  color: var(--text-dim);
+}
+
+// Download sits at the row's end on every row, so the column of Download buttons lines up
+// whether or not the format also offers Copy.
+.export-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+
+  @include upto($bp-phone) {
+    flex: 1 1 100%;
+
+    .export-btn {
+      flex: 1 1 0;
+    }
+  }
+}
+
+.export-btn {
+  @include dialog-action-btn;
+  @include dialog-cancel;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 112px;
+  color: var(--text-secondary);
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: progress;
+  }
+}
+
+// A fixed footer under the scrolling rows: the list scrolls on a phone, and a result written
+// below the last row would land out of sight of the button that was tapped.
+.export-status {
+  @include dialog-lead;
+  flex: none;
+  min-height: 1.5em;
+  margin: 0;
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--border-dim);
+
+  &:empty {
+    padding-block: 0;
+    min-height: 0;
+    border-top-color: transparent;
+  }
+
+  // Not colour alone: an error also carries its warning icon (template).
+  &.is-error {
+    color: var(--text-primary);
+
+    i {
+      color: var(--accent-text);
+      margin-right: 6px;
+    }
+  }
+}
