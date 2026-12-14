@@ -44,6 +44,26 @@ describe('LifeCounterService', () => {
 
   // ---- Setting up ------------------------------------------------------------------------
 
+  it('starts and deals a game on plain http, where crypto.randomUUID does not exist', () => {
+    const proto = Crypto.prototype as { randomUUID?: unknown };
+    const original = Object.getOwnPropertyDescriptor(proto, 'randomUUID');
+    delete proto.randomUUID;
+    try {
+      const counter = build();
+      const restored = counter.snapshot().clientMatchId;
+      counter.newGame(2, 20);
+      const dealt = counter.snapshot().clientMatchId;
+
+      const v4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+      expect(restored).toMatch(v4);
+      expect(dealt).toMatch(v4);
+      expect(dealt).not.toBe(restored);
+      expect(counter.seats().length).toBe(2);
+    } finally {
+      if (original) Object.defineProperty(proto, 'randomUUID', original);
+    }
+  });
+
   it('deals the table the asked-for number of seats at the asked-for life', () => {
     expect(sut.seats().length).toBe(4);
     expect(sut.seats().every((s) => s.life === 40)).toBeTrue();
