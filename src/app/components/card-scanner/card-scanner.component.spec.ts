@@ -4,6 +4,7 @@ import { Observable, of, throwError } from 'rxjs';
 import { CardScannerComponent, ScannedCard } from './card-scanner.component';
 import { CardApiService, CardVisionResult } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
+import { ScanFrameService } from '../../services/scan-frame.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
 
 describe('CardScannerComponent — dialog semantics', () => {
@@ -99,15 +100,29 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
   let el: HTMLElement;
   let found: ScannedCard[];
 
-  function setup(printings: () => Observable<PrintingDto[]>): void {
+  /** What reached the vision endpoint, one entry per upload. */
+  let uploaded: string[];
+
+  function setup(
+    printings: () => Observable<PrintingDto[]>,
+    capture: () => Promise<string> = () => Promise.resolve('shrunk-frame'),
+  ): void {
+    uploaded = [];
     TestBed.configureTestingModule({
       imports: [CardScannerComponent],
       providers: [
         {
           provide: CardApiService,
-          useValue: { identifyCard: () => of(IDENTIFIED), loadCard: () => of(card) },
+          useValue: {
+            identifyCard: (frame: string) => {
+              uploaded.push(frame);
+              return of(IDENTIFIED);
+            },
+            loadCard: () => of(card),
+          },
         },
         { provide: PrintingsService, useValue: { get: printings } },
+        { provide: ScanFrameService, useValue: { capture } },
       ],
     });
     fixture = TestBed.createComponent(CardScannerComponent);
@@ -193,5 +208,23 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     const checked = group.querySelector<HTMLInputElement>('input:checked')!;
     expect(checked.value).toBe('nonfoil');
     expect(checked.closest('label')!.textContent!.trim()).toBe('Nonfoil');
+  }));
+
+  it('uploads the shrunk frame, not the camera image', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    scan();
+
+    expect(uploaded).toEqual(['shrunk-frame']);
+  }));
+
+  it('uploads nothing and says why when the frame cannot be prepared', fakeAsync(() => {
+    setup(
+      () => of(PRINTINGS),
+      () => Promise.reject(new Error('The camera has no picture yet.')),
+    );
+    scan();
+
+    expect(uploaded).toEqual([]);
+    expect(el.querySelector('.scan-status')!.textContent!.trim()).toBe('Scan failed');
   }));
 });
