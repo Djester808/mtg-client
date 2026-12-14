@@ -30,6 +30,10 @@ describe('selectCollectionListView', () => {
     expect(view([col], true, { status: 0 })).toBe('ready');
   });
 
+  it('keeps the grid while a refresh is in flight', () => {
+    expect(view([col], true, null)).toBe('ready');
+  });
+
   it('keeps the grid when a refresh fails with collections on screen', () => {
     expect(view([col], false, { status: 503 })).toBe('ready');
   });

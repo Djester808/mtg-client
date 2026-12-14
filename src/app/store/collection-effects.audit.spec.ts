@@ -34,7 +34,9 @@ for (const kind of ['deck', 'collection'] as const) {
       effects =
         kind === 'deck'
           ? new DeckEffects(new Actions(actions), api, toast, store)
-          : new CollectionEffects(new Actions(actions), api, toast, store);
+          : new CollectionEffects(new Actions(actions), api, toast, store, {
+              url: '/collection',
+            } as never);
     });
     const create = () =>
       kind === 'deck'

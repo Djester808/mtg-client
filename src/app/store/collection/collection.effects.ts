@@ -1,6 +1,7 @@
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
@@ -24,18 +25,41 @@ import { describeHttpError } from '../../utils/http-error.utils';
 /** The HTTP status of a failed load; 0 when the request never got a response. */
 const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
 
+/** What each query field is called on screen, for a 400 that names the field. */
+const FIELD_NAMES: Record<string, string> = {
+  Query: 'The search',
+  Language: 'The language code',
+  Tag: 'The tag',
+};
+
 /**
- * The server's reason for refusing a collection query — a 400 past a request limit or a
- * 429 — for the filter bar; null for any other failure. A 400 from model validation has no
- * `detail`, only `errors`, so its first field message is the reason.
+ * Why the server refused a collection query — a 400 past a request limit or a 429 — in a
+ * sentence for the filter bar; null for any other failure.
+ *
+ * Only a ProblemDetails object is read, and a non-JSON body (a proxy's HTML page, plain
+ * text) is never shown. A `detail` comes from the API's own handler, which writes it for
+ * people ("Too many searches. Wait 3 seconds and try again."), so it is shown as sent. A
+ * 400 from model validation has no detail, and its field messages are written for
+ * developers ("The field Query must be a string with a maximum length of 200."), so a length
+ * limit is reworded from the field and the number, and anything else gets a fixed sentence.
  */
 const queryNoticeOf = (err: unknown): string | null => {
   if (!(err instanceof HttpErrorResponse) || (err.status !== 400 && err.status !== 429)) {
     return null;
   }
-  const body = err.error as { detail?: string; errors?: Record<string, string[]> } | null;
-  const firstFieldError = body?.detail ? undefined : Object.values(body?.errors ?? {}).flat()[0];
-  return firstFieldError ?? describeHttpError(err, 'The server refused this search.');
+  const body =
+    err.error && typeof err.error === 'object'
+      ? (err.error as { detail?: unknown; errors?: Record<string, unknown> })
+      : {};
+  if (typeof body.detail === 'string' && body.detail) return body.detail;
+  if (err.status === 429) return 'Too many searches. Wait a moment and try again.';
+  for (const [field, messages] of Object.entries(body.errors ?? {})) {
+    const limit = /maximum length of (\d+)/.exec(
+      String(Array.isArray(messages) ? messages[0] : ''),
+    );
+    if (limit) return `${FIELD_NAMES[field] ?? 'A filter'} can be at most ${limit[1]} characters.`;
+  }
+  return 'The server could not run this search. Check the filters and try again.';
 };
 
 @Injectable()
@@ -333,7 +357,9 @@ export class CollectionEffects {
             // A refused query is explained in the filter bar, next to the box that caused it.
             if (!action.queryNotice)
               this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
-          } else if (collections.length > 0) {
+            // The detail page loads the list too, for its pickers. A failure there is not the
+            // page's own, and the toast would sit over the page's error panel.
+          } else if (collections.length > 0 && this.onListPage()) {
             this.toast.error("Collections couldn't refresh. Showing what was last loaded.");
           }
         }),
@@ -381,5 +407,10 @@ export class CollectionEffects {
     private api: CollectionApiService,
     private toast: ToastService,
     private store: Store<AppState>,
+    private router: Router,
   ) {}
+
+  private onListPage(): boolean {
+    return this.router.url.split(/[?#]/)[0] === '/collection';
+  }
 }

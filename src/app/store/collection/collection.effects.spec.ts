@@ -20,6 +20,7 @@ describe('CollectionEffects — load failures', () => {
   let state: BehaviorSubject<StoreShape>;
   let effects: CollectionEffects;
   let sub: Subscription | undefined;
+  let router: { url: string };
 
   const col = (id: string): CollectionDto => ({
     id,
@@ -38,12 +39,14 @@ describe('CollectionEffects — load failures', () => {
     state = new BehaviorSubject<StoreShape>({
       collection: { activeCollection: null, collections: [] },
     });
+    router = { url: '/collection' };
     const store = { select: (selector: (s: unknown) => unknown) => state.pipe(map(selector)) };
     effects = new CollectionEffects(
       new Actions(actions),
       api as never,
       toast as never,
       store as never,
+      router as never,
     );
   });
 
@@ -92,12 +95,60 @@ describe('CollectionEffects — load failures', () => {
     return (out[0] as ReturnType<typeof CollectionActions.refreshCollectionFailure>).queryNotice;
   };
 
-  it("carries a 400's first field error, which model validation sends in place of a detail", () => {
-    const notice = refused(400, {
-      title: 'One or more validation errors occurred.',
-      errors: { Query: ['The field Query must be a string with a maximum length of 200.'] },
-    });
-    expect(notice).toBe('The field Query must be a string with a maximum length of 200.');
+  const validation = (field: string, message: string) => ({
+    title: 'One or more validation errors occurred.',
+    errors: { [field]: [message] },
+  });
+
+  it("rewords a 400's length limit in plain words, naming the field the user typed in", () => {
+    expect(
+      refused(
+        400,
+        validation('Query', 'The field Query must be a string with a maximum length of 200.'),
+      ),
+    ).toBe('The search can be at most 200 characters.');
+    expect(
+      refused(
+        400,
+        validation('Language', 'The field Language must be a string with a maximum length of 32.'),
+      ),
+    ).toBe('The language code can be at most 32 characters.');
+    expect(
+      refused(
+        400,
+        validation('Tag', 'The field Tag must be a string with a maximum length of 64.'),
+      ),
+    ).toBe('The tag can be at most 64 characters.');
+  });
+
+  it('calls a field it has no name for "A filter"', () => {
+    expect(
+      refused(
+        400,
+        validation('SetCode', 'The field SetCode must be a string with a maximum length of 8.'),
+      ),
+    ).toBe('A filter can be at most 8 characters.');
+  });
+
+  it("never shows a 400's developer wording for any other rule", () => {
+    expect(refused(400, validation('Page', 'The field Page must be between 1 and 10000.'))).toBe(
+      'The server could not run this search. Check the filters and try again.',
+    );
+  });
+
+  it("shows a 400's detail, which the API's own handler writes for people", () => {
+    expect(refused(400, { title: 'Bad Request', detail: 'Pick at most 5 colours.' })).toBe(
+      'Pick at most 5 colours.',
+    );
+  });
+
+  it('never shows a body that is not ProblemDetails JSON', () => {
+    expect(refused(400, '<html><body>Bad Request</body></html>')).toBe(
+      'The server could not run this search. Check the filters and try again.',
+    );
+    expect(refused(429, 'Rate limit exceeded by upstream proxy')).toBe(
+      'Too many searches. Wait a moment and try again.',
+    );
   });
 
   it("carries a 429's detail", () => {
@@ -106,12 +157,14 @@ describe('CollectionEffects — load failures', () => {
     );
   });
 
-  it('says too many requests for a bare 429', () => {
-    expect(refused(429, null)).toBe('Too many requests — please wait a moment');
+  it('says too many searches for a bare 429', () => {
+    expect(refused(429, null)).toBe('Too many searches. Wait a moment and try again.');
   });
 
-  it('says the search was refused for a bare 400', () => {
-    expect(refused(400, null)).toBe('The server refused this search.');
+  it('says the search could not run for a bare 400', () => {
+    expect(refused(400, null)).toBe(
+      'The server could not run this search. Check the filters and try again.',
+    );
   });
 
   it('carries no notice for a failure that is not a refused query', () => {
@@ -146,6 +199,21 @@ describe('CollectionEffects — load failures', () => {
     expect(toast.error).not.toHaveBeenCalled();
 
     state.next({ collection: { activeCollection: null, collections: [col('a')] } });
+    actions.next(CollectionActions.loadCollectionsFailure({ status: 0 }));
+    expect(toast.error).toHaveBeenCalledOnceWith(
+      "Collections couldn't refresh. Showing what was last loaded.",
+    );
+  });
+
+  it("does not toast the list's failed refresh on a collection's page, over its own panel", () => {
+    // The detail page loads the list too, for its pickers.
+    sub = effects.notifyLoadFailure$.subscribe();
+    state.next({ collection: { activeCollection: null, collections: [col('a')] } });
+    router.url = '/collection/col-1';
+    actions.next(CollectionActions.loadCollectionsFailure({ status: 0 }));
+    expect(toast.error).not.toHaveBeenCalled();
+
+    router.url = '/collection?view=grid';
     actions.next(CollectionActions.loadCollectionsFailure({ status: 0 }));
     expect(toast.error).toHaveBeenCalledOnceWith(
       "Collections couldn't refresh. Showing what was last loaded.",

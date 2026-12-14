@@ -2,6 +2,7 @@ import { collectionReducer, CollectionState } from './collection.reducer';
 import { CollectionActions } from './collection.actions';
 import { CollectionDetailDto, CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
+import { selectCollectionListView } from './collection.selectors';
 
 function initialState(): CollectionState {
   return {
@@ -83,6 +84,21 @@ describe('collectionReducer', () => {
     );
     expect(state.listLoading).toBeFalse();
     expect(state.listError).toEqual({ status: 503 });
+  });
+
+  // Repro from the #38 review: a background refresh fails over a loaded list, then the user
+  // deletes every collection. The page must say there are none, not that they didn't load.
+  it('records no list error for a failed refresh over a loaded list, so deleting the last one reads empty', () => {
+    let state = collectionReducer(
+      initialState(),
+      CollectionActions.loadCollectionsSuccess({ collections: [makeCollectionDto({ id: 'a' })] }),
+    );
+    state = collectionReducer(state, CollectionActions.loadCollectionsFailure({ status: 0 }));
+    expect(state.listError).toBeNull();
+    state = collectionReducer(state, CollectionActions.deleteCollectionSuccess({ id: 'a' }));
+    expect(
+      selectCollectionListView.projector(state.collections, state.listLoading, state.listError),
+    ).toBe('empty');
   });
 
   it('keeps the list error while a retry is in flight so the panel stays and goes busy', () => {

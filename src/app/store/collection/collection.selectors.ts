@@ -29,7 +29,7 @@ export const selectActiveCollectionError = createSelector(
 
 /**
  * Which one of the list page's states is showing. Collections already on screen win over
- * an error — a failed refresh toasts and leaves the grid where it is.
+ * a refresh in flight and over an error: the grid stays put, and a failed refresh toasts.
  */
 export type CollectionListView = 'failed' | 'loading' | 'empty' | 'ready';
 
@@ -40,7 +40,7 @@ export const selectCollectionListView = createSelector(
   (collections, loading, error): CollectionListView =>
     error && !collections.length
       ? 'failed'
-      : loading && !error
+      : loading && !collections.length
         ? 'loading'
         : collections.length
           ? 'ready'

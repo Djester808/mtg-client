@@ -44,10 +44,12 @@ export const collectionReducer = createReducer(
     listError: null,
     collections,
   })),
+  // Recorded only when nothing is on screen: a failed refresh over a loaded list is a toast,
+  // and an error kept from it would say "didn't load" once the user deleted the last one.
   on(CollectionActions.loadCollectionsFailure, (state, { status }) => ({
     ...state,
     listLoading: false,
-    listError: { status },
+    listError: state.collections.length ? null : { status },
   })),
 
   // Load one. The error survives a retry of the same collection, for the same reason.
