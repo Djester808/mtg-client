@@ -12,6 +12,7 @@ import { CommonModule } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
+import { ScanFrameService } from '../../services/scan-frame.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
@@ -76,7 +77,6 @@ export class CardScannerComponent implements OnDestroy {
   finish: CardFinish = 'nonfoil';
 
   @ViewChild('videoEl') videoEl!: ElementRef<HTMLVideoElement>;
-  @ViewChild('canvasEl') canvasEl!: ElementRef<HTMLCanvasElement>;
   @ViewChild('overlayEl') overlayEl!: ElementRef<HTMLCanvasElement>;
 
   state: ScanState = 'idle';
@@ -109,6 +109,7 @@ export class CardScannerComponent implements OnDestroy {
   constructor(
     private gameApi: CardApiService,
     private printingsApi: PrintingsService,
+    private frames: ScanFrameService,
     private cdr: ChangeDetectorRef,
     private host: ElementRef<HTMLElement>,
   ) {}
@@ -394,7 +395,9 @@ export class CardScannerComponent implements OnDestroy {
     this.cdr.markForCheck();
 
     try {
-      const imageBase64 = this.captureFrame();
+      // Shrunk to the scanner's caps first: the model bills by the pixel, and the API
+      // refuses a frame past them.
+      const imageBase64 = await this.frames.capture(this.videoEl.nativeElement);
       const result = await firstValueFrom(this.gameApi.identifyCard(imageBase64));
 
       if (!this.active || this.state !== 'previewing') return;
@@ -447,15 +450,6 @@ export class CardScannerComponent implements OnDestroy {
   scanNow(): void {
     if (!this.cardDetected || this.analyzing || this.scanInFlight) return;
     this.triggerScan();
-  }
-
-  private captureFrame(): string {
-    const video = this.videoEl.nativeElement;
-    const canvas = this.canvasEl.nativeElement;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d')!.drawImage(video, 0, 0);
-    return canvas.toDataURL('image/jpeg', 0.88).split(',')[1];
   }
 
   // ---- printings ----------------------------------------

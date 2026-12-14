@@ -96,10 +96,9 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     expect(parseFloat(menu.style.top)).toBeCloseTo(r.bottom + 4, 0);
     expect(menu.style.bottom).toBe('');
     expect(menu.style.transformOrigin).toBe('right top');
-    expect(parseFloat(menu.style.right)).toBeCloseTo(
-      document.documentElement.clientWidth - r.right,
-      0,
-    );
+    expect(menu.style.width).toBe('200px');
+    expect(parseFloat(menu.style.left)).toBeCloseTo(r.right - 200, 0);
+    expect(menu.getBoundingClientRect().right).toBeCloseTo(r.right, 0);
   });
 
   it('follows the trigger when the page scrolls under an open menu', () => {
@@ -161,8 +160,12 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       expect(menu().style.right).toBe('');
       expect(menu().style.transformOrigin).toBe('left top');
       expect(menu().getBoundingClientRect().left).toBeCloseTo(r.left, 0);
-      expect(menu().style.minWidth).toBe('200px');
-      expect(menu().style.maxWidth).toBe('280px');
+      expect(menu().style.width).toBe('200px');
+      // Downward, it may grow to the foot of the safe area, less the 4px edge.
+      expect(parseFloat(menu().style.maxHeight)).toBeCloseTo(
+        root.clientHeight - 4 - (r.bottom + 4),
+        0,
+      );
     });
 
     it('keeps a left-edge menu off the glass and out of a left inset', () => {
@@ -179,8 +182,7 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       safe('right', 30);
       place({ top: '0', right: '0' });
       open();
-      expect(menu().style.left).toBe('');
-      expect(parseFloat(menu().style.right)).toBeCloseTo(34, 0);
+      expect(parseFloat(menu().style.left)).toBeCloseTo(root.clientWidth - 34 - 200, 0);
       expect(menu().getBoundingClientRect().right).toBeCloseTo(root.clientWidth - 34, 0);
     });
 
@@ -189,8 +191,7 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       place({ top: '0', left: '0' });
       open();
       expect(menu().style.left).toBe('4px');
-      expect(menu().style.maxWidth).toBe('142px');
-      expect(menu().style.minWidth).toBe('142px');
+      expect(menu().style.width).toBe('142px');
       expect(menu().getBoundingClientRect().right).toBeLessThanOrEqual(150 - 4 + 0.5);
     });
 
@@ -198,18 +199,27 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       safe('left', root.clientWidth - 200);
       place({ top: '0', right: '0' });
       open();
-      expect(menu().style.right).toBe('4px');
-      expect(menu().style.maxWidth).toBe('192px');
-      expect(menu().style.minWidth).toBe('192px');
+      expect(parseFloat(menu().style.left)).toBeCloseTo(root.clientWidth - 196, 0);
+      expect(menu().style.width).toBe('192px');
     });
 
-    it('opens above when a bottom inset leaves no room below', () => {
+    it('opens above when a bottom inset leaves no room below, pinned by its bottom edge', () => {
       safe('bottom', root.clientHeight - 260);
       const r = place({ top: '200px', left: '0' });
       open();
       expect(menu().style.top).toBe('');
       expect(menu().style.transformOrigin).toBe('left bottom');
       expect(parseFloat(menu().style.bottom)).toBeCloseTo(root.clientHeight - r.top + 4, 0);
+      // It may grow up to the top of the safe area, less the 4px edge, and no further.
+      expect(parseFloat(menu().style.maxHeight)).toBeCloseTo(r.top - 4 - 4, 0);
+    });
+
+    it('stops an upward menu at the top inset', () => {
+      safe('top', 60);
+      safe('bottom', root.clientHeight - 260);
+      const r = place({ top: '200px', left: '0' });
+      open();
+      expect(parseFloat(menu().style.maxHeight)).toBeCloseTo(r.top - 4 - (60 + 4), 0);
     });
 
     it('opens below when the top inset leaves less room above than below', () => {
@@ -249,8 +259,23 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       const r = place({ top: '0', left: `${root.clientWidth / 2 - 22}px` });
       expect(r.left + r.width / 2).toBeCloseTo(root.clientWidth / 2, 0);
       open();
-      expect(menu().style.left).toBe('');
-      expect(parseFloat(menu().style.right)).toBeCloseTo(root.clientWidth - r.right, 0);
+      expect(menu().style.transformOrigin).toBe('right top');
+      expect(parseFloat(menu().style.left)).toBeCloseTo(r.right - 200, 0);
+    });
+
+    it('sizes a profile menu, two items, for its own height', () => {
+      // Two 44px items and a 2px border: 90px. Room of 98px below (90 + gap + edge) fits.
+      safe('bottom', root.clientHeight - (200 + 44 + 98));
+      create('Profile');
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.position = 'fixed';
+      Object.assign(host.style, { top: '200px', left: '0' });
+      open();
+      expect(menu().style.bottom).toBe('');
+      fixture.componentInstance.close(false);
+      safe('bottom', root.clientHeight - (200 + 44 + 97));
+      open();
+      expect(menu().style.top).toBe('');
     });
   });
 

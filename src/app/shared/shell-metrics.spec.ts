@@ -40,32 +40,32 @@ describe('navBarBottom', () => {
 
 describe('safeAreaBox', () => {
   const root = document.documentElement;
-  const edges = ['top', 'right', 'bottom', 'left'];
+  const EDGES = ['top', 'right', 'bottom', 'left'] as const;
+  // A fixed box is laid out against the viewport less any scrollbar, as the menus are.
+  const viewport = () => ({ left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight });
 
-  afterEach(() => edges.forEach((e) => root.style.removeProperty(`--safe-${e}`)));
+  afterEach(() => EDGES.forEach((edge) => root.style.removeProperty(`--safe-${edge}`)));
 
-  it('is the whole viewport where the screen has no insets', () => {
-    expect(safeAreaBox(document)).toEqual({
-      top: 0,
-      right: root.clientWidth,
-      bottom: root.clientHeight,
-      left: 0,
-    });
+  it('is the whole viewport where the screen has no notch', () => {
+    expect(safeAreaBox(document)).toEqual(viewport());
   });
 
-  it('stands each edge in by its own inset', () => {
-    edges.forEach((e, i) => root.style.setProperty(`--safe-${e}`, `${(i + 1) * 10}px`));
+  it('comes in from each edge by that edge inset on a notched screen', () => {
+    // A phone on its side: the notch on the left, the rounded corners on the right.
+    [47, 21, 34, 59].forEach((px, i) => root.style.setProperty(`--safe-${EDGES[i]}`, `${px}px`));
+    const { right, bottom } = viewport();
     expect(safeAreaBox(document)).toEqual({
-      top: 10,
-      right: root.clientWidth - 20,
-      bottom: root.clientHeight - 30,
-      left: 40,
+      left: 59,
+      top: 47,
+      right: right - 21,
+      bottom: bottom - 34,
     });
   });
 
   it('leaves nothing behind in the page it measured', () => {
-    const count = document.body.childElementCount;
+    const probes = () => document.querySelectorAll('div[style*="--safe-"]').length;
+    const before = probes();
     safeAreaBox(document);
-    expect(document.body.childElementCount).toBe(count);
+    expect(probes()).toBe(before);
   });
 });

@@ -45,6 +45,13 @@
   @include popup-menu-panel;
   // Above the page and the navbar, below the dialogs (1200).
   z-index: 1100;
+
+  // placeMenu() caps the height to the room on the side it opens; past that, scroll. The
+  // width is set from TypeScript and may be narrower than the panel's 160px on a tight screen.
+  & {
+    overflow-y: auto;
+    min-width: 0;
+  }
 }
 
 @include popup-menu-keyframes;
