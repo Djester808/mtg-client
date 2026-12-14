@@ -16,6 +16,7 @@ import {
   CardDto,
   SynergyScore,
 } from '../models/card.models';
+import { ManaColor } from '../models/enums';
 
 export interface DeckDto {
   id: string;
@@ -31,6 +32,34 @@ export interface DeckDto {
   updatedAt: string;
 }
 
+/** Why a whole deck is not a legal Commander deck (server rules, CR 903 / 702.124). */
+export type DeckLegalityIssue =
+  | 'DeckSize'
+  | 'NoCommander'
+  | 'CommanderNotInDeck'
+  | 'IneligibleCommander'
+  | 'IncompatiblePair';
+
+/** Why one card cannot be in this Commander deck. */
+export type CardLegalityIssue = 'NotLegal' | 'Banned' | 'TooManyCopies' | 'ColorIdentity';
+
+export interface DeckLegalityCardDto {
+  oracleId: string;
+  name: string;
+  copies: number;
+  issues: CardLegalityIssue[];
+  /** Colours outside the commanders' combined identity, WUBRG order; empty unless ColorIdentity. */
+  outsideColors: ManaColor[];
+}
+
+/** The server's Commander verdict; the client renders it and never re-derives the rules. */
+export interface DeckLegalityDto {
+  isLegal: boolean;
+  cardCount: number;
+  issues: DeckLegalityIssue[];
+  cards: DeckLegalityCardDto[];
+}
+
 export interface DeckDetailDto {
   id: string;
   name: string;
@@ -44,6 +73,8 @@ export interface DeckDetailDto {
   createdAt: string;
   updatedAt: string;
   cards: CollectionCardDto[];
+  /** Present only on a Commander deck. */
+  legality?: DeckLegalityDto | null;
 }
 
 export interface CreateDeckRequest {
@@ -185,6 +216,11 @@ export class DeckApiService {
 
   getDeck(id: string): Observable<DeckDetailDto> {
     return this.http.get<DeckDetailDto>(`${this.base}/${id}`);
+  }
+
+  /** Commander legality alone, to recheck after a card edit; null (204) outside Commander. */
+  getDeckLegality(id: string): Observable<DeckLegalityDto | null> {
+    return this.http.get<DeckLegalityDto | null>(`${this.base}/${id}/legality`);
   }
 
   createDeck(req: CreateDeckRequest): Observable<DeckDetailDto> {

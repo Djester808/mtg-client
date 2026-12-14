@@ -112,9 +112,16 @@ export const deckReducer = createReducer(
             secondaryCommanderOracleId: deck.secondaryCommanderOracleId ?? null,
             tags: deck.tags,
             notes: deck.notes,
+            legality: deck.legality ?? null,
           }
         : state.activeDeck,
   })),
+
+  on(DeckActions.refreshLegalitySuccess, (state, { deckId, legality }) =>
+    state.activeDeck?.id === deckId
+      ? { ...state, activeDeck: { ...state.activeDeck, legality } }
+      : state,
+  ),
 
   on(DeckActions.deleteDeck, (state, { id }) => ({
     ...state,

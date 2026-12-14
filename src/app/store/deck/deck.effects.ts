@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
+  EMPTY,
   catchError,
   concatMap,
   filter,
@@ -152,6 +153,27 @@ export class DeckEffects {
           catchError((err) =>
             of(DeckActions.removeCardFailure({ deckId, error: describeHttpError(err) })),
           ),
+        ),
+      ),
+      restartOnSessionChange(this.actions$),
+    ),
+  );
+
+  // Legality is the server's (one rule source), so a card edit that landed asks for the new
+  // verdict. switchMap: only the latest answer matters while edits are still arriving.
+  refreshLegality$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(
+        DeckActions.addCardSuccess,
+        DeckActions.updateCardSuccess,
+        DeckActions.removeCardSuccess,
+      ),
+      switchMap(({ deckId }) =>
+        this.api.getDeckLegality(deckId).pipe(
+          map((legality) => DeckActions.refreshLegalitySuccess({ deckId, legality })),
+          // The verdict on screen stays until the next edit lands; a failed recheck is not
+          // worth a toast.
+          catchError(() => EMPTY),
         ),
       ),
       restartOnSessionChange(this.actions$),

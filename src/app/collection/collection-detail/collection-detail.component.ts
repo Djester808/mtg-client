@@ -1,6 +1,8 @@
 import { CollectionQueryState } from '../../services/collection-query-state';
 import { CollectionPageService } from '../../services/collection-page.service';
 import { VirtualContentDirective } from '../../shared/virtual-content.directive';
+import { BreakpointsService } from '../../shared/breakpoints.service';
+import { TileQtySheetComponent } from './tile-qty-sheet/tile-qty-sheet.component';
 import { inject } from '@angular/core';
 import { CopyLanguagePickerComponent } from '../../components/copy-language-picker/copy-language-picker.component';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
@@ -105,6 +107,7 @@ export type CollectionDensity = 'full' | 'half' | 'name';
     CardGridFiltersComponent,
     CardTileComponent,
     LoadErrorComponent,
+    TileQtySheetComponent,
   ],
   templateUrl: './collection-detail.component.html',
   styleUrls: ['./collection-detail.component.scss'],
@@ -196,6 +199,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** Sections for the grid, memoized by the service on (cards identity, mode). */
   readonly paging = inject(CollectionPageService);
   readonly queries = inject(CollectionQueryState);
+  private readonly breakpoints = inject(BreakpointsService);
   getGroups(collection: CollectionDetailDto): CardSection[] {
     const rows = this.paging.rows(
       collection,
@@ -759,8 +763,24 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   tileInfoId: string | null = null;
   private lastTileClick: { id: string; time: number } | null = null;
 
+  /** The tile whose quantity sheet a touch tap opened, or null. */
+  qtySheetId: string | null = null;
+
   onTileClick(card: CollectionCardDto, e: MouseEvent): void {
     e.stopPropagation();
+    // A finger cannot hover, so the strip never appears for it, and a double tap is a
+    // zoom gesture before it is a modal. One tap raises the tile's controls instead.
+    if (!this.selectMode && this.isTouchTap(e)) {
+      this.lastTileClick = null;
+      this.tileInfoId = null;
+      // A tap focuses nothing, so the sheet would hand focus back to the page on close.
+      // Focus the tile first: the sheet takes the focused element as its opener.
+      (e.target as Element | null)
+        ?.closest<HTMLElement>('.card-wrap')
+        ?.focus({ preventScroll: true });
+      this.qtySheetId = card.id;
+      return;
+    }
     const now = performance.now();
     if (this.lastTileClick?.id === card.id && now - this.lastTileClick.time < 350) {
       this.lastTileClick = null;
@@ -771,6 +791,35 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.lastTileClick = { id: card.id, time: now };
     this.tileInfoId = this.tileInfoId === card.id ? null : card.id;
     this.cdr.markForCheck();
+  }
+
+  /**
+   * The click says which pointer made it. A browser whose click is not a PointerEvent
+   * falls back to the device question the stylesheet asks.
+   */
+  private isTouchTap(e: MouseEvent): boolean {
+    const pointerType = (e as Partial<PointerEvent>).pointerType;
+    return pointerType === undefined ? this.breakpoints.isTouch() : pointerType === 'touch';
+  }
+
+  /** The open sheet's card as the page now holds it; null once it has left the page. */
+  qtySheetCard(groups: CardSection[]): CollectionCardDto | null {
+    const id = this.qtySheetId;
+    if (id === null) return null;
+    const card = groups.flatMap((g) => g.cards).find((c) => c.id === id) ?? null;
+    // Gone for good (the last copy was removed): forget it, so an Undo that brings the
+    // card back does not reopen a sheet nobody asked for.
+    if (!card) this.qtySheetId = null;
+    return card;
+  }
+
+  closeQtySheet(): void {
+    this.qtySheetId = null;
+  }
+
+  openCardFromSheet(card: CollectionCardDto): void {
+    this.closeQtySheet();
+    this.openCard(card);
   }
 
   // ---- Card-grid set dropdown ------------------------------------

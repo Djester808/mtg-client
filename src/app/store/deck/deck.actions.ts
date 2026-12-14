@@ -4,7 +4,12 @@ import {
   AddCardToCollectionRequest,
   UpdateCollectionCardRequest,
 } from '../../models/card.models';
-import { DeckDto, DeckDetailDto, UpdateDeckRequest } from '../../services/deck-api.service';
+import {
+  DeckDto,
+  DeckDetailDto,
+  DeckLegalityDto,
+  UpdateDeckRequest,
+} from '../../services/deck-api.service';
 
 export const DeckActions = createActionGroup({
   source: 'Deck',
@@ -39,6 +44,9 @@ export const DeckActions = createActionGroup({
     // Re-fetch the active deck without blanking it (used to resync after a
     // failed optimistic card mutation).
     'Refresh Deck': props<{ id: string }>(),
+
+    // The server's Commander verdict, rechecked after each card edit lands.
+    'Refresh Legality Success': props<{ deckId: string; legality: DeckLegalityDto | null }>(),
 
     // Add card
     'Add Card': props<{ deckId: string; request: AddCardToCollectionRequest }>(),

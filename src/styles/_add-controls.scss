@@ -2,6 +2,8 @@
 // added (suggestion rows, search rows, browse pools) presents the same buttons. Extracted
 // from the deck-suggestions panel's row buttons, which set the look.
 
+@use 'breakpoints' as *;
+
 @mixin icon-action-btn {
   flex-shrink: 0;
   width: 28px;
@@ -136,18 +138,22 @@
 }
 
 @mixin tile-ctrl-btn-inc {
-  &:hover {
-    background: rgba(74, 222, 128, 0.15);
-    border-color: #4ade80;
-    color: #4ade80;
+  @include can-hover {
+    &:hover {
+      background: rgba(74, 222, 128, 0.15);
+      border-color: #4ade80;
+      color: #4ade80;
+    }
   }
 }
 
 @mixin tile-ctrl-btn-dec {
-  &:hover {
-    background: rgba(248, 113, 113, 0.15);
-    border-color: #f87171;
-    color: #f87171;
+  @include can-hover {
+    &:hover {
+      background: rgba(248, 113, 113, 0.15);
+      border-color: #f87171;
+      color: #f87171;
+    }
   }
 }
 
@@ -282,6 +288,14 @@
   }
 }
 
+// The strip at rest: below the art, invisible and unclickable. Also what a host applies
+// to keep it down while something else owns the tile (an open description, a touch tap).
+@mixin tile-hover-strip-hidden {
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
 // The control strip that slides up over the card art when the tile is hovered
 // (or focused, for keyboard users). Resting tiles stay pure card art.
 @mixin tile-hover-strip {
@@ -297,9 +311,7 @@
   background: rgba(10, 8, 14, 0.9);
   border-top: 1px solid var(--border-dim);
   backdrop-filter: blur(4px);
-  transform: translateY(100%);
-  opacity: 0;
-  pointer-events: none;
+  @include tile-hover-strip-hidden;
   transition:
     transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.15s ease;
