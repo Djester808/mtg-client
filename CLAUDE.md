@@ -400,6 +400,20 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
   combined with a glob; pass several with commas. A bare file path mutates the whole file.
   Report the mutation score of the changed code; kill every surviving mutant with an assertion or explain it.
   This matches the coverage gate above: neither asks you to pay down a whole file for a two-line change.
+  - **CI measures it on every pull request.** The `mutation` workflow runs `node tools/mutation/gate.js`
+    over the lines the PR adds or edits in `src/**/*.ts` (specs excluded). It fails when that code scores below
+    `MUTATION_THRESHOLD` (80%), when the change edits more than `MUTATION_MAX_LINES` source lines, or when
+    StrykerJS does not finish in `MUTATION_TIMEOUT_MIN`, and it posts the score and every surviving mutant
+    on the PR. Run the same command before you push: `node tools/mutation/gate.js --base origin/master`.
+  - **It runs twice, because per-test coverage under-counts here.** With `perTest` coverage StrykerJS runs
+    only the specs it saw cover a mutant, and specs that reach the code through async work or a store
+    subscription are missed, so mutants they kill come back Survived. The gate reruns the lines of every
+    mutant the first pass left alive with `coverageAnalysis: all`. Do the same by hand
+    (`--coverageAnalysis all`) before you call a survivor real.
+  - **Explain a mutant no test can kill in the code, not in a lower threshold.** Put
+    `// Stryker disable next-line <Mutator>: <reason>` above it. The gate fails a disable comment with no
+    reason, and lists every ignored mutant with its reason on the PR for the reviewer.
+  - The check is advisory: it is not in the master ruleset's required checks.
 - **Worth having around.** One distinct behaviour per test, a name that states it, deterministic and fast, and
   missed if deleted. No duplicate, tautological or framework-only tests (getters, DI wiring, "should create").
   Delete the ones a change makes redundant.
