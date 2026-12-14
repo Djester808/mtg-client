@@ -177,9 +177,11 @@ describe('DeckListComponent — focus after an inline rename', () => {
       input.value = text;
       input.dispatchEvent(new Event('input'));
     };
-    const press = (key: string): void => {
-      input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const press = (key: string): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      input.dispatchEvent(event);
       fixture.detectChanges();
+      return event;
     };
     return { fixture, store, input, type, press, menuButton };
   }
@@ -216,6 +218,12 @@ describe('DeckListComponent — focus after an inline rename', () => {
     fixture.detectChanges();
     expect(store.dispatch).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(menuButton('Other'));
+  });
+
+  it('Enter cancels its own key press, or the button that takes focus is pressed by it and reopens the menu', async () => {
+    const { type, press } = await renaming();
+    type('New Name');
+    expect(press('Enter').defaultPrevented).toBeTrue();
   });
 
   it('Enter saves once: the blur it causes does not save again', async () => {

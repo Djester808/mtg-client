@@ -83,7 +83,7 @@
               aria-label="Deck name"
               [(ngModel)]="renameDraft"
               (click)="$event.stopPropagation()"
-              (keydown.enter)="commitRename(deck)"
+              (keydown.enter)="$event.preventDefault(); commitRename(deck)"
               (keydown.escape)="cancelRename()"
               (blur)="commitRename(deck, $event.relatedTarget === null)"
               autofocus
