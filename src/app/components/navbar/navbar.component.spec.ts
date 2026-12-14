@@ -165,6 +165,8 @@ describe('NavbarComponent avatar', () => {
 
     expect(fixture.componentInstance.avatarUrl()).toBe('/api/users/Nissa/avatar?v=1');
     expect(fixture.nativeElement.querySelector('app-user-avatar img.ua-img')).toBeTruthy();
+    // The signed-in shell also reads the email verification status, in the same turn.
+    http.expectOne('/api/account');
     http.verify();
   });
 
@@ -185,6 +187,7 @@ describe('NavbarComponent avatar', () => {
 
     expect(profiles.myProfile()).toBeNull();
     expect(fixture.componentInstance.avatarUrl()).toBeNull();
+    http.expectOne('/api/account');
     http.verify();
   });
 });

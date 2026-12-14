@@ -4,6 +4,7 @@ import { CollectionCardDto } from '../../models/card.models';
 import { buildTypeLine } from '../../utils/card.utils';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
+import { CardOpenDirective } from '../../shared/card-open.directive';
 
 /**
  * One card's art surface: the image, its flip button, and the click-toggled description
@@ -24,7 +25,7 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 @Component({
   selector: 'app-card-tile',
   standalone: true,
-  imports: [CommonModule, ManaCostComponent, OracleSymbolsPipe],
+  imports: [CommonModule, ManaCostComponent, OracleSymbolsPipe, CardOpenDirective],
   templateUrl: './card-tile.component.html',
   styleUrls: ['./card-tile.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,6 +44,8 @@ export class CardTileComponent {
   @Output() flip = new EventEmitter<MouseEvent>();
   /** A click on the art itself, which the collection grid opens the modal from. */
   @Output() artClick = new EventEmitter<MouseEvent>();
+  /** Enter or Space on the tile: the page opens the card's details. */
+  @Output() details = new EventEmitter<void>();
 
   private typeLineMemo: { card: CollectionCardDto; value: string } | null = null;
 

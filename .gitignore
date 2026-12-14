@@ -65,8 +65,10 @@ client-run.log
 # Local verification logs
 *.log
 
-# StrykerJS sandbox and reports (npx stryker run)
+# StrykerJS sandbox and reports (npx stryker run), and the mutation gate's output
+# (node tools/mutation/gate.js)
 /.stryker-tmp
+/.mutation-gate
 /reports
 
 # Playwright visual suite output (baselines live in playwright/snapshots and ARE committed)

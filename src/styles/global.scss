@@ -1150,11 +1150,24 @@ app-card-search-panel {
   // While the description overlay is open, the strip stays down — otherwise it covers
   // the overlay's bottom (you are necessarily hovering while reading).
   .result-tile.has-info .card-bottom {
-    transform: translateY(100%);
-    opacity: 0;
-    pointer-events: none;
+    @include tile-hover-strip-hidden;
   }
 
+  // As on the deck's tiles: a touch tap raises the quantity sheet, so the sticky :hover a
+  // tap leaves behind, and the focus the sheet hands back to the card, must not slide the
+  // strip up too. It rises only for a key on one of its own controls.
+  @include touch {
+    .result-tile .card-bottom:not(:has(:focus-visible)) {
+      @include tile-hover-strip-hidden;
+    }
+  }
+}
+
+// The result tile's strip controls also render in the touch quantity sheet, which sits on
+// <body>, outside this panel (MtgEngine#244). The rules they need answer to the sheet's
+// wrapper there as well; for the panel itself they compile exactly as before.
+app-card-search-panel,
+.result-sheet-controls {
   .tile-actions-row {
     display: flex;
     align-items: center;
@@ -1192,7 +1205,9 @@ app-card-search-panel {
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+}
 
+app-card-search-panel {
   // ---- Panel header -------------------------------------------
 
   .panel-header {
@@ -1784,7 +1799,12 @@ app-card-search-panel {
     flex-shrink: 0;
     width: 108px;
   }
+}
 
+// The picker, fit and add/remove rules the result tile's strip shares with the result row:
+// they answer to the touch sheet's wrapper too (see the note above .tile-actions-row).
+app-card-search-panel,
+.result-sheet-controls {
   // Printing picker (app-select-menu) — sized to the row's set column.
   .result-set-menu {
     width: 100%;
@@ -1974,7 +1994,9 @@ app-card-search-panel {
     @include icon-action-btn;
     @include icon-action-btn-remove;
   }
+}
 
+app-card-search-panel {
   .violation-badge {
     display: inline-block;
     font-size: calc(9px * var(--text-scale, 1));
@@ -2805,12 +2827,16 @@ app-deck-detail {
   // beats the per-index inline z-index; paused while a drag is live so the ghost's
   // neighbors hold still.
   .groups-list:not(.is-drag-live) .visual-card:hover,
-  .groups-list .visual-card.has-info {
+  .groups-list .visual-card.has-info,
+  .groups-list .visual-card:has(:focus-visible) {
     z-index: 300 !important;
   }
 
+  // Keyboard focus lifts a card the same way; :focus-visible, so a mouse click on a strip
+  // button does not leave its card raised.
   .groups-list.is-free .free-card:not(.is-dragging):hover,
-  .groups-list.is-free .free-card.has-info {
+  .groups-list.is-free .free-card.has-info,
+  .groups-list.is-free .free-card:has(:focus-visible) {
     z-index: 300 !important;
   }
 
@@ -3080,6 +3106,21 @@ app-deck-detail {
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
+  }
+
+  // A row's open button (.card-open) covers the whole row; the row's own buttons sit above
+  // it, and the text row's hover-revealed buttons also show while the row has focus.
+  .card-row {
+    position: relative;
+  }
+
+  .card-actions,
+  .list-actions {
+    position: relative;
+  }
+
+  .list-row:focus-within .list-actions {
+    opacity: 1;
   }
 
   .qty-ctrl {
@@ -4026,9 +4067,17 @@ app-deck-detail {
   // strip (you are necessarily hovering while reading) covers the overlay's bottom.
   .visual-card.has-info .card-bottom,
   .free-card.has-info .card-bottom {
-    transform: translateY(100%);
-    opacity: 0;
-    pointer-events: none;
+    @include tile-hover-strip-hidden;
+  }
+
+  // A tap leaves a sticky :hover behind on a touch screen, which would slide the 22 px
+  // strip up under the finger, and the sheet hands focus back to the card when it closes.
+  // Touch gets the quantity sheet; the strip rises only for a key on one of its controls.
+  @include touch {
+    .visual-card .card-bottom:not(:has(:focus-visible)),
+    .free-card .card-bottom:not(:has(:focus-visible)) {
+      @include tile-hover-strip-hidden;
+    }
   }
 
   // Quantity control family — shared mixin; the deck strip has a single row, so it
@@ -6355,6 +6404,38 @@ app-deck-detail {
   &:hover {
     border-color: var(--gold);
     color: var(--accent-text);
+  }
+}
+
+// ---- Card open button -------------------------------------------
+//
+// A card tile's or a deck row's one keyboard stop (MtgEngine#258): an empty button
+// stretched over the art or the row and named by the card, so Tab reaches the card itself
+// and Enter opens it. Empty, so nothing is nested in it; the flip and quantity buttons sit
+// above it. Invisible until it has keyboard focus. Top level for the same reason as
+// `.ct-flip`: the deck's list rows carry it outside app-card-tile.
+//
+// A keyboard surface only: no pointer ever lands on it. A press, a click or a drag goes to
+// the art or the row under it, as it did before the button existed — the deck's reorder
+// drags skip presses on buttons, and the search tile's native drag starts from the tile.
+// No z-index: it is the first positioned child, so every positioned control after it (the
+// flip, the badges, the strip, a row's buttons) paints above its focus ring.
+.card-open {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  pointer-events: none;
+
+  // White ring at the edge with a dark ring inside it: visible on any card art, from a
+  // white-bordered card to a black one.
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.85);
   }
 }
 
