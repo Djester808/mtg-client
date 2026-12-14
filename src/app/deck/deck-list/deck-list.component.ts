@@ -31,6 +31,7 @@ import { CoverPickerModalComponent } from '../../components/cover-picker-modal/c
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
+import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -129,6 +130,9 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
   }
+
+  /** A tile keeps its element when the store hands back a new object for it, so focus stays on it. */
+  trackById = (_: number, deck: DeckDto): string => deck.id;
 
   private applySavedOrder(decks: DeckDto[]): void {
     const saved = localStorage.getItem(this.ORDER_KEY);
@@ -276,21 +280,33 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.host.nativeElement.querySelector<HTMLElement>('.rename-input')?.focus();
   }
 
-  commitRename(deck: DeckDto): void {
-    // Enter and Escape move focus back to the menu button, and the field's blur then calls
-    // this again: once the rename has ended, that call must not save (or save twice).
+  /**
+   * Saves the draft. Focus goes back to the tile's menu button unless the user sent it to
+   * another control (`returnFocus` false, a blur with a target). Enter and Escape move focus
+   * and the field's blur then calls this again: once the rename has ended, that call must not
+   * save (or save twice).
+   */
+  commitRename(deck: DeckDto, returnFocus = true): void {
     if (this.renamingDeckId !== deck.id) return;
     const name = this.renameDraft.trim();
     if (name && name !== deck.name) {
       this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, name }));
     }
-    this.renamingDeckId = null;
-    this.cdr.markForCheck();
+    this.endRename(deck.id, returnFocus);
   }
 
   cancelRename(): void {
+    if (this.renamingDeckId !== null) this.endRename(this.renamingDeckId, true);
+  }
+
+  private endRename(id: string, returnFocus: boolean): void {
     this.renamingDeckId = null;
     this.cdr.markForCheck();
+    if (!returnFocus) return;
+    // Render the list as the store now has it before looking for the tile: the field it
+    // replaced was the focused element.
+    this.cdr.detectChanges();
+    focusTileMenuButton(this.host.nativeElement, 'data-deck-id', id);
   }
 
   // ---- Import deck ----------------------------------------

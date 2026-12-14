@@ -77,7 +77,7 @@
               (click)="$event.stopPropagation()"
               (keydown.enter)="commitRename(col)"
               (keydown.escape)="cancelRename()"
-              (blur)="commitRename(col)"
+              (blur)="commitRename(col, $event.relatedTarget === null)"
               autofocus
             />
             <p class="col-desc" *ngIf="col.description && renamingColId !== col.id">
