@@ -704,6 +704,82 @@ describe('AiDeckBuilderComponent', () => {
       http.expectOne((r) => r.url === '/api/decks/deck-9' && r.method === 'DELETE').flush(null);
     });
 
+    /** Suggests, starts a build on a stubbed stream, and returns the stream. */
+    function startBuild(fixture: ComponentFixture<AiDeckBuilderComponent>) {
+      suggest(fixture, [commander()]);
+      const events = new Subject<BuildStreamEvent>();
+      spyOn(TestBed.inject(AiBuilderApiService), 'planBuildStream').and.returnValue(
+        events.asObservable(),
+      );
+      fixture.componentInstance.buildAround(commander());
+      http
+        .expectOne((r) => r.url === '/api/decks' && r.method === 'POST')
+        .flush({ id: 'deck-9', name: 'Test Commander', cards: [] });
+      return events;
+    }
+    function cleanUp(fixture: ComponentFixture<AiDeckBuilderComponent>) {
+      fixture.destroy();
+      http.expectOne((r) => r.url === '/api/decks/deck-9' && r.method === 'DELETE').flush(null);
+    }
+
+    it('focuses the deck when it first arrives, and leaves focus alone when the verdict follows', () => {
+      const fixture = create();
+      const events = startBuild(fixture);
+      events.next({ type: 'plan', plan: planFor('deck-9') });
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(el(fixture).querySelector('.ab-summary h2'));
+
+      // The player moves on while the deck is judged; the verdict must not pull them back.
+      const tab = el(fixture).querySelector<HTMLButtonElement>('[role="tab"]')!;
+      tab.focus();
+      expect(document.activeElement).toBe(tab);
+      events.next({ type: 'final', plan: planFor('deck-9') });
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(tab);
+      expect(fixture.componentInstance.planning).toBeFalse();
+      cleanUp(fixture);
+    });
+
+    it('saves the deck as a draft as soon as it arrives, before the verdict', () => {
+      localStorage.setItem(
+        'auth_token',
+        'x.' + btoa(JSON.stringify({ sub: 'early-owner' })) + '.x',
+      );
+      const key = 'compleat.draft.v1.early-owner.builder.current';
+      const fixture = create();
+      const events = startBuild(fixture);
+      localStorage.removeItem(key);
+      events.next({ type: 'plan', plan: planFor('deck-9') });
+      expect(localStorage.getItem(key) ?? '').toContain('"commanderName":"Test Commander"');
+      cleanUp(fixture);
+      localStorage.removeItem(key);
+    });
+
+    it('a failed build reads its reason out and keeps the commanders on screen', () => {
+      const fixture = create();
+      const events = startBuild(fixture);
+      events.next({ type: 'error', message: 'The model gave up.' });
+      fixture.detectChanges();
+      expect(fixture.componentInstance.step).toBe('commanders');
+      expect(fixture.componentInstance.planning).toBeFalse();
+      const alert = el(fixture).querySelector('[role="alert"]')!;
+      expect(alert.textContent!.trim()).toBe('The model gave up.');
+      expect(status(fixture)).toBe('');
+      cleanUp(fixture);
+    });
+
+    it('a plan with no cards has no tabs and an empty list, and does not break', () => {
+      const fixture = create();
+      const page = fixture.componentInstance;
+      page.step = 'plan';
+      page.plan = { ...planFor('d'), cards: [] };
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      expect(page.activeReviewTab).toBe('Lands');
+      expect(page.reviewRows).toEqual([]);
+      expect(el(fixture).querySelectorAll('[role="tab"]').length).toBe(0);
+    });
+
     it('the review groups are tabs: one in the Tab order, arrows move and select', () => {
       const fixture = create();
       const page = fixture.componentInstance;

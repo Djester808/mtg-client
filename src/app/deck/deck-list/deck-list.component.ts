@@ -322,6 +322,8 @@ export class DeckListComponent implements OnInit, OnDestroy {
         url: this.importTab === 'url' ? this.importUrl.trim() : undefined,
         format: this.importFormat,
       })
+      // The result renders into this view (detectChanges), which must still exist.
+      .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (result) => {
           this.importResult = result;

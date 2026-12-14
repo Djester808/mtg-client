@@ -451,7 +451,9 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     component.submitImport();
 
     const alert = el.querySelector<HTMLElement>('.import-modal [role="alert"]')!;
-    expect(alert.textContent).toContain('Import failed');
+    expect(alert.querySelector('.import-result-title')!.textContent!.trim()).toBe('Import failed');
+    // A failure with nothing to say for itself still says something.
+    expect(alert.querySelector('.import-result-sub')!.textContent!.trim()).toBe('Import failed.');
     expect(document.activeElement!.textContent!.trim()).toBe('← Back');
     expect(document.activeElement!.getAttribute('aria-describedby')).toBe('import-error-summary');
 
@@ -517,6 +519,23 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     expect(store.dispatch).not.toHaveBeenCalled();
     expect(component.renamingDeckId).toBeNull();
     expect(document.activeElement).toBe(el.querySelector('.menu-btn'));
+  });
+
+  it('closing the cover picker opened from the menu returns focus to the menu button', async () => {
+    const { el, fixture, component } = await withDecks();
+    const trigger = el.querySelector<HTMLButtonElement>('.menu-btn')!;
+    trigger.click();
+    fixture.detectChanges();
+    const cover = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (i) => i.textContent!.includes('Cover'),
+    )!;
+    cover.focus();
+    cover.click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-cover-picker-modal [role="dialog"]')).not.toBeNull();
+    component.closeCoverPicker();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('a menu item that opens a dialog hands focus to the menu button first, so the dialog can return it there', async () => {

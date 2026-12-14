@@ -798,6 +798,14 @@ export class AiDeckBuilderComponent implements OnDestroy {
       : (groups[0]?.role ?? this.reviewTab);
   }
 
+  /**
+   * Keeps each review tab's element when the plan is replaced (the verdict arrives with a
+   * fresh copy of the deck), so a tab that has keyboard focus keeps it.
+   */
+  trackGroup(_: number, group: { role: string }): string {
+    return group.role;
+  }
+
   /** Cards in the open tab only — the list is ninety-nine long unsplit. */
   get reviewRows(): StackedCard[] {
     const tab = this.activeReviewTab;

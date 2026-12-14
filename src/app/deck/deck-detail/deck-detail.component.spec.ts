@@ -3093,6 +3093,23 @@ describe('DeckDetailComponent — violation panel', () => {
       });
     }
 
+    // Removing a card or any other edit sends a new deck object. The check under the
+    // keyboard must be the same element afterwards, or focus drops to <body>.
+    it('keeps the focused check, and its focus, when the deck is replaced by an update', async () => {
+      const { fixture, store, check, component } = await judgedPage();
+      const before = check('color-id');
+      before.focus();
+      const first = component.violationChecks(judged(panelCards));
+      const updated = { ...judged(panelCards) };
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: updated } });
+      fixture.detectChanges();
+      expect(check('color-id')).toBe(before);
+      expect(document.activeElement).toBe(before);
+      // Worked out once per deck, not once per change detection.
+      expect(component.violationChecks(updated)).toBe(component.violationChecks(updated));
+      expect(component.violationChecks(updated)).not.toBe(first);
+    });
+
     it('a check that passes is text, not a control', async () => {
       const { el, store, fixture } = await judgedPage();
       const deck = judged([makeDeckCard({ id: 'ok', oracleId: 'ok' })]);
@@ -3469,6 +3486,11 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     fixture.detectChanges();
     expect(component.showFormatMenu).toBeFalse();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('names the format button in words, also when the deck has no format', async () => {
+    const { el } = await page(makeDeck([], null));
+    expect(el.querySelector('.format-btn')!.getAttribute('aria-label')).toBe('Format: No format');
   });
 
   it('choosing a format closes the menu, sends that format, and leaves focus on the button', async () => {

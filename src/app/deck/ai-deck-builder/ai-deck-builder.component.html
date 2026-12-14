@@ -314,7 +314,7 @@
           type="button"
           role="tab"
           class="ab-review-tab"
-          *ngFor="let group of planByRole"
+          *ngFor="let group of planByRole; trackBy: trackGroup"
           [id]="'ab-tab-' + group.role"
           aria-controls="ab-review-panel"
           [class.is-active]="activeReviewTab === group.role"
