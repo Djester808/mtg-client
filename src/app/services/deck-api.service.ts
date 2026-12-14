@@ -196,8 +196,19 @@ export class DeckApiService {
     return this.http.put<DeckDetailDto>(`${this.base}/${id}`, req);
   }
 
-  deleteDeck(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/${id}`);
+  /**
+   * The server hides the deck and answers with an undo offer. Pass `undoLabel` to show that
+   * offer with this sentence (the deck list does); the AI builder's own clean-up deletes pass
+   * nothing, so they never offer Undo for a deck the user did not delete.
+   */
+  deleteDeck(id: string, undoLabel?: string): Observable<void> {
+    const owner = storedAuth('auth_username');
+    return this.http.delete<void>(`${this.base}/${id}`, { observe: 'response' }).pipe(
+      tap((response) => {
+        if (undoLabel !== undefined) this.undo.accept(response.headers, owner, undoLabel);
+      }),
+      map(() => undefined),
+    );
   }
 
   addCard(deckId: string, req: AddCardToCollectionRequest): Observable<CollectionCardDto> {

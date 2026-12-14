@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { DeckListComponent } from './deck-list.component';
@@ -197,7 +197,7 @@ describe('DeckListComponent — delete and create', () => {
     return { ...ctx, el, dialog };
   }
 
-  const deleteAction = DeckActions.deleteDeck({ id: 'deck-1' });
+  const deleteAction = DeckActions.deleteDeck({ id: 'deck-1', name: 'My Deck' });
 
   it('clicking Delete in the menu sends nothing until the user confirms', async () => {
     const { store, dialog } = await clickDelete();
@@ -206,13 +206,13 @@ describe('DeckListComponent — delete and create', () => {
     expect(dialog()!.getAttribute('role')).toBe('alertdialog');
   });
 
-  it('names the deck, its card count, and that it cannot be undone', async () => {
+  it('names the deck, its card count, and how long Undo lasts', async () => {
     const { dialog } = await clickDelete({ name: 'Mono Red Aggro', cardCount: 21 });
     const text = dialog()!.textContent ?? '';
     expect(text).toContain('Delete deck?');
     expect(text).toContain('Mono Red Aggro');
     expect(text).toContain('This deck and its 21 cards will be deleted.');
-    expect(text).toContain('cannot be undone');
+    expect(text).toContain('You can undo it for a few seconds afterwards.');
     expect(text).not.toContain('forum');
     // A right-to-left name keeps its own direction instead of the page's.
     expect(dialog()!.querySelector('.confirm-subject')!.getAttribute('dir')).toBe('auto');
@@ -300,5 +300,55 @@ describe('DeckListComponent — delete and create', () => {
     component.createForm.setValue({ name: '', format: null });
     component.submitCreate();
     expect(store.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+// ── Pending delete (MtgEngine#27) ────────────────────────────────────────────
+
+describe('DeckListComponent — pending delete', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function withPending() {
+    const ctx = await setup();
+    ctx.store.setState({
+      deck: {
+        ...INITIAL_STATE.deck,
+        decks: [
+          makeDeck({ id: 'deck-1', name: 'Elves' }),
+          makeDeck({ id: 'deck-2', name: 'Goblins' }),
+        ],
+        deletingIds: ['deck-2'],
+      },
+    });
+    ctx.fixture.detectChanges();
+    return ctx;
+  }
+
+  // The second click of the confirming double-click, or a late tap, must not open a deck
+  // that is on its way out.
+  it('does not open a deck whose delete is in flight, but opens the others', async () => {
+    const { component } = await withPending();
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    component.openDeck('deck-2');
+    expect(navigate).not.toHaveBeenCalled();
+    component.openDeck('deck-1');
+    expect(navigate).toHaveBeenCalledOnceWith(['/deck', 'deck-1']);
+  });
+
+  it('marks only that tile as pending and busy, and disables its menu', async () => {
+    const { fixture } = await withPending();
+    const tiles = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.deck-card'),
+    );
+    expect(tiles.map((t) => t.classList.contains('is-pending'))).toEqual([false, true]);
+    expect(tiles.map((t) => t.getAttribute('aria-busy'))).toEqual([null, 'true']);
+    expect(tiles.map((t) => t.querySelector('.card-count')!.textContent!.trim())).toEqual([
+      '5 cards',
+      'Deleting…',
+    ]);
+    expect(tiles.map((t) => t.querySelector<HTMLButtonElement>('.menu-btn')!.disabled)).toEqual([
+      false,
+      true,
+    ]);
   });
 });

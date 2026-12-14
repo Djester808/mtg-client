@@ -19,6 +19,7 @@ import { selectActiveDeck } from './deck.selectors';
 import { DeckApiService } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 @Injectable()
 export class DeckEffects {
@@ -98,10 +99,12 @@ export class DeckEffects {
   deleteDeck$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.deleteDeck),
-      mergeMap(({ id }) =>
-        this.api.deleteDeck(id).pipe(
+      mergeMap(({ id, name }) =>
+        this.api.deleteDeck(id, deletedLabel(name)).pipe(
           map(() => DeckActions.deleteDeckSuccess({ id })),
-          catchError((err) => of(DeckActions.deleteDeckFailure({ error: describeHttpError(err) }))),
+          catchError((err) =>
+            of(DeckActions.deleteDeckFailure({ id, error: describeHttpError(err) })),
+          ),
         ),
       ),
       restartOnSessionChange(this.actions$),

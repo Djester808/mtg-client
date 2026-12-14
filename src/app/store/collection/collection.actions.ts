@@ -39,9 +39,10 @@ export const CollectionActions = createActionGroup({
     'Create Collection Failure': props<{ error: string }>(),
 
     // Delete
-    'Delete Collection': props<{ id: string }>(),
+    // `name` is what the undo banner says was deleted.
+    'Delete Collection': props<{ id: string; name: string }>(),
     'Delete Collection Success': props<{ id: string }>(),
-    'Delete Collection Failure': props<{ error: string }>(),
+    'Delete Collection Failure': props<{ id: string; error: string }>(),
 
     // Re-fetch the active collection without blanking it (resync after a failed
     // optimistic card mutation).

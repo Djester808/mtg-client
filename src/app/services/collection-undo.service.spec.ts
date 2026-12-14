@@ -91,4 +91,19 @@ describe('Collection mutation undo', () => {
     expect(service.error()).toContain('These cards changed.');
     tick(6000);
   }));
+  // A delete moves focus to the page header, so this sentence is the only thing that says it
+  // worked; it names what was deleted, in the banner's role="status" region (MtgEngine#27).
+  it('announces a labelled offer by its label instead of the generic sentence', fakeAsync(() => {
+    const f = TestBed.createComponent(CollectionUndoComponent),
+      service = TestBed.inject(CollectionUndoService);
+    f.detectChanges();
+    service.accept(headers('delete'), 'Owner', 'Deleted “Trade binder”.');
+    f.detectChanges();
+    const status = f.nativeElement.querySelector('[role="status"]') as HTMLElement;
+    expect(status.textContent).toContain('Deleted “Trade binder”.');
+    expect(status.textContent).not.toContain('completed');
+    expect(status.querySelector('button')!.textContent).toContain('Undo');
+    tick(6000);
+    f.destroy();
+  }));
 });

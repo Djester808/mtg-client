@@ -10,6 +10,8 @@ export interface DeckState {
   error: string | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */
   pendingCardUpdates?: Record<string, number>;
+  /** Decks whose delete is in flight: their tiles are marked pending and cannot be opened. */
+  deletingIds?: string[];
 }
 
 /** The fields a patch actually sets: undefined means "not sent", never "clear". */
@@ -25,6 +27,7 @@ const initialState: DeckState = {
   loading: false,
   error: null,
   pendingCardUpdates: {},
+  deletingIds: [],
 };
 
 export const deckReducer = createReducer(
@@ -113,11 +116,20 @@ export const deckReducer = createReducer(
         : state.activeDeck,
   })),
 
+  on(DeckActions.deleteDeck, (state, { id }) => ({
+    ...state,
+    deletingIds: [...(state.deletingIds ?? []), id],
+  })),
   on(DeckActions.deleteDeckSuccess, (state, { id }) => ({
     ...state,
     decks: state.decks.filter((d) => d.id !== id),
+    deletingIds: (state.deletingIds ?? []).filter((d) => d !== id),
   })),
-  on(DeckActions.deleteDeckFailure, (state, { error }) => ({ ...state, error })),
+  on(DeckActions.deleteDeckFailure, (state, { id, error }) => ({
+    ...state,
+    error,
+    deletingIds: (state.deletingIds ?? []).filter((d) => d !== id),
+  })),
 
   // The delete confirmation warns about a published deck's forum post from this flag. Set it
   // as soon as the deck is published, so the warning does not wait on the next list load

@@ -19,6 +19,8 @@ export interface CollectionState {
   queryNotice: { id: string; message: string } | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */
   pendingCardUpdates?: Record<string, number>;
+  /** Collections whose delete is in flight: their tiles are marked pending and cannot be opened. */
+  deletingIds?: string[];
 }
 
 const initialState: CollectionState = {
@@ -30,6 +32,7 @@ const initialState: CollectionState = {
   detailError: null,
   queryNotice: null,
   pendingCardUpdates: {},
+  deletingIds: [],
 };
 
 export const collectionReducer = createReducer(
@@ -97,9 +100,18 @@ export const collectionReducer = createReducer(
   })),
 
   // Delete
+  on(CollectionActions.deleteCollection, (state, { id }) => ({
+    ...state,
+    deletingIds: [...(state.deletingIds ?? []), id],
+  })),
   on(CollectionActions.deleteCollectionSuccess, (state, { id }) => ({
     ...state,
     collections: state.collections.filter((c) => c.id !== id),
+    deletingIds: (state.deletingIds ?? []).filter((d) => d !== id),
+  })),
+  on(CollectionActions.deleteCollectionFailure, (state, { id }) => ({
+    ...state,
+    deletingIds: (state.deletingIds ?? []).filter((d) => d !== id),
   })),
 
   // Update meta

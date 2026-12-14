@@ -45,6 +45,8 @@
           draggable="true"
           [class.is-dragging]="dragDeckId === deck.id"
           [class.is-drag-over]="dragOverDeckId === deck.id"
+          [class.is-pending]="deleting().has(deck.id)"
+          [attr.aria-busy]="deleting().has(deck.id) || null"
           (dragstart)="onDeckDragStart(deck, $event)"
           (dragover)="onDeckDragOver(deck, $event)"
           (drop)="onDeckDrop(deck, $event)"
@@ -75,9 +77,10 @@
             />
 
             <div class="deck-meta">
-              <span class="card-count"
+              <span class="card-count" *ngIf="!deleting().has(deck.id); else deletingNote"
                 >{{ deck.cardCount }} card{{ deck.cardCount !== 1 ? 's' : '' }}</span
               >
+              <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
               <span class="format-badge" *ngIf="deck.format">{{
                 deck.format === 'commander' ? 'CMDR' : deck.format
               }}</span>
@@ -86,6 +89,7 @@
                 <!-- 3-dot menu button -->
                 <button
                   class="menu-btn"
+                  [disabled]="deleting().has(deck.id)"
                   (click)="toggleMenu($event, deck.id)"
                   title="Options"
                   [attr.aria-label]="'Options for ' + deck.name"
@@ -118,7 +122,7 @@
     </ng-container>
   </div>
 
-  <!-- Delete confirmation: the server delete is permanent and takes any forum discussion. -->
+  <!-- Delete confirmation: the server hides the deck and any forum discussion, and offers a short Undo. -->
   <app-confirm-dialog
     *ngIf="deleteTarget as target"
     heading="Delete deck?"

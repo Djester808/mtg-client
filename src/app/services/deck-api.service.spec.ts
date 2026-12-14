@@ -55,3 +55,49 @@ describe('DeckApiService updateDeck', () => {
     update.flush({});
   });
 });
+
+describe('DeckApiService deleteDeck', () => {
+  const undoHeaders = {
+    'X-Compleat-Undo': 'token',
+    'X-Compleat-Undo-Expires': '2999-01-01T00:00:00Z',
+    'X-Compleat-Undo-Collections': 'deck',
+    'X-Compleat-Undo-Kind': 'delete',
+  };
+  let api: DeckApiService;
+  let http: HttpTestingController;
+  let accept: jasmine.Spy;
+  beforeEach(() => {
+    accept = jasmine.createSpy('accept');
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideMockStore(),
+        { provide: CollectionUndoService, useValue: { accept } },
+      ],
+    });
+    api = TestBed.inject(DeckApiService);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  // The deck list's delete offers Undo with the deck's name; the AI builder's clean-up of a
+  // draft deck the user never saw must not.
+  it('hands the undo offer to the banner with the label the deck list gives', () => {
+    let done = false;
+    api.deleteDeck('deck', 'Deleted “Elves”.').subscribe(() => (done = true));
+    const request = http.expectOne('/api/decks/deck');
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { headers: undoHeaders });
+    expect(done).toBeTrue();
+    expect(accept).toHaveBeenCalledTimes(1);
+    expect(accept.calls.mostRecent().args[0].get('X-Compleat-Undo')).toBe('token');
+    expect(accept.calls.mostRecent().args[2]).toBe('Deleted “Elves”.');
+  });
+
+  it('offers no undo when the caller gives no label', () => {
+    api.deleteDeck('deck').subscribe();
+    http.expectOne('/api/decks/deck').flush(null, { headers: undoHeaders });
+    expect(accept).not.toHaveBeenCalled();
+  });
+});

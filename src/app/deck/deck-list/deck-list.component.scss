@@ -231,6 +231,12 @@
   display: flex;
   flex-direction: column;
 
+  // Its delete is in flight: dimmed and inert, so a late tap cannot open it (MtgEngine#27).
+  &.is-pending {
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
   &:hover:not(.is-dragging) {
     border-color: rgba(167, 139, 250, 0.4);
     box-shadow:
