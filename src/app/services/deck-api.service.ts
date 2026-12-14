@@ -2,6 +2,7 @@ import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
 import { storedAuth } from './auth-storage';
+import { sseErrorMessage } from '../utils/sse';
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Store } from '@ngrx/store';
@@ -342,7 +343,7 @@ export class DeckApiService {
         if (event === 'cards') return { type: 'cards', data: payload as DeckSuggestionsDto };
         if (event === 'final') return { type: 'final', data: payload as DeckSuggestionsDto };
         if (event === 'error')
-          return { type: 'error', message: (payload as { message?: string }).message ?? 'Failed' };
+          return { type: 'error', message: sseErrorMessage(payload, 'Failed') };
         return null;
       };
 
