@@ -1,7 +1,9 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CollectionToolsComponent } from './collection-tools.component';
+import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto } from '../../models/card.models';
 import { UI_PREFERENCES_KEY, UiPreferencesService } from '../../services/ui-preferences.service';
 describe('Collection value and exports', () => {
@@ -10,9 +12,29 @@ describe('Collection value and exports', () => {
     localStorage.removeItem(UI_PREFERENCES_KEY);
     TestBed.configureTestingModule({
       imports: [CollectionToolsComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideMockStore()],
     });
     http = TestBed.inject(HttpTestingController);
+  });
+  it('opens the import sheet beside the exports and reloads the collection after an import', () => {
+    const f = setup(),
+      store = TestBed.inject(MockStore),
+      dispatch = spyOn(store, 'dispatch');
+    const button = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Import CSV',
+    ) as HTMLButtonElement;
+    button.click();
+    f.detectChanges();
+    const sheet = document.querySelector('app-collection-import');
+    expect(sheet?.querySelector('h2')?.textContent).toBe('Import CSV');
+    expect(sheet?.textContent).toContain('All cards');
+    f.componentInstance.refresh();
+    expect(dispatch).toHaveBeenCalledWith(
+      CollectionActions.refreshCollection({ id: 'collection' }),
+    );
+    (sheet?.querySelector('.import-close') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(document.querySelector('app-collection-import')).toBeNull();
   });
   afterEach(() => {
     http.verify();
@@ -94,5 +116,28 @@ describe('Collection value and exports', () => {
     expect(c.error()).toBeTruthy();
     expect(c.busy()).toBeFalse();
     f.destroy();
+  });
+
+  it('keeps Insights beside the value and the exports at the far edge (MtgEngine#309)', () => {
+    // On master `space-between` over three children floated Insights in the middle of the
+    // bar, attached to neither the value nor the exports.
+    const f = setup();
+    const frame = document.createElement('div');
+    frame.style.width = '1280px';
+    frame.appendChild(f.nativeElement);
+    document.body.appendChild(frame);
+    const bar = (f.nativeElement as HTMLElement).querySelector('.collection-tools')!;
+    const value = bar.querySelector('.collection-value')!.getBoundingClientRect();
+    const insights = Array.from(bar.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Insights')!
+      .getBoundingClientRect();
+    const exports = bar.querySelector('.export-actions')!.getBoundingClientRect();
+    const edge = bar.getBoundingClientRect();
+    expect(insights.left - value.right).toBeLessThanOrEqual(12);
+    expect(edge.right - exports.right).toBe(32);
+    // The value starts on the page header's 32px inset.
+    expect(value.left - edge.left).toBe(32);
+    f.destroy();
+    frame.remove();
   });
 });

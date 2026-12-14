@@ -1,0 +1,204 @@
+import {
+  CollectionImportPrintingDto,
+  CollectionImportRowDto,
+} from '../models/collection-import.models';
+import { PrintingDto } from '../models/card.models';
+import { HttpErrorResponse } from '@angular/common/http';
+import { TimeoutError } from 'rxjs';
+import {
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_TOO_LARGE,
+  candidateOptions,
+  importCandidates,
+  importFileError,
+  importLines,
+  importRowMeta,
+  importTally,
+  namedCandidate,
+  previewErrorText,
+} from './collection-import';
+
+export function importPrinting(
+  id: string,
+  setCode: string,
+  collectorNumber: string | null,
+  setName = setCode.toUpperCase() + ' set',
+): CollectionImportPrintingDto {
+  return {
+    scryfallId: id,
+    oracleId: 'oracle',
+    name: 'Lightning Bolt',
+    setCode,
+    setName,
+    collectorNumber,
+    imageUriSmall: null,
+  };
+}
+
+export function importRow(over: Partial<CollectionImportRowDto>): CollectionImportRowDto {
+  return {
+    line: 2,
+    status: 'matched',
+    reason: null,
+    name: 'Lightning Bolt',
+    setCode: null,
+    collectorNumber: null,
+    finish: 'nonfoil',
+    quantity: 1,
+    language: 'en',
+    condition: null,
+    oracleId: 'oracle',
+    match: null,
+    candidates: [],
+    ...over,
+  };
+}
+
+describe('collection import rows', () => {
+  const clb = importPrinting('clb', 'clb', '187'),
+    m11 = importPrinting('m11', 'm11', '149');
+  const rows = [
+    importRow({
+      line: 2,
+      match: clb,
+      quantity: 4,
+      finish: 'foil',
+      language: 'ja',
+      condition: 'LP',
+    }),
+    importRow({ line: 3, status: 'ambiguous', candidates: [clb, m11], quantity: 2 }),
+    importRow({ line: 4, status: 'unmatched', name: 'Bolt', quantity: 3 }),
+    importRow({ line: 5, status: 'invalid', quantity: 0, reason: 'Bad quantity.' }),
+    importRow({ line: 6, status: 'invalid', match: clb, quantity: 9 }),
+  ];
+
+  it('commits matched rows and chosen printings, in file order, and skips the rest', () => {
+    expect(importLines(rows, new Map())).toEqual([
+      { scryfallId: 'clb', language: 'ja', finish: 'foil', quantity: 4, condition: 'LP' },
+    ]);
+    expect(
+      importLines(
+        rows,
+        new Map([
+          [4, m11],
+          [3, clb],
+          [5, m11],
+        ]),
+      ),
+    ).toEqual([
+      { scryfallId: 'clb', language: 'ja', finish: 'foil', quantity: 4, condition: 'LP' },
+      { scryfallId: 'clb', language: 'en', finish: 'nonfoil', quantity: 2, condition: null },
+      { scryfallId: 'm11', language: 'en', finish: 'nonfoil', quantity: 3, condition: null },
+    ]);
+  });
+
+  it('counts ready rows and their copies, rows still open, and bad rows', () => {
+    expect(importTally(rows, new Map())).toEqual({ ready: 1, copies: 4, open: 2, invalid: 2 });
+    expect(importTally(rows, new Map([[3, m11]]))).toEqual({
+      ready: 2,
+      copies: 6,
+      open: 1,
+      invalid: 2,
+    });
+  });
+
+  it('turns catalogue printings into candidates for a fixed row', () => {
+    const printing = {
+      scryfallId: 'p1',
+      setCode: 'lea',
+      setName: 'Limited Edition Alpha',
+      collectorNumber: '161',
+      imageUriSmall: 'small.jpg',
+    } as PrintingDto;
+    expect(importCandidates('Lightning Bolt', 'o1', [printing])).toEqual([
+      {
+        scryfallId: 'p1',
+        oracleId: 'o1',
+        name: 'Lightning Bolt',
+        setCode: 'lea',
+        setName: 'Limited Edition Alpha',
+        collectorNumber: '161',
+        imageUriSmall: 'small.jpg',
+      },
+    ]);
+  });
+
+  it('picks the candidate the file named only when exactly one fits', () => {
+    const clb401 = importPrinting('clb401', 'clb', '401');
+    const candidates = [clb, clb401, m11];
+    expect(namedCandidate(importRow({ setCode: 'CLB', collectorNumber: '187' }), candidates)).toBe(
+      clb,
+    );
+    expect(namedCandidate(importRow({ setCode: 'm11' }), candidates)).toBe(m11);
+    expect(namedCandidate(importRow({ setCode: 'clb' }), candidates)).toBeNull();
+    expect(
+      namedCandidate(importRow({ setCode: 'clb', collectorNumber: '9' }), candidates),
+    ).toBeNull();
+    expect(namedCandidate(importRow({}), candidates)).toBeNull();
+
+    // The List's numbers carry letters, in whatever case the export wrote them, and a printing
+    // without a number is passed over rather than failing the match.
+    const list = importPrinting('plst', 'plst', 'DDC-49'),
+      unnumbered = importPrinting('plst-x', 'plst', null);
+    expect(
+      namedCandidate(importRow({ setCode: 'PLST', collectorNumber: 'ddc-49' }), [unnumbered, list]),
+    ).toBe(list);
+  });
+
+  it('labels each candidate with its set name, which a phone cannot show on hover', () => {
+    expect(candidateOptions([clb]).map((o) => [o.label, o.buttonLabel])).toEqual([
+      ['CLB #187 · CLB set', 'CLB #187'],
+    ]);
+    expect(candidateOptions([importPrinting('x', 'plst', null, 'The List')])[0]).toEqual(
+      jasmine.objectContaining({
+        value: 'x',
+        label: 'PLST · The List',
+        buttonLabel: 'PLST',
+        iconCode: 'plst',
+        title: 'The List',
+      }),
+    );
+  });
+
+  it('describes a row by line, copies, finish, language and printing', () => {
+    expect(importRowMeta(rows[0])).toBe('Line 2 · 4× foil · JA · CLB #187');
+    expect(importRowMeta(importRow({ line: 9, setCode: 'mid', collectorNumber: '2' }))).toBe(
+      'Line 9 · 1× · MID #2',
+    );
+    expect(importRowMeta(importRow({ setCode: 'mid', finish: 'etched', quantity: 2 }))).toBe(
+      'Line 2 · 2× etched · MID',
+    );
+    expect(importRowMeta(rows[3])).toBe('Line 5');
+  });
+});
+
+describe('collection import file checks', () => {
+  const sized = (bytes: number) => new File([new Uint8Array(bytes)], 'export.csv');
+
+  it('asks for a file, takes one of exactly 2 MB, and refuses one byte more before sending', () => {
+    expect(importFileError(null)).toBe('Choose a CSV file to import.');
+    expect(importFileError(sized(IMPORT_MAX_FILE_BYTES))).toBe('');
+    expect(importFileError(sized(IMPORT_MAX_FILE_BYTES + 1))).toBe(
+      'The file is larger than 2 MB. Split it and import each part.',
+    );
+    expect(IMPORT_MAX_FILE_BYTES).toBe(2_097_152);
+  });
+
+  it('says a stalled preview timed out, a 413 is the file size, and keeps the server reason', () => {
+    const http = (status: number, error: unknown = null) =>
+      new HttpErrorResponse({ status, error, statusText: 'x' });
+
+    expect(previewErrorText(new TimeoutError())).toBe(
+      'The server did not answer in time. Please try again.',
+    );
+    // Kestrel's own 413 says only "The request body is too large."
+    expect(previewErrorText(http(413, { detail: 'The request body is too large.' }))).toBe(
+      IMPORT_TOO_LARGE,
+    );
+    expect(previewErrorText(http(400, { detail: 'The file has no header row.' }))).toBe(
+      'The file has no header row.',
+    );
+    expect(previewErrorText(http(500))).toBe('The file could not be read. Please try again.');
+    expect(previewErrorText(http(0))).toBe('Cannot reach the server');
+  });
+});

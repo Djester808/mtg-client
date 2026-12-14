@@ -116,6 +116,13 @@ app-filter-chips {
     outline: 2px solid var(--gold);
     outline-offset: 2px;
   }
+
+  // The button is the target, not the pill: it grows to $tap-min on touch and the 24px
+  // capsule stays centred in it, so the pill looks the same and stops being a 24px
+  // mis-tap (#254). With a mouse it keeps the compact height.
+  @include touch {
+    min-height: $tap-min;
+  }
 }
 
 // Shared with the forum bar's trigger — see styles/_filter-bar.scss.

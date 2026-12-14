@@ -31,6 +31,108 @@ describe('SelectMenuComponent', () => {
     return Array.from(document.querySelectorAll('.app-menu-item'));
   }
 
+  it('opens its menu above a modal it sits in, and never below the page menu layer', () => {
+    const host = fixture.nativeElement as HTMLElement,
+      modal = document.createElement('div'),
+      tile = document.createElement('div');
+    modal.style.cssText = 'position: fixed; z-index: 1450';
+    tile.style.cssText = 'position: relative; z-index: 2';
+    document.body.appendChild(modal);
+    modal.appendChild(tile);
+    tile.appendChild(host);
+
+    button().click();
+    fixture.detectChanges();
+    expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('1451');
+    button().click();
+    fixture.detectChanges();
+
+    modal.style.zIndex = '5';
+    button().click();
+    fixture.detectChanges();
+    expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('');
+    expect(getComputedStyle(document.querySelector('.asm-menu')!).zIndex).toBe('400');
+    button().click();
+    modal.remove();
+  });
+
+  it('rises above the highest layered ancestor, counting only positioned ones', () => {
+    const host = fixture.nativeElement as HTMLElement,
+      outer = document.createElement('div'),
+      inner = document.createElement('div'),
+      flat = document.createElement('div');
+    outer.style.cssText = 'position: fixed; z-index: 1000';
+    inner.style.cssText = 'position: relative; z-index: 1450';
+    // z-index on an unpositioned element creates no layer, so it must not lift the menu.
+    flat.style.cssText = 'z-index: 9000';
+    document.body.appendChild(outer);
+    outer.appendChild(inner);
+    inner.appendChild(flat);
+    flat.appendChild(host);
+    expect(SelectMenuComponent.layerOf(host)).toBe(1450);
+
+    inner.style.zIndex = '400';
+    outer.style.zIndex = '3';
+    button().click();
+    fixture.detectChanges();
+    expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('401');
+    button().click();
+    outer.remove();
+    expect(SelectMenuComponent.layerOf(host)).toBeNull();
+  });
+
+  it('leaves the page menu layer alone when nothing around it is layered', () => {
+    expect(SelectMenuComponent.layerOf(fixture.nativeElement)).toBeNull();
+    button().click();
+    fixture.detectChanges();
+    expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('');
+    button().click();
+  });
+
+  it('pins a menu opened near the right edge 8 px short of it', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.cssText = `position: fixed; top: 10px; left: ${window.innerWidth - 50}px; width: 200px`;
+    button().click();
+    const menu = fixture.componentInstance;
+    expect(menu.menuX).toBe(window.innerWidth - menu.menuW - 8);
+    expect(menu.menuMaxW).toBe(menu.menuW);
+    button().click();
+
+    host.style.left = '-300px';
+    button().click();
+    expect(menu.menuX).toBe(8);
+    expect(menu.menuMaxW).toBe(window.innerWidth - 16);
+    button().click();
+  });
+
+  it('shows a short button label when the option has one, and the full label in the menu', () => {
+    fixture.componentRef.setInput('options', [
+      {
+        value: 'x',
+        label: 'CLB #187 · Commander Legends: Battle for Baldur’s Gate',
+        buttonLabel: 'CLB #187',
+      },
+    ]);
+    fixture.componentRef.setInput('value', 'x');
+    fixture.detectChanges();
+    expect(button().querySelector('.asm-label')?.textContent?.trim()).toBe('CLB #187');
+
+    button().click();
+    expect(menuItems()[0].textContent).toContain('Battle for Baldur’s Gate');
+    button().click();
+  });
+
+  it('keeps the open menu inside the screen, however long its labels', () => {
+    fixture.componentRef.setInput('options', [{ value: 'x', label: 'word '.repeat(400) }]);
+    fixture.detectChanges();
+    button().click();
+    const menu = document.querySelector('.asm-menu') as HTMLElement,
+      r = menu.getBoundingClientRect();
+    expect(r.right).toBeLessThanOrEqual(window.innerWidth - 8 + 0.5);
+    expect(r.left).toBeGreaterThanOrEqual(8 - 0.5);
+    button().click();
+  });
+
   it('shows the placeholder until a value is selected', () => {
     // setInput, not direct assignment: the component is OnPush and a bare property
     // write would not mark it for check.
@@ -122,6 +224,25 @@ describe('SelectMenuComponent', () => {
     fixture.detectChanges();
 
     expect(component.open).toBeFalse();
+  });
+
+  // A dialog around the menu also hears Escape on the document. The menu is the innermost
+  // layer, so it marks the Escape it used and says it is open; the dialog leaves either alone.
+  it('marks an Escape it closes on as handled, and says while any menu is open', () => {
+    const escape = () => {
+      const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      document.dispatchEvent(e);
+      fixture.detectChanges();
+      return e.defaultPrevented;
+    };
+    expect(SelectMenuComponent.isAnyOpen()).toBeFalse();
+    button().click();
+    fixture.detectChanges();
+    expect(SelectMenuComponent.isAnyOpen()).toBeTrue();
+
+    expect(escape()).toBeTrue();
+    expect(SelectMenuComponent.isAnyOpen()).toBeFalse();
+    expect(escape()).toBeFalse();
   });
 
   it('closes when any scroll happens while open', () => {
