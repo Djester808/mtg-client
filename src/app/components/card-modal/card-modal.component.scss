@@ -28,6 +28,9 @@
 }
 
 // ---- Modal window ------------------------------------------
+// Older than the dialog-panel and dialog-header mixins in _dialog.scss and only alike in
+// its surface: this is a draggable, resizable window with its own minimum size, entry
+// motion and full-screen phone form, none of which the centred dialog has.
 
 .card-modal {
   position: fixed;
