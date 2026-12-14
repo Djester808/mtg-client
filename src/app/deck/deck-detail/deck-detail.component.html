@@ -426,7 +426,7 @@
          pans rather than reflowing. The directive marks which way there is more board, and
          the stylesheet fades that edge — without it a 2104px arrangement in a 369px window
          is just sliced off at the glass. -->
-    <main
+    <div
       class="groups-area"
       appScrollEdges
       [class.is-panel-open]="showSearchPanel"
@@ -1171,7 +1171,7 @@
         </div>
         <!-- /groups-list.is-free -->
       </ng-container>
-    </main>
+    </div>
 
     <!-- Stats / Commander drawer (overlays main content) -->
     <aside class="side-panel" [class.is-open]="showSidePanel && (swapMode || !showSearchPanel)">

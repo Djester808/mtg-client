@@ -24,10 +24,17 @@ import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.
   template: `
     <app-brand-intro *ngIf="introVisible()" (completed)="introVisible.set(false)" />
     <div class="app-shell" [attr.inert]="introVisible() ? '' : null">
-      <app-navbar />
-      <div class="app-content">
+      <a class="skip-link" href="#main" (click)="skipToContent($event, main)">Skip to content</a>
+      <app-navbar #nav />
+      <main
+        #main
+        id="main"
+        class="app-content"
+        tabindex="-1"
+        [attr.inert]="nav.menuOpen() ? '' : null"
+      >
         <router-outlet />
-      </div>
+      </main>
       <app-toast-container />
       <app-collection-undo />
       <app-keyword-sheet />
@@ -48,6 +55,38 @@ import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.
         margin-top: 52px;
         overflow-y: auto;
       }
+      /* Focus only ever lands here from the skip link, which already says where it went;
+         a ring around the whole page would be noise. tabindex=-1 keeps it out of Tab. */
+      .app-content:focus {
+        outline: none;
+      }
+      /* Off-screen until a keyboard reaches it, then over the bar, top-left, where the
+         eye starts. Pinned rather than in flow so showing it moves nothing. */
+      .skip-link {
+        position: fixed;
+        top: 4px;
+        left: 8px;
+        z-index: 1100;
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 16px;
+        border-radius: 8px;
+        background: var(--gold);
+        color: #fff;
+        font-family: var(--font-display);
+        font-size: calc(12px * var(--text-scale, 1));
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        text-decoration: none;
+        transform: translateY(-200%);
+      }
+      .skip-link:focus-visible {
+        transform: none;
+        outline: 2px solid var(--text-primary);
+        outline-offset: 2px;
+      }
     `,
   ],
 })
@@ -55,6 +94,16 @@ export class AppComponent {
   readonly introVisible = signal(true);
   readonly preferences = inject(UiPreferencesService);
   private readonly router = inject(Router);
+
+  /**
+   * Moves focus into the page rather than letting the browser follow the fragment: the
+   * router would treat "#main" as a navigation, and the content scrolls inside
+   * .app-content, not the document, so a fragment jump would not reach it anyway.
+   */
+  skipToContent(event: Event, main: HTMLElement): void {
+    event.preventDefault();
+    main.focus();
+  }
 
   constructor() {
     this.router.events

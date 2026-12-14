@@ -4,7 +4,7 @@
   display: block;
 }
 
-nav {
+.top-bar {
   position: fixed;
   top: 0;
   left: 0;
@@ -151,7 +151,7 @@ $nav-morph: 160ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  nav,
+  .top-bar,
   .nav-toggle-bar,
   .nav-toggle,
   .nav-links,
