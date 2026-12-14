@@ -126,6 +126,257 @@ describe('Collection CSV import sheet', () => {
     expect(button('Import 3 cards')?.disabled).toBeFalse();
   });
 
+  /** The row names drawn in one section, by the id of its heading (or the ready list). */
+  const section = (selector: string) =>
+    Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(`${selector} .import-row-name`),
+    ).map((n) => n.textContent?.trim());
+
+  it('puts each row in the section for what it needs, and no other', () => {
+    readFile();
+
+    expect(section('[aria-labelledby="import-choose"]')).toEqual(['Lightning Bolt']);
+    expect(section('[aria-labelledby="import-missing"]')).toEqual(['Lightnig Bolt']);
+    expect(section('[aria-labelledby="import-bad"]')).toEqual(['Lightning Bolt']);
+    expect(section('.import-ready')).toEqual(['Sol Ring']);
+    expect(text()).toContain('Choose a printing 1');
+    expect(text()).toContain('Not found 1');
+    expect(text()).toContain('Bad rows 1');
+    expect(text()).not.toContain('And 0 more');
+  });
+
+  it('offers each source by name, and finding it out from the file first', () => {
+    const options = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('select[name="source"] option'),
+    ).map((o) => o.textContent?.trim());
+    expect(options).toEqual([
+      'Find out from the file',
+      'ManaBox',
+      'Moxfield',
+      'Archidekt',
+      'TCGplayer',
+    ]);
+    for (const [source, name] of [
+      ['manabox', 'ManaBox'],
+      ['archidekt', 'Archidekt'],
+      ['tcgplayer', 'TCGplayer'],
+    ] as const) {
+      sheet.preview.set({ ...preview(), source });
+      fixture.detectChanges();
+      expect(text()).toContain(`${name} export.`);
+    }
+  });
+
+  it('clears a stale error when a file is chosen', () => {
+    click('Preview import');
+    expect(text()).toContain('Choose a CSV file to import.');
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+    fixture.detectChanges();
+    expect(text()).not.toContain('Choose a CSV file to import.');
+    expect(text()).toContain('x.csv');
+  });
+
+  it('sends one request while one is running, and stays on the step it is on', () => {
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+    sheet.read();
+    sheet.read();
+    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+    fixture.detectChanges();
+
+    sheet.commit();
+    sheet.commit();
+    sheet.back();
+    sheet.close();
+    expect(sheet.step()).toBe('preview');
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ created: 1, updated: 0, unchanged: 0, copies: 3 });
+    expect(sheet.step()).toBe('done');
+  });
+
+  it('keeps the preview and says why when the import cannot be saved', () => {
+    let imported = 0;
+    sheet.imported.subscribe(() => imported++);
+    readFile();
+    click('Import 3 cards');
+    expect(button('Importing…')?.disabled).toBeTrue();
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ detail: 'The collection is full.' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(text()).toContain('The collection is full.');
+    expect(button('Import 3 cards')?.disabled).toBeFalse();
+    expect(sheet.step()).toBe('preview');
+    expect(imported).toBe(0);
+  });
+
+  it('leaves another kind of Undo on the banner when an import offers none', () => {
+    const banner = TestBed.inject(CollectionUndoService);
+    const earlier = {
+      token: 'add',
+      expires: Date.now() + 60_000,
+      collections: ['c1'],
+      kind: 'add',
+      owner: 'liliana',
+      label: 'Added a card.',
+    };
+    banner.show(earlier);
+    readFile();
+    click('Import 3 cards');
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ created: 1, updated: 0, unchanged: 0, copies: 3 });
+    fixture.detectChanges();
+
+    expect(banner.offer()).toBe(earlier);
+    expect(button('Undo import')).toBeUndefined();
+    banner.hide();
+  });
+
+  it('says the hour has passed instead of asking the server to undo', () => {
+    readFile();
+    click('Import 3 cards');
+    http.expectOne('/api/collections/c1/import').flush(
+      { created: 1, updated: 0, unchanged: 0, copies: 3 },
+      {
+        headers: {
+          'X-Compleat-Undo': 'tok',
+          'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+          'X-Compleat-Undo-Collections': 'c1',
+          'X-Compleat-Undo-Kind': 'import',
+        },
+      },
+    );
+    fixture.detectChanges();
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date(sheet.offer()!.expires));
+      click('Undo import');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+
+    http.expectNone('/api/collections/undo/tok');
+    expect(text()).toContain('The hour to undo this import has passed.');
+    expect(button('Undo import')).toBeUndefined();
+  });
+
+  /** Opens the fix on the not-found row, types `name`, and answers the lookups. */
+  function fixWith(name: string, printings: { scryfallId: string; setCode: string }[]) {
+    click('Fix name');
+    sheet.rename(sheet.notFound()[0], name);
+    click('Find card');
+    expect(button('Finding…')?.disabled).toBeTrue();
+    sheet.find(sheet.notFound()[0]);
+    http
+      .expectOne((r) => r.url === '/api/cards/by-name')
+      .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+    fixture.detectChanges();
+    // Still finding: the printings are the second half of the lookup.
+    expect(button('Finding…')?.disabled).toBeTrue();
+    expect(sheet.fixes().get(4)?.candidates).toEqual([]);
+    http
+      .expectOne('/api/cards/bolt/printings')
+      .flush(
+        printings.map((p) => ({ ...p, setName: p.setCode.toUpperCase(), collectorNumber: '1' })),
+      );
+    fixture.detectChanges();
+  }
+
+  it('takes the catalogue spelling, and picks the only printing there is', () => {
+    readFile();
+    fixWith('lightning bolt', [{ scryfallId: 'p-2xm', setCode: '2xm' }]);
+
+    expect(sheet.fixes().get(4)?.name).toBe('Lightning Bolt');
+    expect(button('Find card')?.disabled).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.import-row-error')).toBeNull();
+    expect(sheet.choices().get(4)?.scryfallId).toBe('p-2xm');
+    expect(
+      sheet
+        .options()
+        .get(4)
+        ?.map((o) => o.value),
+    ).toEqual(['p-2xm']);
+  });
+
+  it('drops the earlier pick while a new name is being found', () => {
+    readFile();
+    fixWith('Lightning Bolt', [{ scryfallId: 'p-2xm', setCode: '2xm' }]);
+    expect(sheet.choices().has(4)).toBeTrue();
+
+    click('Find card');
+    expect(sheet.choices().has(4)).toBeFalse();
+    http
+      .expectOne((r) => r.url === '/api/cards/by-name')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(text()).toContain('No card has this name. Check the spelling.');
+  });
+
+  it('forgets a choice for a printing the row does not offer', () => {
+    readFile();
+    const row = sheet.toChoose()[0];
+    expect(
+      sheet
+        .options()
+        .get(row.line)
+        ?.map((o) => o.value),
+    ).toEqual(['clb', 'm11']);
+    sheet.choose(row, 'm11');
+    sheet.choose(row, 'not-offered');
+    expect(sheet.choices().has(row.line)).toBeFalse();
+  });
+
+  it('says what failed in its own words when the server gives no reason', () => {
+    sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
+    sheet.read();
+    http
+      .expectOne('/api/collections/c1/import/preview')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(text()).toContain('The file could not be read. Please try again.');
+
+    // A retry that works clears the message and starts from no choices.
+    sheet.read();
+    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+    fixture.detectChanges();
+    expect(text()).not.toContain('The file could not be read.');
+    sheet.choose(sheet.toChoose()[0], 'm11');
+    sheet.back();
+    sheet.read();
+    http.expectOne('/api/collections/c1/import/preview').flush(preview());
+    expect(sheet.choices().size).toBe(0);
+
+    sheet.commit();
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(text()).toContain('The import could not be saved. Please try again.');
+    sheet.back();
+    fixture.detectChanges();
+    expect(text()).not.toContain('could not be saved');
+  });
+
+  it('leaves the choice open when no printing is the one the file named', () => {
+    readFile();
+    fixWith('Lightning Bolt', [
+      { scryfallId: 'p-2xm', setCode: '2xm' },
+      { scryfallId: 'p-clb', setCode: 'clb' },
+    ]);
+    expect(sheet.choices().has(4)).toBeFalse();
+    expect(sheet.fixes().get(4)?.candidates.length).toBe(2);
+    expect(text()).not.toContain('No printing of this card is in the catalogue.');
+  });
+
+  it('says so when the catalogue holds no printing of the card', () => {
+    readFile();
+    fixWith('Lightning Bolt', []);
+    expect(text()).toContain('No printing of this card is in the catalogue.');
+    expect(sheet.choices().has(4)).toBeFalse();
+  });
+
   it('commits the matched rows and the chosen printing, then offers an hour of undo', () => {
     let imported = 0;
     sheet.imported.subscribe(() => imported++);

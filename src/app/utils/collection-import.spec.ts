@@ -129,6 +129,14 @@ describe('collection import rows', () => {
       namedCandidate(importRow({ setCode: 'clb', collectorNumber: '9' }), candidates),
     ).toBeNull();
     expect(namedCandidate(importRow({}), candidates)).toBeNull();
+
+    // The List's numbers carry letters, in whatever case the export wrote them, and a printing
+    // without a number is passed over rather than failing the match.
+    const list = importPrinting('plst', 'plst', 'DDC-49'),
+      unnumbered = importPrinting('plst-x', 'plst', null);
+    expect(
+      namedCandidate(importRow({ setCode: 'PLST', collectorNumber: 'ddc-49' }), [unnumbered, list]),
+    ).toBe(list);
   });
 
   it('labels each candidate with its set name, which a phone cannot show on hover', () => {

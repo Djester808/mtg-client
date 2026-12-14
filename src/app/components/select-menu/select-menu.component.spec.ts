@@ -56,6 +56,55 @@ describe('SelectMenuComponent', () => {
     modal.remove();
   });
 
+  it('rises above the highest layered ancestor, counting only positioned ones', () => {
+    const host = fixture.nativeElement as HTMLElement,
+      outer = document.createElement('div'),
+      inner = document.createElement('div'),
+      flat = document.createElement('div');
+    outer.style.cssText = 'position: fixed; z-index: 1000';
+    inner.style.cssText = 'position: relative; z-index: 1450';
+    // z-index on an unpositioned element creates no layer, so it must not lift the menu.
+    flat.style.cssText = 'z-index: 9000';
+    document.body.appendChild(outer);
+    outer.appendChild(inner);
+    inner.appendChild(flat);
+    flat.appendChild(host);
+    expect(SelectMenuComponent.layerOf(host)).toBe(1450);
+
+    inner.style.zIndex = '400';
+    outer.style.zIndex = '3';
+    button().click();
+    fixture.detectChanges();
+    expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('401');
+    button().click();
+    outer.remove();
+    expect(SelectMenuComponent.layerOf(host)).toBeNull();
+  });
+
+  it('leaves the page menu layer alone when nothing around it is layered', () => {
+    expect(SelectMenuComponent.layerOf(fixture.nativeElement)).toBeNull();
+    button().click();
+    fixture.detectChanges();
+    expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('');
+    button().click();
+  });
+
+  it('pins a menu opened near the right edge 8 px short of it', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.cssText = `position: fixed; top: 10px; left: ${window.innerWidth - 50}px; width: 200px`;
+    button().click();
+    const menu = fixture.componentInstance;
+    expect(menu.menuX).toBe(window.innerWidth - menu.menuW - 8);
+    expect(menu.menuMaxW).toBe(menu.menuW);
+    button().click();
+
+    host.style.left = '-300px';
+    button().click();
+    expect(menu.menuX).toBe(8);
+    expect(menu.menuMaxW).toBe(window.innerWidth - 16);
+    button().click();
+  });
+
   it('shows a short button label when the option has one, and the full label in the menu', () => {
     fixture.componentRef.setInput('options', [
       {
