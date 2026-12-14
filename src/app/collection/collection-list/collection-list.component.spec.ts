@@ -364,14 +364,16 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('Tab out of the menu closes it', async () => {
+  it('Tab out of the menu closes it from the trigger, so the browser moves on from there', async () => {
     const { el, fixture } = await withTiles();
-    el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
+    const trigger = el.querySelectorAll<HTMLButtonElement>('.menu-btn')[1];
+    trigger.click();
     fixture.detectChanges();
     expect(el.querySelector('.col-menu')).not.toBeNull();
     key(document.activeElement!, 'Tab');
     fixture.detectChanges();
     expect(el.querySelector('.col-menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('the create form is a labelled modal dialog that starts in Name, with labelled fields', async () => {

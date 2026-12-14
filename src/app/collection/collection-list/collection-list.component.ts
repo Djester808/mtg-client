@@ -185,11 +185,11 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** Escape hands focus back to the trigger; Tab lets focus move on. */
-  closeMenuFromKeys(returnFocus: boolean): void {
+  /** Escape or Tab in the menu: focus goes back to the trigger (Tab then moves on from it). */
+  closeMenuFromKeys(): void {
     const id = this.menuColId;
     this.closeMenu();
-    if (returnFocus && id) {
+    if (id) {
       this.host.nativeElement
         .querySelector<HTMLElement>(`.collection-card[data-col-id="${id}"] .menu-btn`)
         ?.focus({ preventScroll: true });

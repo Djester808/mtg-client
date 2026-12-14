@@ -8,7 +8,7 @@ import { MenuKeysDirective } from './menu-keys.directive';
   template: `
     <button class="trigger">Options</button>
     @if (open) {
-      <div role="menu" appMenuKeys (menuClose)="close($event)">
+      <div role="menu" appMenuKeys (menuClose)="close()">
         <button role="menuitem">Rename</button>
         <button role="menuitem">Cover</button>
         <button role="menuitem" disabled>Unavailable</button>
@@ -19,9 +19,9 @@ import { MenuKeysDirective } from './menu-keys.directive';
 })
 class MenuHostComponent {
   open = true;
-  closes: boolean[] = [];
-  close(returnFocus: boolean): void {
-    this.closes.push(returnFocus);
+  closes = 0;
+  close(): void {
+    this.closes++;
   }
 }
 
@@ -79,19 +79,29 @@ describe('MenuKeysDirective', () => {
     expect(focused()).toBe('Rename');
   });
 
-  it('Escape asks to close with focus returned to the trigger, and stops there', () => {
+  it('ArrowDown from outside the items starts at the first, ArrowUp at the last', () => {
+    menu.setAttribute('tabindex', '-1');
+    menu.focus();
+    press('ArrowDown');
+    expect(focused()).toBe('Rename');
+    menu.focus();
+    press('ArrowUp');
+    expect(focused()).toBe('Delete');
+  });
+
+  it('Escape asks to close once, and the key stops at the menu', () => {
     const outside = jasmine.createSpy('outside keydown');
     document.addEventListener('keydown', outside);
     const event = press('Escape');
     document.removeEventListener('keydown', outside);
-    expect(fixture.componentInstance.closes).toEqual([true]);
+    expect(fixture.componentInstance.closes).toBe(1);
     expect(event.defaultPrevented).toBeTrue();
     expect(outside).not.toHaveBeenCalled();
   });
 
-  it('Tab asks to close without taking focus back, and lets the browser move focus on', () => {
+  it('Tab asks to close once and lets the browser move focus on', () => {
     const event = press('Tab');
-    expect(fixture.componentInstance.closes).toEqual([false]);
+    expect(fixture.componentInstance.closes).toBe(1);
     expect(event.defaultPrevented).toBeFalse();
   });
 
@@ -99,6 +109,6 @@ describe('MenuKeysDirective', () => {
     const event = press('a');
     expect(document.activeElement).toBe(items[0]);
     expect(event.defaultPrevented).toBeFalse();
-    expect(fixture.componentInstance.closes).toEqual([]);
+    expect(fixture.componentInstance.closes).toBe(0);
   });
 });
