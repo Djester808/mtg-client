@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/filter-bar' as *;
 
 :host {
   display: block;
@@ -487,6 +488,33 @@ $nav-morph: 160ms;
       background: rgba(231, 76, 60, 0.1);
     }
   }
+}
+
+// ---- Email not verified ------------------------------------
+// The account still owes its email code. A dot on the control that opens the account
+// actions (the account button, or the menu toggle below $bp-nav) and an entry at the top
+// of those actions. Both live in the bar, so nothing on the page moves; the colour is the
+// "Not verified" status colour of the form the entry opens. The control's accessible name
+// carries the same fact, so the dot is never the only signal.
+$unverified: #ff8a5b;
+
+.account-btn.needs-verification,
+.nav-toggle.needs-verification {
+  &::after {
+    @include filter-active-dot;
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: $unverified;
+    box-shadow: 0 0 0 2px var(--bg-void);
+  }
+}
+.account-btn.needs-verification {
+  position: relative;
+}
+.verify-item.dropdown-item,
+.verify-item.mobile-nav-link {
+  color: $unverified;
 }
 
 .nav-btn {

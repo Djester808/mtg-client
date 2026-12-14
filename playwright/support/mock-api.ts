@@ -24,6 +24,8 @@ const API: ApiAnswer[] = [
   { method: 'GET', path: /^\/api\/decks$/, fixture: 'decks.json' },
   // Signed in: the navbar's avatar.
   { method: 'GET', path: /^\/api\/profile\/me$/, fixture: 'my-profile.json' },
+  // Signed in: the email verification status. Verified, so no banner sits over the pages.
+  { method: 'GET', path: /^\/api\/account$/, fixture: 'account.json' },
   // A player's avatar. The API serves it from its own origin (ProfileService.AvatarUrl).
   { method: 'GET', path: /^\/api\/users\/[^/]+\/avatar$/, fixture: 'placeholder.png' },
 ];
