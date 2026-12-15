@@ -7,7 +7,7 @@
 // control, so it drops the 44 px height and sets a smaller type size and padding of its own.
 .modal-title-btn {
   @include dialog-action-btn;
-  min-height: 0;
+  min-height: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
