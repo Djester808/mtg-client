@@ -191,10 +191,12 @@
     </ng-template>
   </header>
 
-  <app-deck-export-dialog
+  <app-export-dialog
     *ngIf="exportDeck as exporting"
-    [deckId]="exporting.id"
-    [maybeboardCount]="exporting.maybeboardCount"
+    heading="Export deck"
+    lead="Copy a list to paste into another app, or download it as a file."
+    [options]="exporting.options"
+    [fetch]="exporting.fetch"
     (closed)="closeExport()"
   />
 

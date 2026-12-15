@@ -5,6 +5,7 @@ import { CollectionOwnershipService } from './collection-ownership.service';
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable, tap, map } from 'rxjs';
+
 import {
   CollectionDto,
   CollectionDetailDto,
@@ -29,6 +30,15 @@ import {
   CollectionImportResultDto,
   CollectionImportSource,
 } from '../models/collection-import.models';
+
+/** The collection export formats the API writes (MtgEngine `CollectionExportPresets`, #117). */
+export type CollectionExportFormat =
+  | 'csv'
+  | 'text'
+  | 'manabox'
+  | 'moxfield'
+  | 'archidekt'
+  | 'tcgplayer';
 
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {
@@ -98,10 +108,12 @@ export class CollectionApiService {
     );
   }
 
-  exportCollection(id: string, format: 'csv' | 'text') {
+  /** The whole collection as a file in one format; the response's Content-Disposition names it. */
+  exportCollection(id: string, format: CollectionExportFormat): Observable<HttpResponse<Blob>> {
     return this.http.get(this.base + '/' + encodeURIComponent(id) + '/export', {
       params: { format },
       responseType: 'blob',
+      observe: 'response',
     });
   }
 

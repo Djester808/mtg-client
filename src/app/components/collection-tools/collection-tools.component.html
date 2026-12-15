@@ -30,16 +30,13 @@
     {{ showInsights() ? 'Close insights' : 'Insights' }}
   </button>
   <div class="export-actions" role="group" aria-label="Import and export">
-    <button type="button" (click)="showImport.set(true)" [disabled]="busy()">
+    <button type="button" (click)="showImport.set(true)">
       <i class="bi bi-upload" aria-hidden="true"></i> Import CSV
     </button>
-    <button type="button" (click)="download('csv')" [disabled]="busy()">
-      <i class="bi bi-download" aria-hidden="true"></i> Export CSV
+    <button type="button" aria-haspopup="dialog" (click)="showExport.set(true)">
+      <i class="bi bi-download" aria-hidden="true"></i> Export
     </button>
-    <button type="button" (click)="download('text')" [disabled]="busy()">Export text</button>
   </div>
-  <p role="status" *ngIf="notice()">{{ notice() }}</p>
-  <p role="alert" *ngIf="error()">{{ error() }}</p>
   <p role="status" *ngIf="!preferences.saved()">
     Value visibility could not be saved on this device.
   </p>
@@ -51,6 +48,15 @@
   [collectionName]="collection.name"
   (closed)="showImport.set(false)"
   (imported)="refresh()"
+/>
+
+<app-export-dialog
+  *ngIf="showExport()"
+  heading="Export collection"
+  lead="Download your whole collection as a file, whatever the filters on this page show."
+  [options]="exportOptions"
+  [fetch]="exportFile"
+  (closed)="showExport.set(false)"
 />
 
 <app-collection-insights
