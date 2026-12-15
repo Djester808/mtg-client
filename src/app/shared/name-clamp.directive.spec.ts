@@ -19,7 +19,9 @@ import { NameClampDirective } from './name-clamp.directive';
       [style.height.px]="height"
       [style.--name-lines]="lines"
     >
-      <h2 class="name" *ngIf="showName">{{ name }}</h2>
+      <h2 class="name" *ngIf="showName">
+        {{ name }}<span class="box" *ngIf="boxHeight" [style.height.px]="boxHeight"></span>
+      </h2>
       <app-name-clamp-toggle *ngIf="nc.clamped()" [clamp]="nc" />
     </div>
   `,
@@ -35,6 +37,10 @@ import { NameClampDirective } from './name-clamp.directive';
         -webkit-line-clamp: var(--name-lines);
         overflow: hidden;
       }
+      .box {
+        display: inline-block;
+        vertical-align: top;
+      }
       .is-name-expanded .name {
         -webkit-line-clamp: unset;
       }
@@ -47,6 +53,7 @@ class HostComponent {
   lines: number | null = 3;
   height: number | null = null;
   showName = true;
+  boxHeight: number | null = null;
   @ViewChild(NameClampDirective) clamp!: NameClampDirective;
 }
 
@@ -80,6 +87,15 @@ describe('NameClampDirective with its toggle', () => {
   it('offers nothing for a name of exactly the allowed lines', async () => {
     await render({ name: 'a\nb\nc' });
     expect(nameEl().scrollHeight).toBe(60);
+    expect(toggle()).toBeNull();
+  });
+
+  // The +1 px slack in the measure absorbs a line box a pixel taller than its line-height
+  // (an inline box, a fallback font): three lines of 20 px then measure 61 px, which is
+  // still three lines. Only a name that is taller than the slack is cut.
+  it('offers nothing when three lines measure exactly the threshold, one pixel over their line height', async () => {
+    await render({ name: 'a\nb\nc', boxHeight: 21 });
+    expect(nameEl().scrollHeight).toBe(61);
     expect(toggle()).toBeNull();
   });
 
@@ -181,6 +197,21 @@ describe('NameClampDirective with its toggle', () => {
     await render({ name: 'a\nb\nc\nd', height: 200, showName: false });
     expect(toggle()).toBeNull();
     await render({ showName: true });
+    expect(toggle()).not.toBeNull();
+  });
+
+  // Added with the plain DOM API, so no Angular anchor comment is rewritten and only the
+  // childList record can report it. The clone keeps the component's style attribute.
+  it('notices a name element inserted into the tile by the DOM API', async () => {
+    await render({ name: 'a\nb\nc\nd', height: 200 });
+    const name = nameEl().cloneNode(true);
+    await render({ showName: false });
+    expect(toggle()).toBeNull();
+    // Let the observer deliver the records of that change, so the insert is the only news.
+    await settleLayout();
+    el.querySelector('.tile')!.prepend(name);
+    await settleLayout();
+    fixture.detectChanges();
     expect(toggle()).not.toBeNull();
   });
 

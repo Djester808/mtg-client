@@ -1,23 +1,21 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/dialog' as *;
 
 // Above the tile's stretched link (its ::after is z-index 1), so it stays its own control.
+// The type, 44 px height and cursor are the shared action button's; this one is a bare text
+// link under the name, so it drops the padding and the chrome and spaces its letters wider.
 .name-toggle {
+  @include dialog-action-btn;
   position: relative;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: $tap-min;
   margin: -6px 0;
   padding: 0;
   background: none;
   border: none;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-secondary);
 
   &:hover {
