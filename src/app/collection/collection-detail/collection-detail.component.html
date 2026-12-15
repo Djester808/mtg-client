@@ -93,7 +93,7 @@
              art-series cards, so it offers the same Token/Other chips Home's search does.
              The deck grid does not — neither is legal in a deck. -->
         <app-card-grid-filters
-          class="grid-filters"
+          class="grid-filters ctl-panel"
           *ngIf="(col.pageData?.totalRows ?? col.cards.length) > 0"
           [filters]="filters"
           [serverSearch]="!!col.pageData"
@@ -119,7 +119,7 @@
               <span class="cgf-label">Group By</span>
               <div class="sort-group">
                 <app-select-menu
-                  class="sort-select-menu"
+                  class="sort-select-menu ctl-select-menu"
                   [options]="groupModeOptions"
                   [value]="groupMode"
                   (valueChange)="setGroupMode($any($event))"
@@ -185,14 +185,17 @@
               <span class="cgf-label">Group</span>
               <div class="zoom-group">
                 <button
-                  class="zoom-btn disp-btn"
-                  [class.is-active]="groupSameCard"
-                  [attr.aria-pressed]="groupSameCard"
+                  class="ctl-switch"
+                  role="switch"
+                  [attr.aria-checked]="groupSameCard"
                   (click)="toggleGroupSameCard()"
                   title="Group the same card from different sets into one tile"
                   aria-label="Group the same card from different sets into one tile"
                 >
                   <i class="bi bi-collection-fill" aria-hidden="true"></i>
+                  <span class="ctl-switch-track" aria-hidden="true"
+                    ><span class="ctl-switch-knob"></span
+                  ></span>
                 </button>
               </div>
             </div>
@@ -200,7 +203,13 @@
               <span class="cgf-label">Display</span>
               <!-- List rows are thumbnail-or-text; visual tiles also choose how much of
                    the card to show. Same pair of pickers the deck carries. -->
-              <div class="zoom-group display-toggle" *ngIf="layout === 'list'">
+              <div
+                class="display-toggle"
+                *ngIf="layout === 'list'"
+                [style.--seg-count]="2"
+                [style.--seg-index]="textStyle ? 1 : 0"
+              >
+                <span class="ctl-seg-thumb" aria-hidden="true"></span>
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="!textStyle"
@@ -222,7 +231,15 @@
                   <i class="bi bi-text-left" aria-hidden="true"></i>
                 </button>
               </div>
-              <div class="zoom-group display-toggle" *ngIf="layout === 'visual'">
+              <div
+                class="display-toggle"
+                *ngIf="layout === 'visual'"
+                [style.--seg-count]="4"
+                [style.--seg-index]="
+                  textStyle ? 3 : density === 'half' ? 1 : density === 'name' ? 2 : 0
+                "
+              >
+                <span class="ctl-seg-thumb" aria-hidden="true"></span>
                 <button
                   class="zoom-btn disp-btn"
                   [class.is-active]="!textStyle && density === 'full'"

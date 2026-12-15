@@ -1,5 +1,5 @@
-@use '../../../styles/preferences' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 :host {
   display: block;
 }
@@ -42,8 +42,17 @@ small {
   font-size: 11px;
   font-weight: 400;
 }
+// The collection header's controls (MtgEngine#369): the same control as Collections, Scan and
+// Add Cards in the header above, `--ctl-h` tall in sentence case. The value toggle is the one
+// icon-only control, so it is a square.
 button {
-  @include preferences-action;
+  @include ctl-button;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.collection-value button {
+  min-width: var(--ctl-h);
+  padding: 0;
 }
 p {
   flex-basis: 100%;
