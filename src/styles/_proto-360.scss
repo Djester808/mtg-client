@@ -1,0 +1,294 @@
+// PROTOTYPE ONLY (MtgEngine#360, branch proto/360-control-system). Throwaway: it overrides the
+// collection detail page's controls from one place to show the consolidated control system.
+// The production build folds these tokens into global.scss :root and the shared mixins in
+// _detail-page.scss / _filter-bar.scss / filter-chips.component.scss instead of overriding.
+@use 'breakpoints' as *;
+
+:root {
+  --ctl-h: 36px; // every button, field and select on a fine pointer
+  --chip-h: 30px; // every facet chip, pip and rarity badge
+  --radius-ctl: 8px;
+  --radius-panel: 12px;
+  --radius-pill: 999px;
+  --ctl-font: 13px;
+  --label-font: 11px;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  :root {
+    --ctl-h: 44px;
+    --chip-h: 44px;
+  }
+}
+
+app-collection-detail {
+  // One label style: small, tracked, uppercase, left-aligned, above its control.
+  .cgf-label,
+  .value-label {
+    display: block !important;
+    font-size: var(--label-font) !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    color: var(--text-dim) !important;
+    text-align: left !important;
+    margin: 0 0 6px !important;
+    line-height: 1.2 !important;
+  }
+  // The search field names itself (placeholder + accessible label); its caption stays for
+  // screen readers only, so the bar's first row is one line of controls.
+  .cgf-group--filter .cgf-label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0 0 0 0) !important;
+  }
+  .cgf-group {
+    align-items: flex-start !important;
+    text-align: left !important;
+  }
+
+  // One button hierarchy, one height, one radius, sentence case.
+  .back-btn,
+  .scan-btn-header,
+  .add-btn,
+  .collection-tools button,
+  .collection-paging button,
+  .cgf-menu-btn,
+  .sort-group,
+  .zoom-group {
+    min-height: var(--ctl-h) !important;
+    height: var(--ctl-h) !important;
+    border-radius: var(--radius-ctl) !important;
+    font-size: var(--ctl-font) !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em !important;
+    text-transform: none !important;
+    padding-block: 0 !important;
+    box-sizing: border-box !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px;
+  }
+  .back-btn,
+  .scan-btn-header,
+  .add-btn,
+  .collection-tools button,
+  .collection-paging button {
+    padding-inline: 14px !important;
+  }
+  // Secondary: quiet fill, hairline border.
+  .back-btn,
+  .scan-btn-header,
+  .collection-tools button,
+  .collection-paging button,
+  .cgf-menu-btn {
+    background: var(--bg-raised) !important;
+    border: 1px solid var(--border-dim) !important;
+    color: var(--text-primary) !important;
+  }
+  // Ghost: page navigation reads as a link, not a peer of Add cards.
+  .back-btn {
+    background: transparent !important;
+    border-color: transparent !important;
+    color: var(--text-secondary) !important;
+    padding-inline: 8px !important;
+  }
+  // Primary: the one filled accent control on the page.
+  .add-btn {
+    background: var(--accent) !important;
+    border: 1px solid var(--accent) !important;
+    color: var(--on-accent) !important;
+  }
+  .collection-paging button:disabled {
+    opacity: 0.45;
+  }
+
+  // Segmented groups (layout, zoom, select, group, display) share the field height; inner
+  // buttons fill it.
+  .sort-group,
+  .zoom-group {
+    padding: 3px !important;
+    background: var(--bg-raised) !important;
+    border: 1px solid var(--border-dim) !important;
+  }
+  .sort-group .sort-btn,
+  .zoom-group .zoom-btn,
+  .sort-select-menu button {
+    height: calc(var(--ctl-h) - 8px) !important;
+    min-height: 0 !important;
+    min-width: calc(var(--ctl-h) - 8px) !important;
+    border-radius: 6px !important;
+    font-size: var(--ctl-font) !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+  }
+  app-select-menu button {
+    min-height: var(--ctl-h) !important;
+    border-radius: var(--radius-ctl) !important;
+    font-size: var(--ctl-font) !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+  }
+
+  // Fields: search, selects and inputs all at --ctl-h.
+  .filter-input,
+  .owned-field select,
+  .owned-field input {
+    height: var(--ctl-h) !important;
+    min-height: var(--ctl-h) !important;
+    border-radius: var(--radius-ctl) !important;
+    font-size: 14px !important;
+    padding-block: 0 !important;
+    background: var(--bg-raised) !important;
+    border: 1px solid var(--border-dim) !important;
+  }
+  .owned-check {
+    min-height: var(--ctl-h) !important;
+    font-size: var(--ctl-font) !important;
+    gap: 8px;
+  }
+  .owned-check input {
+    accent-color: var(--accent);
+    width: 16px;
+    height: 16px;
+  }
+
+  // One chip style for every facet: types, sort fields, CMC, rarity and colour pips.
+  .text-chip,
+  .rarity-badge,
+  .color-chip {
+    height: var(--chip-h) !important;
+    min-height: var(--chip-h) !important;
+    border-radius: var(--radius-pill) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em !important;
+    text-transform: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+  }
+  .text-chip,
+  .rarity-badge {
+    padding: 0 12px !important;
+  }
+  .text-chip.is-narrow,
+  .rarity-badge,
+  .color-chip {
+    min-width: var(--chip-h) !important;
+    width: auto !important;
+    padding: 0 !important;
+  }
+  .chip-row-label {
+    font-size: var(--label-font) !important;
+    letter-spacing: 0.08em !important;
+    color: var(--text-dim) !important;
+  }
+
+  // Pagination: one compact row, right-aligned with the grid, not a centred band.
+  .collection-paging {
+    display: flex !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+    font-size: var(--ctl-font) !important;
+  }
+
+  @include upto($bp-phone) {
+    .header-desc {
+      display: none !important;
+    }
+    .detail-header {
+      padding-block: 8px !important;
+      row-gap: 8px !important;
+    }
+    // Icon-first header actions on a phone; the accessible name stays on the button.
+    .scan-btn-header {
+      font-size: 0 !important;
+      width: var(--ctl-h);
+      justify-content: center;
+      padding: 0 !important;
+    }
+    .scan-btn-header i {
+      font-size: 18px;
+    }
+    // Value bar in one row: value, eye, Insights, then import and export as icons.
+    .collection-tools {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      gap: 8px !important;
+      padding-block: 8px !important;
+    }
+    .collection-tools .value-label {
+      display: none !important;
+    }
+    .collection-tools .export-actions {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      flex: 0 0 auto !important;
+      gap: 8px !important;
+      margin-left: auto !important;
+      width: auto !important;
+    }
+    .collection-tools .export-actions button {
+      font-size: 0 !important;
+      width: var(--ctl-h);
+      flex: 0 0 auto !important;
+      padding: 0 !important;
+      justify-content: center;
+    }
+    .collection-tools .export-actions button i {
+      font-size: 18px;
+    }
+    .collection-tools small {
+      font-size: 11px;
+    }
+    .collection-value {
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      gap: 8px !important;
+      flex-wrap: nowrap !important;
+    }
+    .collection-paging {
+      justify-content: space-between !important;
+      padding-inline: 16px;
+      font-size: 12px !important;
+      white-space: nowrap;
+    }
+    .cgf-clusters.is-open {
+      left: 0 !important;
+      right: 0 !important;
+      transform: none !important;
+      translate: none !important;
+      margin: 0 !important;
+    }
+    // Filter sheet: the controls menu is a bottom sheet with a grab bar.
+    .cgf-clusters.is-open {
+      position: fixed !important;
+      inset: auto 0 0 0 !important;
+      top: auto !important;
+      width: 100vw !important;
+      max-height: 78dvh !important;
+      border-radius: var(--radius-panel) var(--radius-panel) 0 0 !important;
+      padding-top: 24px !important;
+      z-index: 60 !important;
+      box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.6);
+    }
+    .cgf-clusters.is-open::before {
+      content: '';
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      width: 36px;
+      height: 4px;
+      margin-left: -18px;
+      border-radius: 2px;
+      background: var(--border-subtle);
+    }
+  }
+}
