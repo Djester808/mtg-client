@@ -68,17 +68,16 @@ describe('FilterChipsComponent touch targets', () => {
     return document.elementFromPoint(x, y)?.closest('button');
   }
 
-  it('lays the chips out in two rows, so each one has neighbours to lose a tap to', () => {
-    const chips = render();
-    removeTouchRules = applyTouchRules();
-    const tops = new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top)));
-
-    expect(tops.size).toBeGreaterThan(1);
-  });
-
   it('gives a tap 2px inside any edge of a drawn chip to that chip, not a neighbour', () => {
     const chips = render();
     removeTouchRules = applyTouchRules();
+    // Precondition: the chips wrap into several rows, so every chip has a neighbour beside it
+    // or below it to lose a tap to. On one row the edge checks below would prove nothing.
+    // Compared by whole rows, not by top edges: chips of different heights centre-aligned on
+    // one line have different tops too.
+    const firstBottom = chips[0].getBoundingClientRect().bottom;
+    const rowsBelow = chips.filter((c) => c.getBoundingClientRect().top >= firstBottom);
+    expect(rowsBelow.length).toBeGreaterThan(0);
     const misses: string[] = [];
 
     chips.forEach((chip, i) => {
