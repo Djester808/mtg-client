@@ -45,7 +45,7 @@ describe('Collection value and exports', () => {
   });
   afterEach(() => {
     attached.splice(0).forEach((element) => element.remove());
-    http.verify();
+    http.verify({ ignoreCancelled: true });
     localStorage.removeItem(UI_PREFERENCES_KEY);
   });
   function setup() {
@@ -194,6 +194,67 @@ describe('Collection value and exports', () => {
     openExport(f, [{ format: 'tcgplayer', warnings: [], fixed: ['No Scryfall ID.'] }]);
 
     expect(document.querySelectorAll('app-export-dialog .export-warning').length).toBe(0);
+    expect(notice()).toBe('');
+    f.destroy();
+  });
+
+  const tcgWarnings = (...warnings: string[]): CollectionExportPresetLimits[] => [
+    { format: 'tcgplayer', warnings, fixed: [] },
+  ];
+  /** An answer that arrives late: a request the client has already dropped never delivers it. */
+  const answerIfLive = (request: TestRequest, limits: CollectionExportPresetLimits[]) => {
+    if (!request.cancelled) request.flush({ presets: limits });
+  };
+  const tcgWarningTexts = () =>
+    Array.from(exportRow('TCGplayer').querySelectorAll('.export-warning')).map(text);
+
+  it("does not show the last open's warnings while the next open is still waiting (MtgEngine#329)", () => {
+    const f = setup();
+    openExport(f, tcgWarnings('3 etched cards will be marked Foil.'));
+    (document.querySelector('app-export-dialog .export-close') as HTMLButtonElement).click();
+    f.detectChanges();
+
+    openExport(f, 'pending');
+
+    expect(tcgWarningTexts()).toEqual([]);
+    expect(notice()).toBe('');
+    http
+      .expectOne('/api/collections/collection/export/limits')
+      .flush({ presets: tcgWarnings('1 card is in a language TCGplayer may not accept.') });
+    f.detectChanges();
+    expect(tcgWarningTexts()).toEqual(['1 card is in a language TCGplayer may not accept.']);
+    f.destroy();
+  });
+
+  it('ignores an earlier open’s answer that arrives after the reopen’s own (MtgEngine#329)', () => {
+    const f = setup();
+    openExport(f, 'pending');
+    f.componentInstance.openExport();
+    f.detectChanges();
+    const [first, second] = http.match('/api/collections/collection/export/limits');
+
+    second.flush({ presets: tcgWarnings('2 cards have no Scryfall ID.') });
+    answerIfLive(first, tcgWarnings('Stale: 9 etched cards.'));
+    f.detectChanges();
+
+    expect(tcgWarningTexts()).toEqual(['2 cards have no Scryfall ID.']);
+    f.destroy();
+  });
+
+  it("keeps another collection's late answer off the dialog after a collection switch (MtgEngine#329)", () => {
+    const f = setup();
+    openExport(f, 'pending');
+    f.componentInstance.collection = { ...f.componentInstance.collection, id: 'other' };
+    f.componentInstance.openExport();
+    f.detectChanges();
+    const first = http.expectOne('/api/collections/collection/export/limits');
+    const second = http.expectOne('/api/collections/other/export/limits');
+
+    second.flush({ presets: [] });
+    answerIfLive(first, tcgWarnings("Stale: the first collection's warning."));
+    f.detectChanges();
+
+    expect(tcgWarningTexts()).toEqual([]);
     expect(notice()).toBe('');
     f.destroy();
   });

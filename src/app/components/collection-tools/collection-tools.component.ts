@@ -2,6 +2,7 @@ import { CollectionInsightsComponent } from '../collection-insights/collection-i
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
+import { Subscription } from 'rxjs';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionImportComponent } from '../collection-import/collection-import.component';
 import { CollectionDetailDto } from '../../models/card.models';
@@ -84,6 +85,7 @@ export class CollectionToolsComponent {
   /** What each app preset loses from this collection, as the server counts it; null until it answers. */
   private readonly exportLimits = signal<readonly CollectionExportPresetLimits[] | null>(null);
   private readonly exportLimitsFailed = signal(false);
+  private limitsRequest?: Subscription;
   /** Each format with the server's warnings and fixed limits for it. The client keeps no list of its own. */
   readonly exportOptions = computed(() => {
     const limits = this.exportLimits() ?? [];
@@ -140,7 +142,9 @@ export class CollectionToolsComponent {
     this.showExport.set(true);
     this.exportLimits.set(null);
     this.exportLimitsFailed.set(false);
-    this.api.exportLimits(this.collection.id).subscribe({
+    // Latest wins: an earlier open's answer must not land on this open, nor on another collection's.
+    this.limitsRequest?.unsubscribe();
+    this.limitsRequest = this.api.exportLimits(this.collection.id).subscribe({
       next: (limits) => this.exportLimits.set(limits),
       error: () => this.exportLimitsFailed.set(true),
     });
