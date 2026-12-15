@@ -2040,6 +2040,14 @@ describe('CollectionDetailComponent — one control system', () => {
     expect(bg('.select-link')).toBe('rgb(27, 27, 31)');
   });
 
+  it('draws the segmented options inside its one frame, not as framed buttons', () => {
+    const options = fixture.nativeElement.querySelectorAll('.display-toggle > button');
+    expect(options.length).toBeGreaterThan(1);
+    for (const el of Array.from(options) as HTMLElement[]) {
+      expect(getComputedStyle(el).borderTopWidth).toBe('0px');
+    }
+  });
+
   it('slides the segmented thumb to the chosen display', () => {
     const toggle = (): HTMLElement => fixture.nativeElement.querySelector('.display-toggle');
     component.layout = 'visual';

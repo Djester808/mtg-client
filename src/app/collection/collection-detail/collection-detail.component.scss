@@ -618,8 +618,8 @@
 // `.cgf-group` qualifies the toolbar's buttons to outrank the shared tablet-band rule in
 // _workspace-responsive (`.cgf-clusters :is(.sort-btn, .zoom-btn)` at a literal $tap-min):
 // here the token decides, and it is already 44 px on touch.
-.cgf-group .sort-btn,
-.cgf-group .zoom-btn,
+.cgf-group .sort-group .sort-btn,
+.cgf-group .zoom-group .zoom-btn,
 .scan-btn-header,
 .back-btn {
   @include ctl-button;
