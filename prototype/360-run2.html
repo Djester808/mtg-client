@@ -1,0 +1,270 @@
+<!doctype html>
+<!-- PROTOTYPE #360 run 2 (throwaway, never merge). Static mock of the collection detail page's
+     control system: View toolbar + Filter band on desktop, bottom sheet on the phone.
+     Query: ?more=1 opens "More filters"; ?sheet=1 opens the phone sheet; ?scroll=end scrolls it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>#360 prototype run 2</title>
+<style>
+:root {
+  --bg-void:#0a0a0b; --bg-surface:#111113; --bg-raised:#1b1b1f; --bg-hover:#32323a;
+  --border-dim:#232328; --border-subtle:#6a6a76; --accent:#b800e0; --accent-text:#df80f5; --focus:#fff;
+  --text-primary:#f0e8d8; --text-secondary:#c4b8a8; --text-dim:#9a8f7c;
+  --font-body:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  /* plan item 1 tokens */
+  --ctl-h:36px; --chip-h:30px; --radius-ctl:8px; --radius-panel:12px; --radius-pill:999px;
+  --ctl-font:13px; --label-font:11px;
+  --gap-field:6px;   /* label to control */
+  --gap-group:24px;  /* group to group, inline */
+  --gap-row:16px;    /* row to row */
+  --page-x:32px;
+}
+@media (max-width:640px), (pointer:coarse) { :root { --ctl-h:44px; --chip-h:44px; --page-x:16px; --gap-group:16px; } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html,body { margin:0; background:var(--bg-void); color:var(--text-primary); font:14px/1.4 var(--font-body); -webkit-tap-highlight-color:transparent; }
+button,input,select { font:inherit; color:inherit; }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+
+/* ---------- shell (mirrors the shipped page, simplified) ---------- */
+.nav { height:52px; display:flex; align-items:center; gap:28px; padding:0 var(--page-x); border-bottom:1px solid var(--border-dim); }
+.logo { font-weight:800; letter-spacing:.12em; color:var(--accent-text); }
+.nav a { color:var(--text-secondary); font-size:13px; letter-spacing:.06em; text-transform:uppercase; text-decoration:none; }
+.nav a.on { color:var(--accent-text); }
+.band { padding:16px var(--page-x); border-bottom:1px solid var(--border-dim); }
+.head { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+.head h1 { margin:0; font-size:20px; }
+.head .sub { color:var(--text-dim); font-size:13px; }
+.head .grow { flex:1; }
+.count { color:var(--text-dim); font-size:13px; }
+.value { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.value b { font-size:16px; }
+
+/* ---------- the one control vocabulary ---------- */
+.label { display:block; font-size:var(--label-font); font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); margin:0 0 var(--gap-field); text-align:left; }
+.field { display:flex; flex-direction:column; align-items:flex-start; min-width:0; }
+.btn { height:var(--ctl-h); padding:0 14px; display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:var(--radius-ctl); border:1px solid var(--border-subtle); background:var(--bg-raised); font-size:var(--ctl-font); font-weight:600; cursor:pointer; white-space:nowrap; }
+.btn:active { transform:scale(.97); }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+.btn.ghost { background:none; border-color:transparent; color:var(--text-secondary); padding:0 8px; }
+.btn.icon { width:var(--ctl-h); padding:0; }
+.btn[aria-pressed=true] { border-color:var(--accent-text); color:var(--accent-text); background:#2a1430; }
+.badge { min-width:20px; height:20px; padding:0 6px; border-radius:var(--radius-pill); background:var(--accent); color:#fff; font-size:11px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; }
+.seg { display:inline-flex; height:var(--ctl-h); border:1px solid var(--border-subtle); border-radius:var(--radius-ctl); overflow:hidden; background:var(--bg-raised); }
+.seg button { width:var(--ctl-h); border:0; background:none; cursor:pointer; color:var(--text-secondary); font-size:15px; }
+.seg button + button { border-left:1px solid var(--border-dim); }
+.seg button[aria-pressed=true] { background:#2a1430; color:var(--accent-text); }
+.stepper { display:inline-flex; align-items:center; height:var(--ctl-h); border:1px solid var(--border-subtle); border-radius:var(--radius-ctl); background:var(--bg-raised); }
+.stepper button { width:var(--ctl-h); height:100%; border:0; background:none; cursor:pointer; font-size:16px; }
+.stepper span { min-width:48px; text-align:center; font-size:var(--ctl-font); font-variant-numeric:tabular-nums; }
+.select { height:var(--ctl-h); min-width:150px; padding:0 32px 0 12px; border-radius:var(--radius-ctl); border:1px solid var(--border-subtle); background:var(--bg-raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239a8f7c' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center; appearance:none; font-size:var(--ctl-font); }
+.input { height:var(--ctl-h); width:100%; padding:0 12px; border-radius:var(--radius-ctl); border:1px solid var(--border-subtle); background:var(--bg-raised); font-size:var(--ctl-font); }
+.search { position:relative; width:100%; }
+.search .input { padding-left:36px; }
+.search::before { content:'⌕'; position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-dim); font-size:16px; }
+.inline { display:flex; gap:8px; align-items:center; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chip { height:var(--chip-h); min-width:var(--chip-h); padding:0 12px; border-radius:var(--radius-pill); border:1px solid var(--border-subtle); background:var(--bg-raised); font-size:var(--ctl-font); cursor:pointer; color:var(--text-secondary); }
+.chip.pip { padding:0; width:var(--chip-h); font-weight:700; }
+.chip[aria-pressed=true] { border-color:var(--accent-text); color:var(--accent-text); background:#2a1430; }
+.check { display:inline-flex; align-items:center; gap:8px; height:var(--ctl-h); font-size:var(--ctl-font); color:var(--text-secondary); white-space:nowrap; }
+.check input { width:18px; height:18px; accent-color:var(--accent); margin:0; }
+.section-h { margin:0 0 12px; font-size:13px; font-weight:600; color:var(--text-secondary); }
+
+/* ---------- desktop: band 2 (View) and band 3 (Filter) ---------- */
+.view-row { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--gap-row) var(--gap-group); }
+.view-row .push { margin-left:auto; }
+.filter-top { display:grid; grid-template-columns:minmax(280px,1fr) 220px auto; gap:var(--gap-group); align-items:end; }
+.filter-top .actions { display:flex; gap:8px; }
+.facets { margin-top:var(--gap-row); display:grid; grid-template-columns:auto auto 1fr; gap:var(--gap-row) var(--gap-group); justify-content:start; }
+.facets .wide { grid-column:1 / -1; }
+.more { margin-top:var(--gap-row); padding-top:var(--gap-row); border-top:1px solid var(--border-dim); display:grid; grid-template-columns:repeat(4, minmax(160px, 220px)) 1fr; gap:var(--gap-row) var(--gap-group); align-items:end; animation:fade .16s cubic-bezier(.23,1,.32,1); }
+.more .match { grid-column:1 / -1; }
+.more .match .inline { gap:24px; flex-wrap:wrap; }
+@keyframes fade { from { opacity:0; transform:translateY(-4px); } }
+.pager { display:flex; justify-content:flex-end; align-items:center; gap:12px; padding:16px var(--page-x) 0; color:var(--text-secondary); font-size:13px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:10px; padding:16px var(--page-x); }
+.card { aspect-ratio:63/88; border-radius:6px; background:linear-gradient(160deg,#3b3326,#1d1a16 60%,#2b2a35); border:1px solid #2c2a26; }
+.phone-only { display:none; }
+
+/* ---------- phone: one toolbar row + bottom sheet ---------- */
+@media (max-width:640px) {
+  .desk-only { display:none !important; }
+  .phone-only { display:revert; }
+  .nav a { display:none; }
+  .head h1 { font-size:18px; }
+  .head > div { flex:1 1 calc(100% - 140px); }
+  .head .grow { display:none; }
+  .phone-bar { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:end; }
+  .pager { justify-content:space-between; padding-top:12px; }
+  .grid { grid-template-columns:repeat(3,1fr); gap:8px; }
+}
+.scrim { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:50; animation:fadeO .24s; }
+@keyframes fadeO { from { opacity:0; } }
+.sheet { position:fixed; left:0; right:0; bottom:0; width:100%; max-height:88dvh; z-index:51; display:flex; flex-direction:column; background:var(--bg-surface); border-top:1px solid var(--border-subtle); border-radius:var(--radius-panel) var(--radius-panel) 0 0; animation:up .24s cubic-bezier(.32,.72,0,1); }
+@keyframes up { from { transform:translateY(100%); } }
+.sheet-head { flex:none; display:flex; align-items:center; gap:10px; padding:8px 8px 8px 16px; border-bottom:1px solid var(--border-dim); position:relative; }
+.sheet-head::before { content:''; position:absolute; top:6px; left:50%; width:36px; height:4px; margin-left:-18px; border-radius:2px; background:var(--border-subtle); }
+.sheet-head h2 { margin:8px 0 0; font-size:17px; flex:1; display:flex; align-items:center; gap:8px; }
+.sheet-head .btn { margin-top:8px; }
+.sheet-body { flex:1; overflow:auto; padding:16px 16px 24px; overscroll-behavior:contain; }
+.sheet-body section + section { margin-top:24px; padding-top:20px; border-top:1px solid var(--border-dim); }
+.stack { display:grid; gap:var(--gap-row); }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.two .btn { width:100%; }
+.sheet .select, .sheet .field > .input { width:100%; }
+.sheet .field { width:100%; }
+.cols-7 { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; width:100%; }
+.cols-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:100%; }
+.cols-2 { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; width:100%; }
+.cols-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; width:100%; }
+.sheet .chip { width:100%; padding:0 4px; }
+.sheet .chip.pip { width:100%; }
+.sheet-foot { flex:none; display:grid; grid-template-columns:auto 1fr; gap:8px; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--border-dim); background:var(--bg-surface); }
+.disclosure { width:100%; justify-content:space-between; }
+@media (prefers-reduced-motion:reduce) { .sheet, .more, .scrim { animation:fadeO .2s; } }
+</style>
+</head>
+<body>
+<nav class="nav"><span class="logo">COMPLEAT</span><a>Home</a><a class="on">Collection</a><a>Decks</a><a>Community</a><a>Tools</a><a>Rules</a></nav>
+
+<!-- Band 1: page actions -->
+<div class="band">
+  <div class="head">
+    <button class="btn ghost">← Collections</button>
+    <div><h1>Main binder</h1><div class="sub">Everything I own that is not in a deck.</div></div>
+    <span class="grow"></span>
+    <span class="count desk-only">131 cards</span>
+    <button class="btn">Scan</button>
+    <button class="btn primary">+ Add cards</button>
+  </div>
+</div>
+<div class="band">
+  <div class="value">
+    <div><span class="label" style="margin:0">Collection value</span><b>$1,266.89</b> <span class="count">249/249 priced</span></div>
+    <span style="flex:1"></span>
+    <button class="btn icon" aria-label="Hide value">◌</button>
+    <button class="btn">Insights</button>
+    <button class="btn desk-only">Import CSV</button>
+    <button class="btn desk-only">Export</button>
+  </div>
+</div>
+
+<!-- Band 2: View (desktop) -->
+<div class="band desk-only" role="toolbar" aria-label="View">
+  <h2 class="section-h">View</h2>
+  <div class="view-row">
+    <div class="field"><span class="label">Layout</span>
+      <div class="seg"><button aria-pressed="false" aria-label="List">☰</button><button aria-pressed="true" aria-label="Visual">▦</button><button aria-pressed="false" aria-label="Build mode">◧</button></div></div>
+    <div class="field"><span class="label">Display</span>
+      <div class="seg"><button aria-pressed="true" aria-label="Full card">▢</button><button aria-pressed="false" aria-label="Half card">◫</button><button aria-pressed="false" aria-label="Name only">≡</button><button aria-pressed="false" aria-label="Text list">¶</button></div></div>
+    <div class="field"><span class="label">Group by</span><select class="select"><option>No grouping</option><option>CMC</option><option>Type</option><option>Creature / Non-Creature</option><option>Color Identity</option></select></div>
+    <div class="field"><span class="label">Sort</span>
+      <div class="inline"><select class="select" style="min-width:130px"><option>Name</option><option>CMC</option><option>Set</option><option>Rarity</option><option>Price</option><option>Quantity</option><option>Added</option></select>
+      <button class="btn icon" aria-label="Sort ascending, switch to descending">↑</button></div></div>
+    <div class="field"><span class="label">Zoom</span><div class="stepper"><button aria-label="Zoom out">−</button><span>100%</span><button aria-label="Zoom in">+</button></div></div>
+    <div class="field"><span class="label">Mode</span>
+      <div class="inline"><button class="btn" aria-pressed="false">☑ Select</button><button class="btn" aria-pressed="true">❐ Group printings</button></div></div>
+  </div>
+</div>
+
+<!-- Band 3: Filter (desktop) -->
+<div class="band desk-only" role="search" aria-label="Filter">
+  <h2 class="section-h">Filter</h2>
+  <div class="filter-top">
+    <div class="field"><span class="label">Search</span><div class="search"><input class="input" placeholder="Filter cards in collection…" value="elf" /></div></div>
+    <div class="field"><span class="label">Set</span><select class="select" style="width:100%"><option>All sets</option></select></div>
+    <div class="actions">
+      <button class="btn" aria-expanded="false" aria-controls="more" id="moreBtn">More filters <span class="badge" id="moreCount" hidden>0</span> <span aria-hidden="true" id="moreChev">▾</span></button>
+      <button class="btn ghost">Clear all (3)</button>
+    </div>
+  </div>
+  <div class="facets">
+    <div class="field"><span class="label">Colour</span><div class="chips">
+      <button class="chip pip">W</button><button class="chip pip">U</button><button class="chip pip">B</button><button class="chip pip">R</button><button class="chip pip" aria-pressed="true">G</button><button class="chip pip">C</button><button class="chip pip">M</button></div></div>
+    <div class="field"><span class="label">Rarity</span><div class="chips">
+      <button class="chip">Common</button><button class="chip">Uncommon</button><button class="chip" aria-pressed="true">Rare</button><button class="chip">Mythic</button></div></div>
+    <div class="field"><span class="label">Mana value</span><div class="chips">
+      <button class="chip pip">0</button><button class="chip pip">1</button><button class="chip pip">2</button><button class="chip pip">3</button><button class="chip pip">4</button><button class="chip pip">5</button><button class="chip pip">6</button><button class="chip pip">7+</button></div></div>
+    <div class="field wide"><span class="label">Type</span><div class="chips">
+      <button class="chip" aria-pressed="true">Creature</button><button class="chip">Instant</button><button class="chip">Sorcery</button><button class="chip">Artifact</button><button class="chip">Enchantment</button><button class="chip">Planeswalker</button><button class="chip">Land</button><button class="chip">Battle</button><button class="chip">Token</button><button class="chip">Other</button></div></div>
+  </div>
+  <div class="more" id="more" hidden>
+    <div class="field"><span class="label">Finish</span><select class="select" style="width:100%"><option>Foil</option></select></div>
+    <div class="field"><span class="label">Condition</span><select class="select" style="width:100%"><option>All conditions</option></select></div>
+    <div class="field"><span class="label">Language</span><input class="input" placeholder="Language code" /></div>
+    <div class="field"><span class="label">Tag</span><input class="input" placeholder="Exact tag" /></div>
+    <div class="field match"><span class="label">Match</span><div class="inline">
+      <label class="check"><input type="checkbox" />Duplicates only</label><label class="check"><input type="checkbox" />Match case</label><label class="check"><input type="checkbox" />Whole word</label><label class="check"><input type="checkbox" />Regular expression</label></div></div>
+  </div>
+</div>
+
+<!-- Phone: one row (search + Filters trigger) -->
+<div class="band phone-only">
+  <div class="phone-bar">
+    <div class="field"><span class="label">Search</span><div class="search"><input class="input" placeholder="Filter cards…" value="elf" /></div></div>
+    <button class="btn" id="sheetBtn" aria-haspopup="dialog" aria-expanded="false">Filters <span class="badge">3</span></button>
+  </div>
+</div>
+
+<div class="pager"><button class="btn" disabled style="opacity:.5">Previous</button><span>Page 1 of 2 · 42 cards</span><button class="btn">Next</button></div>
+<div class="grid" id="grid"></div>
+
+<!-- Phone sheet: a direct child of body, so no container-query ancestor resolves its fixed box. -->
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-head">
+    <h2 id="sheetTitle">Filters <span class="badge">3 active</span></h2>
+    <button class="btn icon ghost" aria-label="Close filters" id="sheetClose">✕</button>
+  </div>
+  <div class="sheet-body" id="sheetBody">
+    <section aria-labelledby="sv"><h3 class="section-h" id="sv">View</h3>
+      <div class="stack">
+        <div class="two">
+          <div class="field"><span class="label">Layout</span><div class="seg" style="width:100%"><button style="flex:1" aria-pressed="false" aria-label="List">☰</button><button style="flex:1" aria-pressed="true" aria-label="Visual">▦</button><button style="flex:1" aria-pressed="false" aria-label="Build mode">◧</button></div></div>
+          <div class="field"><span class="label">Zoom</span><div class="stepper" style="width:100%;justify-content:space-between"><button aria-label="Zoom out">−</button><span>100%</span><button aria-label="Zoom in">+</button></div></div>
+        </div>
+        <div class="field"><span class="label">Display</span><div class="seg" style="width:100%"><button style="flex:1" aria-pressed="true" aria-label="Full card">▢</button><button style="flex:1" aria-pressed="false" aria-label="Half card">◫</button><button style="flex:1" aria-pressed="false" aria-label="Name only">≡</button><button style="flex:1" aria-pressed="false" aria-label="Text list">¶</button></div></div>
+        <div class="field"><span class="label">Group by</span><select class="select"><option>No grouping</option></select></div>
+        <div class="field"><span class="label">Sort</span><div class="inline" style="width:100%"><select class="select" style="flex:1"><option>Name</option></select><button class="btn icon" aria-label="Sort ascending, switch to descending">↑</button></div></div>
+        <div class="field"><span class="label">Mode</span><div class="two" style="width:100%"><button class="btn" aria-pressed="false">☑ Select</button><button class="btn" aria-pressed="true">❐ Group printings</button></div></div>
+      </div>
+    </section>
+    <section aria-labelledby="sf"><h3 class="section-h" id="sf">Filter</h3>
+      <div class="stack">
+        <div class="field"><span class="label">Set</span><select class="select"><option>All sets</option></select></div>
+        <div class="field"><span class="label">Colour</span><div class="cols-7"><button class="chip pip">W</button><button class="chip pip">U</button><button class="chip pip">B</button><button class="chip pip">R</button><button class="chip pip" aria-pressed="true">G</button><button class="chip pip">C</button><button class="chip pip">M</button></div></div>
+        <div class="field"><span class="label">Rarity</span><div class="cols-2"><button class="chip">Common</button><button class="chip">Uncommon</button><button class="chip" aria-pressed="true">Rare</button><button class="chip">Mythic</button></div></div>
+        <div class="field"><span class="label">Mana value</span><div class="cols-4"><button class="chip pip">0</button><button class="chip pip">1</button><button class="chip pip">2</button><button class="chip pip">3</button><button class="chip pip">4</button><button class="chip pip">5</button><button class="chip pip">6</button><button class="chip pip">7+</button></div></div>
+        <div class="field"><span class="label">Type</span><div class="cols-2"><button class="chip" aria-pressed="true">Creature</button><button class="chip">Instant</button><button class="chip">Sorcery</button><button class="chip">Artifact</button><button class="chip">Enchantment</button><button class="chip">Planeswalker</button><button class="chip">Land</button><button class="chip">Battle</button><button class="chip">Token</button><button class="chip">Other</button></div></div>
+        <button class="btn disclosure" aria-expanded="true" aria-controls="sMore"><span>More filters</span><span aria-hidden="true">▴</span></button>
+        <div class="stack" id="sMore">
+          <div class="two"><div class="field"><span class="label">Finish</span><select class="select"><option>All</option></select></div><div class="field"><span class="label">Condition</span><select class="select"><option>All</option></select></div></div>
+          <div class="two"><div class="field"><span class="label">Language</span><input class="input" placeholder="Code" /></div><div class="field"><span class="label">Tag</span><input class="input" placeholder="Exact tag" /></div></div>
+          <div class="field"><span class="label">Match</span><div class="two" style="width:100%"><label class="check"><input type="checkbox" />Duplicates only</label><label class="check"><input type="checkbox" />Match case</label><label class="check"><input type="checkbox" />Whole word</label><label class="check"><input type="checkbox" />Regular expression</label></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="sheet-foot"><button class="btn">Clear all</button><button class="btn primary">Show 42 cards</button></div>
+</div>
+
+<script>
+document.getElementById('grid').innerHTML = '<div class="card"></div>'.repeat(30);
+const q = new URLSearchParams(location.search);
+const more = document.getElementById('more'), moreBtn = document.getElementById('moreBtn');
+function setMore(open){ more.hidden = !open; moreBtn.setAttribute('aria-expanded', open); const c = document.getElementById('moreCount'); c.textContent = '1'; c.hidden = !open; document.getElementById('moreChev').textContent = open ? '▴' : '▾'; }
+moreBtn.onclick = () => setMore(more.hidden);
+if (q.get('more')) setMore(true);
+const sheet = document.getElementById('sheet'), scrim = document.getElementById('scrim'), sbtn = document.getElementById('sheetBtn');
+function setSheet(open){ sheet.hidden = scrim.hidden = !open; sbtn.setAttribute('aria-expanded', open); if (open) document.getElementById('sheetClose').focus(); else sbtn.focus(); }
+sbtn.onclick = () => setSheet(true); scrim.onclick = document.getElementById('sheetClose').onclick = () => setSheet(false);
+if (q.get('sheet')) setSheet(true);
+if (q.get('scroll') === 'mid') document.getElementById('sf').scrollIntoView();
+if (q.get('scroll') === 'end') { const b = document.getElementById('sheetBody'); b.scrollTop = b.scrollHeight; }
+document.querySelectorAll('.chip,.seg button').forEach(b => b.addEventListener('click', () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true')));
+</script>
+</body>
+</html>
