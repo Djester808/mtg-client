@@ -16,12 +16,18 @@
     </div>
     <div class="export-body">
       <p class="export-lead" [id]="leadId">{{ lead }}</p>
+      <p class="export-notice" role="status" aria-live="polite">{{ notice }}</p>
       <ul class="export-list">
         <li class="export-row" *ngFor="let option of options; trackBy: trackFormat">
           <div class="export-text">
             <span class="export-name">{{ option.label }}</span>
             <span class="export-desc">{{ option.description }}</span>
-            <span class="export-note" *ngIf="option.note">{{ option.note }}</span>
+            <span class="export-notes" *ngIf="notesId(option) as id" [id]="id">
+              <span class="export-warning" *ngFor="let warning of option.warnings">
+                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ warning }}
+              </span>
+              <span class="export-note" *ngFor="let note of option.notes">{{ note }}</span>
+            </span>
           </div>
           <div class="export-actions">
             <button
@@ -30,6 +36,7 @@
               *ngIf="option.copyable"
               [attr.aria-disabled]="!!pending()"
               [attr.aria-label]="'Copy ' + option.label + ' list'"
+              [attr.aria-describedby]="notesId(option)"
               (click)="copy(option)"
             >
               <i class="bi bi-clipboard" aria-hidden="true"></i>
@@ -40,6 +47,7 @@
               class="export-btn"
               [attr.aria-disabled]="!!pending()"
               [attr.aria-label]="'Download ' + option.label + ' file'"
+              [attr.aria-describedby]="notesId(option)"
               (click)="download(option)"
             >
               <i class="bi bi-download" aria-hidden="true"></i>

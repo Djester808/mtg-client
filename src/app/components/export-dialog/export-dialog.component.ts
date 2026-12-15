@@ -24,8 +24,10 @@ export interface ExportOption<F extends string = string> {
   copyable: boolean;
   /** Used when the server's Content-Disposition names no file. */
   fallbackFile: string;
-  /** What this format leaves out of this export, shown under its description. */
-  note?: string;
+  /** What this format changes or leaves out of this export, counted from it: shown with a warning icon. */
+  warnings?: readonly string[];
+  /** What this format always leaves out, shown under its description. */
+  notes?: readonly string[];
 }
 
 let nextId = 0;
@@ -52,6 +54,8 @@ export class ExportDialogComponent {
   @Input({ required: true }) options: readonly ExportOption[] = [];
   /** The file in one format; its response's Content-Disposition names it. */
   @Input({ required: true }) fetch!: (format: string) => Observable<HttpResponse<Blob>>;
+  /** One line under the lead, announced politely when it changes (what the formats' notes add up to). */
+  @Input() notice = '';
   @Output() closed = new EventEmitter<void>();
 
   readonly headingId = `export-heading-${++nextId}`;
@@ -93,6 +97,13 @@ export class ExportDialogComponent {
     } catch (error) {
       this.finish(describeHttpError(error, 'Download failed. Please try again.'), true);
     }
+  }
+
+  /** The id of a row's notes, so its buttons are described by what the format loses. */
+  notesId(option: ExportOption): string | null {
+    return option.warnings?.length || option.notes?.length
+      ? `${this.headingId}-${option.format}-notes`
+      : null;
   }
 
   isPending(option: ExportOption, action: 'copy' | 'download'): boolean {

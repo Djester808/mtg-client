@@ -33,7 +33,7 @@
     <button type="button" (click)="showImport.set(true)">
       <i class="bi bi-upload" aria-hidden="true"></i> Import CSV
     </button>
-    <button type="button" aria-haspopup="dialog" (click)="showExport.set(true)">
+    <button type="button" aria-haspopup="dialog" (click)="openExport()">
       <i class="bi bi-download" aria-hidden="true"></i> Export
     </button>
   </div>
@@ -54,7 +54,8 @@
   *ngIf="showExport()"
   heading="Export collection"
   lead="Download your whole collection as a file, whatever the filters on this page show."
-  [options]="exportOptions"
+  [options]="exportOptions()"
+  [notice]="exportNotice()"
   [fetch]="exportFile"
   (closed)="showExport.set(false)"
 />

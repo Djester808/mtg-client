@@ -10,6 +10,7 @@ import { CollectionToolsComponent } from './collection-tools.component';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto } from '../../models/card.models';
 import { UI_PREFERENCES_KEY, UiPreferencesService } from '../../services/ui-preferences.service';
+import { CollectionExportPresetLimits } from '../../services/collection-api.service';
 describe('Collection value and exports', () => {
   let http: HttpTestingController;
   /** Fixtures put in the document so focus can move; removed after each spec. */
@@ -91,8 +92,14 @@ describe('Collection value and exports', () => {
     );
     f.destroy();
   });
-  /** Opens the export dialog from the bar's one Export button (MtgEngine#117). */
-  function openExport(f: ReturnType<typeof setup>) {
+  /**
+   * Opens the export dialog from the bar's one Export button (MtgEngine#117) and answers its
+   * limits request (#329) with `limits`, or leaves it pending when `limits` is 'pending'.
+   */
+  function openExport(
+    f: ReturnType<typeof setup>,
+    limits: CollectionExportPresetLimits[] | 'pending' = [],
+  ) {
     const trigger = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === 'Export',
     ) as HTMLButtonElement;
@@ -101,8 +108,115 @@ describe('Collection value and exports', () => {
     trigger.focus();
     trigger.click();
     f.detectChanges();
+    if (limits !== 'pending') {
+      http.expectOne('/api/collections/collection/export/limits').flush({ presets: limits });
+      f.detectChanges();
+    }
     return trigger;
   }
+  const text = (element: Element | null) => element!.textContent!.replace(/\s+/g, ' ').trim();
+  const notice = () => text(document.querySelector('app-export-dialog .export-notice'));
+
+  it("shows the server's counted warnings and fixed limits under their own format (MtgEngine#329)", () => {
+    const f = setup();
+    openExport(f, [
+      { format: 'manabox', warnings: [], fixed: ['Added dates are not included.'] },
+      {
+        format: 'tcgplayer',
+        warnings: [
+          '3 etched cards will be marked Foil.',
+          '1 card is in a language TCGplayer may not accept.',
+        ],
+        fixed: ['Added dates are not included.', 'No Scryfall ID.'],
+      },
+    ]);
+
+    const tcg = exportRow('TCGplayer');
+    expect(Array.from(tcg.querySelectorAll('.export-warning')).map(text)).toEqual([
+      '3 etched cards will be marked Foil.',
+      '1 card is in a language TCGplayer may not accept.',
+    ]);
+    // Not colour alone: each warning carries its icon.
+    expect(tcg.querySelectorAll('.export-warning i.bi-exclamation-triangle').length).toBe(2);
+    expect(Array.from(tcg.querySelectorAll('.export-note')).map(text)).toEqual([
+      'Added dates are not included.',
+      'No Scryfall ID.',
+    ]);
+    // ManaBox has a fixed line and no warning; the formats the server named nothing for have neither.
+    expect(exportRow('ManaBox').querySelectorAll('.export-warning').length).toBe(0);
+    expect(Array.from(exportRow('ManaBox').querySelectorAll('.export-note')).map(text)).toEqual([
+      'Added dates are not included.',
+    ]);
+    expect(exportRow('Full CSV').querySelector('.export-notes')).toBeNull();
+    // A keyboard or screen-reader user hears the limits on the button that makes the file.
+    const download = tcg.querySelector('button[aria-label="Download TCGplayer file"]')!;
+    expect(text(document.getElementById(download.getAttribute('aria-describedby')!))).toBe(
+      text(tcg.querySelector('.export-notes')),
+    );
+    expect(
+      exportRow('Full CSV').querySelector('button')!.hasAttribute('aria-describedby'),
+    ).toBeFalse();
+    // Announced once, politely, naming the formats that lose something.
+    expect(
+      document.querySelector('app-export-dialog .export-notice')!.getAttribute('aria-live'),
+    ).toBe('polite');
+    expect(notice()).toBe(
+      'TCGplayer changes or leaves out some of this collection. Full CSV keeps everything.',
+    );
+    f.destroy();
+  });
+
+  it('names every format that loses something in one announcement', () => {
+    const f = setup();
+    openExport(
+      f,
+      (['manabox', 'moxfield', 'tcgplayer'] as const).map((format) => ({
+        format,
+        warnings: ['Notes on 2 cards will not be included.'],
+        fixed: [],
+      })),
+    );
+
+    expect(notice()).toBe(
+      'ManaBox, Moxfield and TCGplayer change or leave out some of this collection. Full CSV keeps everything.',
+    );
+    f.destroy();
+  });
+
+  it('shows no warning and announces nothing when the server counts nothing lost', () => {
+    const f = setup();
+    openExport(f, [{ format: 'tcgplayer', warnings: [], fixed: ['No Scryfall ID.'] }]);
+
+    expect(document.querySelectorAll('app-export-dialog .export-warning').length).toBe(0);
+    expect(notice()).toBe('');
+    f.destroy();
+  });
+
+  it('downloads while the limits are loading and after they fail, and says the check failed', async () => {
+    const f = setup();
+    openExport(f, 'pending');
+    spyOn(HTMLAnchorElement.prototype, 'click');
+
+    await downloadFrom('TCGplayer', (request) => request.flush(new Blob(['x'])));
+    f.detectChanges();
+    expect(text(document.querySelector('app-export-dialog .export-status'))).toBe(
+      'collection-tcgplayer.csv downloaded.',
+    );
+
+    http
+      .expectOne('/api/collections/collection/export/limits')
+      .flush('down', { status: 503, statusText: 'Unavailable' });
+    f.detectChanges();
+    expect(notice()).toBe(
+      'Could not check what each format leaves out. Full CSV keeps everything.',
+    );
+    await downloadFrom('Moxfield', (request) => request.flush(new Blob(['x'])));
+    f.detectChanges();
+    expect(text(document.querySelector('app-export-dialog .export-status'))).toBe(
+      'collection-moxfield.csv downloaded.',
+    );
+    f.destroy();
+  });
   const exportRows = () =>
     Array.from(document.querySelectorAll<HTMLElement>('app-export-dialog .export-row'));
   const exportRow = (label: string) =>
