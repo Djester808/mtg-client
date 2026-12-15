@@ -101,12 +101,15 @@
 
 // A change to this export, counted from it: the text reads at full contrast, and the icon, not
 // colour alone, marks it as a warning.
+// The icon is its own column, so a wrapped line starts under the text, not under the icon.
 .export-warning {
+  display: flex;
+  gap: 6px;
   color: var(--text-primary);
 
   i {
+    flex: none;
     color: var(--accent-text);
-    margin-right: 6px;
   }
 }
 

@@ -15,7 +15,10 @@ describe('Collection value and exports', () => {
   let http: HttpTestingController;
   /** Fixtures put in the document so focus can move; removed after each spec. */
   const attached: HTMLElement[] = [];
+  /** Only the specs that reopen the dialog cancel a request; every other spec verifies strictly. */
+  let ignoreCancelled = false;
   beforeEach(() => {
+    ignoreCancelled = false;
     localStorage.removeItem(UI_PREFERENCES_KEY);
     TestBed.configureTestingModule({
       imports: [CollectionToolsComponent],
@@ -45,7 +48,7 @@ describe('Collection value and exports', () => {
   });
   afterEach(() => {
     attached.splice(0).forEach((element) => element.remove());
-    http.verify({ ignoreCancelled: true });
+    http.verify({ ignoreCancelled });
     localStorage.removeItem(UI_PREFERENCES_KEY);
   });
   function setup() {
@@ -227,6 +230,7 @@ describe('Collection value and exports', () => {
   });
 
   it('ignores an earlier open’s answer that arrives after the reopen’s own (MtgEngine#329)', () => {
+    ignoreCancelled = true;
     const f = setup();
     openExport(f, 'pending');
     f.componentInstance.openExport();
@@ -242,6 +246,7 @@ describe('Collection value and exports', () => {
   });
 
   it("keeps another collection's late answer off the dialog after a collection switch (MtgEngine#329)", () => {
+    ignoreCancelled = true;
     const f = setup();
     openExport(f, 'pending');
     f.componentInstance.collection = { ...f.componentInstance.collection, id: 'other' };
