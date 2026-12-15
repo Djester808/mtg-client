@@ -161,6 +161,22 @@ describe('CollectionListComponent — inline rename', () => {
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
+  it('commitRename saves the name without its surrounding spaces', async () => {
+    const { component, store } = await setup();
+    const col = makeCol({ id: 'col-1', name: 'Old Name', description: 'desc' });
+    component.renamingColId = 'col-1';
+    component.renameDraft = '  New Name  ';
+    component.commitRename(col);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      CollectionActions.updateCollectionMeta({
+        id: 'col-1',
+        name: 'New Name',
+        description: 'desc',
+        coverUri: null,
+      }),
+    );
+  });
+
   it('cancelRename clears renamingColId', async () => {
     const { component } = await setup();
     component.renamingColId = 'col-1';
