@@ -82,10 +82,18 @@ export class CollectionOwnershipService {
   }
   /**
    * Copies moved between two of the account's own collections. `/owned` sums every one of
-   * them, so no count changes; only which rows hold the copies does.
+   * them, so no count changes; only which rows hold the copies does. A row that left folded
+   * into a row of its printing that the answer may not name (a bulk move, MtgEngine#339),
+   * so every remembered row of that printing is forgotten: its next change reloads.
    */
   relocate(rows: readonly OwnedRow[], removedIds: readonly string[]): void {
-    for (const id of removedIds) this.rows.delete(id);
+    for (const id of removedIds) {
+      const gone = this.rows.get(id);
+      if (gone)
+        for (const [key, row] of this.rows)
+          if (row.oracleId === gone.oracleId && row.scryfallId === gone.scryfallId)
+            this.rows.delete(key);
+    }
     this.remember(rows);
   }
   /**

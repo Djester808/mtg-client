@@ -1,5 +1,6 @@
-import { Component, ChangeDetectionStrategy, HostBinding, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, ChangeDetectionStrategy, ElementRef, HostBinding, inject } from '@angular/core';
+import { CommonModule, DOCUMENT } from '@angular/common';
+import { motionReduced } from '../../shared/reorder-motion.directive';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { ToastService, Toast } from '../../services/toast.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -17,7 +18,17 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
          for nothing at once, and a second, assertive region would split the stack's order. -->
     <!-- A toast waiting its turn on a phone is in the stack but out of sight, so it is read
          when it arrives, like every other, and not read a second time when it shows. -->
-    <div class="toast-stack" role="status" aria-atomic="false" aria-relevant="additions">
+    <!-- Reduced motion puts each toast in a state with no transition: Angular animations run on
+         the Web Animations API, which the global CSS reduce-motion rule does not reach. Escape closes
+         the newest persistent toast while focus is inside the stack. -->
+    <div
+      class="toast-stack"
+      role="status"
+      aria-atomic="false"
+      aria-relevant="additions"
+      (focusin)="rememberFocus($event)"
+      (keydown.escape)="dismissNewestPersistent()"
+    >
       <div
         *ngFor="
           let t of toastService.toasts$ | async;
@@ -29,11 +40,21 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
         [ngClass]="t.kind"
         [class.is-persistent]="t.durationMs <= 0"
         [class.is-queued]="toastService.isQueued(i, n)"
-        [@toastAnim]
-        (click)="toastService.dismiss(t.id)"
+        [@toastAnim]="reducedMotion ? 'still' : 'slide'"
+        (click)="dismiss(t.id)"
       >
         <span class="toast-icon" aria-hidden="true">{{ t.icon }}</span>
         <span class="toast-msg">{{ t.message }}</span>
+        <!-- A toast that stays until closed needs a way to close it that a keyboard reaches. A
+             waiting toast has none: it is out of sight, so it must be out of the tab order. -->
+        <button
+          *ngIf="t.durationMs <= 0 && !toastService.isQueued(i, n)"
+          type="button"
+          class="toast-close"
+          aria-label="Dismiss notification"
+        >
+          <span aria-hidden="true">✕</span>
+        </button>
       </div>
     </div>
   `,
@@ -41,14 +62,15 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [
     trigger('toastAnim', [
-      transition(':enter', [
+      // The 'still' state has no transitions: a toast appears and leaves at once.
+      transition('void => slide', [
         style({ opacity: 0, transform: 'translateX(32px)' }),
         animate(
           '180ms cubic-bezier(0.34,1.2,0.64,1)',
           style({ opacity: 1, transform: 'translateX(0)' }),
         ),
       ]),
-      transition(':leave', [
+      transition('slide => void', [
         // A dismissed toast fades over whatever it covered; the tap goes to that, not to it.
         style({ pointerEvents: 'none' }),
         animate('150ms ease', style({ opacity: 0, transform: 'translateX(32px)' })),
@@ -67,7 +89,42 @@ export class ToastContainerComponent {
     return this.isPhone();
   }
 
+  private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Where focus was before it entered the stack, so closing a toast hands it back. */
+  private returnFocusTo: HTMLElement | null = null;
+
   constructor(public toastService: ToastService) {}
+
+  /** Read on every change detection, so switching the setting takes effect on the next toast. */
+  get reducedMotion(): boolean {
+    return motionReduced(this.document);
+  }
+
+  rememberFocus(event: FocusEvent): void {
+    const from = event.relatedTarget;
+    if (from instanceof HTMLElement && !this.host.nativeElement.contains(from)) {
+      this.returnFocusTo = from;
+    }
+  }
+
+  dismiss(id: number): void {
+    const hadFocus = this.host.nativeElement.contains(this.document.activeElement);
+    this.toastService.dismiss(id);
+    if (hadFocus && this.returnFocusTo?.isConnected) this.returnFocusTo.focus();
+  }
+
+  dismissNewestPersistent(): void {
+    const toasts = this.toastService.toasts$;
+    let list: Toast[] = [];
+    toasts.subscribe((t) => (list = t)).unsubscribe();
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].durationMs <= 0 && !this.toastService.isQueued(i, list.length)) {
+        this.dismiss(list[i].id);
+        return;
+      }
+    }
+  }
 
   trackById(_: number, t: Toast): number {
     return t.id;

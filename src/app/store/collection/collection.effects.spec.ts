@@ -567,6 +567,60 @@ describe('CollectionEffects — one request per card change', () => {
     expect(listReads().length).toBe(1);
   });
 
+  // MtgEngine#339: a bulk move follows the single-move rule, so it is one request too.
+  const moveMany = (targetCollectionId: string) => {
+    actions.next(
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        cardIds: ['a', 'b'],
+        targetCollectionId,
+        targetName: 'Other',
+      }),
+    );
+    http.expectOne('/api/collections/col-1/cards/move').flush({
+      cardsMoved: 2,
+      cardsFolded: 0,
+      copiesTransferred: 2,
+      removedCardIds: ['a', 'b'],
+      summary,
+    });
+  };
+
+  it('sends one request for a bulk move into a collection it lists', () => {
+    moveMany('col-2');
+    expect(listReads().length).toBe(0);
+    expect(pageQueries().length).toBe(0);
+    http.verify();
+  });
+
+  it('names the target of a bulk move on its success, for the list counts', () => {
+    moveMany('col-2');
+    const done = out.find((a) => a.type === CollectionActions.moveCardsSuccess.type);
+    expect(done).toEqual(jasmine.objectContaining({ targetCollectionId: 'col-2' }));
+  });
+
+  it('reads the list once after a bulk move into a collection it does not list yet', () => {
+    moveMany('made-in-the-dialog');
+    expect(listReads().length).toBe(1);
+  });
+
+  it('still reads the list after a merge', () => {
+    actions.next(
+      CollectionActions.mergeCollectionsSuccess({
+        sourceCollectionId: 'col-2',
+        result: {
+          cardsMoved: 1,
+          cardsFolded: 0,
+          copiesTransferred: 1,
+          sourceDeleted: false,
+          target: { id: 'col-1', cards: [] },
+        } as never,
+        targetName: 'Other',
+      }),
+    );
+    expect(listReads().length).toBe(1);
+  });
+
   // The last row on page 2 went: the server clamps the page index and fills the page.
   it('refetches once when a change empties the page while rows still match', () => {
     state.next({

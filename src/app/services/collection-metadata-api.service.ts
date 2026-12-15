@@ -40,7 +40,7 @@ export class CollectionMetadataApiService {
     collectionId: string,
     cardIds: string[],
     action: BulkEditAction,
-    tag: string,
+    tag: string | null,
     condition: string | null,
   ) {
     return this.http
