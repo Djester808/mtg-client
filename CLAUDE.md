@@ -103,6 +103,13 @@ the image decodes and the resize, so rounded card corners and mana-pip shadows c
 levels different from run to run (MtgEngine#215). A flaky route is a stale tile until proven
 otherwise: never fix one with a mask or a looser threshold.
 
+`playwright/tile-menu.spec.ts` photographs the open tile menu on `/collection` and `/deck` at
+se-375 and desktop-1280 (the other projects skip it): the first tile scrolled up under the header
+(the menu must open below) and the last tile at the foot of the list (it must open above), from a
+14-tile list `support/long-list.ts` answers in place of the two-tile fixture. Besides the picture it
+asserts every row is on screen and hit-testable, so a menu opening under the header fails with a
+reason, not only a pixel count (MtgEngine#325).
+
 **The CI job is advisory until `visual` is a required status check** on the master ruleset
 (a repository setting). Until then a red `visual` does not block a merge; read it.
 
