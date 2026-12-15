@@ -80,6 +80,37 @@
   // Where the page starts: the bottom edge of the bar. Everything pinned under the bar
   // (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top));
+
+  // Controls — one system (MtgEngine#369, mtg-client CLAUDE.md "Controls, motion and card
+  // assets"). Every button, select, segmented control, switch, input and stepper that
+  // includes `styles/controls` reads these; nothing there carries a literal value.
+  --ctl-h: 36px;
+  --ctl-radius: 8px;
+  --ctl-border: #34343c;
+  --ctl-border-hover: #4a4a54;
+  --ctl-hover: #26262c;
+  --accent-hover: #c71ff0;
+  --ctl-font-size: 13px;
+  --ctl-font-weight: 600;
+
+  // Motion — Emil Kowalski's rules: UI under 300 ms, ease-out, only transform and opacity.
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 100ms;
+  --dur-hover: 150ms;
+  --dur-popover-in: 150ms;
+  --dur-popover-out: 100ms;
+  --dur-dialog: 200ms;
+  --dur-sheet: 300ms;
+  --dur-backdrop: 200ms;
+  --dur-thumb: 220ms;
+  --dur-knob: 200ms;
+  --press-scale: 0.97;
+
+  @include upto($bp-phone) {
+    --ctl-h: #{$tap-min};
+    --ctl-font-size: 14px;
+  }
 }
 
 // ---- Reset ------------------------------------------------

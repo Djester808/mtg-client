@@ -1,0 +1,318 @@
+@use 'breakpoints' as *;
+
+// One control system (MtgEngine#369; mtg-client CLAUDE.md "Controls, motion and card assets").
+//
+// The collection page had four button sizes at once: 26 px pills, 36–44 px header buttons,
+// borderless text links and 22 px steppers. Every control that includes these mixins is
+// `--ctl-h` tall (36 px, 44 px on a phone), wears the same border, surface and radius, and
+// draws every state: hover (hover-capable pointers only), focus-visible, pressed, on,
+// disabled and loading. Values come from the tokens in `global.scss` `:root`, never literals.
+//
+// Only `transform` and `opacity` animate (plus the hover colour). Under
+// `prefers-reduced-motion: reduce` every transform is instant and only short fades stay.
+
+/// The frame every control shares: height, border, surface, radius, label, motion.
+@mixin ctl-frame {
+  box-sizing: border-box;
+  min-height: var(--ctl-h);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--ctl-radius);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--ctl-font-size);
+  font-weight: var(--ctl-font-weight);
+  line-height: 1;
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out),
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-hover) var(--ease-out);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  @include can-hover {
+    &:hover:not(:disabled):not([aria-disabled='true']) {
+      background: var(--ctl-hover);
+      border-color: var(--ctl-border-hover);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/// The press: scale .97 for 100 ms. Never from scale 0; instant under reduced motion.
+@mixin ctl-press {
+  &:active:not(:disabled):not([aria-disabled='true']) {
+    transform: scale(var(--press-scale));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled):not([aria-disabled='true']) {
+      transform: none;
+    }
+  }
+}
+
+/// A button. `$variant`: default, primary (accent fill), danger, or quiet (text only —
+/// allowed only inside a popover, sheet or dialog, never as the action in a bar).
+/// On: `aria-pressed='true'`. Loading: `.is-loading` hides the label's icon behind a
+/// spinner and keeps the width (the content stays in flow, only invisible).
+@mixin ctl-button($variant: default) {
+  @include ctl-frame;
+  @include ctl-press;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  cursor: pointer;
+  position: relative;
+  white-space: nowrap;
+
+  @if $variant == primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+
+    @include can-hover {
+      &:hover:not(:disabled):not([aria-disabled='true']) {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+    }
+  } @else if $variant == danger {
+    background: var(--red-accent);
+    border-color: var(--red-accent);
+    color: var(--on-accent);
+
+    @include can-hover {
+      &:hover:not(:disabled):not([aria-disabled='true']) {
+        background: var(--red-accent);
+        border-color: var(--ctl-border-hover);
+      }
+    }
+  } @else if $variant == quiet {
+    background: none;
+    border-color: transparent;
+
+    @include can-hover {
+      &:hover:not(:disabled):not([aria-disabled='true']) {
+        background: var(--ctl-hover);
+        border-color: transparent;
+      }
+    }
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+
+  &.is-loading {
+    pointer-events: none;
+
+    > * {
+      visibility: hidden;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 14px;
+      height: 14px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: ctl-spin 0.7s linear infinite;
+    }
+  }
+}
+
+/// A native <select> drawn as a control: custom caret, the button's height and border.
+@mixin ctl-select {
+  @include ctl-frame;
+  appearance: none;
+  padding: 0 32px 0 12px;
+  cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 16px center,
+    right 11px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+/// A text input at control height.
+@mixin ctl-input {
+  @include ctl-frame;
+  padding: 0 12px;
+  font-weight: 400;
+
+  &:focus-visible {
+    border-color: var(--ctl-border-hover);
+  }
+}
+
+/// A segmented control. Markup: a `role='radiogroup'` (or tablist) host holding the option
+/// buttons and one `.ctl-seg-thumb` element; the host sets `--seg-count` and `--seg-index`.
+/// The accent thumb slides under the chosen option (translateX, 220 ms).
+@mixin ctl-segmented {
+  @include ctl-frame;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  position: relative;
+  padding: 2px;
+
+  > button {
+    position: relative;
+    z-index: 1;
+    min-height: calc(var(--ctl-h) - 6px);
+    padding: 0 12px;
+    border: 0;
+    border-radius: calc(var(--ctl-radius) - 2px);
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    cursor: pointer;
+
+    &[aria-checked='true'],
+    &[aria-selected='true'],
+    &[aria-pressed='true'] {
+      color: var(--on-accent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  > .ctl-seg-thumb {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    width: calc((100% - 4px) / var(--seg-count, 2));
+    border-radius: calc(var(--ctl-radius) - 2px);
+    background: var(--accent);
+    transform: translateX(calc(100% * var(--seg-index, 0)));
+    transition: transform var(--dur-thumb) var(--ease-out);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+}
+
+/// A switch: 40×24 track, the knob slides 16 px. Markup: `<button role='switch'
+/// aria-checked>` with an empty `.ctl-switch-knob` child. The 44 px tap target comes from
+/// the host's `min-height: var(--ctl-h)`; the track is drawn inside it.
+@mixin ctl-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ctl-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+
+  &::before {
+    content: '';
+    width: 40px;
+    height: 24px;
+    border: 1px solid var(--ctl-border);
+    border-radius: 12px;
+    background: var(--bg-raised);
+    transition: background-color var(--dur-hover) var(--ease-out);
+  }
+
+  > .ctl-switch-knob {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    margin-left: 3px;
+    border-radius: 50%;
+    background: var(--text-primary);
+    transition: transform var(--dur-knob) var(--ease-out);
+  }
+
+  &[aria-checked='true'] {
+    &::before {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    > .ctl-switch-knob {
+      transform: translateX(16px);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    > .ctl-switch-knob {
+      transition: none;
+    }
+  }
+}
+
+/// Angular scopes @keyframes per component, so each includer of a loading button emits this.
+@mixin ctl-keyframes {
+  @keyframes ctl-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes ctl-popover-in {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+  }
+
+  @keyframes ctl-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/// A popover or menu: fades and grows .98→1 from its trigger in 150 ms (set
+/// `transform-origin` to the trigger's side). Reduced motion keeps only the fade.
+@mixin ctl-popover-motion {
+  animation: ctl-popover-in var(--dur-popover-in) var(--ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: var(--dur-popover-out);
+    animation-name: ctl-fade-in;
+  }
+}
