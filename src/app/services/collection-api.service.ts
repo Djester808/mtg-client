@@ -183,6 +183,7 @@ export class CollectionApiService {
       }),
       undefined,
       // As after a single move (MtgEngine#339): copies between collections change no count.
+      // mutation-gate equivalent `["Stryker was here"]`: a string has no id, so remembering it changes no count
       ({ body }) =>
         body?.summary
           ? this.ownership.relocate([], body.removedCardIds)

@@ -348,7 +348,7 @@ export class CollectionEffects {
       ),
       filter(
         ([action, collections, active]) =>
-          // mutation-gate equivalent `false`: a merge has no targetCollectionId, so the last test is true for it anyway
+          // mutation-gate equivalent `false`: a merge has no collectionId or targetCollectionId, so the next two tests are true for it anyway
           action.type === CollectionActions.mergeCollectionsSuccess.type ||
           active?.id !== action.collectionId ||
           !collections.some((c) => c.id === action.targetCollectionId),
