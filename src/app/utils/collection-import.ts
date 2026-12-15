@@ -17,8 +17,10 @@ export interface ImportTally {
   /** Rows that will be imported: matched, or given a printing. */
   ready: number;
   copies: number;
-  /** Ambiguous or unmatched rows still without a printing; they are skipped. */
+  /** Ambiguous rows still without a printing; they are skipped. */
   open: number;
+  /** Rows whose card the server could not find; they are skipped unless fixed. */
+  notFound: number;
   invalid: number;
 }
 
@@ -53,15 +55,29 @@ export function importTally(
   rows: readonly CollectionImportRowDto[],
   choices: ImportChoices,
 ): ImportTally {
-  const tally: ImportTally = { ready: 0, copies: 0, open: 0, invalid: 0 };
+  const tally: ImportTally = { ready: 0, copies: 0, open: 0, notFound: 0, invalid: 0 };
   for (const row of rows) {
     if (row.status === 'invalid') tally.invalid++;
     else if (chosenPrinting(row, choices)) {
       tally.ready++;
       tally.copies += row.quantity;
-    } else tally.open++;
+    } else if (row.status === 'unmatched') tally.notFound++;
+    else tally.open++;
   }
   return tally;
+}
+
+/** What the summary says about rows that will be skipped, each count in its own section's words. */
+export function importSkipNote(tally: ImportTally): string {
+  const needs = `${tally.open} ${tally.open === 1 ? 'row needs' : 'rows need'} a printing`;
+  const missing = `${tally.notFound} ${tally.notFound === 1 ? 'card was' : 'cards were'} not found`;
+  if (tally.open && tally.notFound)
+    return `${needs}. ${missing}. Both are skipped until you choose or fix them.`;
+  if (tally.open)
+    return `${needs} and ${tally.open === 1 ? 'is' : 'are'} skipped until you choose one.`;
+  if (tally.notFound)
+    return `${missing} and ${tally.notFound === 1 ? 'is' : 'are'} skipped unless you fix ${tally.notFound === 1 ? 'it' : 'them'}.`;
+  return '';
 }
 
 const FINISHES = { nonfoil: '', foil: 'foil', etched: 'etched' } as const;

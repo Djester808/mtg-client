@@ -65,9 +65,18 @@ export interface ChartModel {
   singlePoint: boolean;
 }
 
-const WIDTH = 620;
-const HEIGHT = 220;
-const PAD = { top: 14, right: 58, bottom: 24, left: 48 };
+/**
+ * The viewBox is sized to the host in CSS px (the component measures it), so one SVG unit
+ * is one CSS pixel and axis text renders at its stylesheet size on a phone. A fixed
+ * viewBox scaled to fit shrank 9px labels to about 4px at 375 (#336).
+ */
+export const DEFAULT_CHART_WIDTH = 620;
+/** Narrower than this and the plot is too thin to read; the svg scales down instead. */
+const MIN_CHART_WIDTH = 240;
+const HEIGHT = 190;
+const PAD = { top: 14, right: 58, bottom: 26, left: 52 };
+/** Room one x label needs ("Dec 15" at 11px) plus a gap, so neighbours never touch. */
+const MIN_X_LABEL_GAP = 72;
 
 export function formatUsd(value: number): string {
   return formatMoney('$', value);
@@ -117,7 +126,13 @@ function niceStep(range: number, targetTicks: number): number {
  * `usdLabel` names the primary series: "Non-foil" for a printing, "Value" when the
  * collection value chart plots its daily totals through the same `usd` slot.
  */
-export function buildPriceChart(points: PricePointDto[], usdLabel = 'Non-foil'): ChartModel {
+export function buildPriceChart(
+  points: PricePointDto[],
+  usdLabel = 'Non-foil',
+  width = DEFAULT_CHART_WIDTH,
+): ChartModel {
+  // Floor, not round: a viewBox wider than the box scales text below its css size.
+  const WIDTH = Math.max(MIN_CHART_WIDTH, Math.floor(width));
   const plot = {
     x: PAD.left,
     y: PAD.top,
@@ -225,10 +240,14 @@ export function buildPriceChart(points: PricePointDto[], usdLabel = 'Non-foil'):
     yTicks.push({ pos: yAt(v), label: formatUsd(v) });
   }
 
-  // Three x labels (first / middle / last) — enough to orient, too few to collide.
+  // First / middle / last — enough to orient. The middle label goes when the plot is too
+  // narrow to hold three without them touching.
   const xTicks: AxisTick[] = [];
-  const tickIdx =
-    usable.length === 1 ? [0] : [0, Math.floor((usable.length - 1) / 2), usable.length - 1];
+  const roomForMiddle = plot.w >= 2 * MIN_X_LABEL_GAP;
+  // One captured day collapses to a single label through the Set below.
+  const tickIdx = roomForMiddle
+    ? [0, Math.floor((usable.length - 1) / 2), usable.length - 1]
+    : [0, usable.length - 1];
   for (const i of [...new Set(tickIdx)]) {
     xTicks.push({ pos: xAt(usable[i].date), label: formatDay(usable[i].date) });
   }
