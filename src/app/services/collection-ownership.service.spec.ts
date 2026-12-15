@@ -29,6 +29,83 @@ describe('Global collection ownership', () => {
     clearAuth();
     expect(s.count('o')).toBeNull();
   });
+  // Found driving the collection page (MtgEngine#115): no badge had asked for the index yet,
+  // and the first badge then forgot the rows the page had already shown.
+  describe('before any badge asks for the owned counts', () => {
+    // Only the fields the owned counts read; the rest of the DTO does not matter here.
+    const summary = { totalRows: 1, valuation: null, insights: null, setOptions: [] } as never;
+    const row = (id: string, quantity: number) =>
+      ({ id, oracleId: 'o', scryfallId: 'p', quantity, quantityFoil: 0 }) as never;
+    const owned = (quantity: number) => [
+      { oracleId: 'o', scryfallId: 'p', language: 'en', quantity, quantityFoil: 0 },
+    ];
+    let s: CollectionOwnershipService;
+    let http: HttpTestingController;
+    beforeEach(() => {
+      saveAuth('token', 'Owner');
+      s = TestBed.inject(CollectionOwnershipService);
+      http = TestBed.inject(HttpTestingController);
+    });
+
+    it('a card change asks for nothing', () => {
+      s.remember([row('r1', 1)]);
+      s.applyChanges({ rows: [row('r1', 2)], removedIds: [], summary });
+      s.applyChanges({ rows: [], removedIds: ['r1'], summary });
+      http.expectNone('/api/collections/owned');
+      expect(s.count('o')).toBeNull();
+    });
+
+    it('keeps the rows the page showed when the first badge loads the counts', () => {
+      s.remember([row('r1', 1)]);
+      s.ensure();
+      http.expectOne('/api/collections/owned').flush(owned(1));
+      s.applyChanges({ rows: [row('r1', 3)], removedIds: [], summary });
+      http.expectNone('/api/collections/owned');
+      expect(s.count('o', 'p')).toEqual({ normal: 3, foil: 0, etched: 0 });
+    });
+
+    it('moves later counts from the copies a change left, not the ones first shown', () => {
+      s.remember([row('r1', 1)]);
+      s.applyChanges({ rows: [row('r1', 5)], removedIds: [], summary });
+      s.ensure();
+      http.expectOne('/api/collections/owned').flush(owned(5));
+      s.applyChanges({ rows: [row('r1', 6)], removedIds: [], summary });
+      expect(s.count('o', 'p')).toEqual({ normal: 6, foil: 0, etched: 0 });
+    });
+
+    it('forgets a removed row, so copies added back under its id count from nothing', () => {
+      s.remember([row('r1', 1)]);
+      s.applyChanges({ rows: [], removedIds: ['r1'], summary });
+      s.ensure();
+      http.expectOne('/api/collections/owned').flush([]);
+      s.applyChanges({ rows: [row('r1', 2)], removedIds: [], summary }, true);
+      expect(s.count('o', 'p')).toEqual({ normal: 2, foil: 0, etched: 0 });
+    });
+
+    it('after another account signs in, a change waits for a badge instead of reloading', () => {
+      s.remember([row('r1', 1)]);
+      s.ensure();
+      http.expectOne('/api/collections/owned').flush(owned(1));
+      saveAuth('token2', 'Other');
+      s.applyChanges({ rows: [row('r2', 2)], removedIds: [], summary });
+      http.expectNone('/api/collections/owned');
+      s.ensure();
+      http.expectOne('/api/collections/owned').flush(owned(2));
+      s.applyChanges({ rows: [row('r2', 3)], removedIds: [], summary });
+      expect(s.count('o', 'p')).toEqual({ normal: 3, foil: 0, etched: 0 });
+    });
+
+    it('reloads a load already in flight, which may predate the change', () => {
+      s.remember([row('r1', 1)]);
+      s.ensure();
+      const stale = http.expectOne('/api/collections/owned');
+      s.applyChanges({ rows: [row('r1', 2)], removedIds: [], summary });
+      http.expectOne('/api/collections/owned').flush(owned(2));
+      stale.flush(owned(1));
+      expect(s.count('o', 'p')).toEqual({ normal: 2, foil: 0, etched: 0 });
+    });
+  });
+
   it('does not request private data while signed out', () => {
     const s = TestBed.inject(CollectionOwnershipService);
     s.ensure();
