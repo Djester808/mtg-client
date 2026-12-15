@@ -113,12 +113,12 @@ describe('NameClampDirective with its toggle', () => {
     delete (document as { fonts?: unknown }).fonts;
   });
 
-  // Nine ten-letter words fill three 300 px lines at 14 px; spread the glyphs by a quarter
-  // em and they need five. The tile has a fixed height and the name's text does not change,
-  // so neither observer sees it: this is a web font arriving late.
+  // Nine ten-letter words fit in the three lines of a 300 px tile at 14 px; spread the glyphs
+  // by half an em and they need five. The tile has a fixed height and the name's text does
+  // not change, so neither observer sees it: this is a web font arriving late.
   const threeLineName = Array.from({ length: 9 }, () => 'sixletters').join(' ');
   async function widenGlyphs() {
-    nameEl().style.letterSpacing = '0.25em';
+    nameEl().style.letterSpacing = '0.5em';
     await settleLayout();
     fixture.detectChanges();
   }
