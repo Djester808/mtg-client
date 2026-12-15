@@ -8,6 +8,7 @@ import { inject } from '@angular/core';
 import { CopyLanguagePickerComponent } from '../../components/copy-language-picker/copy-language-picker.component';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { CollectionCopiesService, CopyFinish } from './collection-copies.service';
 import {
   Component,
   OnInit,
@@ -85,6 +86,9 @@ export type CollectionLayout = 'list' | 'visual';
  * collection grid has no ordering to drag.
  */
 export type CollectionDensity = 'full' | 'half' | 'name';
+
+/** What the search panel knows about the copy it is taking away. */
+type PanelCopyContext = { scryfallId?: string | null; language: string };
 
 @Component({
   selector: 'app-collection-detail',
@@ -210,6 +214,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   readonly paging = inject(CollectionPageService);
   readonly queries = inject(CollectionQueryState);
   private readonly breakpoints = inject(BreakpointsService);
+  private readonly copies = inject(CollectionCopiesService);
   getGroups(collection: CollectionDetailDto): CardSection[] {
     const rows = this.paging.rows(
       collection,
@@ -657,55 +662,22 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  onPanelDecrementNormal(
-    oracleId: string,
-    context?: { scryfallId?: string | null; language: string },
-  ): void {
-    this.collectionForOracle(oracleId).subscribe((col) => {
-      if (!col) return;
-      const card = context
-        ? this.filterRules.ownedEntry(col.cards, oracleId, context.scryfallId, context.language)
-        : col.cards.find((c) => c.oracleId === oracleId);
-      if (!card || card.quantity <= 0) return;
-      if (card.quantity === 1 && card.quantityFoil === 0 && (card.quantityEtched ?? 0) === 0) {
-        this.store.dispatch(
-          CollectionActions.removeCard({ collectionId: this.collectionId, cardId: card.id }),
-        );
-      } else {
-        this.store.dispatch(
-          CollectionActions.updateCard({
-            collectionId: this.collectionId,
-            cardId: card.id,
-            request: { quantity: card.quantity - 1, quantityFoil: card.quantityFoil },
-          }),
-        );
-      }
-    });
+  onPanelDecrementNormal(oracleId: string, context?: PanelCopyContext): void {
+    this.panelDecrement(oracleId, 'normal', context);
   }
 
-  onPanelDecrementFoil(
-    oracleId: string,
-    context?: { scryfallId?: string | null; language: string },
-  ): void {
+  onPanelDecrementFoil(oracleId: string, context?: PanelCopyContext): void {
+    this.panelDecrement(oracleId, 'foil', context);
+  }
+
+  /** The search panel names a card, and the printing and language when it knows them. */
+  private panelDecrement(oracleId: string, finish: CopyFinish, context?: PanelCopyContext): void {
     this.collectionForOracle(oracleId).subscribe((col) => {
       if (!col) return;
       const card = context
         ? this.filterRules.ownedEntry(col.cards, oracleId, context.scryfallId, context.language)
         : col.cards.find((c) => c.oracleId === oracleId);
-      if (!card || card.quantityFoil <= 0) return;
-      if (card.quantityFoil === 1 && card.quantity === 0 && (card.quantityEtched ?? 0) === 0) {
-        this.store.dispatch(
-          CollectionActions.removeCard({ collectionId: this.collectionId, cardId: card.id }),
-        );
-      } else {
-        this.store.dispatch(
-          CollectionActions.updateCard({
-            collectionId: this.collectionId,
-            cardId: card.id,
-            request: { quantity: card.quantity, quantityFoil: card.quantityFoil - 1 },
-          }),
-        );
-      }
+      if (card) this.copies.adjustCopies(this.collectionId, card, finish, -1);
     });
   }
 
@@ -1104,71 +1076,26 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  incrementNormal(card: CollectionCardDto): void {
+  private adjustCurrent(card: CollectionCardDto, finish: CopyFinish, delta: number): void {
     this.withCurrent(card, (cur) =>
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: cur.id,
-          request: { quantity: cur.quantity + 1, quantityFoil: cur.quantityFoil },
-        }),
-      ),
+      this.copies.adjustCopies(this.collectionId, cur, finish, delta),
     );
+  }
+
+  incrementNormal(card: CollectionCardDto): void {
+    this.adjustCurrent(card, 'normal', 1);
   }
 
   decrementNormal(card: CollectionCardDto): void {
-    this.withCurrent(card, (cur) => {
-      if (cur.quantity <= 0) return;
-      if (cur.quantity === 1 && cur.quantityFoil === 0 && (cur.quantityEtched ?? 0) === 0) {
-        this.removeCard(cur);
-        return;
-      }
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: cur.id,
-          request: { quantity: cur.quantity - 1, quantityFoil: cur.quantityFoil },
-        }),
-      );
-    });
+    this.adjustCurrent(card, 'normal', -1);
   }
 
   incrementFoil(card: CollectionCardDto): void {
-    this.withCurrent(card, (cur) =>
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: cur.id,
-          request: { quantity: cur.quantity, quantityFoil: cur.quantityFoil + 1 },
-        }),
-      ),
-    );
+    this.adjustCurrent(card, 'foil', 1);
   }
 
   decrementFoil(card: CollectionCardDto): void {
-    this.withCurrent(card, (cur) => {
-      if (cur.quantityFoil <= 0) return;
-      if (cur.quantityFoil === 1 && cur.quantity === 0 && (cur.quantityEtched ?? 0) === 0) {
-        this.removeCard(cur);
-        return;
-      }
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: cur.id,
-          request: { quantity: cur.quantity, quantityFoil: cur.quantityFoil - 1 },
-        }),
-      );
-    });
-  }
-
-  removeCard(card: CollectionCardDto): void {
-    this.store.dispatch(
-      CollectionActions.removeCard({
-        collectionId: this.collectionId,
-        cardId: card.id,
-      }),
-    );
+    this.adjustCurrent(card, 'foil', -1);
   }
 
   // ---- Display helpers ------------------------------------------
@@ -1231,20 +1158,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   modalChangeEtched(col: CollectionDetailDto, card: CollectionCardDto, delta: number): void {
     const entry = this.viewedEntry(col, card);
     if (entry?.id) {
-      const quantityEtched = Math.max(0, (entry.quantityEtched ?? 0) + delta);
-      if (quantityEtched + entry.quantity + entry.quantityFoil === 0) {
-        this.store.dispatch(
-          CollectionActions.removeCard({ collectionId: col.id, cardId: entry.id }),
-        );
-      } else {
-        this.store.dispatch(
-          CollectionActions.updateCard({
-            collectionId: col.id,
-            cardId: entry.id,
-            request: { quantity: entry.quantity, quantityFoil: entry.quantityFoil, quantityEtched },
-          }),
-        );
-      }
+      this.copies.adjustCopies(col.id, entry, 'etched', delta);
     } else if (delta > 0 && this.modalViewScryfallId) {
       this.store.dispatch(
         CollectionActions.addCard({
@@ -1265,13 +1179,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   modalIncrementNormal(col: CollectionDetailDto, card: CollectionCardDto): void {
     const entry = this.viewedEntry(col, card);
     if (entry?.id) {
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: entry.id,
-          request: { quantity: entry.quantity + 1, quantityFoil: entry.quantityFoil },
-        }),
-      );
+      this.copies.adjustCopies(this.collectionId, entry, 'normal', 1);
     } else if (this.modalViewScryfallId) {
       this.store.dispatch(
         CollectionActions.addCard({
@@ -1291,32 +1199,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   modalDecrementNormal(col: CollectionDetailDto, card: CollectionCardDto): void {
     const entry = this.viewedEntry(col, card);
-    if (!entry?.id || entry.quantity <= 0) return;
-    if (entry.quantity === 1 && entry.quantityFoil === 0 && (entry.quantityEtched ?? 0) === 0) {
-      this.store.dispatch(
-        CollectionActions.removeCard({ collectionId: this.collectionId, cardId: entry.id }),
-      );
-    } else {
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: entry.id,
-          request: { quantity: entry.quantity - 1, quantityFoil: entry.quantityFoil },
-        }),
-      );
-    }
+    if (entry?.id) this.copies.adjustCopies(this.collectionId, entry, 'normal', -1);
   }
 
   modalIncrementFoil(col: CollectionDetailDto, card: CollectionCardDto): void {
     const entry = this.viewedEntry(col, card);
     if (entry?.id) {
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: entry.id,
-          request: { quantity: entry.quantity, quantityFoil: entry.quantityFoil + 1 },
-        }),
-      );
+      this.copies.adjustCopies(this.collectionId, entry, 'foil', 1);
     } else if (this.modalViewScryfallId) {
       this.store.dispatch(
         CollectionActions.addCard({
@@ -1337,20 +1226,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   modalDecrementFoil(col: CollectionDetailDto, card: CollectionCardDto): void {
     const entry = this.viewedEntry(col, card);
-    if (!entry?.id || entry.quantityFoil <= 0) return;
-    if (entry.quantityFoil === 1 && entry.quantity === 0 && (entry.quantityEtched ?? 0) === 0) {
-      this.store.dispatch(
-        CollectionActions.removeCard({ collectionId: this.collectionId, cardId: entry.id }),
-      );
-    } else {
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: entry.id,
-          request: { quantity: entry.quantity, quantityFoil: entry.quantityFoil - 1 },
-        }),
-      );
-    }
+    if (entry?.id) this.copies.adjustCopies(this.collectionId, entry, 'foil', -1);
   }
 
   getAlsoOwnedIds(col: CollectionDetailDto): string[] {
