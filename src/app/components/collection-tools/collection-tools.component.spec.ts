@@ -149,7 +149,7 @@ describe('Collection value and exports', () => {
     // Plain text is what the export writes: a line per card and finish, *F* foil, *E* etched,
     // then a details suffix. It is not a paste list.
     expect(exportRow('Plain text').querySelector('.export-desc')!.textContent!.trim()).toBe(
-      'One line per card and finish: the count, the name (*F* foil, *E* etched) and its details, to read.',
+      'One line per card and finish: the count, the name (*F* foil, *E* etched), then its details. For reading, not for importing.',
     );
     for (const app of ['ManaBox', 'Moxfield', 'Archidekt', 'TCGplayer']) {
       expect(exportRow(app).querySelector('.export-desc')!.textContent)

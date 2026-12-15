@@ -28,7 +28,7 @@ const COLLECTION_EXPORT_OPTIONS: readonly ExportOption<CollectionExportFormat>[]
     format: 'text',
     label: 'Plain text',
     description:
-      'One line per card and finish: the count, the name (*F* foil, *E* etched) and its details, to read.',
+      'One line per card and finish: the count, the name (*F* foil, *E* etched), then its details. For reading, not for importing.',
     copyable: false,
     fallbackFile: 'collection.txt',
   },
