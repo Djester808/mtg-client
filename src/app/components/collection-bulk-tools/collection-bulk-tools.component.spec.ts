@@ -5,6 +5,7 @@ import { CollectionBulkToolsComponent } from './collection-bulk-tools.component'
 import { CollectionOwnershipService } from '../../services/collection-ownership.service';
 import { CollectionCardsChangedDto } from '../../models/collection.models';
 import { saveAuth, clearAuth } from '../../services/auth-storage';
+import { BulkEditAction } from '../../services/collection-metadata-api.service';
 
 // A bulk edit answers with what it changed (MtgEngine#115), so the page and the owned-card
 // counts take that in place: one request, no /owned and no /query after it.
@@ -20,7 +21,7 @@ describe('CollectionBulkToolsComponent', () => {
   };
   const row = { id: 'r1', oracleId: 'o', scryfallId: 'p', quantity: 2, quantityFoil: 1 };
 
-  function open(action: 'remove' | 'tag') {
+  function open(action: BulkEditAction) {
     const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
     const tools = fixture.componentInstance;
     tools.collectionId = 'col';
@@ -83,6 +84,37 @@ describe('CollectionBulkToolsComponent', () => {
     http.expectOne('/api/collections/owned').flush([]);
     expect(emitted.length).toBe(2);
     expect(emitted[1]).toBeNull();
+  });
+
+  // MtgEngine#350: apply() is the last line of defence; the button state is not the only caller.
+  it('sends nothing when a tag action has a blank tag', () => {
+    for (const action of ['tag', 'untag'] as const) {
+      const tools = open(action);
+      tools.tag = '  ';
+      tools.apply();
+      http.expectNone('/api/collections/col/cards/bulk');
+      expect(tools.busy()).toBeFalse();
+    }
+  });
+
+  /** Applies one action and returns the bulk request body; answers it so nothing stays open. */
+  function sentBody(action: BulkEditAction) {
+    open(action).apply();
+    const req = http.expectOne('/api/collections/col/cards/bulk');
+    const body = req.request.body;
+    req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
+    http.match('/api/collections/owned').forEach((r) => r.flush([]));
+    return body;
+  }
+
+  it('sends the typed tag for add tag and remove tag', () => {
+    expect(sentBody('tag')).toEqual(jasmine.objectContaining({ action: 'tag', tag: 'trade' }));
+    expect(sentBody('untag')).toEqual(jasmine.objectContaining({ action: 'untag', tag: 'trade' }));
+  });
+
+  it('carries no tag in a remove or set-condition request, whatever was typed before', () => {
+    expect(sentBody('remove').tag).toBeNull();
+    expect(sentBody('condition').tag).toBeNull();
   });
 
   it('asks for everything again when an older API sends no changes', () => {

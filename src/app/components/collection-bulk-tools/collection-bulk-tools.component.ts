@@ -46,15 +46,24 @@ export class CollectionBulkToolsComponent implements OnDestroy {
   constructor(private api: CollectionMetadataApiService) {}
   /** Only tag actions need a tag; reading validity from the form goes stale under OnPush. */
   get canApply(): boolean {
-    return this.action === 'tag' || this.action === 'untag' ? this.tag.trim().length > 0 : true;
+    return this.usesTag ? this.tag.trim().length > 0 : true;
+  }
+  private get usesTag(): boolean {
+    return this.action === 'tag' || this.action === 'untag';
   }
   apply() {
-    if (this.busy() || !this.selectedIds.size) return;
+    if (this.busy() || !this.selectedIds.size || !this.canApply) return;
     this.busy.set(true);
     this.error.set('');
     this.notice.set('');
     this.api
-      .bulk(this.collectionId, [...this.selectedIds], this.action, this.tag, this.condition || null)
+      .bulk(
+        this.collectionId,
+        [...this.selectedIds],
+        this.action,
+        this.usesTag ? this.tag : null,
+        this.condition || null,
+      )
       .subscribe({
         next: (result) => {
           this.busy.set(false);
