@@ -1,5 +1,10 @@
 import { createReducer, on } from '@ngrx/store';
-import { CollectionDto, CollectionDetailDto } from '../../models/card.models';
+import {
+  CollectionCardDto,
+  CollectionDto,
+  CollectionDetailDto,
+  CollectionSummary,
+} from '../../models/card.models';
 import { CollectionActions, LoadFailure } from './collection.actions';
 
 export interface CollectionState {
@@ -22,6 +27,38 @@ export interface CollectionState {
   /** Collections whose delete is in flight: their tiles are marked pending and cannot be opened. */
   deletingIds?: string[];
 }
+
+/**
+ * The active collection after a card change: its new page rows and, when the answer carried
+ * them, the collection's new totals (MtgEngine#115). `rowsAdded` moves the page's matching
+ * count by the rows that joined or left this page. Without totals (an API that predates them)
+ * the page data is left alone and the effects refetch it.
+ */
+function changed(
+  active: CollectionDetailDto,
+  cards: CollectionCardDto[],
+  summary: CollectionSummary | null | undefined,
+  rowsAdded = 0,
+): CollectionDetailDto {
+  if (!active.pageData || !summary) return { ...active, cards };
+  const pageData = {
+    ...active.pageData,
+    total: active.pageData.total + rowsAdded,
+    totalRows: summary.totalRows,
+    valuation: summary.valuation,
+    insights: summary.insights,
+    setOptions: summary.setOptions,
+  };
+  return { ...active, cards, pageData };
+}
+
+/** Every copy a row holds, as the list's `cardCount` sums them. */
+const copies = (row: CollectionCardDto | null): number =>
+  row ? row.quantity + row.quantityFoil + (row.quantityEtched ?? 0) : 0;
+
+/** How many of `ids` are rows on the page being shown. */
+const onPage = (cards: CollectionCardDto[], ids: string[]): number =>
+  cards.filter((c) => ids.includes(c.id)).length;
 
 const initialState: CollectionState = {
   collections: [],
@@ -169,37 +206,59 @@ export const collectionReducer = createReducer(
     };
   }),
 
+  // The row leaves the page at once, and the page's matching count with it; the answer
+  // brings the collection's totals (removeCardSuccess).
   on(CollectionActions.removeCard, (state, { collectionId, cardId }) => {
-    if (state.activeCollection?.id !== collectionId) return state;
+    const active = state.activeCollection;
+    if (active?.id !== collectionId) return state;
+    const cards = active.cards.filter((c) => c.id !== cardId);
+    if (!active.pageData) return { ...state, activeCollection: { ...active, cards } };
+    const total = active.pageData.total - onPage(active.cards, [cardId]);
     return {
       ...state,
-      activeCollection: {
-        ...state.activeCollection,
-        cards: state.activeCollection.cards.filter((c) => c.id !== cardId),
-      },
+      activeCollection: { ...active, cards, pageData: { ...active.pageData, total } },
     };
   }),
 
   // Move — applied on success rather than optimistically: the server decides whether the
   // row emptied and left, or kept a remainder, and guessing wrong shows a phantom count.
-  on(CollectionActions.moveCardSuccess, (state, { collectionId, cardId, result }) => {
-    if (state.activeCollection?.id !== collectionId) return state;
-    const cards = result.sourceRemainder
-      ? state.activeCollection.cards.map((c) => (c.id === cardId ? result.sourceRemainder! : c))
-      : state.activeCollection.cards.filter((c) => c.id !== cardId);
-    return { ...state, activeCollection: { ...state.activeCollection, cards } };
-  }),
+  // The list's card counts move by the copies that left the row, so the move dialog's
+  // destinations stay right without re-reading the list (MtgEngine#115).
+  on(
+    CollectionActions.moveCardSuccess,
+    (state, { collectionId, cardId, result, targetCollectionId }) => {
+      const active = state.activeCollection;
+      if (active?.id !== collectionId) return state;
+      const cards = result.sourceRemainder
+        ? active.cards.map((c) => (c.id === cardId ? result.sourceRemainder! : c))
+        : active.cards.filter((c) => c.id !== cardId);
+      const left = result.sourceRemainder ? 0 : onPage(active.cards, [cardId]);
+      const before = active.cards.find((c) => c.id === cardId);
+      const moved = before ? copies(before) - copies(result.sourceRemainder) : 0;
+      const collections = state.collections.map((c) =>
+        c.id === collectionId
+          ? { ...c, cardCount: c.cardCount - moved }
+          : c.id === targetCollectionId
+            ? { ...c, cardCount: c.cardCount + moved }
+            : c,
+      );
+      return {
+        ...state,
+        collections,
+        activeCollection: changed(active, cards, result.summary, -left),
+      };
+    },
+  ),
 
   // Bulk move — the server reports exactly which rows left, so drop those.
   on(CollectionActions.moveCardsSuccess, (state, { collectionId, result }) => {
-    if (state.activeCollection?.id !== collectionId) return state;
+    const active = state.activeCollection;
+    if (active?.id !== collectionId) return state;
     const removed = new Set(result.removedCardIds);
+    const cards = active.cards.filter((c) => !removed.has(c.id));
     return {
       ...state,
-      activeCollection: {
-        ...state.activeCollection,
-        cards: state.activeCollection.cards.filter((c) => !removed.has(c.id)),
-      },
+      activeCollection: changed(active, cards, result.summary, cards.length - active.cards.length),
     };
   }),
 
@@ -223,56 +282,70 @@ export const collectionReducer = createReducer(
     return { ...state, collections, activeCollection };
   }),
 
-  // Add card (upsert into activeCollection)
-  on(CollectionActions.addCardSuccess, (state, { collectionId, card }) => {
-    if (state.activeCollection?.id !== collectionId) return state;
-    const idx = state.activeCollection.cards.findIndex((c) => c.id === card.id);
+  // Add card (upsert into activeCollection). A new row is appended to the page rather than
+  // refetched into its sorted place: the user sees what they added at once, and one add stays
+  // one request (MtgEngine#115). The next page, filter or sort change puts it in order.
+  on(CollectionActions.addCardSuccess, (state, { collectionId, card, summary }) => {
+    const active = state.activeCollection;
+    if (active?.id !== collectionId) return state;
+    const idx = active.cards.findIndex((c) => c.id === card.id);
     const cards =
-      idx >= 0
-        ? state.activeCollection.cards.map((c, i) => (i === idx ? card : c))
-        : [...state.activeCollection.cards, card];
-    return { ...state, activeCollection: { ...state.activeCollection, cards } };
+      idx >= 0 ? active.cards.map((c, i) => (i === idx ? card : c)) : [...active.cards, card];
+    return { ...state, activeCollection: changed(active, cards, summary, idx >= 0 ? 0 : 1) };
   }),
 
   // Update card — the last in-flight update applies the server's authoritative
   // quantity; earlier ones keep the optimistic value (see deck.reducer).
-  on(CollectionActions.updateCardSuccess, (state, { collectionId, card }) => {
-    if (state.activeCollection?.id !== collectionId) return state;
+  // The totals follow the same rule: an earlier answer's totals are already out of date.
+  on(CollectionActions.updateCardSuccess, (state, { collectionId, card, summary }) => {
+    const active = state.activeCollection;
+    if (active?.id !== collectionId) return state;
     const pending = { ...(state.pendingCardUpdates ?? {}) };
     const remaining = (pending[card.id] ?? 0) - 1;
     const authoritative = remaining <= 0;
     if (authoritative) delete pending[card.id];
     else pending[card.id] = remaining;
+    const cards = active.cards.map((c) =>
+      c.id === card.id
+        ? authoritative
+          ? card
+          : {
+              ...card,
+              quantity: c.quantity,
+              quantityFoil: c.quantityFoil,
+              quantityEtched: c.quantityEtched,
+            }
+        : c,
+    );
     return {
       ...state,
       pendingCardUpdates: pending,
-      activeCollection: {
-        ...state.activeCollection,
-        cards: state.activeCollection.cards.map((c) =>
-          c.id === card.id
-            ? authoritative
-              ? card
-              : {
-                  ...card,
-                  quantity: c.quantity,
-                  quantityFoil: c.quantityFoil,
-                  quantityEtched: c.quantityEtched,
-                }
-            : c,
-        ),
-      },
+      activeCollection: changed(active, cards, authoritative ? summary : null),
     };
   }),
 
-  // Remove card
-  on(CollectionActions.removeCardSuccess, (state, { collectionId, cardId }) => {
-    if (state.activeCollection?.id !== collectionId) return state;
+  // Remove card. The optimistic remove usually took the row off the page already.
+  on(CollectionActions.removeCardSuccess, (state, { collectionId, cardId, summary }) => {
+    const active = state.activeCollection;
+    if (active?.id !== collectionId) return state;
+    const cards = active.cards.filter((c) => c.id !== cardId);
     return {
       ...state,
-      activeCollection: {
-        ...state.activeCollection,
-        cards: state.activeCollection.cards.filter((c) => c.id !== cardId),
-      },
+      activeCollection: changed(active, cards, summary, -onPage(active.cards, [cardId])),
+    };
+  }),
+
+  // Bulk edit — tag, untag and condition answer with the rows; remove with the ids that left.
+  on(CollectionActions.bulkEditSuccess, (state, { collectionId, result }) => {
+    const active = state.activeCollection;
+    if (active?.id !== collectionId) return state;
+    const rows = new Map(result.rows.map((row) => [row.id, row]));
+    const cards = active.cards
+      .filter((c) => !result.removedIds.includes(c.id))
+      .map((c) => rows.get(c.id) ?? c);
+    return {
+      ...state,
+      activeCollection: changed(active, cards, result.summary, cards.length - active.cards.length),
     };
   }),
 );

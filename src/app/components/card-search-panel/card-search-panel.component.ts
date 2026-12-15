@@ -116,10 +116,27 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     foil: boolean;
   }>();
   private currentOwnedCards: CollectionCardDto[] = [];
+  /**
+   * The page's rows changed. When every row is still there, an add or an edit answered with
+   * its row (MtgEngine#115), which is the server's word on it: take it without re-reading the
+   * results. A row that left may have left the collection or only the page, so that re-reads.
+   * So does any change before a read of the results has landed: one still out could land
+   * after it and undo it, and with none (a deck has no collection to read) the tiles fall
+   * back to the page's rows, which a partial patch would hide.
+   */
   @Input() set ownedCards(rows: CollectionCardDto[]) {
-    if (rows === this.currentOwnedCards) return;
+    const before = this.currentOwnedCards;
+    if (rows === before) return;
     this.currentOwnedCards = rows;
-    if (this.results.length) this.loadResultOwnership(this.results.map((c) => c.oracleId));
+    const ids = new Set(rows.map((r) => r.id));
+    if (!this.resultsRead || before.some((r) => !ids.has(r.id))) {
+      this.loadResultOwnership(this.results.map((c) => c.oracleId));
+      return;
+    }
+    // mutation-gate equivalent `rows`: an unchanged row is the same row the read answered, so putting it back changes nothing
+    const changed = rows.filter((r) => !before.includes(r));
+    const changedIds = new Set(changed.map((r) => r.id));
+    this.resultOwned = [...this.resultOwned.filter((r) => !changedIds.has(r.id)), ...changed];
   }
   get ownedCards(): CollectionCardDto[] {
     return this.currentOwnedCards;
@@ -127,8 +144,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private readonly collectionApi = inject(CollectionApiService);
   private resultOwned: CollectionCardDto[] = [];
   private ownershipVersion = 0;
+  /** `resultOwned` is a landed read of the current results, so a changed row can be patched in. */
+  private resultsRead = false;
   private loadResultOwnership(oracleIds: string[]): void {
     const version = ++this.ownershipVersion;
+    this.resultsRead = false;
     if (!this.collectionId || !oracleIds.length) {
       this.resultOwned = [];
       return;
@@ -141,6 +161,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       .subscribe({
         next: (rows) => {
           if (this.ownershipVersion === version) {
+            this.resultsRead = true;
             this.resultOwned = rows.flat();
             this.cdr.markForCheck();
           }
