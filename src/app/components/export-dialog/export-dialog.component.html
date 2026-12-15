@@ -26,7 +26,8 @@
               <span class="export-warning" *ngFor="let warning of option.warnings">
                 <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ warning }}
               </span>
-              <span class="export-note" *ngFor="let note of option.notes">{{ note }}</span>
+              <!-- The trailing space keeps the sentences apart in the buttons' read-out description. -->
+              <span class="export-note" *ngFor="let note of option.notes">{{ note }}&ngsp;</span>
             </span>
           </div>
           <div class="export-actions">

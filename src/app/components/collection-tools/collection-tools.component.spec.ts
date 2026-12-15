@@ -150,8 +150,14 @@ describe('Collection value and exports', () => {
     expect(exportRow('Full CSV').querySelector('.export-notes')).toBeNull();
     // A keyboard or screen-reader user hears the limits on the button that makes the file.
     const download = tcg.querySelector('button[aria-label="Download TCGplayer file"]')!;
-    expect(text(document.getElementById(download.getAttribute('aria-describedby')!))).toBe(
-      text(tcg.querySelector('.export-notes')),
+    // Raw textContent: the read-out keeps a space between sentences.
+    expect(
+      document
+        .getElementById(download.getAttribute('aria-describedby')!)!
+        .textContent!.replace(/\s+/g, ' ')
+        .trim(),
+    ).toBe(
+      '3 etched cards will be marked Foil. 1 card is in a language TCGplayer may not accept. Added dates are not included. No Scryfall ID.',
     );
     expect(
       exportRow('Full CSV').querySelector('button')!.hasAttribute('aria-describedby'),
