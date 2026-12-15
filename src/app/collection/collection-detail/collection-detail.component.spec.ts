@@ -1,14 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService } from '../../services/collection-api.service';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
@@ -58,6 +58,28 @@ const INITIAL_STATE = {
   },
 };
 
+/** Puts a collection in the store, the way the page receives it. */
+function show(store: MockStore, col: CollectionDetailDto): void {
+  store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: col } });
+}
+
+/** A server-paged collection: the API filtered and sorted it, the client only shows it. */
+function pagedCollection(cards: CollectionCardDto[] = []): CollectionDetailDto {
+  return {
+    ...makeCollection(cards),
+    pageData: {
+      page: 1,
+      pageSize: 100,
+      total: cards.length,
+      totalRows: cards.length,
+      valuation: { value: 0, priced: 0, copies: 0 },
+      insights: [],
+      setOptions: [],
+      queryError: null,
+    },
+  };
+}
+
 async function setupTestBed() {
   const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
     'searchCards',
@@ -79,6 +101,11 @@ async function setupTestBed() {
   ]);
   preferencesApi.load.and.returnValue(of({}));
 
+  const collectionApi = {
+    exportCollection: jasmine.createSpy('exportCollection'),
+    lookupRows: jasmine.createSpy('lookupRows').and.returnValue(of([])),
+  };
+
   await TestBed.configureTestingModule({
     imports: [CollectionDetailComponent, CommonModule, FormsModule],
     schemas: [NO_ERRORS_SCHEMA],
@@ -86,7 +113,7 @@ async function setupTestBed() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideMockStore({ initialState: INITIAL_STATE }),
-      { provide: CollectionApiService, useValue: { exportCollection: jasmine.createSpy() } },
+      { provide: CollectionApiService, useValue: collectionApi },
       {
         provide: CollectionMetadataApiService,
         useValue: {
@@ -105,7 +132,7 @@ async function setupTestBed() {
     ],
   }).compileComponents();
 
-  return { printings, preferencesApi };
+  return { printings, preferencesApi, collectionApi };
 }
 
 // ── Search panel toggle ──────────────────────────────────────────────────────
@@ -989,8 +1016,8 @@ describe('CollectionDetailComponent — modalDecrementFoil', () => {
 
   it('offers every owned printing in the grouped picker, not just the displayed one', () => {
     const col = groupedCollection();
+    show(store, col);
     component.toggleGroupSameCard();
-    component.filteredCards(col); // builds the group members the picker reads
 
     const opts = component.printingOptions(col.cards[0]);
     expect(opts.length).toBe(2);
@@ -1004,22 +1031,23 @@ describe('CollectionDetailComponent — modalDecrementFoil', () => {
       makeCollectionCard({ id: 'r1', scryfallId: 'scry-a', quantity: 1 }),
       makeCollectionCard({ id: 'r2', scryfallId: null, quantity: 1 }),
     ]);
+    show(store, col);
     component.toggleGroupSameCard();
-    component.filteredCards(col);
 
     expect(component.printingOptions(col.cards[0]).map((o) => o.value)).toEqual(['r1', 'r2']);
   });
 
   it('shows plain text instead of a picker when only one printing is owned', () => {
     const col = makeCollection([makeCollectionCard({ id: 'r1', scryfallId: 'scry-a' })]);
+    show(store, col);
     component.toggleGroupSameCard();
-    component.filteredCards(col);
 
     expect(component.singlePrintingLabel(col.cards[0])).not.toBeNull();
   });
 
   it('switching the grouped picker changes the shown printing without touching the data', () => {
     const col = groupedCollection();
+    show(store, col);
     component.toggleGroupSameCard();
     expect(component.filteredCards(col)[0].id).toBe('r1');
 
@@ -1032,13 +1060,36 @@ describe('CollectionDetailComponent — modalDecrementFoil', () => {
     expect(component.filteredCards(col)[0].quantity).toBe(3);
   });
 
-  it('reports the group total to the modal badges', () => {
+  it('reports the group total to the modal badges before the grid has been drawn', () => {
+    // The badges read the group the store's collection forms. They used to read whatever
+    // the last template call to filteredCards had left behind, so the order the template
+    // happened to evaluate in decided the count.
     const col = groupedCollection();
+    show(store, col);
     component.toggleGroupSameCard();
-    component.filteredCards(col);
 
     expect(component.modalCount(col, col.cards[0])).toBe(3);
     expect(component.modalFoilCount(col, col.cards[0])).toBe(1);
+  });
+
+  it('drops the group totals when grouping is switched off', () => {
+    const col = groupedCollection();
+    show(store, col);
+    component.toggleGroupSameCard();
+    component.toggleGroupSameCard();
+
+    expect(component.groupedTotals(col.cards[0].oracleId)).toBeNull();
+    expect(component.isGrouped(col.cards[0].oracleId)).toBeFalse();
+  });
+
+  it('drawing the grid does not change what the picker offers', () => {
+    // A filtered call with fewer rows used to overwrite the members every tile reads.
+    const col = groupedCollection();
+    show(store, col);
+    component.toggleGroupSameCard();
+    component.filteredCards(makeCollection([col.cards[0]]));
+
+    expect(component.isGrouped(col.cards[0].oracleId)).toBeTrue();
   });
 
   it('viewedEntry returns null for a card that is not in the collection', () => {
@@ -1681,5 +1732,219 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     // Not rendered further: the modal's links need a real Router, which this bed stubs.
     expect(fixture.componentInstance.qtySheetId).toBeNull();
     expect(fixture.componentInstance.selectedCard?.id).toBe('bolt');
+  });
+});
+
+// ── Template reads change nothing (MtgEngine#56) ─────────────────────────────
+// The template calls these on every change-detection pass. A call that writes state makes
+// what the page shows, and what it asks the server for, depend on how often and in what
+// order Angular happens to evaluate the template.
+
+describe('CollectionDetailComponent — template reads', () => {
+  let component: CollectionDetailComponent;
+  let store: MockStore;
+  let preferencesApi: jasmine.SpyObj<PreferencesApiService>;
+  let collectionApi: { lookupRows: jasmine.Spy };
+
+  const refreshes = () =>
+    (store.dispatch as jasmine.Spy).calls
+      .allArgs()
+      .filter(([a]) => a.type === CollectionActions.refreshCollection.type);
+
+  beforeEach(async () => {
+    ({ preferencesApi, collectionApi } = await setupTestBed());
+    store = TestBed.inject(MockStore);
+    spyOn(store, 'dispatch');
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** Created without a render, so no template call can stand in for the code under test. */
+  function create(): void {
+    component = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+    component.ngOnInit();
+  }
+
+  it('reading the grid of a server-paged collection asks the server for nothing', fakeAsync(() => {
+    show(store, pagedCollection([makeCollectionCard()]));
+    create();
+    component.filters.query = 'bolt';
+
+    component.getGroups(pagedCollection([makeCollectionCard()]));
+    tick(1000);
+
+    expect(refreshes()).toEqual([]);
+  }));
+
+  it('a filter change asks the server for the matching page once', fakeAsync(() => {
+    show(store, pagedCollection([makeCollectionCard()]));
+    create();
+    component.filters.query = 'bolt';
+
+    component.onFiltersChanged();
+    tick(1000);
+
+    expect(refreshes()).toEqual([[CollectionActions.refreshCollection({ id: 'col-1' })]]);
+  }));
+
+  it('a saved group mode asks the server for the grouped page once', fakeAsync(() => {
+    preferencesApi.load.and.returnValue(of({ collectionGroup: 'cmc' }));
+    show(store, pagedCollection([makeCollectionCard()]));
+    create();
+    tick(1000);
+
+    expect(component.groupMode).toBe('cmc');
+    expect(refreshes().length).toBe(1);
+  }));
+
+  it('the grid in swap mode waits to ask for its page until it is on screen', fakeAsync(() => {
+    localStorage.setItem('collection-swap-mode', '1');
+    try {
+      preferencesApi.load.and.returnValue(of({ collectionGroup: 'cmc' }));
+      show(store, pagedCollection([makeCollectionCard()]));
+      create();
+      tick(1000);
+      expect(refreshes()).toEqual([]);
+
+      component.toggleSwapMode();
+      tick(1000);
+      expect(refreshes().length).toBe(1);
+    } finally {
+      localStorage.removeItem('collection-swap-mode');
+    }
+  }));
+
+  it('reading the notes box keeps the draft being typed', () => {
+    create();
+    const entry = makeCollectionCard({ id: 'r1', notes: 'abc' });
+    component.setNoteDraft('r1', 'abc');
+
+    expect(component.noteDraftValue(entry)).toBe('abc');
+    expect(component.noteDraftValue({ ...entry, notes: 'older' })).toBe('abc');
+  });
+
+  it('a draft the store now holds as the saved note gives way to later saved notes', () => {
+    create();
+    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
+    component.setNoteDraft('r1', 'typed');
+    expect(component.noteDraftValue(entry)).toBe('typed');
+
+    show(store, makeCollection([{ ...entry, notes: 'typed' }]));
+
+    expect(component.noteDraftValue({ ...entry, notes: 'from another device' })).toBe(
+      'from another device',
+    );
+  });
+
+  it('a draft that differs from the saved note survives a store update', () => {
+    create();
+    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
+    component.setNoteDraft('r1', 'typed');
+
+    show(store, makeCollection([{ ...entry, notes: 'old' }]));
+
+    expect(component.noteDraftValue(entry)).toBe('typed');
+  });
+
+  it('an empty notes box shows nothing when no note is saved', () => {
+    create();
+    expect(component.noteDraftValue(makeCollectionCard({ id: 'r1', notes: null }))).toBe('');
+  });
+
+  it('a draft for a row the store update does not carry survives it', () => {
+    create();
+    component.setNoteDraft('r2', 'typed');
+
+    show(store, makeCollection([makeCollectionCard({ id: 'r1', notes: 'typed' })]));
+
+    expect(component.noteDraftValue(makeCollectionCard({ id: 'r2', notes: 'old' }))).toBe('typed');
+  });
+
+  it('a cleared note is done once the store saves no note', () => {
+    create();
+    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
+    component.setNoteDraft('r1', '');
+
+    show(store, makeCollection([{ ...entry, notes: null }]));
+
+    expect(component.noteDraftValue({ ...entry, notes: 'later' })).toBe('later');
+  });
+
+  it('the paged card modal drops a draft its fresh rows hold as the saved note', () => {
+    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
+    show(store, pagedCollection([entry]));
+    create();
+    component.setNoteDraft('r1', 'typed');
+    collectionApi.lookupRows.and.returnValue(of([{ ...entry, notes: 'typed' }]));
+
+    component.openCard(entry);
+
+    expect(collectionApi.lookupRows).toHaveBeenCalledWith('col-1', ['oracle-1']);
+    expect(component.noteDraftValue({ ...entry, notes: 'later' })).toBe('later');
+  });
+
+  it('the pager counts the pages of the shown collection without a render, and follows the store', () => {
+    const paged = (total: number): CollectionDetailDto => {
+      const col = pagedCollection([makeCollectionCard()]);
+      return { ...col, pageData: { ...col.pageData!, total } };
+    };
+    // Preferences still in flight: only the store's collection can tell the pager its size.
+    preferencesApi.load.and.returnValue(NEVER);
+    show(store, paged(250));
+    create();
+    expect(component.paging.pages).toBe(3);
+
+    show(store, paged(450));
+    expect(component.paging.pages).toBe(5);
+  });
+});
+
+describe('CollectionDetailComponent — card modal copies', () => {
+  let component: CollectionDetailComponent;
+  let store: MockStore;
+  const owned = makeCollectionCard({
+    id: 'c1',
+    scryfallId: 'scry-1',
+    quantity: 2,
+    quantityFoil: 1,
+    quantityEtched: 1,
+  });
+  const col = makeCollection([owned]);
+  const update = (request: { quantity: number; quantityFoil: number; quantityEtched?: number }) =>
+    CollectionActions.updateCard({ collectionId: 'col-1', cardId: 'c1', request });
+
+  beforeEach(async () => {
+    await setupTestBed();
+    store = TestBed.inject(MockStore);
+    component = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+    component.ngOnInit();
+    spyOn(store, 'dispatch');
+    component.modalViewScryfallId = 'scry-1';
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('+ adds a regular copy to the owned row', () => {
+    component.modalIncrementNormal(col, owned);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(update({ quantity: 3, quantityFoil: 1 }));
+  });
+
+  it('foil + adds a foil copy to the owned row', () => {
+    component.modalIncrementFoil(col, owned);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(update({ quantity: 2, quantityFoil: 2 }));
+  });
+
+  it('etched + adds an etched copy to the owned row', () => {
+    component.modalChangeEtched(col, owned, 1);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      update({ quantity: 2, quantityFoil: 1, quantityEtched: 2 }),
+    );
+  });
+
+  it('− and foil − do nothing for a card the collection does not hold', () => {
+    const empty = makeCollection([]);
+    component.modalDecrementNormal(empty, owned);
+    component.modalDecrementFoil(empty, owned);
+    expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
