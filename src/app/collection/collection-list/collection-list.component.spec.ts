@@ -216,7 +216,16 @@ describe('CollectionListComponent — focus after an inline rename', () => {
       fixture.detectChanges();
       return event;
     };
-    return { el, fixture, store, input, type, press, menuButton };
+    return {
+      el,
+      fixture,
+      store,
+      component: fixture.componentInstance,
+      input,
+      type,
+      press,
+      menuButton,
+    };
   }
 
   it('Enter on a changed name puts focus on the renamed tile’s menu button', async () => {
@@ -273,6 +282,29 @@ describe('CollectionListComponent — focus after an inline rename', () => {
     type('New Name');
     press('Enter');
     expect(store.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the rename field at once when the rename ends, without waiting for the next change detection', async () => {
+    const { el, component, type } = await renaming();
+    type('New Name');
+    component.commitRename(makeCol({ id: 'col-1', name: 'Old Name' }));
+    expect(el.querySelector('.rename-input')).toBeNull();
+  });
+
+  it('removes the rename field on the next change detection when focus is sent elsewhere', async () => {
+    const { el, fixture, component, type } = await renaming();
+    type('New Name');
+    component.commitRename(makeCol({ id: 'col-1', name: 'Old Name' }), false);
+    fixture.detectChanges();
+    expect(el.querySelector('.rename-input')).toBeNull();
+  });
+
+  it('cancelling with no rename active does not render the list', async () => {
+    const { component } = await renaming();
+    component.cancelRename();
+    const render = spyOn(component['cdr'], 'detectChanges');
+    component.cancelRename();
+    expect(render).not.toHaveBeenCalled();
   });
 });
 
