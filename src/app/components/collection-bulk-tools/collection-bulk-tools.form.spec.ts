@@ -58,6 +58,11 @@ describe('CollectionBulkToolsComponent form', () => {
     expect(submit().disabled).toBeFalse();
   });
 
+  it('keeps "Add tag" disabled for a tag made only of spaces', async () => {
+    await typeTag('   ');
+    expect(submit().disabled).toBeTrue();
+  });
+
   it('keeps "Remove tag" disabled until a tag is typed', async () => {
     await choose('untag');
     expect(submit().disabled).toBeTrue();
