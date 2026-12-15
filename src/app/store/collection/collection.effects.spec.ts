@@ -294,6 +294,38 @@ describe('CollectionEffects — create after a failed list load', () => {
   });
 });
 
+// The reducer moves the list's card counts after a single move only on the open source page
+// (MtgEngine#115). With no page open it had nothing to move, so the list is read again.
+describe('CollectionEffects — list counts after a single move', () => {
+  it('re-reads the list when no collection page is open', () => {
+    const actions = new Subject<Action>();
+    const store = {
+      select: (selector: (s: unknown) => unknown) =>
+        of(selector({ collection: { activeCollection: null, collections: [{ id: 'col-2' }] } })),
+    };
+    const effects = new CollectionEffects(
+      new Actions(actions),
+      {} as never,
+      {} as never,
+      store as never,
+      { url: '/collection' } as never,
+    );
+    const out: Action[] = [];
+    const sub = effects.refreshListAfterTransfer$.subscribe((a) => out.push(a));
+    actions.next(
+      CollectionActions.moveCardSuccess({
+        collectionId: 'col-1',
+        cardId: 'a',
+        result: { target: { id: 'b' } as never, sourceRemainder: null },
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+      }),
+    );
+    sub.unsubscribe();
+    expect(out).toEqual([CollectionActions.loadCollections()]);
+  });
+});
+
 // The label is what the undo banner announces; the id on the failure is what lets the reducer
 // take the tile out of its pending state (MtgEngine#27).
 describe('CollectionEffects — delete', () => {

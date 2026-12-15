@@ -337,6 +337,7 @@ export class CollectionEffects {
       ),
       filter(
         ([action, collections, active]) =>
+          // mutation-gate equivalent `false`: a bulk move or a merge has no targetCollectionId, so the last test is true for them anyway
           action.type !== CollectionActions.moveCardSuccess.type ||
           active?.id !== action.collectionId ||
           !collections.some((c) => c.id === action.targetCollectionId),

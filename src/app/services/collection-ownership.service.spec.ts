@@ -73,6 +73,28 @@ describe('Global collection ownership', () => {
       expect(s.count('o', 'p')).toEqual({ normal: 6, foil: 0, etched: 0 });
     });
 
+    it('forgets a removed row, so copies added back under its id count from nothing', () => {
+      s.remember([row('r1', 1)]);
+      s.applyChanges({ rows: [], removedIds: ['r1'], summary });
+      s.ensure();
+      http.expectOne('/api/collections/owned').flush([]);
+      s.applyChanges({ rows: [row('r1', 2)], removedIds: [], summary }, true);
+      expect(s.count('o', 'p')).toEqual({ normal: 2, foil: 0, etched: 0 });
+    });
+
+    it('after another account signs in, a change waits for a badge instead of reloading', () => {
+      s.remember([row('r1', 1)]);
+      s.ensure();
+      http.expectOne('/api/collections/owned').flush(owned(1));
+      saveAuth('token2', 'Other');
+      s.applyChanges({ rows: [row('r2', 2)], removedIds: [], summary });
+      http.expectNone('/api/collections/owned');
+      s.ensure();
+      http.expectOne('/api/collections/owned').flush(owned(2));
+      s.applyChanges({ rows: [row('r2', 3)], removedIds: [], summary });
+      expect(s.count('o', 'p')).toEqual({ normal: 3, foil: 0, etched: 0 });
+    });
+
     it('reloads a load already in flight, which may predate the change', () => {
       s.remember([row('r1', 1)]);
       s.ensure();

@@ -194,6 +194,16 @@ describe('CollectionApiService card changes and owned counts', () => {
     http.expectOne('/api/collections/owned').flush([]);
   });
 
+  it('reloads /owned after a move answered with no body, without failing the move', () => {
+    let failed = false;
+    api
+      .moveCard('col', 'r1', { targetCollectionId: 'trade' })
+      .subscribe({ error: () => (failed = true) });
+    http.expectOne('/api/collections/col/cards/r1/move').flush(null);
+    http.expectOne('/api/collections/owned').flush([]);
+    expect(failed).toBeFalse();
+  });
+
   it('reloads /owned when a removed row was never seen', () => {
     api.removeCard('col', 'unseen').subscribe();
     http

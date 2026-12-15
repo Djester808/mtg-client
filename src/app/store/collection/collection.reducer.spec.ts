@@ -658,6 +658,43 @@ describe('collectionReducer', () => {
       expect(counts(state)).toEqual([8, 5, 9]);
     });
 
+    it('moves the copies of the moved row, not of the row above it, and keeps that row', () => {
+      const above = makeCollectionCard({ id: 'cc-2', quantity: 9 });
+      const state = collectionReducer(
+        listed([above, source]),
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: {
+            target: makeCollectionCard({ id: 'cc-9' }),
+            sourceRemainder: { ...source, quantity: 1, quantityEtched: 0 },
+          },
+          targetCollectionId: 'col-3',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([8, 5, 9]);
+      expect(state.activeCollection!.cards.map((c) => [c.id, c.quantity])).toEqual([
+        ['cc-2', 9],
+        ['cc-1', 1],
+      ]);
+    });
+
+    it('changes nothing when no collection page is open', () => {
+      const before: CollectionState = { ...listed([]), activeCollection: null };
+      const state = collectionReducer(
+        before,
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: { target: makeCollectionCard({ id: 'cc-9' }), sourceRemainder: null },
+          targetCollectionId: 'col-2',
+          targetName: 'Other',
+        }),
+      );
+      expect(state).toBe(before);
+    });
+
     it('leaves the counts alone when the moved row is not on the page', () => {
       const state = collectionReducer(
         listed([]),

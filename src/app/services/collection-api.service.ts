@@ -135,6 +135,7 @@ export class CollectionApiService {
         const remainder = body.sourceRemainder;
         this.ownership.relocate(
           remainder ? [body.target, remainder] : [body.target],
+          // mutation-gate equivalent `["Stryker was here"]`: relocate forgets the ids, then remembers the rows, so an id no row has changes nothing
           remainder ? [] : [cardId],
         );
       },

@@ -85,7 +85,6 @@ export class CollectionOwnershipService {
    * them, so no count changes; only which rows hold the copies does.
    */
   relocate(rows: readonly OwnedRow[], removedIds: readonly string[]): void {
-    this.follow();
     for (const id of removedIds) this.rows.delete(id);
     this.remember(rows);
   }
