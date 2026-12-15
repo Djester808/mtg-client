@@ -1507,6 +1507,19 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     expect(fixture.componentInstance.qtySheetId).toBeNull();
     expect(fixture.componentInstance.cardModal?.selectedCard?.id).toBe('bolt');
   });
+
+  it('closing the card from the page closes the modal', async () => {
+    const { fixture, el } = await render([bolt()]);
+    el.querySelector<HTMLButtonElement>(
+      '.card-wrap[data-card-id="bolt"] .card-open',
+    )!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    const c = fixture.componentInstance;
+    expect(c.cardModal.selectedCard?.id).toBe('bolt');
+
+    c.closeCard();
+
+    expect(c.cardModal.selectedCard).toBeNull();
+  });
 });
 
 // ── Template reads change nothing (MtgEngine#56) ─────────────────────────────

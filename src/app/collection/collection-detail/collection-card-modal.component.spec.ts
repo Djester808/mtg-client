@@ -283,6 +283,17 @@ describe('CollectionCardModalComponent', () => {
       expect(modal.selectedCard).toBeNull();
     });
 
+    it('a close from the page, with no modal event, also removes it', () => {
+      const { fixture, shown } = render();
+      modal.open(makeCollectionCard());
+      fixture.detectChanges();
+
+      modal.close();
+      fixture.detectChanges();
+
+      expect(shown()).toBeNull();
+    });
+
     it('swaps the printing hint for the add buttons once the printings land', () => {
       const late = new Subject<PrintingDto[]>();
       printings.get.and.returnValue(late);
