@@ -5,6 +5,7 @@
 
 @use 'add-controls' as *;
 @use 'breakpoints' as *;
+@use 'controls' as *;
 @use 'filter-bar' as *;
 @use 'detail-page' as *;
 @use 'safe-area' as *;
@@ -83,6 +84,47 @@
   // Where the page starts: the bottom edge of the bar and its status line. Everything pinned
   // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
+
+  // Controls — one system (MtgEngine#369, mtg-client CLAUDE.md "Controls, motion and card
+  // assets"). Every button, select, segmented control, switch, input and stepper that
+  // includes `styles/controls` reads these; nothing there carries a literal value.
+  --ctl-h: 36px;
+  --ctl-radius: 8px;
+  --ctl-border: #34343c;
+  --ctl-border-hover: #4a4a54;
+  --ctl-hover: #26262c;
+  --accent-hover: #c71ff0;
+  --ctl-font-size: 13px;
+  --ctl-font-weight: 600;
+  --ctl-pad-x: 12px;
+  // Chips in a row of many (the filter panel's sort, type and CMC chips).
+  --ctl-pad-x-tight: 6px;
+  // A glyph that is the whole label (the zoom stepper's − and +).
+  --ctl-glyph-size: 18px;
+
+  // Motion — Emil Kowalski's rules: UI under 300 ms, ease-out, only transform and opacity.
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 100ms;
+  --dur-hover: 150ms;
+  --dur-popover-in: 150ms;
+  --dur-popover-out: 100ms;
+  --dur-dialog: 200ms;
+  --dur-sheet: 300ms;
+  --dur-backdrop: 200ms;
+  --dur-thumb: 220ms;
+  --dur-knob: 200ms;
+  --press-scale: 0.97;
+
+  @include upto($bp-phone) {
+    --ctl-h: #{$tap-min};
+    --ctl-font-size: 14px;
+  }
+
+  // A finger needs the tap target at any width; 36 px is for a mouse.
+  @include touch {
+    --ctl-h: #{$tap-min};
+  }
 }
 
 // ---- Reset ------------------------------------------------
@@ -366,12 +408,7 @@ body.is-dragging-card * {
  * classes instead — the SelectMenuComponent for selects, and the per-input suggestion
  * menus for autocomplete. Components position the menu; this is just the look.
  */
-@keyframes app-menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
+@include ctl-keyframes;
 
 .app-menu {
   background: var(--bg-surface);
@@ -382,7 +419,8 @@ body.is-dragging-card * {
   overflow-y: auto;
   overflow-x: hidden;
   z-index: 400;
-  animation: app-menu-in 0.1s ease;
+  transform-origin: top center;
+  @include ctl-popover-motion;
   scrollbar-width: thin;
 }
 
@@ -629,7 +667,8 @@ body.is-dragging-card * {
 
     .header-cover-placeholder {
       font-size: calc(17px * var(--text-scale, 1));
-      color: var(--text-secondary);
+      // The back button's label colour: it wears the control system's (#369).
+      color: var(--text-primary);
       transition: color 0.2s;
     }
 
@@ -1034,6 +1073,192 @@ app-select-menu.sort-select-menu {
       border: none;
     }
   }
+}
+
+// A select trigger on the control system (MtgEngine#369): the collection's Group By. Global
+// because .asm-btn sits behind app-select-menu's encapsulation; qualified by element and
+// two classes to outrank the `.sort-select-menu` blend above, which the deck keeps.
+app-select-menu.sort-select-menu.ctl-select-menu {
+  min-width: 140px;
+
+  .asm-btn {
+    @include ctl-select;
+  }
+}
+
+// The collection's filter panel on the control system (MtgEngine#369): every chip, the Set
+// select, the zoom stepper and the collapse pill are `--ctl-h` tall with the control label in
+// sentence case, so the panel matches the Group By select and the header. Collection page
+// only: its bar opts in with `.ctl-panel`, and the deck, the forum and the search panel keep
+// the shared chips. Global because these sit behind one to three encapsulations
+// (app-card-grid-filters, app-filter-facets, app-filter-chips, app-select-menu); the
+// `.chip-row` step lifts the chip selectors over the chip's own `.is-narrow` and `.is-active`.
+// The owned-copy fields render only on the collection, so their own stylesheet sizes them.
+app-card-grid-filters.ctl-panel {
+  // Sort, type, CMC and Clear: word chips. The tight padding keeps the seven sort fields and
+  // the direction arrow on one line of the 460 px menu.
+  app-filter-chips .chip-row .text-chip {
+    @include ctl-button;
+    min-width: var(--ctl-h);
+    padding: 0 var(--ctl-pad-x-tight);
+    letter-spacing: normal;
+    text-transform: none;
+
+    &.is-active {
+      @include ctl-on;
+    }
+  }
+
+  // Colour and rarity: only the button box follows the control size and radius. The
+  // mana-font symbol, the rarity letter and their own colours and on states stay as shipped.
+  app-filter-chips .chip-row :is(.color-chip, .rarity-badge) {
+    @include ctl-press;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 0;
+    width: var(--ctl-h);
+    height: var(--ctl-h);
+    min-width: var(--ctl-h);
+    min-height: var(--ctl-h);
+    border-radius: var(--ctl-radius);
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  app-select-menu.set-filter-menu .asm-btn {
+    @include ctl-select;
+  }
+
+  // A phone puts the Set select on the CMC line in an 80 px slot. At the control label size
+  // "All Sets" no longer fits it and was cut to "All S…", so the slot takes the select's width.
+  app-filter-facets [facetTrail] {
+    width: auto;
+
+    .set-filter-menu {
+      max-width: none;
+    }
+  }
+
+  .cgf-zoom .zoom-group {
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .cgf-zoom .zoom-btn {
+    @include ctl-button;
+    min-width: var(--ctl-h);
+    padding: 0;
+    font-size: calc(var(--ctl-glyph-size) * var(--text-scale, 1));
+  }
+
+  .cgf-zoom .zoom-label {
+    font-family: var(--font-body);
+    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+    font-weight: var(--ctl-font-weight);
+    letter-spacing: normal;
+  }
+
+  // The owned-copy fields (the collection only) and their four checkboxes: field height and
+  // the control label. The select keeps the chevron drawn by the bar's stylesheet.
+  // `.owned-filters` outranks the bar's own `.owned-field select` with its scoping attributes.
+  .owned-filters .owned-field :is(select, input) {
+    @include ctl-field;
+  }
+
+  .owned-filters .owned-field select {
+    padding-right: calc(var(--ctl-pad-x) * 2.5);
+  }
+
+  .owned-check {
+    min-height: var(--ctl-h);
+    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+    font-weight: var(--ctl-font-weight);
+    color: var(--text-primary);
+
+    input {
+      accent-color: var(--accent);
+    }
+
+    input:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  app-filter-facets .fx-toggle-pill {
+    @include ctl-button;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  // Rarity: the shipped ink and fill at full strength instead of 55 % opacity, with the ink as
+  // the edge, so an unselected letter reads at 4.98–5.86:1 on its fill and the edge at
+  // 5.86–8.70:1 on the panel. Selected inverts: the ink becomes the fill, the letter the panel.
+  app-filter-chips .chip-row .rarity-badge {
+    opacity: 1;
+    border-color: var(--rarity-ink);
+    box-shadow: none;
+
+    &.is-active {
+      background: var(--rarity-ink);
+      border-color: var(--rarity-ink);
+      color: var(--bg-surface);
+    }
+  }
+
+  // The shared facet block is pinned to 302 px on a phone so every host wraps it the same
+  // way, but seven 44 px colour boxes need 326 px. The collection's block takes the panel's
+  // width instead, so the colours and the CMC chips each keep one line; the deck and the
+  // search panel keep the pin. The Set select then takes a row of its own under CMC rather
+  // than floating beside a wrapped row.
+  @include upto($bp-phone) {
+    app-filter-facets {
+      width: 100%;
+    }
+
+    app-filter-facets .fx-last {
+      flex-wrap: wrap;
+    }
+
+    app-filter-facets .fx-cmc,
+    app-filter-facets [facetTrail] {
+      flex: 1 1 100%;
+      display: flex;
+      justify-content: center;
+    }
+
+    // Seven 44 px CMC chips take 326 px; with their inline caption they need 353 and wrapped
+    // at 375. The caption takes the line above them, so 0–6+ keep one line.
+    app-filter-facets .fx-cmc .chip-row-label {
+      flex: 1 1 100%;
+      margin: 0;
+      text-align: center;
+    }
+
+    // Below the 326 px seven boxes need (a 320 px phone), a row of seven wraps. Four over
+    // three, not six over one: the row is held to four boxes' width. The facet block is
+    // the container (`container-type` on its host).
+    @container (max-width: 325px) {
+      app-filter-facets :is(.fx-colors, .fx-cmc) .chip-row {
+        max-width: calc(4 * var(--ctl-h) + 3 * var(--chip-gap));
+        margin-inline: auto;
+      }
+    }
+  }
+}
+
+// The sort fields and the direction arrow are two chip rows. Unwrapping both puts every chip
+// in the one `.cgf-sort-chips` flow, so where the line does wrap (a phone) the arrow follows
+// the last field instead of taking a row of its own.
+app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row) {
+  display: contents;
 }
 
 @include zoom-control;
@@ -6420,32 +6645,42 @@ app-deck-detail {
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   }
 
+  // Each rarity's ink and fill are custom properties as well, so the collection's control
+  // panel (`.ctl-panel`) can draw the same two colours without restating them.
   &.rarity-common {
-    background: #3a3a3a;
-    color: #b0b0b0;
+    --rarity-ink: #b0b0b0;
+    --rarity-fill: #3a3a3a;
+    background: var(--rarity-fill);
+    color: var(--rarity-ink);
     &.is-active {
       border-color: #888;
     }
   }
   &.rarity-uncommon {
-    background: #2a3a4a;
-    color: #8ab0d0;
+    --rarity-ink: #8ab0d0;
+    --rarity-fill: #2a3a4a;
+    background: var(--rarity-fill);
+    color: var(--rarity-ink);
     &.is-active {
-      border-color: #8ab0d0;
+      border-color: var(--rarity-ink);
     }
   }
   &.rarity-rare {
-    background: #3a3010;
-    color: #d4a830;
+    --rarity-ink: #d4a830;
+    --rarity-fill: #3a3010;
+    background: var(--rarity-fill);
+    color: var(--rarity-ink);
     &.is-active {
-      border-color: #d4a830;
+      border-color: var(--rarity-ink);
     }
   }
   &.rarity-mythic {
-    background: #3a1800;
-    color: #e07030;
+    --rarity-ink: #e07030;
+    --rarity-fill: #3a1800;
+    background: var(--rarity-fill);
+    color: var(--rarity-ink);
     &.is-active {
-      border-color: #e07030;
+      border-color: var(--rarity-ink);
     }
   }
 }
