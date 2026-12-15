@@ -114,8 +114,10 @@ describe('CollectionBulkToolsComponent', () => {
   });
 
   /** Applies one action and returns the bulk request body; answers it so nothing stays open. */
-  function sentBody(action: BulkEditAction) {
-    open(action).apply();
+  function sentBody(action: BulkEditAction, condition?: string) {
+    const tools = open(action);
+    if (condition !== undefined) tools.condition = condition;
+    tools.apply();
     const req = http.expectOne('/api/collections/col/cards/bulk');
     const body = req.request.body;
     req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
@@ -131,6 +133,19 @@ describe('CollectionBulkToolsComponent', () => {
   it('carries no tag in a remove or set-condition request, whatever was typed before', () => {
     expect(sentBody('remove').tag).toBeNull();
     expect(sentBody('condition').tag).toBeNull();
+  });
+
+  it('sends the chosen condition for set-condition only', () => {
+    expect(sentBody('condition', 'LP')).toEqual(
+      jasmine.objectContaining({ action: 'condition', condition: 'LP' }),
+    );
+    for (const action of ['tag', 'untag', 'remove'] as const) {
+      expect(sentBody(action, 'LP').condition).toBeNull();
+    }
+  });
+
+  it('sends no condition when set-condition is applied with "Not specified"', () => {
+    expect(sentBody('condition', '').condition).toBeNull();
   });
 
   it('asks for everything again when an older API sends no changes', () => {

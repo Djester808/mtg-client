@@ -78,7 +78,7 @@ describe('Owned metadata and bulk editing', () => {
     const page = fixture.componentInstance;
     page.tag = 'Trade';
     page.apply();
-    expect(api.bulk).toHaveBeenCalledWith('collection', ['one', 'two'], 'tag', 'Trade', 'NM');
+    expect(api.bulk).toHaveBeenCalledWith('collection', ['one', 'two'], 'tag', 'Trade', null);
     expect(page.undoToken()).toBe('token');
     page.undo();
     expect(api.undo).toHaveBeenCalledWith('token');
