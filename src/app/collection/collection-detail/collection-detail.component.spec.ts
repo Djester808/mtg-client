@@ -101,6 +101,11 @@ async function setupTestBed() {
   ]);
   preferencesApi.load.and.returnValue(of({}));
 
+  const collectionApi = {
+    exportCollection: jasmine.createSpy('exportCollection'),
+    lookupRows: jasmine.createSpy('lookupRows').and.returnValue(of([])),
+  };
+
   await TestBed.configureTestingModule({
     imports: [CollectionDetailComponent, CommonModule, FormsModule],
     schemas: [NO_ERRORS_SCHEMA],
@@ -108,7 +113,7 @@ async function setupTestBed() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideMockStore({ initialState: INITIAL_STATE }),
-      { provide: CollectionApiService, useValue: { exportCollection: jasmine.createSpy() } },
+      { provide: CollectionApiService, useValue: collectionApi },
       {
         provide: CollectionMetadataApiService,
         useValue: {
@@ -127,7 +132,7 @@ async function setupTestBed() {
     ],
   }).compileComponents();
 
-  return { printings, preferencesApi };
+  return { printings, preferencesApi, collectionApi };
 }
 
 // ── Search panel toggle ──────────────────────────────────────────────────────
@@ -1739,6 +1744,7 @@ describe('CollectionDetailComponent — template reads', () => {
   let component: CollectionDetailComponent;
   let store: MockStore;
   let preferencesApi: jasmine.SpyObj<PreferencesApiService>;
+  let collectionApi: { lookupRows: jasmine.Spy };
 
   const refreshes = () =>
     (store.dispatch as jasmine.Spy).calls
@@ -1746,7 +1752,7 @@ describe('CollectionDetailComponent — template reads', () => {
       .filter(([a]) => a.type === CollectionActions.refreshCollection.type);
 
   beforeEach(async () => {
-    ({ preferencesApi } = await setupTestBed());
+    ({ preferencesApi, collectionApi } = await setupTestBed());
     store = TestBed.inject(MockStore);
     spyOn(store, 'dispatch');
   });
@@ -1838,5 +1844,105 @@ describe('CollectionDetailComponent — template reads', () => {
     show(store, makeCollection([{ ...entry, notes: 'old' }]));
 
     expect(component.noteDraftValue(entry)).toBe('typed');
+  });
+
+  it('an empty notes box shows nothing when no note is saved', () => {
+    create();
+    expect(component.noteDraftValue(makeCollectionCard({ id: 'r1', notes: null }))).toBe('');
+  });
+
+  it('a draft for a row the store update does not carry survives it', () => {
+    create();
+    component.setNoteDraft('r2', 'typed');
+
+    show(store, makeCollection([makeCollectionCard({ id: 'r1', notes: 'typed' })]));
+
+    expect(component.noteDraftValue(makeCollectionCard({ id: 'r2', notes: 'old' }))).toBe('typed');
+  });
+
+  it('a cleared note is done once the store saves no note', () => {
+    create();
+    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
+    component.setNoteDraft('r1', '');
+
+    show(store, makeCollection([{ ...entry, notes: null }]));
+
+    expect(component.noteDraftValue({ ...entry, notes: 'later' })).toBe('later');
+  });
+
+  it('the paged card modal drops a draft its fresh rows hold as the saved note', () => {
+    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
+    show(store, pagedCollection([entry]));
+    create();
+    component.setNoteDraft('r1', 'typed');
+    collectionApi.lookupRows.and.returnValue(of([{ ...entry, notes: 'typed' }]));
+
+    component.openCard(entry);
+
+    expect(collectionApi.lookupRows).toHaveBeenCalledWith('col-1', ['oracle-1']);
+    expect(component.noteDraftValue({ ...entry, notes: 'later' })).toBe('later');
+  });
+
+  it('the pager counts the pages of the shown collection without a render, and follows the store', () => {
+    const paged = (total: number): CollectionDetailDto => {
+      const col = pagedCollection([makeCollectionCard()]);
+      return { ...col, pageData: { ...col.pageData!, total } };
+    };
+    show(store, paged(250));
+    create();
+    expect(component.paging.pages).toBe(3);
+
+    show(store, paged(450));
+    expect(component.paging.pages).toBe(5);
+  });
+});
+
+describe('CollectionDetailComponent — card modal copies', () => {
+  let component: CollectionDetailComponent;
+  let store: MockStore;
+  const owned = makeCollectionCard({
+    id: 'c1',
+    scryfallId: 'scry-1',
+    quantity: 2,
+    quantityFoil: 1,
+    quantityEtched: 1,
+  });
+  const col = makeCollection([owned]);
+  const update = (request: { quantity: number; quantityFoil: number; quantityEtched?: number }) =>
+    CollectionActions.updateCard({ collectionId: 'col-1', cardId: 'c1', request });
+
+  beforeEach(async () => {
+    await setupTestBed();
+    store = TestBed.inject(MockStore);
+    component = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+    component.ngOnInit();
+    spyOn(store, 'dispatch');
+    component.modalViewScryfallId = 'scry-1';
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('+ adds a regular copy to the owned row', () => {
+    component.modalIncrementNormal(col, owned);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(update({ quantity: 3, quantityFoil: 1 }));
+  });
+
+  it('foil + adds a foil copy to the owned row', () => {
+    component.modalIncrementFoil(col, owned);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(update({ quantity: 2, quantityFoil: 2 }));
+  });
+
+  it('etched + adds an etched copy to the owned row', () => {
+    component.modalChangeEtched(col, owned, 1);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      update({ quantity: 2, quantityFoil: 1, quantityEtched: 2 }),
+    );
+  });
+
+  it('− and foil − do nothing for a card the collection does not hold', () => {
+    const empty = makeCollection([]);
+    component.modalDecrementNormal(empty, owned);
+    component.modalDecrementFoil(empty, owned);
+    expect(store.dispatch).not.toHaveBeenCalled();
   });
 });

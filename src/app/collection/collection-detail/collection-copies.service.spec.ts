@@ -79,6 +79,16 @@ describe('CollectionCopiesService', () => {
     expect(dispatch).toHaveBeenCalledOnceWith(update({ quantity: 0, quantityFoil: 0 }));
   });
 
+  it('keeps the row while copies of other finishes outnumber the etched ones', () => {
+    service.adjustCopies(
+      'c1',
+      row({ quantity: 2, quantityFoil: 0, quantityEtched: 1 }),
+      'normal',
+      -1,
+    );
+    expect(dispatch).toHaveBeenCalledOnceWith(update({ quantity: 1, quantityFoil: 0 }));
+  });
+
   it('does nothing when the finish has no copy to take away', () => {
     service.adjustCopies('c1', row({ quantityFoil: 0 }), 'foil', -1);
     service.adjustCopies('c1', row({ quantityEtched: undefined }), 'etched', -1);
