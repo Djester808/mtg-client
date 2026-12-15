@@ -8,6 +8,7 @@ import { DeckListComponent } from './deck-list.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
 import { of, throwError } from 'rxjs';
+import { settleLayout } from '../../testing/layout-settle';
 
 function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
   return {
@@ -770,5 +771,40 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     fixture.detectChanges();
     expect(el.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+});
+
+// ── A name that is cut (MtgEngine#318) ───────────────────────────────────────
+
+describe('DeckListComponent — a clamped tile name', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function withNames(names: string[]) {
+    const ctx = await setup();
+    ctx.store.setState({
+      deck: {
+        ...INITIAL_STATE.deck,
+        decks: names.map((name, i) => makeDeck({ id: `d-${i}`, name })),
+      },
+    });
+    ctx.fixture.detectChanges();
+    await settleLayout();
+    ctx.fixture.detectChanges();
+    return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
+  }
+
+  it('wraps a 120-character name instead of running it off the tile, and shows all of it when asked', async () => {
+    const { el, fixture } = await withNames(['A'.repeat(120)]);
+    const name = el.querySelector<HTMLElement>('.deck-name')!;
+    expect(name.scrollWidth).toBe(name.clientWidth);
+    expect(name.scrollHeight).toBeGreaterThan(name.clientHeight);
+    el.querySelector<HTMLButtonElement>('.name-toggle')!.click();
+    fixture.detectChanges();
+    expect(name.scrollHeight).toBe(name.clientHeight);
+  });
+
+  it('adds no button to a short name', async () => {
+    const { el } = await withNames(['Elves']);
+    expect(el.querySelector('.name-toggle')).toBeNull();
   });
 });

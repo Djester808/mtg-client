@@ -31,8 +31,10 @@ import { CoverPickerModalComponent } from '../../components/cover-picker-modal/c
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
+import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
 import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
+import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -50,6 +52,8 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
     DialogFocusDirective,
     TileMenuComponent,
     TabKeysDirective,
+    NameClampDirective,
+    NameClampToggleComponent,
   ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],

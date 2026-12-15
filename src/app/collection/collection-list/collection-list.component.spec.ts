@@ -7,6 +7,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CollectionListComponent } from './collection-list.component';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDto } from '../../models/card.models';
+import { settleLayout } from '../../testing/layout-settle';
 
 function makeCol(overrides: Partial<CollectionDto> = {}): CollectionDto {
   return {
@@ -729,5 +730,45 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     fixture.detectChanges();
     expect(el.querySelector('[role="dialog"]')).toBeNull();
     expect(store.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+// ── A name that is cut (MtgEngine#318) ───────────────────────────────────────
+
+describe('CollectionListComponent — a clamped tile name', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function withNames(names: string[]) {
+    const ctx = await setup();
+    ctx.store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: names.map((name, i) => makeCol({ id: `col-${i}`, name })),
+      },
+    });
+    ctx.fixture.detectChanges();
+    await settleLayout();
+    ctx.fixture.detectChanges();
+    return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
+  }
+
+  it('shows a way to read a 120-character name, and shows all of it when asked', async () => {
+    const { el, fixture } = await withNames(['A'.repeat(120)]);
+    const name = el.querySelector<HTMLElement>('.col-name')!;
+    expect(name.scrollHeight).toBeGreaterThan(name.clientHeight);
+    const button = el.querySelector<HTMLButtonElement>('.name-toggle')!;
+    button.click();
+    fixture.detectChanges();
+    expect(name.scrollHeight).toBe(name.clientHeight);
+    expect(el.querySelector('.collection-card')!.scrollWidth).toBe(
+      el.querySelector('.collection-card')!.clientWidth,
+    );
+  });
+
+  it('adds no button and no height to a short name', async () => {
+    const { el } = await withNames(['Mono Red']);
+    expect(el.querySelector('.name-toggle')).toBeNull();
+    const name = el.querySelector<HTMLElement>('.col-name')!;
+    expect(name.getBoundingClientRect().height).toBeLessThan(30);
   });
 });
