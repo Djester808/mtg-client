@@ -145,7 +145,7 @@ const STATES = [
     // `.export-modal`, which is what registers it with tools/check-ui-states.js.
     run: async (d) => {
       await tap(d, await findFirst(d, ['.header-actions .export-btn']));
-      await d.wait(until.elementLocated(By.css('app-deck-export-dialog .export-modal')), 8000);
+      await d.wait(until.elementLocated(By.css('app-export-dialog .export-modal')), 8000);
       await sleep(600);
     },
   },
