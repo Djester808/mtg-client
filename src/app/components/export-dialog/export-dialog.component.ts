@@ -1,0 +1,115 @@
+import { CommonModule } from '@angular/common';
+import { HttpResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  HostListener,
+  Input,
+  Output,
+  signal,
+} from '@angular/core';
+import { Observable, firstValueFrom } from 'rxjs';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { ToBodyDirective } from '../../shared/to-body.directive';
+import { copyText, fileNameFrom, saveBlob } from '../../utils/file-transfer';
+import { describeHttpError } from '../../utils/http-error.utils';
+
+/** One row of an export dialog: a file format the server writes. */
+export interface ExportOption<F extends string = string> {
+  format: F;
+  label: string;
+  description: string;
+  /** A list someone pastes into another app; the file-only formats have no Copy. */
+  copyable: boolean;
+  /** Used when the server's Content-Disposition names no file. */
+  fallbackFile: string;
+  /** What this format leaves out of this export, shown under its description. */
+  note?: string;
+}
+
+let nextId = 0;
+
+/**
+ * Exports something (a deck, a collection) in each of its formats, by copy or download. The
+ * server writes every format; this only fetches the file through `fetch` and hands it over,
+ * saved under the name the server's Content-Disposition gives.
+ *
+ * Escape, the close button and a tap on the backdrop close it; focus returns to the trigger.
+ */
+@Component({
+  selector: 'app-export-dialog',
+  standalone: true,
+  imports: [CommonModule, DialogFocusDirective],
+  templateUrl: './export-dialog.component.html',
+  styleUrls: ['./export-dialog.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  hostDirectives: [ToBodyDirective],
+})
+export class ExportDialogComponent {
+  @Input({ required: true }) heading = '';
+  @Input({ required: true }) lead = '';
+  @Input({ required: true }) options: readonly ExportOption[] = [];
+  /** The file in one format; its response's Content-Disposition names it. */
+  @Input({ required: true }) fetch!: (format: string) => Observable<HttpResponse<Blob>>;
+  @Output() closed = new EventEmitter<void>();
+
+  readonly headingId = `export-heading-${++nextId}`;
+  readonly leadId = `export-lead-${nextId}`;
+  /** The request in flight, as "<format>:<copy|download>"; one at a time. */
+  readonly pending = signal<string | null>(null);
+  readonly status = signal('');
+  readonly failed = signal(false);
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.closed.emit();
+  }
+
+  trackFormat(_: number, option: ExportOption): string {
+    return option.format;
+  }
+
+  async copy(option: ExportOption): Promise<void> {
+    if (!this.start(option, 'copy')) return;
+    try {
+      const text = firstValueFrom(this.fetch(option.format)).then(
+        (response) => response.body?.text() ?? '',
+      );
+      await copyText(text);
+      this.finish(`${option.label} list copied.`, false);
+    } catch (error) {
+      this.finish(describeHttpError(error, 'Copy failed. Use Download instead.'), true);
+    }
+  }
+
+  async download(option: ExportOption): Promise<void> {
+    if (!this.start(option, 'download')) return;
+    try {
+      const response = await firstValueFrom(this.fetch(option.format));
+      const name = fileNameFrom(response.headers.get('Content-Disposition'), option.fallbackFile);
+      saveBlob(response.body ?? new Blob([]), name);
+      this.finish(`${name} downloaded.`, false);
+    } catch (error) {
+      this.finish(describeHttpError(error, 'Download failed. Please try again.'), true);
+    }
+  }
+
+  isPending(option: ExportOption, action: 'copy' | 'download'): boolean {
+    return this.pending() === `${option.format}:${action}`;
+  }
+
+  private start(option: ExportOption, action: 'copy' | 'download'): boolean {
+    if (this.pending()) return false;
+    this.pending.set(`${option.format}:${action}`);
+    this.status.set('');
+    this.failed.set(false);
+    return true;
+  }
+
+  private finish(message: string, failed: boolean): void {
+    this.pending.set(null);
+    this.status.set(message);
+    this.failed.set(failed);
+  }
+}
