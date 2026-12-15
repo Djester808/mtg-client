@@ -169,6 +169,138 @@ describe('CollectionListComponent — inline rename', () => {
   });
 });
 
+// ── Focus after an inline rename (MtgEngine#331) ─────────────────────────────
+
+describe('CollectionListComponent — focus after an inline rename', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** Two tiles, with Rename chosen on the first. The store applies a rename at once, as the reducer does. */
+  async function renaming(reorder = false) {
+    const { fixture, store } = await setup();
+    const el: HTMLElement = fixture.nativeElement;
+    let cols = [
+      makeCol({ id: 'col-1', name: 'Old Name' }),
+      makeCol({ id: 'col-2', name: 'Other' }),
+    ];
+    const show = (): void => {
+      store.setState({ collection: { ...INITIAL_STATE.collection, collections: cols } });
+      fixture.detectChanges();
+    };
+    show();
+    (store.dispatch as jasmine.Spy).and.callFake(
+      (action: { type: string; id: string; name: string }) => {
+        if (action.type !== CollectionActions.updateCollectionMeta.type) return;
+        const renamed = cols.map((c) => (c.id === action.id ? { ...c, name: action.name } : c));
+        // A list sorted by name moves the renamed tile.
+        cols = reorder ? [...renamed].sort((a, b) => a.name.localeCompare(b.name)) : renamed;
+        show();
+      },
+    );
+    const menuButton = (name: string): HTMLButtonElement =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.menu-btn')).find(
+        (b) => b.getAttribute('aria-label') === `Options for ${name}`,
+      )!;
+    menuButton('Old Name').click();
+    fixture.detectChanges();
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.tile-menu [role="menuitem"]'))
+      .find((item) => item.textContent?.includes('Rename'))!
+      .click();
+    fixture.detectChanges();
+    const input = el.querySelector<HTMLInputElement>('.rename-input')!;
+    const type = (text: string): void => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    };
+    const press = (key: string): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      input.dispatchEvent(event);
+      fixture.detectChanges();
+      return event;
+    };
+    return {
+      el,
+      fixture,
+      store,
+      component: fixture.componentInstance,
+      input,
+      type,
+      press,
+      menuButton,
+    };
+  }
+
+  it('Enter on a changed name puts focus on the renamed tile’s menu button', async () => {
+    const { input, type, press, menuButton } = await renaming();
+    type('New Name');
+    press('Enter');
+    expect(input.isConnected).toBeFalse();
+    expect(document.activeElement).toBe(menuButton('New Name'));
+  });
+
+  it('Enter finds the same tile when the rename moved it in the list', async () => {
+    const { el, type, press, menuButton } = await renaming(true);
+    type('Zebra');
+    press('Enter');
+    const tiles = Array.from(el.querySelectorAll('.collection-card'));
+    expect(tiles.at(-1)!.contains(menuButton('Zebra'))).toBeTrue();
+    expect(document.activeElement).toBe(menuButton('Zebra'));
+  });
+
+  it('Escape puts focus on the same tile’s menu button and keeps the name', async () => {
+    const { store, type, press, menuButton } = await renaming();
+    type('Dropped');
+    press('Escape');
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(menuButton('Old Name'));
+  });
+
+  it('a blur that leaves focus nowhere saves the name and puts focus on the tile’s menu button', async () => {
+    const { fixture, store, input, type, menuButton } = await renaming();
+    type('New Name');
+    input.blur();
+    fixture.detectChanges();
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(menuButton('New Name'));
+  });
+
+  it('a blur into another control saves the name and leaves focus where the user sent it', async () => {
+    const { fixture, store, type, menuButton } = await renaming();
+    type('New Name');
+    menuButton('Other').focus();
+    fixture.detectChanges();
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(menuButton('Other'));
+  });
+
+  it('Enter cancels its own key press, or the button that takes focus is pressed by it and reopens the menu', async () => {
+    const { type, press } = await renaming();
+    type('New Name');
+    expect(press('Enter').defaultPrevented).toBeTrue();
+  });
+
+  it('Enter saves once: the blur it causes does not save again', async () => {
+    const { store, type, press } = await renaming();
+    type('New Name');
+    press('Enter');
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the rename field at once when the rename ends, without waiting for the next change detection', async () => {
+    const { el, component, type } = await renaming();
+    type('New Name');
+    component.commitRename(makeCol({ id: 'col-1', name: 'Old Name' }));
+    expect(el.querySelector('.rename-input')).toBeNull();
+  });
+
+  it('removes the rename field on the next change detection when focus is sent elsewhere', async () => {
+    const { el, fixture, component, type } = await renaming();
+    type('New Name');
+    component.commitRename(makeCol({ id: 'col-1', name: 'Old Name' }), false);
+    fixture.detectChanges();
+    expect(el.querySelector('.rename-input')).toBeNull();
+  });
+});
+
 // ── Cover picker ─────────────────────────────────────────────────────────────
 
 describe('CollectionListComponent — cover picker', () => {

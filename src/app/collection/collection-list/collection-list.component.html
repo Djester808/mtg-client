@@ -78,9 +78,9 @@
               aria-label="Collection name"
               [(ngModel)]="renameDraft"
               (click)="$event.stopPropagation()"
-              (keydown.enter)="commitRename(col)"
+              (keydown.enter)="$event.preventDefault(); commitRename(col)"
               (keydown.escape)="cancelRename()"
-              (blur)="commitRename(col)"
+              (blur)="commitRename(col, $event.relatedTarget === null)"
               autofocus
             />
             <p class="col-desc" *ngIf="col.description && renamingColId !== col.id">

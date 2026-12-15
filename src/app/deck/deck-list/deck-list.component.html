@@ -43,7 +43,8 @@
           class="deck-card"
           appNameClamp=".deck-name"
           #nameClamp="appNameClamp"
-          *ngFor="let deck of sortedDecks"
+          *ngFor="let deck of sortedDecks; trackBy: trackById"
+          [attr.data-deck-id]="deck.id"
           draggable="true"
           [class.is-dragging]="dragDeckId === deck.id"
           [class.is-drag-over]="dragOverDeckId === deck.id"
@@ -85,9 +86,9 @@
               aria-label="Deck name"
               [(ngModel)]="renameDraft"
               (click)="$event.stopPropagation()"
-              (keydown.enter)="commitRename(deck); menuBtn.focus()"
-              (keydown.escape)="cancelRename(); menuBtn.focus()"
-              (blur)="commitRename(deck)"
+              (keydown.enter)="$event.preventDefault(); commitRename(deck)"
+              (keydown.escape)="cancelRename()"
+              (blur)="commitRename(deck, $event.relatedTarget === null)"
               autofocus
             />
 

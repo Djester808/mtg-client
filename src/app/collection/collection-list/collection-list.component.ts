@@ -35,6 +35,7 @@ import { LoadErrorComponent } from '../../components/load-error/load-error.compo
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
 import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
+import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { flyCardGhost } from '../../shared/fly-card';
@@ -225,7 +226,13 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     this.host.nativeElement.querySelector<HTMLElement>('.rename-input')?.focus();
   }
 
-  commitRename(col: CollectionDto): void {
+  /**
+   * Saves the draft. Focus goes back to the tile's menu button unless the user sent it to
+   * another control (`returnFocus` false, a blur with a target). Once the rename has ended
+   * this does nothing, so the blur that Enter or Escape causes cannot save a second time.
+   */
+  commitRename(col: CollectionDto, returnFocus = true): void {
+    if (this.renamingColId !== col.id) return;
     const name = this.renameDraft.trim();
     if (name && name !== col.name) {
       this.store.dispatch(
@@ -237,13 +244,22 @@ export class CollectionListComponent implements OnInit, OnDestroy {
         }),
       );
     }
-    this.renamingColId = null;
-    this.cdr.markForCheck();
+    this.endRename(col.id, returnFocus);
   }
 
   cancelRename(): void {
+    // mutation-gate equivalent `true`: with no rename active, endRename(null) renders the list and finds no tile to focus, so nothing a user sees changes.
+    if (this.renamingColId !== null) this.endRename(this.renamingColId, true);
+  }
+
+  private endRename(id: string, returnFocus: boolean): void {
     this.renamingColId = null;
     this.cdr.markForCheck();
+    if (!returnFocus) return;
+    // Render the list as the store now has it before looking for the tile: a rename can
+    // move it, and the field it replaced was the focused element.
+    this.cdr.detectChanges();
+    focusTileMenuButton(this.host.nativeElement, 'data-col-id', id);
   }
 
   // ---- Merge ----------------------------------------------
