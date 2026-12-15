@@ -708,6 +708,26 @@ describe('collectionReducer', () => {
       );
       expect(counts(state)).toEqual([10, 5, 7]);
     });
+
+    // MtgEngine#339: a bulk move answers with the copies it moved, so the list follows them.
+    it('moves the copies a bulk move transferred from the source count to the target count', () => {
+      const state = collectionReducer(
+        listed([source]),
+        CollectionActions.moveCardsSuccess({
+          collectionId: 'col-1',
+          result: {
+            cardsMoved: 1,
+            cardsFolded: 1,
+            copiesTransferred: 6,
+            removedCardIds: ['cc-1'],
+            summary: null,
+          },
+          targetCollectionId: 'col-3',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([4, 5, 13]);
+    });
   });
 
   // ---- mergeCollections ---------------------------------------
@@ -1002,6 +1022,7 @@ describe('collection card changes apply the returned totals', () => {
           removedCardIds: ['a', 'b', 'elsewhere'],
           summary,
         },
+        targetCollectionId: 'col-2',
         targetName: 'Other',
       }),
     );
@@ -1087,6 +1108,7 @@ describe('collection card changes apply the returned totals', () => {
             removedCardIds: ['a'],
             summary,
           },
+          targetCollectionId: 'col-2',
           targetName: 'Other',
         }),
       ],

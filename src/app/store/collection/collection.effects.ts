@@ -287,7 +287,14 @@ export class CollectionEffects {
       ofType(CollectionActions.moveCards),
       concatMap(({ collectionId, cardIds, targetCollectionId, targetName }) =>
         this.api.moveCards(collectionId, { targetCollectionId, cardIds }).pipe(
-          map((result) => CollectionActions.moveCardsSuccess({ collectionId, result, targetName })),
+          map((result) =>
+            CollectionActions.moveCardsSuccess({
+              collectionId,
+              result,
+              targetCollectionId,
+              targetName,
+            }),
+          ),
           catchError((err) =>
             of(CollectionActions.moveCardsFailure({ collectionId, error: describeHttpError(err) })),
           ),
@@ -323,11 +330,11 @@ export class CollectionEffects {
     ),
   );
 
-  // A bulk move and a merge change card counts on two collections at once, and the list
-  // only carries a rolled-up cardCount — so those re-read it. A single move does not
-  // (MtgEngine#115): the reducer moves the copies that left the row from one count to the
-  // other. It still re-reads when the target is not listed yet (the move dialog just made
-  // it) or the source page is no longer open, since then the reducer had nothing to move.
+  // A merge changes card counts on two collections at once, and the list only carries a
+  // rolled-up cardCount — so it re-reads the list. A move does not (MtgEngine#115, #339):
+  // the reducer moves the copies that left from one count to the other. It still re-reads
+  // when the target is not listed yet (the move dialog just made it) or the source page is
+  // no longer open, since then the reducer had nothing to move.
   refreshListAfterTransfer$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
@@ -341,8 +348,8 @@ export class CollectionEffects {
       ),
       filter(
         ([action, collections, active]) =>
-          // mutation-gate equivalent `false`: a bulk move or a merge has no targetCollectionId, so the last test is true for them anyway
-          action.type !== CollectionActions.moveCardSuccess.type ||
+          // mutation-gate equivalent `false`: a merge has no collectionId or targetCollectionId, so the next two tests are true for it anyway
+          action.type === CollectionActions.mergeCollectionsSuccess.type ||
           active?.id !== action.collectionId ||
           !collections.some((c) => c.id === action.targetCollectionId),
       ),
