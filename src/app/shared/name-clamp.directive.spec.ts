@@ -60,17 +60,22 @@ class HostComponent {
 // document.fonts is the browser's boundary, so the spec replaces it with a set the test
 // controls: it reports `loadingdone` when told to and resolves `ready` when told to.
 class StubFontFaceSet extends EventTarget {
-  listeners = 0;
+  // The `loadingdone` listeners still attached: a removal only counts when it names the
+  // same type and callback the add did, as the real EventTarget requires.
+  private attached: unknown[] = [];
+  get listeners() {
+    return this.attached.length;
+  }
   private resolveReady!: () => void;
   readonly ready = new Promise<void>((resolve) => (this.resolveReady = resolve));
 
   override addEventListener(...args: Parameters<EventTarget['addEventListener']>) {
-    this.listeners++;
+    if (args[0] === 'loadingdone') this.attached.push(args[1]);
     super.addEventListener(...args);
   }
 
   override removeEventListener(...args: Parameters<EventTarget['removeEventListener']>) {
-    this.listeners--;
+    if (args[0] === 'loadingdone') this.attached = this.attached.filter((cb) => cb !== args[1]);
     super.removeEventListener(...args);
   }
 
@@ -302,8 +307,11 @@ describe('NameClampDirective with its toggle', () => {
       await settleLayout();
       expect(host.clamp.clamped()).toBeTrue();
 
+      const name = nameEl();
       fixture.destroy();
-      // A measure on the detached tile would read a height of 0 and clear the flag.
+      // Narrow the glyphs again: a measure after the tile has gone would see a name that
+      // fits and clear the flag, so the flag staying set proves nothing measured.
+      name.style.letterSpacing = '0';
       fonts.finishLoading();
       await fonts.finishReady();
       expect(host.clamp.clamped()).toBeTrue();
