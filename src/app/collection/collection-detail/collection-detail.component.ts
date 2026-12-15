@@ -221,18 +221,17 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     return this.filterRules.sections(this.filteredCards(collection), this.groupMode);
   }
 
-  /** The server page query the grid's controls describe. */
-  private pageRequest() {
-    return this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode);
-  }
-
   /**
    * Hands the page service the collection the grid shows and the query its controls
    * describe; it refetches when the query changed. Called when either changes, never from
    * the template. The grid is not on screen in swap mode, so its query waits until it is.
    */
   private syncPaging(col: CollectionDetailDto | null): void {
-    if (col && !this.swapMode) this.paging.rows(col, this.pageRequest());
+    if (!col || this.swapMode) return;
+    this.paging.rows(
+      col,
+      this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
+    );
   }
 
   private persistDisplay(): void {
@@ -534,17 +533,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
     this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
     this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
-    this.paging.bind(this.collectionId, () =>
-      this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
-    );
-    this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
-    // The list is needed for the move dialog's destinations; it also keeps the counts
-    // fresh after a move lands.
-    this.store.dispatch(CollectionActions.loadCollections());
-    this.moveTargets$ = this.store
-      .select(selectCollections)
-      .pipe(map((cols) => cols.filter((c) => c.id !== this.collectionId)));
-    // Subscribed after the page service is bound, so the first page it is handed counts.
     this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
       this.shown = col;
       this.syncPaging(col);
@@ -558,6 +546,18 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       }
     });
+    this.paging.bind(this.collectionId, () =>
+      this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
+    );
+    this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
+    // The list is needed for the move dialog's destinations; it also keeps the counts
+    // fresh after a move lands.
+    this.store.dispatch(CollectionActions.loadCollections());
+    this.moveTargets$ = this.store
+      .select(selectCollections)
+      .pipe(map((cols) => cols.filter((c) => c.id !== this.collectionId)));
+    // The store handed its collection over before bind() started the page service afresh.
+    this.syncPaging(this.shown);
     const savedZoom = localStorage.getItem('collection-zoom');
     if (savedZoom) this.zoomLevel = Math.max(0.5, Math.min(2.0, parseFloat(savedZoom) || 1.0));
 
@@ -945,7 +945,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
     this.collection$.pipe(take(1)).subscribe((col) => {
-      if (col) this.paging.rows(col, this.pageRequest());
+      if (col)
+        this.paging.rows(
+          col,
+          this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
+        );
     });
     this.cdr.markForCheck();
   }
