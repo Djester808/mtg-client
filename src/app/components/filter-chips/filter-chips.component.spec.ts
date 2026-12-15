@@ -106,6 +106,52 @@ describe('FilterChipsComponent touch targets', () => {
     expect(hit(box.right + 1, box.top + box.height / 2)).toBe(chip);
   });
 
+  it('leaves no dead strip in the gap between two neighbouring chips', () => {
+    const chips = render();
+    removeTouchRules = applyTouchRules();
+    const boxes = chips.map((c) => c.getBoundingClientRect());
+    const dead: string[] = [];
+    let beside = 0;
+    let below = 0;
+
+    // Every half-pixel across the gap must hit one of the two chips that bound it.
+    const sweep = (
+      from: number,
+      to: number,
+      at: (t: number) => [number, number],
+      pair: HTMLButtonElement[],
+    ) => {
+      for (let t = from + 0.25; t < to; t += 0.5) {
+        if (!pair.includes(hit(...at(t)) as HTMLButtonElement)) {
+          dead.push(`${pair[0].title}/${pair[1].title}@${t}`);
+        }
+      }
+    };
+
+    boxes.forEach((a, i) => {
+      boxes.forEach((b, j) => {
+        if (i === j) return;
+        const midY = a.top + a.height / 2;
+        const midX = a.left + a.width / 2;
+        // b starts just right of a, on a's centre line.
+        if (b.left > a.right && b.left - a.right < 10 && midY > b.top && midY < b.bottom) {
+          beside++;
+          sweep(a.right, b.left, (x) => [x, midY], [chips[i], chips[j]]);
+        }
+        // b starts just below a, on a's centre column.
+        if (b.top > a.bottom && b.top - a.bottom < 10 && midX > b.left && midX < b.right) {
+          below++;
+          sweep(a.bottom, b.top, (y) => [midX, y], [chips[i], chips[j]]);
+        }
+      });
+    });
+
+    // Precondition: neighbours exist both beside and below, so the sweeps above ran.
+    expect(beside).toBeGreaterThan(0);
+    expect(below).toBeGreaterThan(0);
+    expect(dead).toEqual([]);
+  });
+
   it('keeps the drawn chips their size, so the phone facet line still fits', () => {
     const chips = render();
     const before = chips.map((c) => c.getBoundingClientRect());
