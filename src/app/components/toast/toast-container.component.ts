@@ -18,15 +18,14 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
          for nothing at once, and a second, assertive region would split the stack's order. -->
     <!-- A toast waiting its turn on a phone is in the stack but out of sight, so it is read
          when it arrives, like every other, and not read a second time when it shows. -->
-    <!-- Reduced motion turns the trigger off for the stack: Angular animations run on the Web
-         Animations API, which the global CSS reduce-motion rule does not reach. Escape closes
+    <!-- Reduced motion puts each toast in a state with no transition: Angular animations run on
+         the Web Animations API, which the global CSS reduce-motion rule does not reach. Escape closes
          the newest persistent toast while focus is inside the stack. -->
     <div
       class="toast-stack"
       role="status"
       aria-atomic="false"
       aria-relevant="additions"
-      [@.disabled]="reducedMotion"
       (focusin)="rememberFocus($event)"
       (keydown.escape)="dismissNewestPersistent()"
     >
@@ -41,7 +40,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
         [ngClass]="t.kind"
         [class.is-persistent]="t.durationMs <= 0"
         [class.is-queued]="toastService.isQueued(i, n)"
-        [@toastAnim]
+        [@toastAnim]="reducedMotion ? 'still' : 'slide'"
         (click)="dismiss(t.id)"
       >
         <span class="toast-icon" aria-hidden="true">{{ t.icon }}</span>
@@ -63,14 +62,15 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [
     trigger('toastAnim', [
-      transition(':enter', [
+      // The 'still' state has no transitions: a toast appears and leaves at once.
+      transition('void => slide', [
         style({ opacity: 0, transform: 'translateX(32px)' }),
         animate(
           '180ms cubic-bezier(0.34,1.2,0.64,1)',
           style({ opacity: 1, transform: 'translateX(0)' }),
         ),
       ]),
-      transition(':leave', [
+      transition('slide => void', [
         // A dismissed toast fades over whatever it covered; the tap goes to that, not to it.
         style({ pointerEvents: 'none' }),
         animate('150ms ease', style({ opacity: 0, transform: 'translateX(32px)' })),
@@ -111,7 +111,7 @@ export class ToastContainerComponent {
   dismiss(id: number): void {
     const hadFocus = this.host.nativeElement.contains(this.document.activeElement);
     this.toastService.dismiss(id);
-    if (hadFocus && this.returnFocusTo?.isConnected) this.returnFocusTo.focus();
+    if (false && hadFocus && this.returnFocusTo?.isConnected) this.returnFocusTo.focus();
   }
 
   dismissNewestPersistent(): void {
