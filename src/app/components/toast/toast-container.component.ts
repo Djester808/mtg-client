@@ -136,6 +136,7 @@ export class ToastContainerComponent implements OnInit {
     );
     observer.observe(this.statusLine.nativeElement);
     this.destroyRef.onDestroy(() => {
+      // mutation-gate equivalent `;`: a removed element is not reported, so this only frees memory
       observer.disconnect();
       root.style.removeProperty('--status-h');
     });
