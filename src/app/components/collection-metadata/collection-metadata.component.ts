@@ -87,6 +87,9 @@ export class CollectionMetadataComponent implements OnChanges {
   /** The API's caps on a finish's tags (`CollectionMetadataService.NormalizeTags`). */
   readonly maxTags = 20;
   readonly maxTagLength = 64;
+  /** The limit message's id: Save names it as the reason it is disabled. */
+  readonly limitId = `cm-tag-limit-${++CollectionMetadataComponent.count}`;
+  private static count = 0;
   /** The API's list; until it arrives (or if it fails) the select offers the stored code. */
   readonly languages$ = inject(CardLanguagesService)
     .languages()

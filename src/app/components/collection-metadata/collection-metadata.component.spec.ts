@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Subject, of } from 'rxjs';
 import { CollectionMetadataComponent } from './collection-metadata.component';
+import { setPointer, StyledFrame, styledFrame } from '../../testing/styled-frame';
 import {
   CollectionMetadata,
   CollectionMetadataApiService,
@@ -89,7 +90,7 @@ describe('Owned card details form', () => {
       open({ language: 'ja' });
       expect(el.querySelector('input[name=language]')).toBeNull();
       expect(button().textContent).toContain('Japanese');
-      expect(button().getAttribute('aria-label')).toBe('Language: Japanese');
+      expect(button().getAttribute('aria-label')).toBe('Language of these copies: Japanese');
       button().click();
       fixture.detectChanges();
       const items = Array.from(document.body.querySelectorAll('.asm-menu .app-menu-item'));
@@ -351,17 +352,94 @@ describe('Owned card details form', () => {
     expect(api.update).toHaveBeenCalledTimes(1);
   });
 
-  it('sizes its controls 36 px with a mouse at desktop width', () => {
+  it('names the copies its language belongs to, unlike the add picker', () => {
+    open({ language: 'ja' });
+    expect(el.querySelector('.cm-language .cm-label')?.textContent?.trim()).toBe(
+      'Language of these copies',
+    );
+    expect(el.querySelector('.cm-language .asm-btn')?.getAttribute('aria-label')).toBe(
+      'Language of these copies: Japanese',
+    );
+  });
+
+  it('points a disabled Save at the reason, and only while there is one', () => {
+    open({ tags: tagsOf(21) });
+    const reason = el.querySelector('.tag-limit') as HTMLElement;
+    expect(reason.id).not.toBe('');
+    expect(save().getAttribute('aria-describedby')).toBe(reason.id);
+    expect(document.getElementById(reason.id)).toBe(reason);
+    (el.querySelectorAll('.tag-chip-remove')[0] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(save().hasAttribute('aria-describedby')).toBeFalse();
+  });
+
+  it('gives each form its own reason id', () => {
+    open({ tags: tagsOf(21) });
+    const first = save().getAttribute('aria-describedby');
+    // The language list is already fetched, so the second form makes no request.
+    const other = TestBed.createComponent(CollectionMetadataComponent);
+    other.componentRef.setInput('collectionId', 'c1');
+    other.componentRef.setInput('rowId', 'r1');
+    other.detectChanges();
+    const second = (other.nativeElement as HTMLElement)
+      .querySelector('button[type=submit]')!
+      .getAttribute('aria-describedby');
+    other.destroy();
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+  });
+
+  // ---- Sizes, laid out at a set width and pointer (MtgEngine#121) -------------------------
+  // Karma's window and pointer differ from machine to machine (CI's headless Chrome reports no
+  // hover), so the form is copied into a frame of the width under test, and the `(hover: none)`
+  // rules are applied or dropped (setPointer) to stand for a finger or a mouse.
+
+  const frames: StyledFrame[] = [];
+  afterEach(() => frames.splice(0).forEach((f) => f.frame.remove()));
+
+  async function heights(width: number, kind: 'mouse' | 'touch'): Promise<Map<string, number>> {
     open({ tags: ['Trade'] });
-    const tall = (s: string) => (el.querySelector(s) as HTMLElement).getBoundingClientRect().height;
+    const f = await styledFrame(width, 900);
+    frames.push(f);
+    setPointer(f, kind);
+    f.doc.body.innerHTML = el.outerHTML;
+    const tall = new Map<string, number>();
     for (const s of [
+      '.cm-finish .asm-btn',
       '.cm-language .asm-btn',
+      '.cm-condition .asm-btn',
+      'input[name=purchasePrice]',
       'input[name=tagDraft]',
       '.tag-add',
       '.tag-chip',
       '.tag-chip-remove',
       'button[type=submit]',
     ])
-      expect(tall(s)).withContext(s).toBe(36);
+      tall.set(s, f.doc.querySelector(s)!.getBoundingClientRect().height);
+    return tall;
+  }
+
+  it('sizes its controls 36 px with a mouse at desktop width', async () => {
+    for (const [s, h] of await heights(1280, 'mouse')) expect(h).withContext(s).toBe(36);
+  });
+
+  it('sizes its controls 44 px on touch, even at desktop width', async () => {
+    for (const [s, h] of await heights(1280, 'touch')) expect(h).withContext(s).toBe(44);
+  });
+
+  it('sizes its controls 44 px at phone width, even with a mouse', async () => {
+    for (const [s, h] of await heights(375, 'mouse')) expect(h).withContext(s).toBe(44);
+  });
+
+  it('spaces Finish from Language as Language from Condition', async () => {
+    open();
+    const f = await styledFrame(1280, 900);
+    frames.push(f);
+    f.doc.body.innerHTML = el.outerHTML;
+    const box = (s: string) => f.doc.querySelector(s)!.getBoundingClientRect();
+    expect(box('.cm-language').top - box('.cm-finish').bottom).toBe(
+      box('.cm-condition').top - box('.cm-language').bottom,
+    );
   });
 });

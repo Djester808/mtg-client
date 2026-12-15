@@ -17,9 +17,9 @@
   <p role="status" *ngIf="notice()">{{ notice() }}</p>
   <form *ngIf="loaded()" #details="ngForm" (ngSubmit)="save()">
     <div class="cm-field cm-language">
-      <span class="cm-label" aria-hidden="true">Language</span>
+      <span class="cm-label" aria-hidden="true">Language of these copies</span>
       <app-select-menu
-        ariaLabel="Language"
+        ariaLabel="Language of these copies"
         [options]="languages$ | async | languageOptions: language"
         [value]="language"
         (valueChange)="language = $event"
@@ -95,7 +95,7 @@
       </div>
       <div aria-live="polite">
         <p class="tag-message" *ngIf="tagMessage()">{{ tagMessage() }}</p>
-        <p class="tag-limit" [class.is-over]="tagsOver > 0" *ngIf="tagsOver >= 0">
+        <p class="tag-limit" [id]="limitId" [class.is-over]="tagsOver > 0" *ngIf="tagsOver >= 0">
           <ng-container *ngIf="tagsOver > 0; else atLimit"
             >This card has {{ tags.length }} tags. Remove {{ tagsOver }} to save.</ng-container
           >
@@ -105,7 +105,13 @@
         </p>
       </div>
     </fieldset>
-    <button type="submit" class="cm-save" [disabled]="busy() || details.invalid || tagsOver > 0">
+    <!-- Disabled over the limit; aria-describedby gives the reason to a screen reader. -->
+    <button
+      type="submit"
+      class="cm-save"
+      [disabled]="busy() || details.invalid || tagsOver > 0"
+      [attr.aria-describedby]="tagsOver > 0 ? limitId : null"
+    >
       {{ busy() ? 'Saving…' : 'Save card details' }}
     </button>
   </form>

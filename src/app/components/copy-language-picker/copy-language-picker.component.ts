@@ -7,15 +7,35 @@ import {
   EventEmitter,
   inject,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { catchError, of } from 'rxjs';
 import { CardLanguagesService, LanguageOptionsPipe } from '../../services/card-languages.service';
+import { SelectMenuComponent } from '../select-menu/select-menu.component';
+
+/**
+ * The language the + and − buttons beside it add and remove copies in. It is not the language
+ * of copies already owned: the card modal's Owned details sets that, under its own label.
+ */
 @Component({
   selector: 'app-copy-language-picker',
   standalone: true,
-  imports: [CommonModule, FormsModule, LanguageOptionsPipe],
-  template:
-    '<label class="copy-language">Card language<select [ngModel]="value" (ngModelChange)="valueChange.emit($event)"><option *ngFor="let language of languages$ | async | languageOptions: value" [value]="language.value">{{language.label}}</option></select></label><span class="copy-language-counts" *ngIf="normalCount != null">{{normalCount}} normal · {{foilCount ?? 0}} foil<span *ngIf="etchedCount"> · {{etchedCount}} etched</span> in this language</span>',
+  imports: [CommonModule, SelectMenuComponent, LanguageOptionsPipe],
+  template: `
+    <div class="copy-language">
+      <span class="copy-language-label" aria-hidden="true">{{ label }}</span>
+      <app-select-menu
+        [ariaLabel]="label"
+        [options]="languages$ | async | languageOptions: value"
+        [value]="value"
+        (valueChange)="valueChange.emit($event)"
+      ></app-select-menu>
+    </div>
+    <span class="copy-language-counts" *ngIf="normalCount != null"
+      >{{ normalCount }} normal · {{ foilCount ?? 0 }} foil<span *ngIf="etchedCount">
+        · {{ etchedCount }} etched</span
+      >
+      in this language</span
+    >
+  `,
   styleUrls: ['./copy-language-picker.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -25,6 +45,7 @@ export class CopyLanguagePickerComponent {
   @Input() foilCount?: number;
   @Input() etchedCount?: number;
   @Output() valueChange = new EventEmitter<string>();
+  readonly label = 'Add or remove copies in';
   /** The API's list; until it arrives (or if it fails) the picker offers the current value. */
   readonly languages$ = inject(CardLanguagesService)
     .languages()

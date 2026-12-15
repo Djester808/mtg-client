@@ -1,16 +1,5 @@
 @use '../../../styles/breakpoints' as *;
-
-// Control height from the UI standard (mtg-client CLAUDE.md, "Controls"): 36 px with a mouse,
-// $tap-min at phone width and on touch. `--ctl-h` does not exist yet, so the value is matched.
-@mixin ctl-height {
-  min-height: 36px;
-  @include upto($bp-phone) {
-    min-height: $tap-min;
-  }
-  @include touch {
-    min-height: $tap-min;
-  }
-}
+@use '../../../styles/form-controls' as *;
 
 .collection-metadata {
   margin-top: 16px;
@@ -65,23 +54,15 @@
     opacity: 0.4;
     cursor: not-allowed;
   }
-  // The shared select stretches its button to its host, so the host carries the height
-  // (the import sheet's pattern).
   app-select-menu {
-    display: flex;
-    @include ctl-height;
+    @include form-select;
   }
-  // In a form the select reads like the fields around it: their type, colour, radius and
-  // left-aligned value, not the compact centred trigger it is in a tile.
-  app-select-menu ::ng-deep .asm-btn {
-    padding: 0 12px;
-    border-radius: 8px;
-    color: var(--text-primary);
-    font: inherit;
-    .asm-label {
-      text-align: left;
-    }
-  }
+}
+
+// Finish sits outside the form; this matches the form's own gap, so Finish → Language is
+// spaced like Language → Condition.
+.cm-finish {
+  margin-bottom: 12px;
 }
 
 .cm-save {

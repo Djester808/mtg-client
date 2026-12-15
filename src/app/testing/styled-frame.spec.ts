@@ -1,4 +1,4 @@
-import { styledFrame } from './styled-frame';
+import { setPointer, styledFrame } from './styled-frame';
 
 /**
  * styledFrame is the base of every layout spec that needs a phone-width page. It used to copy
@@ -81,5 +81,48 @@ describe('styledFrame', () => {
     frames.push(f.frame);
 
     expect(f.frame.isConnected).toBeTrue();
+  });
+});
+
+/**
+ * setPointer stands a frame in for a mouse or a finger. Karma's browser answers `(hover: none)`
+ * differently from machine to machine (CI's headless Chrome reports no hover), so a size spec
+ * that trusted it passed locally and failed in CI (mtg-client#98).
+ */
+describe('setPointer', () => {
+  const frames: HTMLIFrameElement[] = [];
+  afterEach(() => frames.splice(0).forEach((frame) => frame.remove()));
+
+  async function probe(kind: 'mouse' | 'touch'): Promise<string[]> {
+    const f = await styledFrame(375, 667);
+    frames.push(f.frame);
+    const style = f.doc.createElement('style');
+    style.textContent = `
+      .sp-a { width: 10px } .sp-b { width: 10px }
+      @media (hover: none) { .sp-a { width: 44px } .sp-a { height: 44px } .sp-d { height: 30px } }
+      @media (hover: hover) { .sp-b { width: 36px } }
+      @media (hover:none) { .sp-b { height: 20px } .sp-d { height: 50px } }`;
+    f.doc.head.appendChild(style);
+    setPointer(f, kind);
+    f.doc.body.innerHTML =
+      '<div class="sp-a"></div><div class="sp-b"></div><div class="sp-d"></div>';
+    const css = (s: string) => f.win.getComputedStyle(f.doc.querySelector(s)!);
+    return [css('.sp-a').width, css('.sp-a').height, css('.sp-b').height, css('.sp-d').height];
+  }
+
+  it('applies every (hover: none) rule, in source order, for a finger', async () => {
+    expect(await probe('touch')).toEqual(['44px', '44px', '20px', '50px']);
+  });
+
+  it('drops every (hover: none) rule for a mouse, and leaves other media rules', async () => {
+    expect(await probe('mouse')).toEqual(['10px', '0px', '0px', '0px']);
+    const f = await styledFrame(375, 667);
+    frames.push(f.frame);
+    const style = f.doc.createElement('style');
+    style.textContent = '@media (min-width: 1px) { .sp-c { width: 9px } }';
+    f.doc.head.appendChild(style);
+    setPointer(f, 'mouse');
+    f.doc.body.innerHTML = '<div class="sp-c"></div>';
+    expect(f.win.getComputedStyle(f.doc.querySelector('.sp-c')!).width).toBe('9px');
   });
 });

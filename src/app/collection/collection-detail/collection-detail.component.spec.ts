@@ -3,7 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -296,6 +296,9 @@ describe('CollectionDetailComponent — adding a scanned card', () => {
   /** Opens the scanner and has it report a scan, the way its (cardFound) output does. */
   function scan(scryfallId: string | null, finish: CardFinish): void {
     fixture.componentInstance.showScanner = true;
+    // The page is OnPush and a property set from here does not mark it, as the Scan button's
+    // click does. (The copy language picker's NgModel used to mark it as a side effect.)
+    fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     const scanner = fixture.debugElement.query(By.css('app-card-scanner'));
     const scanned: ScannedCard = { oracleId: 'oracle-bolt', scryfallId, finish };

@@ -1,0 +1,33 @@
+@use 'breakpoints' as *;
+
+// Form controls from the UI standard (mtg-client CLAUDE.md, "Controls"). `--ctl-h` does not
+// exist yet, so the values are matched here, once, for every form that uses them.
+
+/// 36 px with a mouse; $tap-min at phone width and on touch.
+@mixin ctl-height {
+  min-height: 36px;
+  @include upto($bp-phone) {
+    min-height: $tap-min;
+  }
+  @include touch {
+    min-height: $tap-min;
+  }
+}
+
+/// `app-select-menu` as a form field. Include it on the `app-select-menu` element. The select
+/// stretches its button to its host, so the host carries the height (the import sheet's
+/// pattern), and the button reads like the fields around it: their type, colour, radius and
+/// left-aligned value, not the compact centred trigger it is in a tile.
+@mixin form-select {
+  display: flex;
+  @include ctl-height;
+  ::ng-deep .asm-btn {
+    padding: 0 12px;
+    border-radius: 8px;
+    color: var(--text-primary);
+    font: inherit;
+    .asm-label {
+      text-align: left;
+    }
+  }
+}
