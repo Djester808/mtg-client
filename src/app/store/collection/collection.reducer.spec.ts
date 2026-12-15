@@ -1,6 +1,12 @@
 import { collectionReducer, CollectionState } from './collection.reducer';
 import { CollectionActions } from './collection.actions';
-import { CollectionDetailDto, CollectionCardDto, CollectionDto } from '../../models/card.models';
+import {
+  CollectionDetailDto,
+  CollectionCardDto,
+  CollectionDto,
+  CollectionPageData,
+  CollectionSummary,
+} from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 import { selectCollectionListView } from './collection.selectors';
 
@@ -307,7 +313,7 @@ describe('collectionReducer', () => {
     const card = makeCollectionCard({ id: 'cc-new' });
     const state = collectionReducer(
       base,
-      CollectionActions.addCardSuccess({ collectionId: 'col-1', card }),
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card, summary: null }),
     );
     expect(state.activeCollection!.cards).toHaveSize(1);
     expect(state.activeCollection!.cards[0].id).toBe('cc-new');
@@ -322,7 +328,7 @@ describe('collectionReducer', () => {
     const updated = makeCollectionCard({ id: 'cc-1', quantity: 3 });
     const state = collectionReducer(
       base,
-      CollectionActions.addCardSuccess({ collectionId: 'col-1', card: updated }),
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card: updated, summary: null }),
     );
     expect(state.activeCollection!.cards).toHaveSize(1);
     expect(state.activeCollection!.cards[0].quantity).toBe(3);
@@ -333,7 +339,7 @@ describe('collectionReducer', () => {
     const base = initialState();
     const state = collectionReducer(
       base,
-      CollectionActions.addCardSuccess({ collectionId: 'col-1', card }),
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card, summary: null }),
     );
     expect(state).toBe(base);
   });
@@ -370,6 +376,7 @@ describe('collectionReducer', () => {
       CollectionActions.updateCardSuccess({
         collectionId: 'col-1',
         card: makeCollectionCard({ id: 'cc-1', quantity: 2, quantityFoil: 0 }),
+        summary: null,
       }),
     );
     expect(state.activeCollection!.cards[0].quantity).toBe(3);
@@ -396,6 +403,7 @@ describe('collectionReducer', () => {
       CollectionActions.updateCardSuccess({
         collectionId: 'col-1',
         card: makeCollectionCard({ id: 'cc-1', quantity: 9999, quantityFoil: 0, notes: 'server' }),
+        summary: null,
       }),
     );
     expect(state.activeCollection!.cards[0].quantity).toBe(9999);
@@ -431,7 +439,7 @@ describe('collectionReducer', () => {
     };
     const state = collectionReducer(
       base,
-      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'cc-1' }),
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'cc-1', summary: null }),
     );
     expect(state.activeCollection!.cards).toHaveSize(1);
     expect(state.activeCollection!.cards[0].id).toBe('cc-2');
@@ -441,7 +449,7 @@ describe('collectionReducer', () => {
     const base = initialState();
     const state = collectionReducer(
       base,
-      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'cc-1' }),
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'cc-1', summary: null }),
     );
     expect(state).toBe(base);
   });
@@ -560,6 +568,7 @@ describe('collectionReducer', () => {
         collectionId: 'col-1',
         cardId: 'cc-1',
         result: { target: makeCollectionCard({ id: 'cc-9' }), sourceRemainder: null },
+        targetCollectionId: 'col-2',
         targetName: 'Other',
       }),
     );
@@ -577,6 +586,7 @@ describe('collectionReducer', () => {
           target: makeCollectionCard({ id: 'cc-9', quantity: 1 }),
           sourceRemainder: makeCollectionCard({ id: 'cc-1', quantity: 3 }),
         },
+        targetCollectionId: 'col-2',
         targetName: 'Other',
       }),
     );
@@ -592,10 +602,112 @@ describe('collectionReducer', () => {
         collectionId: 'col-1',
         cardId: 'cc-1',
         result: { target: makeCollectionCard(), sourceRemainder: null },
+        targetCollectionId: 'col-3',
         targetName: 'Other',
       }),
     );
     expect(state.activeCollection).toBe(active);
+  });
+
+  describe('list card counts after a move (MtgEngine#115)', () => {
+    const listed = (cards: CollectionCardDto[]): CollectionState => ({
+      ...initialState(),
+      collections: [
+        makeCollectionDto({ id: 'col-1', cardCount: 10 }),
+        makeCollectionDto({ id: 'col-2', cardCount: 5 }),
+        makeCollectionDto({ id: 'col-3', cardCount: 7 }),
+      ],
+      activeCollection: makeCollectionDetail({ cards }),
+    });
+    const counts = (s: CollectionState) => s.collections.map((c) => c.cardCount);
+    const source = makeCollectionCard({
+      id: 'cc-1',
+      quantity: 2,
+      quantityFoil: 1,
+      quantityEtched: 1,
+    });
+
+    it('moves every copy of a whole row from the source count to the target count', () => {
+      const state = collectionReducer(
+        listed([source]),
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: { target: makeCollectionCard({ id: 'cc-9' }), sourceRemainder: null },
+          targetCollectionId: 'col-2',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([6, 9, 7]);
+    });
+
+    it('moves only the copies that left when part of a row moved', () => {
+      const state = collectionReducer(
+        listed([source]),
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: {
+            target: makeCollectionCard({ id: 'cc-9' }),
+            sourceRemainder: { ...source, quantity: 1, quantityEtched: 0 },
+          },
+          targetCollectionId: 'col-3',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([8, 5, 9]);
+    });
+
+    it('moves the copies of the moved row, not of the row above it, and keeps that row', () => {
+      const above = makeCollectionCard({ id: 'cc-2', quantity: 9 });
+      const state = collectionReducer(
+        listed([above, source]),
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: {
+            target: makeCollectionCard({ id: 'cc-9' }),
+            sourceRemainder: { ...source, quantity: 1, quantityEtched: 0 },
+          },
+          targetCollectionId: 'col-3',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([8, 5, 9]);
+      expect(state.activeCollection!.cards.map((c) => [c.id, c.quantity])).toEqual([
+        ['cc-2', 9],
+        ['cc-1', 1],
+      ]);
+    });
+
+    it('changes nothing when no collection page is open', () => {
+      const before: CollectionState = { ...listed([]), activeCollection: null };
+      const state = collectionReducer(
+        before,
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: { target: makeCollectionCard({ id: 'cc-9' }), sourceRemainder: null },
+          targetCollectionId: 'col-2',
+          targetName: 'Other',
+        }),
+      );
+      expect(state).toBe(before);
+    });
+
+    it('leaves the counts alone when the moved row is not on the page', () => {
+      const state = collectionReducer(
+        listed([]),
+        CollectionActions.moveCardSuccess({
+          collectionId: 'col-1',
+          cardId: 'cc-1',
+          result: { target: makeCollectionCard({ id: 'cc-9' }), sourceRemainder: source },
+          targetCollectionId: 'col-2',
+          targetName: 'Other',
+        }),
+      );
+      expect(counts(state)).toEqual([10, 5, 7]);
+    });
   });
 
   // ---- mergeCollections ---------------------------------------
@@ -681,8 +793,323 @@ describe('collection delayed mutation isolation', () => {
     const state: CollectionState = { ...initialState(), activeCollection: makeCollectionDetail() };
     const next = collectionReducer(
       state,
-      CollectionActions.addCardSuccess({ collectionId: 'another', card: makeCollectionCard() }),
+      CollectionActions.addCardSuccess({
+        collectionId: 'another',
+        card: makeCollectionCard(),
+        summary: null,
+      }),
     );
     expect(next).toBe(state);
+  });
+});
+
+// MtgEngine#115: a card change answers with the collection's totals, so the page is updated in
+// place instead of refetched. The page's own window (page, size, notice) never changes.
+describe('collection card changes apply the returned totals', () => {
+  const pageData = (overrides: Partial<CollectionPageData> = {}): CollectionPageData => ({
+    page: 2,
+    pageSize: 20,
+    total: 30,
+    totalRows: 40,
+    valuation: { value: 10, priced: 3, copies: 4 },
+    insights: [],
+    setOptions: [{ value: 'old', label: 'Old set' }],
+    queryError: 'kept',
+    ...overrides,
+  });
+  const summary: CollectionSummary = {
+    totalRows: 41,
+    valuation: { value: 12.5, priced: 5, copies: 6 },
+    insights: [{ id: 'x' } as unknown as CollectionSummary['insights'][number]],
+    setOptions: [{ value: 'neo', label: 'Kamigawa: Neon Dynasty' }],
+  };
+  const viewing = (...ids: string[]): CollectionState => ({
+    ...initialState(),
+    activeCollection: makeCollectionDetail({
+      cards: ids.map((id) => makeCollectionCard({ id })),
+      pageData: pageData(),
+    }),
+  });
+  const updated = (total: number) => ({ ...pageData({ total }), ...summary });
+
+  it('appends a new row, counts it on the page and takes the new totals', () => {
+    const state = collectionReducer(
+      viewing('a'),
+      CollectionActions.addCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'new' }),
+        summary,
+      }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['a', 'new']);
+    expect(state.activeCollection!.pageData).toEqual(updated(31));
+  });
+
+  it('does not count copies folded into a row already on the page', () => {
+    const state = collectionReducer(
+      viewing('a'),
+      CollectionActions.addCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'a', quantity: 5 }),
+        summary,
+      }),
+    );
+    expect(state.activeCollection!.cards[0].quantity).toBe(5);
+    expect(state.activeCollection!.pageData).toEqual(updated(30));
+  });
+
+  it('takes the totals of the last edit to settle, not of an earlier one', () => {
+    let state = viewing('a');
+    const edit = (quantity: number) =>
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { quantity, quantityFoil: 0 },
+      });
+    state = collectionReducer(state, edit(2));
+    state = collectionReducer(state, edit(3));
+    const first = { ...summary, totalRows: 99 };
+    state = collectionReducer(
+      state,
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'a', quantity: 2 }),
+        summary: first,
+      }),
+    );
+    expect(state.activeCollection!.pageData).toEqual(pageData());
+    state = collectionReducer(
+      state,
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'a', quantity: 3 }),
+        summary,
+      }),
+    );
+    expect(state.activeCollection!.pageData).toEqual(updated(30));
+  });
+
+  it('drops a removed row from the page count and takes the new totals', () => {
+    const state = collectionReducer(
+      viewing('a', 'b'),
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b']);
+    expect(state.activeCollection!.pageData).toEqual(updated(29));
+  });
+
+  it('does not drop the page count for a removed row that was not on the page', () => {
+    let state = viewing('a', 'b');
+    // The optimistic remove already took the row off the page before the answer came.
+    state = collectionReducer(
+      state,
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+    );
+    state = collectionReducer(
+      state,
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
+    );
+    expect(state.activeCollection!.pageData!.total).toBe(29);
+    state = collectionReducer(
+      state,
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'gone', summary }),
+    );
+    expect(state.activeCollection!.pageData!.total).toBe(29);
+  });
+
+  it('applies a bulk edit in place: changed rows replace theirs, removed rows leave the count', () => {
+    const state = collectionReducer(
+      viewing('a', 'b', 'c'),
+      CollectionActions.bulkEditSuccess({
+        collectionId: 'col-1',
+        result: {
+          rows: [makeCollectionCard({ id: 'b', condition: 'LP' }), makeCollectionCard({ id: 'x' })],
+          removedIds: ['a', 'gone'],
+          summary,
+        },
+      }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b', 'c']);
+    expect(state.activeCollection!.cards[0].condition).toBe('LP');
+    expect(state.activeCollection!.pageData).toEqual(updated(29));
+  });
+
+  it('ignores a bulk edit of a collection that is not on screen', () => {
+    const base = viewing('a');
+    const state = collectionReducer(
+      base,
+      CollectionActions.bulkEditSuccess({
+        collectionId: 'other',
+        result: { rows: [], removedIds: ['a'], summary },
+      }),
+    );
+    expect(state).toBe(base);
+  });
+
+  it('ignores a bulk edit that answers after the collection was closed', () => {
+    const base = initialState();
+    const state = collectionReducer(
+      base,
+      CollectionActions.bulkEditSuccess({
+        collectionId: 'col-1',
+        result: { rows: [], removedIds: ['a'], summary },
+      }),
+    );
+    expect(state).toBe(base);
+  });
+
+  it('counts a row that moved whole out of the page, and the source totals', () => {
+    const state = collectionReducer(
+      viewing('a', 'b'),
+      CollectionActions.moveCardSuccess({
+        collectionId: 'col-1',
+        cardId: 'a',
+        result: { target: makeCollectionCard({ id: 't' }), sourceRemainder: null, summary },
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+      }),
+    );
+    expect(state.activeCollection!.pageData).toEqual(updated(29));
+  });
+
+  it('keeps the page count when part of a row moved', () => {
+    const state = collectionReducer(
+      viewing('a'),
+      CollectionActions.moveCardSuccess({
+        collectionId: 'col-1',
+        cardId: 'a',
+        result: {
+          target: makeCollectionCard({ id: 't' }),
+          sourceRemainder: makeCollectionCard({ id: 'a', quantity: 1 }),
+          summary,
+        },
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+      }),
+    );
+    expect(state.activeCollection!.pageData).toEqual(updated(30));
+  });
+
+  it('counts only the moved rows that were on the page', () => {
+    const state = collectionReducer(
+      viewing('a', 'b', 'c'),
+      CollectionActions.moveCardsSuccess({
+        collectionId: 'col-1',
+        result: {
+          cardsMoved: 3,
+          cardsFolded: 0,
+          copiesTransferred: 3,
+          removedCardIds: ['a', 'b', 'elsewhere'],
+          summary,
+        },
+        targetName: 'Other',
+      }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['c']);
+    expect(state.activeCollection!.pageData).toEqual(updated(28));
+  });
+
+  it('leaves the page data alone when the answer has no totals (the effects refetch)', () => {
+    const state = collectionReducer(
+      viewing('a'),
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary: null }),
+    );
+    expect(state.activeCollection!.pageData).toEqual(pageData());
+  });
+
+  it('takes a removed row off the page at once and drops the page count by one', () => {
+    const state = collectionReducer(
+      viewing('a', 'b'),
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b']);
+    expect(state.activeCollection!.pageData).toEqual(pageData({ total: 29 }));
+  });
+
+  it('takes a removed row off a collection that has no page data', () => {
+    const base: CollectionState = {
+      ...initialState(),
+      activeCollection: makeCollectionDetail({
+        cards: [makeCollectionCard({ id: 'a' }), makeCollectionCard({ id: 'b' })],
+      }),
+    };
+    const state = collectionReducer(
+      base,
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b']);
+    expect(state.activeCollection!.name).toBe('My Collection');
+    expect(state.activeCollection!.pageData).toBeUndefined();
+  });
+
+  it('replaces only the row an add folded into, and leaves the other rows', () => {
+    const state = collectionReducer(
+      viewing('a', 'b'),
+      CollectionActions.addCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'b', quantity: 4 }),
+        summary,
+      }),
+    );
+    expect(state.activeCollection!.cards.map((c) => [c.id, c.quantity])).toEqual([
+      ['a', 1],
+      ['b', 4],
+    ]);
+  });
+
+  it('replaces only the edited row when the last edit settles', () => {
+    const state = collectionReducer(
+      viewing('a', 'b'),
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'b', quantity: 7 }),
+        summary,
+      }),
+    );
+    expect(state.activeCollection!.cards.map((c) => [c.id, c.quantity])).toEqual([
+      ['a', 1],
+      ['b', 7],
+    ]);
+  });
+
+  // A late answer for a collection the user has left must not touch the one on screen.
+  describe('leaves another collection on screen alone', () => {
+    const answers = [
+      ['removeCard', CollectionActions.removeCard({ collectionId: 'other', cardId: 'a' })],
+      [
+        'moveCardsSuccess',
+        CollectionActions.moveCardsSuccess({
+          collectionId: 'other',
+          result: {
+            cardsMoved: 1,
+            cardsFolded: 0,
+            copiesTransferred: 1,
+            removedCardIds: ['a'],
+            summary,
+          },
+          targetName: 'Other',
+        }),
+      ],
+      [
+        'updateCardSuccess',
+        CollectionActions.updateCardSuccess({
+          collectionId: 'other',
+          card: makeCollectionCard({ id: 'a', quantity: 9 }),
+          summary,
+        }),
+      ],
+    ] as const;
+
+    for (const [name, action] of answers) {
+      it(`on ${name}`, () => {
+        const base = viewing('a');
+        expect(collectionReducer(base, action)).toBe(base);
+      });
+
+      it(`on ${name} with no collection open`, () => {
+        const base = initialState();
+        expect(collectionReducer(base, action)).toBe(base);
+      });
+    }
   });
 });

@@ -42,11 +42,35 @@ export interface MoveCardRequest {
   quantityEtched?: number | null;
 }
 
+/**
+ * The whole-collection half of `CollectionPageData`, which every card change answers with
+ * (MtgEngine#115), so the page updates its header, value line, Insights and set filter
+ * without refetching. Null when the id names a deck, or from an API that predates it.
+ */
+export type CollectionSummary = Pick<
+  CollectionPageData,
+  'totalRows' | 'valuation' | 'insights' | 'setOptions'
+>;
+
+/** Add and edit answer with the row and the collection's new totals. */
+export interface CollectionCardChangedDto extends CollectionCardDto {
+  summary?: CollectionSummary | null;
+}
+
+/** Remove answers with the rows that changed, the ids that left, and the new totals. */
+export interface CollectionCardsChangedDto {
+  rows: CollectionCardDto[];
+  removedIds: string[];
+  summary?: CollectionSummary | null;
+}
+
 export interface MoveCardResultDto {
   /** The destination row after the moved copies were folded in. */
   target: CollectionCardDto;
   /** What is left in the source, or null when the row moved whole. */
   sourceRemainder: CollectionCardDto | null;
+  /** The source collection's new totals. */
+  summary?: CollectionSummary | null;
 }
 
 /** Moves several whole card rows at once. */
@@ -61,6 +85,8 @@ export interface MoveCardsResultDto {
   copiesTransferred: number;
   /** Source rows that no longer exist, so the view can drop them. */
   removedCardIds: string[];
+  /** The source collection's new totals. */
+  summary?: CollectionSummary | null;
 }
 
 export interface MergeCollectionsRequest {

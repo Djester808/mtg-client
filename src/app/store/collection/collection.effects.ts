@@ -23,6 +23,7 @@ import {
   selectCollections,
 } from './collection.selectors';
 import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
@@ -66,6 +67,14 @@ const queryNoticeOf = (err: unknown): string | null => {
   }
   return 'The server could not run this search. Check the filters and try again.';
 };
+
+/** The collection totals an action carries, if its answer had them. */
+const summaryOf = (action: object): CollectionSummary | null | undefined =>
+  'summary' in action
+    ? (action.summary as CollectionSummary | null)
+    : 'result' in action
+      ? (action.result as { summary?: CollectionSummary | null }).summary
+      : undefined;
 
 @Injectable()
 export class CollectionEffects {
@@ -183,12 +192,18 @@ export class CollectionEffects {
     ),
   );
 
+  // concatMap, as updateCard and removeCard: each answer carries the row and the totals, and
+  // the page and the owned counts apply the last one to land. Two adds of one card in flight
+  // at once could answer newest first and leave the older row on screen. This effect is the
+  // only caller of CollectionApiService.addCard, so the owned counts also see rows in order.
   addCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.addCard),
-      mergeMap(({ collectionId, request }) =>
+      concatMap(({ collectionId, request }) =>
         this.api.addCard(collectionId, request).pipe(
-          map((card) => CollectionActions.addCardSuccess({ collectionId, card })),
+          map(({ summary, ...card }) =>
+            CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
+          ),
           catchError((err) =>
             of(CollectionActions.addCardFailure({ collectionId, error: describeHttpError(err) })),
           ),
@@ -205,7 +220,9 @@ export class CollectionEffects {
       ofType(CollectionActions.updateCard),
       concatMap(({ collectionId, cardId, request }) =>
         this.api.updateCard(collectionId, cardId, request).pipe(
-          map((card) => CollectionActions.updateCardSuccess({ collectionId, card })),
+          map(({ summary, ...card }) =>
+            CollectionActions.updateCardSuccess({ collectionId, card, summary: summary ?? null }),
+          ),
           catchError((err) =>
             of(
               CollectionActions.updateCardFailure({ collectionId, error: describeHttpError(err) }),
@@ -222,7 +239,13 @@ export class CollectionEffects {
       ofType(CollectionActions.removeCard),
       concatMap(({ collectionId, cardId }) =>
         this.api.removeCard(collectionId, cardId).pipe(
-          map(() => CollectionActions.removeCardSuccess({ collectionId, cardId })),
+          map((changes) =>
+            CollectionActions.removeCardSuccess({
+              collectionId,
+              cardId,
+              summary: changes?.summary ?? null,
+            }),
+          ),
           catchError((err) =>
             of(
               CollectionActions.removeCardFailure({ collectionId, error: describeHttpError(err) }),
@@ -242,7 +265,13 @@ export class CollectionEffects {
       concatMap(({ collectionId, cardId, request, targetName }) =>
         this.api.moveCard(collectionId, cardId, request).pipe(
           map((result) =>
-            CollectionActions.moveCardSuccess({ collectionId, cardId, result, targetName }),
+            CollectionActions.moveCardSuccess({
+              collectionId,
+              cardId,
+              result,
+              targetCollectionId: request.targetCollectionId,
+              targetName,
+            }),
           ),
           catchError((err) =>
             of(CollectionActions.moveCardFailure({ collectionId, error: describeHttpError(err) })),
@@ -294,15 +323,28 @@ export class CollectionEffects {
     ),
   );
 
-  // Both operations change card counts on two collections at once, and the list only
-  // carries a rolled-up cardCount — cheaper and less error-prone to re-read it than to
-  // reproduce the server's folding arithmetic in the reducer.
+  // A bulk move and a merge change card counts on two collections at once, and the list
+  // only carries a rolled-up cardCount — so those re-read it. A single move does not
+  // (MtgEngine#115): the reducer moves the copies that left the row from one count to the
+  // other. It still re-reads when the target is not listed yet (the move dialog just made
+  // it) or the source page is no longer open, since then the reducer had nothing to move.
   refreshListAfterTransfer$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
         CollectionActions.moveCardSuccess,
         CollectionActions.moveCardsSuccess,
         CollectionActions.mergeCollectionsSuccess,
+      ),
+      withLatestFrom(
+        this.store.select(selectCollections),
+        this.store.select(selectActiveCollection),
+      ),
+      filter(
+        ([action, collections, active]) =>
+          // mutation-gate equivalent `false`: a bulk move or a merge has no targetCollectionId, so the last test is true for them anyway
+          action.type !== CollectionActions.moveCardSuccess.type ||
+          active?.id !== action.collectionId ||
+          !collections.some((c) => c.id === action.targetCollectionId),
       ),
       map(() => CollectionActions.loadCollections()),
     ),
@@ -323,6 +365,11 @@ export class CollectionEffects {
     ),
   );
 
+  // A card change answers with the collection's totals and the reducer applies them, so the
+  // page is not refetched (MtgEngine#115). Merge and rename answer without totals, and so
+  // does an API that predates them; those still refetch the current page. So does a change
+  // that emptied the page while rows still match (the last row on page 2 went): the server
+  // clamps the page index and fills it.
   refreshPageAfterMutation$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
@@ -331,10 +378,15 @@ export class CollectionEffects {
         CollectionActions.removeCardSuccess,
         CollectionActions.moveCardSuccess,
         CollectionActions.moveCardsSuccess,
+        CollectionActions.bulkEditSuccess,
         CollectionActions.mergeCollectionsSuccess,
         CollectionActions.updateCollectionMetaSuccess,
       ),
       withLatestFrom(this.store.select(selectActiveCollection)),
+      filter(
+        ([action, active]) =>
+          !summaryOf(action) || (!active?.cards.length && (active?.pageData?.total ?? 0) > 0),
+      ),
       withLatestFrom(this.store.select((state) => state.collection.pendingCardUpdates)),
       filter(([[, active], pending]) => !!active?.pageData && !Object.keys(pending ?? {}).length),
       map(([[, active]]) => CollectionActions.refreshCollection({ id: active!.id })),

@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
@@ -1017,4 +1017,116 @@ describe('Card search result tiles by touch and by keyboard', () => {
     hit.dispatchEvent(press);
     expect(press.defaultPrevented).toBeFalse();
   }));
+});
+
+describe("CardSearchPanelComponent — this collection's copies after a card change", () => {
+  let c: CardSearchPanelComponent;
+  let http: HttpTestingController;
+  const row = (id: string, scryfallId: string, quantity: number): CollectionCardDto => ({
+    id,
+    oracleId: 'o',
+    scryfallId,
+    language: 'en',
+    quantity,
+    quantityFoil: 0,
+    notes: null,
+    addedAt: '2024-01-01',
+    cardDetails: makeCard({ oracleId: 'o' }),
+  });
+  const rowReads = () => http.match('/api/collections/col/rows');
+
+  beforeEach(async () => {
+    const { gameApi, printings } = makeSpies();
+    await buildModule(gameApi, printings);
+    http = TestBed.inject(HttpTestingController);
+    c = TestBed.createComponent(CardSearchPanelComponent).componentInstance;
+    c.collectionId = 'col';
+    c.results = [makeCard({ oracleId: 'o' })];
+    c.ownedCards = [row('r1', 'p', 1)];
+    // The results read also finds r9, a copy on another page of the collection.
+    const read = rowReads();
+    expect(read.length).toBe(1);
+    expect(read[0].request.body).toEqual(['o']);
+    read[0].flush([row('r1', 'p', 1), row('r9', 'z', 7)]);
+  });
+  afterEach(() => TestBed.resetTestingModule());
+
+  it("takes an added or edited row from the page's answer instead of re-reading the results", () => {
+    const first = c.ownedCards[0];
+    c.ownedCards = [first, row('r2', 'q', 2)];
+    expect(rowReads().length).toBe(0);
+    expect(c.ownedEntry('o', 'q')?.quantity).toBe(2);
+    c.ownedCards = [row('r1', 'p', 4), c.ownedCards[1]];
+    expect(rowReads().length).toBe(0);
+    expect(c.ownedEntry('o', 'p')?.quantity).toBe(4);
+    expect(c.ownedEntry('o', 'q')?.quantity).toBe(2);
+    expect(c.ownedEntry('o', 'z')?.quantity).toBe(7);
+  });
+
+  it('re-reads the results when a row left the page, which may be a remove or a new page', () => {
+    c.ownedCards = [];
+    const read = rowReads();
+    expect(read.length).toBe(1);
+    expect(read[0].request.body).toEqual(['o']);
+  });
+
+  it('re-reads when one of several rows left, even though the others stayed', () => {
+    c.ownedCards = [c.ownedCards[0], row('r2', 'q', 2)];
+    expect(rowReads().length).toBe(0);
+    c.ownedCards = [c.ownedCards[1]];
+    expect(rowReads().length).toBe(1);
+  });
+
+  it('re-reads when a row changes while a read is still out, which could answer stale', () => {
+    c.ownedCards = [];
+    expect(rowReads().length).toBe(1);
+    c.ownedCards = [row('r1', 'p', 5)];
+    expect(rowReads().length).toBe(1);
+  });
+
+  it('sends no second read when the same rows come in again while a read is out', () => {
+    c.ownedCards = [];
+    expect(rowReads().length).toBe(1);
+    const same = c.ownedCards;
+    c.ownedCards = same;
+    expect(rowReads().length).toBe(0);
+  });
+
+  it('re-reads after a failed read instead of patching rows it never read', () => {
+    c.ownedCards = [];
+    rowReads()[0].flush('down', { status: 503, statusText: 'Unavailable' });
+    c.ownedCards = [row('r2', 'q', 2)];
+    expect(rowReads().length).toBe(1);
+  });
+});
+
+// A deck has no collection to read (MtgEngine#115): the tiles count the deck's own rows, and
+// an edit of one of them must not hide the others.
+describe('CardSearchPanelComponent — deck copies after a card change', () => {
+  const row = (id: string, oracleId: string, quantity: number): CollectionCardDto => ({
+    id,
+    oracleId,
+    scryfallId: null,
+    language: 'en',
+    quantity,
+    quantityFoil: 0,
+    notes: null,
+    addedAt: '2024-01-01',
+    cardDetails: makeCard({ oracleId }),
+  });
+
+  it('keeps showing the copies of the rows that did not change', async () => {
+    const { gameApi, printings } = makeSpies();
+    await buildModule(gameApi, printings);
+    const c = TestBed.createComponent(CardSearchPanelComponent).componentInstance;
+    c.results = [makeCard({ oracleId: 'a' }), makeCard({ oracleId: 'b' })];
+    const b = row('rb', 'b', 3);
+    c.ownedCards = [row('ra', 'a', 1), b, row('rc', 'c', 1)];
+    c.ownedCards = [c.ownedCards[0], b];
+    c.ownedCards = [row('ra', 'a', 2), b];
+    expect(c.ownedEntry('a')?.quantity).toBe(2);
+    expect(c.ownedEntry('b')?.quantity).toBe(3);
+    TestBed.inject(HttpTestingController).expectNone(() => true);
+    TestBed.resetTestingModule();
+  });
 });

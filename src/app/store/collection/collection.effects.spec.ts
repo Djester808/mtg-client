@@ -1,10 +1,15 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
 import { Actions, getEffectsMetadata } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
-import { BehaviorSubject, Subject, Subscription, map, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, Subscription, map, merge, of, throwError } from 'rxjs';
 import { CollectionEffects } from './collection.effects';
 import { CollectionActions } from './collection.actions';
-import { CollectionDto } from '../../models/card.models';
+import { CollectionDto, CollectionSummary } from '../../models/card.models';
+import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionUndoService } from '../../services/collection-undo.service';
+import { CollectionOwnershipService } from '../../services/collection-ownership.service';
 
 // Load failures carry the HTTP status, not a sentence: the page decides what to say (a 404
 // is "not found", anything else is "didn't load"), and a failed background refresh must
@@ -289,6 +294,38 @@ describe('CollectionEffects — create after a failed list load', () => {
   });
 });
 
+// The reducer moves the list's card counts after a single move only on the open source page
+// (MtgEngine#115). With no page open it had nothing to move, so the list is read again.
+describe('CollectionEffects — list counts after a single move', () => {
+  it('re-reads the list when no collection page is open', () => {
+    const actions = new Subject<Action>();
+    const store = {
+      select: (selector: (s: unknown) => unknown) =>
+        of(selector({ collection: { activeCollection: null, collections: [{ id: 'col-2' }] } })),
+    };
+    const effects = new CollectionEffects(
+      new Actions(actions),
+      {} as never,
+      {} as never,
+      store as never,
+      { url: '/collection' } as never,
+    );
+    const out: Action[] = [];
+    const sub = effects.refreshListAfterTransfer$.subscribe((a) => out.push(a));
+    actions.next(
+      CollectionActions.moveCardSuccess({
+        collectionId: 'col-1',
+        cardId: 'a',
+        result: { target: { id: 'b' } as never, sourceRemainder: null },
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+      }),
+    );
+    sub.unsubscribe();
+    expect(out).toEqual([CollectionActions.loadCollections()]);
+  });
+});
+
 // The label is what the undo banner announces; the id on the failure is what lets the reducer
 // take the tile out of its pending state (MtgEngine#27).
 describe('CollectionEffects — delete', () => {
@@ -320,5 +357,337 @@ describe('CollectionEffects — delete', () => {
     expect(out[1].type).toBe(CollectionActions.deleteCollectionFailure.type);
     expect(out[1]).toEqual(jasmine.objectContaining({ id: 'col-2' }));
     sub.unsubscribe();
+  });
+});
+
+// MtgEngine#115: each card change answers with the collection's totals, so a change is one
+// request. The page is refetched (POST .../query) only after a merge or a rename, which answer
+// without totals, or when an older API leaves the totals out.
+describe('CollectionEffects — one request per card change', () => {
+  const summary: CollectionSummary = {
+    totalRows: 3,
+    valuation: { value: 1, priced: 1, copies: 3 },
+    insights: [],
+    setOptions: [],
+  };
+  const row = { id: 'a', oracleId: 'o', scryfallId: null, quantity: 1, quantityFoil: 0 };
+  let actions: Subject<Action>;
+  let http: HttpTestingController;
+  let out: Action[];
+  let sub: Subscription;
+  let state: BehaviorSubject<unknown>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CollectionUndoService, useValue: { accept: () => undefined } },
+        {
+          provide: CollectionOwnershipService,
+          useValue: {
+            invalidate: () => undefined,
+            remember: () => undefined,
+            applyChanges: () => undefined,
+            relocate: () => undefined,
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    actions = new Subject<Action>();
+    state = new BehaviorSubject<unknown>({
+      collection: {
+        activeCollection: { id: 'col-1', cards: [{ id: 'b' }], pageData: { page: 1, total: 1 } },
+        collections: [{ id: 'col-1' }, { id: 'col-2' }],
+        pendingCardUpdates: {},
+      },
+    });
+    const store = { select: (selector: (s: unknown) => unknown) => state.pipe(map(selector)) };
+    const effects = new CollectionEffects(
+      new Actions(actions),
+      TestBed.inject(CollectionApiService),
+      { error: () => undefined, show: () => undefined } as never,
+      store as never,
+      { url: '/collection/col-1' } as never,
+    );
+    out = [];
+    // Every action an effect emits goes back into the stream, as the store would send it.
+    sub = merge(
+      effects.addCard$,
+      effects.updateCard$,
+      effects.removeCard$,
+      effects.moveCard$,
+      effects.moveCards$,
+      effects.mergeCollections$,
+      effects.updateCollectionMeta$,
+      effects.refreshPageAfterMutation$,
+      effects.refreshCollection$,
+      effects.refreshListAfterTransfer$,
+      effects.loadCollections$,
+    ).subscribe((a) => {
+      out.push(a);
+      actions.next(a);
+    });
+  });
+  afterEach(() => sub.unsubscribe());
+
+  const pageQueries = () => http.match((r) => r.url.endsWith('/query'));
+
+  const changes: [string, Action, string, string, Record<string, unknown>][] = [
+    [
+      'an add',
+      CollectionActions.addCard({ collectionId: 'col-1', request: { oracleId: 'o' } }),
+      'POST',
+      '/api/collections/col-1/cards',
+      { ...row, summary },
+    ],
+    [
+      'a quantity or notes edit',
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { quantity: 2, quantityFoil: 0 },
+      }),
+      'PUT',
+      '/api/collections/col-1/cards/a',
+      { ...row, quantity: 2, summary },
+    ],
+    [
+      'a remove',
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+      'DELETE',
+      '/api/collections/col-1/cards/a',
+      { rows: [], removedIds: ['a'], summary },
+    ],
+    [
+      'a move',
+      CollectionActions.moveCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { targetCollectionId: 'col-2' },
+        targetName: 'Other',
+      }),
+      'POST',
+      '/api/collections/col-1/cards/a/move',
+      { target: row, sourceRemainder: null, summary },
+    ],
+    [
+      'a multi-select move',
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        cardIds: ['a'],
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+      }),
+      'POST',
+      '/api/collections/col-1/cards/move',
+      { cardsMoved: 1, cardsFolded: 0, copiesTransferred: 1, removedCardIds: ['a'], summary },
+    ],
+  ];
+
+  for (const [name, action, method, url, body] of changes) {
+    it(`sends ${name} as one request and does not refetch the page`, () => {
+      actions.next(action);
+      const write = http.expectOne(url);
+      expect(write.request.method).toBe(method);
+      write.flush(body);
+      expect(pageQueries().length).toBe(0);
+    });
+
+    it(`refetches the page once after ${name} when the answer has no totals`, () => {
+      actions.next(action);
+      const legacy = { ...body };
+      delete legacy['summary'];
+      http.expectOne(url).flush(legacy);
+      expect(pageQueries().length).toBe(1);
+    });
+  }
+
+  it('ends on the newest row when two quick adds of one card are answered newest first', () => {
+    const url = '/api/collections/col-1/cards';
+    const add = CollectionActions.addCard({ collectionId: 'col-1', request: { oracleId: 'o' } });
+    actions.next(add);
+    actions.next(add);
+    // The server holds one copy and each add it receives makes one more. Whatever is in
+    // flight, the newest request is answered first.
+    let held = 1;
+    const arrived = () => http.match(url).map((request) => ({ request, quantity: ++held }));
+    let open = arrived();
+    while (open.length) {
+      const { request, quantity } = open.pop()!;
+      request.flush({
+        ...row,
+        quantity,
+        summary: { ...summary, valuation: { ...summary.valuation, copies: quantity } },
+      });
+      open = open.concat(arrived());
+    }
+    const applied = out.filter(
+      (a) => a.type === CollectionActions.addCardSuccess.type,
+    ) as ReturnType<typeof CollectionActions.addCardSuccess>[];
+    expect(applied.map((a) => a.card.quantity)).toEqual([2, 3]);
+    expect(applied[applied.length - 1].summary?.valuation.copies).toBe(3);
+  });
+
+  const listReads = () => http.match((r) => r.method === 'GET' && r.url === '/api/collections');
+  const move = (targetCollectionId: string) => {
+    actions.next(
+      CollectionActions.moveCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { targetCollectionId },
+        targetName: 'Other',
+      }),
+    );
+    http
+      .expectOne('/api/collections/col-1/cards/a/move')
+      .flush({ target: row, sourceRemainder: null, summary });
+  };
+
+  it('does not re-read the collection list after a move into a collection it lists', () => {
+    move('col-2');
+    expect(listReads().length).toBe(0);
+  });
+
+  it('reads the list once after a move into a collection it does not list yet', () => {
+    move('made-in-the-dialog');
+    expect(listReads().length).toBe(1);
+  });
+
+  it('reads the list after a move answers for a collection that is no longer open', () => {
+    state.next({
+      collection: {
+        activeCollection: { id: 'col-2', cards: [], pageData: { page: 1, total: 0 } },
+        collections: [{ id: 'col-1' }, { id: 'col-2' }],
+        pendingCardUpdates: {},
+      },
+    });
+    move('col-2');
+    expect(listReads().length).toBe(1);
+  });
+
+  // The last row on page 2 went: the server clamps the page index and fills the page.
+  it('refetches once when a change empties the page while rows still match', () => {
+    state.next({
+      collection: {
+        activeCollection: { id: 'col-1', cards: [], pageData: { page: 2, total: 20 } },
+        pendingCardUpdates: {},
+      },
+    });
+    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    http
+      .expectOne('/api/collections/col-1/cards/a')
+      .flush({ rows: [], removedIds: ['a'], summary });
+    expect(pageQueries().length).toBe(1);
+  });
+
+  it('does not refetch an empty page when nothing matches any more', () => {
+    state.next({
+      collection: {
+        activeCollection: { id: 'col-1', cards: [], pageData: { page: 1, total: 0 } },
+        pendingCardUpdates: {},
+      },
+    });
+    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    http
+      .expectOne('/api/collections/col-1/cards/a')
+      .flush({ rows: [], removedIds: ['a'], summary });
+    expect(pageQueries().length).toBe(0);
+  });
+
+  it('passes the totals of a remove to the store, from the DELETE answer', () => {
+    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    http
+      .expectOne('/api/collections/col-1/cards/a')
+      .flush({ rows: [], removedIds: ['a'], summary });
+    expect(out).toContain(
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
+    );
+  });
+
+  // An API from before MtgEngine#115 answers a remove with 204 and no body.
+  it('treats a remove answered with no body as done and refetches the page', () => {
+    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    http.expectOne('/api/collections/col-1/cards/a').flush(null, { status: 204, statusText: '' });
+    expect(out.map((a) => a.type)).not.toContain(CollectionActions.removeCardFailure.type);
+    expect(out).toContain(
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary: null }),
+    );
+    expect(pageQueries().length).toBe(1);
+  });
+
+  // The page closed (or never had page data) before the answer came: nothing to refetch, and
+  // the effect must keep running for the next change.
+  for (const [name, active] of [
+    ['no collection is open', null],
+    ['the open collection has no page data', { id: 'col-1', cards: [] }],
+  ] as const) {
+    it(`does not refetch when ${name}, and keeps handling later changes`, () => {
+      state.next({ collection: { activeCollection: active, pendingCardUpdates: {} } });
+      for (const cardId of ['a', 'b']) {
+        actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId }));
+        http
+          .expectOne(`/api/collections/col-1/cards/${cardId}`)
+          .flush({ rows: [], removedIds: [cardId], summary });
+      }
+      expect(pageQueries().length).toBe(0);
+      expect(out.filter((a) => a.type === CollectionActions.removeCardSuccess.type).length).toBe(2);
+    });
+  }
+
+  it('keeps the totals off the row it stores for an add or an edit', () => {
+    actions.next(CollectionActions.addCard({ collectionId: 'col-1', request: { oracleId: 'o' } }));
+    http.expectOne('/api/collections/col-1/cards').flush({ ...row, summary });
+    actions.next(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'a',
+        request: { quantity: 2, quantityFoil: 0 },
+      }),
+    );
+    http.expectOne('/api/collections/col-1/cards/a').flush({ ...row, quantity: 2, summary });
+    expect(out).toContain(
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card: row as never, summary }),
+    );
+    expect(out).toContain(
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: { ...row, quantity: 2 } as never,
+        summary,
+      }),
+    );
+  });
+
+  it('still refetches the page after a merge, which answers without totals', () => {
+    actions.next(
+      CollectionActions.mergeCollections({
+        targetCollectionId: 'col-1',
+        sourceCollectionId: 'col-2',
+        deleteSource: false,
+        targetName: 'Mine',
+      }),
+    );
+    http.expectOne('/api/collections/col-1/merge').flush({
+      cardsMoved: 1,
+      cardsFolded: 0,
+      copiesTransferred: 1,
+      sourceDeleted: false,
+      target: { id: 'col-1', cards: [] },
+    });
+    expect(pageQueries().length).toBe(1);
+  });
+
+  it('still refetches the page after a rename, which answers without totals', () => {
+    actions.next(
+      CollectionActions.updateCollectionMeta({
+        id: 'col-1',
+        name: 'Renamed',
+        description: null,
+        coverUri: null,
+      }),
+    );
+    http.expectOne('/api/collections/col-1').flush({ id: 'col-1', name: 'Renamed', cards: [] });
+    expect(pageQueries().length).toBe(1);
   });
 });

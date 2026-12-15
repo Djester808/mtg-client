@@ -10,6 +10,8 @@ import {
   CollectionDto,
   CollectionDetailDto,
   CollectionCardDto,
+  CollectionCardChangedDto,
+  CollectionCardsChangedDto,
   CreateCollectionRequest,
   UpdateCollectionRequest,
   AddCardToCollectionRequest,
@@ -38,24 +40,50 @@ export type CollectionExportFormat =
   | 'archidekt'
   | 'tcgplayer';
 
+/**
+ * What one app preset changes or leaves out of the collection, as sentences ready to show
+ * (MtgEngine #329, `GET /api/collections/{id}/export/limits`). `warnings` are counted from the
+ * collection and empty when nothing is affected; `fixed` hold for every collection.
+ */
+export interface CollectionExportPresetLimits {
+  format: CollectionExportFormat;
+  warnings: string[];
+  fixed: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {
   private readonly queries = inject(CollectionQueryState);
   private readonly ownership = inject(CollectionOwnershipService);
   private readonly undo = inject(CollectionUndoService);
-  /** `undoLabel` replaces the undo banner's generic sentence. */
-  private changed<T>(request: Observable<HttpResponse<T>>, undoLabel?: string): Observable<T> {
+  /**
+   * `undoLabel` replaces the undo banner's generic sentence. `owned` moves the owned-card
+   * counts by the answer; without one they reload.
+   */
+  private changed<T>(
+    request: Observable<HttpResponse<T>>,
+    undoLabel?: string,
+    owned: (response: HttpResponse<T>) => void = () => this.ownership.invalidate(),
+  ): Observable<T> {
     const owner = storedAuth('auth_username');
     return request.pipe(
       tap((response) => {
         if (owner === storedAuth('auth_username')) {
-          this.ownership.invalidate();
+          owned(response);
           this.undo.accept(response.headers, owner, undoLabel);
         }
       }),
       map((response) => response.body as T),
     );
   }
+  /** Add and edit answer with one row; a 201 is a row that did not exist before. */
+  private readonly rowChanged = (response: HttpResponse<CollectionCardChangedDto>) => {
+    const row = response.body;
+    this.ownership.applyChanges(
+      row && { rows: [row], removedIds: [], summary: row.summary },
+      response.status === 201,
+    );
+  };
   private readonly base = '/api/collections';
 
   constructor(private http: HttpClient) {}
@@ -100,6 +128,15 @@ export class CollectionApiService {
     });
   }
 
+  /** What each app preset changes or leaves out of this collection (MtgEngine #329). */
+  exportLimits(id: string): Observable<CollectionExportPresetLimits[]> {
+    return this.http
+      .get<{
+        presets: CollectionExportPresetLimits[];
+      }>(this.base + '/' + encodeURIComponent(id) + '/export/limits')
+      .pipe(map((body) => body.presets));
+  }
+
   getCollections(): Observable<CollectionDto[]> {
     return this.http.get<CollectionDto[]>(this.base);
   }
@@ -122,6 +159,19 @@ export class CollectionApiService {
       this.http.post<MoveCardResultDto>(`${this.base}/${collectionId}/cards/${cardId}/move`, req, {
         observe: 'response',
       }),
+      undefined,
+      ({ body }) => {
+        // Owned counts sum the account's collections and leave decks out. The move dialog
+        // only offers collections, so copies from a collection change no count. A null
+        // summary is a deck source, whose copies were not owned before; none is an older API.
+        if (!body?.summary) return this.ownership.invalidate();
+        const remainder = body.sourceRemainder;
+        this.ownership.relocate(
+          remainder ? [body.target, remainder] : [body.target],
+          // mutation-gate equivalent `["Stryker was here"]`: relocate forgets the ids, then remembers the rows, so an id no row has changes nothing
+          remainder ? [] : [cardId],
+        );
+      },
     );
   }
 
@@ -158,11 +208,16 @@ export class CollectionApiService {
   }
 
   lookupRows(id: string, oracleIds: string[]): Observable<CollectionCardDto[]> {
-    return this.http.post<CollectionCardDto[]>(this.base + '/' + id + '/rows', oracleIds);
+    return this.http
+      .post<CollectionCardDto[]>(this.base + '/' + id + '/rows', oracleIds)
+      .pipe(tap((rows) => this.ownership.remember(rows)));
   }
 
   queryCollection(id: string, request: CollectionPageRequest): Observable<CollectionDetailDto> {
-    return this.http.post<CollectionDetailDto>(this.base + '/' + id + '/query', request);
+    // mutation-gate equivalent `["Stryker was here"]`: a string has no id, so remembering it changes no count
+    return this.http
+      .post<CollectionDetailDto>(this.base + '/' + id + '/query', request)
+      .pipe(tap((detail) => this.ownership.remember(detail?.cards ?? [])));
   }
 
   createCollection(req: CreateCollectionRequest): Observable<CollectionDetailDto> {
@@ -185,31 +240,43 @@ export class CollectionApiService {
     );
   }
 
-  addCard(collectionId: string, req: AddCardToCollectionRequest): Observable<CollectionCardDto> {
+  /** The row, with the collection's new totals (MtgEngine#115). */
+  addCard(
+    collectionId: string,
+    req: AddCardToCollectionRequest,
+  ): Observable<CollectionCardChangedDto> {
     return this.changed(
-      this.http.post<CollectionCardDto>(`${this.base}/${collectionId}/cards`, req, {
+      this.http.post<CollectionCardChangedDto>(`${this.base}/${collectionId}/cards`, req, {
         observe: 'response',
       }),
+      undefined,
+      this.rowChanged,
     );
   }
 
+  /** The row, with the collection's new totals (MtgEngine#115). */
   updateCard(
     collectionId: string,
     cardId: string,
     req: UpdateCollectionCardRequest,
-  ): Observable<CollectionCardDto> {
+  ): Observable<CollectionCardChangedDto> {
     return this.changed(
-      this.http.put<CollectionCardDto>(`${this.base}/${collectionId}/cards/${cardId}`, req, {
+      this.http.put<CollectionCardChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, req, {
         observe: 'response',
       }),
+      undefined,
+      this.rowChanged,
     );
   }
 
-  removeCard(collectionId: string, cardId: string): Observable<void> {
+  /** The removed id, with the collection's new totals (MtgEngine#115). */
+  removeCard(collectionId: string, cardId: string): Observable<CollectionCardsChangedDto> {
     return this.changed(
-      this.http.delete<void>(`${this.base}/${collectionId}/cards/${cardId}`, {
+      this.http.delete<CollectionCardsChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, {
         observe: 'response',
       }),
+      undefined,
+      (response) => this.ownership.applyChanges(response.body),
     );
   }
 
