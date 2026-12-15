@@ -41,6 +41,8 @@
       <div class="collection-grid" *ngIf="view === 'ready'">
         <div
           class="collection-card"
+          appNameClamp=".col-name"
+          #nameClamp="appNameClamp"
           *ngFor="let col of collections$ | async; trackBy: trackById"
           [attr.data-col-id]="col.id"
           [class.is-merged-into]="mergedIntoId === col.id"
@@ -69,6 +71,7 @@
                 >{{ col.name }}</a
               >
             </h2>
+            <app-name-clamp-toggle *ngIf="nameClamp.clamped()" [clamp]="nameClamp" />
             <input
               *ngIf="renamingColId === col.id"
               class="rename-input"

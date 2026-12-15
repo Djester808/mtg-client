@@ -1,6 +1,7 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/safe-area' as *;
+@use '../../../styles/tile-name' as *;
 
 :host {
   display: block;
@@ -301,18 +302,12 @@
 // shows a 60-character name in full on the 187 px desktop tile. The link keeps the full
 // name as its accessible name.
 .col-name {
-  font-family: var(--font-display);
-  font-size: calc(14px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-primary);
-  margin: 0;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
+  @include tile-name;
+}
+
+// "Show full name" lifts the cut (MtgEngine#318).
+.collection-card.is-name-expanded .col-name {
+  @include tile-name-expanded;
 }
 
 .col-desc {

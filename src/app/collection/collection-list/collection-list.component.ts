@@ -34,7 +34,9 @@ import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
+import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
+import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { flyCardGhost } from '../../shared/fly-card';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 
@@ -52,6 +54,8 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
     RouterLink,
     DialogFocusDirective,
     TileMenuComponent,
+    NameClampDirective,
+    NameClampToggleComponent,
   ],
   templateUrl: './collection-list.component.html',
   styleUrls: ['./collection-list.component.scss'],

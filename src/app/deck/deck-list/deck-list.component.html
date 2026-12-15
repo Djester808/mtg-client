@@ -41,6 +41,8 @@
       <div class="deck-grid" *ngIf="sortedDecks.length > 0">
         <div
           class="deck-card"
+          appNameClamp=".deck-name"
+          #nameClamp="appNameClamp"
           *ngFor="let deck of sortedDecks"
           draggable="true"
           [class.is-dragging]="dragDeckId === deck.id"
@@ -76,6 +78,7 @@
                 >{{ deck.name }}</a
               >
             </h2>
+            <app-name-clamp-toggle *ngIf="nameClamp.clamped()" [clamp]="nameClamp" />
             <input
               *ngIf="renamingDeckId === deck.id"
               class="rename-input"
