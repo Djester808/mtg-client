@@ -106,4 +106,26 @@ describe('OfflineNoticeService teardown', () => {
       'You’re offline. Changes won’t save until you reconnect.',
     ]);
   });
+
+  it('turns the offline notice into one that says when the lists on screen were saved', async () => {
+    const savedAt = new Date(2026, 11, 14, 9, 30).getTime();
+    const time = new Date(savedAt).toLocaleString(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    const notice = TestBed.inject(OfflineNoticeService);
+    notice.watch();
+    const toasts = TestBed.inject(ToastService);
+    window.dispatchEvent(new Event('offline'));
+
+    notice.showingSaved(savedAt);
+    notice.showingSaved(savedAt);
+
+    const up = await firstValueFrom(toasts.toasts$);
+    expect(up.map((t) => [t.message, t.kind, t.durationMs])).toEqual([
+      [`You’re offline. Showing lists saved ${time}. Changes won’t save.`, 'warn', 0],
+    ]);
+    window.dispatchEvent(new Event('online'));
+    expect(await shown(toasts)).toEqual(['Back online.']);
+  });
 });

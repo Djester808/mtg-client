@@ -6,6 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AuthEffects } from './auth.effects';
 import { AuthActions } from './auth.actions';
 import { AuthService } from '../../services/auth.service';
+import { OfflineReadCache } from '../../services/offline-read-cache.service';
 
 describe('AuthEffects', () => {
   let actions$: Observable<unknown>;
@@ -109,6 +110,17 @@ describe('AuthEffects', () => {
     expect(() => tick()).not.toThrow();
     expect(localStorage.getItem('auth_token')).toBeNull();
   }));
+
+  it('forgets the saved offline lists on sign-out', async () => {
+    const cache = TestBed.inject(OfflineReadCache);
+    await cache.put('alice', '/api/collections', ['c1']);
+    actions$ = of(AuthActions.logout());
+
+    TestBed.inject(AuthEffects).clearOnLogout$.subscribe();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(await cache.get('alice', '/api/collections')).toBeNull();
+  });
 
   it('persists the server username so a restored session is not stale', (done) => {
     auth.login.and.returnValue(of({ token: 'jwt', username: 'TestUser' }));

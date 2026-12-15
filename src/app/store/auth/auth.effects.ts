@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { catchError, map, of, switchMap, tap, takeUntil } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
+import { OfflineReadCache } from '../../services/offline-read-cache.service';
 import { AuthActions } from './auth.actions';
 import { describeHttpError } from '../../utils/http-error.utils';
 
@@ -73,6 +74,8 @@ export class AuthEffects {
         tap(() => {
           this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
           clearAuth();
+          // The saved offline copy of this user's lists goes with the session (#152).
+          void this.offlineReads.clear();
           this.router.navigate(['/login']);
         }),
       ),
@@ -83,5 +86,6 @@ export class AuthEffects {
     private actions$: Actions,
     private authService: AuthService,
     private router: Router,
+    private offlineReads: OfflineReadCache,
   ) {}
 }
