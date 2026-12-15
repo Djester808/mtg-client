@@ -12,10 +12,11 @@
   right: 0;
   z-index: 1000;
   // The bar paints edge to edge, under a phone's notch, and its row sits below the notch:
-  // the box is --nav-top tall and the --safe-top padding keeps the --nav-h row clear of it.
-  // The side padding adds the landscape insets the same way, so the logo and the toggle
-  // never sit under the notch or a rounded corner.
-  height: var(--nav-top);
+  // the box is --nav-h + --safe-top tall and the --safe-top padding keeps the --nav-h row
+  // clear of it. The side padding adds the landscape insets the same way, so the logo and the
+  // toggle never sit under the notch or a rounded corner. Not --nav-top: that also counts the
+  // status line under the bar.
+  height: calc(var(--nav-h) + var(--safe-top));
   display: flex;
   align-items: center;
   //

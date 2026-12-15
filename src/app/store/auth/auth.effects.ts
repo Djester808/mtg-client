@@ -1,8 +1,8 @@
 import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { Actions, createEffect, ofType } from '@ngrx/effects';
-import { catchError, map, of, switchMap, tap, takeUntil } from 'rxjs';
+import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
+import { catchError, filter, map, of, switchMap, tap, takeUntil } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { OfflineReadCache } from '../../services/offline-read-cache.service';
 import { AuthActions } from './auth.actions';
@@ -78,6 +78,21 @@ export class AuthEffects {
           void this.offlineReads.clear();
           this.router.navigate(['/login']);
         }),
+      ),
+    { dispatch: false },
+  );
+
+  /**
+   * A start with no session to restore clears the offline copy (#152). "Don't remember me"
+   * keeps the session in sessionStorage, which the browser drops on close, so this is what
+   * removes that user's lists from a shared computer; sign-out alone never runs for them.
+   */
+  clearWithoutSession$ = createEffect(
+    () =>
+      this.actions$.pipe(
+        ofType(ROOT_EFFECTS_INIT),
+        filter(() => storedAuth('auth_token') === null),
+        tap(() => void this.offlineReads.clear()),
       ),
     { dispatch: false },
   );

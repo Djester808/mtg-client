@@ -1,9 +1,10 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpRequest, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { firstValueFrom } from 'rxjs';
 import {
+  canonicalJson,
   OFFLINE_MAX_AGE_MS,
   OFFLINE_MAX_ENTRIES,
   OfflineReadCache,
@@ -11,6 +12,48 @@ import {
 import { ToastService } from '../services/toast.service';
 import { selectUsername } from '../store/auth/auth.selectors';
 import { offlineReadInterceptor } from './offline-read.interceptor';
+
+/** Waits for the cache's IndexedDB work, which runs outside the HTTP stream. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+const read = (url: string, method = 'GET', body: unknown = null) =>
+  new HttpRequest(method, url, body);
+
+/** The keys actually in the database, read through a connection of the spec's own. */
+function storedKeys(): Promise<string[]> {
+  return new Promise((resolve) => {
+    const open = indexedDB.open('mtg-offline-reads');
+    // No database yet: do not create an empty one the cache would then find without its store.
+    open.onupgradeneeded = () => open.transaction!.abort();
+    open.onerror = () => resolve([]);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('reads')) {
+        db.close();
+        return resolve([]);
+      }
+      const keys = db.transaction('reads').objectStore('reads').getAllKeys();
+      keys.onsuccess = () => {
+        db.close();
+        resolve((keys.result as string[]).map((k) => k.split('\n')[1]));
+      };
+    };
+  });
+}
+
+/** An IndexedDB that refuses to open, as private browsing can. */
+function refuseIndexedDb(): void {
+  spyOn(indexedDB, 'open').and.callFake(() => {
+    const request = {} as IDBOpenDBRequest;
+    setTimeout(() => request.onerror?.call(request, new Event('error')));
+    return request;
+  });
+}
+
+/** Blocked site data: indexedDB.open throws at once instead of failing its request. */
+function blockIndexedDb(): void {
+  spyOn(indexedDB, 'open').and.throwError(new DOMException('blocked', 'SecurityError'));
+}
 
 describe('offlineReadInterceptor', () => {
   let http: HttpClient;
@@ -23,31 +66,28 @@ describe('offlineReadInterceptor', () => {
     store.refreshState();
   };
 
-  /** Waits for the cache's IndexedDB work, which runs outside the HTTP stream. */
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-
-  /** Answers `url` once from the server, then lets the cache write land. */
-  async function loadOnline(url: string, body: object): Promise<void> {
-    const done = firstValueFrom(http.get(url));
+  /** Answers the request once from the server, then lets the cache write land. */
+  async function loadOnline(url: string, body: object, sent?: object): Promise<unknown> {
+    const done = firstValueFrom(sent ? http.post(url, sent) : http.get(url));
     backend.expectOne(url).flush(body);
-    await done;
+    const answer = await done;
     await settle();
+    return answer;
   }
 
   /** Requests `url` with the connection down: the request never reaches a server. */
-  async function loadOffline(url: string, method = 'GET'): Promise<unknown> {
-    const result = firstValueFrom(http.request(method, url, { body: {} })).then(
-      (body) => ({ body }),
+  async function loadOffline(url: string, method = 'GET', body: object = {}): Promise<unknown> {
+    const result = firstValueFrom(http.request(method, url, { body })).then(
+      (answer) => ({ body: answer }),
       (error) => ({ status: error.status as number }),
     );
     backend.expectOne(url).error(new ProgressEvent('error'), { status: 0 });
     return result;
   }
 
-  const toastText = async () =>
-    (await firstValueFrom(TestBed.inject(ToastService).toasts$)).map((t) => t.message);
+  const status = () => TestBed.inject(ToastService).status();
 
-  beforeEach(async () => {
+  async function setUp(): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([offlineReadInterceptor])),
@@ -61,9 +101,16 @@ describe('offlineReadInterceptor', () => {
     cache = TestBed.inject(OfflineReadCache);
     await cache.clear();
     signIn('alice');
-  });
+  }
 
-  afterEach(() => backend.verify());
+  beforeEach(setUp);
+
+  afterEach(() => {
+    backend.verify();
+    // overrideSelector writes into the shared memoized selector: left set, every later spec
+    // that reads selectUsername would see "alice" (it broke collection-undo's specs).
+    store.resetSelectors();
+  });
 
   it('opens a collection offline after one online visit', async () => {
     await loadOnline('/api/collections/c1', { id: 'c1', cards: 3 });
@@ -77,12 +124,75 @@ describe('offlineReadInterceptor', () => {
     expect(await loadOffline('/api/decks?page=1')).toEqual({ body: [{ id: 'd1' }] });
   });
 
-  it('says the lists on screen are a saved copy', async () => {
+  it("opens a collection's cards offline: the query POST is a read and is kept", async () => {
+    const query = { page: 1, sort: 'name' };
+    await loadOnline('/api/collections/c1/query', { cards: ['Sol Ring'] }, query);
+
+    expect(await loadOffline('/api/collections/c1/query', 'POST', query)).toEqual({
+      body: { cards: ['Sol Ring'] },
+    });
+  });
+
+  it('serves a query copy only for the same filters, whatever order they were written in', async () => {
+    await loadOnline('/api/collections/c1/query', { cards: ['a'] }, { page: 1, sort: 'name' });
+
+    expect(
+      await loadOffline('/api/collections/c1/query', 'POST', { sort: 'name', page: 1 }),
+    ).toEqual({ body: { cards: ['a'] } });
+    expect(
+      await loadOffline('/api/collections/c1/query', 'POST', { page: 2, sort: 'name' }),
+    ).toEqual({ status: 0 });
+  });
+
+  it('keeps no POST but the collection query', async () => {
+    await loadOnline('/api/collections/c1/rows', [{ id: 'r' }], ['o1']);
+    await loadOnline('/api/collections', { id: 'new' }, { name: 'New' });
+    await loadOnline('/api/collections/c1/queryx', { id: 'x' }, {});
+    await loadOnline('/api/decks/d1/query', { id: 'd' }, {});
+
+    expect(await loadOffline('/api/collections/c1/rows', 'POST', ['o1'])).toEqual({ status: 0 });
+    expect(await loadOffline('/api/collections', 'POST', { name: 'New' })).toEqual({ status: 0 });
+    expect(await loadOffline('/api/collections/c1/queryx', 'POST')).toEqual({ status: 0 });
+    expect(await loadOffline('/api/decks/d1/query', 'POST')).toEqual({ status: 0 });
+  });
+
+  it('keeps no export file and no value history', async () => {
+    const urls = [
+      '/api/collections/c1/export?format=csv',
+      '/api/collections/c1/export/limits',
+      '/api/decks/d1/export',
+      '/api/collections/c1/value-history?days=30',
+    ];
+    for (const url of urls) await loadOnline(url, { file: url });
+
+    for (const url of urls)
+      expect(await loadOffline(url))
+        .withContext(url)
+        .toEqual({ status: 0 });
+  });
+
+  it('says the lists on screen are a saved copy, and that the device is offline', async () => {
+    spyOnProperty(Navigator.prototype, 'onLine', 'get').and.returnValue(false);
     await loadOnline('/api/collections', [{ id: 'c1' }]);
     await loadOffline('/api/collections');
 
-    const [message] = await toastText();
-    expect(message).toMatch(/^You’re offline\. Showing lists saved .+\. Changes won’t save\.$/);
+    expect(status()).toMatch(/^You’re offline\. Showing lists saved .+\. Changes won’t save\.$/);
+  });
+
+  it('says the server cannot be reached when the device itself is online', async () => {
+    spyOnProperty(Navigator.prototype, 'onLine', 'get').and.returnValue(true);
+    await loadOnline('/api/collections', [{ id: 'c1' }]);
+    await loadOffline('/api/collections');
+
+    expect(status()).toMatch(/^Can’t reach the server\. Showing lists saved .+\./);
+  });
+
+  it('takes the notice away when the server answers again', async () => {
+    await loadOnline('/api/collections', [{ id: 'c1' }]);
+    await loadOffline('/api/collections');
+    await loadOnline('/api/collections', [{ id: 'c1' }]);
+
+    expect(status()).toBeNull();
   });
 
   it('never serves one user the copy another user saved', async () => {
@@ -98,6 +208,27 @@ describe('offlineReadInterceptor', () => {
     signIn('alice');
 
     expect(await loadOffline('/api/collections/c1')).toEqual({ status: 0 });
+  });
+
+  it('drops a response that lands after the copy was cleared at sign-out', async () => {
+    const answer = firstValueFrom(http.get('/api/collections'));
+    await cache.clear();
+    backend.expectOne('/api/collections').flush([{ id: 'secret' }]);
+    await answer;
+    await settle();
+
+    expect(await loadOffline('/api/collections')).toEqual({ status: 0 });
+  });
+
+  it('drops a response that lands after another user signed in', async () => {
+    const answer = firstValueFrom(http.get('/api/collections'));
+    signIn('bob');
+    backend.expectOne('/api/collections').flush([{ id: 'secret' }]);
+    await answer;
+    await settle();
+    signIn('alice');
+
+    expect(await loadOffline('/api/collections')).toEqual({ status: 0 });
   });
 
   it('keeps no reads other than collections and decks', async () => {
@@ -130,6 +261,31 @@ describe('offlineReadInterceptor', () => {
 
     expect(await loadOffline('/api/collections/c1')).toEqual({ status: 0 });
   });
+
+  describe('with IndexedDB unavailable', () => {
+    /** A fresh module, so the cache opens the stubbed IndexedDB, not the connection above. */
+    async function restartWith(stub: () => void): Promise<void> {
+      backend.verify();
+      store.resetSelectors();
+      TestBed.resetTestingModule();
+      stub();
+      await setUp();
+    }
+
+    it('still answers a read online and fails one offline with the usual status 0', async () => {
+      await restartWith(refuseIndexedDb);
+      expect(await loadOnline('/api/collections', [{ id: 'c1' }])).toEqual([{ id: 'c1' }]);
+
+      expect(await loadOffline('/api/collections')).toEqual({ status: 0 });
+    });
+
+    it('fails an offline read with status 0, not the SecurityError, when open throws', async () => {
+      await restartWith(blockIndexedDb);
+      expect(await loadOnline('/api/collections', [{ id: 'c1' }])).toEqual([{ id: 'c1' }]);
+
+      expect(await loadOffline('/api/collections')).toEqual({ status: 0 });
+    });
+  });
 });
 
 describe('OfflineReadCache', () => {
@@ -141,18 +297,18 @@ describe('OfflineReadCache', () => {
   });
 
   it('serves a copy up to the maximum age and not a moment after', async () => {
-    await cache.put('alice', '/api/decks', ['d1'], 1_000);
+    await cache.put('alice', read('/api/decks'), ['d1'], cache.generation, 1_000);
 
-    expect((await cache.get('alice', '/api/decks', 1_000 + OFFLINE_MAX_AGE_MS))?.body).toEqual([
-      'd1',
-    ]);
-    expect(await cache.get('alice', '/api/decks', 1_001 + OFFLINE_MAX_AGE_MS)).toBeNull();
+    expect(
+      (await cache.get('alice', read('/api/decks'), 1_000 + OFFLINE_MAX_AGE_MS))?.body,
+    ).toEqual(['d1']);
+    expect(await cache.get('alice', read('/api/decks'), 1_001 + OFFLINE_MAX_AGE_MS)).toBeNull();
   });
 
   it('matches the owner whatever the case of the name', async () => {
-    await cache.put('Alice', '/api/decks', ['d1']);
+    await cache.put('Alice', read('/api/decks'), ['d1']);
 
-    expect((await cache.get('alice', '/api/decks'))?.body).toEqual(['d1']);
+    expect((await cache.get('alice', read('/api/decks')))?.body).toEqual(['d1']);
   });
 
   it('keeps a copy for thirty days', () => {
@@ -161,14 +317,131 @@ describe('OfflineReadCache', () => {
 
   it('drops the oldest copy once the cap is passed, whatever its address', async () => {
     // Saved first but stored last by key, so only the age decides what goes.
-    await cache.put('alice', '/api/decks/zz-oldest', 'old', 1);
+    const gen = cache.generation;
+    await cache.put('alice', read('/api/decks/zz-oldest'), 'old', gen, 1);
     for (let i = 0; i < OFFLINE_MAX_ENTRIES; i++)
-      await cache.put('alice', `/api/decks/d${i}`, i, 1_000 + i);
+      await cache.put('alice', read(`/api/decks/d${i}`), i, gen, 1_000 + i);
 
-    expect(await cache.get('alice', '/api/decks/zz-oldest', 2_000)).toBeNull();
-    expect((await cache.get('alice', '/api/decks/d0', 2_000))?.body).toBe(0);
-    expect((await cache.get('alice', `/api/decks/d${OFFLINE_MAX_ENTRIES - 1}`, 2_000))?.body).toBe(
-      OFFLINE_MAX_ENTRIES - 1,
+    expect(await cache.get('alice', read('/api/decks/zz-oldest'), 2_000)).toBeNull();
+    expect((await cache.get('alice', read('/api/decks/d0'), 2_000))?.body).toBe(0);
+    expect(
+      (await cache.get('alice', read(`/api/decks/d${OFFLINE_MAX_ENTRIES - 1}`), 2_000))?.body,
+    ).toBe(OFFLINE_MAX_ENTRIES - 1);
+    expect((await storedKeys()).length).toBe(OFFLINE_MAX_ENTRIES);
+  });
+
+  it('deletes a copy from storage once it is past the age limit, not only stops serving it', async () => {
+    const gen = cache.generation;
+    await cache.put('alice', read('/api/decks/old'), 'old', gen, 1);
+    await cache.put('alice', read('/api/decks/edge'), 'edge', gen, 2);
+    await cache.put('alice', read('/api/decks/new'), 'new', gen, 2 + OFFLINE_MAX_AGE_MS);
+
+    expect((await storedKeys()).sort()).toEqual(['/api/decks/edge', '/api/decks/new']);
+  });
+
+  it('drops a save started before the last clear', async () => {
+    const before = cache.generation;
+    await cache.clear();
+    await cache.put('alice', read('/api/collections'), ['c1'], before);
+
+    expect(await cache.get('alice', read('/api/collections'))).toBeNull();
+    expect(await storedKeys()).toEqual([]);
+  });
+
+  it('keeps a POST copy apart from the GET of the same address', async () => {
+    await cache.put('alice', read('/api/collections/c1/query', 'POST', { page: 1 }), 'cards');
+
+    expect(await cache.get('alice', read('/api/collections/c1/query'))).toBeNull();
+    expect(
+      (await cache.get('alice', read('/api/collections/c1/query', 'POST', { page: 1 })))?.body,
+    ).toBe('cards');
+  });
+
+  it('keeps no query copy where the browser has no WebCrypto to key it', async () => {
+    spyOnProperty(Crypto.prototype, 'subtle', 'get').and.returnValue(undefined as never);
+    const query = read('/api/collections/c1/query', 'POST', { page: 1 });
+    await cache.put('alice', query, 'cards');
+    await cache.put('alice', read('/api/collections'), 'list');
+
+    expect(await cache.get('alice', query)).toBeNull();
+    expect((await cache.get('alice', read('/api/collections')))?.body).toBe('list');
+  });
+
+  describe('when the clear fails', () => {
+    beforeEach(async () => {
+      await cache.put('alice', read('/api/collections'), ['c1']);
+      // Another tab's connection: the delete must not wait on it for ever.
+      await new OfflineReadCache().get('bob', read('/api/decks'));
+      spyOn(IDBObjectStore.prototype, 'clear').and.throwError(
+        new DOMException('disk', 'UnknownError'),
+      );
+      spyOn(console, 'error');
+    });
+
+    it('deletes the database instead, says so in the log, and serves nothing after', async () => {
+      await cache.clear();
+
+      expect(console.error).toHaveBeenCalledWith(
+        '[OfflineReadCache] clear failed; deleting the database',
+        jasmine.any(DOMException),
+      );
+      expect(await storedKeys()).toEqual([]);
+      expect(await cache.get('alice', read('/api/collections'))).toBeNull();
+    });
+
+    it('keeps saving after the database was deleted', async () => {
+      await cache.clear();
+      await cache.put('alice', read('/api/decks'), ['d1']);
+
+      expect((await cache.get('alice', read('/api/decks')))?.body).toEqual(['d1']);
+    });
+
+    it('stops serving and saving for the session when even the delete fails', async () => {
+      spyOn(indexedDB, 'deleteDatabase').and.throwError(new DOMException('no', 'UnknownError'));
+
+      await cache.clear();
+      await cache.put('alice', read('/api/decks'), ['d1']);
+
+      expect(console.error).toHaveBeenCalledWith(
+        '[OfflineReadCache] could not delete the database',
+        jasmine.any(DOMException),
+      );
+      // The copy is still on disk, so only the session guard keeps it off screen.
+      expect(await storedKeys()).toEqual(['/api/collections']);
+      expect(await cache.get('alice', read('/api/collections'))).toBeNull();
+    });
+  });
+
+  describe('with IndexedDB unavailable', () => {
+    it('resolves every call and keeps nothing when the open request fails', async () => {
+      refuseIndexedDb();
+      const fresh = new OfflineReadCache();
+
+      await fresh.put('alice', read('/api/decks'), ['d1']);
+      await fresh.clear();
+      expect(await fresh.get('alice', read('/api/decks'))).toBeNull();
+    });
+
+    it('resolves every call and keeps nothing when open throws at once', async () => {
+      blockIndexedDb();
+      const fresh = new OfflineReadCache();
+
+      await fresh.put('alice', read('/api/decks'), ['d1']);
+      await fresh.clear();
+      expect(await fresh.get('alice', read('/api/decks'))).toBeNull();
+    });
+  });
+});
+
+describe('canonicalJson', () => {
+  it('writes every object with its keys in order and its undefined fields left out', () => {
+    expect(canonicalJson({ b: 1, a: [{ d: 'x', c: undefined }, null], e: { g: true, f: 2 } })).toBe(
+      '{"a":[{"d":"x"},null],"b":1,"e":{"f":2,"g":true}}',
     );
+  });
+
+  it('writes a missing body as null', () => {
+    expect(canonicalJson(undefined)).toBe('null');
+    expect(canonicalJson(null)).toBe('null');
   });
 });

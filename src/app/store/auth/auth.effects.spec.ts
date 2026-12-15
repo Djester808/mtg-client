@@ -2,7 +2,9 @@ import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpRequest } from '@angular/common/http';
+import { ROOT_EFFECTS_INIT } from '@ngrx/effects';
+import { clearAuth, saveAuth } from '../../services/auth-storage';
 import { AuthEffects } from './auth.effects';
 import { AuthActions } from './auth.actions';
 import { AuthService } from '../../services/auth.service';
@@ -111,15 +113,45 @@ describe('AuthEffects', () => {
     expect(localStorage.getItem('auth_token')).toBeNull();
   }));
 
-  it('forgets the saved offline lists on sign-out', async () => {
-    const cache = TestBed.inject(OfflineReadCache);
-    await cache.put('alice', '/api/collections', ['c1']);
-    actions$ = of(AuthActions.logout());
+  describe('offline copy', () => {
+    const lists = new HttpRequest('GET', '/api/collections');
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+    let cache: OfflineReadCache;
 
-    TestBed.inject(AuthEffects).clearOnLogout$.subscribe();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    beforeEach(async () => {
+      cache = TestBed.inject(OfflineReadCache);
+      await cache.put('alice', lists, ['c1']);
+    });
+    afterEach(() => clearAuth());
 
-    expect(await cache.get('alice', '/api/collections')).toBeNull();
+    it('forgets the saved offline lists on sign-out', async () => {
+      actions$ = of(AuthActions.logout());
+
+      TestBed.inject(AuthEffects).clearOnLogout$.subscribe();
+      await settle();
+
+      expect(await cache.get('alice', lists)).toBeNull();
+    });
+
+    it('forgets them at start-up when no session is restored ("don\'t remember me")', async () => {
+      clearAuth();
+      actions$ = of({ type: ROOT_EFFECTS_INIT });
+
+      TestBed.inject(AuthEffects).clearWithoutSession$.subscribe();
+      await settle();
+
+      expect(await cache.get('alice', lists)).toBeNull();
+    });
+
+    it('keeps them at start-up when a session is restored', async () => {
+      saveAuth('jwt', 'alice', false);
+      actions$ = of({ type: ROOT_EFFECTS_INIT });
+
+      TestBed.inject(AuthEffects).clearWithoutSession$.subscribe();
+      await settle();
+
+      expect((await cache.get('alice', lists))?.body).toEqual(['c1']);
+    });
   });
 
   it('persists the server username so a restored session is not stale', (done) => {

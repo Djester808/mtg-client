@@ -77,9 +77,12 @@
   // The fixed top bar's own row. Its box is taller by --safe-top on a notched phone; the
   // row of logo, links and toggle keeps this height under the notch.
   --nav-h: 52px;
-  // Where the page starts: the bottom edge of the bar. Everything pinned under the bar
-  // (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
-  --nav-top: calc(var(--nav-h) + var(--safe-top));
+  // The height of the status line pinned under the bar (the offline notice, MtgEngine#152);
+  // 0 while it is empty. The toast container writes it, so the page moves down, not under.
+  --status-h: 0px;
+  // Where the page starts: the bottom edge of the bar and its status line. Everything pinned
+  // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
+  --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
 }
 
 // ---- Reset ------------------------------------------------

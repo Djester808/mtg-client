@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { navBarBottom } from '../../shared/shell-metrics';
 import {
   BrowserAnimationsModule,
   NoopAnimationsModule,
@@ -121,6 +122,90 @@ describe('ToastContainerComponent', () => {
       // The waiting toasts take no room: the newest sits where the first one did.
       expect(toastRect(fixture).top).toBe(one.top);
       fixture.destroy();
+    });
+  });
+
+  describe('status line', () => {
+    // The shell's tokens as a phone without a notch has them; --nav-top is global.scss's own.
+    const root = document.documentElement.style;
+    beforeEach(() => {
+      root.setProperty('--nav-h', '52px');
+      root.setProperty('--safe-top', '0px');
+    });
+    afterEach(() => ['--nav-h', '--safe-top'].forEach((k) => root.removeProperty(k)));
+
+    const mount = () => {
+      TestBed.overrideProvider(BreakpointsService, { useValue: { isPhone: signal(true) } });
+      const fixture = TestBed.createComponent(ToastContainerComponent);
+      fixture.detectChanges();
+      return fixture;
+    };
+    const line = (fixture: ReturnType<typeof mount>): HTMLElement =>
+      fixture.nativeElement.querySelector('.status-line');
+    /** ResizeObserver reports after layout, before the next paint. */
+    const measured = () =>
+      new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    const pageStart = () => navBarBottom(document);
+
+    it('is a polite live region in the page before it has anything to say', () => {
+      const fixture = mount();
+
+      const region = line(fixture);
+      expect([
+        region.getAttribute('role'),
+        region.getAttribute('aria-live'),
+        region.getAttribute('aria-atomic'),
+      ]).toEqual(['status', 'polite', 'true']);
+      expect(region.textContent!.trim()).toBe('');
+      fixture.destroy();
+    });
+
+    it('takes no room while empty, so the page starts at the bar', async () => {
+      const fixture = mount();
+      await measured();
+
+      expect(line(fixture).getBoundingClientRect().height).toBe(0);
+      expect(pageStart()).toBe(52);
+      fixture.destroy();
+    });
+
+    it('sits under the bar and moves the page start down by its own height', async () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).setStatus('Can’t reach the server. Changes won’t save.');
+      fixture.detectChanges();
+      await measured();
+
+      const box = line(fixture).getBoundingClientRect();
+      expect(line(fixture).textContent).toContain('Can’t reach the server. Changes won’t save.');
+      expect(box.top).toBe(52);
+      expect(box.height).toBeGreaterThanOrEqual(32);
+      expect(pageStart()).toBe(52 + box.height);
+      fixture.destroy();
+    });
+
+    it('gives the room back when the line is taken down', async () => {
+      const fixture = mount();
+      const toasts = TestBed.inject(ToastService);
+      toasts.setStatus('You’re offline.');
+      fixture.detectChanges();
+      await measured();
+      toasts.setStatus(null);
+      fixture.detectChanges();
+      await measured();
+
+      expect(pageStart()).toBe(52);
+      fixture.destroy();
+    });
+
+    it('leaves no height behind once the shell is gone', async () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).setStatus('You’re offline.');
+      fixture.detectChanges();
+      await measured();
+
+      fixture.destroy();
+
+      expect(pageStart()).toBe(52);
     });
   });
 
