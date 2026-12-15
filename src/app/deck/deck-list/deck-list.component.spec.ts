@@ -107,15 +107,48 @@ describe('DeckListComponent — inline rename', () => {
   it('commitRename does not dispatch when name is unchanged', async () => {
     const { component, store } = await setup();
     const deck = makeDeck({ id: 'deck-1', name: 'Same' });
+    component.renamingDeckId = 'deck-1';
     component.renameDraft = 'Same';
+    component.commitRename(deck);
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(component.renamingDeckId).toBeNull();
+  });
+
+  it('commitRename does not dispatch when the draft is only spaces', async () => {
+    const { component, store } = await setup();
+    const deck = makeDeck({ id: 'deck-1', name: 'Something' });
+    component.renamingDeckId = 'deck-1';
+    component.renameDraft = '   ';
+    component.commitRename(deck);
+    expect(store.dispatch).not.toHaveBeenCalled();
+    expect(component.renamingDeckId).toBeNull();
+  });
+
+  it('commitRename does not dispatch when the draft is empty', async () => {
+    const { component, store } = await setup();
+    const deck = makeDeck({ id: 'deck-1', name: 'Something' });
+    component.renamingDeckId = 'deck-1';
+    component.renameDraft = '';
     component.commitRename(deck);
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
-  it('commitRename does not dispatch when renameDraft is blank', async () => {
+  it('commitRename saves the name without its surrounding spaces', async () => {
     const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Something' });
-    component.renameDraft = '   ';
+    const deck = makeDeck({ id: 'deck-1', name: 'Old Name' });
+    component.renamingDeckId = 'deck-1';
+    component.renameDraft = '  New Name  ';
+    component.commitRename(deck);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' }),
+    );
+  });
+
+  it('commitRename treats the current name with padding as unchanged', async () => {
+    const { component, store } = await setup();
+    const deck = makeDeck({ id: 'deck-1', name: 'Same' });
+    component.renamingDeckId = 'deck-1';
+    component.renameDraft = '  Same  ';
     component.commitRename(deck);
     expect(store.dispatch).not.toHaveBeenCalled();
   });
