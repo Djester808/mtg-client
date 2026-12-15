@@ -20,7 +20,7 @@
   background: var(--bg-raised);
   color: var(--text-primary);
   font-family: var(--font-body);
-  font-size: var(--ctl-font-size);
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
   font-weight: var(--ctl-font-weight);
   line-height: 1;
   transition:
@@ -143,29 +143,17 @@
   }
 }
 
-/// A native <select> drawn as a control: custom caret, the button's height and border.
+/// A select's trigger (app-select-menu's `.asm-btn`): the button's height, border and
+/// surface. The component draws its own caret (`bi-chevron-down`), which turns while open.
 @mixin ctl-select {
   @include ctl-frame;
-  appearance: none;
-  padding: 0 32px 0 12px;
+  @include ctl-press;
+  padding: 0 10px 0 12px;
   cursor: pointer;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    right 16px center,
-    right 11px center;
-  background-size: 5px 5px;
-  background-repeat: no-repeat;
-}
+  text-transform: none;
+  letter-spacing: normal;
 
-/// A text input at control height.
-@mixin ctl-input {
-  @include ctl-frame;
-  padding: 0 12px;
-  font-weight: 400;
-
-  &:focus-visible {
+  &.is-open {
     border-color: var(--ctl-border-hover);
   }
 }
@@ -223,45 +211,62 @@
 }
 
 /// A switch: 40×24 track, the knob slides 16 px. Markup: `<button role='switch'
-/// aria-checked>` with an empty `.ctl-switch-knob` child. The 44 px tap target comes from
-/// the host's `min-height: var(--ctl-h)`; the track is drawn inside it.
+/// aria-checked>` holding an optional label or icon, then
+/// `<span class='ctl-switch-track'><span class='ctl-switch-knob'></span></span>`.
+/// The tap target is the whole button, `--ctl-h` tall; the track is drawn inside it.
 @mixin ctl-switch {
-  position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   min-height: var(--ctl-h);
-  padding: 0;
+  padding: 0 4px;
   border: 0;
+  border-radius: var(--ctl-radius);
   background: none;
+  color: var(--text-secondary);
+  font: inherit;
   cursor: pointer;
 
-  &::before {
-    content: '';
+  .ctl-switch-track {
+    position: relative;
+    flex: none;
+    box-sizing: border-box;
     width: 40px;
     height: 24px;
     border: 1px solid var(--ctl-border);
     border-radius: 12px;
     background: var(--bg-raised);
-    transition: background-color var(--dur-hover) var(--ease-out);
+    transition:
+      background-color var(--dur-hover) var(--ease-out),
+      border-color var(--dur-hover) var(--ease-out);
   }
 
-  > .ctl-switch-knob {
+  .ctl-switch-knob {
     position: absolute;
+    top: 2px;
+    left: 2px;
     width: 18px;
     height: 18px;
-    margin-left: 3px;
     border-radius: 50%;
     background: var(--text-primary);
     transition: transform var(--dur-knob) var(--ease-out);
   }
 
+  @include can-hover {
+    &:hover:not(:disabled) .ctl-switch-track {
+      border-color: var(--ctl-border-hover);
+    }
+  }
+
   &[aria-checked='true'] {
-    &::before {
+    color: var(--text-primary);
+
+    .ctl-switch-track {
       background: var(--accent);
       border-color: var(--accent);
     }
 
-    > .ctl-switch-knob {
+    .ctl-switch-knob {
       transform: translateX(16px);
     }
   }
@@ -277,8 +282,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    &::before,
-    > .ctl-switch-knob {
+    .ctl-switch-track,
+    .ctl-switch-knob {
       transition: none;
     }
   }
@@ -307,12 +312,11 @@
 }
 
 /// A popover or menu: fades and grows .98→1 from its trigger in 150 ms (set
-/// `transform-origin` to the trigger's side). Reduced motion keeps only the fade.
+/// `transform-origin` to the trigger's side). Reduced motion keeps only a 100 ms fade.
 @mixin ctl-popover-motion {
   animation: ctl-popover-in var(--dur-popover-in) var(--ease-out);
 
   @media (prefers-reduced-motion: reduce) {
-    animation-duration: var(--dur-popover-out);
-    animation-name: ctl-fade-in;
+    animation: ctl-fade-in var(--dur-popover-out) linear;
   }
 }

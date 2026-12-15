@@ -3,14 +3,14 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { NEVER, of } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
-import { CollectionDetailComponent } from './collection-detail.component';
+import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
@@ -18,7 +18,7 @@ import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
 import { ScannedCard } from '../../components/card-scanner/card-scanner.component';
-import { BreakpointsService } from '../../shared/breakpoints.service';
+import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { SCRIM_GUARD_MS } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
@@ -1946,5 +1946,139 @@ describe('CollectionDetailComponent — card modal copies', () => {
     component.modalDecrementNormal(empty, owned);
     component.modalDecrementFoil(empty, owned);
     expect(store.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+// ── One control system (MtgEngine#369) ───────────────────────────────────────
+// Measured against the real cascade: angular.json puts global.scss (the --ctl-* tokens) in
+// the Karma harness, and the component's own stylesheet includes styles/controls. Computed
+// values are read rather than boxes, because below 1440 px the toolbar folds into a closed
+// menu and its controls have no box to measure.
+
+describe('CollectionDetailComponent — one control system', () => {
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+  let component: CollectionDetailComponent;
+  const root = document.documentElement;
+
+  /** Every control the page owns: toolbar, header and selection bar. */
+  const CONTROLS = [
+    '.sort-btn',
+    '.ctl-switch',
+    '.display-toggle',
+    'app-select-menu.ctl-select-menu .asm-btn',
+    '.scan-btn-header',
+    '.add-btn',
+    '.back-btn',
+    '.select-link',
+    '.select-move-btn',
+  ];
+
+  function render(): void {
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+  }
+
+  function controls(): HTMLElement[] {
+    return CONTROLS.flatMap((sel) =>
+      Array.from(fixture.nativeElement.querySelectorAll(sel) as NodeListOf<HTMLElement>),
+    );
+  }
+
+  beforeEach(async () => {
+    await setupTestBed();
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+    component = fixture.componentInstance;
+    show(TestBed.inject(MockStore), makeCollection([makeCollectionCard()]));
+    component.selectMode = true;
+    render();
+  });
+
+  afterEach(() => {
+    root.style.removeProperty('--ctl-h');
+    TestBed.resetTestingModule();
+  });
+
+  it('renders every kind of control the page owns', () => {
+    for (const sel of CONTROLS) {
+      expect(fixture.nativeElement.querySelector(sel)).withContext(sel).not.toBeNull();
+    }
+  });
+
+  it('sets --ctl-h to 36 px, and to the 44 px tap target on a phone or a touch screen', () => {
+    // The Karma window picks which: either way, the token must match the device.
+    const big = window.matchMedia(`${PHONE_QUERY}, (hover: none)`).matches;
+    expect(getComputedStyle(root).getPropertyValue('--ctl-h').trim()).toBe(big ? '44px' : '36px');
+  });
+
+  it('makes every control --ctl-h tall', () => {
+    const ctl = getComputedStyle(root).getPropertyValue('--ctl-h').trim();
+    for (const el of controls()) {
+      expect(getComputedStyle(el).minHeight).withContext(el.className).toBe(ctl);
+    }
+  });
+
+  it('reads the height from the token, not a literal', () => {
+    root.style.setProperty('--ctl-h', '52px');
+    for (const el of controls()) {
+      expect(getComputedStyle(el).minHeight).withContext(el.className).toBe('52px');
+    }
+  });
+
+  it('gives every control the shared radius and border', () => {
+    for (const el of controls().filter((e) => !e.classList.contains('ctl-switch'))) {
+      const s = getComputedStyle(el);
+      expect(s.borderTopLeftRadius).withContext(el.className).toBe('8px');
+      expect(s.borderTopWidth).withContext(el.className).toBe('1px');
+    }
+  });
+
+  it('fills primary actions with the accent and keeps the rest on the raised surface', () => {
+    const bg = (sel: string): string =>
+      getComputedStyle(fixture.nativeElement.querySelector(sel)).backgroundColor;
+    expect(bg('.select-move-btn')).toBe('rgb(184, 0, 224)');
+    expect(bg('.add-btn')).toBe('rgb(184, 0, 224)');
+    expect(bg('.select-link')).toBe('rgb(27, 27, 31)');
+  });
+
+  it('slides the segmented thumb to the chosen display', () => {
+    const toggle = (): HTMLElement => fixture.nativeElement.querySelector('.display-toggle');
+    component.layout = 'visual';
+    component.textStyle = false;
+    const expected: [CollectionDensity, string][] = [
+      ['full', '0'],
+      ['half', '1'],
+      ['name', '2'],
+    ];
+    for (const [density, index] of expected) {
+      component.density = density;
+      render();
+      expect(toggle().style.getPropertyValue('--seg-index')).withContext(density).toBe(index);
+      expect(toggle().style.getPropertyValue('--seg-count')).toBe('4');
+    }
+    component.textStyle = true;
+    render();
+    expect(toggle().style.getPropertyValue('--seg-index')).toBe('3');
+
+    component.layout = 'list';
+    render();
+    expect(toggle().style.getPropertyValue('--seg-index')).toBe('1');
+    expect(toggle().style.getPropertyValue('--seg-count')).toBe('2');
+    component.textStyle = false;
+    render();
+    expect(toggle().style.getPropertyValue('--seg-index')).toBe('0');
+  });
+
+  it('turns the group-same-card switch on and off, and says so', () => {
+    const sw = (): HTMLElement => fixture.nativeElement.querySelector('.ctl-switch');
+    expect(sw().getAttribute('role')).toBe('switch');
+    expect(sw().getAttribute('aria-checked')).toBe('false');
+    sw().click();
+    render();
+    expect(component.groupSameCard).toBeTrue();
+    expect(sw().getAttribute('aria-checked')).toBe('true');
+    sw().click();
+    render();
+    expect(component.groupSameCard).toBeFalse();
+    expect(sw().getAttribute('aria-checked')).toBe('false');
   });
 });

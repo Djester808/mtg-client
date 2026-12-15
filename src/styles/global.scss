@@ -5,6 +5,7 @@
 
 @use 'add-controls' as *;
 @use 'breakpoints' as *;
+@use 'controls' as *;
 @use 'filter-bar' as *;
 @use 'detail-page' as *;
 @use 'safe-area' as *;
@@ -110,6 +111,11 @@
   @include upto($bp-phone) {
     --ctl-h: #{$tap-min};
     --ctl-font-size: 14px;
+  }
+
+  // A finger needs the tap target at any width; 36 px is for a mouse.
+  @include touch {
+    --ctl-h: #{$tap-min};
   }
 }
 
@@ -394,12 +400,7 @@ body.is-dragging-card * {
  * classes instead — the SelectMenuComponent for selects, and the per-input suggestion
  * menus for autocomplete. Components position the menu; this is just the look.
  */
-@keyframes app-menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
+@include ctl-keyframes;
 
 .app-menu {
   background: var(--bg-surface);
@@ -410,7 +411,8 @@ body.is-dragging-card * {
   overflow-y: auto;
   overflow-x: hidden;
   z-index: 400;
-  animation: app-menu-in 0.1s ease;
+  transform-origin: top center;
+  @include ctl-popover-motion;
   scrollbar-width: thin;
 }
 
@@ -657,7 +659,8 @@ body.is-dragging-card * {
 
     .header-cover-placeholder {
       font-size: calc(17px * var(--text-scale, 1));
-      color: var(--text-secondary);
+      // The back button's label colour: it wears the control system's (#369).
+      color: var(--text-primary);
       transition: color 0.2s;
     }
 
@@ -1061,6 +1064,17 @@ app-select-menu.sort-select-menu {
       color: var(--accent-text);
       border: none;
     }
+  }
+}
+
+// A select trigger on the control system (MtgEngine#369): the collection's Group By. Global
+// because .asm-btn sits behind app-select-menu's encapsulation; qualified by element and
+// two classes to outrank the `.sort-select-menu` blend above, which the deck keeps.
+app-select-menu.sort-select-menu.ctl-select-menu {
+  min-width: 140px;
+
+  .asm-btn {
+    @include ctl-select;
   }
 }
 
