@@ -1731,6 +1731,65 @@ describe('CollectionDetailComponent — one control system', () => {
     }
   });
 
+  it('puts every control in the filter panel on --ctl-h, and follows the token', () => {
+    const all = (sel: string): HTMLElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll(sel) as NodeListOf<HTMLElement>);
+    // [selector, the property that carries the height, the minimum count rendered]
+    const panel: [string, 'minHeight' | 'height', number][] = [
+      ['.cgf-clusters [data-chips="types"] .text-chip', 'minHeight', 1],
+      ['.cgf-clusters [data-chips="cmc"] .text-chip', 'minHeight', 1],
+      ['.cgf-clusters :is(.color-chip, .rarity-badge)', 'height', 1],
+      ['.cgf-zoom .zoom-btn', 'minHeight', 2],
+      ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
+      ['.owned-field :is(select, input)', 'height', 4],
+      ['.owned-check', 'minHeight', 4],
+    ];
+    for (const size of [getComputedStyle(root).getPropertyValue('--ctl-h').trim(), '52px']) {
+      root.style.setProperty('--ctl-h', size);
+      for (const [sel, prop, count] of panel) {
+        const els = all(sel);
+        expect(els.length).withContext(sel).toBeGreaterThanOrEqual(count);
+        for (const el of els) {
+          expect(getComputedStyle(el)[prop])
+            .withContext(`${sel} ${el.textContent?.trim()}`)
+            .toBe(size);
+        }
+      }
+    }
+  });
+
+  it('sets the panel chips, the Set select and the owned-copy fields in the control type', () => {
+    const type = (el: HTMLElement): string[] => {
+      const s = getComputedStyle(el);
+      return [s.fontSize, s.fontWeight, s.textTransform];
+    };
+    const select = type(
+      fixture.nativeElement.querySelector('app-select-menu.ctl-select-menu .asm-btn'),
+    );
+    const els = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        '.cgf-clusters .text-chip, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input), .owned-check',
+      ) as NodeListOf<HTMLElement>,
+    );
+    expect(els.length).toBeGreaterThan(20);
+    for (const el of els) {
+      expect(type(el))
+        .withContext(el.textContent?.trim() || el.className)
+        .toEqual(select);
+    }
+  });
+
+  it('draws the zoom stepper glyphs at the glyph size, larger than the control label', () => {
+    const glyph = getComputedStyle(root).getPropertyValue('--ctl-glyph-size').trim();
+    const label = parseFloat(getComputedStyle(root).getPropertyValue('--ctl-font-size'));
+    expect(parseFloat(glyph)).toBeGreaterThan(label);
+    for (const el of Array.from(
+      fixture.nativeElement.querySelectorAll('.cgf-zoom .zoom-btn') as NodeListOf<HTMLElement>,
+    )) {
+      expect(getComputedStyle(el).fontSize).toBe(glyph);
+    }
+  });
+
   it('fills the chosen sort chip with the accent and leaves the others on the raised surface', () => {
     const chips = Array.from(
       fixture.nativeElement.querySelectorAll('.cgf-sort-chips .text-chip'),

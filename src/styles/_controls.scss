@@ -85,7 +85,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 12px;
+  padding: 0 var(--ctl-pad-x);
   cursor: pointer;
   position: relative;
   white-space: nowrap;
@@ -150,6 +150,42 @@
   }
 }
 
+/// A text field or native select: the frame without the press. The surface is set as a
+/// colour only, so a select keeps its own drawn chevron (a background image).
+@mixin ctl-field {
+  box-sizing: border-box;
+  height: var(--ctl-h);
+  padding: 0 var(--ctl-pad-x);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--ctl-radius);
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-weight: var(--ctl-font-weight);
+  transition: border-color var(--dur-hover) var(--ease-out);
+
+  &::placeholder {
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @include can-hover {
+    &:hover:not(:disabled) {
+      border-color: var(--ctl-border-hover);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 /// A select's trigger (app-select-menu's `.asm-btn`): the button's height, border and
 /// surface. The component draws its own caret (`bi-chevron-down`), which turns while open.
 @mixin ctl-select {
@@ -159,6 +195,9 @@
   cursor: pointer;
   text-transform: none;
   letter-spacing: normal;
+  // The label clips its overflow to an ellipsis, so at the frame's line-height of 1 it cut
+  // the descenders off "No grouping". A taller line box keeps them inside the clip.
+  line-height: 1.25;
 
   &.is-open {
     border-color: var(--ctl-border-hover);

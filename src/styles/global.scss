@@ -93,6 +93,11 @@
   --accent-hover: #c71ff0;
   --ctl-font-size: 13px;
   --ctl-font-weight: 600;
+  --ctl-pad-x: 12px;
+  // Chips in a row of many (the filter panel's sort, type and CMC chips).
+  --ctl-pad-x-tight: 6px;
+  // A glyph that is the whole label (the zoom stepper's − and +).
+  --ctl-glyph-size: 18px;
 
   // Motion — Emil Kowalski's rules: UI under 300 ms, ease-out, only transform and opacity.
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -1078,29 +1083,124 @@ app-select-menu.sort-select-menu.ctl-select-menu {
   }
 }
 
-// The collection's sort chips and direction arrow on the control system (MtgEngine#369), so
-// they match the Group By select beside them: `--ctl-h` tall, the control label in sentence
-// case. Collection page only: the collection's bar opts in with `.ctl-sort-chips`, and the deck,
-// the forum and the search panel keep the shared chip; #365 replaces these with a select.
-// Global because `.text-chip` sits two encapsulations down (app-card-grid-filters, then
-// app-filter-chips); `.chip-row` lifts the selector over the chip's own `.is-narrow` and
-// `.is-active`.
-app-card-grid-filters.ctl-sort-chips .cgf-sort-chips app-filter-chips .chip-row .text-chip {
-  @include ctl-button;
-  min-width: var(--ctl-h);
-  padding: 0 10px;
-  letter-spacing: normal;
-  text-transform: none;
+// The collection's filter panel on the control system (MtgEngine#369): every chip, the Set
+// select, the zoom stepper and the collapse pill are `--ctl-h` tall with the control label in
+// sentence case, so the panel matches the Group By select and the header. Collection page
+// only: its bar opts in with `.ctl-panel`, and the deck, the forum and the search panel keep
+// the shared chips. Global because these sit behind one to three encapsulations
+// (app-card-grid-filters, app-filter-facets, app-filter-chips, app-select-menu); the
+// `.chip-row` step lifts the chip selectors over the chip's own `.is-narrow` and `.is-active`.
+// The owned-copy fields render only on the collection, so their own stylesheet sizes them.
+app-card-grid-filters.ctl-panel {
+  // Sort, type, CMC and Clear: word chips. The tight padding keeps the seven sort fields and
+  // the direction arrow on one line of the 460 px menu.
+  app-filter-chips .chip-row .text-chip {
+    @include ctl-button;
+    min-width: var(--ctl-h);
+    padding: 0 var(--ctl-pad-x-tight);
+    letter-spacing: normal;
+    text-transform: none;
 
-  &.is-active {
-    @include ctl-on;
+    &.is-active {
+      @include ctl-on;
+    }
+  }
+
+  // Colour and rarity: only the button box follows the control size and radius. The
+  // mana-font symbol, the rarity letter and their own colours and on states stay as shipped.
+  app-filter-chips .chip-row :is(.color-chip, .rarity-badge) {
+    @include ctl-press;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 0;
+    width: var(--ctl-h);
+    height: var(--ctl-h);
+    min-width: var(--ctl-h);
+    min-height: var(--ctl-h);
+    border-radius: var(--ctl-radius);
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  app-select-menu.set-filter-menu .asm-btn {
+    @include ctl-select;
+  }
+
+  // A phone puts the Set select on the CMC line in an 80 px slot. At the control label size
+  // "All Sets" no longer fits it and was cut to "All S…", so the slot takes the select's width.
+  app-filter-facets [facetTrail] {
+    flex: 0 0 auto;
+    width: auto;
+
+    .set-filter-menu {
+      max-width: none;
+    }
+  }
+
+  .cgf-zoom .zoom-group {
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .cgf-zoom .zoom-btn {
+    @include ctl-button;
+    min-width: var(--ctl-h);
+    padding: 0;
+    font-size: calc(var(--ctl-glyph-size) * var(--text-scale, 1));
+  }
+
+  .cgf-zoom .zoom-label {
+    font-family: var(--font-body);
+    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+    font-weight: var(--ctl-font-weight);
+    letter-spacing: normal;
+  }
+
+  // The owned-copy fields (the collection only) and their four checkboxes: field height and
+  // the control label. The select keeps the chevron drawn by the bar's stylesheet.
+  // `.owned-filters` outranks the bar's own `.owned-field select` with its scoping attributes.
+  .owned-filters .owned-field :is(select, input) {
+    @include ctl-field;
+  }
+
+  .owned-filters .owned-field select {
+    padding-right: calc(var(--ctl-pad-x) * 2.5);
+  }
+
+  .owned-check {
+    min-height: var(--ctl-h);
+    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+    font-weight: var(--ctl-font-weight);
+    color: var(--text-primary);
+
+    input {
+      accent-color: var(--accent);
+    }
+
+    input:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  app-filter-facets .fx-toggle-pill {
+    @include ctl-button;
+    letter-spacing: normal;
+    text-transform: none;
   }
 }
 
-// At control size the seven field chips no longer fit one line of the controls menu, and the
-// direction arrow, a chip row of its own, wrapped onto a row by itself. Unwrapping both rows
-// puts every chip in the one `.cgf-sort-chips` flow, so the arrow follows the last field.
-app-card-grid-filters.ctl-sort-chips .cgf-sort-chips :is(app-filter-chips, .chip-row) {
+// The sort fields and the direction arrow are two chip rows. Unwrapping both puts every chip
+// in the one `.cgf-sort-chips` flow, so where the line does wrap (a phone) the arrow follows
+// the last field instead of taking a row of its own.
+app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row) {
   display: contents;
 }
 
