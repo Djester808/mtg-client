@@ -218,6 +218,23 @@ async function withBlockedUrls(d,urls,fn){
  await d.sendDevToolsCommand('Network.enable',{});await d.sendDevToolsCommand('Network.setBlockedURLs',{urls});
  try{await fn();}finally{await d.sendDevToolsCommand('Network.setBlockedURLs',{urls:[]});}
 }
+// MtgEngine#318: a tile name that needs more than three lines is cut, and an
+// app-name-clamp-toggle button appears under it. The account's own names are short, so the
+// first tile is renamed in the page (a text edit, which is how the directive sees a rename),
+// to one name that wraps to more than three lines even in the widest tile. Nothing is saved.
+async function toCutTileName(d, route, tile, name, open) {
+  await ensureSignedIn(d);
+  await d.get(baseUrl + route);
+  await skipFeatureIntro(d);
+  const label = await d.wait(until.elementLocated(By.css(tile + ' ' + name)), 15000);
+  await d.executeScript('arguments[0].textContent = arguments[1]', label, 'Z'.repeat(400));
+  const toggle = await d.wait(until.elementLocated(By.css(tile + ' app-name-clamp-toggle .name-toggle')), 5000);
+  if (open) {
+    await toggle.click();
+    await d.wait(until.elementLocated(By.css(tile + '.is-name-expanded')), 5000);
+  }
+  await sleep(300);
+}
 async function trySignIn(d) {
   if (!username || !password) return false;
   try { await ensureSignedIn(d); return true; } catch { return false; }
@@ -261,6 +278,10 @@ const STATES = [
  {id:'collection-scan-review',label:'Scanned card review',root:'.scanner-modal',async drive(d){await armScanReplay(d,BOLT_M11);await toOwnedCollection(d);await d.findElement(By.css('[title="Scan a card with your camera"]')).click();await d.wait(until.elementLocated(By.css('.scanner-modal .scan-btn.primary')),5000).click();await d.wait(until.elementLocated(By.css('.printing-thumb.selected')),30000);await d.findElement(By.css('.finish-option input[value="foil"]')).click();await sleep(400);}},
  {id:'collection-detail-not-found',label:'Collection not found',root:'app-load-error',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/collection/00000000-0000-0000-0000-000000000000');await d.wait(until.elementLocated(By.xpath('//app-load-error[contains(., "Collection not found")]')),15000);}},
   {id:'collection-export',label:'Collection value and export',root:'app-collection-tools',async drive(d){await ensureSignedIn(d);const id=process.env.E2E_COLLECTION_ID || await d.executeAsyncScript("const done=arguments[0];fetch('/api/collections',{headers:{Authorization:'Bearer '+localStorage.getItem('auth_token')}}).then(r=>{if(!r.ok)throw Error('Could not load collections');return r.json()}).then(rows=>done(rows[0]?.id || null)).catch(()=>done(null))");if(!id)throw new Error('Collection export capture requires a collection or E2E_COLLECTION_ID.');await d.get(baseUrl+'/collection/'+id);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('app-collection-tools')),15000);}},
+  { id:'collection-tile-name-cut',label:'Collection tile with a cut name and its Show full name button',root:'.collection-card',async drive(d){await toCutTileName(d,'/collection','.collection-card','.col-name',false);} },
+  { id:'collection-tile-name-open',label:'Collection tile with its whole name open',root:'.collection-card',async drive(d){await toCutTileName(d,'/collection','.collection-card','.col-name',true);} },
+  { id:'deck-tile-name-cut',label:'Deck tile with a cut name and its Show full name button',root:'.deck-card',async drive(d){await toCutTileName(d,'/deck','.deck-card','.deck-name',false);} },
+  { id:'deck-tile-name-open',label:'Deck tile with its whole name open',root:'.deck-card',async drive(d){await toCutTileName(d,'/deck','.deck-card','.deck-name',true);} },
   { id:'settings-accessibility',label:'Settings — accessibility',root:'.settings-page',async drive(d){await d.get(baseUrl+'/settings');await d.wait(until.elementLocated(By.css('.settings-page')),15000);} },
   { id:'deck-type-pie',label:'Deck type breakdown',root:'app-pie-chart',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/deck/'+process.env.E2E_DECK_ID);const stats=await d.wait(until.elementLocated(By.css('button[title="Stats"]')),15000);await skipFeatureIntro(d);await d.executeScript('arguments[0].scrollIntoView({block:"center"})',stats);await stats.click();const pie=await d.wait(until.elementLocated(By.css('.stats-section button[title="Pie chart"]')),5000);await d.executeScript('arguments[0].scrollIntoView({block:"center"})',pie);await pie.click();await d.wait(until.elementLocated(By.css('app-pie-chart')),5000);} },
   { id:'profile-format-menu',label:'Profile format menu',root:'app-select-menu',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/account');await d.wait(until.elementLocated(By.css('app-select-menu')),15000);} },
