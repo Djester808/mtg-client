@@ -213,6 +213,42 @@ describe('CollectionDetailComponent — a bulk edit answer', () => {
   });
 });
 
+// A move into a collection the dialog creates sends the move once the collection exists, and
+// does not read the list first: that read could land before the move and show it empty.
+describe('CollectionDetailComponent — move into a new collection', () => {
+  it('moves the card into the created collection without reading the list first', async () => {
+    await setupTestBed();
+    const createCollection = jasmine
+      .createSpy('createCollection')
+      .and.returnValue(of({ id: 'col-new', name: 'Trades' }));
+    TestBed.overrideProvider(CollectionApiService, {
+      useValue: { exportCollection: jasmine.createSpy(), createCollection },
+    });
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    const store = TestBed.inject(MockStore);
+    spyOn(store, 'dispatch');
+    fixture.detectChanges();
+    (store.dispatch as jasmine.Spy).calls.reset();
+
+    fixture.componentInstance.confirmMove(makeCollectionCard({ id: 'c1' }), '', {
+      newName: 'Trades',
+    });
+
+    expect(createCollection).toHaveBeenCalledOnceWith({ name: 'Trades' });
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+      [
+        CollectionActions.moveCard({
+          collectionId: 'col-1',
+          cardId: 'c1',
+          request: { targetCollectionId: 'col-new' },
+          targetName: 'Trades',
+        }),
+      ],
+    ]);
+    TestBed.resetTestingModule();
+  });
+});
+
 // ── scanned card (MtgEngine#123) ─────────────────────────────────────────────
 
 describe('CollectionDetailComponent — adding a scanned card', () => {
