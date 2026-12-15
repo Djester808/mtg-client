@@ -1,0 +1,120 @@
+{
+  "id": "c0000000-0000-4000-8000-000000000001",
+  "name": "Binder",
+  "description": "Trade binder, everything is available",
+  "coverUri": null,
+  "createdAt": "2025-04-01T12:00:00Z",
+  "updatedAt": "2026-06-10T12:00:00Z",
+  "pageData": {
+    "page": 1,
+    "pageSize": 100,
+    "total": 2,
+    "totalRows": 2,
+    "valuation": { "value": 0.32, "priced": 1, "copies": 2 },
+    "insights": []
+  },
+  "cards": [
+    {
+      "language": "en",
+      "condition": null,
+      "tags": [],
+      "id": "b84ec361-ad1e-4f8c-95cc-ce18195d2a2c",
+      "oracleId": "3c304eaa-09e9-4439-b35d-4b05a54c2fa7",
+      "scryfallId": "e8fb396f-3ae1-4705-bf94-3e1b0556e910",
+      "quantity": 1,
+      "quantityFoil": 0,
+      "quantityEtched": 0,
+      "finishData": {
+        "nonfoil": {
+          "condition": null,
+          "tags": [],
+          "addedAt": "2026-06-01T12:00:00Z",
+          "priceAtAdd": null
+        }
+      },
+      "notes": null,
+      "board": "main",
+      "addedAt": "2026-06-01T12:00:00Z",
+      "priceUsdAtAdd": null,
+      "priceUsdFoilAtAdd": null,
+      "priceUsdEtchedAtAdd": null,
+      "cardDetails": {
+        "cardId": "3c304eaa-09e9-4439-b35d-4b05a54c2fa7",
+        "oracleId": "3c304eaa-09e9-4439-b35d-4b05a54c2fa7",
+        "name": "Acorn Stash",
+        "manaCost": "",
+        "manaValue": 0,
+        "cardTypes": ["Other"],
+        "subtypes": [],
+        "supertypes": [],
+        "oracleText": "(Place your acorn counters in this area.)",
+        "keywords": [],
+        "imageUriNormal": "https://cards.scryfall.io/normal/front/e/8/e8fb396f-3ae1-4705-bf94-3e1b0556e910.jpg",
+        "imageUriLarge": "https://cards.scryfall.io/large/front/e/8/e8fb396f-3ae1-4705-bf94-3e1b0556e910.jpg",
+        "imageUriSmall": "https://cards.scryfall.io/small/front/e/8/e8fb396f-3ae1-4705-bf94-3e1b0556e910.jpg",
+        "imageUriArtCrop": "https://cards.scryfall.io/art_crop/front/e/8/e8fb396f-3ae1-4705-bf94-3e1b0556e910.jpg",
+        "colorIdentity": [],
+        "artist": "",
+        "collectorNumber": "6",
+        "colors": [],
+        "setCode": "tund",
+        "rarity": "common",
+        "legalities": { "commander": "not_legal" },
+        "gameChanger": false,
+        "prices": { "usd": null, "usdFoil": null, "usdEtched": null, "eur": 0.1 }
+      }
+    },
+    {
+      "language": "en",
+      "condition": null,
+      "tags": [],
+      "id": "1c494a1f-2bd2-472a-88bb-6906ce830520",
+      "oracleId": "c4edcdc0-91de-410c-95dd-219efcef692a",
+      "scryfallId": "e9c37a83-3d5e-4019-b180-88e2bc106dd0",
+      "quantity": 1,
+      "quantityFoil": 0,
+      "quantityEtched": 0,
+      "finishData": {
+        "nonfoil": {
+          "condition": null,
+          "tags": [],
+          "addedAt": "2026-06-01T12:00:00Z",
+          "priceAtAdd": 0.32
+        }
+      },
+      "notes": null,
+      "board": "main",
+      "addedAt": "2026-06-01T12:00:00Z",
+      "priceUsdAtAdd": 0.32,
+      "priceUsdFoilAtAdd": null,
+      "priceUsdEtchedAtAdd": null,
+      "cardDetails": {
+        "cardId": "c4edcdc0-91de-410c-95dd-219efcef692a",
+        "oracleId": "c4edcdc0-91de-410c-95dd-219efcef692a",
+        "name": "Acornelia, Fashionable Filcher",
+        "manaCost": "{3}{B}",
+        "manaValue": 4,
+        "cardTypes": ["Creature"],
+        "subtypes": ["Squirrel"],
+        "supertypes": ["Legendary"],
+        "oracleText": "Whenever a Squirrel you control enters or dies, you get an acorn counter.",
+        "power": 3,
+        "toughness": 3,
+        "keywords": [],
+        "imageUriNormal": "https://cards.scryfall.io/normal/front/e/9/e9c37a83-3d5e-4019-b180-88e2bc106dd0.jpg",
+        "imageUriLarge": "https://cards.scryfall.io/large/front/e/9/e9c37a83-3d5e-4019-b180-88e2bc106dd0.jpg",
+        "imageUriSmall": "https://cards.scryfall.io/small/front/e/9/e9c37a83-3d5e-4019-b180-88e2bc106dd0.jpg",
+        "imageUriArtCrop": "https://cards.scryfall.io/art_crop/front/e/9/e9c37a83-3d5e-4019-b180-88e2bc106dd0.jpg",
+        "colorIdentity": ["B", "G"],
+        "artist": "Bram Sels",
+        "collectorNumber": "31",
+        "colors": ["B"],
+        "setCode": "und",
+        "rarity": "rare",
+        "legalities": { "commander": "not_legal" },
+        "gameChanger": false,
+        "prices": { "usd": 0.32, "usdFoil": null, "usdEtched": null, "eur": 0.33 }
+      }
+    }
+  ]
+}

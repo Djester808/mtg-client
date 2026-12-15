@@ -467,7 +467,7 @@ describe('SelectMenuComponent', () => {
   describe('on a notched screen', () => {
     const root = document.documentElement;
     const host = (): HTMLElement => fixture.nativeElement;
-    /** The menu's box where it settles: app-menu-in starts it 4px higher. */
+    /** The menu's box where it settles: ctl-popover-in starts it scaled to .98. */
     function menu(): DOMRect {
       const el = document.querySelector<HTMLElement>('.asm-menu')!;
       el.style.animation = 'none';

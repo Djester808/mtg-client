@@ -1,6 +1,7 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/controls' as *;
 
 :host {
   display: block;
@@ -373,49 +374,14 @@
   flex: 1;
 }
 
+// A bar's actions are buttons, never borderless links: "Move to…" as bare text read as
+// nothing (MtgEngine#364). Quiet is for popovers and sheets only.
 .select-link {
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
-  padding: 2px 4px;
-  transition: color 0.12s;
-
-  &:hover:not(:disabled) {
-    color: var(--text-primary);
-  }
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+  @include ctl-button;
 }
 
 .select-move-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--gold);
-  border: none;
-  border-radius: 6px;
-  color: #12100a;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 6px 14px;
-  transition: filter 0.12s;
-
-  &:hover:not(:disabled) {
-    filter: brightness(1.1);
-  }
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+  @include ctl-button(primary);
 }
 
 // A card with exactly one printing shows the set as a label, not a picker. Matches the
@@ -551,16 +517,56 @@
   color: var(--text-secondary);
   font-size: calc(12px * var(--text-scale, 1));
   button {
-    min-height: $tap-min;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--bg-surface);
-    color: var(--text-primary);
-    padding: 8px 12px;
-    cursor: pointer;
+    @include ctl-button;
   }
-  button:disabled {
-    opacity: 0.4;
-    cursor: default;
+}
+
+// ---- One control system (MtgEngine#369) -------------------------------------------------
+// Every control this page owns is `--ctl-h` tall (36 px, 44 px on a phone) and draws the
+// same states. The values are the tokens in global.scss; the treatments are styles/controls.
+@include ctl-keyframes;
+
+// The toolbar's groups were pills holding smaller buttons. Each control now carries its own
+// frame, so the group is only a row.
+.sort-group,
+.zoom-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+// `.cgf-group` qualifies the toolbar's buttons to outrank the shared tablet-band rule in
+// _workspace-responsive (`.cgf-clusters :is(.sort-btn, .zoom-btn)` at a literal $tap-min):
+// here the token decides, and it is already 44 px on touch.
+.cgf-group .sort-group .sort-btn,
+.cgf-group .zoom-group .zoom-btn,
+.scan-btn-header,
+.back-btn {
+  @include ctl-button;
+  min-width: var(--ctl-h);
+  padding: 0 10px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.add-btn,
+.add-btn-primary {
+  @include ctl-button(primary);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.display-toggle {
+  @include ctl-segmented;
+
+  > button {
+    min-width: calc(var(--ctl-h) - 6px);
   }
+}
+
+.ctl-switch {
+  @include ctl-switch;
 }
