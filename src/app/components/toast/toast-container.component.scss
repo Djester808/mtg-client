@@ -7,6 +7,19 @@
   pointer-events: none;
 }
 
+// Phones (`$bp-phone`, through BreakpointsService.isPhone): just under the navbar, centred.
+// --nav-top already carries the notch inset; the sides keep off a landscape corner.
+:host(.at-top) {
+  top: calc(var(--nav-top) + 8px);
+  bottom: auto;
+  left: calc(8px + var(--safe-left));
+  right: calc(8px + var(--safe-right));
+
+  .toast-stack {
+    @apply items-center;
+  }
+}
+
 .toast-stack {
   @apply flex flex-col gap-1.5 items-end;
 }
@@ -19,6 +32,11 @@
 
   &.is-persistent {
     @apply cursor-pointer pointer-events-auto;
+  }
+
+  // Waiting for its turn (ToastService.isQueued): read out, not drawn, and no part of the stack.
+  &.is-queued {
+    @apply sr-only;
   }
 
   &.success {
