@@ -68,17 +68,16 @@ describe('FilterChipsComponent touch targets', () => {
     return document.elementFromPoint(x, y)?.closest('button');
   }
 
-  it('lays the chips out in two rows, so each one has neighbours to lose a tap to', () => {
-    const chips = render();
-    removeTouchRules = applyTouchRules();
-    const tops = new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top)));
-
-    expect(tops.size).toBeGreaterThan(1);
-  });
-
   it('gives a tap 2px inside any edge of a drawn chip to that chip, not a neighbour', () => {
     const chips = render();
     removeTouchRules = applyTouchRules();
+    // Precondition: the chips wrap into several rows, so every chip has a neighbour beside it
+    // or below it to lose a tap to. On one row the edge checks below would prove nothing.
+    // Compared by whole rows, not by top edges: chips of different heights centre-aligned on
+    // one line have different tops too.
+    const firstBottom = chips[0].getBoundingClientRect().bottom;
+    const rowsBelow = chips.filter((c) => c.getBoundingClientRect().top >= firstBottom);
+    expect(rowsBelow.length).toBeGreaterThan(0);
     const misses: string[] = [];
 
     chips.forEach((chip, i) => {
@@ -105,6 +104,52 @@ describe('FilterChipsComponent touch targets', () => {
     const box = chip.getBoundingClientRect();
 
     expect(hit(box.right + 1, box.top + box.height / 2)).toBe(chip);
+  });
+
+  it('leaves no dead strip in the gap between two neighbouring chips', () => {
+    const chips = render();
+    removeTouchRules = applyTouchRules();
+    const boxes = chips.map((c) => c.getBoundingClientRect());
+    const dead: string[] = [];
+    let beside = 0;
+    let below = 0;
+
+    // Every half-pixel across the gap must hit one of the two chips that bound it.
+    const sweep = (
+      from: number,
+      to: number,
+      at: (t: number) => [number, number],
+      pair: HTMLButtonElement[],
+    ) => {
+      for (let t = from + 0.25; t < to; t += 0.5) {
+        if (!pair.includes(hit(...at(t)) as HTMLButtonElement)) {
+          dead.push(`${pair[0].title}/${pair[1].title}@${t}`);
+        }
+      }
+    };
+
+    boxes.forEach((a, i) => {
+      boxes.forEach((b, j) => {
+        if (i === j) return;
+        const midY = a.top + a.height / 2;
+        const midX = a.left + a.width / 2;
+        // b starts just right of a, on a's centre line.
+        if (b.left > a.right && b.left - a.right < 10 && midY > b.top && midY < b.bottom) {
+          beside++;
+          sweep(a.right, b.left, (x) => [x, midY], [chips[i], chips[j]]);
+        }
+        // b starts just below a, on a's centre column.
+        if (b.top > a.bottom && b.top - a.bottom < 10 && midX > b.left && midX < b.right) {
+          below++;
+          sweep(a.bottom, b.top, (y) => [midX, y], [chips[i], chips[j]]);
+        }
+      });
+    });
+
+    // Precondition: neighbours exist both beside and below, so the sweeps above ran.
+    expect(beside).toBeGreaterThan(0);
+    expect(below).toBeGreaterThan(0);
+    expect(dead).toEqual([]);
   });
 
   it('keeps the drawn chips their size, so the phone facet line still fits', () => {
