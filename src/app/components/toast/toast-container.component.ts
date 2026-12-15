@@ -1,5 +1,6 @@
-import { Component, ChangeDetectionStrategy, HostBinding, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, ChangeDetectionStrategy, ElementRef, HostBinding, inject } from '@angular/core';
+import { CommonModule, DOCUMENT } from '@angular/common';
+import { motionReduced } from '../../shared/reorder-motion.directive';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { ToastService, Toast } from '../../services/toast.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -17,7 +18,18 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
          for nothing at once, and a second, assertive region would split the stack's order. -->
     <!-- A toast waiting its turn on a phone is in the stack but out of sight, so it is read
          when it arrives, like every other, and not read a second time when it shows. -->
-    <div class="toast-stack" role="status" aria-atomic="false" aria-relevant="additions">
+    <!-- Reduced motion turns the trigger off for the stack: Angular animations run on the Web
+         Animations API, which the global CSS reduce-motion rule does not reach. Escape closes
+         the newest persistent toast while focus is inside the stack. -->
+    <div
+      class="toast-stack"
+      role="status"
+      aria-atomic="false"
+      aria-relevant="additions"
+      [@.disabled]="reducedMotion"
+      (focusin)="rememberFocus($event)"
+      (keydown.escape)="dismissNewestPersistent()"
+    >
       <div
         *ngFor="
           let t of toastService.toasts$ | async;
@@ -30,10 +42,20 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
         [class.is-persistent]="t.durationMs <= 0"
         [class.is-queued]="toastService.isQueued(i, n)"
         [@toastAnim]
-        (click)="toastService.dismiss(t.id)"
+        (click)="dismiss(t.id)"
       >
         <span class="toast-icon" aria-hidden="true">{{ t.icon }}</span>
         <span class="toast-msg">{{ t.message }}</span>
+        <!-- A toast that stays until closed needs a way to close it that a keyboard reaches. A
+             waiting toast has none: it is out of sight, so it must be out of the tab order. -->
+        <button
+          *ngIf="t.durationMs <= 0 && !toastService.isQueued(i, n)"
+          type="button"
+          class="toast-close"
+          aria-label="Dismiss notification"
+        >
+          <span aria-hidden="true">✕</span>
+        </button>
       </div>
     </div>
   `,
@@ -67,7 +89,42 @@ export class ToastContainerComponent {
     return this.isPhone();
   }
 
+  private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Where focus was before it entered the stack, so closing a toast hands it back. */
+  private returnFocusTo: HTMLElement | null = null;
+
   constructor(public toastService: ToastService) {}
+
+  /** Read on every change detection, so switching the setting takes effect on the next toast. */
+  get reducedMotion(): boolean {
+    return motionReduced(this.document);
+  }
+
+  rememberFocus(event: FocusEvent): void {
+    const from = event.relatedTarget;
+    if (from instanceof HTMLElement && !this.host.nativeElement.contains(from)) {
+      this.returnFocusTo = from;
+    }
+  }
+
+  dismiss(id: number): void {
+    const hadFocus = this.host.nativeElement.contains(this.document.activeElement);
+    this.toastService.dismiss(id);
+    if (hadFocus && this.returnFocusTo?.isConnected) this.returnFocusTo.focus();
+  }
+
+  dismissNewestPersistent(): void {
+    const toasts = this.toastService.toasts$;
+    let list: Toast[] = [];
+    toasts.subscribe((t) => (list = t)).unsubscribe();
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].durationMs <= 0 && !this.toastService.isQueued(i, list.length)) {
+        this.dismiss(list[i].id);
+        return;
+      }
+    }
+  }
 
   trackById(_: number, t: Toast): number {
     return t.id;
