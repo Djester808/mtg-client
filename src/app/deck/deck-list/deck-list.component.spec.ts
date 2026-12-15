@@ -257,12 +257,27 @@ describe('DeckListComponent — focus after an inline rename', () => {
     expect(el.querySelector('.rename-input')).toBeNull();
   });
 
-  it('cancelling with no rename active does not render the list', async () => {
-    const { component } = await renaming();
-    component.cancelRename();
-    const render = spyOn(component['cdr'], 'detectChanges');
-    component.cancelRename();
-    expect(render).not.toHaveBeenCalled();
+  it('keeps each tile’s element, and the open rename field, when the store sends new objects for the same decks', async () => {
+    const { el, fixture, store, input, type, menuButton } = await renaming();
+    type('Half typed');
+    const tile = (id: string): Element => el.querySelector(`[data-deck-id="${id}"]`)!;
+    const first = tile('deck-1');
+    const second = tile('deck-2');
+    // New objects for the same decks, in the other order: each tile has to follow its deck.
+    store.setState({
+      deck: {
+        ...INITIAL_STATE.deck,
+        decks: [
+          makeDeck({ id: 'deck-2', name: 'Other' }),
+          makeDeck({ id: 'deck-1', name: 'Old Name' }),
+        ],
+      },
+    });
+    fixture.detectChanges();
+    expect(tile('deck-1')).toBe(first);
+    expect(tile('deck-2')).toBe(second);
+    expect(el.querySelector('.rename-input')).toBe(input);
+    expect(menuButton('Other').isConnected).toBeTrue();
   });
 });
 

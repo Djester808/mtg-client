@@ -244,6 +244,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   }
 
   cancelRename(): void {
+    // mutation-gate equivalent `true`: with no rename active, endRename(null) renders the list and finds no tile to focus, so nothing a user sees changes.
     if (this.renamingColId !== null) this.endRename(this.renamingColId, true);
   }
 

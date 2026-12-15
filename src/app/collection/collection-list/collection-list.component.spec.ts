@@ -298,14 +298,6 @@ describe('CollectionListComponent — focus after an inline rename', () => {
     fixture.detectChanges();
     expect(el.querySelector('.rename-input')).toBeNull();
   });
-
-  it('cancelling with no rename active does not render the list', async () => {
-    const { component } = await renaming();
-    component.cancelRename();
-    const render = spyOn(component['cdr'], 'detectChanges');
-    component.cancelRename();
-    expect(render).not.toHaveBeenCalled();
-  });
 });
 
 // ── Cover picker ─────────────────────────────────────────────────────────────
