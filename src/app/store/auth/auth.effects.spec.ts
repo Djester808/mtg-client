@@ -117,6 +117,14 @@ describe('AuthEffects', () => {
     const lists = new HttpRequest('GET', '/api/collections');
     const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
     let cache: OfflineReadCache;
+    // An IndexedDB mutant that never settles fails here in 2.5 s rather than hanging to
+    // StrykerJS's timeout, which restarts Karma (offline-read.interceptor.spec.ts).
+    let usual = 0;
+    beforeAll(() => {
+      usual = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = 2500;
+    });
+    afterAll(() => (jasmine.DEFAULT_TIMEOUT_INTERVAL = usual));
 
     beforeEach(async () => {
       cache = TestBed.inject(OfflineReadCache);

@@ -50,12 +50,27 @@ function refuseIndexedDb(): void {
   });
 }
 
+/**
+ * Call inside a describe. A mutant that leaves an IndexedDB promise unsettled then fails its
+ * spec in 2.5 s instead of hanging to StrykerJS's timeout, which restarts Karma and spent the
+ * mutation gate's whole 15-minute budget on this file. Every spec here settles in well under.
+ */
+function failHangsFast(): void {
+  let usual = 0;
+  beforeAll(() => {
+    usual = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 2500;
+  });
+  afterAll(() => (jasmine.DEFAULT_TIMEOUT_INTERVAL = usual));
+}
+
 /** Blocked site data: indexedDB.open throws at once instead of failing its request. */
 function blockIndexedDb(): void {
   spyOn(indexedDB, 'open').and.throwError(new DOMException('blocked', 'SecurityError'));
 }
 
 describe('offlineReadInterceptor', () => {
+  failHangsFast();
   let http: HttpClient;
   let backend: HttpTestingController;
   let store: MockStore;
@@ -289,6 +304,7 @@ describe('offlineReadInterceptor', () => {
 });
 
 describe('OfflineReadCache', () => {
+  failHangsFast();
   let cache: OfflineReadCache;
 
   beforeEach(async () => {
@@ -328,7 +344,8 @@ describe('OfflineReadCache', () => {
       (await cache.get('alice', read(`/api/decks/d${OFFLINE_MAX_ENTRIES - 1}`), 2_000))?.body,
     ).toBe(OFFLINE_MAX_ENTRIES - 1);
     expect((await storedKeys()).length).toBe(OFFLINE_MAX_ENTRIES);
-  });
+    // Two hundred and one saves: the one spec here that needs more than failHangsFast allows.
+  }, 15_000);
 
   it('deletes a copy from storage once it is past the age limit, not only stops serving it', async () => {
     const gen = cache.generation;
