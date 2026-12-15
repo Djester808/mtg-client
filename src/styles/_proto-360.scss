@@ -83,7 +83,7 @@ app-collection-detail {
   .collection-paging button,
   .cgf-menu-btn {
     background: var(--bg-raised) !important;
-    border: 1px solid var(--border-dim) !important;
+    border: 1px solid var(--border-subtle) !important;
     color: var(--text-primary) !important;
   }
   // Ghost: page navigation reads as a link, not a peer of Add cards.
@@ -114,7 +114,7 @@ app-collection-detail {
   .zoom-group {
     padding: 3px !important;
     background: var(--bg-raised) !important;
-    border: 1px solid var(--border-dim) !important;
+    border: 1px solid var(--border-subtle) !important;
   }
   .sort-group .sort-btn,
   .zoom-group .zoom-btn,
@@ -145,7 +145,7 @@ app-collection-detail {
     font-size: 14px !important;
     padding-block: 0 !important;
     background: var(--bg-raised) !important;
-    border: 1px solid var(--border-dim) !important;
+    border: 1px solid var(--border-subtle) !important;
   }
   .owned-check {
     min-height: var(--ctl-h) !important;
