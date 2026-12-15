@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -54,6 +54,17 @@ class MetadataStub {
   @Input() quantities: unknown;
   @Output() languageChanged = new EventEmitter<string>();
   @Output() saved = new EventEmitter<void>();
+}
+
+/** The page's place in the tree: a default-checked parent with the modal as a child. */
+@Component({
+  standalone: true,
+  imports: [CollectionCardModalComponent],
+  template: `<app-collection-card-modal [groupedTotals]="noGroups" />`,
+})
+class ModalHost {
+  @ViewChild(CollectionCardModalComponent, { static: true }) modal!: CollectionCardModalComponent;
+  readonly noGroups = () => null;
 }
 
 const printing = (scryfallId: string) => ({ scryfallId }) as PrintingDto;
@@ -151,17 +162,17 @@ describe('CollectionCardModalComponent', () => {
   }
 
   /**
-   * Rendered once, then only re-checked by `fixture.detectChanges()`. The component is
-   * OnPush, so a change it does not mark for check never reaches the screen.
+   * Rendered inside a host, the way the page holds it, then only re-checked by
+   * `fixture.detectChanges()`. The modal is OnPush, so a change it does not mark for check
+   * never reaches the screen.
    */
   function render(): {
-    fixture: ComponentFixture<CollectionCardModalComponent>;
+    fixture: ComponentFixture<ModalHost>;
     shown: () => CardModalStub | null;
   } {
-    const fixture = TestBed.createComponent(CollectionCardModalComponent);
-    modal = fixture.componentInstance;
-    modal.groupedTotals = () => null;
+    const fixture = TestBed.createComponent(ModalHost);
     fixture.detectChanges();
+    modal = fixture.componentInstance.modal;
     return {
       fixture,
       shown: () =>
