@@ -1016,4 +1016,100 @@ describe('collection card changes apply the returned totals', () => {
     );
     expect(state.activeCollection!.pageData).toEqual(pageData());
   });
+
+  it('takes a removed row off the page at once and drops the page count by one', () => {
+    const state = collectionReducer(
+      viewing('a', 'b'),
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b']);
+    expect(state.activeCollection!.pageData).toEqual(pageData({ total: 29 }));
+  });
+
+  it('takes a removed row off a collection that has no page data', () => {
+    const base: CollectionState = {
+      ...initialState(),
+      activeCollection: makeCollectionDetail({
+        cards: [makeCollectionCard({ id: 'a' }), makeCollectionCard({ id: 'b' })],
+      }),
+    };
+    const state = collectionReducer(
+      base,
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+    );
+    expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b']);
+    expect(state.activeCollection!.name).toBe('My Collection');
+    expect(state.activeCollection!.pageData).toBeUndefined();
+  });
+
+  it('replaces only the row an add folded into, and leaves the other rows', () => {
+    const state = collectionReducer(
+      viewing('a', 'b'),
+      CollectionActions.addCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'b', quantity: 4 }),
+        summary,
+      }),
+    );
+    expect(state.activeCollection!.cards.map((c) => [c.id, c.quantity])).toEqual([
+      ['a', 1],
+      ['b', 4],
+    ]);
+  });
+
+  it('replaces only the edited row when the last edit settles', () => {
+    const state = collectionReducer(
+      viewing('a', 'b'),
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'b', quantity: 7 }),
+        summary,
+      }),
+    );
+    expect(state.activeCollection!.cards.map((c) => [c.id, c.quantity])).toEqual([
+      ['a', 1],
+      ['b', 7],
+    ]);
+  });
+
+  // A late answer for a collection the user has left must not touch the one on screen.
+  describe('leaves another collection on screen alone', () => {
+    const answers = [
+      ['removeCard', CollectionActions.removeCard({ collectionId: 'other', cardId: 'a' })],
+      [
+        'moveCardsSuccess',
+        CollectionActions.moveCardsSuccess({
+          collectionId: 'other',
+          result: {
+            cardsMoved: 1,
+            cardsFolded: 0,
+            copiesTransferred: 1,
+            removedCardIds: ['a'],
+            summary,
+          },
+          targetName: 'Other',
+        }),
+      ],
+      [
+        'updateCardSuccess',
+        CollectionActions.updateCardSuccess({
+          collectionId: 'other',
+          card: makeCollectionCard({ id: 'a', quantity: 9 }),
+          summary,
+        }),
+      ],
+    ] as const;
+
+    for (const [name, action] of answers) {
+      it(`on ${name}`, () => {
+        const base = viewing('a');
+        expect(collectionReducer(base, action)).toBe(base);
+      });
+
+      it(`on ${name} with no collection open`, () => {
+        const base = initialState();
+        expect(collectionReducer(base, action)).toBe(base);
+      });
+    }
+  });
 });

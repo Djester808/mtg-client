@@ -606,6 +606,36 @@ describe('CollectionEffects — one request per card change', () => {
     );
   });
 
+  // An API from before MtgEngine#115 answers a remove with 204 and no body.
+  it('treats a remove answered with no body as done and refetches the page', () => {
+    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    http.expectOne('/api/collections/col-1/cards/a').flush(null, { status: 204, statusText: '' });
+    expect(out.map((a) => a.type)).not.toContain(CollectionActions.removeCardFailure.type);
+    expect(out).toContain(
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary: null }),
+    );
+    expect(pageQueries().length).toBe(1);
+  });
+
+  // The page closed (or never had page data) before the answer came: nothing to refetch, and
+  // the effect must keep running for the next change.
+  for (const [name, active] of [
+    ['no collection is open', null],
+    ['the open collection has no page data', { id: 'col-1', cards: [] }],
+  ] as const) {
+    it(`does not refetch when ${name}, and keeps handling later changes`, () => {
+      state.next({ collection: { activeCollection: active, pendingCardUpdates: {} } });
+      for (const cardId of ['a', 'b']) {
+        actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId }));
+        http
+          .expectOne(`/api/collections/col-1/cards/${cardId}`)
+          .flush({ rows: [], removedIds: [cardId], summary });
+      }
+      expect(pageQueries().length).toBe(0);
+      expect(out.filter((a) => a.type === CollectionActions.removeCardSuccess.type).length).toBe(2);
+    });
+  }
+
   it('keeps the totals off the row it stores for an add or an edit', () => {
     actions.next(CollectionActions.addCard({ collectionId: 'col-1', request: { oracleId: 'o' } }));
     http.expectOne('/api/collections/col-1/cards').flush({ ...row, summary });
