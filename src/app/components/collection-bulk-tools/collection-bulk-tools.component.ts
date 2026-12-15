@@ -62,7 +62,7 @@ export class CollectionBulkToolsComponent implements OnDestroy {
         [...this.selectedIds],
         this.action,
         this.usesTag ? this.tag : null,
-        this.condition || null,
+        this.action === 'condition' ? this.condition || null : null,
       )
       .subscribe({
         next: (result) => {

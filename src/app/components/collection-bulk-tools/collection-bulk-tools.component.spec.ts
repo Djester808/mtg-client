@@ -133,6 +133,15 @@ describe('CollectionBulkToolsComponent', () => {
     expect(sentBody('condition').tag).toBeNull();
   });
 
+  it('sends the chosen condition for set-condition only', () => {
+    expect(sentBody('condition')).toEqual(
+      jasmine.objectContaining({ action: 'condition', condition: 'NM' }),
+    );
+    for (const action of ['tag', 'untag', 'remove'] as const) {
+      expect(sentBody(action).condition).toBeNull();
+    }
+  });
+
   it('asks for everything again when an older API sends no changes', () => {
     const tools = open('remove');
     tools.apply();
