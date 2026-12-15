@@ -8,6 +8,7 @@ import { inject } from '@angular/core';
 import { CopyLanguagePickerComponent } from '../../components/copy-language-picker/copy-language-picker.component';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { CollectionCopiesService, CopyFinish } from './collection-copies.service';
 import {
   Component,
   OnInit,
@@ -85,6 +86,11 @@ export type CollectionLayout = 'list' | 'visual';
  * collection grid has no ordering to drag.
  */
 export type CollectionDensity = 'full' | 'half' | 'name';
+
+/** What the search panel knows about the copy it is taking away. */
+type PanelCopyContext = { scryfallId?: string | null; language: string };
+
+const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
 
 @Component({
   selector: 'app-collection-detail',
@@ -210,14 +216,21 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   readonly paging = inject(CollectionPageService);
   readonly queries = inject(CollectionQueryState);
   private readonly breakpoints = inject(BreakpointsService);
+  private readonly copies = inject(CollectionCopiesService);
   getGroups(collection: CollectionDetailDto): CardSection[] {
-    const rows = this.paging.rows(
-      collection,
+    return this.filterRules.sections(this.filteredCards(collection), this.groupMode);
+  }
+
+  /**
+   * Hands the page service the collection the grid shows and the query its controls
+   * describe; it refetches when the query changed. Called when either changes, never from
+   * the template. The grid is not on screen in swap mode, so its query waits until it is.
+   */
+  private syncPaging(col: CollectionDetailDto | null): void {
+    if (!col || this.swapMode) return;
+    this.paging.rows(
+      col,
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
-    );
-    return this.filterRules.sections(
-      this.filteredCards({ ...collection, cards: rows }),
-      this.groupMode,
     );
   }
 
@@ -521,6 +534,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
     this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
     this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
+      this.shown = col;
+      this.syncPaging(col);
+      // mutation-gate equivalent `["Stryker was here"]`: a string has no id, so it matches no draft
+      this.dropSavedNoteDrafts(col?.cards ?? []);
       if (col?.pageData && this.selectedCard) this.loadModalRows(this.selectedCard);
       // The sheet's card left the page (its last copy was removed): forget it, so an Undo
       // that brings the card back does not reopen a sheet nobody asked for.
@@ -540,6 +557,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moveTargets$ = this.store
       .select(selectCollections)
       .pipe(map((cols) => cols.filter((c) => c.id !== this.collectionId)));
+    // The store handed its collection over before bind() started the page service afresh.
+    this.syncPaging(this.shown);
     const savedZoom = localStorage.getItem('collection-zoom');
     if (savedZoom) this.zoomLevel = Math.max(0.5, Math.min(2.0, parseFloat(savedZoom) || 1.0));
 
@@ -558,6 +577,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       .subscribe((p) => {
         this.layout = p.collectionLayout ?? 'visual';
         if (p.collectionGroup) this.groupMode = p.collectionGroup as CardGroupMode;
+        this.syncPaging(this.shown);
         this.cdr.markForCheck();
       });
   }
@@ -591,6 +611,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.swapMode = !this.swapMode;
     this.showSearchPanel = this.swapMode;
     localStorage.setItem('collection-swap-mode', this.swapMode ? '1' : '0');
+    this.syncPaging(this.shown);
     this.cdr.markForCheck();
   }
 
@@ -657,55 +678,22 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  onPanelDecrementNormal(
-    oracleId: string,
-    context?: { scryfallId?: string | null; language: string },
-  ): void {
-    this.collectionForOracle(oracleId).subscribe((col) => {
-      if (!col) return;
-      const card = context
-        ? this.filterRules.ownedEntry(col.cards, oracleId, context.scryfallId, context.language)
-        : col.cards.find((c) => c.oracleId === oracleId);
-      if (!card || card.quantity <= 0) return;
-      if (card.quantity === 1 && card.quantityFoil === 0 && (card.quantityEtched ?? 0) === 0) {
-        this.store.dispatch(
-          CollectionActions.removeCard({ collectionId: this.collectionId, cardId: card.id }),
-        );
-      } else {
-        this.store.dispatch(
-          CollectionActions.updateCard({
-            collectionId: this.collectionId,
-            cardId: card.id,
-            request: { quantity: card.quantity - 1, quantityFoil: card.quantityFoil },
-          }),
-        );
-      }
-    });
+  onPanelDecrementNormal(oracleId: string, context?: PanelCopyContext): void {
+    this.panelDecrement(oracleId, 'normal', context);
   }
 
-  onPanelDecrementFoil(
-    oracleId: string,
-    context?: { scryfallId?: string | null; language: string },
-  ): void {
+  onPanelDecrementFoil(oracleId: string, context?: PanelCopyContext): void {
+    this.panelDecrement(oracleId, 'foil', context);
+  }
+
+  /** The search panel names a card, and the printing and language when it knows them. */
+  private panelDecrement(oracleId: string, finish: CopyFinish, context?: PanelCopyContext): void {
     this.collectionForOracle(oracleId).subscribe((col) => {
       if (!col) return;
       const card = context
         ? this.filterRules.ownedEntry(col.cards, oracleId, context.scryfallId, context.language)
         : col.cards.find((c) => c.oracleId === oracleId);
-      if (!card || card.quantityFoil <= 0) return;
-      if (card.quantityFoil === 1 && card.quantity === 0 && (card.quantityEtched ?? 0) === 0) {
-        this.store.dispatch(
-          CollectionActions.removeCard({ collectionId: this.collectionId, cardId: card.id }),
-        );
-      } else {
-        this.store.dispatch(
-          CollectionActions.updateCard({
-            collectionId: this.collectionId,
-            cardId: card.id,
-            request: { quantity: card.quantity, quantityFoil: card.quantityFoil - 1 },
-          }),
-        );
-      }
+      if (card) this.copies.adjustCopies(this.collectionId, card, finish, -1);
     });
   }
 
@@ -981,14 +969,28 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   filteredCards(collection: CollectionDetailDto): CollectionCardDto[] {
+    return this.gridView(collection).rows;
+  }
+
+  /**
+   * What the grid shows of a collection: its rows, and when grouping, every owned row per
+   * card. A pure read the template can call on every pass; the filter service memoizes both
+   * the filter and the grouping on their inputs.
+   */
+  private gridView(collection: CollectionDetailDto): {
+    rows: CollectionCardDto[];
+    members: ReadonlyMap<string, CollectionCardDto[]>;
+  } {
     const matching = collection.pageData
       ? collection.cards
       : this.filterRules.apply(collection.cards, this.filters.toState());
-    if (!this.groupSameCard) return matching;
-    const { rows, members } = this.filterRules.group(matching, this.groupChoice);
-    this.groupMembers = members;
-    return rows;
+    return this.groupSameCard
+      ? this.filterRules.group(matching, this.groupChoice)
+      : { rows: matching, members: NO_MEMBERS };
   }
+
+  /** The collection the store holds now: the one every card-only lookup below reads. */
+  private shown: CollectionDetailDto | null = null;
 
   // ---- Grouping the same card across sets --------------------------
   //
@@ -1003,14 +1005,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** Grouped mode only: the printing the user picked to represent a card. */
   private groupChoice = new Map<string, string>();
   /** Every owned row per card, keyed by oracleId — the rows behind a grouped tile. */
-  private groupMembers = new Map<string, CollectionCardDto[]>();
+  private get groupMembers(): ReadonlyMap<string, CollectionCardDto[]> {
+    return this.shown ? this.gridView(this.shown).members : NO_MEMBERS;
+  }
 
   toggleGroupSameCard(): void {
     this.groupSameCard = !this.groupSameCard;
     this.onFiltersChanged();
-    // Stale group state would otherwise survive a round-trip through ungrouped mode
-    // and resurrect a display choice for a printing that has since been moved away.
-    this.groupMembers = new Map();
     this.cdr.markForCheck();
   }
 
@@ -1104,71 +1105,26 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  incrementNormal(card: CollectionCardDto): void {
+  private adjustCurrent(card: CollectionCardDto, finish: CopyFinish, delta: number): void {
     this.withCurrent(card, (cur) =>
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: cur.id,
-          request: { quantity: cur.quantity + 1, quantityFoil: cur.quantityFoil },
-        }),
-      ),
+      this.copies.adjustCopies(this.collectionId, cur, finish, delta),
     );
+  }
+
+  incrementNormal(card: CollectionCardDto): void {
+    this.adjustCurrent(card, 'normal', 1);
   }
 
   decrementNormal(card: CollectionCardDto): void {
-    this.withCurrent(card, (cur) => {
-      if (cur.quantity <= 0) return;
-      if (cur.quantity === 1 && cur.quantityFoil === 0 && (cur.quantityEtched ?? 0) === 0) {
-        this.removeCard(cur);
-        return;
-      }
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: cur.id,
-          request: { quantity: cur.quantity - 1, quantityFoil: cur.quantityFoil },
-        }),
-      );
-    });
+    this.adjustCurrent(card, 'normal', -1);
   }
 
   incrementFoil(card: CollectionCardDto): void {
-    this.withCurrent(card, (cur) =>
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: cur.id,
-          request: { quantity: cur.quantity, quantityFoil: cur.quantityFoil + 1 },
-        }),
-      ),
-    );
+    this.adjustCurrent(card, 'foil', 1);
   }
 
   decrementFoil(card: CollectionCardDto): void {
-    this.withCurrent(card, (cur) => {
-      if (cur.quantityFoil <= 0) return;
-      if (cur.quantityFoil === 1 && cur.quantity === 0 && (cur.quantityEtched ?? 0) === 0) {
-        this.removeCard(cur);
-        return;
-      }
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: cur.id,
-          request: { quantity: cur.quantity, quantityFoil: cur.quantityFoil - 1 },
-        }),
-      );
-    });
-  }
-
-  removeCard(card: CollectionCardDto): void {
-    this.store.dispatch(
-      CollectionActions.removeCard({
-        collectionId: this.collectionId,
-        cardId: card.id,
-      }),
-    );
+    this.adjustCurrent(card, 'foil', -1);
   }
 
   // ---- Display helpers ------------------------------------------
@@ -1188,6 +1144,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         next: (rows) => {
           if (this.selectedCard?.oracleId === card.oracleId && request === this.modalRowsRequest) {
             this.modalRows = rows;
+            this.dropSavedNoteDrafts(rows);
             this.cdr.markForCheck();
           }
         },
@@ -1231,20 +1188,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   modalChangeEtched(col: CollectionDetailDto, card: CollectionCardDto, delta: number): void {
     const entry = this.viewedEntry(col, card);
     if (entry?.id) {
-      const quantityEtched = Math.max(0, (entry.quantityEtched ?? 0) + delta);
-      if (quantityEtched + entry.quantity + entry.quantityFoil === 0) {
-        this.store.dispatch(
-          CollectionActions.removeCard({ collectionId: col.id, cardId: entry.id }),
-        );
-      } else {
-        this.store.dispatch(
-          CollectionActions.updateCard({
-            collectionId: col.id,
-            cardId: entry.id,
-            request: { quantity: entry.quantity, quantityFoil: entry.quantityFoil, quantityEtched },
-          }),
-        );
-      }
+      this.copies.adjustCopies(col.id, entry, 'etched', delta);
     } else if (delta > 0 && this.modalViewScryfallId) {
       this.store.dispatch(
         CollectionActions.addCard({
@@ -1265,13 +1209,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   modalIncrementNormal(col: CollectionDetailDto, card: CollectionCardDto): void {
     const entry = this.viewedEntry(col, card);
     if (entry?.id) {
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: entry.id,
-          request: { quantity: entry.quantity + 1, quantityFoil: entry.quantityFoil },
-        }),
-      );
+      this.copies.adjustCopies(this.collectionId, entry, 'normal', 1);
     } else if (this.modalViewScryfallId) {
       this.store.dispatch(
         CollectionActions.addCard({
@@ -1291,32 +1229,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   modalDecrementNormal(col: CollectionDetailDto, card: CollectionCardDto): void {
     const entry = this.viewedEntry(col, card);
-    if (!entry?.id || entry.quantity <= 0) return;
-    if (entry.quantity === 1 && entry.quantityFoil === 0 && (entry.quantityEtched ?? 0) === 0) {
-      this.store.dispatch(
-        CollectionActions.removeCard({ collectionId: this.collectionId, cardId: entry.id }),
-      );
-    } else {
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: entry.id,
-          request: { quantity: entry.quantity - 1, quantityFoil: entry.quantityFoil },
-        }),
-      );
-    }
+    if (entry?.id) this.copies.adjustCopies(this.collectionId, entry, 'normal', -1);
   }
 
   modalIncrementFoil(col: CollectionDetailDto, card: CollectionCardDto): void {
     const entry = this.viewedEntry(col, card);
     if (entry?.id) {
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: entry.id,
-          request: { quantity: entry.quantity, quantityFoil: entry.quantityFoil + 1 },
-        }),
-      );
+      this.copies.adjustCopies(this.collectionId, entry, 'foil', 1);
     } else if (this.modalViewScryfallId) {
       this.store.dispatch(
         CollectionActions.addCard({
@@ -1337,20 +1256,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   modalDecrementFoil(col: CollectionDetailDto, card: CollectionCardDto): void {
     const entry = this.viewedEntry(col, card);
-    if (!entry?.id || entry.quantityFoil <= 0) return;
-    if (entry.quantityFoil === 1 && entry.quantity === 0 && (entry.quantityEtched ?? 0) === 0) {
-      this.store.dispatch(
-        CollectionActions.removeCard({ collectionId: this.collectionId, cardId: entry.id }),
-      );
-    } else {
-      this.store.dispatch(
-        CollectionActions.updateCard({
-          collectionId: this.collectionId,
-          cardId: entry.id,
-          request: { quantity: entry.quantity, quantityFoil: entry.quantityFoil - 1 },
-        }),
-      );
-    }
+    if (entry?.id) this.copies.adjustCopies(this.collectionId, entry, 'foil', -1);
   }
 
   getAlsoOwnedIds(col: CollectionDetailDto): string[] {
@@ -1378,14 +1284,15 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // ---- Modal notes -----------------------------------------------
 
   noteDraftValue(entry: CollectionCardDto): string {
-    const stored = entry.notes ?? '';
-    if (!this.noteDraft.has(entry.id)) return stored;
-    const draft = this.noteDraft.get(entry.id)!;
-    if (draft === stored) {
-      this.noteDraft.delete(entry.id);
-      return stored;
+    return this.noteDraft.get(entry.id) ?? entry.notes ?? '';
+  }
+
+  /** A draft the store now holds as the saved note is done: the saved note shows again. */
+  private dropSavedNoteDrafts(rows: CollectionCardDto[]): void {
+    for (const [id, draft] of this.noteDraft) {
+      const row = rows.find((c) => c.id === id);
+      if (row && draft === (row.notes ?? '')) this.noteDraft.delete(id);
     }
-    return draft;
   }
 
   setNoteDraft(entryId: string, value: string): void {
