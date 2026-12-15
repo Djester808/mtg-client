@@ -212,6 +212,128 @@ visible focus, keyboard, labels, reduced motion); no overflow at 375 px; capture
 sizes, inspected; the worst-case data pass; no new one-off component where a shared one
 exists.
 
+## Controls, motion and card assets — one system
+
+Set by the collection page redesign (Djester808/MtgEngine#364,
+prototype https://claude.ai/artifact/HVVYGusRyqhbDH2xtVceLG, board 4). The collection
+page used four button sizes at once: 26 px pills, 36–44 px header buttons, borderless
+text links, and 22 px steppers. Every new or changed control follows this section.
+
+### Controls
+
+Use tokens, never literal values. The values marked *new* do not exist yet; the collection
+redesign adds them to `global.scss`. Until then, match the value.
+
+| Token | Desktop | Phone (`upto($bp-phone)`) |
+|---|---|---|
+| `--ctl-h` *new* | 36 px | 44 px (`$tap-min`) |
+| `--ctl-radius` *new* | 8 px | 8 px |
+| Surface | `--bg-raised` (#1b1b1f), hover #26262c *new* `--ctl-hover` | same |
+| Border | 1 px #34343c *new* `--ctl-border`, hover #4a4a54 | same |
+| Popover / menu surface | #16161a, radius 12, shadow `0 16px 40px rgba(0,0,0,.55)` | sheet instead |
+| Accent | `--accent` (#b800e0), hover #c71ff0, text `--on-accent` | same |
+| Label | 600 13 px `--font-body` | 600 14 px |
+
+- **Every button, select, segmented control, switch, input and stepper is `--ctl-h` tall.**
+  Density exceptions follow the tap-target rule above and are counted.
+- **Button variants:** default, primary (accent fill), danger (`--red-accent`), and quiet
+  (text only). Quiet is allowed only inside a popover, sheet or dialog, never as the action
+  in a bar. A borderless link was the reason "Move to…" in the select bar read as nothing.
+- **Every control draws every state:**
+  - hover, for hover-capable pointers only (`@media (hover: hover)`)
+  - `:focus-visible`: a 2 px `--focus` outline with a 2 px offset
+  - pressed: scale .97
+  - on, with `aria-pressed` or `aria-checked`
+  - disabled: 40 % opacity, with the reason in a tooltip
+  - loading: a spinner replaces the icon and the width is kept
+- **Segmented control:** an accent thumb slides under the chosen option.
+- **Switch:** 40×24 with a knob that slides 16 px.
+- **Select:** a custom caret, at the same height and border as a button.
+- **Every action names itself.** No unlabelled "⋯" and no icon-only buttons in a header or
+  bar. The one exception is an icon toggle with an accessible name, such as hide value.
+
+### Motion
+
+Emil Kowalski's rules apply:
+- UI motion stays under 300 ms.
+- Ease-out is `cubic-bezier(.23,1,.32,1)` (*new* `--ease-out`). Sheets use
+  `cubic-bezier(.32,.72,0,1)` (*new* `--ease-drawer`).
+- Only `transform` and `opacity` animate.
+- Nothing scales from 0.
+- Popovers grow from their trigger.
+
+| Element | Effect | Duration |
+|---|---|---|
+| Any press | scale .97 | 100 ms |
+| Hover colour | background, border | 150 ms |
+| Popover / menu | fade + scale .98→1 from the trigger | 150 ms in, 100 ms out |
+| Dialog | fade + rise 8 px + scale .97→1 | 200 ms |
+| Bottom sheet | slide up (`--ease-drawer`) | 300 ms |
+| Backdrop | fade, linear | 200 ms |
+| Segmented thumb / switch knob | translateX | 220 / 200 ms |
+| Sort direction arrow | rotate 180° | 220 ms |
+| Filter token | pop in | 200 ms |
+| Selection checkbox | fade + scale .8→1, tick draws | 150 / 180 ms |
+| Selection bar | rise from the bottom | 280 ms |
+| Card added | accent ring pulse | 700 ms |
+| Tile hover | lift 3 px + shadow | 200 ms |
+
+- **Never animate** typing, filter results re-rendering, paging, or a repeated keyboard
+  action.
+- **`prefers-reduced-motion: reduce`:** every transform becomes an instant change. Only
+  opacity fades of 100 ms or less stay.
+
+### Patterns
+
+- **One command bar over stacked control rows.** The bar holds
+  `[search with Aa / ab / .* toggles] [Filters (n)] [View: Grid · Name ↑] [Select]`.
+  - Filters and View open a popover on desktop and a sheet on a phone.
+  - The View button shows a live summary of the current view.
+  - Applied filters appear as removable 28 px tokens in one row, ending in "Clear all".
+    The row shows only while a filter is on.
+- **Selection must look like it can do something:**
+  - visible checkboxes and a 3 px accent ring on each selected card
+  - a bottom bar with the count, "Select all N on this page", "Clear", the actions as real
+    buttons, and "Done"
+  - an undo banner after every bulk action
+  - a selection that never includes cards the filters hide
+- **Phone:**
+  - The header title is a button that opens a sheet with the object's secondary actions
+    (value, insights, import, export, cover).
+  - The main controls are a row of equal 44 px buttons.
+  - A full-height Filters sheet has a sticky footer button, "Show N cards", with the
+    plural correct.
+  - A tap on a tile opens `app-tile-qty-sheet`.
+
+### A prototype is a layout sketch, never a pixel spec
+
+Design prototypes, such as canvas boards and HTML mockups, draw cards as coloured blocks
+and leave icons out. They show **where controls go and how they behave**. An earlier
+redesign was built from a prototype as if it were the finished look, and the page lost its
+card images and symbols. So:
+
+- **Build the layout and behaviour the prototype shows.** Everything it simplifies keeps the
+  shipped component, unchanged:
+  - `app-card-tile` with `tileImage()`, the flip button, `is-foil` and the `qty-pill`
+    badges
+  - `app-mana-cost`
+  - `app-set-icon`
+  - the mana-font chips in `app-filter-chips`
+  - Bootstrap Icons (`bi bi-*`)
+- **Before and after captures of the same data show the same card images, mana symbols and
+  set symbols.** A coloured block where a card was is a regression, whatever the prototype
+  drew.
+- An issue built from a prototype says which parts are sketch and which parts are spec.
+
+### Card assets — always the real ones
+
+- **Card images:** every tile and list row shows the card's own image, as `tileImage()`
+  does.
+- **Mana costs and colour chips:** mana-font, the way `app-mana-cost` uses it:
+  `<i class="ms ms-cost ms-shadow ms-g">`. Never coloured dots or letters.
+- **Set symbols:** `app-set-icon`, the Scryfall SVG with `invert(88%)` at 1.45em, beside the
+  set code.
+
 ## Knowledge docs — they live in the API repo, read them there
 
 This file loads automatically every session; the API's knowledge docs do not, and they
