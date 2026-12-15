@@ -20,24 +20,6 @@ import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-men
 import { CollectionCardDto } from '../../models/collection.models';
 import { describeHttpError } from '../../utils/http-error.utils';
 
-/** The API's caps on a finish's tags (`CollectionMetadataService.NormalizeTags`). */
-export const MAX_TAGS = 20;
-export const MAX_TAG_LENGTH = 64;
-
-const FINISH_LABELS: Record<string, string> = {
-  nonfoil: 'Nonfoil',
-  foil: 'Foil',
-  etched: 'Etched',
-};
-const CONDITIONS: SelectMenuOption[] = [
-  { value: '', label: 'Not specified' },
-  { value: 'NM', label: 'Near mint' },
-  { value: 'LP', label: 'Lightly played' },
-  { value: 'MP', label: 'Moderately played' },
-  { value: 'HP', label: 'Heavily played' },
-  { value: 'DMG', label: 'Damaged' },
-];
-
 @Component({
   selector: 'app-collection-metadata',
   standalone: true,
@@ -76,7 +58,7 @@ export class CollectionMetadataComponent implements OnChanges {
                 : (row.quantityEtched ?? 0)) > 0,
         )
       : ['nonfoil', 'foil', 'etched'];
-    const options = value.map((f) => ({ value: f, label: FINISH_LABELS[f] }));
+    const options = value.map((f) => ({ value: f, label: this.finishLabels[f] }));
     this.finishMemo = { row, value, options };
     return this.finishMemo;
   }
@@ -87,9 +69,24 @@ export class CollectionMetadataComponent implements OnChanges {
   readonly loaded = signal(false);
   /** Why the last tag typed was not added; cleared by the next one that is. */
   readonly tagMessage = signal('');
-  readonly conditions = CONDITIONS;
-  readonly maxTags = MAX_TAGS;
-  readonly maxTagLength = MAX_TAG_LENGTH;
+  // Instance fields rather than module constants: a module constant is evaluated once per
+  // test run, so every mutant of it reruns the whole suite (the mutation gate timed out on it).
+  private readonly finishLabels: Record<string, string> = {
+    nonfoil: 'Nonfoil',
+    foil: 'Foil',
+    etched: 'Etched',
+  };
+  readonly conditions: SelectMenuOption[] = [
+    { value: '', label: 'Not specified' },
+    { value: 'NM', label: 'Near mint' },
+    { value: 'LP', label: 'Lightly played' },
+    { value: 'MP', label: 'Moderately played' },
+    { value: 'HP', label: 'Heavily played' },
+    { value: 'DMG', label: 'Damaged' },
+  ];
+  /** The API's caps on a finish's tags (`CollectionMetadataService.NormalizeTags`). */
+  readonly maxTags = 20;
+  readonly maxTagLength = 64;
   /** The API's list; until it arrives (or if it fails) the select offers the stored code. */
   readonly languages$ = inject(CardLanguagesService)
     .languages()
@@ -106,7 +103,7 @@ export class CollectionMetadataComponent implements OnChanges {
   constructor(private api: CollectionMetadataApiService) {}
   /** How many tags must go before the API will take the list (a merged row can hold more). */
   get tagsOver(): number {
-    return this.tags.length - MAX_TAGS;
+    return this.tags.length - this.maxTags;
   }
   ngOnChanges() {
     if (!this.finishes.includes(this.finish)) this.finish = this.finishes[0] ?? 'nonfoil';
@@ -154,11 +151,12 @@ export class CollectionMetadataComponent implements OnChanges {
     let message = '';
     for (const tag of this.tagDraft.split(',').map((t) => t.trim())) {
       if (!tag) continue;
-      if (tags.length >= MAX_TAGS) {
-        message = `A card can have up to ${MAX_TAGS} tags.`;
+      if (tags.length >= this.maxTags) {
+        message = `A card can have up to ${this.maxTags} tags.`;
         break;
       }
-      if (tag.length > MAX_TAG_LENGTH) message = `A tag can be up to ${MAX_TAG_LENGTH} characters.`;
+      if (tag.length > this.maxTagLength)
+        message = `A tag can be up to ${this.maxTagLength} characters.`;
       else if (tags.some((t) => t.toLowerCase() === tag.toLowerCase()))
         message = `“${tag}” is already a tag.`;
       else tags.push(tag);
