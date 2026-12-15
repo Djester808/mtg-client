@@ -1,0 +1,367 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Subject, of } from 'rxjs';
+import { CollectionMetadataComponent } from './collection-metadata.component';
+import {
+  CollectionMetadata,
+  CollectionMetadataApiService,
+} from '../../services/collection-metadata-api.service';
+
+// The owned-details form in the card modal (MtgEngine#121): language from the API's list,
+// tags as removable chips with a visible 20 limit, and no per-finish notes box.
+describe('Owned card details form', () => {
+  let api: jasmine.SpyObj<CollectionMetadataApiService>;
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<CollectionMetadataComponent>;
+  let el: HTMLElement;
+
+  const tagsOf = (n: number) => Array.from({ length: n }, (_, i) => `tag${i + 1}`);
+  function open(stored: Partial<CollectionMetadata> = {}, languages = true) {
+    api.get.and.returnValue(
+      of({
+        language: 'en',
+        condition: null,
+        purchasePrice: null,
+        currency: null,
+        tags: [],
+        ...stored,
+      }),
+    );
+    fixture = TestBed.createComponent(CollectionMetadataComponent);
+    fixture.componentRef.setInput('collectionId', 'c1');
+    fixture.componentRef.setInput('rowId', 'r1');
+    fixture.detectChanges();
+    const req = http.expectOne('/api/collections/languages');
+    if (languages)
+      req.flush([
+        { code: 'en', name: 'English' },
+        { code: 'ja', name: 'Japanese' },
+        { code: 'tlh', name: 'Klingon' },
+      ]);
+    else req.flush('down', { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+  }
+  const chips = () =>
+    Array.from(el.querySelectorAll('.tag-chip-name')).map((c) => c.textContent?.trim());
+  const count = () => el.querySelector('.tag-count')?.textContent?.trim();
+  const message = () => el.querySelector('.tag-message')?.textContent?.trim() ?? '';
+  const draft = () => el.querySelector('input[name=tagDraft]') as HTMLInputElement;
+  const save = () => el.querySelector('button[type=submit]') as HTMLButtonElement;
+  function type(text: string, key = 'Enter') {
+    draft().value = text;
+    draft().dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const e = new KeyboardEvent('keydown', { key, cancelable: true });
+    draft().dispatchEvent(e);
+    fixture.detectChanges();
+    return e;
+  }
+  function submit() {
+    save().click();
+    fixture.detectChanges();
+  }
+  const sent = () => api.update.calls.mostRecent().args[2];
+
+  beforeEach(() => {
+    api = jasmine.createSpyObj('CollectionMetadataApiService', ['get', 'update']);
+    api.update.and.returnValue(of(undefined));
+    TestBed.configureTestingModule({
+      imports: [CollectionMetadataComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CollectionMetadataApiService, useValue: api },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    fixture?.destroy();
+    http.verify();
+  });
+
+  describe('language', () => {
+    const button = () => el.querySelector('.cm-language .asm-btn') as HTMLButtonElement;
+
+    it('is a select of the API languages by name, and saves the code picked', () => {
+      open({ language: 'ja' });
+      expect(el.querySelector('input[name=language]')).toBeNull();
+      expect(button().textContent).toContain('Japanese');
+      expect(button().getAttribute('aria-label')).toBe('Language: Japanese');
+      button().click();
+      fixture.detectChanges();
+      const items = Array.from(document.body.querySelectorAll('.asm-menu .app-menu-item'));
+      expect(items.map((i) => i.textContent?.trim())).toEqual(['English', 'Japanese', 'Klingon']);
+      (items[2] as HTMLButtonElement).click();
+      fixture.detectChanges();
+      submit();
+      expect(sent().language).toBe('tlh');
+    });
+
+    it('keeps the stored code, and saves it unchanged, when the list cannot load', () => {
+      open({ language: 'ja' }, false);
+      expect(button().textContent?.trim()).toBe('ja');
+      submit();
+      expect(sent().language).toBe('ja');
+    });
+  });
+
+  describe('tags', () => {
+    it('shows each stored tag as a chip with a count out of 20', () => {
+      open({ tags: ['Trade', 'Binder'] });
+      expect(chips()).toEqual(['Trade', 'Binder']);
+      expect(count()).toBe('2/20');
+      expect(message()).toBe('');
+      expect(el.querySelector('input[name=tags]')).toBeNull();
+    });
+
+    it('shows no chips and 0/20 when the card has none', () => {
+      open();
+      expect(el.querySelectorAll('.tag-chip').length).toBe(0);
+      expect(count()).toBe('0/20');
+    });
+
+    it('adds a trimmed tag on Enter without submitting the form, and saves the list', () => {
+      open({ tags: ['Trade'] });
+      const e = type('  Staples  ');
+      expect(e.defaultPrevented).toBeTrue();
+      expect(api.update).not.toHaveBeenCalled();
+      expect(chips()).toEqual(['Trade', 'Staples']);
+      expect(draft().value).toBe('');
+      expect(count()).toBe('2/20');
+      submit();
+      expect(sent().tags).toEqual(['Trade', 'Staples']);
+    });
+
+    it('adds on a comma, and adds every part of a pasted list', () => {
+      open();
+      const e = type('Deck', ',');
+      expect(e.defaultPrevented).toBeTrue();
+      expect(chips()).toEqual(['Deck']);
+      draft().value = 'a, b,, c';
+      draft().dispatchEvent(new Event('input'));
+      (el.querySelector('.tag-add') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(chips()).toEqual(['Deck', 'a', 'b', 'c']);
+    });
+
+    it('lets other keys type normally', () => {
+      open();
+      const e = type('x', 'a');
+      expect(e.defaultPrevented).toBeFalse();
+      expect(chips()).toEqual([]);
+    });
+
+    it('refuses a tag already on the card in any case, and says so', () => {
+      open({ tags: ['Trade'] });
+      type('trade');
+      expect(chips()).toEqual(['Trade']);
+      expect(message()).toBe('“trade” is already a tag.');
+      type('New');
+      expect(message()).toBe('');
+    });
+
+    it('refuses a tag over 64 characters, and says so', () => {
+      open();
+      type('x'.repeat(65));
+      expect(chips()).toEqual([]);
+      expect(message()).toBe('A tag can be up to 64 characters.');
+      type('y'.repeat(64));
+      expect(chips()).toEqual(['y'.repeat(64)]);
+    });
+
+    it('ignores a blank entry', () => {
+      open();
+      type('   ');
+      expect(chips()).toEqual([]);
+      expect(message()).toBe('');
+    });
+
+    it('removes a chip with its named button', () => {
+      open({ tags: ['Trade', 'Binder', 'Deck'] });
+      const remove = el.querySelectorAll('.tag-chip-remove')[1] as HTMLButtonElement;
+      expect(remove.getAttribute('aria-label')).toBe('Remove tag Binder');
+      remove.click();
+      fixture.detectChanges();
+      expect(chips()).toEqual(['Trade', 'Deck']);
+      expect(count()).toBe('2/20');
+      submit();
+      expect(sent().tags).toEqual(['Trade', 'Deck']);
+    });
+
+    it('blocks a 21st tag at the limit, says why, and still saves the 20', () => {
+      open({ tags: tagsOf(19) });
+      expect(draft().disabled).toBeFalse();
+      expect(el.querySelector('.tag-limit')).toBeNull();
+      type('twenty');
+      expect(count()).toBe('20/20');
+      expect(draft().disabled).toBeTrue();
+      expect((el.querySelector('.tag-add') as HTMLButtonElement).disabled).toBeTrue();
+      expect(el.querySelector('.tag-limit')?.textContent?.trim()).toBe(
+        '20 of 20 tags. Remove one to add another.',
+      );
+      fixture.componentInstance.tagDraft = 'one more';
+      fixture.componentInstance.addTags();
+      fixture.detectChanges();
+      expect(chips().length).toBe(20);
+      expect(save().disabled).toBeFalse();
+      submit();
+      expect(sent().tags.length).toBe(20);
+    });
+
+    it('stops a pasted list at 20 and says the rest did not fit', () => {
+      open({ tags: tagsOf(18) });
+      type('x, y, z');
+      expect(chips().slice(18)).toEqual(['x', 'y']);
+      expect(message()).toBe('A card can have up to 20 tags.');
+    });
+
+    it('shows every tag of a card over the limit, holds Save until it is back to 20, then saves', () => {
+      open({ tags: tagsOf(22) });
+      expect(chips().length).toBe(22);
+      expect(count()).toBe('22/20');
+      expect(el.querySelector('.tag-count')?.classList).toContain('is-over');
+      expect(el.querySelector('.tag-limit')?.textContent?.trim()).toBe(
+        'This card has 22 tags. Remove 2 to save.',
+      );
+      expect(save().disabled).toBeTrue();
+      fixture.componentInstance.save();
+      expect(api.update).not.toHaveBeenCalled();
+      (el.querySelectorAll('.tag-chip-remove')[0] as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(el.querySelector('.tag-limit')?.textContent?.trim()).toBe(
+        'This card has 21 tags. Remove 1 to save.',
+      );
+      expect(save().disabled).toBeTrue();
+      (el.querySelectorAll('.tag-chip-remove')[0] as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(count()).toBe('20/20');
+      expect(el.querySelector('.tag-count')?.classList).not.toContain('is-over');
+      expect(save().disabled).toBeFalse();
+      submit();
+      expect(sent().tags).toEqual(tagsOf(22).slice(2));
+    });
+  });
+
+  it('has no per-finish notes box and sends no notes', () => {
+    open({ tags: ['Trade'] });
+    expect(el.querySelector('textarea')).toBeNull();
+    submit();
+    expect('notes' in sent()).toBeFalse();
+  });
+
+  it('names its finish and condition selects and saves what is picked', () => {
+    open({ condition: 'LP' });
+    const condition = el.querySelector('.cm-condition .asm-btn') as HTMLButtonElement;
+    expect(condition.getAttribute('aria-label')).toBe('Condition: Lightly played');
+    expect(
+      (el.querySelector('.cm-finish .asm-btn') as HTMLButtonElement).getAttribute('aria-label'),
+    ).toBe('Finish: Nonfoil');
+    condition.click();
+    fixture.detectChanges();
+    const items = Array.from(document.body.querySelectorAll('.asm-menu .app-menu-item'));
+    expect(items.map((i) => i.textContent?.trim())).toEqual([
+      'Not specified',
+      'Near mint',
+      'Lightly played',
+      'Moderately played',
+      'Heavily played',
+      'Damaged',
+    ]);
+    (items[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    submit();
+    expect(sent().condition).toBe('NM');
+  });
+
+  it('offers only the finishes the row owns, named, and loads the one picked', () => {
+    fixture = TestBed.createComponent(CollectionMetadataComponent);
+    api.get.and.returnValue(
+      of({ language: 'en', condition: null, purchasePrice: null, currency: null, tags: [] }),
+    );
+    fixture.componentRef.setInput('collectionId', 'c1');
+    fixture.componentRef.setInput('rowId', 'r1');
+    fixture.componentRef.setInput('quantities', {
+      quantity: 1,
+      quantityFoil: 2,
+      quantityEtched: 1,
+    } as never);
+    fixture.detectChanges();
+    http.expectOne('/api/collections/languages').flush([]);
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+    const page = fixture.componentInstance;
+    expect(page.finishOptions).toBe(page.finishOptions);
+    (el.querySelector('.cm-finish .asm-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const items = Array.from(document.body.querySelectorAll('.asm-menu .app-menu-item'));
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['Nonfoil', 'Foil', 'Etched']);
+    (items[2] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(api.get.calls.mostRecent().args).toEqual(['c1', 'r1', 'etched']);
+    submit();
+    expect(sent().finish).toBe('etched');
+  });
+
+  it('saves the code of every condition', () => {
+    open();
+    const codes: (string | null)[] = [];
+    for (let i = 0; i < 6; i++) {
+      (el.querySelector('.cm-condition .asm-btn') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      (document.body.querySelectorAll('.asm-menu .app-menu-item')[i] as HTMLButtonElement).click();
+      fixture.detectChanges();
+      submit();
+      codes.push(sent().condition);
+    }
+    expect(codes).toEqual([null, 'NM', 'LP', 'MP', 'HP', 'DMG']);
+  });
+
+  it('clears a half-typed tag and its message when another finish loads', () => {
+    open({ tags: ['Trade'] });
+    type('trade');
+    draft().value = 'half';
+    draft().dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(message()).not.toBe('');
+    fixture.componentInstance.selectFinish('foil');
+    fixture.detectChanges();
+    expect(draft().value).toBe('');
+    expect(message()).toBe('');
+  });
+
+  it('clears a refusal message when a chip is removed, and keeps the other chips in place', () => {
+    open({ tags: ['Trade', 'Binder', 'Deck'] });
+    const deck = el.querySelectorAll('.tag-chip')[2];
+    type('trade');
+    expect(message()).not.toBe('');
+    (el.querySelectorAll('.tag-chip-remove')[0] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(message()).toBe('');
+    expect(el.querySelectorAll('.tag-chip')[1]).toBe(deck);
+  });
+
+  it('sends one save at a time', () => {
+    open();
+    api.update.and.returnValue(new Subject<void>());
+    fixture.componentInstance.save();
+    fixture.componentInstance.save();
+    expect(api.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('sizes its controls 36 px with a mouse at desktop width', () => {
+    open({ tags: ['Trade'] });
+    const tall = (s: string) => (el.querySelector(s) as HTMLElement).getBoundingClientRect().height;
+    for (const s of [
+      '.cm-language .asm-btn',
+      'input[name=tagDraft]',
+      '.tag-add',
+      '.tag-chip',
+      '.tag-chip-remove',
+      'button[type=submit]',
+    ])
+      expect(tall(s)).withContext(s).toBe(36);
+  });
+});

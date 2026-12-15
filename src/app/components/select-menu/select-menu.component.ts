@@ -48,6 +48,9 @@ export interface SelectMenuOption {
       [class.is-open]="open"
       [disabled]="disabled"
       [title]="selected?.title ?? selected?.label ?? placeholder"
+      [attr.aria-label]="ariaLabel ? ariaLabel + ': ' + (selected?.label ?? placeholder) : null"
+      aria-haspopup="true"
+      [attr.aria-expanded]="open"
       (click)="toggle($event)"
     >
       <app-set-icon
@@ -173,6 +176,8 @@ export class SelectMenuComponent implements OnDestroy {
   @Input() emptyLabel = 'Loading…';
   @Input() disabled = false;
   @Input() hasError = false;
+  /** What the select chooses ("Language"); the button is then named "Language: English". */
+  @Input() ariaLabel: string | null = null;
 
   @Output() valueChange = new EventEmitter<string>();
   /** Fires when the menu opens — lazy option loaders (printings) hook this. */

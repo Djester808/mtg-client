@@ -1,39 +1,39 @@
 <section class="collection-metadata">
   <h3>Owned card details</h3>
-  <p>
-    Purchase details and finish notes are private to you. Changes apply only to the selected finish.
-  </p>
-  <label
-    >Finish<select name="finish" [(ngModel)]="finish" (ngModelChange)="load()" [disabled]="busy()">
-      <option *ngFor="let item of finishes" [value]="item">
-        {{ item === 'nonfoil' ? 'Nonfoil' : item === 'foil' ? 'Foil' : 'Etched' }}
-      </option>
-    </select></label
-  >
+  <p>Purchase details are private to you. Changes apply only to the selected finish.</p>
+  <div class="cm-field cm-finish">
+    <span class="cm-label" aria-hidden="true">Finish</span>
+    <app-select-menu
+      ariaLabel="Finish"
+      [options]="finishOptions"
+      [value]="finish"
+      [disabled]="busy()"
+      (valueChange)="selectFinish($event)"
+    />
+  </div>
   <p role="alert" *ngIf="error()">
     {{ error() }} <button type="button" (click)="load()">Try again</button>
   </p>
   <p role="status" *ngIf="notice()">{{ notice() }}</p>
   <form *ngIf="loaded()" #details="ngForm" (ngSubmit)="save()">
-    <label
-      >Language<input
-        name="language"
-        [(ngModel)]="language"
-        minlength="2"
-        maxlength="8"
-        required
-        placeholder="en, fr, ja…"
-    /></label>
-    <label
-      >Condition<select name="condition" [(ngModel)]="condition">
-        <option value="">Not specified</option>
-        <option value="NM">Near mint</option>
-        <option value="LP">Lightly played</option>
-        <option value="MP">Moderately played</option>
-        <option value="HP">Heavily played</option>
-        <option value="DMG">Damaged</option>
-      </select></label
-    >
+    <div class="cm-field cm-language">
+      <span class="cm-label" aria-hidden="true">Language</span>
+      <app-select-menu
+        ariaLabel="Language"
+        [options]="languages$ | async | languageOptions: language"
+        [value]="language"
+        (valueChange)="language = $event"
+      />
+    </div>
+    <div class="cm-field cm-condition">
+      <span class="cm-label" aria-hidden="true">Condition</span>
+      <app-select-menu
+        ariaLabel="Condition"
+        [options]="conditions"
+        [value]="condition"
+        (valueChange)="condition = $event"
+      />
+    </div>
     <label
       >Purchase price<input
         name="purchasePrice"
@@ -52,17 +52,60 @@
         [required]="purchasePrice !== null"
         placeholder="USD"
     /></label>
-    <label
-      >Tags, separated by commas<input name="tags" [(ngModel)]="tags" maxlength="1300"
-    /></label>
-    <label
-      >Notes for this finish<textarea
-        name="finishNotes"
-        [(ngModel)]="notes"
-        maxlength="4000"
-      ></textarea>
-    </label>
-    <button [disabled]="busy() || details.invalid">
+    <fieldset class="cm-tags">
+      <legend class="cm-tags-head">
+        Tags
+        <span class="tag-count" [class.is-over]="tagsOver > 0"
+          >{{ tags.length }}/{{ maxTags }}</span
+        >
+      </legend>
+      <ul class="tag-chips" *ngIf="tags.length">
+        <li class="tag-chip" *ngFor="let tag of tags; let i = index; trackBy: trackTag">
+          <span class="tag-chip-name">{{ tag }}</span>
+          <button
+            type="button"
+            class="tag-chip-remove"
+            [attr.aria-label]="'Remove tag ' + tag"
+            (click)="removeTag(i)"
+          >
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
+        </li>
+      </ul>
+      <div class="tag-add-row">
+        <input
+          name="tagDraft"
+          aria-label="Add a tag"
+          placeholder="Add a tag"
+          autocomplete="off"
+          enterkeyhint="done"
+          [value]="tagDraft"
+          [disabled]="tags.length >= maxTags"
+          (input)="tagDraft = $any($event.target).value"
+          (keydown)="onTagKey($event)"
+        />
+        <button
+          type="button"
+          class="tag-add"
+          [disabled]="tags.length >= maxTags"
+          (click)="addTags()"
+        >
+          Add
+        </button>
+      </div>
+      <div aria-live="polite">
+        <p class="tag-message" *ngIf="tagMessage()">{{ tagMessage() }}</p>
+        <p class="tag-limit" [class.is-over]="tagsOver > 0" *ngIf="tagsOver >= 0">
+          <ng-container *ngIf="tagsOver > 0; else atLimit"
+            >This card has {{ tags.length }} tags. Remove {{ tagsOver }} to save.</ng-container
+          >
+          <ng-template #atLimit
+            >{{ maxTags }} of {{ maxTags }} tags. Remove one to add another.</ng-template
+          >
+        </p>
+      </div>
+    </fieldset>
+    <button type="submit" class="cm-save" [disabled]="busy() || details.invalid || tagsOver > 0">
       {{ busy() ? 'Saving…' : 'Save card details' }}
     </button>
   </form>

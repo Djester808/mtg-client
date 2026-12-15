@@ -1,5 +1,6 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, throwError } from 'rxjs';
 import { CollectionMetadataComponent } from './collection-metadata.component';
 import { CollectionBulkToolsComponent } from '../collection-bulk-tools/collection-bulk-tools.component';
@@ -16,7 +17,11 @@ describe('Owned metadata and bulk editing', () => {
     api.undo.and.returnValue(of(undefined));
     TestBed.configureTestingModule({
       imports: [CollectionMetadataComponent, CollectionBulkToolsComponent],
-      providers: [{ provide: CollectionMetadataApiService, useValue: api }],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CollectionMetadataApiService, useValue: api },
+      ],
     });
   });
   it('loads and saves private purchase details without altering quantities', () => {
@@ -27,11 +32,10 @@ describe('Owned metadata and bulk editing', () => {
     const page = fixture.componentInstance;
     expect(page.purchasePrice).toBe(12);
     page.language = 'fr';
-    page.tags = 'Trade, Staples';
+    page.tags = ['Trade', 'Staples'];
     page.save();
     expect(api.update).toHaveBeenCalledWith('collection', 'row', {
       finish: 'nonfoil',
-      notes: null,
       language: 'fr',
       condition: 'LP',
       purchasePrice: 12,
@@ -41,7 +45,7 @@ describe('Owned metadata and bulk editing', () => {
     expect(page.notice()).toContain('saved');
     fixture.destroy();
   });
-  it('loads and saves only the selected finish and preserves its private notes', () => {
+  it('loads and saves only the selected finish', () => {
     const fixture = TestBed.createComponent(CollectionMetadataComponent);
     fixture.componentRef.setInput('collectionId', 'collection');
     fixture.componentRef.setInput('rowId', 'row');
@@ -50,10 +54,9 @@ describe('Owned metadata and bulk editing', () => {
     page.finish = 'etched';
     page.load();
     expect(api.get).toHaveBeenCalledWith('collection', 'row', 'etched');
-    page.notes = 'Etched copy only';
     page.save();
     expect(api.update.calls.mostRecent().args[2]).toEqual(
-      jasmine.objectContaining({ finish: 'etched', notes: 'Etched copy only' }),
+      jasmine.objectContaining({ finish: 'etched' }),
     );
     fixture.destroy();
   });

@@ -263,6 +263,21 @@
   }
 }
 
+// At phone width the name, the Added chip and the title actions (Move to… is 44 px tall on
+// touch, #374) do not fit one row: the chip took the name's whole width and pushed the close
+// button 8 px off the screen. The chip moves to a second row; the name keeps the first.
+@include upto($bp-phone) {
+  .modal-drag {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .modal-added-chip {
+    order: 1;
+    margin: 0;
+  }
+}
+
 .modal-close-btn {
   background: none;
   border: none;

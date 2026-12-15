@@ -5,21 +5,43 @@ import {
   Input,
   OnChanges,
   Output,
+  inject,
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { catchError, of } from 'rxjs';
 import {
   CollectionMetadata,
   CollectionMetadataApiService,
 } from '../../services/collection-metadata-api.service';
+import { CardLanguagesService, LanguageOptionsPipe } from '../../services/card-languages.service';
+import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { CollectionCardDto } from '../../models/collection.models';
 import { describeHttpError } from '../../utils/http-error.utils';
+
+/** The API's caps on a finish's tags (`CollectionMetadataService.NormalizeTags`). */
+export const MAX_TAGS = 20;
+export const MAX_TAG_LENGTH = 64;
+
+const FINISH_LABELS: Record<string, string> = {
+  nonfoil: 'Nonfoil',
+  foil: 'Foil',
+  etched: 'Etched',
+};
+const CONDITIONS: SelectMenuOption[] = [
+  { value: '', label: 'Not specified' },
+  { value: 'NM', label: 'Near mint' },
+  { value: 'LP', label: 'Lightly played' },
+  { value: 'MP', label: 'Moderately played' },
+  { value: 'HP', label: 'Heavily played' },
+  { value: 'DMG', label: 'Damaged' },
+];
 
 @Component({
   selector: 'app-collection-metadata',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SelectMenuComponent, LanguageOptionsPipe],
   templateUrl: './collection-metadata.component.html',
   styleUrls: ['./collection-metadata.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,10 +52,19 @@ export class CollectionMetadataComponent implements OnChanges {
   @Input() quantities: CollectionCardDto | null = null;
   @Output() readonly languageChanged = new EventEmitter<string>();
   finish = 'nonfoil';
-  notes = '';
-  private finishMemo: { row: CollectionCardDto | null; value: string[] } | null = null;
+  private finishMemo: {
+    row: CollectionCardDto | null;
+    value: string[];
+    options: SelectMenuOption[];
+  } | null = null;
   get finishes(): string[] {
-    if (this.finishMemo?.row === this.quantities) return this.finishMemo.value;
+    return this.finishMemoFor().value;
+  }
+  get finishOptions(): SelectMenuOption[] {
+    return this.finishMemoFor().options;
+  }
+  private finishMemoFor() {
+    if (this.finishMemo?.row === this.quantities) return this.finishMemo;
     const row = this.quantities;
     const value = row
       ? ['nonfoil', 'foil', 'etched'].filter(
@@ -45,21 +76,38 @@ export class CollectionMetadataComponent implements OnChanges {
                 : (row.quantityEtched ?? 0)) > 0,
         )
       : ['nonfoil', 'foil', 'etched'];
-    this.finishMemo = { row, value };
-    return value;
+    const options = value.map((f) => ({ value: f, label: FINISH_LABELS[f] }));
+    this.finishMemo = { row, value, options };
+    return this.finishMemo;
   }
   @Output() readonly saved = new EventEmitter<void>();
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
   readonly loaded = signal(false);
+  /** Why the last tag typed was not added; cleared by the next one that is. */
+  readonly tagMessage = signal('');
+  readonly conditions = CONDITIONS;
+  readonly maxTags = MAX_TAGS;
+  readonly maxTagLength = MAX_TAG_LENGTH;
+  /** The API's list; until it arrives (or if it fails) the select offers the stored code. */
+  readonly languages$ = inject(CardLanguagesService)
+    .languages()
+    .pipe(catchError(() => of(null)));
   language = 'en';
   condition = '';
   purchasePrice: number | null = null;
   currency = 'USD';
-  tags = '';
+  // mutation-gate equivalent `["Stryker was here"]`: load() sets the tags before the form renders.
+  tags: string[] = [];
+  // mutation-gate equivalent `"Stryker was here!"`: load() clears the draft before the form renders.
+  tagDraft = '';
   private generation = 0;
   constructor(private api: CollectionMetadataApiService) {}
+  /** How many tags must go before the API will take the list (a merged row can hold more). */
+  get tagsOver(): number {
+    return this.tags.length - MAX_TAGS;
+  }
   ngOnChanges() {
     if (!this.finishes.includes(this.finish)) this.finish = this.finishes[0] ?? 'nonfoil';
     this.load();
@@ -73,12 +121,13 @@ export class CollectionMetadataComponent implements OnChanges {
     this.api.get(this.collectionId, this.rowId, this.finish).subscribe({
       next: (value) => {
         if (generation !== this.generation) return;
-        this.notes = value.notes ?? '';
         this.language = value.language;
         this.condition = value.condition ?? '';
         this.purchasePrice = value.purchasePrice;
         this.currency = value.currency ?? 'USD';
-        this.tags = value.tags.join(', ');
+        this.tags = value.tags;
+        this.tagDraft = '';
+        this.tagMessage.set('');
         this.loaded.set(true);
         this.busy.set(false);
       },
@@ -89,19 +138,50 @@ export class CollectionMetadataComponent implements OnChanges {
       },
     });
   }
+  selectFinish(finish: string) {
+    this.finish = finish;
+    this.load();
+  }
+  /** Enter or a comma adds what is typed; Enter must not submit the form. */
+  onTagKey(e: KeyboardEvent) {
+    if (e.key !== 'Enter' && e.key !== ',') return;
+    e.preventDefault();
+    this.addTags();
+  }
+  /** Adds each comma-separated part of the draft, in order, refusing duplicates and overflow. */
+  addTags() {
+    const tags = [...this.tags];
+    let message = '';
+    for (const tag of this.tagDraft.split(',').map((t) => t.trim())) {
+      if (!tag) continue;
+      if (tags.length >= MAX_TAGS) {
+        message = `A card can have up to ${MAX_TAGS} tags.`;
+        break;
+      }
+      if (tag.length > MAX_TAG_LENGTH) message = `A tag can be up to ${MAX_TAG_LENGTH} characters.`;
+      else if (tags.some((t) => t.toLowerCase() === tag.toLowerCase()))
+        message = `“${tag}” is already a tag.`;
+      else tags.push(tag);
+    }
+    this.tags = tags;
+    this.tagDraft = '';
+    this.tagMessage.set(message);
+  }
+  /** Keyed on the text: a removal keeps every other chip (and its focus) in place. */
+  trackTag = (_: number, tag: string): string => tag;
+  removeTag(index: number) {
+    this.tags = this.tags.filter((_, i) => i !== index);
+    this.tagMessage.set('');
+  }
   save() {
-    if (this.busy() || !this.loaded()) return;
+    if (this.busy() || !this.loaded() || this.tagsOver > 0) return;
     const metadata: CollectionMetadata = {
       finish: this.finish,
-      notes: this.notes || null,
       language: this.language,
       condition: this.condition || null,
       purchasePrice: this.purchasePrice,
       currency: this.purchasePrice === null ? null : this.currency,
-      tags: this.tags
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean),
+      tags: this.tags,
     };
     this.busy.set(true);
     this.error.set('');

@@ -145,6 +145,21 @@ describe('SelectMenuComponent', () => {
     expect(button().textContent).toContain('Beta');
   });
 
+  it('names itself by its label and the current choice, and says when it is open', () => {
+    expect(button().hasAttribute('aria-label')).toBeFalse();
+    expect(button().getAttribute('aria-haspopup')).toBe('true');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    fixture.componentRef.setInput('ariaLabel', 'Language');
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-label')).toBe('Language: Select');
+    fixture.componentRef.setInput('value', 'b');
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-label')).toBe('Language: Beta');
+    button().click();
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('opens the menu with all options on click and emits opened', () => {
     const opened = jasmine.createSpy('opened');
     component.opened.subscribe(opened);
