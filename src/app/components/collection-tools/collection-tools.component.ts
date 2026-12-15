@@ -1,13 +1,15 @@
 import { CollectionInsightsComponent } from '../collection-insights/collection-insights.component';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Input, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
+import { Subscription } from 'rxjs';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionImportComponent } from '../collection-import/collection-import.component';
 import { CollectionDetailDto } from '../../models/card.models';
 import {
   CollectionApiService,
   CollectionExportFormat,
+  CollectionExportPresetLimits,
 } from '../../services/collection-api.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { ExportDialogComponent, ExportOption } from '../export-dialog/export-dialog.component';
@@ -80,7 +82,30 @@ export class CollectionToolsComponent {
   readonly showInsights = signal(false);
   readonly showImport = signal(false);
   readonly showExport = signal(false);
-  readonly exportOptions = COLLECTION_EXPORT_OPTIONS;
+  /** What each app preset loses from this collection, as the server counts it; null until it answers. */
+  private readonly exportLimits = signal<readonly CollectionExportPresetLimits[] | null>(null);
+  private readonly exportLimitsFailed = signal(false);
+  private limitsRequest?: Subscription;
+  /** Each format with the server's warnings and fixed limits for it. The client keeps no list of its own. */
+  readonly exportOptions = computed(() => {
+    const limits = this.exportLimits() ?? [];
+    return COLLECTION_EXPORT_OPTIONS.map((option) => {
+      const preset = limits.find((l) => l.format === option.format);
+      return preset ? { ...option, warnings: preset.warnings, notes: preset.fixed } : option;
+    });
+  });
+  /** One announced line: which formats lose something here. Never blocks a download. */
+  readonly exportNotice = computed(() => {
+    if (this.exportLimitsFailed())
+      return 'Could not check what each format leaves out. Full CSV keeps everything.';
+    const losing = this.exportOptions()
+      .filter((o) => o.warnings?.length)
+      .map((o) => o.label);
+    if (!losing.length) return '';
+    const names =
+      losing.length === 1 ? losing[0] : `${losing.slice(0, -1).join(', ')} and ${losing.at(-1)}`;
+    return `${names} ${losing.length === 1 ? 'changes' : 'change'} or ${losing.length === 1 ? 'leaves' : 'leave'} out some of this collection. Full CSV keeps everything.`;
+  });
   /** The open collection's file in one format, for the export dialog. */
   readonly exportFile = (format: string) =>
     this.api.exportCollection(this.collection.id, format as CollectionExportFormat);
@@ -111,6 +136,18 @@ export class CollectionToolsComponent {
       }
     }
     return this.summary;
+  }
+  /** Opens the export dialog and asks the server what each preset loses from this collection. */
+  openExport() {
+    this.showExport.set(true);
+    this.exportLimits.set(null);
+    this.exportLimitsFailed.set(false);
+    // Latest wins: an earlier open's answer must not land on this open, nor on another collection's.
+    this.limitsRequest?.unsubscribe();
+    this.limitsRequest = this.api.exportLimits(this.collection.id).subscribe({
+      next: (limits) => this.exportLimits.set(limits),
+      error: () => this.exportLimitsFailed.set(true),
+    });
   }
   /** Reloads the open collection after an import or its Undo. */
   refresh() {

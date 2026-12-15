@@ -60,6 +60,6 @@ export function deckExportOptions(maybeboardCount: number): ExportOption<DeckExp
       ? `Leaves out the maybeboard (${maybeboardCount} ${maybeboardCount === 1 ? 'card' : 'cards'}).`
       : undefined;
   return DECK_EXPORT_OPTIONS.map(({ noMaybeboard, ...option }) =>
-    noMaybeboard && note ? { ...option, note } : option,
+    noMaybeboard && note ? { ...option, notes: [note] } : option,
   );
 }

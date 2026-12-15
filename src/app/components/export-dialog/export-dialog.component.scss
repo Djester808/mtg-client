@@ -80,7 +80,8 @@
 }
 
 .export-desc,
-.export-note {
+.export-note,
+.export-warning {
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));
   line-height: 1.45;
@@ -89,6 +90,36 @@
 
 .export-note {
   color: var(--text-dim);
+}
+
+.export-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+// A change to this export, counted from it: the text reads at full contrast, and the icon, not
+// colour alone, marks it as a warning.
+// The icon is its own column, so a wrapped line starts under the text, not under the icon.
+.export-warning {
+  display: flex;
+  gap: 6px;
+  color: var(--text-primary);
+
+  i {
+    flex: none;
+    color: var(--accent-text);
+  }
+}
+
+// Kept in the DOM while empty, so the live region exists before its text arrives.
+.export-notice {
+  @include dialog-lead;
+
+  &:empty {
+    margin: 0;
+  }
 }
 
 // Download sits at the row's end on every row, so the column of Download buttons lines up
