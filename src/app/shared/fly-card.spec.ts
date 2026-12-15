@@ -3,12 +3,36 @@ import { flyCardGhost } from './fly-card';
 describe('flyCardGhost', () => {
   const to = new DOMRect(500, 50, 100, 30);
 
-  function ghostEl(): HTMLElement | null {
-    return document.querySelector('body > div[style*="fixed"][style*="background-image"]');
+  // Only the ghost this spec's own image made: other specs' fixed, image-backed divs in the
+  // body (a drag ghost still gliding home, say) are not ours and must not be read or removed.
+  function ghostEl(imageUrl = 'art.jpg'): HTMLElement | null {
+    const ghosts = document.querySelectorAll<HTMLElement>(
+      'body > div[style*="fixed"][style*="background-image"]',
+    );
+    return Array.from(ghosts).find((g) => g.style.backgroundImage.includes(imageUrl)) ?? null;
   }
 
   afterEach(() => {
     ghostEl()?.remove();
+  });
+
+  it('reads its own ghost when another spec left a fixed, image-backed div in the body', async () => {
+    const stray = document.createElement('div');
+    stray.style.cssText =
+      'position: fixed; left: 0; top: 0; width: 244px; height: 24px; background-image: url("other.jpg")';
+    document.body.appendChild(stray);
+    try {
+      const pending = flyCardGhost({ from: new DOMRect(10, 20, 64, 48), to, imageUrl: 'art.jpg' });
+
+      const ghost = ghostEl()!;
+      expect(ghost).not.toBe(stray);
+      expect(ghost.style.width).toBe('64px');
+
+      ghost.getAnimations().forEach((a) => a.cancel());
+      await pending;
+    } finally {
+      stray.remove();
+    }
   });
 
   it('resolves false without creating a ghost when inputs are missing', async () => {
@@ -19,7 +43,7 @@ describe('flyCardGhost', () => {
     await expectAsync(
       flyCardGhost({ from: new DOMRect(0, 0, 40, 40), to, imageUrl: null }),
     ).toBeResolvedTo(false);
-    expect(ghostEl()).toBeNull();
+    expect(ghostEl('x.jpg')).toBeNull();
   });
 
   it('resolves false for a zero-width source rect', async () => {
