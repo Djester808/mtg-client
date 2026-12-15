@@ -55,7 +55,8 @@ interface ImportFix {
 }
 
 /**
- * Imports a collection CSV exported from ManaBox, Moxfield, Archidekt or TCGplayer (#116):
+ * Imports a collection CSV exported from this app (Full CSV, MtgEngine#338), ManaBox, Moxfield,
+ * Archidekt or TCGplayer (#116):
  * choose the file, check what matched and pick printings for the rest, then commit once with
  * an hour of Undo. The server does the reading and matching; this sheet only keeps the user's
  * choices.

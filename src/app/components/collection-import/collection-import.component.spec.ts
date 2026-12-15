@@ -109,6 +109,12 @@ describe('Collection CSV import sheet', () => {
     expect(((request.body as FormData).get('file') as File).name).toBe('export.csv');
   });
 
+  it("names this app's own Full CSV export first among the files it reads", () => {
+    expect(text()).toContain(
+      'Import a CSV exported from this app (Full CSV), ManaBox, Moxfield, Archidekt or TCGplayer into',
+    );
+  });
+
   it('lets the header name the source when the user does not', () => {
     expect(readFile('').params.has('source')).toBeFalse();
   });
