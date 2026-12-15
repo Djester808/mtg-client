@@ -41,6 +41,7 @@ export class OfflineNoticeService {
       dateStyle: 'medium',
       timeStyle: 'short',
     });
+    // mutation-gate equivalent `this.window.navigator`: a browser always has its window
     const why =
       this.window?.navigator.onLine === false ? 'You’re offline.' : 'Can’t reach the server.';
     this.toasts.setStatus(`${why} Showing lists saved ${time}. Changes won’t save.`);

@@ -38,6 +38,7 @@ export function canonicalJson(value: unknown): string {
   if (value !== null && typeof value === 'object') {
     const fields = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
+      // mutation-gate equivalent `a <= b`: an object's keys are unique, so a never equals b
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`);
     return `{${fields.join(',')}}`;
@@ -57,7 +58,7 @@ export async function offlineKey(
 ): Promise<string | null> {
   const key = `${owner.toLowerCase()}\n${request.urlWithParams}`;
   if (request.method === 'GET') return key;
-  const subtle = globalThis.crypto?.subtle;
+  const subtle = globalThis.crypto.subtle;
   if (!subtle) return null;
   const digest = await subtle.digest(
     'SHA-256',
@@ -103,12 +104,16 @@ export class OfflineReadCache {
     const db = await this.open();
     // Checked after the last await, so no clear can slip in before the write is queued.
     if (!db || !key || generation !== this.current) return;
-    const tx = db.transaction(STORE, 'readwrite');
-    const store = tx.objectStore(STORE);
-    store.put({ key, body, savedAt: now } satisfies CachedRead);
-    this.trim(store, now);
-    // A full disk fails the save, not the read it came from.
-    await done(tx).catch((error) => console.error('[OfflineReadCache] save failed', error));
+    // A full disk, or a body IndexedDB cannot clone, fails the save, not the read it came from.
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      store.put({ key, body, savedAt: now } satisfies CachedRead);
+      this.trim(store, now);
+      await done(tx);
+    } catch (error) {
+      console.error('[OfflineReadCache] save failed', error);
+    }
   }
 
   async get(
@@ -131,6 +136,7 @@ export class OfflineReadCache {
    * the copy that could not be removed is never shown. Never rejects.
    */
   async clear(): Promise<void> {
+    // mutation-gate equivalent `this.current--`: any change of generation drops the older writes
     this.current++;
     const db = await this.open();
     if (!db) return;
@@ -140,12 +146,12 @@ export class OfflineReadCache {
       await done(tx);
     } catch (error) {
       console.error('[OfflineReadCache] clear failed; deleting the database', error);
-      await this.deleteDatabase(db);
+      await this.deleteDatabase();
     }
   }
 
-  private async deleteDatabase(db: IDBDatabase): Promise<void> {
-    db.close();
+  /** Our own connection closes itself on the delete's versionchange, as every other does. */
+  private async deleteDatabase(): Promise<void> {
     // The next read or write opens a fresh database, queued behind this delete.
     this.db = null;
     try {
@@ -158,7 +164,8 @@ export class OfflineReadCache {
 
   /**
    * In `store`'s transaction: deletes every entry past the age limit, then, once those are
-   * gone, the oldest past the cap. Walks the savedAt index, so no saved body is read.
+   * gone, the oldest one if the save just passed the cap (each save adds one entry, so one
+   * over is the most there can be). Walks the savedAt index, so no saved body is read.
    */
   private trim(store: IDBObjectStore, now: number): void {
     const bySavedAt = store.index(SAVED_AT);
@@ -170,13 +177,9 @@ export class OfflineReadCache {
         return;
       }
       store.count().onsuccess = function () {
-        let excess = this.result - OFFLINE_MAX_ENTRIES;
-        // mutation-gate equivalent `excess < 0`: at 0 the cursor below deletes nothing anyway
-        if (excess <= 0) return;
+        if (this.result <= OFFLINE_MAX_ENTRIES) return;
         bySavedAt.openKeyCursor().onsuccess = function () {
-          if (!this.result || excess-- <= 0) return;
-          store.delete(this.result.primaryKey);
-          this.result.continue();
+          store.delete(this.result!.primaryKey);
         };
       };
     };

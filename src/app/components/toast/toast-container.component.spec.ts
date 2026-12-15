@@ -204,8 +204,11 @@ describe('ToastContainerComponent', () => {
       await measured();
 
       fixture.destroy();
+      await measured();
 
       expect(pageStart()).toBe(52);
+      // Still observed, the removed line would report 0 px and write the token back.
+      expect(document.documentElement.style.getPropertyValue('--status-h')).toBe('');
     });
   });
 

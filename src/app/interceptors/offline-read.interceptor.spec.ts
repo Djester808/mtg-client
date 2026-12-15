@@ -5,6 +5,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { firstValueFrom } from 'rxjs';
 import {
   canonicalJson,
+  offlineKey,
   OFFLINE_MAX_AGE_MS,
   OFFLINE_MAX_ENTRIES,
   OfflineReadCache,
@@ -198,8 +199,11 @@ describe('offlineReadInterceptor', () => {
     spyOnProperty(Navigator.prototype, 'onLine', 'get').and.returnValue(true);
     await loadOnline('/api/collections', [{ id: 'c1' }]);
     await loadOffline('/api/collections');
+    await loadOffline('/api/collections');
 
     expect(status()).toMatch(/^Can’t reach the server\. Showing lists saved .+\./);
+    // A request merely sent is not an answer: no "Back online." between the two failures.
+    expect(await firstValueFrom(TestBed.inject(ToastService).toasts$)).toEqual([]);
   });
 
   it('takes the notice away when the server answers again', async () => {
@@ -256,10 +260,15 @@ describe('offlineReadInterceptor', () => {
     expect(await loadOffline('/proxy/api/collections')).toEqual({ status: 0 });
   });
 
-  it('lets a write made offline fail', async () => {
-    await loadOnline('/api/collections/c1', { id: 'c1' });
+  it('keeps no answer to a write, so the same write made offline fails', async () => {
+    const write = firstValueFrom(http.put('/api/collections/c1', { name: 'Binder' }));
+    backend.expectOne('/api/collections/c1').flush({ id: 'c1' });
+    await write;
+    await settle();
 
-    expect(await loadOffline('/api/collections/c1', 'PUT')).toEqual({ status: 0 });
+    expect(await loadOffline('/api/collections/c1', 'PUT', { name: 'Binder' })).toEqual({
+      status: 0,
+    });
   });
 
   it('does not hide a server error behind the saved copy', async () => {
@@ -350,6 +359,7 @@ describe('OfflineReadCache', () => {
   it('deletes a copy from storage once it is past the age limit, not only stops serving it', async () => {
     const gen = cache.generation;
     await cache.put('alice', read('/api/decks/old'), 'old', gen, 1);
+    await cache.put('alice', read('/api/decks/older'), 'older', gen, 0);
     await cache.put('alice', read('/api/decks/edge'), 'edge', gen, 2);
     await cache.put('alice', read('/api/decks/new'), 'new', gen, 2 + OFFLINE_MAX_AGE_MS);
 
@@ -372,6 +382,32 @@ describe('OfflineReadCache', () => {
     expect(
       (await cache.get('alice', read('/api/collections/c1/query', 'POST', { page: 1 })))?.body,
     ).toBe('cards');
+  });
+
+  it('keys a query copy by the owner, the address and the SHA-256 of the canonical body', async () => {
+    const key = await offlineKey(
+      'Alice',
+      read('/api/collections/c1/query', 'POST', { sort: 'name', page: 1 }),
+    );
+
+    expect(key).toBe(
+      'alice\n/api/collections/c1/query\n' +
+        'ce5070f9c9f1e81460d31e26655d6f7c7537439c4f289d8e4ccdbc1ee0a1d831',
+    );
+  });
+
+  it('logs a save it cannot make and keeps serving what it had', async () => {
+    spyOn(console, 'error');
+    await cache.put('alice', read('/api/decks'), ['d1']);
+
+    // A function cannot be cloned into IndexedDB.
+    await cache.put('alice', read('/api/decks'), { run: () => 1 });
+
+    expect(console.error).toHaveBeenCalledWith(
+      '[OfflineReadCache] save failed',
+      jasmine.any(DOMException),
+    );
+    expect((await cache.get('alice', read('/api/decks')))?.body).toEqual(['d1']);
   });
 
   it('keeps no query copy where the browser has no WebCrypto to key it', async () => {
