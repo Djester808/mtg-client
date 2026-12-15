@@ -22,7 +22,7 @@ import { CollectionCardModalComponent } from './collection-card-modal.component'
     ><ng-content select="[extra-top]"></ng-content><ng-content select="[extra]"></ng-content
     ><ng-content select="[info-tab]"></ng-content>`,
 })
-class CardModalStub {
+class CardModalStubComponent {
   @Input() card: unknown;
   @Input() printings: PrintingDto[] = [];
   @Input() viewedScryfallId: string | null = null;
@@ -39,7 +39,7 @@ class CardModalStub {
 }
 
 @Component({ selector: 'app-copy-language-picker', standalone: true, template: '' })
-class LanguagePickerStub {
+class LanguagePickerStubComponent {
   @Input() value = 'en';
   @Output() valueChange = new EventEmitter<string>();
   @Input() normalCount = 0;
@@ -48,7 +48,7 @@ class LanguagePickerStub {
 }
 
 @Component({ selector: 'app-collection-metadata', standalone: true, template: '' })
-class MetadataStub {
+class MetadataStubComponent {
   @Input() collectionId = '';
   @Input() rowId = '';
   @Input() quantities: unknown;
@@ -62,7 +62,7 @@ class MetadataStub {
   imports: [CollectionCardModalComponent],
   template: `<app-collection-card-modal [groupedTotals]="noGroups" />`,
 })
-class ModalHost {
+class ModalHostComponent {
   @ViewChild(CollectionCardModalComponent, { static: true }) modal!: CollectionCardModalComponent;
   readonly noGroups = () => null;
 }
@@ -147,7 +147,14 @@ describe('CollectionCardModalComponent', () => {
       ],
     });
     TestBed.overrideComponent(CollectionCardModalComponent, {
-      set: { imports: [CommonModule, CardModalStub, LanguagePickerStub, MetadataStub] },
+      set: {
+        imports: [
+          CommonModule,
+          CardModalStubComponent,
+          LanguagePickerStubComponent,
+          MetadataStubComponent,
+        ],
+      },
     });
     store = TestBed.inject(MockStore);
     spyOn(store, 'dispatch');
@@ -167,16 +174,16 @@ describe('CollectionCardModalComponent', () => {
    * never reaches the screen.
    */
   function render(): {
-    fixture: ComponentFixture<ModalHost>;
-    shown: () => CardModalStub | null;
+    fixture: ComponentFixture<ModalHostComponent>;
+    shown: () => CardModalStubComponent | null;
   } {
-    const fixture = TestBed.createComponent(ModalHost);
+    const fixture = TestBed.createComponent(ModalHostComponent);
     fixture.detectChanges();
     modal = fixture.componentInstance.modal;
     return {
       fixture,
       shown: () =>
-        fixture.debugElement.query(By.directive(CardModalStub))?.componentInstance ?? null,
+        fixture.debugElement.query(By.directive(CardModalStubComponent))?.componentInstance ?? null,
     };
   }
 
