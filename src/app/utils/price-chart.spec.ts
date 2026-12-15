@@ -173,4 +173,46 @@ describe('price-chart', () => {
     expect(formatDay('2026-01-01T00:00:00Z', true)).toContain('2026');
     expect(formatDay('2026-01-01T00:00:00Z')).not.toContain('2026');
   });
+
+  describe('width (#336)', () => {
+    const month = Array.from({ length: 30 }, (_, i) =>
+      point(`2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z`, 1 + i),
+    );
+
+    it('takes the caller width as the viewBox width, floored so text never scales below 1:1', () => {
+      expect(buildPriceChart(month, 'Non-foil', 300.6).width).toBe(300);
+      const model = buildPriceChart(month, 'Non-foil', 300.4);
+      expect(model.width).toBe(300);
+      expect(model.plot.x + model.plot.w).toBeLessThan(300);
+      expect(model.series[0].end!.x).toBe(model.plot.x + model.plot.w);
+    });
+
+    it('keeps the 620 default for callers that pass no width', () => {
+      expect(buildPriceChart(month).width).toBe(620);
+      expect(buildPriceChart([]).width).toBe(620);
+    });
+
+    it('never builds narrower than the 240px floor', () => {
+      expect(buildPriceChart(month, 'Non-foil', 100).width).toBe(240);
+      expect(buildPriceChart(month, 'Non-foil', 241).width).toBe(241);
+    });
+
+    it('keeps first, middle and last dates while the plot has room for three', () => {
+      const model = buildPriceChart(month, 'Non-foil', 254);
+      expect(model.plot.w).toBe(144);
+      expect(model.xTicks.map((t) => t.label)).toEqual([
+        formatDay(month[0].date),
+        formatDay(month[14].date),
+        formatDay(month[29].date),
+      ]);
+    });
+
+    it('drops the middle date when three would touch', () => {
+      const model = buildPriceChart(month, 'Non-foil', 253);
+      expect(model.xTicks.map((t) => t.label)).toEqual([
+        formatDay(month[0].date),
+        formatDay(month[29].date),
+      ]);
+    });
+  });
 });
