@@ -166,10 +166,11 @@ describe('Collection CSV import sheet', () => {
       'Archidekt',
       'TCGplayer',
     ]);
-    options[3].click();
+    options[1].click();
     fixture.detectChanges();
-    expect(sheet.source).toBe('moxfield');
-    expect(picker.textContent?.trim()).toBe('Moxfield');
+    // This app's own export is the `csv` source (MtgEngine#338).
+    expect(sheet.source).toBe('csv');
+    expect(picker.textContent?.trim()).toBe('Full CSV');
     for (const [source, name] of [
       ['csv', 'Full CSV'],
       ['manabox', 'ManaBox'],
