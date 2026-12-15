@@ -90,6 +90,8 @@ export type CollectionDensity = 'full' | 'half' | 'name';
 /** What the search panel knows about the copy it is taking away. */
 type PanelCopyContext = { scryfallId?: string | null; language: string };
 
+const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
+
 @Component({
   selector: 'app-collection-detail',
   standalone: true,
@@ -216,14 +218,21 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private readonly breakpoints = inject(BreakpointsService);
   private readonly copies = inject(CollectionCopiesService);
   getGroups(collection: CollectionDetailDto): CardSection[] {
-    const rows = this.paging.rows(
-      collection,
-      this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
-    );
-    return this.filterRules.sections(
-      this.filteredCards({ ...collection, cards: rows }),
-      this.groupMode,
-    );
+    return this.filterRules.sections(this.filteredCards(collection), this.groupMode);
+  }
+
+  /** The server page query the grid's controls describe. */
+  private pageRequest() {
+    return this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode);
+  }
+
+  /**
+   * Hands the page service the collection the grid shows and the query its controls
+   * describe; it refetches when the query changed. Called when either changes, never from
+   * the template. The grid is not on screen in swap mode, so its query waits until it is.
+   */
+  private syncPaging(col: CollectionDetailDto | null): void {
+    if (col && !this.swapMode) this.paging.rows(col, this.pageRequest());
   }
 
   private persistDisplay(): void {
@@ -525,16 +534,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
     this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
     this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
-    this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
-      if (col?.pageData && this.selectedCard) this.loadModalRows(this.selectedCard);
-      // The sheet's card left the page (its last copy was removed): forget it, so an Undo
-      // that brings the card back does not reopen a sheet nobody asked for.
-      const sheetId = this.qtySheetId;
-      if (col && sheetId !== null && !col.cards.some((c) => c.id === sheetId)) {
-        this.qtySheetId = null;
-        this.cdr.markForCheck();
-      }
-    });
     this.paging.bind(this.collectionId, () =>
       this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
     );
@@ -545,6 +544,20 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moveTargets$ = this.store
       .select(selectCollections)
       .pipe(map((cols) => cols.filter((c) => c.id !== this.collectionId)));
+    // Subscribed after the page service is bound, so the first page it is handed counts.
+    this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
+      this.shown = col;
+      this.syncPaging(col);
+      this.dropSavedNoteDrafts(col?.cards ?? []);
+      if (col?.pageData && this.selectedCard) this.loadModalRows(this.selectedCard);
+      // The sheet's card left the page (its last copy was removed): forget it, so an Undo
+      // that brings the card back does not reopen a sheet nobody asked for.
+      const sheetId = this.qtySheetId;
+      if (col && sheetId !== null && !col.cards.some((c) => c.id === sheetId)) {
+        this.qtySheetId = null;
+        this.cdr.markForCheck();
+      }
+    });
     const savedZoom = localStorage.getItem('collection-zoom');
     if (savedZoom) this.zoomLevel = Math.max(0.5, Math.min(2.0, parseFloat(savedZoom) || 1.0));
 
@@ -563,6 +576,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       .subscribe((p) => {
         this.layout = p.collectionLayout ?? 'visual';
         if (p.collectionGroup) this.groupMode = p.collectionGroup as CardGroupMode;
+        this.syncPaging(this.shown);
         this.cdr.markForCheck();
       });
   }
@@ -596,6 +610,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.swapMode = !this.swapMode;
     this.showSearchPanel = this.swapMode;
     localStorage.setItem('collection-swap-mode', this.swapMode ? '1' : '0');
+    this.syncPaging(this.shown);
     this.cdr.markForCheck();
   }
 
@@ -930,11 +945,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
     this.collection$.pipe(take(1)).subscribe((col) => {
-      if (col)
-        this.paging.rows(
-          col,
-          this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
-        );
+      if (col) this.paging.rows(col, this.pageRequest());
     });
     this.cdr.markForCheck();
   }
@@ -953,14 +964,28 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   filteredCards(collection: CollectionDetailDto): CollectionCardDto[] {
+    return this.gridView(collection).rows;
+  }
+
+  /**
+   * What the grid shows of a collection: its rows, and when grouping, every owned row per
+   * card. A pure read the template can call on every pass; the filter service memoizes both
+   * the filter and the grouping on their inputs.
+   */
+  private gridView(collection: CollectionDetailDto): {
+    rows: CollectionCardDto[];
+    members: ReadonlyMap<string, CollectionCardDto[]>;
+  } {
     const matching = collection.pageData
       ? collection.cards
       : this.filterRules.apply(collection.cards, this.filters.toState());
-    if (!this.groupSameCard) return matching;
-    const { rows, members } = this.filterRules.group(matching, this.groupChoice);
-    this.groupMembers = members;
-    return rows;
+    return this.groupSameCard
+      ? this.filterRules.group(matching, this.groupChoice)
+      : { rows: matching, members: NO_MEMBERS };
   }
+
+  /** The collection the store holds now: the one every card-only lookup below reads. */
+  private shown: CollectionDetailDto | null = null;
 
   // ---- Grouping the same card across sets --------------------------
   //
@@ -975,14 +1000,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** Grouped mode only: the printing the user picked to represent a card. */
   private groupChoice = new Map<string, string>();
   /** Every owned row per card, keyed by oracleId — the rows behind a grouped tile. */
-  private groupMembers = new Map<string, CollectionCardDto[]>();
+  private get groupMembers(): ReadonlyMap<string, CollectionCardDto[]> {
+    return this.shown ? this.gridView(this.shown).members : NO_MEMBERS;
+  }
 
   toggleGroupSameCard(): void {
     this.groupSameCard = !this.groupSameCard;
     this.onFiltersChanged();
-    // Stale group state would otherwise survive a round-trip through ungrouped mode
-    // and resurrect a display choice for a printing that has since been moved away.
-    this.groupMembers = new Map();
     this.cdr.markForCheck();
   }
 
@@ -1115,6 +1139,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         next: (rows) => {
           if (this.selectedCard?.oracleId === card.oracleId && request === this.modalRowsRequest) {
             this.modalRows = rows;
+            this.dropSavedNoteDrafts(rows);
             this.cdr.markForCheck();
           }
         },
@@ -1254,14 +1279,15 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // ---- Modal notes -----------------------------------------------
 
   noteDraftValue(entry: CollectionCardDto): string {
-    const stored = entry.notes ?? '';
-    if (!this.noteDraft.has(entry.id)) return stored;
-    const draft = this.noteDraft.get(entry.id)!;
-    if (draft === stored) {
-      this.noteDraft.delete(entry.id);
-      return stored;
+    return this.noteDraft.get(entry.id) ?? entry.notes ?? '';
+  }
+
+  /** A draft the store now holds as the saved note is done: the saved note shows again. */
+  private dropSavedNoteDrafts(rows: CollectionCardDto[]): void {
+    for (const [id, draft] of this.noteDraft) {
+      const row = rows.find((c) => c.id === id);
+      if (row && draft === (row.notes ?? '')) this.noteDraft.delete(id);
     }
-    return draft;
   }
 
   setNoteDraft(entryId: string, value: string): void {
