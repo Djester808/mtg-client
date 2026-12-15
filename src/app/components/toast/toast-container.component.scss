@@ -21,6 +21,11 @@
     @apply cursor-pointer pointer-events-auto;
   }
 
+  // Waiting for its turn (ToastService.isQueued): read out, not drawn, and no part of the stack.
+  &.is-queued {
+    @apply sr-only;
+  }
+
   &.success {
     border-color: rgba(39, 174, 96, 0.4);
     background-image: linear-gradient(rgba(39, 174, 96, 0.06), rgba(39, 174, 96, 0.06));

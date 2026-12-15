@@ -1,7 +1,11 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ToastFootprint, ToastService } from '../services/toast.service';
-import { ClearOfToastsDirective, liftClearOfToasts } from './clear-of-toasts.directive';
+import {
+  ClearOfToastsDirective,
+  boundedLift,
+  liftClearOfToasts,
+} from './clear-of-toasts.directive';
 
 const box = (left: number, top: number, right: number, bottom: number): ToastFootprint => ({
   left,
@@ -38,6 +42,22 @@ describe('liftClearOfToasts', () => {
   });
 });
 
+describe('boundedLift', () => {
+  it('keeps a lift that fits in the room above the content', () => {
+    expect(boundedLift(30, 40)).toBe(30);
+    expect(boundedLift(40, 40)).toBe(40);
+  });
+
+  it('stops at the room above the content, rounded down so it never crosses the edge', () => {
+    expect(boundedLift(68, 40)).toBe(40);
+    expect(boundedLift(68, 40.7)).toBe(40);
+  });
+
+  it('never moves content down when there is no room above it', () => {
+    expect(boundedLift(68, -5)).toBe(0);
+  });
+});
+
 @Component({
   standalone: true,
   imports: [ClearOfToastsDirective],
@@ -52,7 +72,7 @@ class PanelHostComponent {}
 @Component({
   standalone: true,
   imports: [ClearOfToastsDirective],
-  template: `<div id="panel" appClearOfToasts style="width: 300px; padding: 40px 0">
+  template: `<div id="panel" appClearOfToasts style="width: 300px; padding: 80px 0">
     <i id="icon" style="display: block; width: 50px; height: 20px"></i>
     <p id="wide" style="margin: 0 0 0 20px; width: 200px; height: 30px"></p>
     <b id="low" style="display: block; margin-left: 100px; width: 60px; height: 40px"></b>
@@ -66,6 +86,19 @@ class UnevenPanelHostComponent {}
   template: `<div appClearOfToasts></div>`,
 })
 class EmptyPanelHostComponent {}
+
+// The panel inside a scrolling page, as the collections list is.
+@Component({
+  standalone: true,
+  imports: [ClearOfToastsDirective],
+  template: `<div id="scroller" style="height: 300px; overflow: auto">
+    <div id="panel" appClearOfToasts style="width: 200px; padding: 40px 0">
+      <p id="text" style="margin: 0; height: 100px">Your collections didn't load</p>
+    </div>
+    <div style="height: 600px"></div>
+  </div>`,
+})
+class ScrolledPanelHostComponent {}
 
 describe('ClearOfToastsDirective', () => {
   it('reads the widest child for columns and the lowest for how far to rise', () => {
@@ -165,16 +198,65 @@ describe('ClearOfToastsDirective', () => {
     const text: HTMLElement = fixture.nativeElement.querySelector('#text');
     const resting = text.getBoundingClientRect();
 
-    toasts.footprint.set(box(resting.left, resting.top + 40, resting.right, resting.top + 90));
+    toasts.footprint.set(box(resting.left, resting.top + 80, resting.right, resting.top + 130));
     TestBed.flushEffects();
     const lifted = text.getBoundingClientRect();
-    expect(lifted.bottom).toBeLessThanOrEqual(resting.top + 40 - 8 + 1);
-    expect(lifted.bottom).toBeGreaterThan(resting.top + 40 - 8 - 1);
+    expect(lifted.bottom).toBeLessThanOrEqual(resting.top + 80 - 8 + 1);
+    expect(lifted.bottom).toBeGreaterThan(resting.top + 80 - 8 - 1);
     expect(panel.style.translate).not.toBe('');
 
     toasts.footprint.set(null);
     TestBed.flushEffects();
     expect(text.getBoundingClientRect().top).toBe(resting.top);
+    expect(panel.style.translate).toBe('');
+    fixture.destroy();
+  });
+
+  it('never lifts the content above the top edge of its own element, however tall the stack', () => {
+    const fixture = TestBed.createComponent(PanelHostComponent);
+    const toasts = TestBed.inject(ToastService);
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('#panel');
+    const text: HTMLElement = fixture.nativeElement.querySelector('#text');
+    const panelTop = panel.getBoundingClientRect().top;
+    const resting = text.getBoundingClientRect();
+
+    // Clearing this stack would take 68 px; the panel has 40 px of padding above the text.
+    toasts.footprint.set(box(resting.left, resting.top + 40, resting.right, resting.top + 400));
+    TestBed.flushEffects();
+    expect(text.getBoundingClientRect().top).toBeCloseTo(panelTop, 0);
+    expect(panel.style.translate).toBe('0px -40px');
+    fixture.destroy();
+  });
+
+  it('measures again after the page scrolls, and settles back once the content is clear', async () => {
+    const fixture = TestBed.createComponent(ScrolledPanelHostComponent);
+    const toasts = TestBed.inject(ToastService);
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    const scroller: HTMLElement = fixture.nativeElement.querySelector('#scroller');
+    const panel: HTMLElement = fixture.nativeElement.querySelector('#panel');
+    const text: HTMLElement = fixture.nativeElement.querySelector('#text');
+    const resting = text.getBoundingClientRect();
+    toasts.footprint.set(
+      box(resting.left, resting.bottom - 20, resting.right, resting.bottom + 30),
+    );
+    TestBed.flushEffects();
+    expect(panel.style.translate).toBe('0px -28px');
+
+    // Scrolled up 10 px: still under the stack, by 10 px less.
+    scroller.scrollTop = 10;
+    scroller.dispatchEvent(new Event('scroll'));
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(panel.style.translate).toBe('0px -18px');
+
+    // Scrolled past the stack: nothing left to clear.
+    scroller.scrollTop = 100;
+    scroller.dispatchEvent(new Event('scroll'));
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => requestAnimationFrame(r));
     expect(panel.style.translate).toBe('');
     fixture.destroy();
   });

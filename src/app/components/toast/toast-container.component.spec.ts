@@ -1,4 +1,6 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ToastService } from '../../services/toast.service';
 import { ToastContainerComponent } from './toast-container.component';
@@ -80,9 +82,32 @@ describe('ToastContainerComponent', () => {
       fixture.destroy();
     });
 
-    it('can be torn down before it was ever drawn', () => {
+    it('on a phone draws only the newest toast and reads every one as it arrives', async () => {
+      TestBed.overrideProvider(BreakpointsService, { useValue: { isPhone: signal(true) } });
       const fixture = TestBed.createComponent(ToastContainerComponent);
-      expect(() => fixture.destroy()).not.toThrow();
+      const toasts = TestBed.inject(ToastService);
+      fixture.detectChanges();
+      await settle();
+      toasts.error('Could not save the deck');
+      fixture.detectChanges();
+      await settle();
+      const one = toasts.footprint()!;
+      toasts.show('Copied', 'info', 0);
+      toasts.show('Deck renamed', 'success', 0);
+      fixture.detectChanges();
+      await settle();
+
+      const stack: HTMLElement = fixture.nativeElement.querySelector('.toast-stack');
+      const drawn = Array.from(stack.querySelectorAll<HTMLElement>('.toast:not(.is-queued)'));
+      expect(drawn.map((t) => t.querySelector('.toast-msg')!.textContent)).toEqual([
+        'Deck renamed',
+      ]);
+      // Still in the live region, so each was read when it came, the error included.
+      expect(stack.textContent).toContain('Could not save the deck');
+      expect(stack.textContent).toContain('Copied');
+      // The waiting toasts take no room, so the stack is one toast tall.
+      expect(toasts.footprint()!.top).toBeCloseTo(one.top, 0);
+      fixture.destroy();
     });
 
     it('forgets the footprint when the container is destroyed', async () => {
