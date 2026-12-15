@@ -51,9 +51,19 @@ export function importRow(over: Partial<CollectionImportRowDto>): CollectionImpo
     oracleId: 'oracle',
     match: null,
     candidates: [],
+    ...NO_OWNER_FIELDS,
     ...over,
   };
 }
+
+/** What a source other than the full CSV reads for the owner's fields. */
+export const NO_OWNER_FIELDS = {
+  board: 'main',
+  purchasePrice: null,
+  currency: null,
+  tags: null,
+  notes: null,
+} as const;
 
 describe('collection import rows', () => {
   const clb = importPrinting('clb', 'clb', '187'),
@@ -74,9 +84,14 @@ describe('collection import rows', () => {
   ];
 
   it('commits matched rows and chosen printings, in file order, and skips the rest', () => {
-    expect(importLines(rows, new Map())).toEqual([
-      { scryfallId: 'clb', language: 'ja', finish: 'foil', quantity: 4, condition: 'LP' },
-    ]);
+    const bolt = {
+      scryfallId: 'clb',
+      language: 'ja',
+      finish: 'foil',
+      quantity: 4,
+      condition: 'LP',
+    } as const;
+    expect(importLines(rows, new Map())).toEqual([{ ...bolt, ...NO_OWNER_FIELDS }]);
     expect(
       importLines(
         rows,
@@ -87,10 +102,48 @@ describe('collection import rows', () => {
         ]),
       ),
     ).toEqual([
-      { scryfallId: 'clb', language: 'ja', finish: 'foil', quantity: 4, condition: 'LP' },
-      { scryfallId: 'clb', language: 'en', finish: 'nonfoil', quantity: 2, condition: null },
-      { scryfallId: 'm11', language: 'en', finish: 'nonfoil', quantity: 3, condition: null },
+      { ...bolt, ...NO_OWNER_FIELDS },
+      {
+        scryfallId: 'clb',
+        language: 'en',
+        finish: 'nonfoil',
+        quantity: 2,
+        condition: null,
+        ...NO_OWNER_FIELDS,
+      },
+      {
+        scryfallId: 'm11',
+        language: 'en',
+        finish: 'nonfoil',
+        quantity: 3,
+        condition: null,
+        ...NO_OWNER_FIELDS,
+      },
     ]);
+  });
+
+  it('sends back the board, purchase price, currency, tags and note the full CSV row carried (MtgEngine#338)', () => {
+    const owned = {
+      board: 'side',
+      purchasePrice: 1.25,
+      currency: 'EUR',
+      tags: ['+1 deck', 'burn'],
+      notes: 'from a trade\nsecond line',
+    } as const;
+    const [line] = importLines(
+      [importRow({ match: clb, ...owned, tags: [...owned.tags] })],
+      new Map(),
+    );
+
+    expect(line).toEqual({
+      scryfallId: 'clb',
+      language: 'en',
+      finish: 'nonfoil',
+      quantity: 1,
+      condition: null,
+      ...owned,
+      tags: ['+1 deck', 'burn'],
+    });
   });
 
   it('counts ready rows and their copies, rows needing a printing, rows not found, and bad rows', () => {

@@ -1,8 +1,22 @@
 // CSV collection import (MtgEngine#116). Mirrors MtgEngine.Api/Dtos/CollectionImportDtos.cs;
 // the contract is described in MtgEngine/CARD_COLLECTION_FEATURE.md, "CSV collection import".
 
-export type CollectionImportSource = 'manabox' | 'moxfield' | 'archidekt' | 'tcgplayer';
+/** `csv` is this app's own full CSV export (MtgEngine#338). */
+export type CollectionImportSource = 'csv' | 'manabox' | 'moxfield' | 'archidekt' | 'tcgplayer';
 export type CollectionImportFinish = 'nonfoil' | 'foil' | 'etched';
+export type CollectionImportBoard = 'main' | 'side' | 'maybe';
+
+/**
+ * What the owner recorded on a row. Only the full CSV carries them; every other source reads them
+ * as `main` and null, and a commit line sends them back as the preview read them.
+ */
+export interface CollectionImportOwnerFields {
+  board: CollectionImportBoard;
+  purchasePrice: number | null;
+  currency: string | null;
+  tags: string[] | null;
+  notes: string | null;
+}
 
 export interface CollectionImportPrintingDto {
   scryfallId: string;
@@ -14,7 +28,7 @@ export interface CollectionImportPrintingDto {
   imageUriSmall: string | null;
 }
 
-export interface CollectionImportRowDto {
+export interface CollectionImportRowDto extends CollectionImportOwnerFields {
   /** The row's first line in the file, counting the header as line 1. */
   line: number;
   status: 'matched' | 'ambiguous' | 'unmatched' | 'invalid';
@@ -40,7 +54,7 @@ export interface CollectionImportPreviewDto {
   rows: CollectionImportRowDto[];
 }
 
-export interface CollectionImportLine {
+export interface CollectionImportLine extends CollectionImportOwnerFields {
   scryfallId: string;
   language: string;
   finish: CollectionImportFinish;

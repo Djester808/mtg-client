@@ -327,8 +327,7 @@ describe('Collection value and exports', () => {
       'Archidekt',
       'TCGplayer',
     ]);
-    // Full CSV keeps everything the file writes. It must not claim to read back: the import
-    // cannot read it yet (MtgEngine#338).
+    // Full CSV keeps everything the file writes, and the import reads all of it back (MtgEngine#338).
     expect(exportRow('Full CSV').querySelector('.export-desc')!.textContent!.trim()).toBe(
       'Keeps everything: printings, finishes, prices, tags and notes.',
     );
