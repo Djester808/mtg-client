@@ -29,15 +29,27 @@ describe('ToastService one at a time on a phone', () => {
 
   it('gives a waiting error its full time once it shows, so it is never timed out unseen', fakeAsync(() => {
     const service = TestBed.inject(ToastService);
+    const offline = service.show('You are offline', 'warn', 0);
     service.error('Could not save the deck');
     tick(1000);
     service.show('Copied', 'info', 3000);
     // The error waits behind the newer toast; its clock is stopped.
     tick(3000);
-    expect(messages(service)).toEqual(['Could not save the deck']);
+    expect(messages(service)).toEqual(['You are offline', 'Could not save the deck']);
     tick(ERROR_TOAST_MS - 1);
-    expect(messages(service)).toEqual(['Could not save the deck']);
+    expect(messages(service)).toEqual(['You are offline', 'Could not save the deck']);
     tick(1);
+    // A persistent toast that waited its turn stays until it is dismissed.
+    tick(60_000);
+    expect(messages(service)).toEqual(['You are offline']);
+    service.dismiss(offline);
+    expect(messages(service)).toEqual([]);
+  }));
+
+  it('stops the clock of a toast dismissed before its time is up', fakeAsync(() => {
+    // fakeAsync fails the test if a timer is still queued at the end.
+    const service = TestBed.inject(ToastService);
+    service.dismiss(service.show('Copied', 'info', 3000));
     expect(messages(service)).toEqual([]);
   }));
 

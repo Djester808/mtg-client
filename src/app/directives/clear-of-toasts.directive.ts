@@ -54,6 +54,7 @@ export class ClearOfToastsDirective implements OnDestroy {
 
   constructor() {
     this.resizes.observe(this.el);
+    // mutation-gate equivalent `false`: the handler never calls preventDefault, so passive only lets the browser scroll without waiting on it.
     document.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
     // apply() reads the footprint signal, so the effect reruns whenever the stack moves.
     effect(() => this.apply());

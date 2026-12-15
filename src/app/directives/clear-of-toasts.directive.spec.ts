@@ -258,6 +258,50 @@ describe('ClearOfToastsDirective', () => {
     await new Promise((r) => requestAnimationFrame(r));
     await new Promise((r) => requestAnimationFrame(r));
     expect(panel.style.translate).toBe('');
+
+    // Once destroyed it stops following, a scroll already waiting for its frame included.
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event('scroll'));
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(panel.style.translate).toBe('0px -28px');
+    fixture.nativeElement.removeChild(scroller);
+    document.body.appendChild(scroller);
+    scroller.scrollTop = 100;
+    scroller.dispatchEvent(new Event('scroll'));
+    fixture.destroy();
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    expect(panel.style.translate).toBe('0px -28px');
+    scroller.remove();
+
+    // And a scroll after it is gone, with no frame pending, is not heard at all.
+    const second = TestBed.createComponent(ScrolledPanelHostComponent);
+    second.detectChanges();
+    TestBed.flushEffects();
+    const scroller2: HTMLElement = second.nativeElement.querySelector('#scroller');
+    const panel2: HTMLElement = second.nativeElement.querySelector('#panel');
+    expect(panel2.style.translate).toBe('0px -28px');
+    second.nativeElement.removeChild(scroller2);
+    document.body.appendChild(scroller2);
+    second.destroy();
+    scroller2.scrollTop = 100;
+    scroller2.dispatchEvent(new Event('scroll'));
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    expect(panel2.style.translate).toBe('0px -28px');
+    scroller2.remove();
+  });
+
+  it('counts the room from the highest child, not the lowest', () => {
+    const fixture = TestBed.createComponent(UnevenPanelHostComponent);
+    const toasts = TestBed.inject(ToastService);
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('#panel');
+    const low = panel.querySelector('#low')!.getBoundingClientRect();
+    // Clearing this would take 108 px; only the 80 px above the icon is free.
+    toasts.footprint.set(box(0, low.bottom - 100, 5000, low.bottom + 20));
+    TestBed.flushEffects();
+    expect(panel.style.translate).toBe('0px -80px');
     fixture.destroy();
   });
 });
