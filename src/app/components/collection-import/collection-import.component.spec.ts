@@ -5,7 +5,7 @@ import { CollectionImportComponent, READY_ROWS_SHOWN } from './collection-import
 import { CollectionImportPreviewDto } from '../../models/collection-import.models';
 import { clearAuth, saveAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
-import { importPrinting, importRow } from '../../utils/collection-import.spec';
+import { NO_OWNER_FIELDS, importPrinting, importRow } from '../../utils/collection-import.spec';
 import { IMPORT_MAX_FILE_BYTES, IMPORT_PREVIEW_TIMEOUT_MS } from '../../utils/collection-import';
 
 describe('Collection CSV import sheet', () => {
@@ -160,16 +160,18 @@ describe('Collection CSV import sheet', () => {
     const options = Array.from(document.querySelectorAll<HTMLButtonElement>('.app-menu-item'));
     expect(options.map((o) => o.textContent?.trim())).toEqual([
       'Find out from the file',
+      'Full CSV',
       'ManaBox',
       'Moxfield',
       'Archidekt',
       'TCGplayer',
     ]);
-    options[2].click();
+    options[3].click();
     fixture.detectChanges();
     expect(sheet.source).toBe('moxfield');
     expect(picker.textContent?.trim()).toBe('Moxfield');
     for (const [source, name] of [
+      ['csv', 'Full CSV'],
       ['manabox', 'ManaBox'],
       ['archidekt', 'Archidekt'],
       ['tcgplayer', 'TCGplayer'],
@@ -402,8 +404,22 @@ describe('Collection CSV import sheet', () => {
     const commit = http.expectOne('/api/collections/c1/import');
     expect(commit.request.body).toEqual({
       lines: [
-        { scryfallId: 'clb', language: 'en', finish: 'nonfoil', quantity: 3, condition: null },
-        { scryfallId: 'm11', language: 'en', finish: 'foil', quantity: 2, condition: null },
+        {
+          scryfallId: 'clb',
+          language: 'en',
+          finish: 'nonfoil',
+          quantity: 3,
+          condition: null,
+          ...NO_OWNER_FIELDS,
+        },
+        {
+          scryfallId: 'm11',
+          language: 'en',
+          finish: 'foil',
+          quantity: 2,
+          condition: null,
+          ...NO_OWNER_FIELDS,
+        },
       ],
     });
     commit.flush(

@@ -85,12 +85,14 @@ export class CollectionImportComponent {
 
   readonly sources: { value: CollectionImportSource | ''; label: string }[] = [
     { value: '', label: 'Find out from the file' },
+    { value: 'csv', label: 'Full CSV' },
     { value: 'manabox', label: 'ManaBox' },
     { value: 'moxfield', label: 'Moxfield' },
     { value: 'archidekt', label: 'Archidekt' },
     { value: 'tcgplayer', label: 'TCGplayer' },
   ];
   readonly sourceNames: Record<CollectionImportSource, string> = {
+    csv: 'Full CSV',
     manabox: 'ManaBox',
     moxfield: 'Moxfield',
     archidekt: 'Archidekt',

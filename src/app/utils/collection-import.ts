@@ -46,6 +46,11 @@ export function importLines(
         finish: row.finish,
         quantity: row.quantity,
         condition: row.condition,
+        board: row.board,
+        purchasePrice: row.purchasePrice,
+        currency: row.currency,
+        tags: row.tags,
+        notes: row.notes,
       });
   }
   return lines;
