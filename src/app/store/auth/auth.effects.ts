@@ -94,6 +94,7 @@ export class AuthEffects {
         filter(() => storedAuth('auth_token') === null),
         tap(() => void this.offlineReads.clear()),
       ),
+    // mutation-gate equivalent `{}`: the effect's stream is the same; only EffectsModule reads it
     // mutation-gate equivalent `true`: mocked actions cannot show the re-dispatched init action
     { dispatch: false },
   );

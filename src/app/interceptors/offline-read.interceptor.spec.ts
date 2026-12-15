@@ -165,11 +165,13 @@ describe('offlineReadInterceptor', () => {
     await loadOnline('/api/collections', { id: 'new' }, { name: 'New' });
     await loadOnline('/api/collections/c1/queryx', { id: 'x' }, {});
     await loadOnline('/api/decks/d1/query', { id: 'd' }, {});
+    await loadOnline('/proxy/api/collections/c1/query', { id: 'p' }, {});
 
     expect(await loadOffline('/api/collections/c1/rows', 'POST', ['o1'])).toEqual({ status: 0 });
     expect(await loadOffline('/api/collections', 'POST', { name: 'New' })).toEqual({ status: 0 });
     expect(await loadOffline('/api/collections/c1/queryx', 'POST')).toEqual({ status: 0 });
     expect(await loadOffline('/api/decks/d1/query', 'POST')).toEqual({ status: 0 });
+    expect(await loadOffline('/proxy/api/collections/c1/query', 'POST')).toEqual({ status: 0 });
   });
 
   it('keeps no export file and no value history', async () => {
@@ -387,12 +389,13 @@ describe('OfflineReadCache', () => {
   it('keys a query copy by the owner, the address and the SHA-256 of the canonical body', async () => {
     const key = await offlineKey(
       'Alice',
-      read('/api/collections/c1/query', 'POST', { sort: 'name', page: 1 }),
+      read('/api/collections/c1/query', 'POST', { sort: 'name', page: 2 }),
     );
 
+    // sha256('{"page":2,"sort":"name"}'), which has a byte under 0x10 (…c3 09 73…).
     expect(key).toBe(
       'alice\n/api/collections/c1/query\n' +
-        'ce5070f9c9f1e81460d31e26655d6f7c7537439c4f289d8e4ccdbc1ee0a1d831',
+        '63bc401ef49afb563f92c30973bdace4a1da10c218b5647ff51b3bd527f713a3',
     );
   });
 
@@ -412,11 +415,14 @@ describe('OfflineReadCache', () => {
 
   it('keeps no query copy where the browser has no WebCrypto to key it', async () => {
     spyOnProperty(Crypto.prototype, 'subtle', 'get').and.returnValue(undefined as never);
+    spyOn(console, 'error');
     const query = read('/api/collections/c1/query', 'POST', { page: 1 });
     await cache.put('alice', query, 'cards');
     await cache.put('alice', read('/api/collections'), 'list');
 
     expect(await cache.get('alice', query)).toBeNull();
+    // Skipped, not attempted and failed: nothing is logged for an expected gap.
+    expect(console.error).not.toHaveBeenCalled();
     expect((await cache.get('alice', read('/api/collections')))?.body).toBe('list');
   });
 
@@ -425,13 +431,15 @@ describe('OfflineReadCache', () => {
       await cache.put('alice', read('/api/collections'), ['c1']);
       // Another tab's connection: the delete must not wait on it for ever.
       await new OfflineReadCache().get('bob', read('/api/decks'));
+      spyOn(console, 'error');
+    });
+    const clearThrows = () =>
       spyOn(IDBObjectStore.prototype, 'clear').and.throwError(
         new DOMException('disk', 'UnknownError'),
       );
-      spyOn(console, 'error');
-    });
 
     it('deletes the database instead, says so in the log, and serves nothing after', async () => {
+      clearThrows();
       await cache.clear();
 
       expect(console.error).toHaveBeenCalledWith(
@@ -442,7 +450,20 @@ describe('OfflineReadCache', () => {
       expect(await cache.get('alice', read('/api/collections'))).toBeNull();
     });
 
+    it('deletes the database when the clear is accepted and then aborted', async () => {
+      spyOn(IDBObjectStore.prototype, 'clear').and.callFake(function (this: IDBObjectStore) {
+        this.transaction.abort();
+        return {} as IDBRequest;
+      });
+
+      await cache.clear();
+
+      expect(console.error).toHaveBeenCalledTimes(1);
+      expect(await storedKeys()).toEqual([]);
+    });
+
     it('keeps saving after the database was deleted', async () => {
+      clearThrows();
       await cache.clear();
       await cache.put('alice', read('/api/decks'), ['d1']);
 
@@ -450,7 +471,13 @@ describe('OfflineReadCache', () => {
     });
 
     it('stops serving and saving for the session when even the delete fails', async () => {
-      spyOn(indexedDB, 'deleteDatabase').and.throwError(new DOMException('no', 'UnknownError'));
+      clearThrows();
+      // The delete request is made, then fails, as a blocked-storage profile reports it.
+      spyOn(indexedDB, 'deleteDatabase').and.callFake(() => {
+        const request = { error: new DOMException('no', 'UnknownError') } as IDBOpenDBRequest;
+        setTimeout(() => request.onerror?.call(request, new Event('error')));
+        return request;
+      });
 
       await cache.clear();
       await cache.put('alice', read('/api/decks'), ['d1']);
@@ -466,6 +493,9 @@ describe('OfflineReadCache', () => {
   });
 
   describe('with IndexedDB unavailable', () => {
+    // Nothing is attempted, so nothing fails and nothing is logged.
+    beforeEach(() => spyOn(console, 'error'));
+
     it('resolves every call and keeps nothing when the open request fails', async () => {
       refuseIndexedDb();
       const fresh = new OfflineReadCache();
@@ -473,6 +503,7 @@ describe('OfflineReadCache', () => {
       await fresh.put('alice', read('/api/decks'), ['d1']);
       await fresh.clear();
       expect(await fresh.get('alice', read('/api/decks'))).toBeNull();
+      expect(console.error).not.toHaveBeenCalled();
     });
 
     it('resolves every call and keeps nothing when open throws at once', async () => {
@@ -482,6 +513,7 @@ describe('OfflineReadCache', () => {
       await fresh.put('alice', read('/api/decks'), ['d1']);
       await fresh.clear();
       expect(await fresh.get('alice', read('/api/decks'))).toBeNull();
+      expect(console.error).not.toHaveBeenCalled();
     });
   });
 });
