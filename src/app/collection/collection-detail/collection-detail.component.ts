@@ -536,6 +536,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
       this.shown = col;
       this.syncPaging(col);
+      // mutation-gate equivalent `["Stryker was here"]`: a string has no id, so it matches no draft
       this.dropSavedNoteDrafts(col?.cards ?? []);
       if (col?.pageData && this.selectedCard) this.loadModalRows(this.selectedCard);
       // The sheet's card left the page (its last copy was removed): forget it, so an Undo

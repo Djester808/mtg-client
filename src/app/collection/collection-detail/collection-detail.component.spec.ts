@@ -8,7 +8,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
@@ -1888,6 +1888,8 @@ describe('CollectionDetailComponent — template reads', () => {
       const col = pagedCollection([makeCollectionCard()]);
       return { ...col, pageData: { ...col.pageData!, total } };
     };
+    // Preferences still in flight: only the store's collection can tell the pager its size.
+    preferencesApi.load.and.returnValue(NEVER);
     show(store, paged(250));
     create();
     expect(component.paging.pages).toBe(3);
