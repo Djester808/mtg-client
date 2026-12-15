@@ -97,6 +97,22 @@ describe('CollectionBulkToolsComponent', () => {
     }
   });
 
+  it('sends nothing when no rows are selected', () => {
+    const tools = open('remove');
+    tools.selectedIds = new Set();
+    tools.apply();
+    http.expectNone('/api/collections/col/cards/bulk');
+  });
+
+  it('sends one request when apply() is triggered again while the first is in flight', () => {
+    const tools = open('remove');
+    tools.apply();
+    tools.apply();
+    const req = http.expectOne('/api/collections/col/cards/bulk');
+    req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
+    http.match('/api/collections/owned').forEach((r) => r.flush([]));
+  });
+
   /** Applies one action and returns the bulk request body; answers it so nothing stays open. */
   function sentBody(action: BulkEditAction) {
     open(action).apply();
