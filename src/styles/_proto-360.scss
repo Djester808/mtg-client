@@ -54,7 +54,6 @@ app-collection-detail {
   .add-btn,
   .collection-tools button,
   .collection-paging button,
-  .cgf-menu-btn,
   .sort-group,
   .zoom-group {
     min-height: var(--ctl-h) !important;
@@ -99,6 +98,11 @@ app-collection-detail {
     background: var(--accent) !important;
     border: 1px solid var(--accent) !important;
     color: var(--on-accent) !important;
+  }
+  .cgf-menu-btn {
+    min-height: var(--ctl-h) !important;
+    height: var(--ctl-h) !important;
+    border-radius: var(--radius-ctl) !important;
   }
   .collection-paging button:disabled {
     opacity: 0.45;
