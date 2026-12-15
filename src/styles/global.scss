@@ -1078,6 +1078,32 @@ app-select-menu.sort-select-menu.ctl-select-menu {
   }
 }
 
+// The collection's sort chips and direction arrow on the control system (MtgEngine#369), so
+// they match the Group By select beside them: `--ctl-h` tall, the control label in sentence
+// case. Collection page only: the collection's bar opts in with `.ctl-sort-chips`, and the deck,
+// the forum and the search panel keep the shared chip; #365 replaces these with a select.
+// Global because `.text-chip` sits two encapsulations down (app-card-grid-filters, then
+// app-filter-chips); `.chip-row` lifts the selector over the chip's own `.is-narrow` and
+// `.is-active`.
+app-card-grid-filters.ctl-sort-chips .cgf-sort-chips app-filter-chips .chip-row .text-chip {
+  @include ctl-button;
+  min-width: var(--ctl-h);
+  padding: 0 10px;
+  letter-spacing: normal;
+  text-transform: none;
+
+  &.is-active {
+    @include ctl-on;
+  }
+}
+
+// At control size the seven field chips no longer fit one line of the controls menu, and the
+// direction arrow, a chip row of its own, wrapped onto a row by itself. Unwrapping both rows
+// puts every chip in the one `.cgf-sort-chips` flow, so the arrow follows the last field.
+app-card-grid-filters.ctl-sort-chips .cgf-sort-chips :is(app-filter-chips, .chip-row) {
+  display: contents;
+}
+
 @include zoom-control;
 
 @include filter-field(var(--gold-dim));

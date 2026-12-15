@@ -65,6 +65,15 @@
   }
 }
 
+/// The on state: accent fill. A button reaches it through `aria-pressed='true'`; a control
+/// that marks its choice with a class of its own (the shared filter chips' `.is-active`)
+/// includes this under that class.
+@mixin ctl-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
 /// A button. `$variant`: default, primary (accent fill), danger, or quiet (text only —
 /// allowed only inside a popover, sheet or dialog, never as the action in a bar).
 /// On: `aria-pressed='true'`. Loading: `.is-loading` hides the label's icon behind a
@@ -116,9 +125,7 @@
   }
 
   &[aria-pressed='true'] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
+    @include ctl-on;
   }
 
   &.is-loading {

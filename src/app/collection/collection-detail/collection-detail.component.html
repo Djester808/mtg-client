@@ -93,7 +93,7 @@
              art-series cards, so it offers the same Token/Other chips Home's search does.
              The deck grid does not — neither is legal in a deck. -->
         <app-card-grid-filters
-          class="grid-filters"
+          class="grid-filters ctl-sort-chips"
           *ngIf="(col.pageData?.totalRows ?? col.cards.length) > 0"
           [filters]="filters"
           [serverSearch]="!!col.pageData"

@@ -1627,9 +1627,11 @@ describe('CollectionDetailComponent — one control system', () => {
   let component: CollectionDetailComponent;
   const root = document.documentElement;
 
-  /** Every control the page owns: toolbar, header and selection bar. */
+  /** The controls this page puts on the system: toolbar, header and selection bar. */
   const CONTROLS = [
     '.sort-btn',
+    '.cgf-sort-chips .text-chip',
+    'app-collection-tools button',
     '.ctl-switch',
     '.display-toggle',
     'app-select-menu.ctl-select-menu .asm-btn',
@@ -1705,6 +1707,43 @@ describe('CollectionDetailComponent — one control system', () => {
     expect(bg('.select-move-btn')).toBe('rgb(184, 0, 224)');
     expect(bg('.add-btn')).toBe('rgb(184, 0, 224)');
     expect(bg('.select-link')).toBe('rgb(27, 27, 31)');
+  });
+
+  it('sets the sort chips and the header tools in the Group By select type, in sentence case', () => {
+    const type = (el: HTMLElement): string[] => {
+      const s = getComputedStyle(el);
+      return [s.fontFamily, s.fontSize, s.fontWeight, s.textTransform, s.letterSpacing];
+    };
+    const select = type(
+      fixture.nativeElement.querySelector('app-select-menu.ctl-select-menu .asm-btn'),
+    );
+    expect(select[3]).toBe('none');
+    const matched = [
+      ...fixture.nativeElement.querySelectorAll('.cgf-sort-chips .text-chip'),
+      ...fixture.nativeElement.querySelectorAll('app-collection-tools button'),
+      fixture.nativeElement.querySelector('.scan-btn-header'),
+    ] as HTMLElement[];
+    expect(matched.length).toBeGreaterThan(5);
+    for (const el of matched) {
+      expect(type(el))
+        .withContext(el.textContent?.trim() || el.className)
+        .toEqual(select);
+    }
+  });
+
+  it('fills the chosen sort chip with the accent and leaves the others on the raised surface', () => {
+    const chips = Array.from(
+      fixture.nativeElement.querySelectorAll('.cgf-sort-chips .text-chip'),
+    ) as HTMLElement[];
+    const on = chips.filter((c) => c.classList.contains('is-active'));
+    expect(on.length).toBe(1);
+    expect(getComputedStyle(on[0]).backgroundColor).toBe('rgb(184, 0, 224)');
+    expect(getComputedStyle(on[0]).color).toBe('rgb(255, 255, 255)');
+    for (const off of chips.filter((c) => !c.classList.contains('is-active'))) {
+      expect(getComputedStyle(off).backgroundColor)
+        .withContext(off.textContent!)
+        .toBe('rgb(27, 27, 31)');
+    }
   });
 
   it('draws the segmented options inside its one frame, not as framed buttons', () => {
