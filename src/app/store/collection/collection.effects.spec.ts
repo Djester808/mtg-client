@@ -504,6 +504,32 @@ describe('CollectionEffects — one request per card change', () => {
     });
   }
 
+  it('ends on the newest row when two quick adds of one card are answered newest first', () => {
+    const url = '/api/collections/col-1/cards';
+    const add = CollectionActions.addCard({ collectionId: 'col-1', request: { oracleId: 'o' } });
+    actions.next(add);
+    actions.next(add);
+    // The server holds one copy and each add it receives makes one more. Whatever is in
+    // flight, the newest request is answered first.
+    let held = 1;
+    const arrived = () => http.match(url).map((request) => ({ request, quantity: ++held }));
+    let open = arrived();
+    while (open.length) {
+      const { request, quantity } = open.pop()!;
+      request.flush({
+        ...row,
+        quantity,
+        summary: { ...summary, valuation: { ...summary.valuation, copies: quantity } },
+      });
+      open = open.concat(arrived());
+    }
+    const applied = out.filter(
+      (a) => a.type === CollectionActions.addCardSuccess.type,
+    ) as ReturnType<typeof CollectionActions.addCardSuccess>[];
+    expect(applied.map((a) => a.card.quantity)).toEqual([2, 3]);
+    expect(applied[applied.length - 1].summary?.valuation.copies).toBe(3);
+  });
+
   const listReads = () => http.match((r) => r.method === 'GET' && r.url === '/api/collections');
   const move = (targetCollectionId: string) => {
     actions.next(

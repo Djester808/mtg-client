@@ -192,10 +192,14 @@ export class CollectionEffects {
     ),
   );
 
+  // concatMap, as updateCard and removeCard: each answer carries the row and the totals, and
+  // the page and the owned counts apply the last one to land. Two adds of one card in flight
+  // at once could answer newest first and leave the older row on screen. This effect is the
+  // only caller of CollectionApiService.addCard, so the owned counts also see rows in order.
   addCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.addCard),
-      mergeMap(({ collectionId, request }) =>
+      concatMap(({ collectionId, request }) =>
         this.api.addCard(collectionId, request).pipe(
           map(({ summary, ...card }) =>
             CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
