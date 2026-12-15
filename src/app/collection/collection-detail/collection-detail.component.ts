@@ -34,6 +34,7 @@ import {
 import {
   CollectionDetailDto,
   CollectionCardDto,
+  CollectionCardsChangedDto,
   CollectionDto,
   PrintingDto,
 } from '../../models/card.models';
@@ -121,6 +122,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
     this.cdr.markForCheck();
+  }
+  /** A bulk edit's answer applies in place; Undo and an older API fetch the page again. */
+  bulkChanged(id: string, changes: CollectionCardsChangedDto | null): void {
+    if (changes)
+      this.store.dispatch(CollectionActions.bulkEditSuccess({ collectionId: id, result: changes }));
+    else this.refreshDetails(id);
   }
   collection$: Observable<CollectionDetailDto | null>;
   /** This collection's own load: whether it is in flight and why it failed, if it did. */
@@ -331,10 +338,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         .createCollection({ name: options.newName })
         .pipe(takeUntil(this.destroy$))
         .subscribe({
-          next: (target) => {
-            this.dispatchMove(entry, target, options);
-            this.store.dispatch(CollectionActions.loadCollections());
-          },
+          // The list is re-read once the move lands (refreshListAfterTransfer$): reading it
+          // now could race the move and list the new collection empty.
+          next: (target) => this.dispatchMove(entry, target, options),
           error: () => {
             this.moveBusy = false;
             this.moveError = 'The collection could not be created. Please retry.';

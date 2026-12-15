@@ -681,7 +681,7 @@
   [collectionId]="toolsCollection.id"
   [selectedIds]="selectedIds"
   (closed)="bulkDetailsOpen = false"
-  (changed)="refreshDetails(toolsCollection.id)"
+  (changed)="bulkChanged(toolsCollection.id, $event)"
 />
 
 <!-- One card's printing picker and quantity buttons: the tile's hover strip and the touch
