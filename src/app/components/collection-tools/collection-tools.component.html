@@ -1,16 +1,22 @@
-<div class="collection-tools">
-  <div class="collection-value">
-    <span class="value-label">Collection value</span>
-    <strong *ngIf="!preferences.state().hideCollectionValue; else hidden"
-      >{{ valuation.value | currency: 'USD' }}
-      <small>{{ valuation.priced }}/{{ valuation.copies }} copies priced</small></strong
-    >
+<div class="header-center">
+  <ng-content select="[toolsTitle]" />
+  <div class="tools-meta">
+    <span>{{ cardCount | number }} {{ cardCount === 1 ? 'card' : 'cards' }}</span>
+    <span class="meta-sep" aria-hidden="true">·</span>
+    <strong *ngIf="!preferences.state().hideCollectionValue; else hidden">{{
+      valuation.value | currency: 'USD'
+    }}</strong>
     <ng-template #hidden><strong>Value hidden</strong></ng-template>
+    <span class="meta-sep" aria-hidden="true">·</span>
     <button
       type="button"
+      class="value-toggle"
       (click)="toggleValue()"
       [attr.aria-pressed]="preferences.state().hideCollectionValue"
       [attr.aria-label]="
+        preferences.state().hideCollectionValue ? 'Show collection value' : 'Hide collection value'
+      "
+      [title]="
         preferences.state().hideCollectionValue ? 'Show collection value' : 'Hide collection value'
       "
     >
@@ -21,25 +27,71 @@
         aria-hidden="true"
       ></i>
     </button>
+    <ng-container *ngIf="!preferences.state().hideCollectionValue">
+      <span class="meta-sep" aria-hidden="true">·</span>
+      <span>{{ valuation.priced | number }} of {{ valuation.copies | number }} copies priced</span>
+    </ng-container>
   </div>
-  <button
-    type="button"
-    (click)="showInsights.set(!showInsights())"
-    [attr.aria-expanded]="showInsights()"
-  >
-    {{ showInsights() ? 'Close insights' : 'Insights' }}
-  </button>
-  <div class="export-actions" role="group" aria-label="Import and export">
-    <button type="button" (click)="showImport.set(true)">
-      <i class="bi bi-upload" aria-hidden="true"></i> Import CSV
-    </button>
-    <button type="button" aria-haspopup="dialog" (click)="openExport()">
-      <i class="bi bi-download" aria-hidden="true"></i> Export
-    </button>
-  </div>
-  <p role="status" *ngIf="!preferences.saved()">
+  <p class="tools-status" role="status" *ngIf="!preferences.saved()">
     Value visibility could not be saved on this device.
   </p>
+  <ng-content select="[toolsDescription]" />
+</div>
+
+<div class="header-right">
+  <button type="button" (click)="toggleInsights()" [attr.aria-expanded]="insightsOpen">
+    <i class="bi bi-bar-chart" aria-hidden="true"></i> Insights
+  </button>
+  <button type="button" aria-haspopup="dialog" (click)="showImport.set(true)">
+    <i class="bi bi-upload" aria-hidden="true"></i> Import
+  </button>
+  <button
+    #exportTrigger
+    type="button"
+    class="export-btn"
+    [class.is-loading]="downloading() !== null"
+    aria-haspopup="menu"
+    [attr.aria-expanded]="menuOpen()"
+    [attr.aria-controls]="menuOpen() ? menuId : null"
+    [attr.aria-busy]="downloading() !== null || null"
+    (click)="toggleExportMenu()"
+  >
+    <i class="bi bi-download" aria-hidden="true"></i> Export
+    <i class="bi bi-chevron-down export-caret" aria-hidden="true"></i>
+  </button>
+  <ng-content select="[toolsActions]" />
+</div>
+
+<div
+  #exportMenu
+  class="export-menu"
+  *ngIf="menuOpen()"
+  appToBody
+  role="menu"
+  [id]="menuId"
+  aria-label="Export the whole binder"
+  [style.top.px]="menuBox().top"
+  [style.left.px]="menuBox().left"
+  [style.width.px]="menuBox().width"
+  [style.max-height.px]="menuBox().maxHeight"
+  appMenuKeys
+  (menuClose)="closeExportMenu()"
+>
+  <button
+    *ngFor="let item of quickExports"
+    type="button"
+    role="menuitem"
+    class="menu-item"
+    (click)="quickExport(item.option)"
+  >
+    <span class="menu-label">{{ item.option.label }}</span>
+    <span class="menu-hint">{{ item.hint }}</span>
+  </button>
+  <div class="menu-divider" role="separator"></div>
+  <button type="button" role="menuitem" class="menu-item" (click)="moreFormats()">
+    <span class="menu-label">More formats…</span>
+  </button>
+  <p class="menu-note">Exports the whole binder, not just the filtered cards.</p>
 </div>
 
 <app-collection-import
@@ -58,11 +110,4 @@
   [notice]="exportNotice()"
   [fetch]="exportFile"
   (closed)="showExport.set(false)"
-/>
-
-<app-collection-insights
-  *ngIf="showInsights()"
-  [cards]="collection.cards"
-  [collectionId]="collection.id"
-  [summary]="collection.pageData?.insights ?? null"
 />

@@ -104,6 +104,7 @@ async function setupTestBed() {
   const collectionApi = {
     exportCollection: jasmine.createSpy('exportCollection'),
     lookupRows: jasmine.createSpy('lookupRows').and.returnValue(of([])),
+    getValueHistory: jasmine.createSpy('getValueHistory').and.returnValue(of([])),
   };
 
   await TestBed.configureTestingModule({
@@ -162,6 +163,94 @@ describe('CollectionDetailComponent — search panel', () => {
     component.showSearchPanel = true;
     component.toggleSearchPanel();
     expect(component.showSearchPanel).toBeFalse();
+  });
+});
+
+// ── Header (MtgEngine#366) ───────────────────────────────────────────────────
+
+describe('CollectionDetailComponent — header', () => {
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+  let el: HTMLElement;
+  const label = (b: Element) => b.textContent!.replace(/\s+/g, ' ').trim();
+
+  beforeEach(async () => {
+    await setupTestBed();
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+    show(TestBed.inject(MockStore), {
+      ...makeCollection([makeCollectionCard()]),
+      description: 'Trade binder',
+    });
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('lays the header out as back, cover, title, then Insights, Import, Export, Scan and Add cards', () => {
+    const header = el.querySelector('.detail-header')!;
+    const buttons = Array.from(header.querySelectorAll('button')).filter(
+      (b) => !b.closest('.tools-meta'),
+    );
+    expect(buttons.map((b) => label(b) || b.getAttribute('aria-label'))).toEqual([
+      '← Collections',
+      'Set a cover image',
+      'Insights',
+      'Import',
+      'Export',
+      'Scan',
+      'Add cards',
+    ]);
+    const center = header.querySelector('.header-center')!;
+    expect(Array.from(center.children).map((c) => c.className.split(' ')[0])).toEqual([
+      'header-name',
+      'tools-meta',
+      'header-desc',
+    ]);
+  });
+
+  it('shows the cover as a pencil in a dashed square until there is one, then its art', () => {
+    const cover = () => el.querySelector<HTMLButtonElement>('.header-cover')!;
+    expect(cover().querySelector('.header-cover-placeholder .bi-pencil')).not.toBeNull();
+    expect(getComputedStyle(cover()).borderTopStyle).toBe('dashed');
+    show(TestBed.inject(MockStore), {
+      ...makeCollection([makeCollectionCard()]),
+      coverUri: 'https://cards.example/art.jpg',
+    });
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    expect(cover().getAttribute('aria-label')).toBe('Change cover image');
+    expect(cover().querySelector('.header-cover-placeholder')).toBeNull();
+    expect(cover().querySelector<HTMLElement>('.header-cover-art')!.style.backgroundImage).toBe(
+      'url("https://cards.example/art.jpg")',
+    );
+    expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');
+  });
+
+  it('opens the insights panel under the header, not inside it, and closes it again', () => {
+    const insights = Array.from(el.querySelectorAll('button')).find(
+      (b) => label(b) === 'Insights',
+    )!;
+    expect(el.querySelector('app-collection-insights')).toBeNull();
+    insights.click();
+    fixture.detectChanges();
+    const panel = el.querySelector('app-collection-insights')!;
+    expect(panel.previousElementSibling).toBe(el.querySelector('.detail-header'));
+    expect(panel.querySelectorAll('article').length).toBe(11);
+    expect(insights.getAttribute('aria-expanded')).toBe('true');
+    insights.click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-collection-insights')).toBeNull();
+    expect(insights.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('reads Close on the add button while the search panel is open', () => {
+    const add = () => el.querySelector<HTMLButtonElement>('.add-btn')!;
+    expect(label(add())).toBe('Add cards');
+    expect(add().getAttribute('aria-expanded')).toBe('false');
+    add().click();
+    fixture.detectChanges();
+    expect(label(add())).toBe('Close');
+    expect(add().getAttribute('aria-expanded')).toBe('true');
   });
 });
 
@@ -1163,18 +1252,16 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     expect(fixture.componentInstance.showDetailCoverPicker).toBeTrue();
   });
 
-  it('draws a missing cover as a square icon button, not an empty picture box (MtgEngine#309)', async () => {
+  it('draws the cover as a --ctl-h square control, set or not (MtgEngine#309, #366)', async () => {
     const { fixture, el } = await render();
     document.body.appendChild(el);
-    const cover = el.querySelector<HTMLElement>('.header-cover')!;
-    const box = cover.getBoundingClientRect();
-    // On master: a 62x44 box with a 25%-alpha glyph, read as an image that failed to load.
-    expect(Math.round(box.width)).toBe(44);
-    expect(Math.round(box.height)).toBe(44);
-    const glyph = getComputedStyle(cover.querySelector('.header-cover-placeholder')!);
-    const back = getComputedStyle(el.querySelector('.back-btn')!);
-    expect(glyph.color).toBe(back.color);
-    // A cover that is set keeps the wide thumbnail.
+    const ctl = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'));
+    const size = () => {
+      const box = el.querySelector('.header-cover')!.getBoundingClientRect();
+      return [Math.round(box.width), Math.round(box.height)];
+    };
+    // On master: a 44x44 icon button beside a 62x44 thumbnail once a cover was set.
+    expect(size()).toEqual([ctl, ctl]);
     TestBed.inject(MockStore).setState({
       collection: {
         collections: [],
@@ -1184,7 +1271,7 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
       },
     });
     fixture.detectChanges();
-    expect(Math.round(el.querySelector('.header-cover')!.getBoundingClientRect().width)).toBe(62);
+    expect(size()).toEqual([ctl, ctl]);
     fixture.destroy();
     el.remove();
   });

@@ -6,6 +6,7 @@ import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-
 import { isTouchTap } from '../../shared/touch-tap';
 import { inject } from '@angular/core';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
+import { CollectionInsightsComponent } from '../../components/collection-insights/collection-insights.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CollectionCopiesService, CopyFinish } from './collection-copies.service';
 import {
@@ -97,6 +98,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
   imports: [
     VirtualContentDirective,
     CollectionToolsComponent,
+    CollectionInsightsComponent,
     CommonModule,
     FormsModule,
     ManaCostComponent,
@@ -156,6 +158,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   showSearchPanel = false;
   showDetailCoverPicker = false;
   showScanner = false;
+  /** The insights panel under the header, opened by the header's Insights button. */
+  showInsights = false;
   zoomLevel = 1.0;
 
   // ---- Display: grouping, layout, density --------------------------

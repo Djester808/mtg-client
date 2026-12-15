@@ -5,60 +5,70 @@
   </div>
 
   <!-- Header -->
+  <!-- One row (MtgEngine#366): the way out, the cover, the title column with its meta line,
+       then every action, labelled, in one order: Insights, Import, Export ▾, Scan, Add cards.
+       app-collection-tools draws the meta line and its own three actions around what is
+       projected here. -->
   <header class="detail-header">
-    <!-- The cover leads the header: it identifies the collection, so it sits ahead of the
-         way out of it rather than down in the filter bar. -->
-    <button
-      type="button"
-      class="header-cover"
-      *ngIf="collection$ | async as coverCol"
-      (click)="openDetailCoverPicker()"
-      [attr.aria-label]="coverCol.coverUri ? 'Change cover image' : 'Set a cover image'"
-      [title]="coverCol.coverUri ? 'Change cover image' : 'Set a cover image'"
-    >
-      <div
-        class="header-cover-art"
-        [style.backgroundImage]="coverCol.coverUri ? 'url(' + coverCol.coverUri + ')' : 'none'"
-        [class.no-cover]="!coverCol.coverUri"
-      >
-        <span class="header-cover-placeholder" *ngIf="!coverCol.coverUri"
-          ><i class="bi bi-image" aria-hidden="true"></i
-        ></span>
-        <div class="header-cover-overlay"><i class="bi bi-pencil" aria-hidden="true"></i></div>
-      </div>
-    </button>
-
-    <button class="back-btn" (click)="goBack()">← Collections</button>
+    <button type="button" class="back-btn" (click)="goBack()">← Collections</button>
 
     <ng-container *ngIf="collection$ | async as col; else loadingHeader">
-      <div class="header-center">
-        <h1 class="header-name">{{ col.name }}</h1>
-        <p class="header-desc" *ngIf="col.description">{{ col.description }}</p>
-      </div>
-      <div class="header-right">
-        <span class="header-count"
-          >{{ col.pageData?.totalRows ?? col.cards.length }} card{{
-            (col.pageData?.totalRows ?? col.cards.length) !== 1 ? 's' : ''
-          }}</span
+      <button
+        type="button"
+        class="header-cover"
+        (click)="openDetailCoverPicker()"
+        [attr.aria-label]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
+        [title]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
+      >
+        <div
+          class="header-cover-art"
+          [style.backgroundImage]="col.coverUri ? 'url(' + col.coverUri + ')' : 'none'"
+          [class.no-cover]="!col.coverUri"
         >
+          <span class="header-cover-placeholder" *ngIf="!col.coverUri"
+            ><i class="bi bi-pencil" aria-hidden="true"></i
+          ></span>
+          <div class="header-cover-overlay"><i class="bi bi-pencil" aria-hidden="true"></i></div>
+        </div>
+      </button>
+
+      <app-collection-tools
+        [collection]="col"
+        [insightsOpen]="showInsights"
+        (insightsOpenChange)="showInsights = $event"
+      >
+        <h1 class="header-name" toolsTitle>{{ col.name }}</h1>
+        <p class="header-desc" toolsDescription *ngIf="col.description">
+          {{ col.description }}
+        </p>
         <button
+          type="button"
           class="scan-btn-header"
+          toolsActions
           (click)="showScanner = true"
           title="Scan a card with your camera"
         >
-          <i class="bi bi-camera"></i> Scan
+          <i class="bi bi-camera" aria-hidden="true"></i> Scan
         </button>
         <!-- Hidden while swapped: the search panel is the main area there and must stay open. -->
         <button
+          type="button"
           class="add-btn"
+          toolsActions
           *ngIf="!swapMode"
           [class.is-active]="showSearchPanel"
+          [attr.aria-expanded]="showSearchPanel"
           (click)="toggleSearchPanel()"
         >
-          <i class="bi" [class.bi-x]="showSearchPanel" [class.bi-plus]="!showSearchPanel"></i>
-          {{ showSearchPanel ? 'Close' : 'Add Cards' }}
+          <i
+            class="bi"
+            [class.bi-x]="showSearchPanel"
+            [class.bi-plus]="!showSearchPanel"
+            aria-hidden="true"
+          ></i>
+          {{ showSearchPanel ? 'Close' : 'Add cards' }}
         </button>
-      </div>
+      </app-collection-tools>
     </ng-container>
 
     <!-- Only while it is actually loading. Once the load has failed there is no name to show,
@@ -70,7 +80,14 @@
     </ng-template>
   </header>
 
-  <app-collection-tools *ngIf="collection$ | async as collection" [collection]="collection" />
+  <ng-container *ngIf="showInsights">
+    <app-collection-insights
+      *ngIf="collection$ | async as collection"
+      [cards]="collection.cards"
+      [collectionId]="collection.id"
+      [summary]="collection.pageData?.insights ?? null"
+    />
+  </ng-container>
 
   <!-- Body: grid + optional search panel -->
   <div class="detail-body">
@@ -320,8 +337,8 @@
       >
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         <p class="empty-title">No cards yet</p>
-        <p class="empty-sub">Click "Add Cards" to search and add cards to your collection.</p>
-        <button class="add-btn-primary" (click)="toggleSearchPanel()">+ Add Cards</button>
+        <p class="empty-sub">Click "Add cards" to search and add cards to your collection.</p>
+        <button class="add-btn-primary" (click)="toggleSearchPanel()">+ Add cards</button>
       </div>
 
       <!-- Card grid, cut into the sections Group By names. One header per section, then

@@ -19,7 +19,7 @@ async function save(d,device,state){await d.executeAsyncScript('document.fonts.r
   await d.wait(async()=>await d.executeScript('return !!sessionStorage.getItem("auth_token")'),10000);assert.equal(await d.executeScript('return localStorage.getItem("auth_token")'),null);
   await open(d,'/collection/'+col.id,'app-collection-tools');await d.findElement(By.xpath('//app-collection-tools//button[normalize-space(.)="Insights"]')).click();assert.equal((await d.findElements(By.css('app-collection-insights article'))).length,10);
   assert(await d.executeScript('return document.documentElement.scrollWidth<=innerWidth+1'));
-  await save(d,device.id,'insights-restored');await d.findElement(By.xpath('//app-collection-tools//button[normalize-space(.)="Close insights"]')).click();
+  await save(d,device.id,'insights-restored');await d.findElement(By.xpath('//app-collection-tools//button[normalize-space(.)="Insights"][@aria-expanded="true"]')).click();
   await save(d,device.id,'before-card-open');
   await d.actions().doubleClick(await d.findElement(By.css('.card-wrap .ct-art'))).perform();await save(d,device.id,'after-card-open');await d.wait(until.elementLocated(By.css('app-card-modal app-owned-card-badge')),10000);await d.wait(async()=>(await d.findElement(By.css('app-card-modal app-owned-card-badge')).getText()).includes('Owned across collections:'),10000);
   await d.wait(until.elementLocated(By.css('app-card-modal app-card-community')),5000);await d.wait(async()=>!(await d.findElements(By.css('app-card-community [role=status]'))).length,30000);

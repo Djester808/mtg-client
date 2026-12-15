@@ -170,14 +170,14 @@
         justify-content: end;
         gap: 8px;
       }
-      .header-count {
-        display: none;
-      }
-      .scan-btn-header,
-      .add-btn {
-        padding: 8px 10px;
-        min-height: $tap-min;
-        letter-spacing: 0.04em;
+      // A phone: the five labelled actions (MtgEngine#366) get a full-width row of their own
+      // under the back button and share it, wrapping, rather than squeezing into its column.
+      @include upto($bp-phone) {
+        .header-right {
+          grid-column: 1 / -1;
+          grid-row: 3;
+          justify-content: stretch;
+        }
       }
     }
 
