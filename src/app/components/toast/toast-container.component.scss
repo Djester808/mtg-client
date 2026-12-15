@@ -1,3 +1,5 @@
+@use '../../../styles/breakpoints' as *;
+
 :host {
   position: fixed;
   // Above the undo banner, which rises by the same inset, and off a landscape corner.
@@ -32,6 +34,19 @@
 
   &.is-persistent {
     @apply cursor-pointer pointer-events-auto;
+  }
+
+  // The persistent toast's close control: a full tap target that sits inside the toast's own
+  // padding, so the toast does not grow to hold it.
+  .toast-close {
+    @apply flex items-center justify-center shrink-0 -my-2 -mr-3.5 ml-1 bg-transparent border-0 text-[11px] text-parchment-muted cursor-pointer rounded-lg;
+    min-width: $tap-min;
+    min-height: $tap-min;
+
+    &:focus-visible {
+      outline: 2px solid var(--gold, currentColor);
+      outline-offset: -4px;
+    }
   }
 
   // Waiting for its turn (ToastService.isQueued): read out, not drawn, and no part of the stack.
