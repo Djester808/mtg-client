@@ -249,6 +249,72 @@ describe('ToastContainerComponent', () => {
       fixture.destroy();
     });
 
+    it('closes a lone persistent toast on Escape', async () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+
+      const stack: HTMLElement = fixture.nativeElement.querySelector('.toast-stack');
+      stack.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(messages(fixture)).toEqual([]);
+      fixture.destroy();
+    });
+
+    it('hands focus back to the control it came from, not to a toast it moved between', () => {
+      const fixture = mount();
+      const before = document.createElement('button');
+      document.body.appendChild(before);
+      const toasts = TestBed.inject(ToastService);
+      toasts.show('You are offline', 'warn', 0);
+      toasts.show('Sync paused', 'info', 0);
+      fixture.detectChanges();
+
+      const [first, second] = closeButtons(fixture);
+      before.focus();
+      first.focus();
+      second.focus();
+      second.click();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(before);
+      before.remove();
+      fixture.destroy();
+    });
+
+    it('leaves focus alone when a toast is closed while focus is elsewhere', () => {
+      const fixture = mount();
+      const before = document.createElement('button');
+      const elsewhere = document.createElement('button');
+      document.body.append(before, elsewhere);
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+
+      before.focus();
+      closeButtons(fixture)[0].focus();
+      elsewhere.focus();
+      closeButtons(fixture)[0].click();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(elsewhere);
+      before.remove();
+      elsewhere.remove();
+      fixture.destroy();
+    });
+
+    it('closes by keyboard without error when focus arrived from nowhere', () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+      (document.activeElement as HTMLElement | null)?.blur();
+
+      closeButtons(fixture)[0].focus();
+      expect(() => closeButtons(fixture)[0].click()).not.toThrow();
+      fixture.destroy();
+    });
+
     it('returns focus to where it was when the keyboard closes the toast', () => {
       const fixture = mount();
       const before = document.createElement('button');
