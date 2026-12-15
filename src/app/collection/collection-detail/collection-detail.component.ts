@@ -249,7 +249,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   hoveredCard: CollectionCardDto | null = null;
   printingsLoading = false;
 
-  @ViewChild(CollectionCardModalComponent) cardModal?: CollectionCardModalComponent;
+  /** Always in the template, outside any *ngIf, so it resolves before the first check. */
+  @ViewChild(CollectionCardModalComponent, { static: true })
+  cardModal!: CollectionCardModalComponent;
   /** The modal's count badges show a grouped card's totals. */
   readonly groupedTotalsFor = (oracleId: string) => this.groupedTotals(oracleId);
   flippedCardIds = new Set<string>();
@@ -1099,11 +1101,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // ---- Card detail modal ----------------------------------------
 
   openCard(card: CollectionCardDto): void {
-    this.cardModal?.open(card);
+    this.cardModal.open(card);
   }
 
   closeCard(): void {
-    this.cardModal?.close();
+    this.cardModal.close();
   }
 
   toggleTileFlip(card: CollectionCardDto, event: MouseEvent): void {
