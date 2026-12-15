@@ -128,4 +128,19 @@ describe('OfflineNoticeService teardown', () => {
     window.dispatchEvent(new Event('online'));
     expect(await shown(toasts)).toEqual(['Back online.']);
   });
+
+  it('keeps one notice when a newer saved copy comes on screen', async () => {
+    const notice = TestBed.inject(OfflineNoticeService);
+    const toasts = TestBed.inject(ToastService);
+
+    notice.showingSaved(new Date(2026, 0, 1).getTime());
+    const first = (await firstValueFrom(toasts.toasts$))[0].id;
+    notice.showingSaved(new Date(2026, 0, 1).getTime());
+    expect((await firstValueFrom(toasts.toasts$))[0].id).toBe(first);
+    notice.showingSaved(new Date(2026, 5, 1).getTime());
+
+    const up = await shown(toasts);
+    expect(up.length).toBe(1);
+    expect(up[0]).toContain('Jun 1, 2026');
+  });
 });

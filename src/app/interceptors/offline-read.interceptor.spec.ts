@@ -103,9 +103,11 @@ describe('offlineReadInterceptor', () => {
   it('keeps no reads other than collections and decks', async () => {
     await loadOnline('/api/cards/search?q=bolt', [{ name: 'Lightning Bolt' }]);
     await loadOnline('/api/collectionsx', [{ id: 'x' }]);
+    await loadOnline('/proxy/api/collections', [{ id: 'p' }]);
 
     expect(await loadOffline('/api/cards/search?q=bolt')).toEqual({ status: 0 });
     expect(await loadOffline('/api/collectionsx')).toEqual({ status: 0 });
+    expect(await loadOffline('/proxy/api/collections')).toEqual({ status: 0 });
   });
 
   it('lets a write made offline fail', async () => {
@@ -153,14 +155,20 @@ describe('OfflineReadCache', () => {
     expect((await cache.get('alice', '/api/decks'))?.body).toEqual(['d1']);
   });
 
-  it('drops the oldest copy once the cap is passed', async () => {
-    for (let i = 0; i <= OFFLINE_MAX_ENTRIES; i++)
+  it('keeps a copy for thirty days', () => {
+    expect(OFFLINE_MAX_AGE_MS).toBe(30 * 86_400_000);
+  });
+
+  it('drops the oldest copy once the cap is passed, whatever its address', async () => {
+    // Saved first but stored last by key, so only the age decides what goes.
+    await cache.put('alice', '/api/decks/zz-oldest', 'old', 1);
+    for (let i = 0; i < OFFLINE_MAX_ENTRIES; i++)
       await cache.put('alice', `/api/decks/d${i}`, i, 1_000 + i);
 
-    expect(await cache.get('alice', '/api/decks/d0', 2_000)).toBeNull();
-    expect((await cache.get('alice', '/api/decks/d1', 2_000))?.body).toBe(1);
-    expect((await cache.get('alice', `/api/decks/d${OFFLINE_MAX_ENTRIES}`, 2_000))?.body).toBe(
-      OFFLINE_MAX_ENTRIES,
+    expect(await cache.get('alice', '/api/decks/zz-oldest', 2_000)).toBeNull();
+    expect((await cache.get('alice', '/api/decks/d0', 2_000))?.body).toBe(0);
+    expect((await cache.get('alice', `/api/decks/d${OFFLINE_MAX_ENTRIES - 1}`, 2_000))?.body).toBe(
+      OFFLINE_MAX_ENTRIES - 1,
     );
   });
 });
