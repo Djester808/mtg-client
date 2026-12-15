@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Subject, of, throwError } from 'rxjs';
@@ -255,6 +255,19 @@ describe('CollectionCardModalComponent', () => {
       expect(modal.modalViewScryfallId).toBeNull();
     });
 
+    it('printings landing after the modal closed neither throw nor pick a printing', fakeAsync(() => {
+      const late = new Subject<PrintingDto[]>();
+      printings.get.and.returnValue(late);
+      modal.open(makeCollectionCard({ oracleId: 'oracle-a', scryfallId: null }));
+      modal.close();
+
+      late.next([printing('scry-a')]);
+      flush();
+
+      expect(modal.selectedCard).toBeNull();
+      expect(modal.modalViewScryfallId).toBeNull();
+    }));
+
     it('lists the open card’s cached printings, and none with no card open', () => {
       const list = [printing('scry-1'), printing('scry-2')];
       printings.cached.and.callFake((oracleId: string) => (oracleId === 'oracle-1' ? list : null));
@@ -396,6 +409,36 @@ describe('CollectionCardModalComponent', () => {
       first.error(new Error('late'));
       expect(modal.viewedEntry(pagedCollection([]), opened)?.quantity).toBe(2);
     });
+
+    it('rows landing after the modal closed neither throw nor replace the rows', fakeAsync(() => {
+      const late = new Subject<CollectionCardDto[]>();
+      collectionApi.lookupRows.and.returnValue(late);
+      show(pagedCollection([opened]));
+      create();
+      modal.open(opened);
+      modal.close();
+
+      late.next([{ ...opened, quantity: 9 }]);
+      flush();
+
+      expect(modal.selectedCard).toBeNull();
+      expect(modal.viewedEntry(pagedCollection([]), opened)?.quantity).toBe(1);
+    }));
+
+    it('a failed lookup after the modal closed neither throws nor clears the rows', fakeAsync(() => {
+      const late = new Subject<CollectionCardDto[]>();
+      collectionApi.lookupRows.and.returnValue(late);
+      show(pagedCollection([opened]));
+      create();
+      modal.open(opened);
+      modal.close();
+
+      late.error(new Error('offline'));
+      flush();
+
+      expect(modal.selectedCard).toBeNull();
+      expect(modal.viewedEntry(pagedCollection([]), opened)?.quantity).toBe(1);
+    }));
 
     it('a failed lookup leaves no rows behind', () => {
       collectionApi.lookupRows.and.returnValue(throwError(() => new Error('offline')));

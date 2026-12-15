@@ -1,20 +1,20 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/dialog' as *;
 @use '../../../styles/add-controls' as *;
 
 // Projected into the card modal's title bar, beside the close button.
+// The type, radius and cursor are the shared action button's; this one is a compact title-bar
+// control, so it drops the 44 px height and sets a smaller type size and padding of its own.
 .modal-title-btn {
+  @include dialog-action-btn;
+  min-height: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   background: none;
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
   color: var(--text-secondary);
-  cursor: pointer;
-  font-family: var(--font-display);
   font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   padding: 4px 10px;
   white-space: nowrap;
   transition:
