@@ -22,6 +22,7 @@ import {
   MergeCollectionsRequest,
   MergeCollectionsResultDto,
 } from '../models/card.models';
+import { CollectionValuePointDto } from '../models/collection.models';
 import {
   CollectionImportLine,
   CollectionImportPreviewDto,
@@ -165,6 +166,13 @@ export class CollectionApiService {
 
   getCollection(id: string): Observable<CollectionDetailDto> {
     return this.queryCollection(id, this.queries.get(id));
+  }
+
+  /** Daily totals for one of the caller's collections; empty until the worker first runs. */
+  getValueHistory(id: string, days: number): Observable<CollectionValuePointDto[]> {
+    return this.http.get<CollectionValuePointDto[]>(`${this.base}/${id}/value-history`, {
+      params: { days },
+    });
   }
 
   lookupRows(id: string, oracleIds: string[]): Observable<CollectionCardDto[]> {

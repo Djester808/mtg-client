@@ -4,13 +4,18 @@ import { PricePointDto } from '../models/card.models';
  * Pure geometry for the price-history line chart. Kept out of the component so the
  * maths is testable on its own and the component stays a renderer.
  *
- * Colours are the two validated categorical slots for this app's dark chart surface
- * (#1c1c20): blue for non-foil, yellow for foil. Both series are USD, so they share
- * one y-axis — never plot tix or EUR here, that would be a second scale.
+ * Colours are validated categorical slots for this app's dark chart surface (#1c1c20):
+ * blue for non-foil, yellow for foil, magenta for etched. The three pass the dataviz
+ * validator all-pairs (lines cross, so every pair can touch). Every series is USD, so
+ * they share one y-axis — never plot tix or EUR here, that would be a second scale.
  */
 
 export const SERIES_USD_COLOR = '#3987e5';
 export const SERIES_FOIL_COLOR = '#c98500';
+export const SERIES_ETCHED_COLOR = '#e24d8b';
+
+/** The USD finishes a printing is charted in. */
+export type SeriesKey = 'usd' | 'usdFoil' | 'usdEtched';
 
 export interface ChartPoint {
   x: number;
@@ -20,7 +25,7 @@ export interface ChartPoint {
 }
 
 export interface ChartSeries {
-  key: 'usd' | 'usdFoil';
+  key: SeriesKey;
   label: string;
   color: string;
   /** SVG path for the 2px line. */
@@ -40,7 +45,7 @@ export interface AxisTick {
 export interface HoverSlot {
   x: number;
   date: string;
-  values: { key: 'usd' | 'usdFoil'; label: string; color: string; value: number; y: number }[];
+  values: { key: SeriesKey; label: string; color: string; value: number; y: number }[];
 }
 
 export interface ChartModel {
@@ -60,12 +65,30 @@ export interface ChartModel {
   singlePoint: boolean;
 }
 
-const WIDTH = 620;
-const HEIGHT = 220;
-const PAD = { top: 14, right: 58, bottom: 24, left: 48 };
+/**
+ * The viewBox is sized to the host in CSS px (the component measures it), so one SVG unit
+ * is one CSS pixel and axis text renders at its stylesheet size on a phone. A fixed
+ * viewBox scaled to fit shrank 9px labels to about 4px at 375 (#336).
+ */
+export const DEFAULT_CHART_WIDTH = 620;
+/** Narrower than this and the plot is too thin to read; the svg scales down instead. */
+const MIN_CHART_WIDTH = 240;
+const HEIGHT = 190;
+const PAD = { top: 14, right: 58, bottom: 26, left: 52 };
+/** Room one x label needs ("Dec 15" at 11px) plus a gap, so neighbours never touch. */
+const MIN_X_LABEL_GAP = 72;
 
 export function formatUsd(value: number): string {
-  return value >= 100 ? `$${Math.round(value)}` : `$${value.toFixed(2)}`;
+  return formatMoney('$', value);
+}
+
+/** Cardmarket prices, for the table only: the chart's axis is USD. */
+export function formatEur(value: number): string {
+  return formatMoney('€', value);
+}
+
+function formatMoney(sign: string, value: number): string {
+  return value >= 100 ? `${sign}${Math.round(value)}` : `${sign}${value.toFixed(2)}`;
 }
 
 /**
@@ -76,10 +99,17 @@ export function formatUsd(value: number): string {
  * of UTC onto the previous day's label, so a chart read one day behind the data it plots.
  * Timestamps that really are instants (when a card was added, when a post went up) should
  * be shown in local time; these should not.
+ *
+ * `withYear` is for the table, which lists a whole range: over a year "Dec 15" names two days.
  */
-export function formatDay(iso: string): string {
+export function formatDay(iso: string, withYear = false): string {
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return d.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: withYear ? 'numeric' : undefined,
+    timeZone: 'UTC',
+  });
 }
 
 /** A round step (1/2/5 × 10ⁿ) so the axis reads 0.50 / 1.00 / 1.50, never 0.37. */
@@ -92,7 +122,17 @@ function niceStep(range: number, targetTicks: number): number {
   return stepped * magnitude;
 }
 
-export function buildPriceChart(points: PricePointDto[], includeFoil = true): ChartModel {
+/**
+ * `usdLabel` names the primary series: "Non-foil" for a printing, "Value" when the
+ * collection value chart plots its daily totals through the same `usd` slot.
+ */
+export function buildPriceChart(
+  points: PricePointDto[],
+  usdLabel = 'Non-foil',
+  width = DEFAULT_CHART_WIDTH,
+): ChartModel {
+  // Floor, not round: a viewBox wider than the box scales text below its css size.
+  const WIDTH = Math.max(MIN_CHART_WIDTH, Math.floor(width));
   const plot = {
     x: PAD.left,
     y: PAD.top,
@@ -111,16 +151,17 @@ export function buildPriceChart(points: PricePointDto[], includeFoil = true): Ch
     singlePoint: false,
   };
 
-  const usable = points.filter((p) => p.usd != null || (includeFoil && p.usdFoil != null));
+  const keys: SeriesKey[] = ['usd', 'usdFoil', 'usdEtched'];
+  const usable = points.filter((p) => keys.some((k) => p[k] != null));
   if (usable.length === 0) return empty;
 
-  const hasFoil = includeFoil && usable.some((p) => p.usdFoil != null);
   const values: number[] = [];
   for (const p of usable) {
-    if (p.usd != null) values.push(p.usd);
-    if (hasFoil && p.usdFoil != null) values.push(p.usdFoil);
+    for (const k of keys) {
+      const v = p[k];
+      if (v != null) values.push(v);
+    }
   }
-  if (values.length === 0) return empty;
 
   let min = Math.min(...values);
   let max = Math.max(...values);
@@ -153,7 +194,7 @@ export function buildPriceChart(points: PricePointDto[], includeFoil = true): Ch
   const yAt = (value: number): number => plot.y + plot.h - ((value - axisMin) / span) * plot.h;
 
   const buildSeries = (
-    key: 'usd' | 'usdFoil',
+    key: SeriesKey,
     label: string,
     color: string,
     withArea: boolean,
@@ -187,9 +228,11 @@ export function buildPriceChart(points: PricePointDto[], includeFoil = true): Ch
     };
   };
 
+  // A finish with no price on any day returns null and draws nothing: no empty line.
   const series = [
-    buildSeries('usd', 'Non-foil', SERIES_USD_COLOR, true),
-    hasFoil ? buildSeries('usdFoil', 'Foil', SERIES_FOIL_COLOR, false) : null,
+    buildSeries('usd', usdLabel, SERIES_USD_COLOR, true),
+    buildSeries('usdFoil', 'Foil', SERIES_FOIL_COLOR, false),
+    buildSeries('usdEtched', 'Etched', SERIES_ETCHED_COLOR, false),
   ].filter((s): s is ChartSeries => s !== null);
 
   const yTicks: AxisTick[] = [];
@@ -197,10 +240,14 @@ export function buildPriceChart(points: PricePointDto[], includeFoil = true): Ch
     yTicks.push({ pos: yAt(v), label: formatUsd(v) });
   }
 
-  // Three x labels (first / middle / last) — enough to orient, too few to collide.
+  // First / middle / last — enough to orient. The middle label goes when the plot is too
+  // narrow to hold three without them touching.
   const xTicks: AxisTick[] = [];
-  const tickIdx =
-    usable.length === 1 ? [0] : [0, Math.floor((usable.length - 1) / 2), usable.length - 1];
+  const roomForMiddle = plot.w >= 2 * MIN_X_LABEL_GAP;
+  // One captured day collapses to a single label through the Set below.
+  const tickIdx = roomForMiddle
+    ? [0, Math.floor((usable.length - 1) / 2), usable.length - 1]
+    : [0, usable.length - 1];
   for (const i of [...new Set(tickIdx)]) {
     xTicks.push({ pos: xAt(usable[i].date), label: formatDay(usable[i].date) });
   }

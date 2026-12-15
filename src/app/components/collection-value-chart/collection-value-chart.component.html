@@ -1,0 +1,44 @@
+<ng-container *ngIf="!preferences.state().hideCollectionValue; else hidden">
+  <div class="value-controls">
+    <div class="sort-group" role="group" aria-label="Value history range">
+      <button
+        type="button"
+        class="sort-btn"
+        *ngFor="let r of ranges"
+        [class.is-active]="rangeDays === r.days"
+        [attr.aria-pressed]="rangeDays === r.days"
+        [attr.aria-label]="r.name"
+        (click)="selectRange(r.days)"
+      >
+        {{ r.label }}
+      </button>
+    </div>
+    <button
+      type="button"
+      class="sort-btn view-btn"
+      [attr.aria-pressed]="view === 'table'"
+      aria-label="Show as table"
+      (click)="toggleView()"
+    >
+      <i class="bi bi-table" aria-hidden="true"></i>
+    </button>
+  </div>
+
+  <p class="value-error" role="alert" *ngIf="failed">
+    Value history could not be loaded.
+    <button type="button" class="sort-btn" (click)="load()">Try again</button>
+  </p>
+
+  <app-price-history-chart
+    *ngIf="!failed"
+    [points]="points"
+    [loading]="loading"
+    [view]="view"
+    seriesLabel="Value"
+    chartLabel="Collection value over time"
+    emptyText="No value recorded yet. The collection's value is saved once a day; the first point appears within a few hours."
+  ></app-price-history-chart>
+</ng-container>
+<ng-template #hidden>
+  <p class="value-hidden">Show collection value to see this chart.</p>
+</ng-template>

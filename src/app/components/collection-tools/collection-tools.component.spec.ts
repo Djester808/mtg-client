@@ -69,11 +69,14 @@ describe('Collection value and exports', () => {
     expect(TestBed.inject(UiPreferencesService).state().hideCollectionValue).toBeFalse();
     f.destroy();
   });
-  it('opens all ten insights and respects hidden value', () => {
+  it('opens the value chart and all ten insights and respects hidden value', () => {
     const f = setup();
     f.componentInstance.showInsights.set(true);
     f.detectChanges();
-    expect(f.nativeElement.querySelectorAll('app-collection-insights article').length).toBe(10);
+    http.expectOne('/api/collections/collection/value-history?days=90').flush([]);
+    const articles = f.nativeElement.querySelectorAll('app-collection-insights article');
+    expect(articles.length).toBe(11);
+    expect(articles[0].querySelector('h3').textContent).toBe('Value over time');
     f.componentInstance.toggleValue();
     f.detectChanges();
     expect(f.nativeElement.querySelector('app-collection-insights').textContent).toContain(

@@ -6,10 +6,11 @@ import {
   CollectionInsightsService,
 } from '../../services/collection-insights.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
+import { CollectionValueChartComponent } from '../collection-value-chart/collection-value-chart.component';
 @Component({
   selector: 'app-collection-insights',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, CollectionValueChartComponent],
   templateUrl: './collection-insights.component.html',
   styleUrls: ['./collection-insights.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -17,6 +18,8 @@ import { UiPreferencesService } from '../../services/ui-preferences.service';
 export class CollectionInsightsComponent {
   @Input({ required: true }) cards: CollectionCardDto[] = [];
   @Input() summary: CollectionInsight[] | null = null;
+  /** The owner's collection; when set, the value-over-time chart leads the insights. */
+  @Input() collectionId: string | null = null;
   readonly insights = inject(CollectionInsightsService);
   readonly preferences = inject(UiPreferencesService);
 }

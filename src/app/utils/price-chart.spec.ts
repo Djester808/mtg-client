@@ -1,8 +1,20 @@
-import { buildPriceChart, formatUsd, SERIES_FOIL_COLOR, SERIES_USD_COLOR } from './price-chart';
+import {
+  buildPriceChart,
+  formatDay,
+  formatEur,
+  formatUsd,
+  SERIES_FOIL_COLOR,
+  SERIES_USD_COLOR,
+} from './price-chart';
 import { PricePointDto } from '../models/card.models';
 
-function point(date: string, usd: number | null, usdFoil: number | null = null): PricePointDto {
-  return { date, usd, usdFoil, eur: null, tix: null };
+function point(
+  date: string,
+  usd: number | null,
+  usdFoil: number | null = null,
+  usdEtched: number | null = null,
+): PricePointDto {
+  return { date, usd, usdFoil, usdEtched, eur: null, eurFoil: null, tix: null };
 }
 
 describe('price-chart', () => {
@@ -37,6 +49,38 @@ describe('price-chart', () => {
     expect(withFoil.series[1].color).toBe(SERIES_FOIL_COLOR);
     // Only the primary series carries a wash; two stacked fills would muddy the plot.
     expect(withFoil.series[1].areaPath).toBeNull();
+  });
+
+  it('adds an etched series on the same axis only when etched prices exist', () => {
+    const plain = buildPriceChart([point('2026-08-01', 1, 2), point('2026-08-02', 2, 3)]);
+    expect(plain.series.map((s) => s.key)).toEqual(['usd', 'usdFoil']);
+
+    const etched = buildPriceChart([
+      point('2026-08-01', 1, null, 20),
+      point('2026-08-02', 2, null, 40),
+    ]);
+    expect(etched.series.map((s) => s.key)).toEqual(['usd', 'usdEtched']);
+    const series = etched.series[1];
+    expect(series.label).toBe('Etched');
+    // The validated magenta, distinct from the blue and yellow lines it can cross.
+    expect(series.color).toBe('#e24d8b');
+    expect(series.areaPath).toBeNull();
+    // One y-axis: the etched $40 sets the top of the domain.
+    expect(etched.yTicks[etched.yTicks.length - 1].label).toBe('$40.00');
+    expect(etched.hoverSlots[1].values.map((v) => [v.key, v.value])).toEqual([
+      ['usd', 2],
+      ['usdEtched', 40],
+    ]);
+  });
+
+  it('charts an etched-only printing without an empty non-foil line', () => {
+    const model = buildPriceChart([
+      point('2026-08-01', null, null, 5),
+      point('2026-08-02', null, null, 6),
+    ]);
+    expect(model.empty).toBeFalse();
+    expect(model.series.map((s) => s.key)).toEqual(['usdEtched']);
+    expect(model.series[0].points.length).toBe(2);
   });
 
   it('puts higher prices higher on the canvas', () => {
@@ -97,8 +141,78 @@ describe('price-chart', () => {
     }
   });
 
+  it('names the primary series with the label it is given, in the legend and the tooltip', () => {
+    const day = [point('2026-12-01T00:00:00Z', 10)];
+    const model = buildPriceChart(day, 'Value');
+    expect(model.series[0].label).toBe('Value');
+    expect(model.hoverSlots[0].values[0].label).toBe('Value');
+    expect(buildPriceChart(day).series[0].label).toBe('Non-foil');
+  });
+
   it('formats whole dollars without cents above $100', () => {
     expect(formatUsd(3.5)).toBe('$3.50');
     expect(formatUsd(250)).toBe('$250');
+    expect(formatUsd(100)).toBe('$100');
+  });
+
+  it('charts a foil-only printing on a domain set by its own prices', () => {
+    const model = buildPriceChart([point('2026-08-01', null, 50), point('2026-08-02', null, 60)]);
+    expect(model.empty).toBeFalse();
+    expect(model.series.map((s) => [s.key, s.label])).toEqual([['usdFoil', 'Foil']]);
+    // A missing non-foil price must not drag the axis to $0.
+    expect(model.yTicks[0].label).toBe('$50.00');
+  });
+
+  it('formats euros the same way, with the euro sign', () => {
+    expect(formatEur(3.5)).toBe('€3.50');
+    expect(formatEur(250)).toBe('€250');
+  });
+
+  it('adds the UTC year to a day only when asked', () => {
+    // 1 Jan 00:00 UTC is still 31 Dec west of UTC; the label must not slip a year.
+    expect(formatDay('2026-01-01T00:00:00Z', true)).toContain('2026');
+    expect(formatDay('2026-01-01T00:00:00Z')).not.toContain('2026');
+  });
+
+  describe('width (#336)', () => {
+    const month = Array.from({ length: 30 }, (_, i) =>
+      point(`2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z`, 1 + i),
+    );
+
+    it('takes the caller width as the viewBox width, floored so text never scales below 1:1', () => {
+      expect(buildPriceChart(month, 'Non-foil', 300.6).width).toBe(300);
+      const model = buildPriceChart(month, 'Non-foil', 300.4);
+      expect(model.width).toBe(300);
+      expect(model.plot.x + model.plot.w).toBeLessThan(300);
+      expect(model.series[0].end!.x).toBe(model.plot.x + model.plot.w);
+    });
+
+    it('keeps the 620 default for callers that pass no width', () => {
+      expect(buildPriceChart(month).width).toBe(620);
+      expect(buildPriceChart([]).width).toBe(620);
+    });
+
+    it('never builds narrower than the 240px floor', () => {
+      expect(buildPriceChart(month, 'Non-foil', 100).width).toBe(240);
+      expect(buildPriceChart(month, 'Non-foil', 241).width).toBe(241);
+    });
+
+    it('keeps first, middle and last dates while the plot has room for three', () => {
+      const model = buildPriceChart(month, 'Non-foil', 254);
+      expect(model.plot.w).toBe(144);
+      expect(model.xTicks.map((t) => t.label)).toEqual([
+        formatDay(month[0].date),
+        formatDay(month[14].date),
+        formatDay(month[29].date),
+      ]);
+    });
+
+    it('drops the middle date when three would touch', () => {
+      const model = buildPriceChart(month, 'Non-foil', 253);
+      expect(model.xTicks.map((t) => t.label)).toEqual([
+        formatDay(month[0].date),
+        formatDay(month[29].date),
+      ]);
+    });
   });
 });
