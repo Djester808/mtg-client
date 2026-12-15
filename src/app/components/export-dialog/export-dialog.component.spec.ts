@@ -395,6 +395,14 @@ describe('ExportDialogComponent', () => {
     expect(document.querySelectorAll('app-export-dialog .export-note').length).toBe(0);
   });
 
+  it('shows and announces no notice on the deck dialog, which binds none', () => {
+    open(3);
+
+    const notice = document.querySelector('app-export-dialog .export-notice') as HTMLElement;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent!.trim()).toBe('');
+  });
+
   it('closes on Escape, the close button and the backdrop, returning focus to Export', () => {
     open();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

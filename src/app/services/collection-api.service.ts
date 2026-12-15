@@ -40,6 +40,17 @@ export type CollectionExportFormat =
   | 'archidekt'
   | 'tcgplayer';
 
+/**
+ * What one app preset changes or leaves out of the collection, as sentences ready to show
+ * (MtgEngine #329, `GET /api/collections/{id}/export/limits`). `warnings` are counted from the
+ * collection and empty when nothing is affected; `fixed` hold for every collection.
+ */
+export interface CollectionExportPresetLimits {
+  format: CollectionExportFormat;
+  warnings: string[];
+  fixed: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {
   private readonly queries = inject(CollectionQueryState);
@@ -115,6 +126,15 @@ export class CollectionApiService {
       responseType: 'blob',
       observe: 'response',
     });
+  }
+
+  /** What each app preset changes or leaves out of this collection (MtgEngine #329). */
+  exportLimits(id: string): Observable<CollectionExportPresetLimits[]> {
+    return this.http
+      .get<{
+        presets: CollectionExportPresetLimits[];
+      }>(this.base + '/' + encodeURIComponent(id) + '/export/limits')
+      .pipe(map((body) => body.presets));
   }
 
   getCollections(): Observable<CollectionDto[]> {
