@@ -111,7 +111,7 @@ export class ToastContainerComponent {
   dismiss(id: number): void {
     const hadFocus = this.host.nativeElement.contains(this.document.activeElement);
     this.toastService.dismiss(id);
-    if (false && hadFocus && this.returnFocusTo?.isConnected) this.returnFocusTo.focus();
+    if (hadFocus && this.returnFocusTo?.isConnected) this.returnFocusTo.focus();
   }
 
   dismissNewestPersistent(): void {
