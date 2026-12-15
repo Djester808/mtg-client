@@ -22,7 +22,7 @@
     </p>
     <p role="alert" *ngIf="error()">{{ error() }}</p>
     <p role="status" *ngIf="notice()">{{ notice() }}</p>
-    <form #bulk="ngForm" (ngSubmit)="apply()">
+    <form (ngSubmit)="apply()">
       <label
         >Action<select name="action" [(ngModel)]="action">
           <option value="tag">Add tag</option>
@@ -47,7 +47,7 @@
       <p *ngIf="action === 'remove'">
         All regular and foil copies in the selected rows will be removed.
       </p>
-      <button [disabled]="busy() || bulk.invalid || !selectedIds.size || selectedIds.size > 500">
+      <button [disabled]="busy() || !canApply || !selectedIds.size || selectedIds.size > 500">
         {{ action === 'remove' ? 'Remove selected cards' : 'Apply to selected cards' }}
       </button>
     </form>

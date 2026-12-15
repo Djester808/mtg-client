@@ -57,10 +57,43 @@ class HostComponent {
   @ViewChild(NameClampDirective) clamp!: NameClampDirective;
 }
 
+// document.fonts is the browser's boundary, so the spec replaces it with a set the test
+// controls: it reports `loadingdone` when told to and resolves `ready` when told to.
+class StubFontFaceSet extends EventTarget {
+  // The `loadingdone` listeners still attached: a removal only counts when it names the
+  // same type and callback the add did, as the real EventTarget requires.
+  private attached: unknown[] = [];
+  get listeners() {
+    return this.attached.length;
+  }
+  private resolveReady!: () => void;
+  readonly ready = new Promise<void>((resolve) => (this.resolveReady = resolve));
+
+  override addEventListener(...args: Parameters<EventTarget['addEventListener']>) {
+    if (args[0] === 'loadingdone') this.attached.push(args[1]);
+    super.addEventListener(...args);
+  }
+
+  override removeEventListener(...args: Parameters<EventTarget['removeEventListener']>) {
+    if (args[0] === 'loadingdone') this.attached = this.attached.filter((cb) => cb !== args[1]);
+    super.removeEventListener(...args);
+  }
+
+  finishLoading() {
+    this.dispatchEvent(new Event('loadingdone'));
+  }
+
+  finishReady() {
+    this.resolveReady();
+    return this.ready;
+  }
+}
+
 describe('NameClampDirective with its toggle', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;
   let el: HTMLElement;
+  let fonts: StubFontFaceSet;
 
   const nameEl = () => el.querySelector<HTMLElement>('.name')!;
   const toggle = () => el.querySelector<HTMLButtonElement>('.name-toggle');
@@ -72,12 +105,28 @@ describe('NameClampDirective with its toggle', () => {
   }
 
   beforeEach(async () => {
+    fonts = new StubFontFaceSet();
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
     await TestBed.configureTestingModule({ imports: [HostComponent] }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.componentInstance;
     el = fixture.nativeElement;
   });
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    // Drops the stub, so document.fonts is the browser's own again.
+    delete (document as { fonts?: unknown }).fonts;
+  });
+
+  // Nine ten-letter words fit in the three lines of a 300 px tile at 14 px; spread the glyphs
+  // by half an em and they need five. The tile has a fixed height and the name's text does
+  // not change, so neither observer sees it: this is a web font arriving late.
+  const threeLineName = Array.from({ length: 9 }, () => 'sixletters').join(' ');
+  async function widenGlyphs() {
+    nameEl().style.letterSpacing = '0.5em';
+    await settleLayout();
+    fixture.detectChanges();
+  }
 
   it('offers nothing for a name that fits', async () => {
     await render({ name: 'Mono Red' });
@@ -213,6 +262,75 @@ describe('NameClampDirective with its toggle', () => {
     await settleLayout();
     fixture.detectChanges();
     expect(toggle()).not.toBeNull();
+  });
+
+  describe('when glyph widths change but the tile does not', () => {
+    beforeEach(async () => {
+      await render({ name: threeLineName, height: 200 });
+      expect(nameEl().scrollHeight).toBeLessThanOrEqual(60);
+      expect(toggle()).toBeNull();
+      await widenGlyphs();
+      // Nothing told the directive: the glyphs changed under it.
+      expect(nameEl().scrollHeight).toBeGreaterThan(60);
+      expect(toggle()).toBeNull();
+    });
+
+    it('offers the full name once the fonts report loadingdone', async () => {
+      fonts.finishLoading();
+      await settleLayout();
+      fixture.detectChanges();
+      expect(toggle()!.textContent).toContain('Show full name');
+    });
+
+    it('offers the full name once the fonts report ready', async () => {
+      await fonts.finishReady();
+      await settleLayout();
+      fixture.detectChanges();
+      expect(toggle()).not.toBeNull();
+    });
+
+    it('takes the button away when a later load makes the glyphs narrow again', async () => {
+      fonts.finishLoading();
+      await settleLayout();
+      fixture.detectChanges();
+      expect(toggle()).not.toBeNull();
+
+      nameEl().style.letterSpacing = '0';
+      fonts.finishLoading();
+      await settleLayout();
+      fixture.detectChanges();
+      expect(toggle()).toBeNull();
+    });
+
+    it('does nothing for fonts that load after the tile has gone away', async () => {
+      fonts.finishLoading();
+      await settleLayout();
+      expect(host.clamp.clamped()).toBeTrue();
+
+      const name = nameEl();
+      fixture.destroy();
+      // Narrow the glyphs again: a measure after the tile has gone would see a name that
+      // fits and clear the flag, so the flag staying set proves nothing measured.
+      name.style.letterSpacing = '0';
+      fonts.finishLoading();
+      await fonts.finishReady();
+      expect(host.clamp.clamped()).toBeTrue();
+      expect(fonts.listeners).toBe(0);
+    });
+  });
+
+  describe('in an environment without document.fonts', () => {
+    beforeEach(() => {
+      Object.defineProperty(document, 'fonts', { configurable: true, value: undefined });
+    });
+
+    it('starts, still measures the name, and tears down without throwing', async () => {
+      expect(() => fixture.detectChanges()).not.toThrow();
+      await render({ name: 'a\nb\nc\nd' });
+      expect(host.clamp.clamped()).toBeTrue();
+      expect(toggle()).not.toBeNull();
+      expect(() => fixture.destroy()).not.toThrow();
+    });
   });
 
   it('stops observing when the tile goes away', async () => {

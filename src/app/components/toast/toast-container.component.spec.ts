@@ -1,7 +1,10 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import {
+  BrowserAnimationsModule,
+  NoopAnimationsModule,
+} from '@angular/platform-browser/animations';
 import { ToastService } from '../../services/toast.service';
 import { ToastContainerComponent } from './toast-container.component';
 
@@ -117,6 +120,215 @@ describe('ToastContainerComponent', () => {
       expect(stack.textContent).toContain('Copied');
       // The waiting toasts take no room: the newest sits where the first one did.
       expect(toastRect(fixture).top).toBe(one.top);
+      fixture.destroy();
+    });
+  });
+
+  describe('motion', () => {
+    // Real Web Animations here: the Noop module the rest of the file uses would hide the defect.
+    beforeEach(() => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [ToastContainerComponent, BrowserAnimationsModule],
+      });
+    });
+    afterEach(() => document.documentElement.classList.remove('reduce-motion'));
+
+    const slideOf = async (): Promise<Animation[]> => {
+      const fixture = TestBed.createComponent(ToastContainerComponent);
+      fixture.detectChanges();
+      TestBed.inject(ToastService).show('Deck saved', 'success');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const toast: HTMLElement = fixture.nativeElement.querySelector('.toast');
+      const running = toast.getAnimations().filter((a) => {
+        const frames = (a.effect as KeyframeEffect).getKeyframes();
+        return frames.some((f) => 'transform' in f && f['transform'] !== 'none');
+      });
+      fixture.destroy();
+      return running;
+    };
+
+    it('slides a toast in when motion is not reduced', async () => {
+      expect((await slideOf()).length).toBeGreaterThan(0);
+    });
+
+    it('draws a toast with no slide while reduce motion is on', async () => {
+      document.documentElement.classList.add('reduce-motion');
+      expect(await slideOf()).toEqual([]);
+    });
+  });
+
+  describe('closing a persistent toast', () => {
+    const mount = (phone = false) => {
+      TestBed.overrideProvider(BreakpointsService, { useValue: { isPhone: signal(phone) } });
+      const fixture = TestBed.createComponent(ToastContainerComponent);
+      fixture.detectChanges();
+      return fixture;
+    };
+    const closeButtons = (fixture: ReturnType<typeof mount>): HTMLButtonElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('.toast-close'));
+    const messages = (fixture: ReturnType<typeof mount>): string[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('.toast-msg'), (m) =>
+        (m as HTMLElement).textContent!.trim(),
+      );
+
+    it('gives a persistent toast a named close button of at least 44 px', () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+
+      const [close] = closeButtons(fixture);
+      expect(close.getAttribute('aria-label')).toBe('Dismiss notification');
+      const box = close.getBoundingClientRect();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      fixture.destroy();
+    });
+
+    it('gives a timed toast no close button, because it leaves by itself', () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).show('Deck saved', 'success', 3000);
+      fixture.detectChanges();
+
+      expect(closeButtons(fixture)).toEqual([]);
+      fixture.destroy();
+    });
+
+    it('dismisses the toast when the close button is activated', async () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+
+      closeButtons(fixture)[0].click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(messages(fixture)).toEqual([]);
+      fixture.destroy();
+    });
+
+    it('keeps a waiting persistent toast on a phone out of the tab order', () => {
+      const fixture = mount(true);
+      const toasts = TestBed.inject(ToastService);
+      toasts.show('You are offline', 'warn', 0);
+      toasts.show('Copied', 'info', 0);
+      fixture.detectChanges();
+
+      expect(closeButtons(fixture).length).toBe(1);
+      fixture.destroy();
+    });
+
+    it('dismisses the newest persistent toast on Escape and leaves timed ones alone', async () => {
+      const fixture = mount();
+      const toasts = TestBed.inject(ToastService);
+      toasts.show('You are offline', 'warn', 0);
+      toasts.show('Sync paused', 'info', 0);
+      toasts.show('Deck saved', 'success', 3000);
+      fixture.detectChanges();
+
+      const stack: HTMLElement = fixture.nativeElement.querySelector('.toast-stack');
+      stack.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(messages(fixture)).toEqual(['You are offline', 'Deck saved']);
+      fixture.destroy();
+    });
+
+    it('does nothing on Escape when only timed toasts are up', () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).show('Deck saved', 'success', 3000);
+      fixture.detectChanges();
+
+      const stack: HTMLElement = fixture.nativeElement.querySelector('.toast-stack');
+      stack.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+
+      expect(messages(fixture)).toEqual(['Deck saved']);
+      fixture.destroy();
+    });
+
+    it('closes a lone persistent toast on Escape', async () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+
+      const stack: HTMLElement = fixture.nativeElement.querySelector('.toast-stack');
+      stack.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(messages(fixture)).toEqual([]);
+      fixture.destroy();
+    });
+
+    it('hands focus back to the control it came from, not to a toast it moved between', () => {
+      const fixture = mount();
+      const before = document.createElement('button');
+      document.body.appendChild(before);
+      const toasts = TestBed.inject(ToastService);
+      toasts.show('You are offline', 'warn', 0);
+      toasts.show('Sync paused', 'info', 0);
+      fixture.detectChanges();
+
+      const [first, second] = closeButtons(fixture);
+      before.focus();
+      first.focus();
+      second.focus();
+      second.click();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(before);
+      before.remove();
+      fixture.destroy();
+    });
+
+    it('leaves focus alone when a toast is closed while focus is elsewhere', () => {
+      const fixture = mount();
+      const before = document.createElement('button');
+      const elsewhere = document.createElement('button');
+      document.body.append(before, elsewhere);
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+
+      before.focus();
+      closeButtons(fixture)[0].focus();
+      elsewhere.focus();
+      closeButtons(fixture)[0].click();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(elsewhere);
+      before.remove();
+      elsewhere.remove();
+      fixture.destroy();
+    });
+
+    it('closes by keyboard without error when focus arrived from nowhere', () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+      (document.activeElement as HTMLElement | null)?.blur();
+
+      closeButtons(fixture)[0].focus();
+      expect(() => closeButtons(fixture)[0].click()).not.toThrow();
+      fixture.destroy();
+    });
+
+    it('returns focus to where it was when the keyboard closes the toast', () => {
+      const fixture = mount();
+      const before = document.createElement('button');
+      document.body.appendChild(before);
+      TestBed.inject(ToastService).show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+
+      before.focus();
+      closeButtons(fixture)[0].focus();
+      closeButtons(fixture)[0].click();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(before);
+      before.remove();
       fixture.destroy();
     });
   });

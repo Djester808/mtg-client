@@ -44,6 +44,10 @@ export class CollectionBulkToolsComponent implements OnDestroy {
   condition = 'NM';
   private timer: ReturnType<typeof setTimeout> | undefined;
   constructor(private api: CollectionMetadataApiService) {}
+  /** Only tag actions need a tag; reading validity from the form goes stale under OnPush. */
+  get canApply(): boolean {
+    return this.action === 'tag' || this.action === 'untag' ? this.tag.trim().length > 0 : true;
+  }
   apply() {
     if (this.busy() || !this.selectedIds.size) return;
     this.busy.set(true);
