@@ -50,6 +50,53 @@ describe('ToastContainerComponent', () => {
     fixture.destroy();
   });
 
+  describe('footprint', () => {
+    // The ResizeObserver reports on the next frame or two.
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    };
+
+    it('tells the service where the stack sits, and that it is empty, as toasts come and go', async () => {
+      const fixture = TestBed.createComponent(ToastContainerComponent);
+      const toasts = TestBed.inject(ToastService);
+      fixture.detectChanges();
+      await settle();
+      expect(toasts.footprint()).toBeNull();
+
+      const id = toasts.show('Created “Delta”.', 'success', 0);
+      fixture.detectChanges();
+      await settle();
+      const rect = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
+      const seen = toasts.footprint()!;
+      expect(seen.top).toBeLessThanOrEqual(rect.top);
+      expect(seen.bottom).toBeGreaterThanOrEqual(rect.bottom);
+      expect(seen.left).toBeLessThanOrEqual(rect.left);
+      expect(seen.right).toBeGreaterThanOrEqual(rect.right);
+
+      toasts.dismiss(id);
+      fixture.detectChanges();
+      await settle();
+      expect(toasts.footprint()).toBeNull();
+      fixture.destroy();
+    });
+
+    it('can be torn down before it was ever drawn', () => {
+      const fixture = TestBed.createComponent(ToastContainerComponent);
+      expect(() => fixture.destroy()).not.toThrow();
+    });
+
+    it('forgets the footprint when the container is destroyed', async () => {
+      const fixture = TestBed.createComponent(ToastContainerComponent);
+      const toasts = TestBed.inject(ToastService);
+      toasts.show('You are offline', 'warn', 0);
+      fixture.detectChanges();
+      await settle();
+      expect(toasts.footprint()).not.toBeNull();
+      fixture.destroy();
+      expect(toasts.footprint()).toBeNull();
+    });
+  });
+
   it('announces errors politely, in order with the rest of the stack', () => {
     const fixture = TestBed.createComponent(ToastContainerComponent);
     const toasts = TestBed.inject(ToastService);

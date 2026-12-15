@@ -1,7 +1,15 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 
 export type ToastKind = 'info' | 'success' | 'warn' | 'error';
+
+/** Viewport rectangle the toast stack covers. */
+export interface ToastFootprint {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
 
 export interface Toast {
   id: number;
@@ -20,6 +28,13 @@ let nextId = 1;
 export class ToastService {
   private _toasts$ = new BehaviorSubject<Toast[]>([]);
   toasts$ = this._toasts$.asObservable();
+
+  /**
+   * Where the stack sits on screen, null while empty. A toast floats over the page and cannot
+   * reserve room; whatever must stay readable under it (see ClearOfToastsDirective) reads this.
+   * Written by the container, which is the only thing that knows the layout.
+   */
+  readonly footprint = signal<ToastFootprint | null>(null);
 
   show(message: string, kind: ToastKind = 'info', durationMs = 3000): number {
     const icon = this.iconFor(kind);
