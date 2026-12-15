@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ClearOfToastsDirective } from '../../directives/clear-of-toasts.directive';
 
 /**
  * A page's "this did not load" state — distinct from its empty state, which says there is
@@ -14,8 +13,6 @@ import { ClearOfToastsDirective } from '../../directives/clear-of-toasts.directi
   selector: 'app-load-error',
   standalone: true,
   imports: [CommonModule],
-  // The recovery text and the retry are what the user needs most here: a toast never sits on them.
-  hostDirectives: [ClearOfToastsDirective],
   templateUrl: './load-error.component.html',
   styleUrls: ['./load-error.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

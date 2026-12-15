@@ -1,16 +1,8 @@
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, effect, inject, untracked } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { BreakpointsService } from '../shared/breakpoints.service';
 
 export type ToastKind = 'info' | 'success' | 'warn' | 'error';
-
-/** Viewport rectangle the toast stack covers. */
-export interface ToastFootprint {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
 
 export interface Toast {
   id: number;
@@ -31,16 +23,9 @@ export class ToastService {
   toasts$ = this._toasts$.asObservable();
 
   /**
-   * Where the stack sits on screen, null while empty. A toast floats over the page and cannot
-   * reserve room; whatever must stay readable under it (see ClearOfToastsDirective) reads this.
-   * Written by the container, which is the only thing that knows the layout.
-   */
-  readonly footprint = signal<ToastFootprint | null>(null);
-
-  /**
-   * Below `$bp-phone` a stack of toasts can be taller than the room a panel has to rise out of
-   * its way, so a phone shows one toast at a time, as Material's snackbar does: the newest is
-   * up and the rest wait their turn. A waiting toast's clock is stopped, so one that arrives
+   * Below `$bp-phone` the stack sits at the top, under the navbar, over the page header; a
+   * stack of toasts there would bury the header, so a phone shows one toast at a time, as
+   * Material's snackbar does: the newest is up and the rest wait their turn. A waiting toast's clock is stopped, so one that arrives
    * while another is up is never timed out unseen; each gets its full time once it shows.
    */
   private readonly oneAtATime = inject(BreakpointsService).isPhone;

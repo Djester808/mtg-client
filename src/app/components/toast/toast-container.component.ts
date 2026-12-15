@@ -1,14 +1,8 @@
-import {
-  AfterViewInit,
-  Component,
-  ChangeDetectionStrategy,
-  ElementRef,
-  OnDestroy,
-  inject,
-} from '@angular/core';
+import { Component, ChangeDetectionStrategy, HostBinding, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { ToastService, Toast } from '../../services/toast.service';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 
 @Component({
   selector: 'app-toast-container',
@@ -55,36 +49,27 @@ import { ToastService, Toast } from '../../services/toast.service';
         ),
       ]),
       transition(':leave', [
+        // A dismissed toast fades over whatever it covered; the tap goes to that, not to it.
+        style({ pointerEvents: 'none' }),
         animate('150ms ease', style({ opacity: 0, transform: 'translateX(32px)' })),
       ]),
     ]),
   ],
 })
-export class ToastContainerComponent implements AfterViewInit, OnDestroy {
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private resizes?: ResizeObserver;
+export class ToastContainerComponent {
+  /**
+   * Below `$bp-phone` the stack moves to the top, under the navbar: at the bottom it sat on a
+   * failed-load panel's retry, and the collection undo banner owns the bottom edge. The same
+   * signal puts the phone queue in one-at-a-time, so the two never disagree.
+   */
+  private readonly isPhone = inject(BreakpointsService).isPhone;
+  @HostBinding('class.at-top') get atTop(): boolean {
+    return this.isPhone();
+  }
 
   constructor(public toastService: ToastService) {}
 
   trackById(_: number, t: Toast): number {
     return t.id;
-  }
-
-  /** Tells the service where the stack is, so a panel that must stay readable can clear it. */
-  ngAfterViewInit(): void {
-    const el = this.host.nativeElement;
-    this.publish(el);
-    this.resizes = new ResizeObserver(() => this.publish(el));
-    this.resizes.observe(el);
-  }
-
-  ngOnDestroy(): void {
-    this.resizes?.disconnect();
-    this.toastService.footprint.set(null);
-  }
-
-  private publish(el: HTMLElement): void {
-    const { left, top, right, bottom, height } = el.getBoundingClientRect();
-    this.toastService.footprint.set(height > 0 ? { left, top, right, bottom } : null);
   }
 }

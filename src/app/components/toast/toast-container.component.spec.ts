@@ -52,50 +52,60 @@ describe('ToastContainerComponent', () => {
     fixture.destroy();
   });
 
-  describe('footprint', () => {
-    // The ResizeObserver reports on the next frame or two.
-    const settle = async (): Promise<void> => {
-      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+  describe('placement', () => {
+    // The app shell's insets, which the bare test page does not have.
+    const insets: Record<string, string> = {
+      '--nav-top': '52px',
+      '--safe-top': '0px',
+      '--safe-right': '0px',
+      '--safe-bottom': '0px',
+      '--safe-left': '0px',
     };
+    const root = document.documentElement.style;
+    beforeEach(() => Object.entries(insets).forEach(([k, v]) => root.setProperty(k, v)));
+    afterEach(() => Object.keys(insets).forEach((k) => root.removeProperty(k)));
 
-    it('tells the service where the stack sits, and that it is empty, as toasts come and go', async () => {
+    const mount = (phone: boolean) => {
+      TestBed.overrideProvider(BreakpointsService, { useValue: { isPhone: signal(phone) } });
       const fixture = TestBed.createComponent(ToastContainerComponent);
-      const toasts = TestBed.inject(ToastService);
       fixture.detectChanges();
-      await settle();
-      expect(toasts.footprint()).toBeNull();
+      return fixture;
+    };
+    const toastRect = (fixture: ReturnType<typeof mount>): DOMRect =>
+      fixture.nativeElement.querySelector('.toast:not(.is-queued)').getBoundingClientRect();
 
-      const id = toasts.show('Created “Delta”.', 'success', 0);
+    it('on a phone shows the toast just under the navbar, centred, clear of the bottom edge', () => {
+      const fixture = mount(true);
+      TestBed.inject(ToastService).show('Could not load your collections', 'error', 0);
       fixture.detectChanges();
-      await settle();
-      const rect = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
-      const seen = toasts.footprint()!;
-      expect(seen.top).toBeLessThanOrEqual(rect.top);
-      expect(seen.bottom).toBeGreaterThanOrEqual(rect.bottom);
-      expect(seen.left).toBeLessThanOrEqual(rect.left);
-      expect(seen.right).toBeGreaterThanOrEqual(rect.right);
 
-      toasts.dismiss(id);
-      fixture.detectChanges();
-      await settle();
-      expect(toasts.footprint()).toBeNull();
+      const toast = toastRect(fixture);
+      expect(toast.top).toBe(52 + 8);
+      const centre = toast.left + toast.width / 2;
+      expect(Math.abs(centre - window.innerWidth / 2)).toBeLessThanOrEqual(1);
       fixture.destroy();
     });
 
-    it('on a phone draws only the newest toast and reads every one as it arrives', async () => {
-      TestBed.overrideProvider(BreakpointsService, { useValue: { isPhone: signal(true) } });
-      const fixture = TestBed.createComponent(ToastContainerComponent);
-      const toasts = TestBed.inject(ToastService);
+    it('on a wider screen keeps the stack in the bottom-right corner', () => {
+      const fixture = mount(false);
+      TestBed.inject(ToastService).show('Deck saved', 'success', 0);
       fixture.detectChanges();
-      await settle();
+
+      const toast = toastRect(fixture);
+      expect(window.innerHeight - toast.bottom).toBe(130);
+      expect(window.innerWidth - toast.right).toBe(16);
+      fixture.destroy();
+    });
+
+    it('on a phone draws only the newest toast and reads every one as it arrives', () => {
+      const fixture = mount(true);
+      const toasts = TestBed.inject(ToastService);
       toasts.error('Could not save the deck');
       fixture.detectChanges();
-      await settle();
-      const one = toasts.footprint()!;
+      const one = toastRect(fixture);
       toasts.show('Copied', 'info', 0);
       toasts.show('Deck renamed', 'success', 0);
       fixture.detectChanges();
-      await settle();
 
       const stack: HTMLElement = fixture.nativeElement.querySelector('.toast-stack');
       const drawn = Array.from(stack.querySelectorAll<HTMLElement>('.toast:not(.is-queued)'));
@@ -105,20 +115,9 @@ describe('ToastContainerComponent', () => {
       // Still in the live region, so each was read when it came, the error included.
       expect(stack.textContent).toContain('Could not save the deck');
       expect(stack.textContent).toContain('Copied');
-      // The waiting toasts take no room, so the stack is one toast tall.
-      expect(toasts.footprint()!.top).toBeCloseTo(one.top, 0);
+      // The waiting toasts take no room: the newest sits where the first one did.
+      expect(toastRect(fixture).top).toBe(one.top);
       fixture.destroy();
-    });
-
-    it('forgets the footprint when the container is destroyed', async () => {
-      const fixture = TestBed.createComponent(ToastContainerComponent);
-      const toasts = TestBed.inject(ToastService);
-      toasts.show('You are offline', 'warn', 0);
-      fixture.detectChanges();
-      await settle();
-      expect(toasts.footprint()).not.toBeNull();
-      fixture.destroy();
-      expect(toasts.footprint()).toBeNull();
     });
   });
 
