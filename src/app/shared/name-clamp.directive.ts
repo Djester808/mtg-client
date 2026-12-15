@@ -55,9 +55,11 @@ export class NameClampDirective implements OnInit, OnDestroy {
       subtree: true,
       characterData: true,
     });
-    document.fonts.addEventListener('loadingdone', this.fontsLoaded);
+    // Not every environment has a FontFaceSet; without one there is no late font to wait for.
+    const fonts = document.fonts as FontFaceSet | undefined;
+    fonts?.addEventListener('loadingdone', this.fontsLoaded);
     // The fonts of the first paint may have settled before this tile existed.
-    void document.fonts.ready.then(() => {
+    void fonts?.ready.then(() => {
       if (!this.destroyed) this.measure();
     });
   }
@@ -66,7 +68,10 @@ export class NameClampDirective implements OnInit, OnDestroy {
     this.destroyed = true;
     this.resize.disconnect();
     this.mutate.disconnect();
-    document.fonts.removeEventListener('loadingdone', this.fontsLoaded);
+    (document.fonts as FontFaceSet | undefined)?.removeEventListener(
+      'loadingdone',
+      this.fontsLoaded,
+    );
   }
 
   toggle() {

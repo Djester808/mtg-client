@@ -319,6 +319,20 @@ describe('NameClampDirective with its toggle', () => {
     });
   });
 
+  describe('in an environment without document.fonts', () => {
+    beforeEach(() => {
+      Object.defineProperty(document, 'fonts', { configurable: true, value: undefined });
+    });
+
+    it('starts, still measures the name, and tears down without throwing', async () => {
+      expect(() => fixture.detectChanges()).not.toThrow();
+      await render({ name: 'a\nb\nc\nd' });
+      expect(host.clamp.clamped()).toBeTrue();
+      expect(toggle()).not.toBeNull();
+      expect(() => fixture.destroy()).not.toThrow();
+    });
+  });
+
   it('stops observing when the tile goes away', async () => {
     await render({ name: 'a\nb\nc\nd' });
     const resize = spyOn(ResizeObserver.prototype, 'disconnect').and.callThrough();
