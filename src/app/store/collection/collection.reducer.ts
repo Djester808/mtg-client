@@ -56,6 +56,21 @@ function changed(
 const copies = (row: CollectionCardDto | null): number =>
   row ? row.quantity + row.quantityFoil + (row.quantityEtched ?? 0) : 0;
 
+/** The list after `moved` copies went from one collection's `cardCount` to another's. */
+const transfer = (
+  collections: CollectionDto[],
+  from: string,
+  to: string,
+  moved: number,
+): CollectionDto[] =>
+  collections.map((c) =>
+    c.id === from
+      ? { ...c, cardCount: c.cardCount - moved }
+      : c.id === to
+        ? { ...c, cardCount: c.cardCount + moved }
+        : c,
+  );
+
 /** How many of `ids` are rows on the page being shown. */
 const onPage = (cards: CollectionCardDto[], ids: string[]): number =>
   cards.filter((c) => ids.includes(c.id)).length;
@@ -235,29 +250,29 @@ export const collectionReducer = createReducer(
       const left = result.sourceRemainder ? 0 : onPage(active.cards, [cardId]);
       const before = active.cards.find((c) => c.id === cardId);
       const moved = before ? copies(before) - copies(result.sourceRemainder) : 0;
-      const collections = state.collections.map((c) =>
-        c.id === collectionId
-          ? { ...c, cardCount: c.cardCount - moved }
-          : c.id === targetCollectionId
-            ? { ...c, cardCount: c.cardCount + moved }
-            : c,
-      );
       return {
         ...state,
-        collections,
+        collections: transfer(state.collections, collectionId, targetCollectionId, moved),
         activeCollection: changed(active, cards, result.summary, -left),
       };
     },
   ),
 
-  // Bulk move — the server reports exactly which rows left, so drop those.
-  on(CollectionActions.moveCardsSuccess, (state, { collectionId, result }) => {
+  // Bulk move — the server reports exactly which rows left, so drop those, and how many
+  // copies went, so the list's counts follow them as after a single move (MtgEngine#339).
+  on(CollectionActions.moveCardsSuccess, (state, { collectionId, result, targetCollectionId }) => {
     const active = state.activeCollection;
     if (active?.id !== collectionId) return state;
     const removed = new Set(result.removedCardIds);
     const cards = active.cards.filter((c) => !removed.has(c.id));
     return {
       ...state,
+      collections: transfer(
+        state.collections,
+        collectionId,
+        targetCollectionId,
+        result.copiesTransferred,
+      ),
       activeCollection: changed(active, cards, result.summary, cards.length - active.cards.length),
     };
   }),

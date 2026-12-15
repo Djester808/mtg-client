@@ -204,6 +204,57 @@ describe('CollectionApiService card changes and owned counts', () => {
     expect(failed).toBeFalse();
   });
 
+  // MtgEngine#339: a bulk move answers with the source's totals and the rows that left, not
+  // the target rows the copies folded into, so those are forgotten rather than trusted.
+  it('keeps owned counts through a bulk move and forgets the target row the copies joined', () => {
+    api.queryCollection('trade', {} as never).subscribe();
+    http.expectOne('/api/collections/trade/query').flush({ cards: [row('t1', 2)] });
+    api.moveCards('col', { targetCollectionId: 'trade', cardIds: ['r1'] }).subscribe();
+    http.expectOne('/api/collections/col/cards/move').flush({
+      cardsMoved: 0,
+      cardsFolded: 1,
+      copiesTransferred: 4,
+      removedCardIds: ['r1'],
+      summary,
+    });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 0 });
+    api.updateCard('trade', 't1', { quantity: 6, quantityFoil: 1 }).subscribe();
+    http.expectOne('/api/collections/trade/cards/t1').flush({ ...row('t1', 6, 1), summary });
+    http.expectOne('/api/collections/owned').flush([]);
+  });
+
+  it('keeps the rows of another printing through a bulk move', () => {
+    api.queryCollection('trade', {} as never).subscribe();
+    http
+      .expectOne('/api/collections/trade/query')
+      .flush({ cards: [{ ...row('t2', 1), scryfallId: 'other' }] });
+    api.moveCards('col', { targetCollectionId: 'trade', cardIds: ['r1'] }).subscribe();
+    http.expectOne('/api/collections/col/cards/move').flush({
+      cardsMoved: 1,
+      cardsFolded: 0,
+      copiesTransferred: 4,
+      removedCardIds: ['r1'],
+      summary,
+    });
+    api.updateCard('trade', 't2', { quantity: 2, quantityFoil: 0 }).subscribe();
+    http
+      .expectOne('/api/collections/trade/cards/t2')
+      .flush({ ...row('t2', 2), scryfallId: 'other', summary });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', 'other')).toEqual({ normal: 1, foil: 0, etched: 0 });
+  });
+
+  it('reloads /owned after a bulk move out of a deck or an answer with no totals', () => {
+    const answer = { cardsMoved: 1, cardsFolded: 0, copiesTransferred: 4, removedCardIds: ['r1'] };
+    api.moveCards('deck', { targetCollectionId: 'col', cardIds: ['r1'] }).subscribe();
+    http.expectOne('/api/collections/deck/cards/move').flush({ ...answer, summary: null });
+    http.expectOne('/api/collections/owned').flush([]);
+    api.moveCards('col', { targetCollectionId: 'trade', cardIds: ['r1'] }).subscribe();
+    http.expectOne('/api/collections/col/cards/move').flush(answer);
+    http.expectOne('/api/collections/owned').flush([]);
+  });
+
   it('reloads /owned when a removed row was never seen', () => {
     api.removeCard('col', 'unseen').subscribe();
     http

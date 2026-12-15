@@ -181,6 +181,12 @@ export class CollectionApiService {
       this.http.post<MoveCardsResultDto>(`${this.base}/${collectionId}/cards/move`, req, {
         observe: 'response',
       }),
+      undefined,
+      // As after a single move (MtgEngine#339): copies between collections change no count.
+      ({ body }) =>
+        body?.summary
+          ? this.ownership.relocate([], body.removedCardIds)
+          : this.ownership.invalidate(),
     );
   }
 
