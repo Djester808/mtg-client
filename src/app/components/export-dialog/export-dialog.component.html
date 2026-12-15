@@ -9,24 +9,19 @@
     (click)="$event.stopPropagation()"
   >
     <div class="export-header">
-      <h2 [id]="headingId">Export deck</h2>
+      <h2 [id]="headingId">{{ heading }}</h2>
       <button type="button" class="export-close" aria-label="Close" (click)="closed.emit()">
         <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </div>
     <div class="export-body">
-      <p class="export-lead" [id]="leadId">
-        Copy a list to paste into another app, or download it as a file.
-      </p>
+      <p class="export-lead" [id]="leadId">{{ lead }}</p>
       <ul class="export-list">
         <li class="export-row" *ngFor="let option of options; trackBy: trackFormat">
           <div class="export-text">
             <span class="export-name">{{ option.label }}</span>
             <span class="export-desc">{{ option.description }}</span>
-            <span class="export-note" *ngIf="option.noMaybeboard && maybeboardCount > 0">
-              Leaves out the maybeboard ({{ maybeboardCount }}
-              {{ maybeboardCount === 1 ? 'card' : 'cards' }}).
-            </span>
+            <span class="export-note" *ngIf="option.note">{{ option.note }}</span>
           </div>
           <div class="export-actions">
             <button
