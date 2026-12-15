@@ -768,9 +768,10 @@ describe('CollectionDetailComponent — onPanelCardRemove', () => {
   });
 });
 
-// ── Modal quantity controls ──────────────────────────────────────────────────
+// ── Grouping the same card across sets ───────────────────────────────────────
+// The card modal's own controls are tested in collection-card-modal.component.spec.ts.
 
-describe('CollectionDetailComponent — modalDecrementNormal', () => {
+describe('CollectionDetailComponent — grouping the same card across sets', () => {
   let component: CollectionDetailComponent;
   let store: MockStore;
 
@@ -785,216 +786,6 @@ describe('CollectionDetailComponent — modalDecrementNormal', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
-
-  it('dispatches updateCard with quantity-1 (not removeCard) when copies remain', () => {
-    const card = makeCollectionCard({
-      id: 'c1',
-      scryfallId: 'scry-1',
-      quantity: 3,
-      quantityFoil: 0,
-    });
-    const col = makeCollection([card]);
-    component.modalViewScryfallId = 'scry-1';
-
-    component.modalDecrementNormal(col, card);
-
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.updateCard({
-        collectionId: 'col-1',
-        cardId: 'c1',
-        request: { quantity: 2, quantityFoil: 0 },
-      }),
-    );
-  });
-
-  it('dispatches removeCard only when the last copy of any kind is removed', () => {
-    const card = makeCollectionCard({
-      id: 'c1',
-      scryfallId: 'scry-1',
-      quantity: 1,
-      quantityFoil: 0,
-    });
-    const col = makeCollection([card]);
-    component.modalViewScryfallId = 'scry-1';
-
-    component.modalDecrementNormal(col, card);
-
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
-    );
-  });
-
-  it('dispatches updateCard to zero when foil copies still exist', () => {
-    const card = makeCollectionCard({
-      id: 'c1',
-      scryfallId: 'scry-1',
-      quantity: 1,
-      quantityFoil: 2,
-    });
-    const col = makeCollection([card]);
-    component.modalViewScryfallId = 'scry-1';
-
-    component.modalDecrementNormal(col, card);
-
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.updateCard({
-        collectionId: 'col-1',
-        cardId: 'c1',
-        request: { quantity: 0, quantityFoil: 2 },
-      }),
-    );
-  });
-
-  it('is a no-op when quantity is already 0', () => {
-    const card = makeCollectionCard({
-      id: 'c1',
-      scryfallId: 'scry-1',
-      quantity: 0,
-      quantityFoil: 1,
-    });
-    const col = makeCollection([card]);
-    component.modalViewScryfallId = 'scry-1';
-
-    component.modalDecrementNormal(col, card);
-
-    expect(store.dispatch).not.toHaveBeenCalled();
-  });
-});
-
-describe('CollectionDetailComponent — modalDecrementFoil', () => {
-  let component: CollectionDetailComponent;
-  let store: MockStore;
-
-  beforeEach(async () => {
-    await setupTestBed();
-    const fixture = TestBed.createComponent(CollectionDetailComponent);
-    component = fixture.componentInstance;
-    store = TestBed.inject(MockStore);
-    spyOn(store, 'dispatch');
-    fixture.detectChanges();
-    (store.dispatch as jasmine.Spy).calls.reset();
-  });
-
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('dispatches updateCard with quantityFoil-1 (not removeCard) when foil copies remain', () => {
-    const card = makeCollectionCard({
-      id: 'c1',
-      scryfallId: 'scry-1',
-      quantity: 1,
-      quantityFoil: 3,
-    });
-    const col = makeCollection([card]);
-    component.modalViewScryfallId = 'scry-1';
-
-    component.modalDecrementFoil(col, card);
-
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.updateCard({
-        collectionId: 'col-1',
-        cardId: 'c1',
-        request: { quantity: 1, quantityFoil: 2 },
-      }),
-    );
-  });
-
-  it('dispatches removeCard only when the last foil and no normal remain', () => {
-    const card = makeCollectionCard({
-      id: 'c1',
-      scryfallId: 'scry-1',
-      quantity: 0,
-      quantityFoil: 1,
-    });
-    const col = makeCollection([card]);
-    component.modalViewScryfallId = 'scry-1';
-
-    component.modalDecrementFoil(col, card);
-
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
-    );
-  });
-
-  it('dispatches updateCard to zero when normal copies still exist', () => {
-    const card = makeCollectionCard({
-      id: 'c1',
-      scryfallId: 'scry-1',
-      quantity: 2,
-      quantityFoil: 1,
-    });
-    const col = makeCollection([card]);
-    component.modalViewScryfallId = 'scry-1';
-
-    component.modalDecrementFoil(col, card);
-
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.updateCard({
-        collectionId: 'col-1',
-        cardId: 'c1',
-        request: { quantity: 2, quantityFoil: 0 },
-      }),
-    );
-  });
-
-  it('is a no-op when quantityFoil is already 0', () => {
-    const card = makeCollectionCard({
-      id: 'c1',
-      scryfallId: 'scry-1',
-      quantity: 2,
-      quantityFoil: 0,
-    });
-    const col = makeCollection([card]);
-    component.modalViewScryfallId = 'scry-1';
-
-    component.modalDecrementFoil(col, card);
-
-    expect(store.dispatch).not.toHaveBeenCalled();
-  });
-
-  // ---- viewedEntry ----------------------------------------------
-
-  it('viewedEntry finds the row that pins the printing on screen', () => {
-    const pinned = makeCollectionCard({ id: 'a', scryfallId: 'scry-2', quantity: 3 });
-    const col = makeCollection([makeCollectionCard({ id: 'b', scryfallId: 'scry-1' }), pinned]);
-    component.modalViewScryfallId = 'scry-2';
-
-    expect(component.viewedEntry(col, pinned)?.id).toBe('a');
-  });
-
-  it('viewedEntry falls back to an unpinned row when no row pins the viewed printing', () => {
-    // The regression: an unpinned row means "owned, printing unspecified", but the modal
-    // always views a concrete printing, so matching on printing alone found nothing and
-    // a card the grid showed as owned opened with a count of zero.
-    const unpinned = makeCollectionCard({ id: 'u', scryfallId: null, quantity: 1 });
-    const col = makeCollection([unpinned]);
-    component.modalViewScryfallId = 'scry-newest';
-
-    const found = component.viewedEntry(col, unpinned);
-    expect(found?.id).toBe('u');
-    expect(found?.quantity).toBe(1);
-  });
-
-  it('viewedEntry prefers the pinned row over the unpinned one for the same card', () => {
-    const unpinned = makeCollectionCard({ id: 'u', scryfallId: null, quantity: 1 });
-    const pinned = makeCollectionCard({ id: 'p', scryfallId: 'scry-9', quantity: 4 });
-    const col = makeCollection([unpinned, pinned]);
-    component.modalViewScryfallId = 'scry-9';
-
-    expect(component.viewedEntry(col, pinned)?.id).toBe('p');
-  });
-
-  it('viewedEntry does not fall back to another row once any printing is pinned', () => {
-    // Switching the modal to a printing you do not own must resolve to no row, so the
-    // + button adds that printing. Falling through to the row you already had made it
-    // increment the wrong printing — "it adds the default instead of the one I picked".
-    const owned = makeCollectionCard({ id: 'p', scryfallId: 'scry-owned', quantity: 1 });
-    const col = makeCollection([owned]);
-    component.modalViewScryfallId = 'scry-other';
-
-    expect(component.viewedEntry(col, owned)).toBeNull();
-  });
-
-  // ---- grouping the same card across sets -------------------------
 
   function groupedCollection(): CollectionDetailDto {
     return makeCollection([
@@ -1068,8 +859,10 @@ describe('CollectionDetailComponent — modalDecrementFoil', () => {
     show(store, col);
     component.toggleGroupSameCard();
 
-    expect(component.modalCount(col, col.cards[0])).toBe(3);
-    expect(component.modalFoilCount(col, col.cards[0])).toBe(1);
+    expect(component.groupedTotalsFor(col.cards[0].oracleId)).toEqual({
+      quantity: 3,
+      quantityFoil: 1,
+    });
   });
 
   it('drops the group totals when grouping is switched off', () => {
@@ -1090,25 +883,6 @@ describe('CollectionDetailComponent — modalDecrementFoil', () => {
     component.filteredCards(makeCollection([col.cards[0]]));
 
     expect(component.isGrouped(col.cards[0].oracleId)).toBeTrue();
-  });
-
-  it('viewedEntry returns null for a card that is not in the collection', () => {
-    const col = makeCollection([makeCollectionCard({ oracleId: 'other', scryfallId: null })]);
-    component.modalViewScryfallId = 'scry-1';
-
-    expect(component.viewedEntry(col, makeCollectionCard())).toBeNull();
-  });
-
-  it('viewedEntry re-resolves when the viewed printing changes', () => {
-    const a = makeCollectionCard({ id: 'a', scryfallId: 'scry-1' });
-    const b = makeCollectionCard({ id: 'b', scryfallId: 'scry-2' });
-    const col = makeCollection([a, b]);
-
-    component.modalViewScryfallId = 'scry-1';
-    expect(component.viewedEntry(col, a)?.id).toBe('a');
-    // Memoized on the printing, so switching must not serve the stale row.
-    component.modalViewScryfallId = 'scry-2';
-    expect(component.viewedEntry(col, a)?.id).toBe('b');
   });
 });
 
@@ -1720,7 +1494,7 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     open.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
     // Not rendered further: the modal's links need a real Router, which this bed stubs.
     const c = fixture.componentInstance;
-    expect(c.selectedCard?.id).toBe('bolt');
+    expect(c.cardModal?.selectedCard?.id).toBe('bolt');
     expect(c.qtySheetId).withContext('no sheet').toBeNull();
     expect(c.tileInfoId).withContext('no description overlay').toBeNull();
   });
@@ -1731,7 +1505,20 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     sheet()!.querySelector<HTMLButtonElement>('.qty-sheet-details')!.click();
     // Not rendered further: the modal's links need a real Router, which this bed stubs.
     expect(fixture.componentInstance.qtySheetId).toBeNull();
-    expect(fixture.componentInstance.selectedCard?.id).toBe('bolt');
+    expect(fixture.componentInstance.cardModal?.selectedCard?.id).toBe('bolt');
+  });
+
+  it('closing the card from the page closes the modal', async () => {
+    const { fixture, el } = await render([bolt()]);
+    el.querySelector<HTMLButtonElement>(
+      '.card-wrap[data-card-id="bolt"] .card-open',
+    )!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    const c = fixture.componentInstance;
+    expect(c.cardModal.selectedCard?.id).toBe('bolt');
+
+    c.closeCard();
+
+    expect(c.cardModal.selectedCard).toBeNull();
   });
 });
 
@@ -1744,7 +1531,6 @@ describe('CollectionDetailComponent — template reads', () => {
   let component: CollectionDetailComponent;
   let store: MockStore;
   let preferencesApi: jasmine.SpyObj<PreferencesApiService>;
-  let collectionApi: { lookupRows: jasmine.Spy };
 
   const refreshes = () =>
     (store.dispatch as jasmine.Spy).calls
@@ -1752,7 +1538,7 @@ describe('CollectionDetailComponent — template reads', () => {
       .filter(([a]) => a.type === CollectionActions.refreshCollection.type);
 
   beforeEach(async () => {
-    ({ preferencesApi, collectionApi } = await setupTestBed());
+    ({ preferencesApi } = await setupTestBed());
     store = TestBed.inject(MockStore);
     spyOn(store, 'dispatch');
   });
@@ -1814,75 +1600,6 @@ describe('CollectionDetailComponent — template reads', () => {
     }
   }));
 
-  it('reading the notes box keeps the draft being typed', () => {
-    create();
-    const entry = makeCollectionCard({ id: 'r1', notes: 'abc' });
-    component.setNoteDraft('r1', 'abc');
-
-    expect(component.noteDraftValue(entry)).toBe('abc');
-    expect(component.noteDraftValue({ ...entry, notes: 'older' })).toBe('abc');
-  });
-
-  it('a draft the store now holds as the saved note gives way to later saved notes', () => {
-    create();
-    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
-    component.setNoteDraft('r1', 'typed');
-    expect(component.noteDraftValue(entry)).toBe('typed');
-
-    show(store, makeCollection([{ ...entry, notes: 'typed' }]));
-
-    expect(component.noteDraftValue({ ...entry, notes: 'from another device' })).toBe(
-      'from another device',
-    );
-  });
-
-  it('a draft that differs from the saved note survives a store update', () => {
-    create();
-    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
-    component.setNoteDraft('r1', 'typed');
-
-    show(store, makeCollection([{ ...entry, notes: 'old' }]));
-
-    expect(component.noteDraftValue(entry)).toBe('typed');
-  });
-
-  it('an empty notes box shows nothing when no note is saved', () => {
-    create();
-    expect(component.noteDraftValue(makeCollectionCard({ id: 'r1', notes: null }))).toBe('');
-  });
-
-  it('a draft for a row the store update does not carry survives it', () => {
-    create();
-    component.setNoteDraft('r2', 'typed');
-
-    show(store, makeCollection([makeCollectionCard({ id: 'r1', notes: 'typed' })]));
-
-    expect(component.noteDraftValue(makeCollectionCard({ id: 'r2', notes: 'old' }))).toBe('typed');
-  });
-
-  it('a cleared note is done once the store saves no note', () => {
-    create();
-    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
-    component.setNoteDraft('r1', '');
-
-    show(store, makeCollection([{ ...entry, notes: null }]));
-
-    expect(component.noteDraftValue({ ...entry, notes: 'later' })).toBe('later');
-  });
-
-  it('the paged card modal drops a draft its fresh rows hold as the saved note', () => {
-    const entry = makeCollectionCard({ id: 'r1', notes: 'old' });
-    show(store, pagedCollection([entry]));
-    create();
-    component.setNoteDraft('r1', 'typed');
-    collectionApi.lookupRows.and.returnValue(of([{ ...entry, notes: 'typed' }]));
-
-    component.openCard(entry);
-
-    expect(collectionApi.lookupRows).toHaveBeenCalledWith('col-1', ['oracle-1']);
-    expect(component.noteDraftValue({ ...entry, notes: 'later' })).toBe('later');
-  });
-
   it('the pager counts the pages of the shown collection without a render, and follows the store', () => {
     const paged = (total: number): CollectionDetailDto => {
       const col = pagedCollection([makeCollectionCard()]);
@@ -1896,56 +1613,6 @@ describe('CollectionDetailComponent — template reads', () => {
 
     show(store, paged(450));
     expect(component.paging.pages).toBe(5);
-  });
-});
-
-describe('CollectionDetailComponent — card modal copies', () => {
-  let component: CollectionDetailComponent;
-  let store: MockStore;
-  const owned = makeCollectionCard({
-    id: 'c1',
-    scryfallId: 'scry-1',
-    quantity: 2,
-    quantityFoil: 1,
-    quantityEtched: 1,
-  });
-  const col = makeCollection([owned]);
-  const update = (request: { quantity: number; quantityFoil: number; quantityEtched?: number }) =>
-    CollectionActions.updateCard({ collectionId: 'col-1', cardId: 'c1', request });
-
-  beforeEach(async () => {
-    await setupTestBed();
-    store = TestBed.inject(MockStore);
-    component = TestBed.createComponent(CollectionDetailComponent).componentInstance;
-    component.ngOnInit();
-    spyOn(store, 'dispatch');
-    component.modalViewScryfallId = 'scry-1';
-  });
-
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('+ adds a regular copy to the owned row', () => {
-    component.modalIncrementNormal(col, owned);
-    expect(store.dispatch).toHaveBeenCalledOnceWith(update({ quantity: 3, quantityFoil: 1 }));
-  });
-
-  it('foil + adds a foil copy to the owned row', () => {
-    component.modalIncrementFoil(col, owned);
-    expect(store.dispatch).toHaveBeenCalledOnceWith(update({ quantity: 2, quantityFoil: 2 }));
-  });
-
-  it('etched + adds an etched copy to the owned row', () => {
-    component.modalChangeEtched(col, owned, 1);
-    expect(store.dispatch).toHaveBeenCalledOnceWith(
-      update({ quantity: 2, quantityFoil: 1, quantityEtched: 2 }),
-    );
-  });
-
-  it('− and foil − do nothing for a card the collection does not hold', () => {
-    const empty = makeCollection([]);
-    component.modalDecrementNormal(empty, owned);
-    component.modalDecrementFoil(empty, owned);
-    expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
 

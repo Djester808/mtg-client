@@ -546,104 +546,11 @@
   ></app-card-scanner>
 
   <!-- ---- Card detail modal ----------------------------------- -->
-  <ng-container *ngIf="collection$ | async as modalCol">
-    <ng-container *ngIf="selectedCard as card">
-      <app-card-modal
-        [card]="card.cardDetails ?? null"
-        [printings]="modalPrintings"
-        [(viewedScryfallId)]="modalViewScryfallId"
-        [(flipped)]="modalFlipped"
-        [primaryScryfallId]="card.scryfallId ?? null"
-        [alsoOwnedIds]="getAlsoOwnedIds(modalCol)"
-        [countBadge]="modalCount(modalCol, card)"
-        [foilCountBadge]="modalFoilCount(modalCol, card)"
-        [infoTabLabel]="viewedEntry(modalCol, card) ? 'Owned details' : null"
-        [ownedEntry]="viewedEntry(modalCol, card)"
-        (closed)="closeCard()"
-      >
-        <!-- Adds ride above the art (counts sit beside the name); removes + notes below. -->
-        <!-- Move lives in the title bar: it acts on the whole entry, not on the
-             quantity controls it used to sit beside. -->
-        <button
-          title-action
-          class="modal-title-btn"
-          *ngIf="viewedEntry(modalCol, card) as viewed"
-          (click)="openMove(viewed)"
-          title="Move this card to another collection"
-        >
-          <i class="bi bi-box-arrow-right"></i> Move to…
-        </button>
-        <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
-          <app-copy-language-picker
-            [value]="modalLanguage ?? card.language ?? 'en'"
-            (valueChange)="modalLanguage = $event"
-            [normalCount]="viewedEntry(modalCol, card)?.quantity ?? 0"
-            [foilCount]="viewedEntry(modalCol, card)?.quantityFoil ?? 0"
-            [etchedCount]="viewedEntry(modalCol, card)?.quantityEtched ?? 0"
-          />
-          <ng-container *ngIf="modalViewScryfallId; else noScryfallHint">
-            <div class="modal-btn-pair">
-              <button class="modal-action-btn" (click)="modalIncrementNormal(modalCol, card)">
-                <i class="bi bi-plus-lg"></i> Normal
-              </button>
-              <button class="modal-action-btn" (click)="modalIncrementFoil(modalCol, card)">
-                <i class="bi bi-plus-lg"></i> ✦ Foil
-              </button>
-              <button class="modal-action-btn" (click)="modalChangeEtched(modalCol, card, 1)">
-                + Etched
-              </button>
-            </div>
-          </ng-container>
-          <ng-template #noScryfallHint>
-            <span class="modal-qty-not-owned">Select a printing below</span>
-          </ng-template>
-        </div>
-        <div extra class="modal-extra-wrap" *ngIf="viewedEntry(modalCol, card) as viewed">
-          <div class="modal-btn-pair">
-            <button
-              class="modal-action-btn modal-action-btn--remove"
-              [disabled]="viewed.quantity <= 0"
-              (click)="modalDecrementNormal(modalCol, card)"
-            >
-              <i class="bi bi-dash-lg"></i> Normal
-            </button>
-            <button
-              class="modal-action-btn modal-action-btn--remove"
-              [disabled]="viewed.quantityFoil <= 0"
-              (click)="modalDecrementFoil(modalCol, card)"
-            >
-              <i class="bi bi-dash-lg"></i> ✦ Foil
-            </button>
-            <button
-              class="modal-action-btn modal-action-btn--remove"
-              [disabled]="(viewed.quantityEtched ?? 0) <= 0"
-              (click)="modalChangeEtched(modalCol, card, -1)"
-            >
-              − Etched
-            </button>
-          </div>
-        </div>
-        <!-- Notes live in a tab beside the card details -->
-        <div info-tab class="modal-notes-section" *ngIf="viewedEntry(modalCol, card) as viewed">
-          <textarea
-            class="modal-notes-input"
-            [value]="noteDraftValue(viewed)"
-            (input)="setNoteDraft(viewed.id, $any($event.target).value)"
-            (blur)="saveNotes(viewed)"
-            placeholder="Notes for all finishes…"
-            rows="6"
-          ></textarea>
-          <app-collection-metadata
-            [collectionId]="modalCol.id"
-            [rowId]="viewed.id"
-            [quantities]="viewed"
-            (languageChanged)="modalLanguage = $event"
-            (saved)="refreshDetails(modalCol.id)"
-          />
-        </div>
-      </app-card-modal>
-    </ng-container>
-  </ng-container>
+  <app-collection-card-modal
+    [groupedTotals]="groupedTotalsFor"
+    (move)="openMove($event)"
+    (saved)="refreshDetails($event)"
+  />
 
   <!-- Selection bar: slides up while picking cards, so the count and the action are
        always visible without scrolling back to the toolbar. -->

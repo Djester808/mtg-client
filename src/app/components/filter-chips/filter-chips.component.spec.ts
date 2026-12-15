@@ -14,7 +14,9 @@ import { FilterChip, FilterChipsComponent } from './filter-chips.component';
   standalone: true,
   imports: [FilterChipsComponent],
   template: `
-    <div style="padding: 60px; width: 110px">
+    <!-- Fixed at the frame's top-left: elementFromPoint only sees the viewport, and a failing
+         test makes Karma's reporter push everything below it down, off-screen. -->
+    <div style="position: fixed; top: 0; left: 0; padding: 60px; width: 110px">
       <app-filter-chips [chips]="chips"></app-filter-chips>
     </div>
   `,
