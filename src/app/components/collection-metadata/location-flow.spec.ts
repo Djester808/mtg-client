@@ -3,6 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { StorageLocationsService } from '../../services/storage-locations.service';
+import { LocationSelectComponent } from '../location-select/location-select.component';
 import { CollectionMetadataComponent } from './collection-metadata.component';
 
 describe('Filing a printing from Owned details', () => {
@@ -78,6 +80,7 @@ describe('Filing a printing from Owned details', () => {
     press('Enter');
     const req = save();
     expect(req.request.body.storageLocationId).toBe('b');
+    expect(req.request.body.updateLocation).toBeUndefined();
     expect(req.request.body.quantity).toBeUndefined();
     expect(req.request.body.finish).toBe('nonfoil');
     req.flush(null);
@@ -106,6 +109,7 @@ describe('Filing a printing from Owned details', () => {
       .triggerEventHandler('valueChange', 'ja');
     fixture.detectChanges();
     expect(text()).toContain('destination');
+    expect(trigger().textContent).toContain('Keep destination location');
     const req = save();
     expect(req.request.body.language).toBe('ja');
     expect(req.request.body.storageLocationId).toBeUndefined();
@@ -113,10 +117,13 @@ describe('Filing a printing from Owned details', () => {
     req.flush(null);
   });
   function show() {
+    expect(search()).toBeNull();
     trigger().focus();
     trigger().click();
     fixture.detectChanges();
     expect(document.activeElement).toBe(search());
+    const id = search().getAttribute('aria-controls')!;
+    expect(document.getElementById(id)?.getAttribute('role')).toBe('listbox');
   }
   function showList() {
     open();
@@ -126,6 +133,7 @@ describe('Filing a printing from Owned details', () => {
   }
   function create() {
     open(null);
+    http.expectNone(endpoint);
     show();
     http.expectOne(endpoint).flush([]);
     fixture.detectChanges();
@@ -290,8 +298,136 @@ describe('Filing a printing from Owned details', () => {
   it('excludes wishlists and sends no location change', () => {
     open(null, false);
     expect(trigger()).toBeNull();
+    form().locationDraft = box.id;
     const req = save();
     expect(req.request.body.updateLocation).toBeUndefined();
+    expect(req.request.body.storageLocationId).toBeUndefined();
     req.flush(null);
+  });
+  it('keeps the stored box when only condition changes and emits the submitted language', () => {
+    open();
+    http.expectOne(endpoint).flush([box]);
+    form().condition = 'LP';
+    const emit = spyOn(form().languageChanged, 'emit');
+    const req = save();
+    expect('storageLocationId' in req.request.body).toBeFalse();
+    form().language = 'ja';
+    req.flush(null);
+    expect(emit).toHaveBeenCalledOnceWith('en');
+    form().language = 'en';
+    expect(form().location).toBe(box.id);
+  });
+  it('does not start a location reload after a conflict or a 404 on a different field', () => {
+    open(null);
+    save().flush({ detail: 'Row gone' }, { status: 404, statusText: 'Missing' });
+    http.expectNone(endpoint);
+    form().locationDraft = box.id;
+    save().flush({ detail: 'Try later' }, { status: 409, statusText: 'Conflict' });
+    expect(form().locationDraft).toBe(box.id);
+    http.expectNone(endpoint);
+  });
+  it('replaces an existing id from a create response and keeps the owner list sorted', () => {
+    showList();
+    type('Alpha');
+    press('ArrowUp');
+    press('Enter');
+    http.expectOne(endpoint).flush({ id: second.id, name: 'Alpha' });
+    fixture.detectChanges();
+    expect(trigger().textContent).toContain('Alpha');
+    show();
+    expect(options().map((o) => o.textContent?.trim())).toEqual(['No location', 'Alpha', box.name]);
+  });
+  it('drops session data and cancels a create even without an open picker', () => {
+    const locations = TestBed.inject(StorageLocationsService);
+    locations.create('First').subscribe();
+    http.expectOne(endpoint).flush(box);
+    expect(locations.list()).toEqual([box]);
+    locations.create('Other').subscribe();
+    const req = http.expectOne(endpoint);
+    TestBed.inject(MockStore).setState({ auth: { token: 'another' } });
+    expect(req.cancelled).toBeTrue();
+    expect(locations.list()).toBeNull();
+  });
+  it('does not navigate during composition or on an unrelated key', () => {
+    showList();
+    press('a');
+    search().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', isComposing: true }));
+    fixture.detectChanges();
+    expect(search().getAttribute('aria-activedescendant')).toBeNull();
+    press('ArrowDown');
+    expect(search().getAttribute('aria-activedescendant')).toBe(options()[0].id);
+    search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    fixture.detectChanges();
+    expect(search()).not.toBeNull();
+  });
+  it('keeps the active choice visible and prevents both arrow scrolling and Enter submission', () => {
+    showList();
+    const scroll = spyOn(options()[0], 'scrollIntoView');
+    const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+    search().dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBeTrue();
+    expect(scroll).toHaveBeenCalledOnceWith({ block: 'nearest' });
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    search().dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBeTrue();
+    expect(form().locationDraft).toBeNull();
+    http.expectNone(details);
+  });
+  it('allows editing the search before the owner list is available', () => {
+    open(null);
+    show();
+    type('deck');
+    const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+    search().dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBeFalse();
+    http.expectOne(endpoint).flush([box, second]);
+    fixture.detectChanges();
+    expect(options().length).toBe(2);
+    expect(options()[0].textContent).toContain(second.name);
+    expect(options()[1].textContent).toContain('Create');
+  });
+  it('ignores Enter without a current option and after a list shrinks', () => {
+    showList();
+    const picker = fixture.debugElement.query(By.directive(LocationSelectComponent))
+      .componentInstance as LocationSelectComponent;
+    const pick = spyOn(picker, 'pick');
+    press('Enter');
+    press('ArrowUp');
+    picker.locations.list.set([box]);
+    fixture.detectChanges();
+    press('Enter');
+    expect(pick).not.toHaveBeenCalled();
+    press('ArrowUp');
+    press('Enter');
+    expect(pick).toHaveBeenCalledOnceWith(box);
+  });
+  it('reopens ready for editing after cancellation and reports unexpected creation errors', () => {
+    const req = create();
+    press('Escape');
+    expect(req.cancelled).toBeTrue();
+    show();
+    expect(search().readOnly).toBeFalse();
+    type('New');
+    press('ArrowDown');
+    press('Enter');
+    http.expectOne(endpoint).flush(null, { status: 500, statusText: 'Server error' });
+    fixture.detectChanges();
+    expect(document.querySelector('.place-overlay [role=alert]')?.textContent).toContain(
+      'Location could not be created.',
+    );
+  });
+  it('invalidates stale lists and errors on refresh and sign-out', () => {
+    const service = TestBed.inject(StorageLocationsService);
+    expect(service.loading()).toBeFalse();
+    expect(service.error()).toBe('');
+    service.load();
+    http.expectOne(endpoint).flush([box]);
+    service.load(true);
+    expect(service.loading()).toBeTrue();
+    http.expectOne(endpoint).flush(null, { status: 500, statusText: 'Internal' });
+    expect(service.list()).toBeNull();
+    expect(service.error()).toBe('Locations could not load.');
+    TestBed.inject(MockStore).setState({ auth: { token: null } });
+    expect(service.error()).toBe('');
   });
 });
