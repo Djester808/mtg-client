@@ -133,7 +133,7 @@
     </div>
   </div>
 
-  <div class="cgf-center" *ngIf="showQuery">
+  <div class="cgf-center" *ngIf="showQuery && !ownableTypes">
     <!-- Clicks stop here: the deck page closes its format/commander popups on a
          shell-level click, and typing a filter must not count as clicking away. -->
     <div class="cgf-group cgf-group--filter" (click)="$event.stopPropagation()">
@@ -174,7 +174,8 @@
   <app-collection-filters
     *ngIf="ownableTypes"
     [filters]="filters"
-    [query]="filters.query"
+    [cards]="showQuery ? binderCards : null"
+    [queryError]="queryError"
     [binderId]="binderId"
     [offline]="offline"
     [total]="total"
@@ -186,7 +187,7 @@
   ></app-collection-filters>
 </div>
 <ng-container
-  *ngIf="queryError && showQuery"
+  *ngIf="queryError && showQuery && !ownableTypes"
   [ngTemplateOutlet]="notice"
   [ngTemplateOutletContext]="{ slot: 'below-row' }"
 ></ng-container>

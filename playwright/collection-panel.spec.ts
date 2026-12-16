@@ -67,6 +67,44 @@ function panelGeometry(page: Page) {
   });
 }
 
+test('chooses a printing by name and moves match options into Filters on phones', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and keyboard');
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  const box = page.getByRole('combobox', { name: 'Search this collection by name' });
+  const button = page.getByRole('button', { name: 'Match case', exact: true });
+  const phone = info.project.name === 'se-375';
+  if (phone) {
+    await expect(button).toBeHidden();
+    await openPanel(page);
+    const toggle = page.getByRole('switch', { name: 'Match case' });
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('button', { name: 'Done', exact: true }).tap();
+  } else {
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+  }
+  await box.fill('Acorn');
+  const rows = page.getByRole('listbox', { name: 'Matching cards' }).getByRole('option');
+  await expect(rows).toHaveCount(2);
+  const card = rows.last();
+  await expect(card.locator('app-set-icon img')).toHaveAttribute('src', /\/und\.svg/);
+  await expect(card.locator('.ms.ms-cost.ms-shadow')).toHaveCount(2);
+  if (phone) await card.tap();
+  else {
+    await box.press('ArrowUp');
+    await expect(card).toHaveAttribute('aria-selected', 'true');
+    await box.press('Enter');
+  }
+  await expect(box).toHaveValue('Acornelia, Fashionable Filcher');
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  noUnansweredApi(api);
+});
+
 test('filters the binder, counts tokens and returns focus after clearing', async ({
   page,
   context,

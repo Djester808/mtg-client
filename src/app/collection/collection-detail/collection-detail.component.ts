@@ -898,33 +898,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     return opts.length === 1 ? opts[0].label : null;
   }
 
-  // ---- Filter suggestions --------------------------------------------
-
-  private nameMemo: { cards: CollectionCardDto[]; query: string; value: string[] } | null = null;
-
-  /**
-   * Names offered under the filter box. Memoized: the bar binds this, so it runs on every
-   * change-detection pass and used to re-map and re-sort the whole collection each time.
-   */
-  filterSuggestions(collection: CollectionDetailDto): string[] {
-    const query = this.filters.query;
-    const m = this.nameMemo;
-    if (m && m.cards === collection.cards && m.query === query) return m.value;
-
-    const q = query.trim().toLowerCase();
-    const pool = this.collectionCardNames(collection);
-    const value = (q ? pool.filter((n) => n.toLowerCase().includes(q)) : pool).slice(0, 8);
-    this.nameMemo = { cards: collection.cards, query, value };
-    return value;
-  }
-
   // ---- Card list helpers -----------------------------------------
-
-  collectionCardNames(collection: CollectionDetailDto): string[] {
-    return [
-      ...new Set(collection.cards.map((c) => c.cardDetails?.name).filter((n): n is string => !!n)),
-    ].sort();
-  }
 
   // One shared vocabulary with the card search panel — see models/card-filters.ts. The
   // *controls* are app-card-grid-filters and the *rules* (what matches, how it sorts, how

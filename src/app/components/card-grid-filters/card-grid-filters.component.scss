@@ -626,26 +626,6 @@
     grid-area: view;
     gap: 6px;
   }
-  .cgf-center {
-    padding: 0;
-  }
-  .cgf-group--filter {
-    width: 100%;
-  }
-  .cgf-group--filter .cgf-label {
-    display: none;
-  }
-  .cgf-group--filter .filter-wrap {
-    max-width: none;
-  }
-  .filter-wrap .filter-input {
-    @include ctl-field;
-    padding-left: 38px;
-    width: 100%;
-  }
-  .filter-wrap .filter-icon {
-    font-size: 18px;
-  }
   .cgf-clusters {
     left: auto;
     right: 0;
@@ -683,10 +663,6 @@
     .cgf-clusters .cgf-left {
       flex-wrap: wrap;
       row-gap: 12px;
-      min-width: 0;
-    }
-    .cgf-center {
-      width: 100%;
       min-width: 0;
     }
   }
