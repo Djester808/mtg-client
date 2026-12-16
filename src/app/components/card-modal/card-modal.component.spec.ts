@@ -808,3 +808,314 @@ describe('CardModalComponent title bar on a phone', () => {
     }
   }
 });
+
+/**
+ * The information tabs are WAI-ARIA tabs (MtgEngine#415): a screen reader hears which one is
+ * selected, the arrow keys move along them, and only the selected one is a Tab stop.
+ */
+describe('CardModalComponent info tabs', () => {
+  const navCollapsed = signal(false);
+
+  function render(
+    opts: {
+      tabLabel?: string | null;
+      rulings?: RulingDto[] | Subject<RulingDto[]>;
+      printings?: PrintingDto[];
+    } = {},
+  ) {
+    const cardApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
+      'getCardRulings',
+      'getPriceHistory',
+      'getCardHistory',
+    ]);
+    cardApi.getCardRulings.and.returnValue(
+      opts.rulings instanceof Subject ? opts.rulings : of(opts.rulings ?? []),
+    );
+    cardApi.getPriceHistory.and.returnValue(of([]));
+    cardApi.getCardHistory.and.returnValue(of([]));
+    TestBed.configureTestingModule({
+      imports: [CardModalComponent],
+      schemas: [NO_ERRORS_SCHEMA],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: CardApiService, useValue: cardApi },
+        { provide: BreakpointsService, useValue: { isNavCollapsed: navCollapsed } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardModalComponent);
+    fixture.componentRef.setInput('card', makeCard({ oracleId: 'oracle-tabs' }));
+    fixture.componentRef.setInput(
+      'infoTabLabel',
+      opts.tabLabel === undefined ? 'Owned details' : opts.tabLabel,
+    );
+    fixture.componentRef.setInput('printings', opts.printings ?? []);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const tabs = () => Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+    return { fixture, root, tabs };
+  }
+
+  afterEach(() => {
+    navCollapsed.set(false);
+    TestBed.resetTestingModule();
+  });
+
+  it('is a tablist whose selected tab alone is a Tab stop and names the panel', () => {
+    const { root, tabs } = render();
+    const list = root.querySelector('.modal-info-tabs')!;
+    expect(list.getAttribute('role')).toBe('tablist');
+    expect(list.getAttribute('aria-label')).toBe('Card information');
+    expect(tabs().map((t) => t.textContent!.trim())).toEqual([
+      'Details',
+      'Rulings',
+      'Prices',
+      'History',
+      'Owned details',
+    ]);
+    expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'false',
+      'false',
+      'false',
+      'false',
+    ]);
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1']);
+    const panel = root.querySelector('[role="tabpanel"]')!;
+    expect(tabs().every((t) => t.getAttribute('aria-controls') === panel.id)).toBeTrue();
+    expect(panel.id).toMatch(/^card-modal-title-\d+-panel$/);
+    expect(document.getElementById(panel.getAttribute('aria-labelledby')!)).toBe(tabs()[0]);
+    // The panel holds what the selected tab shows.
+    expect(panel.querySelector('.modal-legalities, .modal-type-line, app-card-community'))
+      .withContext('details content inside the panel')
+      .not.toBeNull();
+  });
+
+  it('gives each open modal its own tab and panel ids', () => {
+    const a = render().tabs()[1].id;
+    TestBed.resetTestingModule();
+    const b = render().tabs()[1].id;
+    expect(a).toMatch(/^card-modal-title-\d+-tab-rulings$/);
+    expect(a).not.toBe(b);
+  });
+
+  it('moves and selects with the arrow keys, Home and End, wrapping at the ends', () => {
+    const { fixture, root, tabs } = render();
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(event);
+      fixture.detectChanges();
+      return event.defaultPrevented;
+    };
+    const state = () => ({
+      focused: document.activeElement!.textContent!.trim(),
+      selected: tabs()
+        .filter((t) => t.getAttribute('aria-selected') === 'true')
+        .map((t) => t.textContent!.trim()),
+      stops: tabs()
+        .filter((t) => t.getAttribute('tabindex') === '0')
+        .map((t) => t.textContent!.trim()),
+      panelFor: document
+        .getElementById(root.querySelector('[role="tabpanel"]')!.getAttribute('aria-labelledby')!)!
+        .textContent!.trim(),
+    });
+    const at = (name: string) => ({
+      focused: name,
+      selected: [name],
+      stops: [name],
+      panelFor: name,
+    });
+
+    tabs()[0].focus();
+    expect(press('ArrowRight')).toBeTrue();
+    expect(state()).toEqual(at('Rulings'));
+    press('End');
+    expect(state()).toEqual(at('Owned details'));
+    expect(root.querySelector('.modal-info-tab-body')!.classList).not.toContain('is-hidden');
+    press('ArrowRight');
+    expect(state()).withContext('wraps to the first').toEqual(at('Details'));
+    press('ArrowLeft');
+    expect(state()).withContext('wraps to the last').toEqual(at('Owned details'));
+    press('Home');
+    expect(state()).toEqual(at('Details'));
+    expect(press('a')).withContext('other keys pass through').toBeFalse();
+  });
+
+  it('counts the rulings in the Rulings tab and has no host tab without a label', () => {
+    const ruling = { source: 'wotc', publishedAt: '2020-01-01', comment: 'x' } as RulingDto;
+    const { tabs } = render({ tabLabel: null, rulings: [ruling, ruling] });
+    expect(tabs().map((t) => t.textContent!.trim())).toEqual([
+      'Details',
+      'Rulings (2)',
+      'Prices',
+      'History',
+    ]);
+  });
+
+  it('relabels the strip when the rulings land and when the host adds or drops its tab', () => {
+    const late = new Subject<RulingDto[]>();
+    const { fixture, tabs } = render({ tabLabel: null, rulings: late });
+    const labels = () => tabs().map((t) => t.textContent!.trim());
+    expect(labels()).toEqual(['Details', 'Rulings', 'Prices', 'History']);
+
+    late.next([{ source: 'wotc', publishedAt: '2020-01-01', comment: 'x' }]);
+    fixture.detectChanges();
+    expect(labels()).toEqual(['Details', 'Rulings (1)', 'Prices', 'History']);
+
+    fixture.componentRef.setInput('infoTabLabel', 'Owned details');
+    fixture.detectChanges();
+    expect(labels()).toEqual(['Details', 'Rulings (1)', 'Prices', 'History', 'Owned details']);
+
+    fixture.componentRef.setInput('infoTabLabel', null);
+    fixture.detectChanges();
+    expect(labels()).toEqual(['Details', 'Rulings (1)', 'Prices', 'History']);
+  });
+
+  it('opens each tab’s own panel', () => {
+    const { fixture, root, tabs } = render();
+    const shows = (i: number, selector: string) => {
+      tabs()[i].click();
+      fixture.detectChanges();
+      expect(tabs()[i].id).toMatch(
+        new RegExp(`-tab-${['details', 'rulings', 'prices', 'history', 'extra'][i]}$`),
+      );
+      return root.querySelector(`[role="tabpanel"] ${selector}`);
+    };
+    expect(shows(2, 'app-card-prices-panel')).withContext('Prices').not.toBeNull();
+    expect(shows(3, 'app-card-history-panel')).withContext('History').not.toBeNull();
+    expect(shows(3, 'app-card-prices-panel')).withContext('History hides Prices').toBeNull();
+    expect(shows(1, '.modal-rulings')).withContext('Rulings').not.toBeNull();
+  });
+
+  it('a click selects the tab and makes it the Tab stop', () => {
+    const { fixture, tabs } = render();
+    tabs()[2].click();
+    fixture.detectChanges();
+    expect(tabs()[2].getAttribute('aria-selected')).toBe('true');
+    expect(tabs()[2].getAttribute('tabindex')).toBe('0');
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('false');
+    expect(tabs()[0].getAttribute('tabindex')).toBe('-1');
+  });
+
+  // MtgEngine#417: on the full-screen sheet the printings scroll with the selected panel
+  // instead of holding a fixed block under it; the window keeps them in its own footer.
+  it('puts the printings in the sheet scroll below $bp-nav and under the body above it', () => {
+    navCollapsed.set(true);
+    let section = render().root.querySelector('.modal-printings-section')!;
+    expect(section.parentElement!.classList).toContain('modal-body');
+    expect(section.previousElementSibling!.classList).toContain('modal-info-col');
+
+    TestBed.resetTestingModule();
+    navCollapsed.set(false);
+    section = render().root.querySelector('.modal-printings-section')!;
+    expect(section.parentElement!.classList).toContain('card-modal');
+    expect(section.previousElementSibling!.classList).toContain('modal-body');
+    expect(document.querySelectorAll('.modal-printings-section').length)
+      .withContext('one carousel at a time')
+      .toBe(1);
+  });
+
+  it('shows no carousel arrows while every printing fits on one page', () => {
+    const five = Array.from({ length: 5 }, (_, i) => makePrinting({ scryfallId: `p${i}` }));
+    const { root } = render({ printings: five });
+    expect(root.querySelectorAll('.carousel-btn').length).toBe(0);
+    expect(root.querySelectorAll('.modal-printing-chip').length).toBe(5);
+  });
+
+  it('names the carousel arrows and says why one is disabled', () => {
+    const six = Array.from({ length: 6 }, (_, i) => makePrinting({ scryfallId: `p${i}` }));
+    const { fixture, root } = render({ printings: six });
+    const arrows = () => Array.from(root.querySelectorAll<HTMLButtonElement>('.carousel-btn'));
+    expect(arrows().map((b) => [b.getAttribute('aria-label'), b.disabled, b.title])).toEqual([
+      ['Previous printings', true, 'Showing the first printings'],
+      ['Next printings', false, 'Next printings'],
+    ]);
+    arrows()[1].click();
+    fixture.detectChanges();
+    expect(arrows().map((b) => [b.disabled, b.title])).toEqual([
+      [false, 'Previous printings'],
+      [true, 'Showing the last printings'],
+    ]);
+  });
+});
+
+/**
+ * The tab strip as it lays out (MtgEngine#415): the control label type in sentence case, and
+ * a tab that wraps onto a row by itself keeps its own width instead of stretching across it.
+ */
+describe('CardModalComponent info tab layout', () => {
+  const frames: StyledFrame[] = [];
+  afterEach(() => {
+    frames.splice(0).forEach((f) => f.frame.remove());
+    TestBed.resetTestingModule();
+  });
+
+  function stripHtml(): string {
+    TestBed.configureTestingModule({
+      imports: [CardModalComponent],
+      schemas: [NO_ERRORS_SCHEMA],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(CardModalComponent);
+    fixture.componentInstance.card = makeCard();
+    fixture.componentInstance.infoTabLabel = 'Owned details';
+    fixture.detectChanges();
+    const html = fixture.nativeElement.querySelector('.modal-info-tabs').outerHTML;
+    fixture.destroy();
+    return html;
+  }
+
+  const CASES = [
+    { width: 320, pointer: 'touch' as const, label: 14 },
+    { width: 375, pointer: 'touch' as const, label: 14 },
+    { width: 1280, pointer: 'mouse' as const, label: 13 },
+  ];
+  for (const c of CASES) {
+    for (const scale of [1, 2]) {
+      it(`sets ${c.label} px sentence-case labels at their own width at ${c.width} px, text ${scale}x`, async () => {
+        const html = stripHtml();
+        const f = await styledFrame(c.width, 800);
+        frames.push(f);
+        f.doc.body.style.margin = '0';
+        f.doc.documentElement.style.setProperty('--text-scale', String(scale));
+        // The info column's width at this size: the sheet less its 22 px padding each side.
+        const column = f.doc.createElement('div');
+        column.style.width = `${Math.min(c.width, 560) - 44}px`;
+        f.doc.body.appendChild(column);
+        const host = mountStyled(f, 'app-card-modal', html, CardModalComponent);
+        column.appendChild(host);
+        setPointer(f, c.pointer);
+
+        const tabs = Array.from(host.querySelectorAll<HTMLElement>('.modal-info-tab'));
+        expect(tabs.length).toBe(5);
+        for (const tab of tabs) {
+          const name = tab.textContent!.trim();
+          const style = f.win.getComputedStyle(tab);
+          expect(style.textTransform).withContext(name).toBe('none');
+          expect(style.letterSpacing).withContext(name).toBe('normal');
+          expect(style.fontWeight).withContext(name).toBe('600');
+          expect(parseFloat(style.fontSize))
+            .withContext(name + ' label size')
+            .toBeCloseTo(c.label * scale, 1);
+          expect(tab.getBoundingClientRect().height)
+            .withContext(name + ' height')
+            .toBeGreaterThanOrEqual(c.pointer === 'touch' ? 44 : 36);
+          const range = f.doc.createRange();
+          range.selectNodeContents(tab);
+          const own =
+            range.getBoundingClientRect().width +
+            parseFloat(style.paddingLeft) +
+            parseFloat(style.paddingRight);
+          expect(tab.getBoundingClientRect().width)
+            .withContext(name + ' keeps its own width')
+            .toBeLessThanOrEqual(own + 1);
+          expect(parseFloat(style.paddingLeft))
+            .withContext(name + ' padding')
+            .toBe(12);
+        }
+      });
+    }
+  }
+});
