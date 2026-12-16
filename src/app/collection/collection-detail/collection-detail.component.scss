@@ -224,6 +224,7 @@ app-collection-insights {
 .card-wrap {
   position: relative;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 // ---- Card tile -------------------------------------------
@@ -262,6 +263,54 @@ app-collection-insights {
 .card-bottom {
   @include tile-hover-strip;
   z-index: 210;
+
+  .ctrl-btn {
+    flex: none;
+    width: 24px;
+    height: 24px;
+  }
+
+  .ctrl-label {
+    min-width: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @container (width < 200px) {
+    .ctrl-strip-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+    }
+  }
+}
+
+.card-tile.is-selectable .card-bottom {
+  display: none;
+}
+
+// Below 100% zoom the tile can be just 56px wide. Let the active strip extend
+// past the art without changing the grid tracks or hiding the flip button.
+@media (hover: hover) {
+  .card-wrap:is(:hover, :focus-within) {
+    overflow: visible;
+    z-index: 8;
+  }
+
+  @container (width < 106px) {
+    .card-tile:is(:hover, :focus-within):not(.has-info) {
+      overflow: visible;
+    }
+
+    .card-bottom {
+      inset: 32px auto auto 50%;
+      translate: -50%;
+      width: 100px;
+      padding: 5px;
+      border-radius: 6px;
+      box-shadow: 0 4px 14px #0009;
+    }
+  }
 }
 
 .card-tile:hover .card-bottom,
