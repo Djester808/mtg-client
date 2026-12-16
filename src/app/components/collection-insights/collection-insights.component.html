@@ -1,4 +1,4 @@
-<section class="collection-insights" aria-label="Collection insights">
+<section class="collection-insights" aria-label="Collection insights" tabindex="0">
   <article class="value-over-time" *ngIf="collectionId">
     <h3>Value over time</h3>
     <app-collection-value-chart [collectionId]="collectionId" />
@@ -9,7 +9,19 @@
       <p *ngIf="!section.points.length">No recorded data available.</p>
       <div class="insight-row" *ngFor="let point of section.points">
         <div class="insight-label">
-          <span>{{ point.label }}</span
+          <span>
+            <app-mana-cost
+              *ngIf="section.title === 'Colors' && point.label.length === 1"
+              [cost]="point.label"
+              aria-hidden="true"
+            />
+            <app-set-icon
+              *ngIf="
+                section.title === 'Sets' && point.label !== 'Other' && point.label !== 'Unknown'
+              "
+              [setCode]="point.label"
+            />
+            {{ point.label }}</span
           ><strong>{{
             section.money ? (point.value | currency: 'USD') : (point.value | number)
           }}</strong>

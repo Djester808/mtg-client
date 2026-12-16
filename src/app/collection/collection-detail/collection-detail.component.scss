@@ -17,8 +17,29 @@
 
 @include detail-bg(rgba(184, 0, 224, 0.08));
 
+// One row (MtgEngine#366): back, cover, the title column, then the labelled actions.
 .detail-header {
   @include detail-header;
+  gap: 12px;
+  padding: 14px 32px;
+}
+
+.header-name {
+  font-size: calc(22px * var(--text-scale, 1));
+  letter-spacing: normal;
+  line-height: 1.28;
+}
+
+.header-desc {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.4;
+}
+
+// The insights panel opens under the header; it keeps its own height, the grid takes the rest.
+app-collection-insights {
+  flex: none;
 }
 
 // ---- Card grid -------------------------------------------
@@ -557,6 +578,15 @@
   @include ctl-button(primary);
   letter-spacing: normal;
   text-transform: none;
+}
+
+// Scan and Add cards sit in app-collection-tools' action row: on a phone they share it
+// the same way its own buttons do.
+@include upto($bp-phone) {
+  .scan-btn-header,
+  .add-btn {
+    flex: 1 1 auto;
+  }
 }
 
 .display-toggle {

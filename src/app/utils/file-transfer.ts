@@ -1,7 +1,24 @@
+import { HttpResponse } from '@angular/common/http';
+import { Observable, firstValueFrom } from 'rxjs';
+
 /**
  * Getting a server file to the person: saved as a download, or put on the clipboard. Shared by
  * every export (collections, decks) so the two do not drift.
  */
+
+/**
+ * Fetches one server file and saves it under the name its Content-Disposition gives, or
+ * `fallback`; resolves to the name it was saved as. A failed request rejects and saves nothing.
+ */
+export async function downloadFile(
+  request: Observable<HttpResponse<Blob>>,
+  fallback: string,
+): Promise<string> {
+  const response = await firstValueFrom(request);
+  const name = fileNameFrom(response.headers.get('Content-Disposition'), fallback);
+  saveBlob(response.body ?? new Blob([]), name);
+  return name;
+}
 
 /** Saves a blob as a download named `fileName`. */
 export function saveBlob(blob: Blob, fileName: string): void {

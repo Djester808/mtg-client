@@ -12,7 +12,7 @@ import {
 import { Observable, firstValueFrom } from 'rxjs';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
-import { copyText, fileNameFrom, saveBlob } from '../../utils/file-transfer';
+import { copyText, downloadFile } from '../../utils/file-transfer';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 /** One row of an export dialog: a file format the server writes. */
@@ -90,9 +90,7 @@ export class ExportDialogComponent {
   async download(option: ExportOption): Promise<void> {
     if (!this.start(option, 'download')) return;
     try {
-      const response = await firstValueFrom(this.fetch(option.format));
-      const name = fileNameFrom(response.headers.get('Content-Disposition'), option.fallbackFile);
-      saveBlob(response.body ?? new Blob([]), name);
+      const name = await downloadFile(this.fetch(option.format), option.fallbackFile);
       this.finish(`${name} downloaded.`, false);
     } catch (error) {
       this.finish(describeHttpError(error, 'Download failed. Please try again.'), true);

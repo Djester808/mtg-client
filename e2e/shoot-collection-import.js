@@ -84,7 +84,7 @@ async function click(d, text) {
 async function openSheet(d) {
   const button = await d.wait(
     until.elementLocated(
-      By.xpath("//app-collection-tools//button[normalize-space()='Import CSV']"),
+      By.xpath("//app-collection-tools//button[normalize-space()='Import']"),
     ),
     30000,
   );

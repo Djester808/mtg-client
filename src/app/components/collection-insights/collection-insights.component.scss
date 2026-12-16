@@ -1,16 +1,17 @@
-@use '../../../styles/breakpoints' as *;
 :host {
   display: block;
+  min-width: 0;
 }
 .collection-insights {
   max-height: 45dvh;
   overflow: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  align-items: flex-start;
   gap: 16px;
   padding: 16px;
 }
 article {
+  flex: 0 0 min(280px, 90%);
   min-width: 0;
   border: 1px solid var(--border-dim);
   border-radius: 12px;
@@ -57,18 +58,7 @@ p,
     background: #dc8e6a;
   }
 }
-@include from($bp-phone) {
-  .collection-insights {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  // The chart scales its viewBox to the card, so in one column its axis text shrank to
-  // ~5 px at 1280. Two columns keep the labels readable.
-  .value-over-time {
-    grid-column: span 2;
-  }
-}
-@include from($bp-wide) {
-  .collection-insights {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+// Give the time axis more room, with a glimpse of the next chart on phones.
+.value-over-time {
+  flex-basis: min(600px, 90%);
 }
