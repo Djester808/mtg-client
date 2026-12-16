@@ -363,7 +363,7 @@ const WIDTHS = (from: number, to: number) =>
 test.describe('collection header across widths (MtgEngine#429)', () => {
   test.beforeEach(({ page }) => answerDetail(page));
 
-  test('with a mouse from 640 to 1280: 36 px controls, 12 px padding, one row from 900, the way back beside the title', async ({
+  test('with a mouse from 640 to 1280: 36 px controls, 12 px padding, the actions in one row from 900, the way back beside the title', async ({
     page,
     context,
   }, info) => {
@@ -383,8 +383,9 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
       // The back button's row holds the title beside it (checked below), not a control.
       for (const row of rowsOf(actions))
         expect.soft(row.length, `${row.join(', ')} alone at ${at}`).toBeGreaterThan(1);
-      // Equal heights and equal tops in each row: one top for the five actions.
-      expect.soft(new Set(actions.map((a) => a.top)).size, `action rows at ${at}`).toBe(1);
+      // Five in a row or three over two. Where the switch falls depends on the platform's
+      // system-ui face, so the test holds every face to the shape, not to one width.
+      expect.soft(rowsOf(actions).length, `action rows at ${at}`).toBeLessThanOrEqual(2);
       if (width < 900) {
         // Back shares the title's row, and the actions start on its left edge below.
         expect
@@ -392,8 +393,11 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
           .toBeLessThanOrEqual(1);
         expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
       } else {
-        // One row: back, cover, title and the five actions.
-        expect.soft(actions[0].top, `actions beside back at ${at}`).toBe(back.top);
+        // One row: back, cover, title and the five actions; or, where a wide face cannot fit
+        // them, the five together on a row of their own from the back button's edge.
+        expect.soft(rowsOf(actions).length, `actions in one row at ${at}`).toBe(1);
+        if (actions[0].top !== back.top)
+          expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
         expect.soft(back.left).toBeLessThan(g.title.left);
       }
     }

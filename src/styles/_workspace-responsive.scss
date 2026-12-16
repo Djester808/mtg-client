@@ -212,22 +212,27 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
-    // The widths, measured at 85-160% text: three equal buttons with their icons need
-    // 14.3em + 136px (each label up to about 4.8em, 2 x --ctl-pad-x, border, two 8 px gaps),
-    // without the leading icon (1em + its 6 px gap) 11.3em + 118px, and five need
-    // 27.4em + 200px. Where three fit only without icons, the icons go (labels and Export's
-    // caret stay), so a 320 px phone still gets three over two rather than a lone button.
-    @container header-actions (width < calc(14.3em + 140px)) {
+    // The widths, measured at 85-160% text. The labels are system-ui, so their width depends
+    // on the platform's face (Verdana-wide faces run 30% past Segoe UI); they are counted in
+    // `ch`, which a container query reads from the container's own font, and the icons,
+    // caret, padding and gaps in em and px. Three equal buttons are as wide as Export:
+    // its icon, caret and gaps (2.7em), its label (up to 5.63ch, Arial and Roboto; Segoe
+    // 5.4ch), 2 x --ctl-pad-x and border; with two 8 px gaps, 5.3em + 16.9ch + 136px.
+    // Without the leading icons (1em + 6 px each) that is 2.3em + 16.9ch + 118px. Five are as
+    // wide as Add cards (label up to 8.8ch): 4.5em + 44ch + 200px. Where three fit only
+    // without icons, the icons go (labels and Export's caret stay), so a 320 px phone still
+    // gets three over two rather than a lone button.
+    @container header-actions (width < calc(5.3em + 16.9ch + 136px)) {
       app-collection-detail .header-actions > button > i.bi:not(.export-caret) {
         display: none;
       }
     }
-    @container header-actions (width < calc(11.3em + 122px)) {
+    @container header-actions (width < calc(2.3em + 16.9ch + 122px)) {
       app-collection-detail .detail-header .header-actions > :last-child:nth-child(odd) {
         grid-column: 1 / -1;
       }
     }
-    @container header-actions (calc(11.3em + 122px) <= width < calc(27.4em + 204px)) {
+    @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
       app-collection-detail .detail-shell > .detail-header .header-actions:has(> :nth-child(5)) {
         grid-template-columns: repeat(6, minmax(0, 1fr));
         > * {
@@ -238,7 +243,7 @@
         }
       }
     }
-    @container header-actions (width >= calc(27.4em + 204px)) {
+    @container header-actions (width >= calc(4.5em + 44ch + 204px)) {
       app-collection-detail .detail-shell > .detail-header .header-actions {
         grid-template-columns: none;
         grid-auto-flow: column;
