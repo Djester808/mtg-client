@@ -319,6 +319,21 @@ describe('SelectMenuComponent', () => {
     }
   });
 
+  it('ignores named keys between two letters of a search', () => {
+    component.options = [
+      { value: 'a', label: 'Alpha' },
+      { value: 'b', label: 'Bravo' },
+      { value: 'c', label: 'Beta' },
+      { value: 'd', label: 'Bingo' },
+    ];
+    button().click();
+    key('b');
+    expect(highlighted()).toBe('Bravo');
+    expect(key('Shift').defaultPrevented).toBeFalse();
+    key('i');
+    expect(highlighted()).toBe('Bingo');
+  });
+
   it('starts a fresh search after reopening within the previous prefix timeout', () => {
     button().click();
     key('b');
@@ -549,11 +564,12 @@ describe('SelectMenuComponent', () => {
       const trigger = button().getBoundingClientRect();
       expect(menu().right).toBeLessThanOrEqual(root.clientWidth - 40);
       expect(menu().bottom).toBeLessThanOrEqual(root.clientHeight - 34);
-      // Flipped above its trigger, and a short menu hugs it rather than floating off: its
-      // height is estimated at 33px a row, so it lands within a row of the 4px gap.
+      // Three control-height rows, two border pixels and a four-pixel gap.
+      const height = parseFloat(getComputedStyle(document.body).getPropertyValue('--ctl-h'));
+      expect(Math.abs(trigger.top - menu().top - (3 * height + 6))).toBeLessThan(1);
       const gap = trigger.top - menu().bottom;
       expect(gap).toBeGreaterThanOrEqual(4);
-      expect(gap).toBeLessThan(4 + 33);
+      expect(gap).toBeLessThan(4 + height);
     });
 
     it('scrolls rather than run under the home indicator when it can only open downward', () => {
