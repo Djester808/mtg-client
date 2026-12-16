@@ -1,0 +1,179 @@
+<button
+  #trigger
+  class="filters-trigger"
+  type="button"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="expanded"
+  (click)="toggle()"
+>
+  <i class="bi bi-funnel" aria-hidden="true"></i> Filters
+  <span class="badge-count" *ngIf="tokens.length">{{ tokens.length }}</span>
+</button>
+<section
+  #panel
+  popover="manual"
+  class="binder-panel"
+  [hidden]="!expanded"
+  role="dialog"
+  aria-label="Filters"
+  [style.--room]="room + 'px'"
+  [style.--anchor]="right + 'px'"
+>
+  <header>
+    Filters
+    <button
+      #done
+      type="button"
+      (click)="close(true)"
+      (keydown.shift.tab)="$event.preventDefault(); close(true)"
+    >
+      Done
+    </button>
+  </header>
+  <div class="facets">
+    <div>
+      Type
+      <app-filter-chips
+        [toggleable]="true"
+        data-chips="types"
+        [chips]="choices.types()"
+        [active]="activeTypes"
+        (toggled)="filters.toggleType($event); apply()"
+      ></app-filter-chips>
+      <small *ngIf="offline || choices.unavailable()"
+        >Type and tag suggestions are unavailable.</small
+      >
+    </div>
+    <div>
+      Color identity
+      <app-filter-chips
+        [toggleable]="true"
+        data-chips="colors"
+        [chips]="colors"
+        [active]="activeColors"
+        (toggled)="filters.toggleColor($event); apply()"
+      ></app-filter-chips>
+      <small>Shows cards whose whole color identity fits inside the colors you pick.</small>
+    </div>
+    <div>
+      Rarity
+      <app-filter-chips
+        [toggleable]="true"
+        data-chips="rarities"
+        [chips]="rarities"
+        [active]="activeRarities"
+        (toggled)="filters.toggleRarity($event); apply()"
+      ></app-filter-chips>
+    </div>
+    <div>
+      Mana value
+      <app-filter-chips
+        [toggleable]="true"
+        data-chips="cmc"
+        [chips]="costs"
+        [active]="activeCost"
+        (toggled)="filters.toggleCmc($event); apply()"
+      ></app-filter-chips>
+    </div>
+  </div>
+  <div class="owned-filters">
+    <div class="set-field">
+      <span>Set</span>
+      <app-select-menu
+        class="set-filter-menu"
+        ariaLabel="Set"
+        [options]="sets ?? []"
+        [value]="filters.set ?? '__all'"
+        (valueChange)="filters.selectSet($event === '__all' ? null : $event); apply()"
+      ></app-select-menu>
+    </div>
+    <label class="owned-field"
+      >Finish
+      <select [(ngModel)]="filters.finish" (ngModelChange)="apply()">
+        <option value="">All finishes</option>
+        <option value="nonfoil">Nonfoil</option>
+        <option value="etched">Etched</option>
+        <option value="foil">Foil</option>
+      </select>
+    </label>
+    <label class="owned-field"
+      >Condition
+      <select [(ngModel)]="filters.condition" (ngModelChange)="apply()">
+        <option value="">All conditions</option>
+        <option>NM</option>
+        <option>LP</option>
+        <option>MP</option>
+        <option>HP</option>
+        <option>DMG</option>
+      </select>
+    </label>
+    <div class="owned-field">
+      <span>Language</span>
+      <app-select-menu
+        ariaLabel="Language"
+        [options]="languages | languageOptions: filters.language : 'Any language'"
+        [value]="filters.language"
+        (valueChange)="filters.language = $event; apply()"
+      ></app-select-menu>
+    </div>
+    <label class="owned-field"
+      >Tag
+      <input
+        placeholder="Exact tag"
+        maxlength="64"
+        list="binder-tag-choices"
+        autocomplete="off"
+        [ngModel]="filters.tag"
+        (ngModelChange)="tag($event)"
+      />
+    </label>
+    <datalist id="binder-tag-choices">
+      <option *ngFor="let t of choices.tags()" [value]="t"></option>
+    </datalist>
+  </div>
+  <div>
+    <button
+      type="button"
+      class="ctl-switch"
+      role="switch"
+      [attr.aria-checked]="filters.duplicatesOnly"
+      aria-describedby="double-printing"
+      (click)="filters.duplicatesOnly = !filters.duplicatesOnly; apply()"
+    >
+      <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Duplicates only
+    </button>
+    <small id="double-printing">Printings you own more than one copy of.</small>
+  </div>
+  <div class="query-options">
+    <button
+      *ngFor="let option of options"
+      type="button"
+      class="ctl-switch"
+      role="switch"
+      [attr.aria-checked]="filters[option.key]"
+      (click)="filters[option.key] = !filters[option.key]; apply()"
+    >
+      <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>{{ option.label }}
+    </button>
+  </div>
+  <footer>
+    <button type="button" [disabled]="!tokens.length" (click)="clear()">Clear all filters</button>
+    <span role="status">Showing {{ total | number }} of {{ totalRows | number }} cards</span>
+  </footer>
+</section>
+<div *ngIf="tokens.length" class="filter-tokens" role="group" aria-label="Active filters">
+  <button
+    type="button"
+    class="filter-token"
+    *ngFor="let token of tokens; index as i; trackBy: trackToken"
+    [attr.aria-label]="'Remove ' + token.name"
+    [title]="token.name"
+    (click)="remove(token, i)"
+  >
+    <app-set-icon *ngIf="token.set" [setCode]="token.set"></app-set-icon>
+    <span>{{ token.symbol ? 'Color:' : token.name }}</span>
+    <i *ngIf="token.symbol" class="ms ms-cost ms-{{ token.symbol }}" aria-hidden="true"></i>
+    <i class="bi bi-x" aria-hidden="true"></i>
+  </button>
+  <button type="button" class="clear" (click)="clear()">Clear all</button>
+</div>

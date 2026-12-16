@@ -1177,28 +1177,6 @@ app-card-grid-filters.ctl-panel {
     padding-right: calc(var(--ctl-pad-x) * 2.5);
   }
 
-  .owned-check {
-    min-height: var(--ctl-h);
-    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-    font-weight: var(--ctl-font-weight);
-    color: var(--text-primary);
-
-    input {
-      accent-color: var(--accent);
-    }
-
-    input:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
-    }
-  }
-
-  app-filter-facets .fx-toggle-pill {
-    @include ctl-button;
-    letter-spacing: normal;
-    text-transform: none;
-  }
-
   // Rarity: the shipped ink and fill at full strength instead of 55 % opacity, with the ink as
   // the edge, so an unselected letter reads at 4.98–5.86:1 on its fill and the edge at
   // 5.86–8.70:1 on the panel. Selected inverts: the ink becomes the fill, the letter the panel.
@@ -1214,42 +1192,40 @@ app-card-grid-filters.ctl-panel {
     }
   }
 
-  // The shared facet block is pinned to 302 px on a phone so every host wraps it the same
-  // way, but seven 44 px colour boxes need 326 px. The collection's block takes the panel's
-  // width instead, so the colours and the CMC chips each keep one line; the deck and the
-  // search panel keep the pin. The Set select then takes a row of its own under CMC rather
-  // than floating beside a wrapped row.
-  @include upto($bp-phone) {
-    app-filter-facets {
-      width: 100%;
+  app-collection-filters {
+    app-filter-chips {
+      display: block;
     }
-
-    app-filter-facets .fx-last {
-      flex-wrap: wrap;
+    .chip-row {
+      justify-content: flex-start;
     }
-
-    app-filter-facets .fx-cmc,
-    app-filter-facets [facetTrail] {
-      flex: 1 1 100%;
-      display: flex;
-      justify-content: center;
+    .chip-row .color-chip {
+      opacity: 1;
     }
-
-    // Seven 44 px CMC chips take 326 px; with their inline caption they need 353 and wrapped
-    // at 375. The caption takes the line above them, so 0–6+ keep one line.
-    app-filter-facets .fx-cmc .chip-row-label {
-      flex: 1 1 100%;
-      margin: 0;
-      text-align: center;
+    .chip-row .rarity-badge {
+      font-size: calc(15px * var(--text-scale, 1));
+      font-weight: 700;
     }
-
-    // Below the 326 px seven boxes need (a 320 px phone), a row of seven wraps. Four over
-    // three, not six over one: the row is held to four boxes' width. The facet block is
-    // the container (`container-type` on its host).
-    @container (max-width: 325px) {
-      app-filter-facets :is(.fx-colors, .fx-cmc) .chip-row {
-        max-width: calc(4 * var(--ctl-h) + 3 * var(--chip-gap));
-        margin-inline: auto;
+    :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
+      display: grid;
+      grid-template-columns: repeat(7, var(--ctl-h));
+      gap: 5px;
+    }
+    [data-chips='cmc'] .chip-row .text-chip {
+      padding: 0;
+    }
+    .facets > div {
+      container-type: inline-size;
+    }
+    @container (max-width: 337px) {
+      :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
+        grid-template-columns: repeat(4, var(--ctl-h));
+        gap: 8px;
+      }
+    }
+    @include upto($bp-phone) {
+      :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
+        justify-content: space-between;
       }
     }
   }

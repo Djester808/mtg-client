@@ -1,0 +1,162 @@
+import { CommonModule } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  Input,
+  OnChanges,
+  OnDestroy,
+  Output,
+  SimpleChanges,
+  ViewChild,
+  inject,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { CardFilters } from '../../models/card-filters';
+import { CardLanguage, LanguageOptionsPipe } from '../../services/card-languages.service';
+import { FilterChipsComponent } from '../filter-chips/filter-chips.component';
+import { COLOR_CHIPS, CMC_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
+import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
+import { SetIconComponent } from '../set-icon/set-icon.component';
+import { BinderChoices } from './binder-choices';
+import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
+
+@Component({
+  selector: 'app-collection-filters',
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    FilterChipsComponent,
+    LanguageOptionsPipe,
+    SelectMenuComponent,
+    SetIconComponent,
+  ],
+  providers: [BinderChoices],
+  templateUrl: './collection-filters.component.html',
+  styleUrls: ['./collection-filters.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class CollectionFiltersComponent implements OnChanges, OnDestroy {
+  @Input({ required: true }) filters!: CardFilters;
+  @Input() binderId = '';
+  @Input() offline = false;
+  @Input() total = 0;
+  @Input() totalRows = 0;
+  @Input() languages: CardLanguage[] | null = null;
+  @Input() sets: SelectMenuOption[] | null = null;
+  /** Search lives on the shared bar and mutates the same filter state. */
+  @Input() query = '';
+  @Output() changed = new EventEmitter<void>();
+  @Output() opening = new EventEmitter<void>();
+  @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
+  @ViewChild('done', { static: true }) private done!: ElementRef<HTMLButtonElement>;
+  @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly cdr = inject(ChangeDetectorRef);
+  readonly choices = inject(BinderChoices);
+  readonly colors = COLOR_CHIPS;
+  readonly costs = CMC_CHIPS;
+  readonly rarities = RARITY_CHIPS;
+  readonly options = SEARCH_OPTIONS;
+  tokens: FilterToken[] = [];
+  activeCost: ReadonlySet<string> = new Set();
+  activeColors: ReadonlySet<string> = new Set();
+  activeTypes: ReadonlySet<string> = new Set();
+  activeRarities: ReadonlySet<string> = new Set();
+  expanded = false;
+  room = 0;
+  right = 0;
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (this.expanded && (changes['binderId'] || changes['offline'])) this.close(true);
+    this.refresh();
+  }
+
+  private refresh(): void {
+    this.tokens = filterTokens(this.filters, this.languages);
+    this.activeCost = this.filters.activeAsSet(this.filters.cmc);
+    // Chip rows are OnPush. A token removal changes these sets outside their own handlers.
+    this.activeColors = new Set(this.filters.colors);
+    this.activeTypes = new Set(this.filters.types);
+    this.activeRarities = new Set(this.filters.rarities);
+  }
+
+  apply(): void {
+    this.refresh();
+    this.changed.emit();
+  }
+
+  tag(value: string): void {
+    this.filters.tag = value;
+    this.choices.prefix(value);
+    this.apply();
+  }
+
+  toggle(): void {
+    if (this.expanded) {
+      this.close(true);
+      return;
+    }
+    this.opening.emit();
+    const rect = this.trigger.nativeElement.getBoundingClientRect();
+    this.room = window.innerHeight - rect.bottom - 20;
+    this.right = window.innerWidth - rect.right;
+    this.expanded = true;
+    if (!this.offline && this.binderId) this.choices.open(this.binderId, this.filters.tag);
+    this.cdr.detectChanges();
+    this.panel.nativeElement.showPopover();
+    this.done.nativeElement.focus({ preventScroll: true });
+  }
+
+  close(focus: boolean): void {
+    this.panel.nativeElement.hidePopover();
+    this.expanded = false;
+    this.choices.close();
+    if (focus) this.trigger.nativeElement.focus({ preventScroll: true });
+    this.cdr.markForCheck();
+  }
+
+  ngOnDestroy(): void {
+    this.choices.close();
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  escape(event: Event): void {
+    if (this.expanded && !event.defaultPrevented && !SelectMenuComponent.isAnyOpen()) {
+      event.preventDefault();
+      this.close(true);
+    }
+  }
+
+  @HostListener('document:pointerdown', ['$event'])
+  @HostListener('document:focusin', ['$event'])
+  outside(event: Event): void {
+    if (!this.expanded) return;
+    const target = event.target as HTMLElement;
+    if (!this.panel.nativeElement.contains(target) && !this.trigger.nativeElement.contains(target))
+      this.close(event.type === 'pointerdown');
+  }
+
+  trackToken(_: number, token: FilterToken): string {
+    return token.name;
+  }
+
+  remove(token: FilterToken, index: number): void {
+    token.remove();
+    this.apply();
+    this.cdr.detectChanges();
+    const rest = this.host.nativeElement.querySelectorAll<HTMLButtonElement>('.filter-token');
+    (rest[Math.min(index, rest.length - 1)] ?? this.trigger.nativeElement).focus();
+  }
+
+  clear(): void {
+    this.filters.clearFilters();
+    this.choices.prefix('');
+    this.apply();
+    (this.expanded ? this.done : this.trigger).nativeElement.focus();
+  }
+}

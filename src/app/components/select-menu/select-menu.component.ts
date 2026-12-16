@@ -197,6 +197,7 @@ export class SelectMenuComponent implements OnDestroy {
   @Output() opened = new EventEmitter<void>();
 
   open = false;
+  private openedAt!: DOMRect;
   menuX = 0;
   menuY = 0;
   menuW = 0;
@@ -240,6 +241,7 @@ export class SelectMenuComponent implements OnDestroy {
     const btn = this.host.nativeElement.querySelector('.asm-btn');
     if (!btn) return;
     const r = btn.getBoundingClientRect();
+    this.openedAt = r;
     this.menuW = Math.max(r.width, 120);
     // Estimate the rendered height from the option count (capped by the menu's
     // max-height) so short menus hug the button when flipping upward and tall ones
@@ -303,7 +305,8 @@ export class SelectMenuComponent implements OnDestroy {
     // the global .app-menu layer (400) still applies.
     const layer = SelectMenuComponent.layerOf(this.host.nativeElement);
     menu.style.zIndex = layer !== null && layer >= 400 ? String(layer + 1) : '';
-    document.body.appendChild(menu);
+    // A native popover is in the browser's top layer. A menu on body would sit behind it.
+    (this.host.nativeElement.closest('[popover]') ?? document.body).appendChild(menu);
   }
 
   /** The highest z-index among the positioned ancestors of `el`, or null when none sets one. */
@@ -343,6 +346,12 @@ export class SelectMenuComponent implements OnDestroy {
   private closeOnScroll = (e: Event) => {
     // Scrolling the option list itself must not dismiss the menu.
     if (e.target instanceof Node && this.ownsNode(e.target)) return;
+    // The browser can deliver the scroll that revealed this button *after* it opens.
+    // A fixed menu is still anchored if the trigger hasn't moved since measurement.
+    if (e.target instanceof Element && e.target.contains(this.host.nativeElement)) {
+      const now = this.host.nativeElement.querySelector('.asm-btn')?.getBoundingClientRect();
+      if (now?.top === this.openedAt.top && now.left === this.openedAt.left) return;
+    }
     if (this.open) this.closeAndRefresh();
   };
 
