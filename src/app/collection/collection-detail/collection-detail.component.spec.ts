@@ -380,6 +380,55 @@ describe('CollectionDetailComponent — a bulk edit answer', () => {
 // A move into a collection the dialog creates sends the move once the collection exists, and
 // does not read the list first: that read could land before the move and show it empty.
 describe('CollectionDetailComponent — move into a new collection', () => {
+  it('moves only the selected binder row and excludes the current destination', async () => {
+    await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    const store = TestBed.inject(MockStore);
+    const activeCollection = pagedCollection([
+      makeCollectionCard(),
+      makeCollectionCard({ id: 'other' }),
+    ]);
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        activeCollection,
+        collections: [
+          { id: 'col-1', name: 'This binder' },
+          { id: 'col-2', name: 'Trades' },
+        ],
+      },
+    });
+    const dispatch = spyOn(store, 'dispatch');
+    // The shared picker mounts on the body, outside the collection host.
+    const el = document.body;
+    const click = (selector: string) => {
+      el.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    fixture.detectChanges();
+    click('.collection-select');
+    expect(el.querySelector<HTMLButtonElement>('.select-move-btn')!.disabled).toBeTrue();
+    click('.tile-select');
+    expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('1 selected');
+    click('.select-move-btn');
+    expect(el.querySelectorAll('.picker-target').length).toBe(1);
+    expect(el.querySelector('.picker-target')!.textContent).toContain('Trades');
+    click('.picker-target');
+    dispatch.calls.reset();
+    click('.picker-confirm');
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        targetCollectionId: 'col-2',
+        targetName: 'Trades',
+        cardIds: ['card-1'],
+      }),
+    );
+    expect(el.querySelector('.select-bar')).toBeNull();
+    expect(el.querySelector('.picker-confirm')).toBeNull();
+    TestBed.resetTestingModule();
+  });
+
   it('moves the card into the created collection without reading the list first', async () => {
     await setupTestBed();
     const createCollection = jasmine
@@ -394,7 +443,7 @@ describe('CollectionDetailComponent — move into a new collection', () => {
     fixture.detectChanges();
     (store.dispatch as jasmine.Spy).calls.reset();
 
-    fixture.componentInstance.confirmMove(makeCollectionCard({ id: 'c1' }), '', {
+    fixture.componentInstance.moves.confirmMove(makeCollectionCard({ id: 'c1' }), '', {
       newName: 'Trades',
     });
 
@@ -1102,23 +1151,23 @@ describe('CollectionDetailComponent — display options', () => {
   });
 
   it('leaves selection when Build replaces the binder grid', () => {
-    component.toggleSelectMode();
-    component.selectedIds.add('selected');
+    component.moves.toggleSelectMode();
+    component.moves.selectedIds.add('selected');
     component.toggleSwapMode();
-    expect(component.selectMode).toBeFalse();
-    expect(component.selectedIds.size).toBe(0);
+    expect(component.moves.selectMode).toBeFalse();
+    expect(component.moves.selectedIds.size).toBe(0);
     expect(component.swapMode).toBeTrue();
     expect(preferencesApi.save).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ collectionSwapMode: true }),
     );
     preferencesApi.save.calls.reset();
     component.toggleSwapMode();
-    expect(component.selectMode).toBeFalse();
+    expect(component.moves.selectMode).toBeFalse();
     expect(preferencesApi.save).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ collectionSwapMode: false }),
     );
     component.toggleSwapMode();
-    expect(component.selectMode).toBeFalse();
+    expect(component.moves.selectMode).toBeFalse();
   });
 
   it('persists the group mode so it survives a reload', () => {
@@ -1152,11 +1201,11 @@ describe('CollectionDetailComponent — display options', () => {
     const delayed = new Subject<{ collectionSwapMode: boolean }>();
     preferencesApi.load.and.returnValue(delayed);
     component.ngOnInit();
-    component.toggleSelectMode();
-    component.selectedIds.add('active');
+    component.moves.toggleSelectMode();
+    component.moves.selectedIds.add('active');
     delayed.next({ collectionSwapMode: true });
     expect(component.swapMode).toBeFalse();
-    expect(component.selectedIds.has('active')).toBeTrue();
+    expect(component.moves.selectedIds.has('active')).toBeTrue();
     expect(preferencesApi.save).not.toHaveBeenCalled();
   });
 
@@ -1595,12 +1644,12 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
 
   it('a touch tap in select mode raises no sheet over the selection', async () => {
     const { fixture, tap, sheet } = await render([bolt()]);
-    fixture.componentInstance.toggleSelectMode();
+    fixture.componentInstance.moves.toggleSelectMode();
     fixture.detectChanges();
     tap(pointerClick('touch'));
     expect(sheet()).toBeNull();
     // The same tap outside select mode does raise it, so the guard is what held it back.
-    fixture.componentInstance.toggleSelectMode();
+    fixture.componentInstance.moves.toggleSelectMode();
     fixture.detectChanges();
     tap(pointerClick('touch'));
     expect(sheet()).not.toBeNull();
@@ -1926,7 +1975,7 @@ describe('CollectionDetailComponent — one control system', () => {
     fixture = TestBed.createComponent(CollectionDetailComponent);
     component = fixture.componentInstance;
     show(TestBed.inject(MockStore), makeCollection([makeCollectionCard()]));
-    component.selectMode = true;
+    component.moves.selectMode = true;
     render();
   });
 

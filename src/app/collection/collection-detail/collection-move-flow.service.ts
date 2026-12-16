@@ -1,0 +1,278 @@
+import { ChangeDetectorRef, DestroyRef, ElementRef, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Store } from '@ngrx/store';
+import { Observable, map, take } from 'rxjs';
+import { CollectionCardDto, CollectionDto } from '../../models/card.models';
+import { CollectionApiService } from '../../services/collection-api.service';
+import { flyCardGhost, FlightSource } from '../../shared/fly-card';
+import { AppState } from '../../store';
+import { CollectionActions } from '../../store/collection/collection.actions';
+import { selectCollections } from '../../store/collection/collection.selectors';
+
+/** One instance per collection detail page, anchored to that page's tile grid. */
+@Injectable()
+export class CollectionMoveFlow {
+  private readonly store = inject(Store<AppState>);
+  private readonly collectionApi = inject(CollectionApiService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private collectionId = '';
+  private closeCard!: () => void;
+  /** Every other collection — where a card from this one can be moved. */
+  moveTargets$!: Observable<CollectionDto[]>;
+
+  /** The entry being moved, or null when the move dialog is closed. */
+  moveCard: CollectionCardDto | null = null;
+  moveError = '';
+  moveBusy = false;
+
+  /** Multi-select: tiles become checkable and the bulk bar appears. */
+  selectMode = false;
+  selectedIds = new Set<string>();
+  /** True while the bulk dialog is open, so it can share the picker with single moves. */
+  bulkMoveOpen = false;
+  bind(collectionId: string, closeCard: () => void): void {
+    this.collectionId = collectionId;
+    this.closeCard = closeCard;
+    // The list is needed for the move dialog's destinations; it also keeps the counts
+    // fresh after a move lands.
+    this.store.dispatch(CollectionActions.loadCollections());
+    this.moveTargets$ = this.store
+      .select(selectCollections)
+      .pipe(map((cols) => cols.filter((c) => c.id !== this.collectionId)));
+  }
+
+  openMove(entry: CollectionCardDto): void {
+    this.moveError = '';
+    this.moveCard = entry;
+    this.cdr.markForCheck();
+  }
+
+  closeMove(): void {
+    this.moveCard = null;
+    this.moveBusy = false;
+    this.cdr.markForCheck();
+  }
+
+  /** The dialog's explanatory line, naming the card and how many copies travel. */
+  moveLead(entry: CollectionCardDto): string {
+    const name = entry.cardDetails?.name ?? 'this card';
+    const copies =
+      entry.quantity + entry.quantityFoil + (entry.quantityEtched ?? 0) > 1
+        ? ` (${entry.quantity} normal${entry.quantityFoil ? `, ${entry.quantityFoil} foil` : ''})`
+        : '';
+    return `Move ${name}${copies} to another collection. It keeps when you added it and what it cost then.`;
+  }
+
+  /**
+   * Moves the whole row. The copies land in a collection that isn't on screen, so the
+   * ghost flies to the Collection nav link — the way back to where they went — and the
+   * toast names the destination.
+   */
+  confirmMove(
+    entry: CollectionCardDto,
+    targetId: string,
+    options?: {
+      newName?: string;
+      quantity?: number;
+      quantityFoil?: number;
+      quantityEtched?: number;
+    },
+  ): void {
+    if (this.moveBusy) return;
+    if (options?.newName) {
+      this.moveBusy = true;
+      this.cdr.markForCheck();
+      this.collectionApi
+        .createCollection({ name: options.newName })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          // The list is re-read once the move lands (refreshListAfterTransfer$): reading it
+          // now could race the move and list the new collection empty.
+          next: (target) => this.dispatchMove(entry, target, options),
+          error: () => {
+            this.moveBusy = false;
+            this.moveError = 'The collection could not be created. Please retry.';
+            this.cdr.markForCheck();
+          },
+        });
+      return;
+    }
+    this.moveTargets$.pipe(take(1)).subscribe((targets) => {
+      const target = targets.find((t) => t.id === targetId);
+      if (!target) return;
+
+      this.dispatchMove(entry, target, options);
+    });
+  }
+
+  private dispatchMove(
+    entry: CollectionCardDto,
+    target: Pick<CollectionDto, 'id' | 'name'>,
+    options?: { quantity?: number; quantityFoil?: number; quantityEtched?: number },
+  ): void {
+    const from = this.tileArtRect(entry.id);
+    this.store.dispatch(
+      CollectionActions.moveCard({
+        collectionId: this.collectionId,
+        cardId: entry.id,
+        request: {
+          targetCollectionId: target.id,
+          ...(options?.quantity != null
+            ? {
+                quantity: options.quantity,
+                quantityFoil: options.quantityFoil,
+                quantityEtched: options.quantityEtched,
+              }
+            : {}),
+        },
+        targetName: target.name,
+      }),
+    );
+    this.closeMove();
+    this.closeCard();
+
+    const to = this.visibleRect(document.querySelector('.nav-link[href="/collection"], .nav-link'));
+    if (!from || !to) return;
+    void flyCardGhost({
+      from,
+      to,
+      imageUrl:
+        entry.cardDetails?.imageUriArtCrop ??
+        entry.cardDetails?.imageUriSmall ??
+        entry.cardDetails?.imageUriNormal ??
+        null,
+    });
+  }
+
+  // ---- Multi-select ---------------------------------------------
+
+  toggleSelectMode(): void {
+    this.selectMode = !this.selectMode;
+    if (!this.selectMode) this.selectedIds.clear();
+    this.cdr.markForCheck();
+  }
+
+  toggleSelected(card: CollectionCardDto, event: Event): void {
+    event.stopPropagation();
+    if (this.selectedIds.has(card.id)) this.selectedIds.delete(card.id);
+    else this.selectedIds.add(card.id);
+    // A Set mutates in place, so OnPush needs telling explicitly.
+    this.cdr.markForCheck();
+  }
+
+  isSelected(card: CollectionCardDto): boolean {
+    return this.selectedIds.has(card.id);
+  }
+
+  selectAll(rows: readonly CollectionCardDto[]): void {
+    // Only what is on screen — selecting cards hidden by the filter would move things
+    // the user cannot see.
+    for (const c of rows) this.selectedIds.add(c.id);
+    this.cdr.markForCheck();
+  }
+
+  clearSelection(): void {
+    this.selectedIds.clear();
+    this.cdr.markForCheck();
+  }
+
+  openBulkMove(): void {
+    if (this.selectedIds.size === 0) return;
+    this.bulkMoveOpen = true;
+    this.cdr.markForCheck();
+  }
+
+  closeBulkMove(): void {
+    this.bulkMoveOpen = false;
+    this.cdr.markForCheck();
+  }
+
+  get bulkMoveLead(): string {
+    const n = this.selectedIds.size;
+    return `Move ${n} selected ${n === 1 ? 'card' : 'cards'} to another collection. Each keeps when you added it and what it cost then.`;
+  }
+
+  confirmBulkMove(targetId: string): void {
+    const ids = [...this.selectedIds];
+    if (ids.length === 0) return;
+
+    this.moveTargets$.pipe(take(1)).subscribe((targets) => {
+      const target = targets.find((t) => t.id === targetId);
+      if (!target) return;
+
+      // Capture every rect before the rows leave the DOM.
+      const flights = ids
+        .map((id) => ({ from: this.tileArtRect(id), img: this.tileImageFor(id) }))
+        .filter((f): f is { from: DOMRect; img: string | null } => f.from !== null);
+
+      this.store.dispatch(
+        CollectionActions.moveCards({
+          collectionId: this.collectionId,
+          cardIds: ids,
+          targetCollectionId: target.id,
+          targetName: target.name,
+        }),
+      );
+      this.closeBulkMove();
+      this.selectMode = false;
+      this.selectedIds.clear();
+
+      const to = this.visibleRect(
+        document.querySelector('.nav-link[href="/collection"], .nav-link'),
+      );
+      if (!to) return;
+      // Stagger so the batch reads as several cards travelling, not one blur.
+      flights.slice(0, 12).forEach((f, i) => {
+        setTimeout(() => void flyCardGhost({ from: f.from, to, imageUrl: f.img }), i * 70);
+      });
+    });
+  }
+
+  private tileImageFor(cardId: string): string | null {
+    const el = this.host.nativeElement.querySelector<HTMLElement>(
+      `.card-wrap[data-card-id="${cardId}"] .ct-art`,
+    );
+    const bg = el?.style.backgroundImage ?? '';
+    const match = /url\(["']?(.*?)["']?\)/.exec(bg);
+    return match ? match[1] : null;
+  }
+
+  /** The art rect of a card's tile in the grid, for the flight's starting point. */
+  private tileArtRect(cardId: string): DOMRect | null {
+    return this.visibleRect(
+      this.host.nativeElement.querySelector(`.card-wrap[data-card-id="${cardId}"] .ct-art`),
+    );
+  }
+
+  /**
+   * A landing target must actually be laid out on screen — elements hidden by a
+   * collapsed panel keep a degenerate rect that would strand the ghost mid-screen.
+   */
+  private visibleRect(el: Element | null): DOMRect | null {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return r.width > 4 && r.height > 4 ? r : null;
+  }
+
+  /**
+   * Swap-mode add acknowledgment: the card's ghost flies onto its own side-list row
+   * (pulsing it as it lands), or onto the list header while the row does not exist yet.
+   */
+  flyIntoSideList(flight: FlightSource | undefined, oracleId: string, pulse: () => void): void {
+    const row = this.visibleRect(
+      this.host.nativeElement.querySelector(`.side-list-row[data-oracle-id="${oracleId}"]`),
+    );
+    const to = row ?? this.visibleRect(this.host.nativeElement.querySelector('.side-list-header'));
+    if (!to) return;
+    const land = () => {
+      if (row) pulse();
+    };
+    if (!flight) {
+      land();
+      return;
+    }
+    flyCardGhost({ from: flight.from, to, imageUrl: flight.imageUrl }).then(land);
+  }
+}
