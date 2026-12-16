@@ -1,5 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpErrorResponse,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Store, provideStore } from '@ngrx/store';
@@ -9,7 +14,7 @@ import { authInterceptor } from './auth.interceptor';
 import { authReducer } from '../store/auth/auth.reducer';
 import { AuthEffects } from '../store/auth/auth.effects';
 import { AuthActions } from '../store/auth/auth.actions';
-import { selectIsLoggedIn } from '../store/auth/auth.selectors';
+import { selectIsLoggedIn, selectToken } from '../store/auth/auth.selectors';
 import { clearAuth, saveAuth } from '../services/auth-storage';
 
 // The real store, reducer and AuthEffects, so the order the app runs them in is the order
@@ -96,5 +101,130 @@ describe('authInterceptor', () => {
     store.dispatch(AuthActions.logout());
 
     expect(authorization('/api/auth/logout')).toBeNull();
+  });
+
+  describe('when the access token has expired', () => {
+    const expired = { status: 401, statusText: 'Unauthorized' };
+    const signedIn = () => store.selectSignal(selectIsLoggedIn)();
+    const send = (url: string) => {
+      const seen: { data?: unknown; error?: HttpErrorResponse; done: boolean } = { done: false };
+      http.get(url).subscribe({
+        next: (data) => (seen.data = data),
+        error: (error: HttpErrorResponse) => (seen.error = error),
+        complete: () => (seen.done = true),
+      });
+      return seen;
+    };
+    const refresh = (token: string, username = 'Nissa') =>
+      backend.expectOne('/api/auth/refresh').flush({ token, username });
+
+    beforeEach(() =>
+      store.dispatch(AuthActions.loginSuccess({ token: 'old-jwt', username: 'Nissa' })),
+    );
+
+    it('replays the request once with the refreshed token and hands the caller its data', () => {
+      const seen = send('/api/storage-locations');
+      backend.expectOne('/api/storage-locations').flush(null, expired);
+      refresh('new-jwt');
+
+      const replay = backend.expectOne('/api/storage-locations');
+      expect(replay.request.headers.get('Authorization')).toBe('Bearer new-jwt');
+      replay.flush([{ id: 'a', name: 'Box' }]);
+
+      expect(seen).toEqual({ data: [{ id: 'a', name: 'Box' }], done: true });
+      expect(store.selectSignal(selectToken)()).toBe('new-jwt');
+    });
+
+    it('hands a second 401 to the caller without refreshing again or signing out', () => {
+      const seen = send('/api/profile/me');
+      backend.expectOne('/api/profile/me').flush(null, expired);
+      refresh('new-jwt');
+      backend.expectOne('/api/profile/me').flush(null, expired);
+
+      expect(seen.error?.status).toBe(401);
+      expect(seen.error?.url).toBe('/api/profile/me');
+      backend.expectNone('/api/auth/refresh');
+      backend.expectNone('/api/auth/logout');
+      expect(signedIn()).toBeTrue();
+    });
+
+    it('shares one refresh between requests that expire together', () => {
+      const first = send('/api/decks');
+      const second = send('/api/collections');
+      backend.expectOne('/api/decks').flush(null, expired);
+      backend.expectOne('/api/collections').flush(null, expired);
+      refresh('new-jwt');
+
+      for (const url of ['/api/decks', '/api/collections']) {
+        const replay = backend.expectOne(url);
+        expect(replay.request.headers.get('Authorization')).toBe('Bearer new-jwt');
+        replay.flush([url]);
+      }
+      expect(first.data).toEqual(['/api/decks']);
+      expect(second.data).toEqual(['/api/collections']);
+    });
+
+    it('replays a request that expires after the refresh finished without refreshing again', () => {
+      const early = send('/api/decks');
+      const late = send('/api/collections');
+      backend.expectOne('/api/decks').flush(null, expired);
+      refresh('new-jwt');
+      backend.expectOne('/api/decks').flush([]);
+      // Sent with the old token; its 401 arrives once the new token is already in place.
+      backend.expectOne('/api/collections').flush(null, expired);
+
+      backend.expectNone('/api/auth/refresh');
+      const replay = backend.expectOne('/api/collections');
+      expect(replay.request.headers.get('Authorization')).toBe('Bearer new-jwt');
+      replay.flush(['late']);
+      expect(early.done).toBeTrue();
+      expect(late.data).toEqual(['late']);
+    });
+
+    it('never replays a request as a different account', () => {
+      const seen = send('/api/collections');
+      store.dispatch(AuthActions.logout());
+      backend.expectOne('/api/auth/logout').flush(null);
+      store.dispatch(AuthActions.loginSuccess({ token: 'jace-jwt', username: 'Jace' }));
+      backend.expectOne('/api/collections').flush(null, expired);
+
+      expect(seen.error?.status).toBe(401);
+      backend.expectNone('/api/auth/refresh');
+      backend.expectNone('/api/collections');
+    });
+
+    it('fails the request instead of completing silently when the session changed during the refresh', () => {
+      const seen = send('/api/storage-locations');
+      backend.expectOne('/api/storage-locations').flush(null, expired);
+      saveAuth('other-tab-jwt', 'Nissa');
+      refresh('new-jwt');
+
+      expect(seen.error?.status).toBe(401);
+      expect(seen.error?.url).toBe('/api/storage-locations');
+      backend.expectNone('/api/storage-locations');
+    });
+
+    it('signs out and fails the request when the refresh is refused', () => {
+      const seen = send('/api/decks');
+      backend.expectOne('/api/decks').flush(null, expired);
+      backend.expectOne('/api/auth/refresh').flush(null, expired);
+
+      expect(seen.error?.status).toBe(401);
+      expect(signedIn()).toBeFalse();
+      backend.expectOne('/api/auth/logout').flush(null);
+      backend.expectNone('/api/decks');
+    });
+
+    it('keeps the session when the refresh fails for another reason', () => {
+      const seen = send('/api/decks');
+      backend.expectOne('/api/decks').flush(null, expired);
+      backend
+        .expectOne('/api/auth/refresh')
+        .flush(null, { status: 503, statusText: 'Service Unavailable' });
+
+      expect(seen.error?.status).toBe(503);
+      expect(signedIn()).toBeTrue();
+      backend.expectNone('/api/auth/logout');
+    });
   });
 });
