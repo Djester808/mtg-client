@@ -243,9 +243,10 @@
     }
   }
 
-  // Normal/Foil side by side, sharing the strip's width.
+  // Keep finish actions in the art column when larger text pushes Etched onto another row.
   .modal-btn-pair {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
 
     .modal-action-btn {

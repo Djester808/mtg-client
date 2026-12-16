@@ -105,7 +105,7 @@ export class CollectionMetadataComponent implements OnChanges {
   tagDraft = '';
   private generation = 0;
   constructor(private api: CollectionMetadataApiService) {}
-  /** How many tags must go before the API will take the list (a merged row can hold more). */
+  /** A merged finish can keep extra tags. Only adding another requires space. */
   get tagsOver(): number {
     return this.tags.length - this.maxTags;
   }
@@ -185,7 +185,7 @@ export class CollectionMetadataComponent implements OnChanges {
     this.tagMessage.set('');
   }
   save() {
-    if (this.busy() || !this.loaded() || this.tagsOver > 0) return;
+    if (this.busy() || !this.loaded()) return;
     const metadata: CollectionMetadata = {
       finish: this.finish,
       language: this.language,
