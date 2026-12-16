@@ -19,10 +19,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <!-- The standing status line (offline, MtgEngine#152): pinned under the navbar, full width,
-         and measured into --status-h, which --nav-top adds, so the page, the sheets and the
-         toasts start below it instead of under it. It is its own live region, in the page
-         from boot so a change of text is read; empty, it takes no room. -->
+    <!-- Kept mounted so screen readers announce changes. Its height offsets the shell. -->
     <div
       #statusLine
       class="status-line"

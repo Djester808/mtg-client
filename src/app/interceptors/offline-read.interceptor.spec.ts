@@ -346,8 +346,11 @@ describe('OfflineReadCache', () => {
     // Saved first but stored last by key, so only the age decides what goes.
     const gen = cache.generation;
     await cache.put('alice', read('/api/decks/zz-oldest'), 'old', gen, 1);
-    for (let i = 0; i < OFFLINE_MAX_ENTRIES; i++)
-      await cache.put('alice', read(`/api/decks/d${i}`), i, gen, 1_000 + i);
+    await Promise.all(
+      Array.from({ length: OFFLINE_MAX_ENTRIES }, (_, i) =>
+        cache.put('alice', read(`/api/decks/d${i}`), i, gen, 1_000 + i),
+      ),
+    );
 
     expect(await cache.get('alice', read('/api/decks/zz-oldest'), 2_000)).toBeNull();
     expect((await cache.get('alice', read('/api/decks/d0'), 2_000))?.body).toBe(0);
@@ -355,8 +358,7 @@ describe('OfflineReadCache', () => {
       (await cache.get('alice', read(`/api/decks/d${OFFLINE_MAX_ENTRIES - 1}`), 2_000))?.body,
     ).toBe(OFFLINE_MAX_ENTRIES - 1);
     expect((await storedKeys()).length).toBe(OFFLINE_MAX_ENTRIES);
-    // Two hundred and one saves: the one spec here that needs more than failHangsFast allows.
-  }, 15_000);
+  });
 
   it('deletes a copy from storage once it is past the age limit, not only stops serving it', async () => {
     const gen = cache.generation;

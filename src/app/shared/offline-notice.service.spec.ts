@@ -28,8 +28,9 @@ describe('OfflineNoticeService', () => {
   });
 
   it('says nothing while the connection is up', async () => {
-    start();
+    const notice = start();
 
+    expect(notice.offline()).toBeFalse();
     expect(toasts.status()).toBeNull();
     expect(await toastsUp(toasts)).toEqual([]);
   });
@@ -106,9 +107,11 @@ describe('OfflineNoticeService', () => {
   it('takes the notice down when the server answers again, with no online event', async () => {
     const notice = start();
     notice.showingSaved(new Date(2026, 5, 1).getTime());
+    expect(notice.offline()).toBeTrue();
 
     notice.reachedServer();
 
+    expect(notice.offline()).toBeFalse();
     expect(toasts.status()).toBeNull();
     expect(await toastsUp(toasts)).toEqual([['Back online.', 'success']]);
   });

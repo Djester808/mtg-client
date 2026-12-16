@@ -12,6 +12,18 @@
 @tailwind components;
 @tailwind utilities;
 
+// Keep online-only actions in place while the status line explains the interruption.
+body:has(.status-line.is-up)
+  :is(app-collection-detail, app-collection-list, app-deck-list)
+  :is(button:disabled, a[aria-disabled='true']) {
+  cursor: not-allowed;
+  opacity: 1;
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  border: 1px dashed var(--border-subtle);
+  box-shadow: none;
+}
+
 // ---- Design Tokens ----------------------------------------
 :root {
   // The app is dark, and this is the only way to tell the browser so.

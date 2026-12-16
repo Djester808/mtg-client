@@ -1,15 +1,6 @@
 import { HttpRequest } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 
-/** GET reads kept for offline use: the signed-in user's collections and decks. */
-const CACHEABLE_GET = /^\/api\/(collections|decks)(\/|\?|$)/;
-/** Never kept, though they match: an export is a file with a name, value history is a chart. */
-const NOT_KEPT = /\/(export|value-history)(\/|\?|$)/;
-/**
- * The only POST kept, by an explicit allowlist: a collection's cards load through
- * `POST /api/collections/{id}/query`, a read with its filters in the body. No other POST is.
- */
-const CACHEABLE_POST = /^\/api\/collections\/[^/?]+\/query$/;
 /** An entry older than this is not served, and is deleted the next time anything is saved. */
 export const OFFLINE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 /** The most reads kept; the oldest go first. Bodies are list JSON, so this stays a few MB. */
@@ -28,8 +19,13 @@ export interface CachedRead {
 /** Whether `request` is a read the offline cache keeps. Writes never are. */
 export function isCacheableRead(request: HttpRequest<unknown>): boolean {
   const url = request.urlWithParams;
-  if (request.method === 'POST') return CACHEABLE_POST.test(url);
-  return request.method === 'GET' && CACHEABLE_GET.test(url) && !NOT_KEPT.test(url);
+  // Only the collection query POST is a read. Exports and value history aren't lists.
+  if (request.method === 'POST') return /^\/api\/collections\/[^/?]+\/query$/.test(url);
+  return (
+    request.method === 'GET' &&
+    /^\/api\/(collections|decks)(\/|\?|$)/.test(url) &&
+    !/\/(export|value-history)(\/|\?|$)/.test(url)
+  );
 }
 
 /** JSON with every object's keys in order, so two equal bodies always read the same. */

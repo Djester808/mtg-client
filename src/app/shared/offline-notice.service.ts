@@ -1,19 +1,12 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, inject, Injectable } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { ToastService } from '../services/toast.service';
 
-/**
- * Says so while the device has no connection, because nothing else does: a save that cannot
- * reach the server otherwise looks exactly like one that worked until the page is reloaded.
- *
- * The notice is the shell's status line under the navbar (ToastService.status), not a toast:
- * it lasts as long as the connection is gone, and a persistent toast covered the page header
- * on a phone for all of that time (MtgEngine#152). When the connection returns the line goes
- * and a short "Back online." toast says why.
- */
+/** The shell status line and controls share one offline state, including server outages. */
 @Injectable({ providedIn: 'root' })
 export class OfflineNoticeService {
   private readonly toasts = inject(ToastService);
+  readonly offline = computed(() => this.toasts.status() !== null);
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly destroyRef = inject(DestroyRef);
 

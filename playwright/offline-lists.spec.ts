@@ -49,6 +49,15 @@ for (const id of ['collection', 'deck'] as const) {
 
     await expect(page.locator(route.ready)).toHaveText(online);
     await expectNoticeClearOfThePage(page);
+    if (id === 'deck') {
+      await expect.soft(page.getByRole('button', { name: 'New Deck' })).toBeDisabled();
+      await expect.soft(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+      const build = page.getByRole('link', { name: 'Build with AI', exact: true });
+      await expect(build).toBeDisabled();
+      await expect(build).not.toHaveAttribute('href');
+    } else {
+      await expect.soft(page.getByRole('button', { name: /New Collection/ })).toBeDisabled();
+    }
     await page.screenshot({ path: testInfo.outputPath(`${id}-offline.png`) });
   });
 }
@@ -67,8 +76,19 @@ test("a collection's cards open offline after one online visit", async ({
 
   await expect(page.getByRole('heading', { name: 'Binder' })).toBeVisible();
   await expect(page.getByLabel('Add regular Acorn Stash').first()).toBeAttached();
-  await expect(page.getByLabel('Add regular Acornelia, Fashionable Filcher').first()).toBeAttached();
+  await expect(
+    page.getByLabel('Add regular Acornelia, Fashionable Filcher').first(),
+  ).toBeAttached();
   await expect(page.getByText(/This collection didn.t load/)).toHaveCount(0);
   await expectNoticeClearOfThePage(page);
+  for (const name of ['Add Cards', 'Scan', 'Import CSV']) {
+    await expect.soft(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  }
+  await expect(page.getByLabel('Add regular Acorn Stash').first()).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath('collection-cards-offline.png') });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { value: true });
+    window.dispatchEvent(new Event('online'));
+  });
+  await expect(page.getByRole('button', { name: 'Add Cards', exact: true })).toBeEnabled();
 });
