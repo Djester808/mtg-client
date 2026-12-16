@@ -271,6 +271,13 @@ const STATES = [
  {id:'collection-tile-qty-sheet',label:'Tile quantities after a touch tap',root:'.qty-sheet',async drive(d){await toOwnedCollection(d,true);await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000);await d.executeScript("document.querySelector('.card-wrap .ct-art').dispatchEvent(new PointerEvent('click',{pointerType:'touch',bubbles:true}))");await d.wait(until.elementLocated(By.css('.qty-sheet .ctrl-btn')),5000);await sleep(400);}},
  {id:'collection-list-max-zoom',label:'Collection list layout at the top zoom step',root:'.col-groups.is-list',async drive(d){await toOwnedCollection(d,true);await d.executeScript("localStorage.setItem('collection-zoom','2')");await d.navigate().refresh();await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('button[aria-label="List view"]')),15000);await d.executeScript("document.querySelector('button[aria-label=\"List view\"]').click()");await d.wait(until.elementLocated(By.css('.col-groups.is-list .card-wrap')),5000);await d.executeScript("localStorage.removeItem('collection-zoom')");}},
  {id:'collection-partial-move',label:'Move copy quantities',root:'.picker-modal',async drive(d){await toOwnedCollection(d,true);await d.actions().doubleClick(await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000)).perform();await d.wait(until.elementLocated(By.css('app-card-modal app-owned-card-badge')),10000);await d.findElement(By.css('.modal-title-btn[title="Move this card to another collection"]')).click();await d.wait(until.elementLocated(By.css('.picker-modal input[type=number]')),5000);}},
+ {id:'collection-location',label:'Choose a storage location',root:'.place-overlay [role=dialog]',async drive(d){
+   await toOwnedCollection(d,true);
+   await d.actions().doubleClick(await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000)).perform();
+   await d.wait(until.elementLocated(By.xpath("//button[normalize-space(.)='Owned details']")),10000).then(button=>button.click());
+   await d.wait(until.elementLocated(By.css('app-location-select .place')),10000).then(button=>button.click());
+   await d.wait(until.elementLocated(By.css('.place-overlay [role=option]')),5000);
+ }},
  {id:'collection-art-unavailable',label:'Card names without art',root:'app-tile-art .ct-placeholder',async drive(d){
    await withBlockedUrls(d,['*://cards.scryfall.io/*'],async()=>{
      await toOwnedCollection(d,true);

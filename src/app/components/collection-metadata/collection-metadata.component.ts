@@ -6,6 +6,7 @@ import {
   Input,
   OnChanges,
   Output,
+  ViewChild,
   inject,
   signal,
 } from '@angular/core';
@@ -20,11 +21,18 @@ import { CardLanguagesService, LanguageOptionsPipe } from '../../services/card-l
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { CollectionCardDto } from '../../models/collection.models';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { LocationSelectComponent } from '../location-select/location-select.component';
 
 @Component({
   selector: 'app-collection-metadata',
   standalone: true,
-  imports: [CommonModule, FormsModule, SelectMenuComponent, LanguageOptionsPipe],
+  imports: [
+    CommonModule,
+    FormsModule,
+    SelectMenuComponent,
+    LanguageOptionsPipe,
+    LocationSelectComponent,
+  ],
   templateUrl: './collection-metadata.component.html',
   styleUrls: ['./collection-metadata.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,6 +41,16 @@ export class CollectionMetadataComponent implements OnChanges {
   @Input({ required: true }) collectionId = '';
   @Input({ required: true }) rowId = '';
   @Input() quantities: CollectionCardDto | null = null;
+  @Input() canFile = false;
+  @ViewChild(LocationSelectComponent) private picker?: LocationSelectComponent;
+  originalLanguage = '';
+  private originalLocation: string | null = null;
+  // Undefined keeps the server's destination choice. Null explicitly clears a location.
+  locationDraft?: string | null;
+  get location() {
+    if (this.locationDraft !== undefined) return this.locationDraft;
+    return this.language === this.originalLanguage ? this.originalLocation : undefined;
+  }
   @Output() readonly languageChanged = new EventEmitter<string>();
   finish = 'nonfoil';
   private finishMemo: {
@@ -122,7 +140,9 @@ export class CollectionMetadataComponent implements OnChanges {
     this.api.get(this.collectionId, this.rowId, this.finish).subscribe({
       next: (value) => {
         if (generation !== this.generation) return;
-        this.language = value.language;
+        this.originalLanguage = this.language = value.language;
+        this.originalLocation = value.storageLocationId ?? null;
+        this.locationDraft = undefined;
         this.condition = value.condition ?? '';
         this.purchasePrice = value.purchasePrice;
         this.currency = value.currency ?? 'USD';
@@ -197,15 +217,28 @@ export class CollectionMetadataComponent implements OnChanges {
     this.busy.set(true);
     this.error.set('');
     this.notice.set('');
+    if (this.canFile && this.locationDraft !== undefined) {
+      metadata.storageLocationId = this.locationDraft;
+      if (this.locationDraft === null) metadata.updateLocation = true;
+    }
+    const generation = this.generation;
     this.api.update(this.collectionId, this.rowId, metadata).subscribe({
       next: () => {
+        if (generation !== this.generation) return;
+        if (metadata.storageLocationId !== undefined) {
+          this.originalLocation = metadata.storageLocationId;
+          this.originalLanguage = metadata.language;
+          this.locationDraft = undefined;
+        }
         this.busy.set(false);
         this.notice.set('Card details saved.');
-        this.languageChanged.emit(this.language);
+        this.languageChanged.emit(metadata.language);
         this.saved.emit();
       },
       error: (e) => {
+        if (generation !== this.generation) return;
         this.busy.set(false);
+        if (e.status === 404 && metadata.storageLocationId) this.picker?.locations.load(true);
         this.error.set(describeHttpError(e, 'Card details could not be saved.'));
       },
     });

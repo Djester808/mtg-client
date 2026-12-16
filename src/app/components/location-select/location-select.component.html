@@ -1,0 +1,91 @@
+<button
+  type="button"
+  class="place"
+  aria-haspopup="dialog"
+  [title]="label"
+  [disabled]="disabled"
+  [attr.aria-label]="'Location: ' + label"
+  (click)="open()"
+>
+  <i class="bi bi-box-seam" aria-hidden="true"></i>
+  <span>{{ label }}</span
+  ><i class="bi bi-chevron-down" aria-hidden="true"></i>
+</button>
+<div *ngIf="opened()" class="place-overlay" appToBody (click)="close()">
+  <section
+    role="dialog"
+    aria-modal="true"
+    aria-label="Location"
+    appDialogFocus
+    (click)="$event.stopPropagation()"
+    (keydown.escape)="close(); $event.stopPropagation()"
+  >
+    <header>
+      <h2>Location</h2>
+      <button type="button" aria-label="Close locations" (click)="close()">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </header>
+    <input
+      #search
+      autofocus
+      type="text"
+      role="combobox"
+      placeholder="Find or create a location"
+      aria-label="Find or create a location"
+      [attr.aria-controls]="id"
+      aria-expanded="true"
+      aria-autocomplete="list"
+      [attr.aria-activedescendant]="active() >= 0 ? id + '-' + active() : null"
+      [readOnly]="saving()"
+      (input)="edit(search.value)"
+      (keydown)="key($event, list)"
+      maxlength="64"
+      autocomplete="off"
+    />
+    <span class="visually-hidden" role="status" *ngIf="locations.list()">{{
+      saving()
+        ? 'Creating location…'
+        : options().length === 1
+          ? '1 choice'
+          : options().length + ' choices'
+    }}</span>
+    <p role="status" *ngIf="locations.loading()">Loading locations…</p>
+    <p role="alert" *ngIf="locations.error() as problem">
+      {{ problem }} <button type="button" (click)="locations.load()">Try again</button>
+    </p>
+    <p role="alert" *ngIf="problem()">{{ problem() }}</p>
+    <p *ngIf="locations.list()?.length === 0 && !query()">
+      No locations yet. Type a name to create one.
+    </p>
+    <div
+      #list
+      class="choices"
+      role="listbox"
+      aria-label="Locations"
+      [id]="id"
+      (mousedown)="$event.preventDefault()"
+    >
+      <button
+        type="button"
+        class="app-menu-item"
+        *ngFor="let choice of options(); let i = index"
+        role="option"
+        [id]="id + '-' + i"
+        tabindex="-1"
+        [disabled]="saving()"
+        [class.is-key-active]="active() === i"
+        [attr.aria-selected]="!choice.create && choice.id === value"
+        (click)="pick(choice)"
+      >
+        <ng-container *ngIf="choice.create; else existing">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i><span>Create “{{ choice.name }}”</span>
+        </ng-container>
+        <ng-template #existing
+          ><span>{{ choice.name }}</span
+          ><i class="bi bi-check-lg" aria-hidden="true" *ngIf="choice.id === value"></i
+        ></ng-template>
+      </button>
+    </div>
+  </section>
+</div>

@@ -1,0 +1,95 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/dialog' as *;
+@use '../../../styles/controls' as *;
+
+@include dialog-keyframes;
+.place {
+  @include ctl-select;
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  font: inherit;
+  span {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+.place-overlay {
+  @include dialog-overlay;
+  z-index: 1500;
+  section {
+    @include dialog-panel;
+    height: min(460px, 88dvh);
+  }
+  header {
+    @include dialog-header;
+  }
+  header button,
+  p button {
+    @include ctl-button;
+  }
+  header button {
+    width: var(--ctl-h);
+  }
+  p {
+    margin: 6px 16px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+  input {
+    @include ctl-field;
+    flex: none;
+    margin: 14px 16px 8px;
+  }
+  .choices {
+    overflow: auto;
+    min-height: 0;
+    padding: 4px 8px 12px;
+    overscroll-behavior: contain;
+  }
+  .app-menu-item {
+    width: 100%;
+    min-height: var(--ctl-h);
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    padding: 6px 12px;
+  }
+  .app-menu-item span {
+    flex: 1;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  [aria-selected='true'] {
+    color: var(--accent-text);
+  }
+  .is-key-active {
+    box-shadow: inset 3px 0 var(--accent);
+    background: var(--bg-hover);
+  }
+  @include upto($bp-phone) {
+    align-items: flex-end;
+    padding-bottom: 0;
+    section {
+      width: 100%;
+      border-radius: 16px 16px 0 0;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    input {
+      font-size: max(16px, calc(var(--ctl-font-size) * var(--text-scale, 1)));
+    }
+  }
+}
