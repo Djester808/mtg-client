@@ -1,4 +1,5 @@
 const { By, Key } = require('selenium-webdriver');
+const clickCollectionArt = require('../helpers/click-collection-art');
 const BasePage = require('./BasePage');
 
 class CollectionDetailPage extends BasePage {
@@ -79,7 +80,7 @@ class CollectionDetailPage extends BasePage {
   async openCardModal(index = 0) {
     const arts = await this.driver.findElements(By.css('.ct-art'));
     if (arts.length <= index) throw new Error(`No card art at index ${index}`);
-    await this.driver.actions({ async: true }).doubleClick(arts[index]).perform();
+    await clickCollectionArt(this.driver, arts[index]);
     await this.waitForElement(this.cardModal, 5000);
   }
 

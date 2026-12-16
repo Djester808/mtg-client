@@ -129,8 +129,8 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
     await page.type(page.filterInput, 'Sol Ring');
     await driver.wait(async () => await page.getCardCount() === 1, 10000);
     expect(await page.getCardCount()).toBe(1);
-    await driver.findElement(By.css('.grid-area .ct-art')).click();
-    expect(await driver.findElement(By.css('.grid-area .info-name')).getText()).toBe('Sol Ring');
+    const card = await driver.findElement(By.css('.card-wrap .card-open'));
+    expect(await card.getAttribute('aria-label')).toBe('Sol Ring');
   });
 
   test('clearing filter restores all cards', async () => {
@@ -207,7 +207,7 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
 
   // ── Card modal ────────────────────────────────────────────────────────────────────
 
-  test('double-clicking card art opens the card modal', async () => {
+  test('one click on card art opens the card modal', async () => {
     await page.openCardModal(0);
     const visible = await page.isPresent(page.cardModal, 5000);
     expect(visible).toBe(true);
@@ -286,8 +286,8 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
   test('red filter keeps Lightning Bolt and excludes colorless Sol Ring', async () => {
     await page.toggleRedFilter();
     await driver.wait(async () => await page.getCardCount() === 1, 10000);
-    await driver.findElement(By.css('.grid-area .ct-art')).click();
-    expect(await driver.findElement(By.css('.grid-area .info-name')).getText()).toBe('Lightning Bolt');
+    const card = await driver.findElement(By.css('.card-wrap .card-open'));
+    expect(await card.getAttribute('aria-label')).toBe('Lightning Bolt');
     await page.toggleRedFilter();
     await driver.wait(async () => await page.getCardCount() === 2, 10000);
   });
