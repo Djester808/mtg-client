@@ -17,6 +17,7 @@ async function reloadOffline(page: Page, context: BrowserContext): Promise<void>
   );
   await page.reload();
   await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.brand-intro')).toHaveCount(0);
 }
 
 /**
