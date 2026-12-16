@@ -6,7 +6,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { isTouchTap } from '../../shared/touch-tap';
 import { inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { CollectionSetMenuService } from './collection-set-menu.service';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
 import { CollectionInsightsComponent } from '../../components/collection-insights/collection-insights.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
@@ -58,7 +58,6 @@ import {
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CardFilters } from '../../models/card-filters';
 import { CardLanguagesService } from '../../services/card-languages.service';
-import { CardApiService } from '../../services/card-api.service';
 import { printingOption, setCodeOption } from '../../utils/printing-options';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -98,7 +97,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
 @Component({
   selector: 'app-collection-detail',
   standalone: true,
-  providers: [CollectionPageService],
+  providers: [CollectionPageService, CollectionSetMenuService],
   imports: [
     VirtualContentDirective,
     CollectionToolsComponent,
@@ -947,42 +946,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  // The catalog supplies names only. The binder decides membership, even when the
-  // current page contains none of a set's cards or the catalog is unavailable.
-  private readonly setNames = toSignal(
-    inject(CardApiService)
-      .getSets()
-      .pipe(
-        map((sets) => new Map(sets.map((set) => [set.code.toLowerCase(), set.name]))),
-        catchError(() => of(undefined)),
-      ),
-  );
-
-  private setMenuMemo?: {
-    source: SelectMenuOption[];
-    names: Map<string, string> | undefined;
-    options: SelectMenuOption[];
-  };
+  private readonly setMenu = inject(CollectionSetMenuService);
 
   setFilterOptions(col: CollectionDetailDto): SelectMenuOption[] {
-    const source = col.pageData?.setOptions ?? this.filterRules.setOptions(col.cards);
-    const names = this.setNames();
-    const memo = this.setMenuMemo;
-    if (memo?.source === source && memo.names === names) return memo.options;
-
-    const options = source.map((option) => {
-      if (option.value === '__all') return option;
-      const name = names?.get(option.value);
-      const code = option.label;
-      return {
-        value: option.value,
-        iconCode: option.value,
-        buttonLabel: code,
-        label: name && name !== code ? `${code} · ${name}` : code,
-      };
-    });
-    this.setMenuMemo = { source, names, options };
-    return options;
+    return this.setMenu.options(col.pageData?.setOptions ?? this.filterRules.setOptions(col.cards));
   }
 
   /**
