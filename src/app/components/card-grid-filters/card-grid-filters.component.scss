@@ -609,61 +609,22 @@
   }
 }
 
-// The collection keeps its view controls in the existing menu until the View migration.
 :host(.has-owned) {
+  // Container em queries follow the collector's text-size preference.
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
   @include upto($bp-phone) {
     padding-inline: 16px;
   }
   .cgf-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: 'center facets view';
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content) auto;
+    grid-template-areas: 'center facets view select';
     gap: 8px;
   }
-  .cgf-menu-btn {
-    @include ctl-button;
-    position: static;
-    transform: none;
-    grid-area: view;
-    gap: 6px;
-  }
-  .cgf-clusters {
-    left: auto;
-    right: 0;
-    top: calc(var(--ctl-h) + 8px);
-  }
-  @include upto($bp-phone) {
-    .cgf-clusters {
-      left: 50%;
-      right: auto;
-    }
-  }
-  .cgf-clusters.opens-up {
-    top: auto;
-  }
-  @container (max-width: 550px) {
+  @container (max-width: 680px) {
     .cgf-row {
-      grid-template-areas: 'center center' 'facets view';
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .cgf-clusters {
-      top: calc(2 * var(--ctl-h) + 16px);
-    }
-    .cgf-clusters.opens-up {
-      top: auto;
-    }
-  }
-  @container (min-width:1440px) {
-    .cgf-row {
-      grid-template-columns: minmax(0, 460px) minmax(0, 1fr) auto;
-      grid-template-areas: 'left left right' 'center facets facets';
-    }
-    .cgf-menu-btn {
-      display: none;
-    }
-    .cgf-clusters .cgf-left {
-      flex-wrap: wrap;
-      row-gap: 12px;
-      min-width: 0;
+      grid-template-areas: 'center center center' 'facets view select';
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 6px;
     }
   }
 }

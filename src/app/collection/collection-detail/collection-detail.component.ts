@@ -45,12 +45,12 @@ import { CollectionApiService } from '../../services/collection-api.service';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { SetIconComponent } from '../../components/set-icon/set-icon.component';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
+import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { buildTypeLine } from '../../utils/card.utils';
 import { PrintingsService } from '../../services/printings.service';
 import {
   AvailableFacets,
-  CARD_GROUP_OPTIONS,
   CardGridFilterService,
   CardGroupMode,
   CardSection,
@@ -116,6 +116,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     CollectionPickerDialogComponent,
     SetIconComponent,
     CardGridFiltersComponent,
+    CollectionViewComponent,
     CardTileComponent,
     LoadErrorComponent,
     TileQtySheetComponent,
@@ -177,7 +178,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * section, which would silently override the Sort chips.
    */
   groupMode: CardGroupMode = 'none';
-  readonly groupModeOptions = CARD_GROUP_OPTIONS;
 
   /** Rows with a thumbnail, or full tiles. */
   layout: CollectionLayout = 'visual';
@@ -242,16 +242,22 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.prefs.save({ collectionLayout: this.layout, collectionGroup: this.groupMode });
   }
 
-  zoomIn(): void {
-    this.zoomLevel = Math.min(2.0, +(this.zoomLevel + 0.25).toFixed(2));
+  setZoom(value: number): void {
+    this.zoomLevel = Math.max(0.5, Math.min(2, value));
     localStorage.setItem('collection-zoom', String(this.zoomLevel));
   }
-  zoomOut(): void {
-    this.zoomLevel = Math.max(0.5, +(this.zoomLevel - 0.25).toFixed(2));
-    localStorage.setItem('collection-zoom', String(this.zoomLevel));
-  }
-  get zoomLabel(): string {
-    return Math.round(this.zoomLevel * 100) + '%';
+
+  resetView(): void {
+    this.layout = 'visual';
+    this.density = 'half';
+    this.textStyle = false;
+    this.groupMode = 'none';
+    this.groupSameCard = false;
+    this.filters.sort = 'name';
+    this.filters.sortDir = 'asc';
+    this.setZoom(1);
+    this.persistDisplay();
+    this.onFiltersChanged();
   }
 
   hoveredCard: CollectionCardDto | null = null;
@@ -596,6 +602,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // whole time — its close button exits swap mode instead of leaving an empty main area.
 
   toggleSwapMode(): void {
+    if (!this.swapMode && this.selectMode) this.toggleSelectMode();
     this.swapMode = !this.swapMode;
     this.showSearchPanel = this.swapMode;
     localStorage.setItem('collection-swap-mode', this.swapMode ? '1' : '0');

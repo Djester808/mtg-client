@@ -133,8 +133,7 @@ const states = [
     'collection-controls',
     'collection',
     async (d) => {
-      const button = await d.findElement(By.css('.cgf-menu-btn'));
-      if (await button.isDisplayed()) await click(d, '.cgf-menu-btn');
+      await click(d, '.view-trigger');
     },
   ],
   [
@@ -148,7 +147,8 @@ const states = [
     'collection-build',
     'collection',
     async (d) => {
-      await mode(d, 'Build mode — search fills the area, collection as a side list');
+      await click(d, '.view-trigger');
+      await d.findElement(By.xpath('//app-collection-view//button[normalize-space()="Build"]')).click();
     },
   ],
   [
