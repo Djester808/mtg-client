@@ -41,6 +41,52 @@ describe('Collection filters in the binder', () => {
   });
   afterEach(() => http.verify());
 
+  it('offers the first eight distinct names with their real thumbnail, cost and set', () => {
+    const card = (name: string, setCode = 'm10') => ({
+      cardDetails: { name, setCode, manaCost: '{1}{R}', imageUriSmall: '/assets/favicon.ico' },
+    });
+    input('cards', [
+      ...'JIHGFEDCBA'.split('').map((letter) => card('Bolt ' + letter)),
+      card('Bolt A', 'm11'),
+      card('Forest'),
+      { cardDetails: null },
+    ]);
+    const box = query('.filter-input') as HTMLInputElement;
+    box.focus();
+    box.value = '  bOlT ';
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const rows = all('[role=option]');
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(
+      'ABCDEFGH'.split('').map((letter) => 'Bolt ' + letter),
+    );
+    expect(rows[0].querySelector('img')?.getAttribute('src')).toBe('/assets/favicon.ico');
+    expect(rows[0].querySelectorAll('.ms-cost').length).toBe(2);
+    expect(rows[0].querySelector('app-set-icon img')?.getAttribute('src')).toContain('/m10.svg');
+    expect(box.getAttribute('aria-controls')).toBe(query('[role=listbox]').id);
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect(filters.query).toBe('Bolt A');
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps search switches in the field and synchronizes their removable tokens', () => {
+    input('cards', []);
+    for (const [label, key] of [
+      ['Match case', 'matchCase'],
+      ['Whole word', 'matchWord'],
+      ['Regular expression', 'regex'],
+    ] as const) {
+      const selector = `.filter-wrap [aria-label="${label}"]`;
+      click(selector);
+      expect(filters[key]).toBeTrue();
+      expect(query(selector).getAttribute('aria-pressed')).toBe('true');
+      click(`[aria-label="Remove ${label}"]`);
+      expect(filters[key]).toBeFalse();
+      expect(query(selector).getAttribute('aria-pressed')).toBe('false');
+    }
+  });
+
   it('uses the whole binder, keeps choices while paging, and refreshes active chips after token removal', () => {
     http.expectNone(endpoint);
     let changed = 0;
@@ -128,7 +174,7 @@ describe('Collection filters in the binder', () => {
 
   it('removes the last token, clears all and returns to the trigger', () => {
     filters.query = 'Bear';
-    input('query', 'Bear');
+    input('cards', []);
     click('.filter-token');
     expect(filters.query).toBe('');
     expect(document.activeElement).toBe(query('.filters-trigger'));

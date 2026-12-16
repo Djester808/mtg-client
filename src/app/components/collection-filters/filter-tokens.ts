@@ -10,9 +10,9 @@ export interface FilterToken {
 }
 
 export const SEARCH_OPTIONS = [
-  { key: 'matchCase', label: 'Match case' },
-  { key: 'matchWord', label: 'Whole word' },
-  { key: 'regex', label: 'Regular expression' },
+  { key: 'matchCase', label: 'Match case', symbol: 'Aa' },
+  { key: 'matchWord', label: 'Whole word', symbol: 'ab' },
+  { key: 'regex', label: 'Regular expression', symbol: '.*' },
 ] as const;
 
 /** Keep the badge, accessible names and individual removals on the same snapshot. */

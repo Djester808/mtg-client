@@ -52,9 +52,14 @@ const instrument = `(()=>{window.__collectionReads=[];const nativeFetch=window.f
       await d.findElement(By.css('app-card-grid-filters .filter-input')).sendKeys(cards[0].oracleId);
       await d.wait(async () => { const found = await d.findElements(By.css('.card-wrap')); return found.length === 1 && (await found[0].getAttribute('data-card-id')) === expectedId; }, 10000);
       console.log(device.id + ': global GUID filter passed');
-      const menu = await d.findElement(By.css('app-card-grid-filters .cgf-menu-btn'));
-      if (await menu.isDisplayed()) await menu.click();
-      await d.findElement(By.xpath('//app-card-grid-filters//label[contains(.,"Regular expression")]//input')).click();
+      const regex = await d.findElement(By.css('app-binder-search [aria-label="Regular expression"]'));
+      if (await regex.isDisplayed()) {
+        await regex.click();
+      } else {
+        await d.findElement(By.css('.filters-trigger')).click();
+        await d.findElement(By.xpath('//button[@role="switch" and contains(.,"Regular expression")]')).click();
+        await d.findElement(By.css('.binder-panel header button')).click();
+      }
       const field = () => d.findElement(By.css('app-card-grid-filters .filter-input'));
       async function setQuery(query) {
         await (await field()).sendKeys(Key.chord(Key.CONTROL, 'a'), Key.BACK_SPACE, query);
