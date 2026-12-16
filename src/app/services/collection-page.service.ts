@@ -37,6 +37,7 @@ export class CollectionPageService {
       // Initial load has no filters. Refetch only when restoring a non-default query.
       if (
         request.query ||
+        request.location ||
         request.groupSameCard ||
         request.sort !== 'name' ||
         request.group !== 'none'

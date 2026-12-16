@@ -160,12 +160,17 @@
       class="ctl-switch"
       role="switch"
       [attr.aria-checked]="merged"
+      [disabled]="group === 'location'"
       aria-describedby="merge-hint"
       (click)="mergeChange.emit()"
     >
       <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Merge printings
     </button>
-    <small id="merge-hint">One tile per card, copies from every set added up</small>
+    <small id="merge-hint">{{
+      group === 'location'
+        ? 'Paused while grouping by location so copies in different boxes stay separate.'
+        : 'One tile per card, copies from every set added up'
+    }}</small>
   </div>
   <footer>
     <button type="button" class="desktop" (click)="resetView.emit()">Reset view</button>

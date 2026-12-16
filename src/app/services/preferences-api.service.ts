@@ -76,7 +76,7 @@ export class PreferencesApiService {
     const cl = localStorage.getItem(LS_KEYS.collectionLayout);
     if (cl === 'list' || cl === 'visual') prefs.collectionLayout = cl;
     const cg = localStorage.getItem(LS_KEYS.collectionGroup);
-    if (cg && GROUP_MODES.includes(cg)) prefs.collectionGroup = cg;
+    if (cg && (cg === 'location' || GROUP_MODES.includes(cg))) prefs.collectionGroup = cg;
     return prefs;
   }
 

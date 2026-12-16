@@ -218,7 +218,8 @@ test('summarizes View, keeps the sort while grouped and returns keyboard focus',
   await expect(trigger).toContainText('Grid · Rarity ↓');
   const group = view.getByRole('combobox', { name: /^Group by:/ });
   await group.click();
-  await expect(view.getByRole('listbox').getByRole('option')).toHaveCount(13);
+  await expect(view.getByRole('listbox').getByRole('option')).toHaveCount(14);
+  await expect(view.getByRole('option', { name: 'Location', exact: true })).toHaveCount(1);
   await view.getByRole('option', { name: 'Color', exact: true }).click();
   await expect(trigger).toContainText('Grid · by Color');
   await expect(sort).toBeDisabled();

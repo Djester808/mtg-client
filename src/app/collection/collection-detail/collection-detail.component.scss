@@ -91,6 +91,7 @@ app-collection-insights {
 }
 
 .col-group-label {
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: calc(11px * var(--text-scale, 1));
   font-weight: 700;
