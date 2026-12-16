@@ -15,11 +15,32 @@
 .ct-art {
   width: 100%;
   @include card-surface;
-  @include card-art-crop;
+  background-color: var(--bg-raised);
   cursor: pointer;
 
-  // No art yet (or none published): the frame still has to read as a card.
-  &.no-image {
+  // Keep the usual card silhouette as a minimum. A long fallback name
+  // can grow the same grid cell, even at the narrowest density.
+  &:has(> .card-face.no-cover) {
+    display: grid;
+    grid-template-columns: 100%;
+    aspect-ratio: auto;
+    &::before {
+      content: '';
+      grid-area: 1 / 1;
+      width: 100%;
+      aspect-ratio: 488 / 680;
+    }
+  }
+}
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  &.no-cover {
+    position: static;
+    grid-area: 1 / 1;
+    // Keep the whole label above the following card in a deck stack.
+    padding-bottom: var(--stack-overlap, 0px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -28,12 +49,38 @@
 }
 
 .ct-placeholder {
-  position: absolute;
-  inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  font-size: calc(28px * var(--text-scale, 1));
-  color: var(--text-dim);
-  opacity: 0.25;
+  gap: 5px;
+  padding: calc(7px + 19px * var(--card-zoom, 1)) 7px 4px;
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 600;
+  line-height: 1.23;
+  color: var(--text-primary);
+  text-align: center;
+  overflow-wrap: anywhere;
+  span {
+    font-size: 16px;
+    line-height: 1;
+    color: var(--text-secondary);
+  }
+}
+
+:host(.density-name),
+:host(.density-half),
+:host(.free-card) {
+  .card-face.no-cover {
+    align-items: flex-start;
+  }
+  .ct-placeholder {
+    width: 100%;
+    flex-direction: row;
+    align-items: baseline;
+    text-align: left;
+    padding: 7px 10px;
+    span {
+      font-size: inherit;
+    }
+  }
 }
