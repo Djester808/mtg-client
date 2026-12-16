@@ -1,4 +1,4 @@
-const { By } = require('selenium-webdriver');
+const { By, Key } = require('selenium-webdriver');
 const BasePage = require('./BasePage');
 
 class CollectionDetailPage extends BasePage {
@@ -9,9 +9,9 @@ class CollectionDetailPage extends BasePage {
     this.headerCount   = By.css('.header-count');
     this.addBtn        = By.css('.add-btn');
     this.filterInput   = By.css('.filter-input');
-    this.zoomIn        = By.css('.zoom-btn[title="Zoom in"]');
-    this.zoomOut       = By.css('.zoom-btn[title="Zoom out"]');
-    this.zoomLabel     = By.css('.zoom-label');
+    this.zoomIn        = By.css('.zoom-btn[aria-label="Zoom in"]');
+    this.zoomOut       = By.css('.zoom-btn[aria-label="Zoom out"]');
+    this.zoomLabel     = By.css('.view-panel output');
     this.cardTiles     = By.css('.card-tile');
     this.cardWraps     = By.css('.card-wrap');
     this.ctrlInc       = By.css('.ctrl-btn.ctrl-inc');
@@ -86,15 +86,21 @@ class CollectionDetailPage extends BasePage {
   async showGridControls() {
     const label = await this.driver.findElement(this.zoomLabel);
     if (!(await label.isDisplayed())) {
-      await this.driver.findElement(By.css('.grid-filters .cgf-menu-btn')).click();
+      await this.driver.findElement(By.css('.view-trigger')).click();
       await this.waitForVisible(this.zoomLabel);
     }
   }
 
   async hideGridControls() {
-    const toggle = await this.driver.findElement(By.css('.grid-filters .cgf-menu-btn'));
-    if (await toggle.isDisplayed() && await toggle.getAttribute('aria-expanded') === 'true')
-      await toggle.click();
+    const toggle = await this.driver.findElement(By.css('.view-trigger'));
+    if (await toggle.getAttribute('aria-expanded') === 'true')
+      await this.driver.actions().sendKeys(Key.ESCAPE).perform();
+  }
+
+  async toggleRedFilter() {
+    await this.driver.findElement(By.css('.filters-trigger')).click();
+    await this.click(By.css('[data-chips="colors"] [aria-label="Red"]'));
+    await this.driver.findElement(By.xpath('//app-collection-filters//button[normalize-space()="Done"]')).click();
   }
 
   async ownedDetails() {

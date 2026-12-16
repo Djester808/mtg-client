@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { CardGridFiltersComponent } from './card-grid-filters.component';
+import { CollectionViewComponent } from '../collection-view/collection-view.component';
 import { CardFilters } from '../../models/card-filters';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { PHONE_QUERY } from '../../shared/breakpoints.service';
@@ -23,7 +24,7 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
  */
 @Component({
   standalone: true,
-  imports: [CommonModule, CardGridFiltersComponent],
+  imports: [CommonModule, CardGridFiltersComponent, CollectionViewComponent],
   providers: [{ provide: CollectionApiService, useValue: {} }],
   template: `
     <div [style.width.px]="width" [style.--text-scale]="textScale">
@@ -38,6 +39,22 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
         [setOptions]="setOptions"
         zoomLabel="100%"
       >
+        <ng-container cgfView>
+          <app-collection-view
+            *ngIf="ownableTypes"
+            layout="visual"
+            group="none"
+            sort="name"
+            direction="asc"
+            density="half"
+            [text]="false"
+            [zoom]="1"
+            [merged]="false"
+          ></app-collection-view>
+          <button style="grid-area:select;width:74px;height:44px" *ngIf="ownableTypes">
+            Select
+          </button>
+        </ng-container>
         <ng-container cgfLeft>
           <!-- Side by side, as both pages now project them: Group By then Layout. Stacking
                made the cluster taller than the bar's first grid row and the facet band
@@ -337,14 +354,8 @@ describe('Collection bar layout (owned-copy filters)', () => {
   ]) {
     it(`keeps every control inside the bar at ${width}px, ${scale * 100}% text`, () => {
       const bar = renderCollectionBar(width, scale, rightW);
-      const left = bar.querySelector('.cgf-left') as HTMLElement;
-      expect(left.scrollWidth - left.clientWidth)
-        .withContext('the left cluster spills over the right one')
-        .toBe(0);
-      expect(left.getBoundingClientRect().right).toBeLessThanOrEqual(
-        rect(bar, '.cgf-right').left + 1,
-      );
-      expect(getComputedStyle(bar.querySelector('.cgf-clusters')!).display).toBe('contents');
+      expect(bar.querySelector('.cgf-clusters')).toBeNull();
+      expect(bar.querySelector('.cgf-menu-btn')).toBeNull();
       expect(bar.scrollWidth - bar.clientWidth)
         .withContext('the bar scrolls sideways')
         .toBe(0);
@@ -406,38 +417,35 @@ describe('Collection bar layout (owned-copy filters)', () => {
   for (const width of [375, 900]) {
     it(`keeps View and Filters accessible at ${width}px`, () => {
       const bar = renderCollectionBar(width);
-      const view = rect(bar, '.cgf-menu-btn'),
+      const view = rect(bar, '.view-trigger'),
         filters = rect(bar, '.filters-trigger'),
         box = rect(bar, '.filter-wrap');
       expect(view.left).toBeGreaterThanOrEqual(filters.right);
       expect(filters.width).toBeGreaterThanOrEqual(44);
       expect(view.width).toBeGreaterThanOrEqual(44);
-      expect(view.top).toBeCloseTo(filters.top, 0);
+      expect(
+        Math.abs(view.top + view.height / 2 - filters.top - filters.height / 2),
+      ).toBeLessThanOrEqual(1);
       if (width === 375) expect(box.bottom).toBeLessThanOrEqual(filters.top);
       else expect(box.right).toBeLessThanOrEqual(filters.left);
     });
   }
 
-  it('keeps every row of the open menu inside the menu at 375px, at the largest text step', () => {
-    // 160% text: the menu is capped at 460px, so the Sort row only outgrows it in this
-    // harness when the text is scaled — on a real 375px phone (a 343px menu) it already
-    // did at 100%.
+  it('keeps each View row in a phone-width sheet at the largest text step', () => {
     const bar = renderCollectionBar(375, 1.6);
-    (bar.querySelector('.cgf-menu-btn') as HTMLElement).click();
+    bar.querySelector<HTMLButtonElement>('.view-trigger')!.click();
     fixture!.detectChanges();
-    const menu = bar.querySelector('.cgf-clusters') as HTMLElement;
-    expect(menu.classList).toContain('is-open');
-    // On master the seven Sort chips held one line, ~380px, in a 343px menu, and the
-    // centred menu cut every row off at both ends.
-    expect(menu.scrollWidth - menu.clientWidth).toBe(0);
+    const menu = bar.querySelector<HTMLElement>('.view-panel')!;
+    menu.style.width = '343px';
+    expect(menu.matches(':popover-open')).toBeTrue();
+    expect(menu.scrollWidth).toBe(menu.clientWidth);
     const inner = menu.getBoundingClientRect();
-    for (const group of Array.from(menu.querySelectorAll<HTMLElement>('.cgf-group'))) {
-      const r = group.getBoundingClientRect();
-      if (r.width === 0) continue;
-      expect(r.left).withContext('cut off at the left').toBeGreaterThanOrEqual(inner.left);
-      expect(r.right).withContext('cut off at the right').toBeLessThanOrEqual(inner.right);
+    for (const control of Array.from(menu.querySelectorAll<HTMLElement>('button,select,input'))) {
+      const bounds = control.getBoundingClientRect();
+      if (bounds.width === 0) continue;
+      expect(bounds.left).withContext(control.textContent!).toBeGreaterThanOrEqual(inner.left);
+      expect(bounds.right).withContext(control.textContent!).toBeLessThanOrEqual(inner.right);
     }
-    expect(menu.querySelector('.cgf-group.is-reserved')).toBeNull();
   });
 
   it('keeps facets out of the view menu', () => {

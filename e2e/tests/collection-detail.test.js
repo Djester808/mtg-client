@@ -284,16 +284,11 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
   // nothing else*. It used to leave every card that merely contained the colour.
 
   test('red filter keeps Lightning Bolt and excludes colorless Sol Ring', async () => {
-    await page.showGridControls();
-    const redPip = await driver.findElement(By.css('.grid-filters [title="Red"]'));
-    await redPip.click();
-    await page.hideGridControls();
+    await page.toggleRedFilter();
     await driver.wait(async () => await page.getCardCount() === 1, 10000);
     await driver.findElement(By.css('.grid-area .ct-art')).click();
     expect(await driver.findElement(By.css('.grid-area .info-name')).getText()).toBe('Lightning Bolt');
-    await page.showGridControls();
-    await driver.findElement(By.css('.grid-filters [title="Red"]')).click();
-    await page.hideGridControls();
+    await page.toggleRedFilter();
     await driver.wait(async () => await page.getCardCount() === 2, 10000);
   });
 
