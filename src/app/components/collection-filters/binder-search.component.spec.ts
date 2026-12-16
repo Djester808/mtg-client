@@ -54,6 +54,40 @@ describe('Binder name suggestions', () => {
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   }));
 
+  it('scrolls once for rapid navigation and drops stale requests when editing or closing', fakeAsync(() => {
+    type('c');
+    const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    key('ArrowDown');
+    key('ArrowDown');
+    tick(17);
+    expect(selected()).toBe('Ice');
+    expect(scroll).toHaveBeenCalledTimes(1);
+    key('ArrowUp');
+    type('zz');
+    tick(17);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    type('c');
+    key('ArrowDown');
+    key('Escape');
+    tick(17);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+  }));
+
+  it('cancels pending navigation on dismissal or destruction', fakeAsync(() => {
+    const cancel = spyOn(window, 'cancelAnimationFrame').and.callThrough();
+    type('c');
+    key('ArrowUp');
+    cancel.calls.reset();
+    key('Escape');
+    expect(cancel).toHaveBeenCalled();
+    key('ArrowDown');
+    cancel.calls.reset();
+    fixture.destroy();
+    expect(cancel).toHaveBeenCalled();
+    tick(17);
+  }));
+
   it('limits the popup to the available room and flips when the bottom edge is close', () => {
     const height = window.innerHeight;
     const rect = spyOn(box, 'getBoundingClientRect');
