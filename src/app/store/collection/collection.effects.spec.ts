@@ -568,31 +568,38 @@ describe('CollectionEffects — one request per card change', () => {
   });
 
   // MtgEngine#339: a bulk move follows the single-move rule, so it is one request too.
-  const moveMany = (targetCollectionId: string) => {
+  const moveMany = (targetCollectionId: string, cardIds = ['a', 'b']) => {
     actions.next(
       CollectionActions.moveCards({
         collectionId: 'col-1',
-        cardIds: ['a', 'b'],
+        cardIds,
         targetCollectionId,
         targetName: 'Other',
       }),
     );
     http.expectOne('/api/collections/col-1/cards/move').flush({
-      cardsMoved: 2,
+      cardsMoved: cardIds.length,
       cardsFolded: 0,
-      copiesTransferred: 2,
-      removedCardIds: ['a', 'b'],
+      copiesTransferred: cardIds.length,
+      removedCardIds: cardIds,
       summary,
     });
   };
 
   it('sends one request for a bulk move into a collection it lists', () => {
+    const accept = spyOn(TestBed.inject(CollectionUndoService), 'accept');
     moveMany('col-2');
+    expect(accept.calls.mostRecent().args[2]).toBe('Moved 2 cards to Other');
     expect(listReads().length).toBe(0);
     expect(pageQueries().length).toBe(0);
     http.verify();
   });
 
+  it('uses a singular Undo label for one selected row', () => {
+    const accept = spyOn(TestBed.inject(CollectionUndoService), 'accept');
+    moveMany('col-2', ['a']);
+    expect(accept.calls.mostRecent().args[2]).toBe('Moved 1 card to Other');
+  });
   it('names the target of a bulk move on its success, for the list counts', () => {
     moveMany('col-2');
     const done = out.find((a) => a.type === CollectionActions.moveCardsSuccess.type);

@@ -30,6 +30,47 @@ describe('CollectionPickerDialogComponent', () => {
     component.targets = [col('a', 'Alpha'), col('b', 'Beta')];
   });
 
+  it('lists every bulk destination, names the choice and forgets hidden or removed targets', () => {
+    const render = (n: number) => {
+      fixture.componentRef.setInput('bulk', true);
+      fixture.componentRef.setInput('confirmLabel', 'Move');
+      fixture.componentRef.setInput(
+        'targets',
+        Array.from({ length: n }, (_, i) => col(String(i), 'Binder ' + i, i)),
+      );
+      fixture.detectChanges();
+    };
+    render(8);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.picker-search')).toBeNull();
+    const submit = el.querySelector<HTMLButtonElement>('.picker-confirm')!;
+    expect(submit.disabled).toBeTrue();
+    render(9);
+    expect(el.querySelector('.picker-search')).toBeTruthy();
+    const radios = el.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    expect(radios.length).toBe(9);
+    radios[8]?.click();
+    fixture.detectChanges();
+    expect(submit.disabled).toBeFalse();
+    expect(submit.textContent?.trim()).toBe('Move to Binder 8');
+    component.onSearch('8');
+    expect(component.selectedId).toBe('8');
+    component.onSearch('7');
+    fixture.detectChanges();
+    expect(component.selectedId).toBeNull();
+    expect(submit.disabled).toBeTrue();
+    expect(submit.textContent?.trim()).toBe('Move');
+    component.select('7');
+    render(7);
+    expect(component.selectedId).toBeNull();
+    expect(component.search).toBe('');
+    expect(el.querySelectorAll('input[type=radio]').length).toBe(7);
+    const emit = spyOn(component.confirmed, 'emit');
+    component.select('6');
+    component.confirm();
+    expect(emit).toHaveBeenCalledOnceWith({ targetId: '6', checked: false });
+  });
+
   it('rejects invalid partial quantities and emits a valid partial move', () => {
     component.quantities = { quantity: 3, quantityFoil: 2 };
     component.normal = 4;

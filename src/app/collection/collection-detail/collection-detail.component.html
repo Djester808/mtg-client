@@ -452,8 +452,11 @@
   <!-- Bulk move dialog — same picker as the single-card move. -->
   <app-collection-picker-dialog
     *ngIf="moves.bulkMoveOpen"
-    heading="Move Cards"
-    [lead]="moves.bulkMoveLead"
+    [bulk]="true"
+    [heading]="moves.bulkMoveHeading"
+    [busy]="moves.moveBusy"
+    [error]="moves.moveError"
+    lead="Choose where these copies go."
     [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"
     emptyText="You need another collection to move these cards to."
