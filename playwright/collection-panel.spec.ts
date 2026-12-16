@@ -108,9 +108,88 @@ test('filters the binder, counts tokens and returns focus after clearing', async
   await expect(tokens).toHaveCount(0);
   await expect(trigger).toHaveText('Filters');
   await expect(trigger).toBeFocused();
-  await page.getByRole('button', { name: 'View', exact: true }).click();
-  await expect(page.locator('app-card-grid-filters .cgf-clusters')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: /^View: Grid · Name/ }).click();
+  await expect(page.getByRole('dialog', { name: 'View' })).toBeInViewport({ ratio: 1 });
   noUnansweredApi(api);
+});
+
+test('summarizes View, keeps the sort while grouped and returns keyboard focus', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and mouse');
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  const trigger = page.getByRole('button', { name: /^View:/ });
+  await expect(trigger).toContainText('Grid · Name', { timeout: 3500 });
+  await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await trigger.press('Enter');
+  const view = page.getByRole('dialog', { name: 'View', exact: true });
+  await expect(view.getByRole('button', { name: 'List', exact: true })).toBeFocused();
+  const sort = view.getByRole('combobox', { name: 'Sort by', exact: true });
+  const direction = view.getByRole('button', { name: /Sort direction/ });
+  await expect(sort.locator('option')).toHaveCount(7);
+  await sort.selectOption('rarity');
+  await direction.click();
+  await expect(trigger).toContainText('Grid · Rarity ↓');
+  const group = view.getByRole('combobox', { name: /^Group by:/ });
+  await group.click();
+  await expect(view.getByRole('listbox').getByRole('option')).toHaveCount(13);
+  await view.getByRole('option', { name: 'Color', exact: true }).click();
+  await expect(trigger).toContainText('Grid · by Color');
+  await expect(sort).toBeDisabled();
+  await expect(direction).toBeDisabled();
+  await expect(view.getByText('Groups set their own order')).toBeVisible();
+  await group.click();
+  await view.getByRole('option', { name: 'No grouping' }).click();
+  await expect(trigger).toContainText('Grid · Rarity ↓');
+  await expect(sort).toBeEnabled();
+  await view.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(view.getByRole('button', { name: 'Thumbnail' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await view.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(view.getByRole('slider')).toHaveValue('125');
+  await view.getByRole('switch', { name: 'Merge printings' }).click();
+  await view.getByRole('button', { name: /^Reset/ }).click();
+  await expect(trigger).toContainText('Grid · Name ↑');
+  await expect(view.getByRole('slider')).toHaveValue('100');
+  await expect(view.getByRole('switch', { name: 'Merge printings' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(view).toBeHidden();
+  noUnansweredApi(api);
+});
+
+test('keeps View and Build reachable while selecting at 320px and 160% text', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'narrow phone');
+  await page.setViewportSize({ width: 320, height: 667 });
+  await answerDetail(page);
+  await openRoute(page, context, route);
+  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  const select = page
+    .locator('app-card-grid-filters')
+    .getByRole('button', { name: 'Select', exact: true });
+  const trigger = page.getByRole('button', { name: /^View:/ });
+  await select.click();
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.select-bar')).toBeInViewport();
+  await trigger.click({ timeout: 5000 });
+  await page.getByRole('dialog', { name: 'View' }).getByRole('button', { name: 'Build' }).click();
+  await expect(select).toHaveCount(0);
+  await expect(page.locator('.select-bar')).toHaveCount(0);
+  await page.locator('.swap-exit-btn').click();
+  await expect(select).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('keeps Set and its focus ring inside the panel after a keyboard selection', async ({

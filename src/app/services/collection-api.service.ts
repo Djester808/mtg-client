@@ -96,7 +96,7 @@ export class CollectionApiService {
     );
   }
 
-  /** Reads an exported CSV and matches its rows; writes nothing. */
+  /** Matches CSV or text rows without changing the collection. */
   previewImport(
     id: string,
     file: File,

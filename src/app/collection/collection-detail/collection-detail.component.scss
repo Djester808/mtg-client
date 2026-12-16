@@ -521,11 +521,28 @@ app-collection-insights {
   flex-wrap: wrap;
   max-height: 50vh;
   overflow-y: auto;
-}
-
-.select-bar {
   min-width: 0;
   width: min(760px, calc(100% - 32px));
+}
+
+// At large text sizes the selection actions wrap to six lines. Keep the command
+// bar reachable and reserve scroll space for cards behind the dock.
+@include upto($bp-phone) {
+  .detail-shell:has(.select-bar) {
+    --select-height: min(20dvh, calc(2 * var(--ctl-h) + 30px));
+    scroll-padding-bottom: var(--select-height);
+  }
+  .select-bar {
+    position: sticky;
+    inset: auto;
+    bottom: 0;
+    align-self: center;
+    transform: none;
+    animation: none;
+    max-height: var(--select-height);
+    flex-shrink: 0;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
 }
 
 .collection-paging {
@@ -547,23 +564,25 @@ app-collection-insights {
 // same states. The values are the tokens in global.scss; the treatments are styles/controls.
 @include ctl-keyframes;
 
-// The toolbar's groups were pills holding smaller buttons. Each control now carries its own
-// frame, so the group is only a row.
-.sort-group,
-.zoom-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
+.collection-select {
+  @include ctl-button;
+  grid-area: select;
+  gap: 6px;
+  @include upto($bp-phone) {
+    padding-inline: 6px;
+  }
+  &[aria-pressed='true'] {
+    @include ctl-on;
+  }
 }
-
-// `.cgf-group` qualifies the toolbar's buttons to outrank the shared tablet-band rule in
-// _workspace-responsive (`.cgf-clusters :is(.sort-btn, .zoom-btn)` at a literal $tap-min):
-// here the token decides, and it is already 44 px on touch.
-.cgf-group .sort-group .sort-btn,
-.cgf-group .zoom-group .zoom-btn,
+@container cgf (max-width: 20em) {
+  .collection-select i {
+    display: none;
+  }
+  .collection-select {
+    align-self: stretch;
+  }
+}
 .scan-btn-header,
 .back-btn {
   @include ctl-button;
@@ -587,16 +606,4 @@ app-collection-insights {
   .add-btn {
     flex: 1 1 auto;
   }
-}
-
-.display-toggle {
-  @include ctl-segmented;
-
-  > button {
-    min-width: calc(var(--ctl-h) - 6px);
-  }
-}
-
-.ctl-switch {
-  @include ctl-switch;
 }

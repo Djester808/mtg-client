@@ -1,0 +1,120 @@
+import { CommonModule } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  Input,
+  OnChanges,
+  Output,
+  ViewChild,
+} from '@angular/core';
+import type {
+  CollectionDensity,
+  CollectionLayout,
+} from '../../collection/collection-detail/collection-detail.component';
+import { SortBy, SortDir } from '../../models/card-filters';
+import { CARD_GROUP_OPTIONS, CardGroupMode } from '../../services/card-grid-filter.service';
+import { SelectMenuComponent } from '../select-menu/select-menu.component';
+
+const SORTS: Record<SortBy, string> = {
+  name: 'Name',
+  cmc: 'CMC',
+  set: 'Set',
+  rarity: 'Rarity',
+  price: 'Price',
+  quantity: 'Quantity',
+  added: 'Added',
+};
+
+@Component({
+  selector: 'app-collection-view',
+  standalone: true,
+  imports: [CommonModule, SelectMenuComponent],
+  templateUrl: './collection-view.component.html',
+  styleUrls: ['./collection-view.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class CollectionViewComponent implements OnChanges {
+  @Input({ required: true }) layout!: CollectionLayout;
+  @Input({ required: true }) group!: CardGroupMode;
+  @Input({ required: true }) sort!: SortBy;
+  @Input({ required: true }) direction!: SortDir;
+  @Input({ required: true }) density!: CollectionDensity;
+  @Input({ required: true }) text!: boolean;
+  @Input({ required: true }) zoom!: number;
+  @Input({ required: true }) merged!: boolean;
+  @Output() layoutChange = new EventEmitter<CollectionLayout>();
+  @Output() build = new EventEmitter<void>();
+  @Output() groupChange = new EventEmitter<CardGroupMode>();
+  @Output() sortChange = new EventEmitter<SortBy>();
+  @Output() reverse = new EventEmitter<void>();
+  @Output() densityChange = new EventEmitter<CollectionDensity>();
+  @Output() textChange = new EventEmitter<boolean>();
+  @Output() zoomChange = new EventEmitter<number>();
+  @Output() mergeChange = new EventEmitter<void>();
+  @Output() resetView = new EventEmitter<void>();
+  @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
+  @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
+  @ViewChild('first', { static: true }) private first!: ElementRef<HTMLButtonElement>;
+  readonly groups = CARD_GROUP_OPTIONS;
+  readonly sorts = Object.entries(SORTS);
+  readonly densities = ['full', 'half', 'name'] as const;
+  summary = '';
+  displayIndex = 0;
+  expanded = false;
+
+  ngOnChanges(): void {
+    const layout = this.layout === 'list' ? 'List' : 'Grid';
+    const group = this.groups.find((option) => option.value === this.group);
+    const order =
+      this.group === 'none'
+        ? SORTS[this.sort] + (this.direction === 'desc' ? ' ↓' : ' ↑')
+        : 'by ' + group?.label;
+    this.summary = layout + ' · ' + order;
+    this.displayIndex =
+      this.layout === 'list'
+        ? Number(this.text)
+        : this.text
+          ? 3
+          : this.densities.indexOf(this.density);
+  }
+
+  toggle(): void {
+    if (this.expanded) {
+      this.close();
+      return;
+    }
+    const rect = this.trigger.nativeElement.getBoundingClientRect();
+    const panel = this.panel.nativeElement;
+    panel.style.setProperty('--anchor', window.innerWidth - rect.right + 'px');
+    panel.style.setProperty('--start', rect.bottom + 8 + 'px');
+    this.expanded = true;
+    panel.showPopover();
+    panel.scrollTop = 0;
+    this.first.nativeElement.focus({ preventScroll: true });
+  }
+
+  close(returnFocus = true): void {
+    this.panel.nativeElement.hidePopover();
+    this.expanded = false;
+    if (returnFocus) this.trigger.nativeElement.focus({ preventScroll: true });
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  escape(event: Event): void {
+    if (!this.expanded || event.defaultPrevented || SelectMenuComponent.isAnyOpen()) return;
+    event.preventDefault();
+    this.close();
+  }
+
+  @HostListener('document:pointerdown', ['$event'])
+  @HostListener('document:focusin', ['$event'])
+  outside(event: Event): void {
+    if (!this.expanded) return;
+    const node = event.target as Node;
+    if (!this.panel.nativeElement.contains(node) && !this.trigger.nativeElement.contains(node))
+      this.close(event.type === 'pointerdown');
+  }
+}
