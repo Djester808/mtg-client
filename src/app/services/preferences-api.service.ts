@@ -1,91 +1,133 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
-import { catchError, tap } from 'rxjs/operators';
+import {
+  EMPTY,
+  Observable,
+  ReplaySubject,
+  Subject,
+  catchError,
+  concatAll,
+  concatMap,
+  defer,
+  filter,
+  finalize,
+  map,
+  of,
+  tap,
+  timeout,
+} from 'rxjs';
+import { storedAuth } from './auth-storage';
+import { loadDisplay, saveDisplay, validPreferences } from './display-storage';
 
-/**
- * Adding a field here needs four edits, not one: the type, `LS_KEYS`, and a branch in each
- * of `readLocalStorage`/`writeLocalStorage`. They are written out by hand so a value is
- * validated on the way back in — localStorage holds whatever a previous version wrote, and
- * a stale string reaching a component as a layout mode renders an empty grid.
- */
+/** Optional on older servers and on accounts that have not yet made a choice. */
 export interface UserPreferences {
   deckLayout?: 'list' | 'visual';
   forumLayout?: 'list' | 'visual' | 'text';
-  /** A CardGroupMode — widened from type/cmc/name when the forum adopted the shared bar. */
   forumSort?: string;
   collectionLayout?: 'list' | 'visual';
-  /** A CardGroupMode. Kept loose here so the service does not depend on the grid module. */
   collectionGroup?: string;
+  collectionZoom?: number;
+  collectionSwapMode?: boolean;
 }
 
-const LS_KEYS: Record<keyof UserPreferences, string> = {
-  deckLayout: 'pref.deckLayout',
-  forumLayout: 'pref.forumLayout',
-  forumSort: 'pref.forumSort',
-  collectionLayout: 'pref.collectionLayout',
-  collectionGroup: 'pref.collectionGroup',
-};
-
-/** The group modes a stored preference may name; anything else is ignored on read. */
-const GROUP_MODES = [
-  'none',
-  'price',
-  'month',
-  'cmc',
-  'type',
-  'creature-split',
-  'name',
-  'subtype',
-  'color',
-  'color-identity',
-  'rarity',
-  'artist',
-  'set',
-];
+interface DisplaySession {
+  owner: string;
+  /** Only a successful GET supplies a safe starting point for full replacement. */
+  profile?: UserPreferences;
+  local: UserPreferences;
+  pending: UserPreferences[];
+  operations: Subject<Observable<unknown>>;
+}
 
 @Injectable({ providedIn: 'root' })
 export class PreferencesApiService {
   private readonly base = '/api/preferences';
+  // A dropped connection must not hold every later display change behind it.
+  private readonly waitMs = 20000;
+  private session?: DisplaySession;
 
   constructor(private http: HttpClient) {}
 
   load(): Observable<UserPreferences> {
-    return this.http.get<UserPreferences>(this.base).pipe(
-      tap((prefs) => this.writeLocalStorage(prefs)),
-      catchError(() => of(this.readLocalStorage())),
+    return defer(() => {
+      const session = this.account();
+      if (!session) return of({});
+      const result = new ReplaySubject<UserPreferences>(1);
+      session.operations.next(
+        this.read(session).pipe(
+          tap(() => result.next(session.local)),
+          finalize(() => result.complete()),
+        ),
+      );
+      return result;
+    });
+  }
+
+  /** PUT replaces the blob. Serialize reads and changes so a late response cannot undo a newer choice. */
+  save(prefs: UserPreferences): void {
+    const session = this.account();
+    if (!session) return;
+    const change = validPreferences(prefs);
+    session.pending.push(change);
+    this.remember(session);
+    session.operations.next(
+      defer(() => (session.profile ? of(session.profile) : this.read(session))).pipe(
+        concatMap((profile) => {
+          if (!profile || !this.active(session)) return EMPTY;
+          session.profile = { ...profile, ...change };
+          return this.http.put(this.base, session.profile).pipe(timeout(this.waitMs));
+        }),
+        catchError(() => EMPTY),
+        finalize(() => session.pending.shift()),
+      ),
     );
   }
 
-  save(prefs: UserPreferences): void {
-    this.writeLocalStorage(prefs);
-    this.http
-      .put<UserPreferences>(this.base, prefs)
-      .pipe(catchError(() => of(null)))
-      .subscribe();
+  private read(session: DisplaySession) {
+    return defer(() =>
+      this.active(session) ? this.http.get<UserPreferences>(this.base) : EMPTY,
+    ).pipe(
+      timeout(this.waitMs),
+      filter(() => this.active(session)),
+      map((remote) => {
+        const profile = validPreferences(remote);
+        // Keep a device-only choice until the first account save. An explicit false wins.
+        if (session.local.collectionZoom !== undefined)
+          profile.collectionZoom ??= session.local.collectionZoom;
+        if (session.local.collectionSwapMode !== undefined)
+          profile.collectionSwapMode ??= session.local.collectionSwapMode;
+        session.profile = profile;
+        this.remember(session);
+        return profile;
+      }),
+      catchError(() => {
+        session.profile = undefined;
+        return this.active(session) ? of(null) : EMPTY;
+      }),
+    );
   }
 
-  private readLocalStorage(): UserPreferences {
-    const prefs: UserPreferences = {};
-    const dl = localStorage.getItem(LS_KEYS.deckLayout);
-    if (dl === 'list' || dl === 'visual') prefs.deckLayout = dl;
-    const fl = localStorage.getItem(LS_KEYS.forumLayout);
-    if (fl === 'list' || fl === 'visual' || fl === 'text') prefs.forumLayout = fl;
-    const fs = localStorage.getItem(LS_KEYS.forumSort);
-    if (fs && GROUP_MODES.includes(fs)) prefs.forumSort = fs;
-    const cl = localStorage.getItem(LS_KEYS.collectionLayout);
-    if (cl === 'list' || cl === 'visual') prefs.collectionLayout = cl;
-    const cg = localStorage.getItem(LS_KEYS.collectionGroup);
-    if (cg && GROUP_MODES.includes(cg)) prefs.collectionGroup = cg;
-    return prefs;
+  private remember(session: DisplaySession) {
+    // A user can interact before load finishes. Render queued choices immediately.
+    session.local = Object.assign({}, session.profile ?? session.local, ...session.pending);
+    saveDisplay(session.owner, session.local);
   }
 
-  private writeLocalStorage(prefs: UserPreferences): void {
-    if (prefs.deckLayout) localStorage.setItem(LS_KEYS.deckLayout, prefs.deckLayout);
-    if (prefs.forumLayout) localStorage.setItem(LS_KEYS.forumLayout, prefs.forumLayout);
-    if (prefs.forumSort) localStorage.setItem(LS_KEYS.forumSort, prefs.forumSort);
-    if (prefs.collectionLayout)
-      localStorage.setItem(LS_KEYS.collectionLayout, prefs.collectionLayout);
-    if (prefs.collectionGroup) localStorage.setItem(LS_KEYS.collectionGroup, prefs.collectionGroup);
+  private account() {
+    const owner = storedAuth('auth_username')?.toLowerCase();
+    if (!owner) {
+      this.session = undefined;
+      return undefined;
+    }
+    if (this.session?.owner !== owner) {
+      const operations = new Subject<Observable<unknown>>();
+      operations.pipe(concatAll()).subscribe();
+      this.session = { owner, local: loadDisplay(owner), pending: [], operations };
+    }
+    return this.session;
+  }
+
+  private active(session: DisplaySession) {
+    return this.session === session && session.owner === storedAuth('auth_username')?.toLowerCase();
   }
 }
