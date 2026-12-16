@@ -1240,7 +1240,11 @@ describe('CollectionDetailComponent — refused query', () => {
   it('keeps a language clearable when fetching names fails', async () => {
     const { fixture, request, menu } = await renderLanguage('ja');
     expect(menu.textContent?.trim()).toBe('ja');
-    request.flush('unavailable', { status: 503, statusText: 'Unavailable' });
+    fakeAsync(() => {
+      request.flush('unavailable', { status: 503, statusText: 'Unavailable' });
+      // Settle deferred RxJS errors in this spec, even if the fallback is broken.
+      tick();
+    })();
     fixture.detectChanges();
     expect(menu.textContent?.trim()).toBe('ja');
     menu.click();
