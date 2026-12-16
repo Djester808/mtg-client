@@ -113,6 +113,17 @@ body:has(.status-line.is-up)
   --ctl-pad-x-tight: 6px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
+  // The smallest text the app draws: count pills, strip labels, captions (MtgEngine#413).
+  --type-min: 12px;
+  // Owned-count pills on card tiles. Near-opaque so the count keeps 4.5:1 over any art.
+  --pill-ink: #4ade80;
+  --pill-bg: rgba(8, 20, 12, 0.92);
+  --pill-border: rgba(74, 222, 128, 0.45);
+  --pill-foil-ink: var(--accent-text);
+  --pill-foil-bg: rgba(24, 18, 6, 0.92);
+  --pill-foil-border: rgba(184, 0, 224, 0.5);
+  // The gap inside and around a tile's overlaid controls (strip padding, Flip's inset).
+  --tile-gap: 4px;
   // A popover or menu's surface (the header's Export menu).
   --ctl-popover-bg: #16161a;
   --ctl-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
@@ -502,22 +513,24 @@ body.is-dragging-card * {
 }
 
 .qty-pill {
-  // Zoom-scaled: at 175% a fixed 11px pill reads as a speck against the card art.
-  font-size: calc(11px * var(--card-zoom, 1));
+  // Zoom-scaled above 100% (at 175% a fixed pill reads as a speck against the card art),
+  // never under the smallest text size below it (MtgEngine#413).
+  font-size: calc(var(--type-min) * max(1, var(--card-zoom, 1)));
   font-weight: 700;
   line-height: 1;
-  color: #4ade80;
-  background: rgba(8, 20, 12, 0.85);
-  border: 1px solid rgba(74, 222, 128, 0.45);
-  border-radius: calc(8px * var(--card-zoom, 1));
-  padding: calc(4px * var(--card-zoom, 1)) calc(7px * var(--card-zoom, 1));
+  color: var(--pill-ink);
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  border-radius: calc(var(--ctl-radius) * var(--card-zoom, 1));
+  padding: calc(var(--tile-gap) * var(--card-zoom, 1))
+    calc(2 * var(--tile-gap) * var(--card-zoom, 1));
   white-space: nowrap;
 }
 
 .qty-pill--foil {
-  color: var(--gold, #b800e0);
-  background: rgba(24, 18, 6, 0.85);
-  border-color: rgba(184, 0, 224, 0.5);
+  color: var(--pill-foil-ink);
+  background: var(--pill-foil-bg);
+  border-color: var(--pill-foil-border);
 }
 
 /*
@@ -6676,7 +6689,8 @@ app-deck-detail {
   color: var(--text-primary);
   font-size: calc(14px * var(--card-zoom, 1));
   line-height: 1;
-  padding: calc(5px * var(--card-zoom, 1)) calc(7px * var(--card-zoom, 1));
+  padding: calc(var(--tile-gap) * var(--card-zoom, 1))
+    calc(2 * var(--tile-gap) * var(--card-zoom, 1));
   cursor: pointer;
   transition:
     color 0.15s,
@@ -6692,22 +6706,39 @@ app-deck-detail {
   }
 }
 
-// Keep Flip clear of the collection's quantity strip. Touch uses a separate sheet.
+// Collection tiles (MtgEngine#411): Flip sits in the art's lower-left corner, off the name
+// line and the count pills (top right) and clear of the P/T box (lower right). When the
+// quantity strip rises it rides up on the strip's top edge, with the strip's own slide, so
+// no control ever covers another. `--strip-h` and the tile widths come from the collection
+// grid; a tile too narrow for the strip is a thumbnail and the dialog carries Flip.
 app-collection-detail .card-tile {
   .ct-flip {
     min-width: var(--ctl-h);
     min-height: var(--ctl-h);
+    inset: auto auto var(--tile-gap) var(--tile-gap);
+    transition:
+      translate 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+      color var(--dur-hover),
+      border-color var(--dur-hover);
+
+    @include tile-upto($tile-strip-min) {
+      display: none;
+    }
   }
 
   &.is-selectable .ct-flip {
     display: none;
   }
 
-  @media (hover: hover) {
-    .ct-flip {
-      $offset: calc(5px * var(--card-zoom, 1));
-      inset: $offset auto auto $offset;
+  @include can-hover {
+    &:is(:hover, :focus-within) .ct-flip {
+      translate: 0 calc(-1 * var(--strip-h));
     }
+  }
+
+  // On touch the strip rises only for a key on one of its own controls.
+  &:has(.card-bottom :focus-visible) .ct-flip {
+    translate: 0 calc(-1 * var(--strip-h));
   }
 }
 
