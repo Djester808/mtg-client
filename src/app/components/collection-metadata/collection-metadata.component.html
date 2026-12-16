@@ -1,6 +1,8 @@
 <section class="collection-metadata">
   <h3>Owned card details</h3>
-  <p>Purchase details are private to you. Changes apply only to the selected finish.</p>
+  <p>
+    Condition, purchase details and tags apply to the selected finish. Purchase details are private.
+  </p>
   <div class="cm-field cm-finish">
     <span class="cm-label" aria-hidden="true">Finish</span>
     <app-select-menu
@@ -34,6 +36,26 @@
         [value]="condition"
         (valueChange)="condition = $event"
       />
+    </div>
+    <div class="cm-field" *ngIf="canFile">
+      <span>Location</span>
+      <app-location-select
+        [value]="location"
+        [disabled]="busy()"
+        (chosen)="locationDraft = $event"
+      />
+      <small *ngIf="language !== originalLanguage; else shared">
+        {{
+          locationDraft === undefined
+            ? 'Keep the destination location, or bring this location to a new row.'
+            : 'This change applies to all finishes on the destination row.'
+        }}
+      </small>
+      <ng-template #shared
+        ><small
+          >All finishes of this printing in the selected language share a location.</small
+        ></ng-template
+      >
     </div>
     <label
       >Purchase price<input

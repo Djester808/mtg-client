@@ -89,6 +89,7 @@
           [collectionId]="modalCol.id"
           [rowId]="viewed.id"
           [quantities]="viewed"
+          [canFile]="modalCol.kind !== 'wishlist'"
           (languageChanged)="modalLanguage = $event"
           (saved)="saved.emit(modalCol.id)"
         />

@@ -66,6 +66,10 @@
   app-select-menu {
     @include form-select;
   }
+  small {
+    color: var(--text-secondary);
+    line-height: 1.45;
+  }
 }
 
 // Finish sits outside the form; this matches the form's own gap, so Finish → Language is
