@@ -154,9 +154,9 @@
             cgfView
             class="collection-select"
             type="button"
-            [attr.aria-pressed]="selectMode"
-            (click)="toggleSelectMode()"
-            [disabled]="offline() && !selectMode"
+            [attr.aria-pressed]="moves.selectMode"
+            (click)="moves.toggleSelectMode()"
+            [disabled]="offline() && !moves.selectMode"
             title="Select several cards to move at once"
           >
             <i class="bi bi-check2-square" aria-hidden="true"></i> Select
@@ -248,15 +248,15 @@
                 <button
                   class="col-text-row"
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
-                  [class.is-selectable]="selectMode"
-                  [class.is-selected]="selectMode && isSelected(card)"
-                  (click)="selectMode ? toggleSelected(card, $event) : openCard(card)"
+                  [class.is-selectable]="moves.selectMode"
+                  [class.is-selected]="moves.selectMode && moves.isSelected(card)"
+                  (click)="moves.selectMode ? moves.toggleSelected(card, $event) : openCard(card)"
                   (mouseenter)="onCardHover(card)"
                   (mouseleave)="onCardLeave()"
                 >
                   <ng-container *appVirtualContent>
-                    <span class="col-text-check" *ngIf="selectMode">
-                      <i class="bi" [class.bi-check-lg]="isSelected(card)"></i>
+                    <span class="col-text-check" *ngIf="moves.selectMode">
+                      <i class="bi" [class.bi-check-lg]="moves.isSelected(card)"></i>
                     </span>
                     <span class="col-text-qty">{{
                       card.quantity + card.quantityFoil + (card.quantityEtched ?? 0)
@@ -286,20 +286,20 @@
                     <!-- Selection checkbox, only while picking cards for a bulk move -->
                     <button
                       class="tile-select"
-                      *ngIf="selectMode"
-                      [class.is-checked]="isSelected(card)"
-                      (click)="toggleSelected(card, $event)"
-                      [attr.aria-pressed]="isSelected(card)"
-                      [title]="isSelected(card) ? 'Deselect' : 'Select'"
+                      *ngIf="moves.selectMode"
+                      [class.is-checked]="moves.isSelected(card)"
+                      (click)="moves.toggleSelected(card, $event)"
+                      [attr.aria-pressed]="moves.isSelected(card)"
+                      [title]="moves.isSelected(card) ? 'Deselect' : 'Select'"
                     >
-                      <i class="bi" [class.bi-check-lg]="isSelected(card)"></i>
+                      <i class="bi" [class.bi-check-lg]="moves.isSelected(card)"></i>
                     </button>
                     <!-- Visual tile -->
                     <app-card-tile
                       class="card-tile"
-                      [class.is-selectable]="selectMode"
-                      [class.is-selected]="selectMode && isSelected(card)"
-                      (click)="selectMode && toggleSelected(card, $event)"
+                      [class.is-selectable]="moves.selectMode"
+                      [class.is-selected]="moves.selectMode && moves.isSelected(card)"
+                      (click)="moves.selectMode && moves.toggleSelected(card, $event)"
                       [class.is-foil]="card.quantityFoil > 0"
                       [class.has-info]="tileInfoId === card.id"
                       [card]="card"
@@ -428,54 +428,49 @@
   <!-- ---- Card detail modal ----------------------------------- -->
   <app-collection-card-modal
     [groupedTotals]="groupedTotalsFor"
-    (move)="openMove($event)"
+    (move)="moves.openMove($event)"
     (saved)="refreshDetails($event)"
   />
 
   <!-- Selection bar: slides up while picking cards, so the count and the action are
        always visible without scrolling back to the toolbar. -->
-  <div class="select-bar" *ngIf="selectMode && (collection$ | async) as selCol">
-    <span class="select-count"> {{ selectedIds.size }} selected </span>
-    <button class="select-link" (click)="selectAll(selCol)">Select all shown</button>
-    <button class="select-link" (click)="clearSelection()" [disabled]="!selectedIds.size">
-      Clear
-    </button>
-    <span class="select-fill"></span>
-    <button class="select-move-btn" [disabled]="!selectedIds.size" (click)="openBulkMove()">
-      <i class="bi bi-box-arrow-right"></i> Move to…
-    </button>
-    <button class="select-link" [disabled]="!selectedIds.size" (click)="bulkDetailsOpen = true">
-      Edit selected…
-    </button>
-    <button class="select-link" (click)="toggleSelectMode()">Done</button>
-  </div>
+  <app-collection-select-bar
+    class="select-bar"
+    *ngIf="moves.selectMode && (collection$ | async) as selCol"
+    [count]="moves.selectedIds.size"
+    (selectAll)="moves.selectAll(filteredCards(selCol))"
+    (clear)="moves.clearSelection()"
+    (move)="moves.openBulkMove()"
+    (edit)="bulkDetailsOpen = true"
+    (done)="moves.toggleSelectMode()"
+  />
 
   <!-- Bulk move dialog — same picker as the single-card move. -->
   <app-collection-picker-dialog
-    *ngIf="bulkMoveOpen"
+    *ngIf="moves.bulkMoveOpen"
     heading="Move Cards"
-    [lead]="bulkMoveLead"
-    [targets]="(moveTargets$ | async) ?? []"
+    [lead]="moves.bulkMoveLead"
+    [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"
     emptyText="You need another collection to move these cards to."
-    (confirmed)="confirmBulkMove($event.targetId)"
-    (closed)="closeBulkMove()"
+    (confirmed)="moves.confirmBulkMove($event.targetId)"
+    (closed)="moves.closeBulkMove()"
   ></app-collection-picker-dialog>
 
   <!-- Move-card dialog (shared with the list's merge dialog). -->
   <app-collection-picker-dialog
-    *ngIf="moveCard as moving"
+    *ngIf="moves.moveCard as moving"
     heading="Move Card"
-    [lead]="moveLead(moving)"
-    [targets]="(moveTargets$ | async) ?? []"
+    [lead]="moves.moveLead(moving)"
+    [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"
     emptyText="You need another collection to move this card to."
     [quantities]="moving"
     [allowCreate]="true"
-    [error]="moveError"
-    [busy]="moveBusy"
-    (confirmed)="confirmMove(moving, $event.targetId, $event)"
-    (closed)="closeMove()"
+    [error]="moves.moveError"
+    [busy]="moves.moveBusy"
+    (confirmed)="moves.confirmMove(moving, $event.targetId, $event)"
+    (closed)="moves.closeMove()"
   ></app-collection-picker-dialog>
 </div>
 
@@ -483,7 +478,7 @@
   *ngIf="collection$ | async as toolsCollection"
   [open]="bulkDetailsOpen"
   [collectionId]="toolsCollection.id"
-  [selectedIds]="selectedIds"
+  [selectedIds]="moves.selectedIds"
   (closed)="bulkDetailsOpen = false"
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />
