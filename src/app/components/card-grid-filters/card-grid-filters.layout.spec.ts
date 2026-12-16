@@ -370,8 +370,10 @@ describe('Collection bar layout (owned-copy filters)', () => {
 
   it('lays the owned-copy filters on one line with one bottom edge, at the control height', () => {
     const bar = renderCollectionBar(1520);
+    // The collection opts into the shared control sizes, including the language menu.
+    bar.classList.add('ctl-panel');
     const fields = Array.from(
-      bar.querySelectorAll<HTMLElement>('.owned-field select, .owned-field input'),
+      bar.querySelectorAll<HTMLElement>('.owned-field :is(select, input, .asm-btn)'),
     );
     const checks = Array.from(bar.querySelectorAll<HTMLElement>('.owned-check'));
     expect(checks.map((c) => c.textContent!.trim())).toEqual([
@@ -382,13 +384,16 @@ describe('Collection bar layout (owned-copy filters)', () => {
     ]);
     const controls = fields.concat(checks);
     expect(controls.length).toBe(8);
-    for (const c of controls) {
-      expect(Math.round(c.getBoundingClientRect().height))
-        .withContext(`${c.textContent || c.tagName} height`)
-        .toBe(44);
+    for (const height of [36, 44]) {
+      bar.style.setProperty('--ctl-h', `${height}px`);
+      for (const c of controls) {
+        expect(Math.round(c.getBoundingClientRect().height))
+          .withContext(`${c.textContent || c.tagName} height`)
+          .toBe(height);
+      }
+      const bottoms = new Set(controls.map((c) => Math.round(c.getBoundingClientRect().bottom)));
+      expect(bottoms.size).withContext('controls on more than one bottom edge').toBe(1);
     }
-    const bottoms = new Set(controls.map((c) => Math.round(c.getBoundingClientRect().bottom)));
-    expect(bottoms.size).withContext('controls on more than one bottom edge').toBe(1);
   });
 
   it('gives the owned-copy filters one block, and the deck’s bar none at all', () => {

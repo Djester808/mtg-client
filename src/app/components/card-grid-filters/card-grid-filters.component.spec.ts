@@ -1,7 +1,9 @@
 import { ChangeDetectorRef, ElementRef, NgZone } from '@angular/core';
+import { fakeAsync, tick } from '@angular/core/testing';
 import { CardGridFiltersComponent, gridMenuPlacement } from './card-grid-filters.component';
 import { CardFilters } from '../../models/card-filters';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { SelectMenuComponent } from '../select-menu/select-menu.component';
 
 /**
  * No TestBed: the bar's job is to mutate the caller's CardFilters and say so, which is
@@ -116,6 +118,30 @@ describe('CardGridFiltersComponent', () => {
     expect(c.filters.set).toBeNull();
   });
 
+  it('keeps the language picker in view after layout only while it retains focus', fakeAsync(() => {
+    const { c, changes } = make();
+    const field = document.createElement('div');
+    const trigger = document.createElement('button');
+    field.append(trigger);
+    document.body.append(field);
+    const scroll = spyOn(field, 'scrollIntoView');
+    try {
+      trigger.focus();
+      c.onLanguage('ja', field);
+      expect(c.filters.language).toBe('ja');
+      expect(changes.length).toBe(1);
+      expect(scroll).not.toHaveBeenCalled();
+      tick(16);
+      expect(scroll).toHaveBeenCalledOnceWith({ block: 'nearest' });
+      c.onLanguage('', field);
+      trigger.blur();
+      tick(16);
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      field.remove();
+    }
+  }));
+
   it('wraps single-select facets as one-entry sets for the chip rows', () => {
     const { c } = make();
     c.onToggleCmc('3');
@@ -187,8 +213,23 @@ describe('CardGridFiltersComponent', () => {
   it('closes the controls menu on Escape', () => {
     const { c } = make();
     c.menuOpen = true;
-    c.onEscape();
+    c.onEscape(new KeyboardEvent('keydown'));
     expect(c.menuOpen).toBeFalse();
+  });
+
+  it('leaves Escape to a nested picker whichever document listener runs first', () => {
+    const { c, marks } = make();
+    const escape = new KeyboardEvent('keydown', { cancelable: true });
+    c.onEscape(escape);
+    expect(marks.count).toBe(0);
+    c.menuOpen = true;
+    const open = spyOn(SelectMenuComponent, 'isAnyOpen').and.returnValue(true);
+    c.onEscape(escape);
+    expect(c.menuOpen).toBeTrue();
+    open.and.returnValue(false);
+    escape.preventDefault();
+    c.onEscape(escape);
+    expect(c.menuOpen).toBeTrue();
   });
 
   it('clearing resets every facet, the query included', () => {

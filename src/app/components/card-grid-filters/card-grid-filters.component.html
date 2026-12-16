@@ -153,14 +153,15 @@
           <option>DMG</option>
         </select></label
       >
-      <label class="owned-field"
-        ><span class="cgf-label">Language</span
-        ><input
-          placeholder="Language code"
-          maxlength="32"
-          [(ngModel)]="filters.language"
-          (ngModelChange)="filtersChange.emit()"
-      /></label>
+      <div class="owned-field" #languageField>
+        <span class="cgf-label">Language</span>
+        <app-select-menu
+          ariaLabel="Language"
+          [options]="languages | languageOptions: filters.language : 'Any language'"
+          [value]="filters.language"
+          (valueChange)="onLanguage($event, languageField)"
+        ></app-select-menu>
+      </div>
       <label class="owned-field"
         ><span class="cgf-label">Tag</span
         ><input

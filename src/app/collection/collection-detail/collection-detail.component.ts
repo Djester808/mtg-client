@@ -56,6 +56,7 @@ import {
 } from '../../services/card-grid-filter.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CardFilters } from '../../models/card-filters';
+import { CardLanguagesService } from '../../services/card-languages.service';
 import { printingOption, setCodeOption } from '../../utils/printing-options';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -928,6 +929,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // *controls* are app-card-grid-filters and the *rules* (what matches, how it sorts, how
   // copies group) are CardGridFilterService; this component owns neither, only the state.
   readonly filters = new CardFilters();
+  readonly languages$ = inject(CardLanguagesService)
+    .languages()
+    .pipe(catchError(() => of(null)));
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {

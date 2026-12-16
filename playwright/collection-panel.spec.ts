@@ -63,6 +63,48 @@ function panelGeometry(page: Page) {
   });
 }
 
+test('selects a language by name and sends its code, then clears the filter', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and mouse');
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  await page.locator('.cgf-menu-btn').first().click();
+  const menu = page.getByRole('combobox', { name: /^Language: / });
+  await expect(menu).toHaveText('Any language');
+  await expect(menu).toHaveCSS('height', info.project.use.hasTouch ? '44px' : '36px');
+  // A real user scrolls the field into view before tapping it. A scroll closes fixed menus.
+  // Start at the scrollport edge. Applying the first filter can add a Clear row above.
+  await menu.evaluate((el) => {
+    el.scrollIntoView({ block: 'end' });
+    el.closest('.cgf-clusters')!.scrollBy(0, 12);
+  });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await menu.click();
+  const languages: { name: string }[] = JSON.parse(
+    readFileSync(join(__dirname, 'fixtures', 'card-languages.json'), 'utf8'),
+  );
+  const options = page.getByRole('listbox').getByRole('option');
+  await expect(options).toHaveText(['Any language', ...languages.map((l) => l.name)]);
+  for (const [name, code] of [
+    ['Japanese', 'ja'],
+    ['Any language', ''],
+  ]) {
+    const request = page.waitForRequest(`**/api/collections/${BINDER}/query`);
+    await page.getByRole('option', { name, exact: true }).click();
+    expect((await request).postDataJSON().language).toBe(code);
+    await expect(menu).toHaveText(name);
+    await expect(menu).toBeInViewport({ ratio: 1, timeout: 3000 });
+    await menu.press('Enter');
+    await expect(options).toHaveCount(languages.length + 1);
+  }
+  await page.keyboard.press('Escape');
+  await expect(options).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  noUnansweredApi(api);
+});
+
 test.describe('collection filter panel on a phone', () => {
   test.beforeEach(({ page }, info) => {
     test.skip(info.project.name !== 'se-375', 'one phone project drives every width');

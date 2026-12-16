@@ -67,5 +67,13 @@ describe('languageOptions pipe', () => {
 
   it('offers only the stored value while the list has not arrived', () => {
     expect(pipe.transform(null, 'ja')).toEqual([{ value: 'ja', label: 'ja' }]);
+    expect(pipe.transform(null, '')).toEqual([{ value: '', label: '' }]);
+  });
+
+  it('keeps a filter clearable when the list is unavailable or lacks the selected code', () => {
+    const any = { value: '', label: 'Any language' };
+    expect(pipe.transform(null, '', any.label)).toEqual([any]);
+    expect(pipe.transform(null, 'ja', any.label)).toEqual([any, { value: 'ja', label: 'ja' }]);
+    expect(pipe.transform(list, 'xx', any.label)).toEqual([any, ...pipe.transform(list, 'xx')]);
   });
 });

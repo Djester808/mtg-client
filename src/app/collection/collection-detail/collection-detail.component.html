@@ -120,6 +120,7 @@
           [serverQueryError]="(queryNotice$ | async) || col.pageData?.queryError || ''"
           [facets]="true"
           [ownableTypes]="true"
+          [languages]="languages$ | async"
           [sortControls]="true"
           [setOptions]="setFilterOptions(col)"
           [suggestions]="filterSuggestions(col)"

@@ -31,14 +31,16 @@ export class CardLanguagesService {
 /**
  * The language list as select options, named. A stored value the list does not know (or any
  * value while the list is still loading or failed) stays first, as its code, so showing the
- * picker never changes what is saved.
+ * picker never changes what is saved. A filter can prepend an explicit reset option.
  */
 @Pipe({ name: 'languageOptions', standalone: true })
 export class LanguageOptionsPipe implements PipeTransform {
-  transform(list: CardLanguage[] | null, current: string): SelectMenuOption[] {
+  transform(list: CardLanguage[] | null, current: string, anyLabel?: string): SelectMenuOption[] {
     const options = (list ?? []).map((l) => ({ value: l.code, label: l.name }));
-    return options.some((o) => o.value === current)
-      ? options
-      : [{ value: current, label: current }, ...options];
+    if ((!anyLabel || current) && !options.some((o) => o.value === current)) {
+      options.unshift({ value: current, label: current });
+    }
+    if (anyLabel) options.unshift({ value: '', label: anyLabel });
+    return options;
   }
 }

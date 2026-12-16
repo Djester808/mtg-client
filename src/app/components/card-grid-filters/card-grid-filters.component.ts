@@ -16,6 +16,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ownedPattern } from '../../utils/owned-query';
 import { CardFilters, SortBy } from '../../models/card-filters';
+import { CardLanguage, LanguageOptionsPipe } from '../../services/card-languages.service';
 import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { FilterFacetsComponent } from '../filter-facets/filter-facets.component';
 import { navBarBottom } from '../../shared/shell-metrics';
@@ -58,6 +59,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
     FilterChipsComponent,
     FilterFacetsComponent,
     SelectMenuComponent,
+    LanguageOptionsPipe,
   ],
   templateUrl: './card-grid-filters.component.html',
   styleUrls: ['./card-grid-filters.component.scss'],
@@ -134,6 +136,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
    * them the bar's three-band wide layout: see `:host(.has-owned)` in the stylesheet.
    */
   @Input() @HostBinding('class.has-owned') ownableTypes = false;
+  @Input() languages: CardLanguage[] | null = null;
 
   /**
    * The extra two also appear on a phone regardless: the bar sits one tap from the card
@@ -252,9 +255,9 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    if (this.menuOpen) {
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(event: Event): void {
+    if (this.menuOpen && !event.defaultPrevented && !SelectMenuComponent.isAnyOpen()) {
       this.menuOpen = false;
       this.cdr.markForCheck();
     }
@@ -347,6 +350,15 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   onSet(code: string): void {
     this.filters.selectSet(code === '__all' ? null : code);
     this.changed();
+  }
+
+  onLanguage(code: string, field: HTMLElement): void {
+    this.filters.language = code;
+    this.changed();
+    // Adding the Clear row above can move the focused picker below the panel edge.
+    requestAnimationFrame(() => {
+      if (field.contains(document.activeElement)) field.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   onSort(field: SortBy): void {
