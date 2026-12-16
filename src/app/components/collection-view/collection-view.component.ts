@@ -5,6 +5,7 @@ import {
   ElementRef,
   EventEmitter,
   HostListener,
+  inject,
   Input,
   OnChanges,
   Output,
@@ -15,7 +16,8 @@ import type {
   CollectionLayout,
 } from '../../collection/collection-detail/collection-detail.component';
 import { SortBy, SortDir } from '../../models/card-filters';
-import { CARD_GROUP_OPTIONS, CardGroupMode } from '../../services/card-grid-filter.service';
+import { CARD_GROUP_OPTIONS } from '../../services/card-grid-filter.service';
+import { BinderGroup, BinderLocations } from '../../services/binder-locations';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
 
 const SORTS: Record<SortBy, string> = {
@@ -38,7 +40,7 @@ const SORTS: Record<SortBy, string> = {
 })
 export class CollectionViewComponent implements OnChanges {
   @Input({ required: true }) layout!: CollectionLayout;
-  @Input({ required: true }) group!: CardGroupMode;
+  @Input({ required: true }) group!: BinderGroup;
   @Input({ required: true }) sort!: SortBy;
   @Input({ required: true }) direction!: SortDir;
   @Input({ required: true }) density!: CollectionDensity;
@@ -47,7 +49,7 @@ export class CollectionViewComponent implements OnChanges {
   @Input({ required: true }) merged!: boolean;
   @Output() layoutChange = new EventEmitter<CollectionLayout>();
   @Output() build = new EventEmitter<void>();
-  @Output() groupChange = new EventEmitter<CardGroupMode>();
+  @Output() groupChange = new EventEmitter<BinderGroup>();
   @Output() sortChange = new EventEmitter<SortBy>();
   @Output() reverse = new EventEmitter<void>();
   @Output() densityChange = new EventEmitter<CollectionDensity>();
@@ -58,7 +60,11 @@ export class CollectionViewComponent implements OnChanges {
   @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
   @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
   @ViewChild('first', { static: true }) private first!: ElementRef<HTMLButtonElement>;
-  readonly groups = CARD_GROUP_OPTIONS;
+  private readonly locations = inject(BinderLocations, { optional: true });
+  private readonly binderGroups = [...CARD_GROUP_OPTIONS, { value: 'location', label: 'Location' }];
+  get groups() {
+    return this.locations?.enabled() ? this.binderGroups : CARD_GROUP_OPTIONS;
+  }
   readonly sorts = Object.entries(SORTS);
   readonly densities = ['full', 'half', 'name'] as const;
   summary = '';

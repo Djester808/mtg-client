@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { CardFilterState } from '../models/card-filters';
 export interface CollectionPageRequest {
+  location?: string;
   page: number;
   pageSize: number;
   query?: string;

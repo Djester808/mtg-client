@@ -7,6 +7,7 @@ export type SortDir = 'asc' | 'desc';
  * rules can be a pure function of their inputs.
  */
 export interface CardFilterState {
+  location?: string;
   finish?: string;
   condition?: string;
   language?: string;
@@ -50,6 +51,7 @@ export const EMPTY_FILTER: CardFilterState = {
  * collection row carries its printing's rarity, so the grid filters on it like any other.
  */
 export class CardFilters {
+  location = '';
   finish = '';
   condition = '';
   language = '';
@@ -109,6 +111,7 @@ export class CardFilters {
 
   /** A collection's display order belongs to View, independent of the filters. */
   clearFilters(): void {
+    this.location = '';
     this.finish = '';
     this.condition = '';
     this.language = '';
@@ -127,6 +130,7 @@ export class CardFilters {
 
   get hasAny(): boolean {
     return (
+      !!this.location ||
       !!this.finish ||
       !!this.condition ||
       !!this.language ||
@@ -144,6 +148,7 @@ export class CardFilters {
   /** A snapshot for the pure filter service, which takes data and not this object. */
   toState(): CardFilterState {
     return {
+      ...(this.location && { location: this.location }),
       finish: this.finish,
       condition: this.condition,
       language: this.language,

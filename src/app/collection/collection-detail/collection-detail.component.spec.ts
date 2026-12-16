@@ -14,6 +14,9 @@ import { CollectionDensity, CollectionDetailComponent } from './collection-detai
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
+import { StorageLocationsService } from '../../services/storage-locations.service';
+import { BinderLocations } from '../../services/binder-locations';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
@@ -1079,6 +1082,98 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
 // The collection rendered one flat unlabelled grid until these were added; the grouping
 // itself is CardGridFilterService's and tested there, so these cover the wiring.
 
+describe('CollectionDetailComponent — location view', () => {
+  const boxes = {
+    list: () => [
+      { id: 'b', name: 'Binder' },
+      { id: 'd', name: 'Deck' },
+    ],
+    load: jasmine.createSpy('load'),
+  };
+  const cards = [
+    makeCollectionCard({ id: 'deck', storageLocationId: 'd' }),
+    makeCollectionCard({ id: 'binder', storageLocationId: 'b' }),
+  ];
+  beforeEach(async () => {
+    await setupTestBed();
+    boxes.load.calls.reset();
+    TestBed.overrideProvider(StorageLocationsService, { useValue: boxes });
+  });
+  it('keeps boxes distinct offline and refreshes names on re-entry after reconnect', () => {
+    let offline = true;
+    TestBed.overrideProvider(OfflineNoticeService, { useValue: { offline: () => offline } });
+    const col = makeCollection(cards);
+    show(TestBed.inject(MockStore), col);
+    const page = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+    page.ngOnInit();
+    page.setGroupMode('location');
+    expect(boxes.load).not.toHaveBeenCalled();
+    expect(
+      page
+        .getGroups(col)
+        .map((group) => group.key)
+        .sort(),
+    ).toEqual(['b', 'd']);
+    offline = false;
+    page.setGroupMode('none');
+    expect(boxes.load).not.toHaveBeenCalled();
+    page.setGroupMode('location');
+    expect(boxes.load.calls.count()).toBe(1);
+    page.setGroupMode('none');
+    expect(boxes.load.calls.count()).toBe(1);
+    page.setGroupMode('location');
+    expect(boxes.load.calls.count()).toBe(2);
+    expect(page.getGroups(col).map((group) => group.label)).toEqual(['Binder', 'Deck']);
+  });
+  for (const paged of [true, false])
+    it(
+      'separates copies across boxes and restores Merge printings for ' +
+        (paged ? 'paged' : 'local') +
+        ' cards',
+      () => {
+        const col = paged ? pagedCollection(cards) : makeCollection(cards);
+        show(TestBed.inject(MockStore), col);
+        const page = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+        page.ngOnInit();
+        page.groupSameCard = true;
+        expect(page.filteredCards(col).length).toBe(1);
+        page.setGroupMode('location');
+        expect(boxes.load).toHaveBeenCalledOnceWith(true);
+        expect(page.groupSameCard).toBeFalse();
+        expect(page.getGroups(col).map((g) => g.label)).toEqual(['Binder', 'Deck']);
+        if (paged)
+          expect(page.queries.get(col.id)).toEqual(
+            jasmine.objectContaining({ group: 'location', groupSameCard: false, page: 1 }),
+          );
+        page.setGroupMode('none');
+        expect(page.groupSameCard).toBeTrue();
+        expect(page.filteredCards(col).length).toBe(1);
+        if (paged) expect(page.queries.get(col.id).groupSameCard).toBeTrue();
+        page.groupSameCard = false;
+        page.setGroupMode('location');
+        page.setGroupMode('name');
+        expect(page.groupSameCard).toBeFalse();
+      },
+    );
+  for (const wishlist of [true, false])
+    it('restores location only for owned rows, wishlist ' + wishlist, () => {
+      const col = makeCollection(cards);
+      col.kind = wishlist ? 'wishlist' : 'collection';
+      show(TestBed.inject(MockStore), col);
+      (TestBed.inject(PreferencesApiService).load as jasmine.Spy).and.returnValue(
+        of({ collectionGroup: 'location' }),
+      );
+      const fixture = TestBed.createComponent(CollectionDetailComponent);
+      const page = fixture.componentInstance;
+      page.ngOnInit();
+      expect(fixture.debugElement.injector.get(BinderLocations).enabled()).toBe(!wishlist);
+      expect(page.groupMode).toBe(wishlist ? 'none' : 'location');
+      expect(boxes.load.calls.count()).toBe(wishlist ? 0 : 1);
+      show(TestBed.inject(MockStore), { ...col });
+      expect(boxes.load.calls.count()).toBe(wishlist ? 0 : 1);
+    });
+});
+
 describe('CollectionDetailComponent — display options', () => {
   let component: CollectionDetailComponent;
   let preferencesApi: jasmine.SpyObj<PreferencesApiService>;
@@ -1401,7 +1496,7 @@ describe('CollectionDetailComponent — refused query', () => {
     fixture.detectChanges();
     const request = TestBed.inject(HttpTestingController).expectOne('/api/collections/languages');
     const menu = fixture.nativeElement.querySelector(
-      '.owned-field [role="combobox"]',
+      '.owned-field [role="combobox"][aria-label^="Language:"]',
     ) as HTMLButtonElement;
     return { fixture, request, menu };
   }
@@ -2105,8 +2200,8 @@ describe('CollectionDetailComponent — one control system', () => {
         '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
       ) as NodeListOf<HTMLElement>,
     );
-    // Seven mana values, the Filters trigger, Set and four owned fields.
-    expect(els.length).toBe(13);
+    // Seven mana values, the Filters trigger, Set and five owned fields including Location.
+    expect(els.length).toBe(14);
     for (const el of els) {
       expect(type(el))
         .withContext(el.textContent?.trim() || el.className)
