@@ -15,7 +15,10 @@ test('finish actions stay in the art column and leave Save reachable at large te
   );
   await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
   await page.route('**/api/cards/sets', (r) => r.fulfill({ json: [] }));
-  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: [] }));
+  // A populated carousel leaves less height for art and wrapped actions.
+  const card = binder.cards[0];
+  const printing = { ...card.cardDetails, scryfallId: card.scryfallId };
+  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: [printing] }));
   await page.route('**/api/cards/*/rulings', (r) => r.fulfill({ json: [] }));
   await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
   await page.route('**/api/explore/cards/*', (r) => r.fulfill({ status: 404, json: {} }));
@@ -35,6 +38,7 @@ test('finish actions stay in the art column and leave Save reachable at large te
   await expect(save).toBeAttached();
   const actions = page.locator('.modal-btn-pair .modal-action-btn');
   await expect(actions).toHaveCount(6);
+  await expect(page.locator('.modal-printings-count')).toBeVisible();
   for (const width of desktop ? [1280] : [375, 320]) {
     await page.setViewportSize({ width, height: desktop ? 800 : 667 });
     for (const scale of ['1', '1.6']) {
@@ -61,6 +65,12 @@ test('finish actions stay in the art column and leave Save reachable at large te
       for (const { spill, height } of edges) {
         expect.soft(spill, `width ${width} scale ${scale}`).toBeLessThanOrEqual(0.5);
         expect.soft(height).toBeGreaterThanOrEqual(44);
+      }
+      if (desktop) {
+        const art = page.locator('.modal-art');
+        expect.soft(await art.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(150);
+        await actions.nth(3).click({ trial: true, timeout: 5000 });
+        await actions.first().click({ trial: true, timeout: 5000 });
       }
       await save.click({ trial: true, position: { x: 6, y: 12 }, timeout: 5000 });
     }
