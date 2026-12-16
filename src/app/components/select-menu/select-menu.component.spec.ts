@@ -519,16 +519,20 @@ describe('SelectMenuComponent', () => {
   it('ignores a pending ancestor scroll until the trigger actually moves', () => {
     const host = fixture.nativeElement as HTMLElement;
     const pane = document.createElement('div');
-    pane.style.cssText = 'height:100px;overflow:auto;';
+    pane.style.cssText = 'width:240px;height:100px;overflow:auto;';
     host.before(pane);
     pane.append(host);
-    host.style.cssText = 'display:block;height:500px;padding-top:150px;';
+    host.style.cssText = 'display:block;width:480px;height:500px;padding-top:150px;';
     try {
       pane.scrollTop = 120;
       button().click();
       pane.dispatchEvent(new Event('scroll'));
       expect(component.open).toBeTrue();
       pane.scrollTop = 140;
+      pane.dispatchEvent(new Event('scroll'));
+      expect(component.open).toBeFalse();
+      button().click();
+      pane.scrollLeft = 30;
       pane.dispatchEvent(new Event('scroll'));
       expect(component.open).toBeFalse();
     } finally {

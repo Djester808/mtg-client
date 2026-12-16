@@ -38,7 +38,10 @@ export class BinderChoices {
     this.unavailable.set(false);
     this.work = start.pipe(switchMap(() => this.api.filterChoices(this.id, prefix))).subscribe({
       next: ({ types, tags }) => {
-        this.types.set(SEARCH_TYPE_CHIPS.filter((t) => types.includes(t.code)));
+        // Keep familiar chips in shared order without dropping server types such as Battle.
+        const extra = new Set(types);
+        const known = SEARCH_TYPE_CHIPS.filter((chip) => extra.delete(chip.code));
+        this.types.set([...known, ...Array.from(extra, (code) => ({ code, label: code }))]);
         this.tags.set(tags);
       },
       error: () => this.unavailable.set(true),

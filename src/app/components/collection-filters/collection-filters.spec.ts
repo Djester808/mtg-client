@@ -104,6 +104,19 @@ describe('BinderChoices', () => {
     tick(200);
     http.expectNone(() => true);
   }));
+  it('keeps the shared type order and exposes additional binder types once', () => {
+    choices.open('a', '');
+    http
+      .expectOne(url)
+      .flush({ types: ['Battle', 'Land', 'Tribal', 'Creature', 'Battle'], tags: [] });
+    expect(choices.types().map((chip) => chip.code)).toEqual([
+      'Creature',
+      'Land',
+      'Battle',
+      'Tribal',
+    ]);
+  });
+
   it('opens once, cancels old requests immediately and debounces only typing', fakeAsync(() => {
     choices.open('a', '');
     const request = http.expectOne(url);

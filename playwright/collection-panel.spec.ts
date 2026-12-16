@@ -24,7 +24,7 @@ async function answerDetail(page: Page): Promise<void> {
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill(json(detail)));
   await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
   await page.route('**/api/collections/*/filter-choices', (r) =>
-    r.fulfill({ json: { types: ['Creature', 'Other'], tags: ['Trade', 'Trade night'] } }),
+    r.fulfill({ json: { types: ['Battle', 'Creature', 'Other'], tags: ['Trade', 'Trade night'] } }),
   );
   for (const card of JSON.parse(detail).cards) {
     await page.route(`**/api/cards/${card.oracleId}/printings`, (r) => r.fulfill(json('[]')));
@@ -78,10 +78,14 @@ test('filters the binder, counts tokens and returns focus after clearing', async
   await trigger.press('Enter');
   const panel = page.getByRole('dialog', { name: 'Filters' });
   await expect(panel.getByRole('button', { name: 'Done' })).toBeFocused({ timeout: 3000 });
-  await expect(panel.locator('[data-chips=types] button')).toHaveText(['Creature', 'Other']);
+  await expect(panel.locator('[data-chips=types] button')).toHaveText([
+    'Creature',
+    'Other',
+    'Battle',
+  ]);
   const reset = panel.getByRole('button', { name: 'Clear all filters' });
   await expect(reset).toBeDisabled();
-  for (const name of ['Creature', 'Green', 'Rare']) {
+  for (const name of ['Battle', 'Green', 'Rare']) {
     await panel.getByRole('button', { name, exact: true }).click();
   }
   await expect(trigger).toHaveText('Filters 3');
@@ -92,10 +96,14 @@ test('filters the binder, counts tokens and returns focus after clearing', async
     .getByRole('group', { name: 'Active filters' })
     .getByRole('button', { name: /^Remove / });
   await expect(tokens).toHaveCount(3);
+  await expect(tokens.first()).toHaveAccessibleName('Remove Type: Battle');
   await tokens.nth(1).press('Enter');
   await expect(tokens).toHaveCount(2);
   await expect(tokens.nth(1)).toBeFocused();
   await expect(trigger).toHaveText('Filters 2');
+  await tokens.first().press('Enter');
+  await expect(tokens).toHaveCount(1);
+  await expect(tokens.first()).toHaveAccessibleName('Remove Rarity: Rare');
   await page.getByRole('button', { name: 'Clear all', exact: true }).click();
   await expect(tokens).toHaveCount(0);
   await expect(trigger).toHaveText('Filters');
