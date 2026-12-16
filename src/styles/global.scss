@@ -3931,15 +3931,22 @@ app-deck-detail {
     }
   }
 
+  // A fallback label reserves the same overlap as the stack's negative margin.
+  .free-card.density-half,
+  .visual-card.density-half {
+    --stack-overlap: 70%;
+  }
+  .free-card.density-name,
+  .visual-card.density-name {
+    --stack-overlap: calc(140% - 32px);
+  }
+
   // Negative margin on the TOP of subsequent stacked cards so the last card's
   // full height is always included in the column's boundary (margin-bottom on
   // the last card is ignored when a drop-line sibling follows it).
-  .free-card.density-half ~ .free-card.density-half {
-    margin-top: calc(70% - 140%);
-  }
-
+  .free-card.density-half ~ .free-card.density-half,
   .free-card.density-name ~ .free-card.density-name {
-    margin-top: calc(32px - 140%);
+    margin-top: calc(-1 * var(--stack-overlap));
   }
 
   .free-empty {
@@ -4105,6 +4112,7 @@ app-deck-detail {
     .visual-card {
       flex: 0 0 auto;
       width: calc(140px * var(--card-zoom, 1));
+      --stack-overlap: 0px;
       margin-bottom: 0;
     }
 
@@ -4300,13 +4308,9 @@ app-deck-detail {
       }
     }
 
-    // ---- Half: show top 70% of column width per card ----
-    &.density-half {
-      margin-bottom: calc(70% - 140%);
-    }
-
+    &.density-half,
     &.density-name {
-      margin-bottom: calc(32px - 140%);
+      margin-bottom: calc(-1 * var(--stack-overlap));
     }
   }
 
