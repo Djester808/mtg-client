@@ -225,6 +225,8 @@ app-collection-insights {
   position: relative;
   overflow: hidden;
   container-type: inline-size;
+  // Keep a neighboring Flip button below the active tile's expanded strip.
+  isolation: isolate;
 }
 
 // ---- Card tile -------------------------------------------
@@ -273,7 +275,16 @@ app-collection-insights {
   .ctrl-label {
     min-width: 0;
     padding: 0;
-    overflow-wrap: anywhere;
+    line-height: 1.15;
+  }
+
+  .ctrl-row {
+    gap: 2px;
+  }
+
+  .set-single-label {
+    padding-inline: 2px;
+    white-space: normal;
   }
 
   @container (width < 200px) {
@@ -289,23 +300,28 @@ app-collection-insights {
   display: none;
 }
 
-// Below 100% zoom the tile can be just 56px wide. Let the active strip extend
-// past the art without changing the grid tracks or hiding the flip button.
+// At 50% the tile can be just 56px wide. Keep the first 32px clear for Flip
+// and let the strip grow below the art when larger text needs another line.
 @media (hover: hover) {
   .card-wrap:is(:hover, :focus-within) {
     overflow: visible;
     z-index: 8;
   }
 
-  @container (width < 106px) {
+  .card-tile:has(.ct-flip):not(.is-selectable) .tile-badges {
+    top: max(29px, 32px * var(--card-zoom, 1));
+  }
+
+  @container (width < 150px) {
     .card-tile:is(:hover, :focus-within):not(.has-info) {
       overflow: visible;
     }
 
     .card-bottom {
-      inset: 32px auto auto 50%;
+      inset: max(32px, 100% - 96px) auto auto 50%;
       translate: -50%;
-      width: 100px;
+      width: max(100%, 108px);
+      min-height: 96px;
       padding: 5px;
       border-radius: 6px;
       box-shadow: 0 4px 14px #0009;
