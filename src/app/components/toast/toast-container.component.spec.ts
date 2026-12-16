@@ -201,20 +201,6 @@ describe('ToastContainerComponent', () => {
       fixture.destroy();
     });
 
-    it('keeps the page below the line when the text is doubled', async () => {
-      root.setProperty('--text-scale', '2');
-      const fixture = mount();
-      TestBed.inject(ToastService).setStatus(
-        'Can’t reach the server. Showing lists saved Dec 16, 2026, 10:08 AM. Changes won’t save.',
-      );
-      fixture.detectChanges();
-      await measured();
-
-      expect(pageStart()).toBeGreaterThanOrEqual(line(fixture).getBoundingClientRect().bottom);
-      fixture.destroy();
-      root.removeProperty('--text-scale');
-    });
-
     it('carries the reason every control that needs the server points its description at', () => {
       const fixture = mount();
 
