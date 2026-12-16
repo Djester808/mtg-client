@@ -2,66 +2,112 @@
   <section
     class="bulk-tools"
     appDialogFocus
+    [returnFocusTo]="busy() ? '.select-bar button:not(:disabled)' : '.select-edit-btn'"
+    (keydown.escape)="$event.preventDefault(); cancel()"
     role="dialog"
     aria-modal="true"
-    aria-label="Edit selected cards"
+    aria-labelledby="bulk-title"
   >
     <header>
-      <h2>Edit selected cards</h2>
-      <button
-        type="button"
-        (click)="closed.emit()"
-        [disabled]="busy()"
-        aria-label="Close bulk editor"
-      >
-        ✕
+      <h2 id="bulk-title">
+        Edit {{ selectedIds.size }} selected {{ selectedIds.size === 1 ? 'card' : 'cards' }}
+      </h2>
+      <button type="button" (click)="cancel()" [disabled]="busy()" aria-label="Close bulk editor">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </header>
-    <p>
-      {{ selectedIds.size }} card rows selected. Undo is available for five seconds after a change.
-    </p>
-    <p role="alert" *ngIf="error()">{{ error() }}</p>
-    <p role="status" *ngIf="notice()">{{ notice() }}</p>
-    <form (ngSubmit)="apply()">
-      <label
-        >Action<select name="action" [(ngModel)]="action">
-          <option value="tag">Add tag</option>
-          <option value="untag">Remove tag</option>
-          <option value="condition">Set condition</option>
-          <option value="remove">Remove cards</option>
-        </select></label
+    <div role="tablist" aria-label="Edit action" class="actions">
+      <button
+        *ngFor="let choice of tabs; index as i"
+        type="button"
+        role="tab"
+        [id]="'bulk-' + choice.id"
+        aria-controls="bulk-panel"
+        [disabled]="busy()"
+        [attr.tabindex]="action === choice.id ? 0 : -1"
+        [attr.aria-selected]="action === choice.id"
+        (keydown)="tabKey($event, i)"
+        (click)="choice.id !== action && choose(choice.id)"
       >
-      <label *ngIf="action === 'tag' || action === 'untag'"
-        >Tag<input name="tag" [(ngModel)]="tag" required maxlength="64"
-      /></label>
+        {{ choice.label }}
+      </button>
+    </div>
+    <p role="alert" *ngIf="selectedIds.size > 500">Select between 1 and 500 card rows.</p>
+    <p role="alert" *ngIf="error()">{{ error() }}</p>
+    <form
+      role="tabpanel"
+      id="bulk-panel"
+      [attr.aria-labelledby]="'bulk-' + action"
+      (ngSubmit)="apply()"
+    >
+      <label *ngIf="action === 'tag'"
+        >Tag name
+        <input
+          name="tag"
+          list="bulk-tags"
+          autocomplete="off"
+          [disabled]="busy()"
+          [(ngModel)]="tag"
+          (ngModelChange)="choices.prefix($event)"
+          placeholder="Type or choose a tag"
+          required
+          maxlength="64"
+        />
+        <datalist id="bulk-tags">
+          <option *ngFor="let item of choices.tags()" [value]="item"></option>
+        </datalist>
+      </label>
+      <div *ngIf="action === 'untag'">
+        <p>
+          {{ selectedTags.length ? 'Choose a tag to remove' : 'The selected cards have no tags.' }}
+        </p>
+        <div class="choices" role="group" aria-label="Tags on selected cards">
+          <button
+            type="button"
+            *ngFor="let item of selectedTags"
+            [disabled]="busy()"
+            [attr.aria-pressed]="item === tag"
+            (click)="tag = item"
+          >
+            {{ item }}
+          </button>
+        </div>
+      </div>
       <label *ngIf="action === 'condition'"
-        >Condition<select name="condition" [(ngModel)]="condition">
-          <option value="">Not specified</option>
+        >Condition{{ condition ? ' · ' + condition : '' }}
+        <select name="condition" [disabled]="busy()" [(ngModel)]="condition">
           <option value="NM">Near mint</option>
           <option value="LP">Lightly played</option>
           <option value="MP">Moderately played</option>
           <option value="HP">Heavily played</option>
           <option value="DMG">Damaged</option>
-        </select></label
-      >
-      <p *ngIf="action === 'remove'">
-        All regular and foil copies in the selected rows will be removed.
-      </p>
-      <button [disabled]="busy() || !canApply || !selectedIds.size || selectedIds.size > 500">
-        {{ action === 'remove' ? 'Remove selected cards' : 'Apply to selected cards' }}
-      </button>
+          <option value="">Unspecified</option>
+        </select>
+      </label>
+      <div *ngIf="action === 'remove'">
+        <p>All copies of the selected cards will be removed from this collection.</p>
+        <p>You can undo this for 5 seconds.</p>
+      </div>
+      <footer>
+        <button type="button" [disabled]="busy()" (click)="cancel()">Cancel</button>
+        <button type="submit" [class.remove]="action === 'remove'" [disabled]="busy() || !canApply">
+          {{
+            action === 'remove'
+              ? 'Remove ' + selectedIds.size + (selectedIds.size === 1 ? ' card' : ' cards')
+              : action === 'condition'
+                ? 'Set condition'
+                : action === 'tag'
+                  ? 'Add tag'
+                  : 'Remove tag'
+          }}
+        </button>
+      </footer>
     </form>
-    <button
-      type="button"
-      class="bulk-undo"
-      *ngIf="undoToken()"
-      (click)="undo()"
-      [disabled]="busy()"
-    >
-      Undo bulk edit
-    </button>
   </section>
 </div>
 <div class="bulk-undo-notice" *ngIf="!open && undoToken()" role="status">
   {{ notice() }} <button type="button" (click)="undo()" [disabled]="busy()">Undo</button>
+</div>
+<div class="bulk-undo-notice" *ngIf="!open && error()" role="alert">
+  {{ error() }} <button type="button" (click)="error.set('')">Dismiss</button>
 </div>

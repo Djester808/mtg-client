@@ -483,6 +483,8 @@
   [open]="bulkDetailsOpen"
   [collectionId]="toolsCollection.id"
   [selectedIds]="moves.selectedIds"
+  [cards]="toolsCollection.cards"
+  (applied)="moves.clearSelection()"
   (closed)="bulkDetailsOpen = false"
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />

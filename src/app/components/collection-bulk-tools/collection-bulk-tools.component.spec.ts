@@ -28,6 +28,7 @@ describe('CollectionBulkToolsComponent', () => {
     tools.selectedIds = new Set(['r1']);
     tools.action = action;
     tools.tag = 'trade';
+    tools.selectedTags = ['trade'];
     tools.changed.subscribe((changes) => emitted.push(changes));
     return tools;
   }
@@ -66,7 +67,7 @@ describe('CollectionBulkToolsComponent', () => {
     http.expectNone('/api/collections/col/query');
     expect(emitted).toEqual([changes]);
     expect(owned.count('o', 'p')).toEqual({ normal: 3, foil: 0, etched: 0 });
-    expect(tools.notice()).toBe('Updated 1 card rows.');
+    expect(tools.notice()).toBe('Removed 1 card.');
   });
 
   it('asks for the page and the owned counts again after an undo', () => {
@@ -102,6 +103,26 @@ describe('CollectionBulkToolsComponent', () => {
     tools.selectedIds = new Set();
     tools.apply();
     http.expectNone('/api/collections/col/cards/bulk');
+  });
+
+  it('checks 500 and 501 rows even when submit is called directly', () => {
+    const tools = open('remove');
+    tools.selectedIds = new Set(Array.from({ length: 501 }, (_, i) => String(i)));
+    tools.apply();
+    http.expectNone('/api/collections/col/cards/bulk');
+    tools.selectedIds = new Set([...tools.selectedIds].slice(0, 500));
+    tools.apply();
+    expect(http.expectOne('/api/collections/col/cards/bulk').request.body.cardIds.length).toBe(500);
+  });
+
+  it('accepts a 64-character tag but rejects a longer tag', () => {
+    const tools = open('tag');
+    tools.tag = 'x'.repeat(65);
+    tools.apply();
+    http.expectNone('/api/collections/col/cards/bulk');
+    tools.tag = 'x'.repeat(64);
+    tools.apply();
+    expect(http.expectOne('/api/collections/col/cards/bulk').request.body.tag).toBe(tools.tag);
   });
 
   it('sends one request when apply() is triggered again while the first is in flight', () => {

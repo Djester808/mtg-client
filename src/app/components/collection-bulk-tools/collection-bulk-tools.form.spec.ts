@@ -16,15 +16,11 @@ describe('CollectionBulkToolsComponent form', () => {
   }
 
   function submit(): HTMLButtonElement {
-    return fixture.nativeElement.querySelector('form button') as HTMLButtonElement;
+    return fixture.nativeElement.querySelector('form button[type=submit]') as HTMLButtonElement;
   }
 
   async function choose(action: string) {
-    const select = fixture.nativeElement.querySelector(
-      'select[name="action"]',
-    ) as HTMLSelectElement;
-    select.value = action;
-    select.dispatchEvent(new Event('change'));
+    fixture.nativeElement.querySelector('#bulk-' + action).click();
     await settle();
   }
 
@@ -42,14 +38,127 @@ describe('CollectionBulkToolsComponent form', () => {
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(CollectionBulkToolsComponent);
-    fixture.componentInstance.open = true;
-    fixture.componentInstance.collectionId = 'col';
-    fixture.componentInstance.selectedIds = new Set(['r1']);
+    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('collectionId', 'col');
+    fixture.componentRef.setInput('selectedIds', new Set(['r1']));
     await settle();
+    http
+      .match((r) => r.url.endsWith('/filter-choices'))
+      .forEach((r) => r.flush({ types: [], tags: ['Trade'] }));
   });
   afterEach(() => {
+    http
+      .match((r) => r.url.endsWith('/filter-choices'))
+      .filter((r) => !r.cancelled)
+      .forEach((r) => r.flush({ types: [], tags: [] }));
     http.verify();
     fixture.destroy();
+  });
+
+  it('releases a pending lookup when switching action, closing or leaving the page', async () => {
+    const begin = async () => {
+      await typeTag('Tr');
+      return http.expectOne('/api/collections/col/filter-choices');
+    };
+    const switched = await begin();
+    await choose('condition');
+    expect(switched.cancelled).toBeTrue();
+    await choose('tag');
+    http.expectOne('/api/collections/col/filter-choices').flush({ tags: [], types: [] });
+    const closed = await begin();
+    fixture.componentRef.setInput('open', false);
+    await settle();
+    expect(closed.cancelled).toBeTrue();
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    const left = http.expectOne('/api/collections/col/filter-choices');
+    fixture.destroy();
+    expect(left.cancelled).toBeTrue();
+  });
+
+  it('keeps untagged rows out of the chips and clears errors on Cancel', async () => {
+    fixture.componentRef.setInput('cards', [{ id: 'r1', finishData: { foil: {} } }]);
+    await choose('untag');
+    expect(fixture.nativeElement.querySelectorAll('.choices button').length).toBe(0);
+    const page = fixture.componentInstance;
+    page.error.set('Could not save');
+    page.cancel();
+    expect(page.error()).toBe('');
+  });
+
+  it('keeps an active tag draft and offers current binder matches as the user types', async () => {
+    await typeTag('Tra');
+    const lookup = http.expectOne('/api/collections/col/filter-choices');
+    expect(lookup.request.body).toEqual({ tagPrefix: 'Tra' });
+    lookup.flush({ tags: ['Trade'], types: [] });
+    await choose('tag');
+    fixture.nativeElement
+      .querySelector('#bulk-tag')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' }));
+    await settle();
+    const input = fixture.nativeElement.querySelector('input[name=tag]');
+    expect(input.value).toBe('Tra');
+    expect(input.maxLength).toBe(64);
+    expect(input.list.options[0].value).toBe('Trade');
+    await choose('untag');
+    expect(fixture.nativeElement.textContent).toContain('The selected cards have no tags.');
+    expect(submit().disabled).toBeTrue();
+  });
+
+  it('visits all four tabs with one tab stop, wraparound, Home and End', async () => {
+    const tabs = Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('[role=tab]'),
+    );
+    expect(tabs.map((b) => b.textContent?.trim())).toEqual([
+      'Add tag',
+      'Remove tag',
+      'Set condition',
+      'Remove',
+    ]);
+    let index = 0;
+    for (const [key, next] of [
+      ['ArrowRight', 1],
+      ['ArrowRight', 2],
+      ['ArrowLeft', 1],
+      ['End', 3],
+      ['ArrowRight', 0],
+      ['ArrowLeft', 3],
+      ['Home', 0],
+    ] as const) {
+      const e = new KeyboardEvent('keydown', { key, cancelable: true });
+      tabs[index].dispatchEvent(e);
+      await settle();
+      expect(e.defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(tabs[next]);
+      expect(tabs.filter((b) => b.tabIndex === 0)).toEqual([tabs[next]]);
+      expect(tabs[next].getAttribute('aria-selected')).toBe('true');
+      index = next;
+    }
+    const other = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    tabs[index].dispatchEvent(other);
+    expect(other.defaultPrevented).toBeFalse();
+  });
+
+  it('cancels without applying and reopens on a clean Add tag tab', async () => {
+    const page = fixture.componentInstance;
+    const closed = spyOn(page.closed, 'emit');
+    const applied = spyOn(page.applied, 'emit');
+    await choose('condition');
+    page.condition = 'HP';
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+    fixture.nativeElement.querySelector('select').dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBeTrue();
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(applied).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('open', false);
+    await settle();
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    expect(page.action).toBe('tag');
+    expect(page.condition).toBe('NM');
+    expect(http.expectOne('/api/collections/col/filter-choices').request.body).toEqual({
+      tagPrefix: '',
+    });
   });
 
   it('keeps "Add tag" disabled until a tag is typed', async () => {
@@ -63,17 +172,62 @@ describe('CollectionBulkToolsComponent form', () => {
     expect(submit().disabled).toBeTrue();
   });
 
-  it('keeps "Remove tag" disabled until a tag is typed', async () => {
+  it('offers just the selected rows’ distinct tags across finishes and requires a choice', async () => {
+    fixture.componentRef.setInput('cards', [
+      { id: 'r1', tags: ['Trade'], finishData: { foil: { tags: ['trade', 'Box A'] } } },
+      { id: 'r2', tags: ['Hidden'] },
+    ]);
     await choose('untag');
     expect(submit().disabled).toBeTrue();
-    await typeTag('trade');
+    const chips: HTMLButtonElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('.choices button'),
+    );
+    expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Box A', 'Trade']);
+    chips[0].click();
+    await settle();
     expect(submit().disabled).toBeFalse();
+    submit().click();
+    const req = http.expectOne('/api/collections/col/cards/bulk');
+    expect(req.request.body).toEqual({
+      cardIds: ['r1'],
+      action: 'untag',
+      tag: chips[0].textContent?.trim(),
+      condition: null,
+    });
   });
 
   it('enables "Remove cards" with an empty tag', async () => {
     await choose('remove');
-    expect(submit().textContent).toContain('Remove selected cards');
+    expect(submit().textContent).toContain('Remove 1 card');
     expect(submit().disabled).toBeFalse();
+  });
+
+  it('retries errors on the same selection and only clears after a successful response', async () => {
+    const page = fixture.componentInstance;
+    const closed = spyOn(page.closed, 'emit');
+    const applied = spyOn(page.applied, 'emit');
+    fixture.componentRef.setInput('selectedIds', new Set(['r1', 'r2']));
+    await choose('remove');
+    expect(submit().textContent?.trim()).toBe('Remove 2 cards');
+    submit().click();
+    page.cancel();
+    expect(closed).not.toHaveBeenCalled();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush(null, { status: 503, statusText: 'Offline' });
+    await settle();
+    expect(fixture.nativeElement.querySelector('[role=alert]')).not.toBeNull();
+    expect(applied).not.toHaveBeenCalled();
+    expect(closed).not.toHaveBeenCalled();
+    await choose('condition');
+    expect(fixture.nativeElement.querySelector('[role=alert]')).toBeNull();
+    submit().click();
+    const req = http.expectOne('/api/collections/col/cards/bulk');
+    expect(req.request.body.cardIds).toEqual(['r1', 'r2']);
+    req.flush({ undoToken: 'ok', expiresAt: '2999-01-01', affected: 2 });
+    expect(applied).toHaveBeenCalledTimes(1);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(page.notice()).toBe('Updated 2 cards.');
   });
 
   it('enables "Set condition" with an empty tag', async () => {
