@@ -1,8 +1,14 @@
-// CSV collection import (MtgEngine#116). Mirrors MtgEngine.Api/Dtos/CollectionImportDtos.cs;
+// CSV and text collection import. Mirrors MtgEngine.Api/Dtos/CollectionImportDtos.cs;
 // the contract is described in MtgEngine/CARD_COLLECTION_FEATURE.md, "CSV collection import".
 
 /** `csv` is this app's own full CSV export (MtgEngine#338). */
-export type CollectionImportSource = 'csv' | 'manabox' | 'moxfield' | 'archidekt' | 'tcgplayer';
+export type CollectionImportSource =
+  | 'csv'
+  | 'manabox'
+  | 'moxfield'
+  | 'archidekt'
+  | 'tcgplayer'
+  | 'text';
 export type CollectionImportFinish = 'nonfoil' | 'foil' | 'etched';
 export type CollectionImportBoard = 'main' | 'side' | 'maybe';
 
@@ -33,6 +39,8 @@ export interface CollectionImportRowDto extends CollectionImportOwnerFields {
   line: number;
   status: 'matched' | 'ambiguous' | 'unmatched' | 'invalid';
   reason: string | null;
+  /** A text line with no finish defaults to nonfoil. Older previews only carry a reason. */
+  finishAssumed?: boolean;
   name: string;
   setCode: string | null;
   collectorNumber: string | null;

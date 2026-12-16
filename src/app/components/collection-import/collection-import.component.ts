@@ -55,8 +55,7 @@ interface ImportFix {
 }
 
 /**
- * Imports a collection CSV exported from this app (Full CSV, MtgEngine#338), ManaBox, Moxfield,
- * Archidekt or TCGplayer (#116):
+ * Imports a text list or a collection CSV (#371, #116):
  * choose the file, check what matched and pick printings for the rest, then commit once with
  * an hour of Undo. The server does the reading and matching; this sheet only keeps the user's
  * choices.
@@ -91,6 +90,7 @@ export class CollectionImportComponent {
     { value: 'moxfield', label: 'Moxfield' },
     { value: 'archidekt', label: 'Archidekt' },
     { value: 'tcgplayer', label: 'TCGplayer' },
+    { value: 'text', label: 'Text list (TXT)' },
   ];
   readonly sourceNames: Record<CollectionImportSource, string> = {
     csv: 'Full CSV',
@@ -98,6 +98,7 @@ export class CollectionImportComponent {
     moxfield: 'Moxfield',
     archidekt: 'Archidekt',
     tcgplayer: 'TCGplayer',
+    text: 'Text list',
   };
 
   readonly file = signal<File | null>(null);
