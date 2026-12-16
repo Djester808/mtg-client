@@ -1,13 +1,17 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
-import { Observable, of, Subject } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { tap } from 'rxjs/operators';
-import { CardSearchPanelComponent, setMenuPlacement } from './card-search-panel.component';
+import {
+  CardSearchPanelComponent,
+  searchFailure,
+  setMenuPlacement,
+} from './card-search-panel.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
@@ -1129,4 +1133,99 @@ describe('CardSearchPanelComponent — deck copies after a card change', () => {
     TestBed.inject(HttpTestingController).expectNone(() => true);
     TestBed.resetTestingModule();
   });
+});
+
+// ── A search that failed is not an empty result (MtgEngine#443) ───────────────
+
+describe('CardSearchPanelComponent — a search that failed', () => {
+  let fixture: ComponentFixture<CardSearchPanelComponent>;
+  let gameApi: jasmine.SpyObj<CardApiService>;
+  const text = () =>
+    (fixture.nativeElement as HTMLElement).querySelector('.panel-body')!.textContent!;
+
+  beforeEach(async () => {
+    const spies = makeSpies();
+    gameApi = spies.gameApi;
+    await buildModule(gameApi, spies.printings);
+    fixture = TestBed.createComponent(CardSearchPanelComponent);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  function search(query: string): void {
+    fixture.componentInstance.searchText.setValue(query);
+    tick(400);
+    fixture.detectChanges();
+  }
+
+  it('says search needs a connection, never "No cards found", when it could not reach the server', fakeAsync(() => {
+    gameApi.searchCards.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    initComponent(fixture);
+
+    search('Lightning');
+
+    expect(text()).toContain('Search needs a connection');
+    expect(text()).toContain('Check your connection and try again.');
+    expect(text()).not.toContain('No cards found');
+  }));
+
+  it('says the search failed, with the server’s reason, for any other failure', fakeAsync(() => {
+    gameApi.searchCards.and.returnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 503, error: { detail: 'Card data is updating.' } }),
+      ),
+    );
+    initComponent(fixture);
+
+    search('Lightning');
+
+    expect(text()).toContain('Search didn’t work');
+    expect(text()).toContain('Card data is updating.');
+    expect(text()).not.toContain('No cards found');
+  }));
+
+  it('asks the user to try again when the failure carries no reason of its own', () => {
+    expect(searchFailure(new Error('boom'))).toEqual({
+      heading: 'Search didn’t work',
+      message: 'Try again in a moment.',
+    });
+  });
+
+  it('still says "No cards found" when the search worked and matched nothing', fakeAsync(() => {
+    initComponent(fixture);
+
+    search('Zzyzx');
+
+    expect(text()).toContain('No cards found');
+    expect(text()).not.toContain('Search needs a connection');
+  }));
+
+  it('sends the same search again from Try again, and shows what it finds', fakeAsync(() => {
+    gameApi.searchCards.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    initComponent(fixture);
+    search('Lightning');
+    gameApi.searchCards.calls.reset();
+    gameApi.searchCards.and.returnValue(
+      of([makeCard({ oracleId: 'bolt', name: 'Lightning Bolt' })]),
+    );
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.le-action')!.click();
+    tick(400);
+    fixture.detectChanges();
+
+    expect(gameApi.searchCards).toHaveBeenCalledTimes(1);
+    expect(gameApi.searchCards.calls.mostRecent().args[0]).toContain('Lightning');
+    expect(text()).not.toContain('Search needs a connection');
+    expect(text()).toContain('1 result');
+  }));
+
+  it('drops the failure when the query is cleared', fakeAsync(() => {
+    gameApi.searchCards.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    initComponent(fixture);
+    search('Lightning');
+
+    search('');
+
+    expect(text()).not.toContain('Search needs a connection');
+  }));
 });

@@ -13,6 +13,7 @@ import {
 import { ToastService } from '../services/toast.service';
 import { selectUsername } from '../store/auth/auth.selectors';
 import { offlineReadInterceptor } from './offline-read.interceptor';
+import { serverReachInterceptor } from './server-reach.interceptor';
 
 /** Waits for the cache's IndexedDB work, which runs outside the HTTP stream. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
@@ -106,7 +107,8 @@ describe('offlineReadInterceptor', () => {
   async function setUp(): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(withInterceptors([offlineReadInterceptor])),
+        // In the shipped order: the reach interceptor is what takes the notice down.
+        provideHttpClient(withInterceptors([offlineReadInterceptor, serverReachInterceptor])),
         provideHttpClientTesting(),
         provideMockStore(),
       ],

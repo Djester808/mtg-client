@@ -8,6 +8,7 @@ import {
 } from '@angular/platform-browser/animations';
 import { ToastService } from '../../services/toast.service';
 import { ToastContainerComponent } from './toast-container.component';
+import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 
 describe('ToastContainerComponent', () => {
   beforeEach(() => {
@@ -180,6 +181,32 @@ describe('ToastContainerComponent', () => {
       expect(box.top).toBe(52);
       expect(box.height).toBeGreaterThanOrEqual(32);
       expect(pageStart()).toBe(52 + box.height);
+      fixture.destroy();
+    });
+
+    // MtgEngine#448: the only sentence that explains the offline state reads as body text.
+    it('sets its sentence as body text: 13 px or more, no tracking, 8 px above and below', () => {
+      const fixture = mount();
+      TestBed.inject(ToastService).setStatus('You’re offline.');
+      fixture.detectChanges();
+
+      const msg = getComputedStyle(line(fixture).querySelector('.status-msg')!);
+      const box = getComputedStyle(line(fixture));
+      expect(parseFloat(msg.fontSize)).toBeGreaterThanOrEqual(13);
+      expect(msg.letterSpacing).toBe('normal');
+      expect([box.paddingTop, box.paddingBottom]).toEqual(['8px', '8px']);
+      expect(
+        line(fixture).querySelector('.status-icon.bi-exclamation-triangle-fill'),
+      ).not.toBeNull();
+      fixture.destroy();
+    });
+
+    it('carries the reason every control that needs the server points its description at', () => {
+      const fixture = mount();
+
+      const reason = document.getElementById(NEEDS_CONNECTION_ID);
+      expect(reason?.textContent).toBe(NEEDS_CONNECTION);
+      expect(reason?.hidden).toBeTrue();
       fixture.destroy();
     });
 

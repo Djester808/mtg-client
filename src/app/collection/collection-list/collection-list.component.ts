@@ -1,6 +1,5 @@
 import {
   Component,
-  inject,
   OnInit,
   OnDestroy,
   ChangeDetectionStrategy,
@@ -10,7 +9,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
-import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import {
   FormsModule,
   ReactiveFormsModule,
@@ -61,13 +60,13 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
     TileMenuComponent,
     NameClampDirective,
     NameClampToggleComponent,
+    NeedsConnectionDirective,
   ],
   templateUrl: './collection-list.component.html',
   styleUrls: ['./collection-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionListComponent implements OnInit, OnDestroy {
-  readonly offline = inject(OfflineNoticeService).offline;
   collections$: Observable<CollectionDto[]>;
   loading$: Observable<boolean>;
   /** Which of failed / loading / empty / grid is showing. */
