@@ -15,6 +15,13 @@
   @include detail-shell;
 }
 
+@include upto($bp-phone) {
+  // Park the header above the grid while selecting. Scrolling back still exposes it.
+  .detail-shell:has(.select-bar) > .detail-body {
+    min-height: calc(100% - var(--selection-height, 0px));
+  }
+}
+
 @include detail-bg(rgba(184, 0, 224, 0.08));
 
 // Keep the decorative glow out of the shell's scrollable area on focus changes.

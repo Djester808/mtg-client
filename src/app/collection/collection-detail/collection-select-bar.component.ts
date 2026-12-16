@@ -1,6 +1,7 @@
 import {
   AfterViewInit,
   Component,
+  DestroyRef,
   ElementRef,
   inject,
   Input,
@@ -18,11 +19,22 @@ import {
 })
 export class CollectionSelectBarComponent implements AfterViewInit {
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly destroy = inject(DestroyRef);
 
   ngAfterViewInit(): void {
     // At large text sizes the header can fill the shell. Show the grid above the dock.
-    const shell = this.host.nativeElement.parentElement;
-    if (shell) shell.scrollTop = shell.scrollHeight;
+    const bar = this.host.nativeElement;
+    const shell = bar.parentElement!;
+    const fit = () => {
+      shell.style.setProperty('--selection-height', bar.offsetHeight + 'px');
+      shell.scrollTop = shell.scrollHeight;
+    };
+    const resize = new ResizeObserver(fit);
+    resize.observe(bar);
+    this.destroy.onDestroy(() => {
+      resize.disconnect();
+      shell.style.removeProperty('--selection-height');
+    });
   }
 
   @Input({ required: true }) count!: number;

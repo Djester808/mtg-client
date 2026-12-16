@@ -8,7 +8,7 @@
   flex: none;
   align-self: center;
   width: min(820px, 100% - 16px);
-  max-height: 38dvh;
+  max-height: 45dvh;
   overflow: auto;
   padding: 8px 8px max(8px, env(safe-area-inset-bottom));
   background: #16161a;
@@ -51,6 +51,9 @@
 
 button {
   @include ctl-button;
+  &:disabled {
+    opacity: 0.62;
+  }
 }
 .select-done {
   @include ctl-button(primary);
@@ -76,7 +79,7 @@ button {
 
 @container selection (max-width: 20em) {
   .selection-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   }
   .select-count,
   .select-done {

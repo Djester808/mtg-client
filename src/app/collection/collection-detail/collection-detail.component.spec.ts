@@ -434,6 +434,22 @@ describe('Collection selection on the visible page', () => {
     );
   });
 
+  it('reserves the dock height and releases it on Done', async () => {
+    const { host, click } = await selecting();
+    const shell = host.querySelector<HTMLElement>('.detail-shell')!;
+    const bar = host.querySelector<HTMLElement>('.select-bar')!;
+    await new Promise<void>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(bar);
+    });
+    expect(shell.style.getPropertyValue('--selection-height')).toBe(bar.offsetHeight + 'px');
+    click('.select-done');
+    expect(shell.style.getPropertyValue('--selection-height')).toBe('');
+  });
+
   it('reveals a focused selection above the dock and just below sticky filters', async () => {
     const { host, button } = await selecting();
     const shell = host.querySelector<HTMLElement>('.detail-shell')!;
