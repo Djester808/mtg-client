@@ -1,3 +1,5 @@
+@use '../../../styles/form-controls' as *;
+
 :host {
   display: block;
   min-width: 0;
@@ -6,20 +8,16 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  min-height: 44px;
+  gap: 6px 10px;
   color: var(--text-secondary);
-  font-size: calc(12px * var(--text-scale, 1));
-  select {
+  // Only the label is small: the select takes the page's type, as the Owned details selects do.
+  .copy-language-label {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  app-select-menu {
+    @include form-select;
     flex: 1 1 140px;
-    min-height: 44px;
     max-width: 100%;
-    box-sizing: border-box;
-    background: var(--bg-raised);
-    color: var(--text-primary);
-    border: 1px solid var(--border-dim);
-    border-radius: 8px;
-    padding: 8px;
   }
 }
 .copy-language-counts {

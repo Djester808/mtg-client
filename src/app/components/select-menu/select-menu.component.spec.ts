@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { SelectMenuComponent, SelectMenuOption } from './select-menu.component';
 
 describe('SelectMenuComponent', () => {
@@ -145,6 +146,276 @@ describe('SelectMenuComponent', () => {
     expect(button().textContent).toContain('Beta');
   });
 
+  it('names itself by its label and the current choice, and says when it is open', () => {
+    expect(button().hasAttribute('aria-label')).toBeFalse();
+    expect(button().getAttribute('aria-haspopup')).toBe('listbox');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    fixture.componentRef.setInput('ariaLabel', 'Language');
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-label')).toBe('Language: Select');
+    fixture.componentRef.setInput('value', 'b');
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-label')).toBe('Language: Beta');
+    button().click();
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  // ---- A screen reader's listbox (mtg-client#98 review) ----------------------------------
+  // Focus stays on the trigger; aria-activedescendant names the highlighted option, so the
+  // reader announces each option as the arrows reach it.
+
+  function key(k: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    const e = new KeyboardEvent('keydown', { key: k, cancelable: true, bubbles: true, ...init });
+    button().dispatchEvent(e);
+    fixture.detectChanges();
+    return e;
+  }
+
+  function highlighted(): string | null {
+    const id = button().getAttribute('aria-activedescendant');
+    return id ? document.getElementById(id)!.textContent!.trim() : null;
+  }
+
+  it('opens a listbox of options, named like the trigger, with the current one selected', () => {
+    fixture.componentRef.setInput('ariaLabel', 'Language');
+    fixture.componentRef.setInput('value', 'b');
+    fixture.detectChanges();
+    expect(button().hasAttribute('aria-controls')).toBeFalse();
+    expect(button().hasAttribute('aria-activedescendant')).toBeFalse();
+
+    button().click();
+    fixture.detectChanges();
+
+    const list = document.querySelector('.asm-menu')!;
+    expect(list.getAttribute('role')).toBe('listbox');
+    expect(button().getAttribute('role')).toBe('combobox');
+    expect(list.getAttribute('aria-label')).toBe('Language');
+    expect(button().getAttribute('aria-controls')).toBe(list.id);
+    expect(list.id).not.toBe('');
+    expect(menuItems().map((o) => o.getAttribute('role'))).toEqual(['option', 'option', 'option']);
+    expect(menuItems().map((o) => o.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
+    expect(menuItems().map((o) => o.tabIndex)).toEqual([-1, -1, -1]);
+    expect(highlighted()).toBe('Beta');
+  });
+
+  // Headless Chrome may report a touch pointer even at desktop width.
+  for (const [width, pointer, height] of [
+    [1280, 'mouse', 36],
+    [1280, 'touch', 44],
+    [375, 'mouse', 44],
+  ] as const) {
+    it(`sizes every option to ${height}px at ${width}px with a ${pointer} pointer`, async () => {
+      button().click();
+      fixture.detectChanges();
+      const f = await styledFrame(width, 667);
+      try {
+        setPointer(f, pointer);
+        f.doc.body.innerHTML = document.querySelector('.asm-menu')!.outerHTML;
+        const options = f.doc.querySelectorAll<HTMLElement>('.app-menu-item');
+        expect(Array.from(options, (o) => o.offsetHeight)).toEqual([height, height, height]);
+      } finally {
+        f.frame.remove();
+      }
+    });
+  }
+
+  it('gives each menu its own option ids', () => {
+    const listId = (b: HTMLButtonElement, f: { detectChanges(): void }) => {
+      b.click();
+      f.detectChanges();
+      const id = b.getAttribute('aria-controls');
+      b.click();
+      f.detectChanges();
+      return id;
+    };
+    const other = TestBed.createComponent(SelectMenuComponent);
+    other.componentInstance.options = OPTIONS;
+    other.detectChanges();
+    const first = listId(button(), fixture);
+    const second = listId(other.nativeElement.querySelector('.asm-btn'), other);
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+    other.destroy();
+  });
+
+  it('moves the active option with the arrows, Home and End, and keeps it on the list', () => {
+    expect(key('ArrowDown').defaultPrevented).toBeTrue();
+    expect(highlighted()).toBeNull();
+    key('ArrowDown');
+    expect(highlighted()).toBe('Alpha');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Beta');
+    expect(key('End').defaultPrevented).toBeTrue();
+    expect(highlighted()).toBe('Gamma');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Gamma');
+    expect(key('Home').defaultPrevented).toBeTrue();
+    expect(highlighted()).toBe('Alpha');
+    key('ArrowUp');
+    expect(highlighted()).toBe('Alpha');
+    key('End');
+    key('ArrowUp');
+    expect(highlighted()).toBe('Beta');
+  });
+
+  it('scrolls the option it reaches into view', () => {
+    button().click();
+    fixture.detectChanges();
+    const spies = menuItems().map((o) => spyOn(o, 'scrollIntoView'));
+    key('End');
+    expect(spies[2]).toHaveBeenCalledWith({ block: 'nearest' });
+    key('Home');
+    expect(spies[0]).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('leaves Home and End alone while closed', () => {
+    expect(key('Home').defaultPrevented).toBeFalse();
+    expect(key('End').defaultPrevented).toBeFalse();
+    expect(component.open).toBeFalse();
+  });
+
+  it('jumps to the next option starting with a typed letter, and builds a word from quick typing', () => {
+    component.options = [
+      { value: 'en', label: 'English' },
+      { value: 'de', label: 'German' },
+      { value: 'el', label: 'Greek' },
+      { value: 'ja', label: 'Japanese' },
+    ];
+    button().click();
+    fixture.detectChanges();
+    const at = (t: number) => ({ value: t });
+    const type = (k: string, t: number, init: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { key: k, cancelable: true, bubbles: true, ...init });
+      Object.defineProperty(e, 'timeStamp', at(t));
+      button().dispatchEvent(e);
+      fixture.detectChanges();
+      return e;
+    };
+
+    expect(type('g', 1000).defaultPrevented).toBeTrue();
+    expect(highlighted()).toBe('German');
+    type('g', 1100);
+    expect(highlighted()).toBe('Greek');
+    type('g', 1200);
+    expect(highlighted()).toBe('German');
+    // A second later the letters start a new word.
+    type('J', 2200);
+    expect(highlighted()).toBe('Japanese');
+    type('g', 3400);
+    type('r', 3500);
+    expect(highlighted()).toBe('Greek');
+    type('e', 3600);
+    expect(highlighted()).toBe('Greek');
+    // A letter nothing starts with leaves the highlight where it is.
+    type('x', 5000);
+    expect(highlighted()).toBe('Greek');
+    // Shortcuts and Space are not typing.
+    expect(type('e', 6000, { ctrlKey: true }).defaultPrevented).toBeFalse();
+    expect(type('e', 6100, { metaKey: true }).defaultPrevented).toBeFalse();
+    expect(type('e', 6200, { altKey: true }).defaultPrevented).toBeFalse();
+    expect(type(' ', 6300).defaultPrevented).toBeFalse();
+    expect(highlighted()).toBe('Greek');
+    type('e', 7500);
+    expect(highlighted()).toBe('English');
+  });
+
+  it('dismisses the listbox on Tab in either direction without trapping focus or selecting', () => {
+    fixture.componentRef.setInput('value', 'a');
+    fixture.detectChanges();
+    for (const shiftKey of [false, true]) {
+      button().click();
+      fixture.detectChanges();
+      key('End');
+      expect(highlighted()).toBe('Gamma');
+      expect(key('Tab', { shiftKey }).defaultPrevented).toBeFalse();
+      expect(menuItems()).toEqual([]);
+      expect(button().getAttribute('aria-expanded')).toBe('false');
+      expect(button().textContent).toContain('Alpha');
+    }
+  });
+
+  it('ignores named keys between two letters of a search', () => {
+    component.options = [
+      { value: 'a', label: 'Alpha' },
+      { value: 'b', label: 'Bravo' },
+      { value: 'c', label: 'Beta' },
+      { value: 'd', label: 'Bingo' },
+    ];
+    button().click();
+    key('b');
+    expect(highlighted()).toBe('Bravo');
+    expect(key('Shift').defaultPrevented).toBeFalse();
+    key('i');
+    expect(highlighted()).toBe('Bingo');
+  });
+
+  it('starts a fresh search after reopening within the previous prefix timeout', () => {
+    button().click();
+    key('b');
+    expect(highlighted()).toBe('Beta');
+    key('Escape');
+    button().click();
+    key('g');
+    expect(highlighted()).toBe('Gamma');
+  });
+
+  it('keeps the current prefix match when several labels share its first two letters', () => {
+    fixture.componentRef.setInput('options', [
+      { value: '1', label: 'Alpha' },
+      { value: '2', label: 'Alpine' },
+      { value: '3', label: 'Arctic' },
+    ]);
+    fixture.componentRef.setInput('value', '3');
+    button().click();
+    key('a');
+    key('l');
+    expect(highlighted()).toBe('Alpha');
+    key('p');
+    key('i');
+    expect(highlighted()).toBe('Alpine');
+  });
+
+  it('picks the highlighted option with Enter and hands focus back to the trigger', () => {
+    const changed = jasmine.createSpy('valueChange');
+    component.valueChange.subscribe(changed);
+    button().click();
+    fixture.detectChanges();
+    key('End');
+    (
+      document.getElementById(button().getAttribute('aria-activedescendant')!) as HTMLElement
+    ).focus();
+
+    expect(key('Enter').defaultPrevented).toBeTrue();
+    expect(changed).toHaveBeenCalledOnceWith('c');
+    expect(component.open).toBeFalse();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('hands focus back to the trigger after a click on an option', () => {
+    button().click();
+    fixture.detectChanges();
+    menuItems()[1].focus();
+    menuItems()[1].click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('closes on Escape and hands focus back to the trigger', () => {
+    button().click();
+    fixture.detectChanges();
+    menuItems()[0].focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(component.open).toBeFalse();
+    expect(document.activeElement).toBe(button());
+  });
+
   it('opens the menu with all options on click and emits opened', () => {
     const opened = jasmine.createSpy('opened');
     component.opened.subscribe(opened);
@@ -265,6 +536,12 @@ describe('SelectMenuComponent', () => {
     fixture.detectChanges();
 
     expect(document.querySelector('.app-menu-empty')!.textContent).toContain('Loading…');
+    const changed = jasmine.createSpy('valueChange');
+    component.valueChange.subscribe(changed);
+    key('ArrowDown');
+    key('Enter');
+    expect(component.open).toBeTrue();
+    expect(changed).not.toHaveBeenCalled();
   });
 
   // ---- The safe area (MtgEngine#259) ----------------------------------------------------
@@ -308,11 +585,12 @@ describe('SelectMenuComponent', () => {
       const trigger = button().getBoundingClientRect();
       expect(menu().right).toBeLessThanOrEqual(root.clientWidth - 40);
       expect(menu().bottom).toBeLessThanOrEqual(root.clientHeight - 34);
-      // Flipped above its trigger, and a short menu hugs it rather than floating off: its
-      // height is estimated at 33px a row, so it lands within a row of the 4px gap.
+      // Three control-height rows, two border pixels and a four-pixel gap.
+      const height = parseFloat(getComputedStyle(document.body).getPropertyValue('--ctl-h'));
+      expect(Math.abs(trigger.top - menu().top - (3 * height + 6))).toBeLessThan(1);
       const gap = trigger.top - menu().bottom;
       expect(gap).toBeGreaterThanOrEqual(4);
-      expect(gap).toBeLessThan(4 + 33);
+      expect(gap).toBeLessThan(4 + height);
     });
 
     it('scrolls rather than run under the home indicator when it can only open downward', () => {

@@ -7,6 +7,9 @@ async function open(d, route, ready) {
   await new BasePage(d).navigate(route);
   if (ready) await d.wait(until.elementLocated(By.css(ready)), 20000);
 }
+// The copy language picker is the shared app-select-menu: open it, then pick the option by
+// name from the listbox it lifts to <body>.
+async function pickLanguage(d,scope,name){await d.findElement(By.css(scope+' .copy-language .asm-btn')).click();await d.wait(until.elementLocated(By.xpath('//*[@role="option"][normalize-space(.)="'+name+'"]')),5000).click();}
 async function save(d,device,state){await d.executeAsyncScript('document.fonts.ready.then(arguments[0]);');fs.writeFileSync(path.join(__dirname,'screenshots','parity-port',device+'-'+state+'.png'),await d.takeScreenshot(),'base64')}
 
 (async()=>{const username='parity_'+Date.now(),password='ParityTest!'+Date.now();let d;try{
@@ -33,16 +36,16 @@ async function save(d,device,state){await d.executeAsyncScript('document.fonts.r
   await d.wait(until.elementLocated(By.css('.collection-undo-banner button')),3000);await d.findElement(By.css('.collection-undo-banner button')).click();
   await d.wait(async()=>{const collection=await ok('collections/'+col.id);return collection.cards[0]?.quantity===3 && collection.cards[0]?.quantityFoil===2},10000);assert.equal((await ok('collections/'+target.id)).cards.length,0);
   await save(d,device.id,'move-undone');
-  await d.findElement(By.css('app-collection-detail .add-btn')).click();const search=await d.wait(until.elementLocated(By.css('app-card-search-panel .search-input')),5000);await search.sendKeys('Sol Ring');await d.findElement(By.css('app-card-search-panel .copy-language select option[value=ja]')).click();
+  await d.findElement(By.css('app-collection-detail .add-btn')).click();const search=await d.wait(until.elementLocated(By.css('app-card-search-panel .search-input')),5000);await search.sendKeys('Sol Ring');await pickLanguage(d,'app-card-search-panel','Japanese');
   const menu=await d.wait(until.elementLocated(By.css('app-card-search-panel .result-set-menu .asm-btn')),15000);await menu.click();await d.wait(until.elementLocated(By.css('.asm-menu .app-menu-item')),10000);await d.findElement(By.css('.asm-menu .app-menu-item')).click();
   const addButtons=await d.findElements(By.css('app-card-search-panel button[title="Add regular"],app-card-search-panel .add-result-btn'));let add;for(const button of addButtons)if(await button.isDisplayed()){add=button;break;}assert(add);await add.click();
   const copies=async()=> (await ok('collections/'+col.id)).cards.reduce((n,c)=>n+c.quantity+c.quantityFoil,0);
   await d.wait(async()=>await copies()===6,10000);assert.equal((await ok('collections/'+col.id)).cards.find(c=>c.language==='ja')?.quantity,1);await d.wait(until.elementLocated(By.css('app-card-search-panel .undo-add')),5000);await save(d,device.id,'undo-last-add');await d.findElement(By.css('app-card-search-panel .undo-add')).click();await d.wait(async()=>await copies()===5,10000);
   await ok('collections/'+col.id+'/cards',{oracleId:sol.oracleId,quantity:4,quantityFoil:0,language:'ja'});
-  await open(d,'/collection/'+col.id,'app-collection-tools');await d.actions().doubleClick(await d.findElement(By.css('.card-wrap[data-card-id="'+row.id+'"] .ct-art'))).perform();await d.wait(until.elementLocated(By.css('app-card-modal .copy-language select')),10000);
-  await d.findElement(By.css('app-card-modal .copy-language select option[value=ja]')).click();await d.wait(async()=>(await d.findElement(By.css('app-card-modal .copy-language-counts')).getText()).includes('4 normal'),5000);
+  await open(d,'/collection/'+col.id,'app-collection-tools');await d.actions().doubleClick(await d.findElement(By.css('.card-wrap[data-card-id="'+row.id+'"] .ct-art'))).perform();await d.wait(until.elementLocated(By.css('app-card-modal .copy-language .asm-btn')),10000);
+  await pickLanguage(d,'app-card-modal','Japanese');await d.wait(async()=>(await d.findElement(By.css('app-card-modal .copy-language-counts')).getText()).includes('4 normal'),5000);
   await d.findElement(By.xpath('//app-card-modal//div[contains(@class,"modal-extra-wrap--top")]//button[contains(normalize-space(.),"Normal")]')).click();await d.wait(async()=>{const cards=(await ok('collections/'+col.id)).cards;return cards.find(c=>c.language==='ja')?.quantity===5 && cards.find(c=>(c.language??'en')==='en')?.quantity===3},10000);
-  await d.findElement(By.css('app-card-modal .copy-language select option[value=en]')).click();await d.wait(async()=>(await d.findElement(By.css('app-card-modal .copy-language-counts')).getText()).includes('3 normal · 2 foil'),5000);assert(await d.executeScript('return document.querySelector("app-card-modal .copy-language select").getBoundingClientRect().width>=140'));await save(d,device.id,'language-context');
+  await pickLanguage(d,'app-card-modal','English');await d.wait(async()=>(await d.findElement(By.css('app-card-modal .copy-language-counts')).getText()).includes('3 normal · 2 foil'),5000);assert(await d.executeScript('return document.querySelector("app-card-modal .copy-language app-select-menu").getBoundingClientRect().width>=140'));await save(d,device.id,'language-context');
 
   await ok('collections/'+col.id+'/cards',{oracleId:sol.oracleId,quantity:0,quantityFoil:0,quantityEtched:3});
   await open(d,'/collection/'+col.id,'app-collection-tools');await d.actions().doubleClick(await d.findElement(By.css('.card-wrap[data-card-id="'+row.id+'"] .ct-art'))).perform();

@@ -9,6 +9,8 @@ import { CardModalComponent } from './card-modal.component';
 import { CardType, CollectionCardDto, PrintingDto, RulingDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
 import { makeCard } from '../../testing/test-factories';
+import { mountStyled, setPointer, StyledFrame, styledFrame } from '../../testing/styled-frame';
+import { SelectMenuComponent } from '../select-menu/select-menu.component';
 
 function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
   return {
@@ -298,6 +300,26 @@ describe('CardModalComponent', () => {
     expect(component.closed.emit).not.toHaveBeenCalled();
     tick(250); // ...but does once the close duration elapses.
     expect(component.closed.emit).toHaveBeenCalled();
+  }));
+
+  // A select menu in the modal (Language of these copies) is the inner layer: Escape closes
+  // the menu and returns focus to it, and the modal stays open.
+  it('leaves an Escape a select menu used, or heard while one is open, to the menu', fakeAsync(() => {
+    spyOn(component.closed, 'emit');
+    const escape = (handled: boolean) => {
+      const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      if (handled) e.preventDefault();
+      document.dispatchEvent(e);
+      tick(250);
+    };
+    escape(true);
+    expect(component.closed.emit).not.toHaveBeenCalled();
+    const open = spyOn(SelectMenuComponent, 'isAnyOpen').and.returnValue(true);
+    escape(false);
+    expect(component.closed.emit).not.toHaveBeenCalled();
+    open.and.returnValue(false);
+    escape(false);
+    expect(component.closed.emit).toHaveBeenCalledTimes(1);
   }));
 
   // ---- toggleFlip ----------------------------------------
@@ -708,4 +730,81 @@ describe('CardModalComponent — dialog semantics', () => {
     title = render().dialog.querySelector<HTMLElement>('.modal-drag-name')!;
     expect(title.hasAttribute('tabindex')).withContext('wide: the title ellipsizes').toBeFalse();
   });
+});
+
+/**
+ * The phone title bar (mtg-client#374): the name, the Added chip and the title actions
+ * (Move to… is 95 x 44 on touch) share one bar. At 375 px with a one-character-shorter date
+ * the chip fitted on the first row and squeezed the name to 3 px. The name keeps at least
+ * 120 px whatever the date's length, Move to… and the close button stay on the first row at its
+ * right edge, and nothing runs off the screen. Laid out for a finger, as on a phone.
+ */
+describe('CardModalComponent title bar on a phone', () => {
+  const frames: StyledFrame[] = [];
+  afterEach(() => {
+    frames.splice(0).forEach((f) => f.frame.remove());
+    TestBed.resetTestingModule();
+  });
+
+  /** The bar as the component renders it for a copy added at `addedAt` (local time). */
+  function barHtml(addedAt: string): string {
+    TestBed.configureTestingModule({
+      imports: [CardModalComponent],
+      schemas: [NO_ERRORS_SCHEMA],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(CardModalComponent);
+    fixture.componentInstance.card = makeCard({ name: 'Lightning Bolt' });
+    fixture.componentInstance.ownedEntry = { addedAt } as CollectionCardDto;
+    fixture.detectChanges();
+    const html = fixture.nativeElement.querySelector('.modal-drag').outerHTML;
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    return html;
+  }
+
+  // Shortest and longest the 'MMM d, y · h:mm a' date can print.
+  const DATES = [
+    { addedAt: '2026-05-01T01:07:00', text: 'May 1, 2026 · 1:07 AM' },
+    { addedAt: '2026-12-25T12:59:00', text: 'Dec 25, 2026 · 12:59 PM' },
+  ];
+
+  for (const width of [320, 375, 414]) {
+    for (const date of DATES) {
+      it(`keeps 120 px for the name at ${width} px, added ${date.text}`, async () => {
+        const html = barHtml(date.addedAt);
+        const f = await styledFrame(width, 667);
+        frames.push(f);
+        f.doc.body.style.margin = '0';
+        const host = mountStyled(f, 'app-card-modal', html, CardModalComponent);
+        setPointer(f, 'touch');
+        // The host's Move to… button at its touch size.
+        const move = f.doc.createElement('button');
+        move.style.cssText = 'flex: none; width: 95px; height: 44px';
+        const actions = host.querySelector('.modal-title-actions')!;
+        actions.insertBefore(move, actions.firstChild);
+
+        const box = (s: string) => host.querySelector(s)!.getBoundingClientRect();
+        const name = box('.modal-drag-name');
+        const close = box('.modal-close-btn');
+        const chip = box('.modal-added-chip');
+        expect(host.querySelector('.modal-added-chip')!.textContent).toContain(date.text);
+        expect(name.width).withContext('name width').toBeGreaterThanOrEqual(120);
+        expect(close.top).withContext('close button on the first row').toBeLessThan(name.bottom);
+        expect(move.getBoundingClientRect().top)
+          .withContext('Move to… on the first row')
+          .toBeLessThan(name.bottom);
+        // Inside the bar's 18 px padding, and not pushed left by a squeezed row.
+        expect(close.right)
+          .withContext('close button on screen')
+          .toBeLessThanOrEqual(width - 18);
+        expect(close.right)
+          .withContext('close button at the right')
+          .toBeGreaterThan(width - 30);
+        expect(chip.top).withContext('chip below the name').toBeGreaterThanOrEqual(name.bottom);
+        expect(chip.right).withContext('chip').toBeLessThanOrEqual(width);
+        expect(f.doc.documentElement.scrollWidth).withContext('page width').toBe(width);
+      });
+    }
+  }
 });
