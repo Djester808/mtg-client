@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { SelectMenuComponent, SelectMenuOption } from './select-menu.component';
 
 describe('SelectMenuComponent', () => {
@@ -199,9 +200,29 @@ describe('SelectMenuComponent', () => {
       'false',
     ]);
     expect(menuItems().map((o) => o.tabIndex)).toEqual([-1, -1, -1]);
-    expect(menuItems().map((o) => o.offsetHeight)).toEqual([36, 36, 36]);
     expect(highlighted()).toBe('Beta');
   });
+
+  // Headless Chrome may report a touch pointer even at desktop width.
+  for (const [width, pointer, height] of [
+    [1280, 'mouse', 36],
+    [1280, 'touch', 44],
+    [375, 'mouse', 44],
+  ] as const) {
+    it(`sizes every option to ${height}px at ${width}px with a ${pointer} pointer`, async () => {
+      button().click();
+      fixture.detectChanges();
+      const f = await styledFrame(width, 667);
+      try {
+        setPointer(f, pointer);
+        f.doc.body.innerHTML = document.querySelector('.asm-menu')!.outerHTML;
+        const options = f.doc.querySelectorAll<HTMLElement>('.app-menu-item');
+        expect(Array.from(options, (o) => o.offsetHeight)).toEqual([height, height, height]);
+      } finally {
+        f.frame.remove();
+      }
+    });
+  }
 
   it('gives each menu its own option ids', () => {
     const listId = (b: HTMLButtonElement, f: { detectChanges(): void }) => {
