@@ -13,12 +13,13 @@
       (valueChange)="selectFinish($event)"
     />
   </div>
-  <p role="alert" *ngIf="error()">
-    {{ error() }} <button type="button" (click)="load()">Try again</button>
+  <p class="cm-error cm-load-error" role="alert" *ngIf="error()">
+    <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+    <span class="cm-error-text">{{ error() }}</span>
+    <button type="button" class="cm-retry" (click)="load()">Try again</button>
   </p>
-  <p role="status" *ngIf="notice()">{{ notice() }}</p>
   <!-- Keep the browser's cent-step check alongside Angular's range validators. -->
-  <form *ngIf="loaded()" #details="ngForm" ngNativeValidate (ngSubmit)="save()">
+  <form *ngIf="loaded()" #details="ngForm" (ngSubmit)="save()">
     <div class="cm-field cm-language">
       <span class="cm-label" aria-hidden="true">Language of these copies</span>
       <app-select-menu
@@ -57,8 +58,12 @@
         ></ng-template
       >
     </div>
-    <label
-      >Purchase price<input
+    <!-- The browser's own range and step check decides validity; the message is the app's. -->
+    <div class="cm-field">
+      <label [for]="ids.price">Purchase price</label>
+      <input
+        #price
+        [id]="ids.price"
         name="purchasePrice"
         [(ngModel)]="purchasePrice"
         type="number"
@@ -66,16 +71,34 @@
         min="0"
         max="21474836.47"
         step="0.01"
-    /></label>
-    <label
-      >Currency<input
+        [attr.aria-invalid]="priceInvalid() || null"
+        [attr.aria-describedby]="priceInvalid() ? ids.priceError : null"
+        (input)="checkPrice(price)"
+      />
+      <p class="cm-field-error" [id]="ids.priceError" *ngIf="priceInvalid()">
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        Enter an amount from 0 to 21,474,836.47 with at most 2 decimals.
+      </p>
+    </div>
+    <div class="cm-field">
+      <label [for]="ids.currency">Currency</label>
+      <input
+        #currencyModel="ngModel"
+        [id]="ids.currency"
         name="currency"
         [(ngModel)]="currency"
         maxlength="3"
         minlength="3"
         [required]="purchasePrice !== null"
         placeholder="USD"
-    /></label>
+        [attr.aria-invalid]="currencyModel.invalid || null"
+        [attr.aria-describedby]="currencyModel.invalid ? ids.currencyError : null"
+      />
+      <p class="cm-field-error" [id]="ids.currencyError" *ngIf="currencyModel.invalid">
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        Enter a 3-letter currency code, such as USD.
+      </p>
+    </div>
     <fieldset class="cm-tags">
       <legend class="cm-tags-head">
         Tags
@@ -130,8 +153,33 @@
         </p>
       </div>
     </fieldset>
-    <button type="submit" class="cm-save" [disabled]="busy() || details.invalid">
-      {{ busy() ? 'Saving…' : 'Save card details' }}
-    </button>
+    <div class="cm-save-row">
+      <!-- Disabled only for a reason on screen, which Save names. -->
+      <button
+        type="submit"
+        class="cm-save"
+        [disabled]="busy() || details.invalid || priceInvalid()"
+        [attr.aria-describedby]="
+          [priceInvalid() ? ids.priceError : '', currencyModel.invalid ? ids.currencyError : '']
+            .join(' ')
+            .trim() || null
+        "
+      >
+        {{ busy() ? 'Saving…' : 'Save card details' }}
+      </button>
+      <!-- Under Save, where the press was: a failed save names the problem and the way back. -->
+      <p class="cm-error cm-save-error" role="alert" *ngIf="saveError()">
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        <span class="cm-error-text"
+          ><strong>Card details were not saved.</strong> {{ saveError() }}
+          <span class="cm-error-hint">Your changes are still here. Save again to retry.</span></span
+        >
+      </p>
+      <p class="cm-save-notice" role="status">
+        <span *ngIf="notice()"
+          ><i class="bi bi-check-circle" aria-hidden="true"></i> {{ notice() }}</span
+        >
+      </p>
+    </div>
   </form>
 </section>
