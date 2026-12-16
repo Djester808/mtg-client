@@ -30,6 +30,7 @@
     (window:scroll)="fit(box, menu)"
     *ngIf="matches().length"
     role="listbox"
+    tabindex="-1"
     [id]="id"
     aria-label="Matching cards"
   >
@@ -57,7 +58,12 @@
           (load)="art.hidden = false"
         />
         <span class="name">{{ card.name }}</span>
-        <app-mana-cost [cost]="card.manaCost" [attr.aria-label]="card.manaCost"></app-mana-cost>
+        <!-- A scrollable mana cost must not take Tab focus when blur removes the list. -->
+        <app-mana-cost
+          tabindex="-1"
+          [cost]="card.manaCost"
+          [attr.aria-label]="card.manaCost"
+        ></app-mana-cost>
         <app-set-icon [setCode]="card.setCode"></app-set-icon>
       </button>
     }
