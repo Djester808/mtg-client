@@ -27,14 +27,14 @@
 .header-name {
   font-size: calc(22px * var(--text-scale, 1));
   letter-spacing: normal;
-  line-height: 28px;
+  line-height: 1.28;
 }
 
 .header-desc {
   margin-top: 2px;
   color: var(--text-secondary);
   font-size: calc(13px * var(--text-scale, 1));
-  line-height: 18px;
+  line-height: 1.4;
 }
 
 // The insights panel opens under the header; it keeps its own height, the grid takes the rest.

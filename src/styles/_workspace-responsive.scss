@@ -170,12 +170,25 @@
         justify-content: end;
         gap: 8px;
       }
-      // A phone: the five labelled actions (MtgEngine#366) get a full-width row of their own
-      // under the back button and share it, wrapping, rather than squeezing into its column.
+      // Let the title share the back button's row. Metadata and the five labelled
+      // actions can then use the full phone width, even with an optional status line.
       @include upto($bp-phone) {
+        .header-center {
+          display: contents;
+        }
+        .back-btn {
+          grid-row: 1;
+        }
+        .header-name {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .header-center > :not(h1),
         .header-right {
           grid-column: 1 / -1;
-          grid-row: 3;
+          grid-row: auto;
+        }
+        .header-right {
           justify-content: stretch;
         }
       }

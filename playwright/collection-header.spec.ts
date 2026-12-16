@@ -57,6 +57,40 @@ function headerControls(page: Page) {
   );
 }
 
+test('keeps insights in a keyboard-scrollable row without widening the page', async ({
+  page,
+  context,
+}) => {
+  const binder = JSON.parse(detail);
+  binder.pageData.insights = ['Mana curve', 'Colors', 'Types', 'Rarity', 'Sets', 'Finish'].map(
+    (title, i) => ({
+      title,
+      points: [{ label: ['2', 'G', 'Creature', 'Rare', 'UND', 'Foil'][i], value: 1 }],
+      max: 1,
+    }),
+  );
+  await answerDetail(page);
+  await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
+  await page.route('**/value-history*', (r) => r.fulfill({ json: [] }));
+  await openRoute(page, context, route);
+  await page.getByRole('button', { name: 'Insights' }).click();
+  const panel = page.getByRole('region', { name: 'Collection insights' });
+  const cards = panel.getByRole('article');
+  await expect(cards).toHaveCount(7);
+  expect(
+    await cards.evaluateAll(
+      (nodes) => new Set(nodes.map((n) => n.getBoundingClientRect().top)).size,
+    ),
+  ).toBe(1);
+  await expect(panel.locator('app-mana-cost .ms-g')).toBeVisible();
+  await expect(panel.locator('app-set-icon img')).toHaveAttribute('src', /\/und\.svg$/);
+  await panel.focus();
+  await expect(panel).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => panel.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
 test.describe('collection header on a desktop', () => {
   test.beforeEach(({ page }, info) => {
     test.skip(info.project.name !== 'desktop-1280', 'the 36 px mouse controls');
@@ -87,6 +121,18 @@ test.describe('collection header on a desktop', () => {
       .locator('.detail-header')
       .screenshot({ path: info.outputPath('header-1280-value-shown.png') });
     noUnansweredApi(api);
+  });
+
+  test('keeps long binder names legible at the largest text setting', async ({ page, context }) => {
+    const binder = { ...JSON.parse(detail), name: '超長い名前🔥' + 'Trade'.repeat(9) };
+    await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
+    await openRoute(page, context, route);
+    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+    const line = await page.locator('.detail-header h1').evaluate((el) => {
+      const style = getComputedStyle(el);
+      return parseFloat(style.lineHeight) / parseFloat(style.fontSize);
+    });
+    expect(line).toBeGreaterThanOrEqual(1.2);
   });
 
   test('hides the value in the meta line and keeps the toggle pressed', async ({
@@ -177,6 +223,9 @@ test.describe('collection header on a phone', () => {
       await page.setViewportSize({ width, height: 667 });
       const api = await openRoute(page, context, route);
       const all = await headerControls(page);
+      const back = all.find((c) => c.label.includes('Collections'))!;
+      const title = await page.locator('.detail-header h1').boundingBox();
+      expect(title!.y + title!.height / 2).toBeCloseTo(back.top + back.height / 2, 0);
       expect(all.filter((c) => ACTIONS.includes(c.label)).map((c) => c.label)).toEqual(ACTIONS);
       for (const c of all) {
         expect.soft(c.height, c.label || c.name!).toBe(44);

@@ -17,7 +17,7 @@
   color: var(--text-secondary);
   font-family: var(--font-body);
   font-size: calc(13px * var(--text-scale, 1));
-  line-height: 18px;
+  line-height: 1.4;
 
   strong {
     color: var(--text-primary);
@@ -110,7 +110,7 @@
   color: var(--text-secondary);
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 400;
-  line-height: 16px;
+  line-height: 1.33;
 }
 
 .menu-divider {
@@ -123,7 +123,7 @@
   margin: 6px 10px 4px;
   color: var(--text-secondary);
   font-size: calc(12px * var(--text-scale, 1));
-  line-height: 16px;
+  line-height: 1.33;
 }
 
 // A phone: the actions share their full-width row (styles/_workspace-responsive places it),

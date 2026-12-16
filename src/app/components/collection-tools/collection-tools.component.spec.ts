@@ -162,6 +162,7 @@ describe('Collection value and exports', () => {
     const trigger = openMenu(f);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(trigger.getAttribute('aria-controls')).toBe(menu()!.id);
+    expect(document.getElementById(trigger.getAttribute('aria-controls')!)).toBe(menu());
     expect(menu()!.parentElement).toBe(document.body);
     expect(
       Array.from(menu()!.querySelectorAll('[role="menuitem"]')).map((i) => [
@@ -218,6 +219,8 @@ describe('Collection value and exports', () => {
     spyOn(trigger, 'getBoundingClientRect').and.callFake(
       () => ({ ...at, width: at.right - at.left, height: at.bottom - at.top }) as DOMRect,
     );
+    window.dispatchEvent(new Event('resize'));
+    expect(trigger.getBoundingClientRect).not.toHaveBeenCalled();
     openMenu(f);
     const box = () => {
       const s = menu()!.style;
