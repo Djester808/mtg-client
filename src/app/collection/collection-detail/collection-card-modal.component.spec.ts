@@ -49,6 +49,7 @@ class LanguagePickerStubComponent {
 
 @Component({ selector: 'app-collection-metadata', standalone: true, template: '' })
 class MetadataStubComponent {
+  @Input() canFile = false;
   @Input() collectionId = '';
   @Input() rowId = '';
   @Input() quantities: unknown;
