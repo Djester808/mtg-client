@@ -8,7 +8,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { NEVER, of, Subject, throwError, defer, finalize } from 'rxjs';
+import { selectActiveCollection } from '../../store/collection/collection.selectors';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
@@ -573,6 +574,52 @@ describe('CollectionDetailComponent — filteredCards', () => {
 });
 
 // ── Quantity mutations ───────────────────────────────────────────────────────
+
+describe('CollectionDetailComponent — active binder reads', () => {
+  it('shares one live binder subscription across the page and uses the latest row before repaint', async () => {
+    await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    const select = store.select.bind(store);
+    // Track the page's selector stream. Its child modal creates a separate one.
+    let pageStreamFound = false;
+    let opened = 0;
+    let active = 0;
+    const track = (selector: typeof selectActiveCollection) => {
+      const values = select(selector);
+      if (selector !== selectActiveCollection || pageStreamFound) return values;
+      pageStreamFound = true;
+      return defer(() => {
+        opened++;
+        active++;
+        return values.pipe(finalize(() => active--));
+      });
+    };
+    spyOn(store, 'select').and.callFake(track as typeof store.select);
+    const dispatch = spyOn(store, 'dispatch');
+    const stale = makeCollectionCard({ id: 'bolt', quantity: 1 });
+    show(store, makeCollection([stale]));
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.moves.toggleSelectMode();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.select-bar')).not.toBeNull();
+    page.onFiltersChanged();
+    show(store, makeCollection([{ ...stale, quantity: 4 }]));
+    page.incrementNormal(stale);
+    expect(dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'bolt',
+        request: { quantity: 5, quantityFoil: 0 },
+      }),
+    );
+    expect(opened).toBe(1);
+    expect(active).toBe(1);
+    fixture.destroy();
+    expect(active).toBe(0);
+  });
+});
 
 describe('CollectionDetailComponent — quantity mutations', () => {
   let component: CollectionDetailComponent;

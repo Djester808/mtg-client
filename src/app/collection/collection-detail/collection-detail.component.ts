@@ -5,7 +5,8 @@ import { VirtualContentDirective } from '../../shared/virtual-content.directive'
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { isTouchTap } from '../../shared/touch-tap';
-import { inject } from '@angular/core';
+import { inject, Signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { CollectionSetMenuService } from './collection-set-menu.service';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
 import { CollectionInsightsComponent } from '../../components/collection-insights/collection-insights.component';
@@ -23,7 +24,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { Observable, Subject, takeUntil, take, map, of, switchMap, catchError } from 'rxjs';
+import { Observable, Subject, takeUntil, take, map, of, tap, catchError } from 'rxjs';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import {
@@ -137,7 +138,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.store.dispatch(CollectionActions.bulkEditSuccess({ collectionId: id, result: changes }));
     else this.refreshDetails(id);
   }
-  collection$: Observable<CollectionDetailDto | null>;
+  readonly collection: Signal<CollectionDetailDto | null>;
   /** This collection's own load: whether it is in flight and why it failed, if it did. */
   load$!: Observable<CollectionDetailLoad>;
   /** Why the server refused the last filter query (a 400 past a limit, or a 429), or ''. */
@@ -282,7 +283,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     private prefs: PreferencesApiService,
     private collectionApi: CollectionApiService,
   ) {
-    this.collection$ = this.store.select(selectActiveCollection);
+    this.collection = toSignal(
+      this.store.select(selectActiveCollection).pipe(tap((col) => this.onCollectionChanged(col))),
+      { requireSync: true },
+    );
   }
 
   /** Stable tile identity so a moved card's tile leaves without re-rendering the rest. */
@@ -304,21 +308,23 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       });
   }
 
+  // Process every transition synchronously, even a remove and Undo before the next paint.
+  private onCollectionChanged(col: CollectionDetailDto | null): void {
+    if (!this.collectionId) return;
+    this.syncPaging(col);
+    // The sheet's card left the page (its last copy was removed): forget it, so an Undo
+    // that brings the card back does not reopen a sheet nobody asked for.
+    const sheetId = this.qtySheetId;
+    if (col && sheetId !== null && !col.cards.some((c) => c.id === sheetId)) {
+      this.qtySheetId = null;
+      this.cdr.markForCheck();
+    }
+  }
+
   ngOnInit(): void {
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
     this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
     this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
-    this.collection$.pipe(takeUntil(this.destroy$)).subscribe((col) => {
-      this.shown = col;
-      this.syncPaging(col);
-      // The sheet's card left the page (its last copy was removed): forget it, so an Undo
-      // that brings the card back does not reopen a sheet nobody asked for.
-      const sheetId = this.qtySheetId;
-      if (col && sheetId !== null && !col.cards.some((c) => c.id === sheetId)) {
-        this.qtySheetId = null;
-        this.cdr.markForCheck();
-      }
-    });
     this.paging.bind(this.collectionId, () =>
       this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
     );
@@ -326,7 +332,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     // The list is needed for the move dialog's destinations; it also keeps the counts
     this.moves.bind(this.collectionId, () => this.closeCard());
     // The store handed its collection over before bind() started the page service afresh.
-    this.syncPaging(this.shown);
+    this.syncPaging(this.collection());
     const savedZoom = localStorage.getItem('collection-zoom');
     if (savedZoom) this.zoomLevel = Math.max(0.5, Math.min(2.0, parseFloat(savedZoom) || 1.0));
 
@@ -345,7 +351,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       .subscribe((p) => {
         this.layout = p.collectionLayout ?? 'visual';
         if (p.collectionGroup) this.groupMode = p.collectionGroup as CardGroupMode;
-        this.syncPaging(this.shown);
+        this.syncPaging(this.collection());
         this.cdr.markForCheck();
       });
   }
@@ -380,7 +386,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.swapMode = !this.swapMode;
     this.showSearchPanel = this.swapMode;
     localStorage.setItem('collection-swap-mode', this.swapMode ? '1' : '0');
-    this.syncPaging(this.shown);
+    this.syncPaging(this.collection());
     this.cdr.markForCheck();
   }
 
@@ -392,16 +398,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // ---- Search panel event handler -----------------------------------
 
   private collectionForOracle(oracleId: string): Observable<CollectionDetailDto | null> {
-    return this.collection$.pipe(
-      take(1),
-      switchMap((col) =>
-        col?.pageData
-          ? this.collectionApi.lookupRows(col.id, [oracleId]).pipe(
-              map((cards) => ({ ...col, cards })),
-              catchError(() => of(null)),
-            )
-          : of(col),
-      ),
+    const col = this.collection();
+    if (!col?.pageData) return of(col);
+    return this.collectionApi.lookupRows(col.id, [oracleId]).pipe(
+      map((cards) => ({ ...col, cards })),
+      catchError(() => of(null)),
     );
   }
 
@@ -663,13 +664,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
-    this.collection$.pipe(take(1)).subscribe((col) => {
-      if (col)
-        this.paging.rows(
-          col,
-          this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
-        );
-    });
+    const col = this.collection();
+    if (col)
+      this.paging.rows(
+        col,
+        this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
+      );
     this.cdr.markForCheck();
   }
 
@@ -708,9 +708,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       : { rows: matching, members: NO_MEMBERS };
   }
 
-  /** The collection the store holds now: the one every card-only lookup below reads. */
-  private shown: CollectionDetailDto | null = null;
-
   // ---- Grouping the same card across sets --------------------------
   //
   // Off, one entry per printing: two sets of the same card are two tiles. On, they
@@ -725,7 +722,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private groupChoice = new Map<string, string>();
   /** Every owned row per card, keyed by oracleId — the rows behind a grouped tile. */
   private get groupMembers(): ReadonlyMap<string, CollectionCardDto[]> {
-    return this.shown ? this.gridView(this.shown).members : NO_MEMBERS;
+    const col = this.collection();
+    return col ? this.gridView(col).members : NO_MEMBERS;
   }
 
   toggleGroupSameCard(): void {
@@ -801,18 +799,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * the reducer applies updates optimistically, so rapid clicks each build on the
    * previous click's value instead of racing on a stale snapshot.
    */
-  private withCurrent(card: CollectionCardDto, fn: (cur: CollectionCardDto) => void): void {
-    this.collection$.pipe(take(1)).subscribe((col) => {
-      // Fall back to the binding when the store doesn't know the card; the store
-      // copy wins when both exist.
-      fn(col?.cards.find((c) => c.id === card.id) ?? card);
-    });
-  }
-
   private adjustCurrent(card: CollectionCardDto, finish: CopyFinish, delta: number): void {
-    this.withCurrent(card, (cur) =>
-      this.copies.adjustCopies(this.collectionId, cur, finish, delta),
-    );
+    const current = this.collection()?.cards.find((c) => c.id === card.id) ?? card;
+    this.copies.adjustCopies(this.collectionId, current, finish, delta);
   }
 
   incrementNormal(card: CollectionCardDto): void {
