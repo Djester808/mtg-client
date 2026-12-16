@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -1214,13 +1214,70 @@ describe('CollectionDetailComponent — refused query', () => {
     expect(el.querySelector('app-card-grid-filters [role="alert"]')).toBeNull();
   });
 
-  it('caps the search, Language and Tag inputs at the server limits (200, 32, 64)', async () => {
+  it('caps the search and Tag inputs at the server limits (200, 64)', async () => {
     const el = await render(null);
     const input = (selector: string) =>
       el.querySelector<HTMLInputElement>(`app-card-grid-filters ${selector}`)!;
     expect(input('.filter-input').maxLength).toBe(200);
-    expect(input('input[placeholder="Language code"]').maxLength).toBe(32);
     expect(input('input[placeholder="Exact tag"]').maxLength).toBe(64);
+  });
+
+  async function renderLanguage(language = '') {
+    await setupTestBed();
+    TestBed.inject(MockStore).setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: paged() },
+    });
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.componentInstance.filters.language = language;
+    fixture.detectChanges();
+    const request = TestBed.inject(HttpTestingController).expectOne('/api/collections/languages');
+    const menu = fixture.nativeElement.querySelector(
+      '.owned-field [role="combobox"]',
+    ) as HTMLButtonElement;
+    return { fixture, request, menu };
+  }
+
+  it('keeps a language clearable when fetching names fails', async () => {
+    const { fixture, request, menu } = await renderLanguage('ja');
+    expect(menu.textContent?.trim()).toBe('ja');
+    request.flush('unavailable', { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(menu.textContent?.trim()).toBe('ja');
+    menu.click();
+    fixture.detectChanges();
+    const reset = document.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
+    expect(reset.textContent?.trim()).toBe('Any language');
+    reset.click();
+    expect(fixture.componentInstance.filters.language).toBe('');
+  });
+
+  it('filters by the API code behind a language name and clears it with Any language', async () => {
+    const { fixture, request, menu } = await renderLanguage();
+    request.flush([
+      { code: 'ja', name: 'Japanese' },
+      { code: 'tlh', name: 'Klingon' },
+    ]);
+    fixture.detectChanges();
+    const pick = (i: number) => {
+      menu.click();
+      fixture.detectChanges();
+      const options = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'),
+      );
+      expect(options.map((o) => o.textContent?.trim())).toEqual([
+        'Any language',
+        'Japanese',
+        'Klingon',
+      ]);
+      options[i].click();
+      fixture.detectChanges();
+    };
+    pick(2);
+    expect(fixture.componentInstance.filters.language).toBe('tlh');
+    expect(menu.textContent?.trim()).toBe('Klingon');
+    pick(0);
+    expect(fixture.componentInstance.filters.language).toBe('');
+    expect(menu.textContent?.trim()).toBe('Any language');
   });
 });
 
@@ -1831,7 +1888,8 @@ describe('CollectionDetailComponent — one control system', () => {
       ['.cgf-clusters :is(.color-chip, .rarity-badge)', 'height', 1],
       ['.cgf-zoom .zoom-btn', 'minHeight', 2],
       ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
-      ['.owned-field :is(select, input)', 'height', 4],
+      ['.owned-field :is(select, input)', 'height', 3],
+      ['.owned-field .asm-btn', 'minHeight', 1],
       ['.owned-check', 'minHeight', 4],
     ];
     for (const size of [getComputedStyle(root).getPropertyValue('--ctl-h').trim(), '52px']) {
@@ -1858,7 +1916,7 @@ describe('CollectionDetailComponent — one control system', () => {
     );
     const els = Array.from(
       fixture.nativeElement.querySelectorAll(
-        '.cgf-clusters .text-chip, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input), .owned-check',
+        '.cgf-clusters .text-chip, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn), .owned-check',
       ) as NodeListOf<HTMLElement>,
     );
     expect(els.length).toBeGreaterThan(20);

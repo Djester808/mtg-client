@@ -1125,7 +1125,8 @@ app-card-grid-filters.ctl-panel {
     }
   }
 
-  app-select-menu.set-filter-menu .asm-btn {
+  app-select-menu.set-filter-menu .asm-btn,
+  .owned-field app-select-menu .asm-btn {
     @include ctl-select;
   }
 
