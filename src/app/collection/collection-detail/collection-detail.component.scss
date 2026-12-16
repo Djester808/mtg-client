@@ -605,6 +605,10 @@ app-collection-insights {
 // same states. The values are the tokens in global.scss; the treatments are styles/controls.
 @include ctl-keyframes;
 
+.swap-exit-btn {
+  min-height: var(--ctl-h);
+}
+
 .collection-select {
   @include ctl-button;
   grid-area: select;

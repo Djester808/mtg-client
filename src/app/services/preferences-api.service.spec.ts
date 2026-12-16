@@ -48,10 +48,11 @@ describe('Account display preferences', () => {
   const request = (method: string) => http.expectOne({ url, method });
   function read(body: object | null = first) {
     let result: object | undefined;
-    service.load().subscribe((p) => (result = p));
+    const sub = service.load().subscribe((p) => (result = p));
     const get = request('GET');
     if (body === null) get.error(new ProgressEvent('offline'));
     else get.flush(body);
+    expect(sub.closed).toBeTrue();
     return result;
   }
   function put(body: object) {
@@ -64,10 +65,10 @@ describe('Account display preferences', () => {
     expect(read()).toEqual(first);
     http.expectNone(url);
     const changed = { ...first, collectionZoom: 2 };
-    service.save({ collectionZoom: 2 } as UserPreferences);
+    service.save({ collectionZoom: 2 });
     const pending = request('PUT');
     expect(pending.request.body).toEqual(changed);
-    service.save({ collectionSwapMode: false } as UserPreferences);
+    service.save({ collectionSwapMode: false });
     service.save({ deckLayout: 'list' });
     http.expectNone(url);
     pending.flush(changed);
@@ -105,11 +106,11 @@ describe('Account display preferences', () => {
 
   it('never replaces an unread remote profile with offline defaults and recovers on a later change', () => {
     expect(read(null)).toEqual({});
-    service.save({ collectionZoom: 1.25 } as UserPreferences);
+    service.save({ collectionZoom: 1.25 });
     request('GET').error(new ProgressEvent('offline'));
     http.expectNone(url);
     expect(read(null)).toEqual(jasmine.objectContaining({ collectionZoom: 1.25 }));
-    service.save({ collectionZoom: 1.5 } as UserPreferences);
+    service.save({ collectionZoom: 1.5 });
     request('GET').flush(first);
     put({ ...first, collectionZoom: 1.5 });
   });
@@ -118,7 +119,7 @@ describe('Account display preferences', () => {
     let result: object | undefined;
     service.load().subscribe((p) => (result = p));
     const pending = request('GET');
-    service.save({ collectionZoom: 1.75 } as UserPreferences);
+    service.save({ collectionZoom: 1.75 });
     http.expectNone(url);
     pending.flush(first);
     expect(result).toEqual({ ...first, collectionZoom: 1.75 });
@@ -127,9 +128,9 @@ describe('Account display preferences', () => {
 
   it('keeps the queue usable after a failed write', () => {
     read();
-    service.save({ collectionSwapMode: false } as UserPreferences);
+    service.save({ collectionSwapMode: false });
     request('PUT').error(new ProgressEvent('offline'));
-    service.save({ collectionZoom: 2 } as UserPreferences);
+    service.save({ collectionZoom: 2 });
     put({ ...first, collectionSwapMode: false, collectionZoom: 2 });
   });
 
@@ -157,8 +158,10 @@ describe('Account display preferences', () => {
     localStorage.setItem('collection-swap-mode', 'false');
     expect(read(null)).toEqual({});
     localStorage.setItem('pref.display.bob', '{!');
+    localStorage.setItem('collection-zoom', '2');
     saveAuth('token-b', 'Bob');
     expect(read(null)).toEqual({});
+    expect(localStorage.getItem('collection-zoom')).toBe('2');
   });
 
   it('accepts every persisted group mode without accepting a string size or an arbitrary layout', () => {
@@ -204,6 +207,10 @@ describe('Account display preferences', () => {
     }))
       localStorage.setItem(key, value);
     expect(read(null)).toEqual({ ...first, collectionSwapMode: false });
+    expect(JSON.parse(localStorage.getItem('pref.display.alice')!)).toEqual({
+      ...first,
+      collectionSwapMode: false,
+    });
     expect(read(first)).toEqual(first);
     expect(read(null)).toEqual(first);
     expect(JSON.parse(localStorage.getItem('pref.display.alice')!)).toEqual(first);
@@ -235,6 +242,35 @@ describe('Account display preferences', () => {
     expect(stalled.cancelled).toBeTrue();
     put({ ...first, deckLayout: 'list', collectionZoom: 1 });
   }));
+
+  it('releases completed edits so a later device can replace them', () => {
+    read();
+    service.save({ collectionZoom: 2 });
+    put({ ...first, collectionZoom: 2 });
+    expect(read(first)).toEqual(first);
+  });
+
+  it('discards a prior session even when the same owner signs back in', () => {
+    const old = jasmine.createSpy('old');
+    service.load().subscribe(old);
+    const pending = request('GET');
+    clearAuth();
+    service.load().subscribe();
+    saveAuth('fresh', 'Alice');
+    pending.flush(first);
+    expect(old).not.toHaveBeenCalled();
+    expect(read(null)).toEqual({});
+  });
+
+  it('quietly completes a late read after sign-out', () => {
+    const next = jasmine.createSpy('loaded');
+    const sub = service.load().subscribe(next);
+    const pending = request('GET');
+    clearAuth();
+    pending.flush(first);
+    expect(next).not.toHaveBeenCalled();
+    expect(sub.closed).toBeTrue();
+  });
 
   it('drops an old response after account change and skips queued writes on sign-out', () => {
     const next = jasmine.createSpy('loaded');
