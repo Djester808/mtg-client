@@ -1546,7 +1546,6 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
       id: 'bolt',
       quantity: 2,
       quantityFoil: 1,
-      // A type line, because a mouse click opens the description overlay that prints one.
       cardDetails: {
         name: 'Lightning Bolt',
         cardTypes: ['Instant'],
@@ -1598,8 +1597,7 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     expect(Array.from(sheet()!.querySelectorAll('.ctrl-label')).map((l) => l.textContent?.trim()))
       .withContext('the sheet shows the counts it changes')
       .toEqual(['2', '✦ 1']);
-    // The description overlay is the mouse's single click; it would hide the strip.
-    expect(el.querySelector('.card-tile.has-info')).toBeNull();
+    expect(el.querySelector('.card-info-panel')).toBeNull();
   });
 
   it('the sheet holds the tapped card, not the first one on the page', async () => {
@@ -1615,20 +1613,17 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     expect(sheet()?.querySelector('.qty-sheet-title')?.textContent?.trim()).toBe('Lightning Bolt');
   });
 
-  it('a mouse click still toggles the description, with no sheet', async () => {
-    const { el, tap, sheet } = await render([bolt()]);
-    tap(pointerClick('mouse'));
-    expect(sheet()).toBeNull();
-    expect(el.querySelector('.card-tile.has-info')).not.toBeNull();
-  });
-
-  it('a mouse click on a touch-screen laptop still toggles the description, with no sheet', async () => {
-    // (hover: none) only answers for a click that names no pointer; a mouse is a mouse.
-    const { el, tap, sheet } = await render([bolt()], { touchDevice: true });
-    tap(pointerClick('mouse'));
-    expect(sheet()).toBeNull();
-    expect(el.querySelector('.card-tile.has-info')).not.toBeNull();
-  });
+  for (const touchDevice of [false, true]) {
+    it(`opens details on the first mouse click (touch screen: ${touchDevice})`, async () => {
+      const card = bolt();
+      const { fixture, el, tap, sheet } = await render([card], { touchDevice });
+      const open = spyOn(fixture.componentInstance, 'openCard');
+      tap(pointerClick('mouse'));
+      expect(open).toHaveBeenCalledOnceWith(card);
+      expect(sheet()).toBeNull();
+      expect(el.querySelector('.card-info-panel')).toBeNull();
+    });
+  }
 
   it('a click that names no pointer asks whether the device can hover', async () => {
     const touchDevice = await render([bolt()], { touchDevice: true });
@@ -1637,9 +1632,30 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     TestBed.resetTestingModule();
 
     const mouseDevice = await render([bolt()], { touchDevice: false });
+    const open = spyOn(mouseDevice.fixture.componentInstance, 'openCard');
     mouseDevice.tap(new MouseEvent('click', { bubbles: true }));
     expect(mouseDevice.sheet()).toBeNull();
-    expect(mouseDevice.el.querySelector('.card-tile.has-info')).not.toBeNull();
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles the same row once per press in Select without exposing the open control', async () => {
+    const card = bolt();
+    const { fixture, el, tap, sheet } = await render([card]);
+    const { moves } = fixture.componentInstance;
+    const open = spyOn(fixture.componentInstance, 'openCard');
+    moves.toggleSelectMode();
+    fixture.detectChanges();
+    expect(el.querySelector('.card-open')?.closest('[inert]')).toBeTruthy();
+    const checkbox = el.querySelector<HTMLButtonElement>('.tile-select')!;
+    expect(checkbox.getAttribute('aria-label')).toContain('Lightning Bolt');
+    tap(pointerClick('touch'));
+    expect(moves.isSelected(card)).toBeTrue();
+    tap(pointerClick('mouse'));
+    expect(moves.isSelected(card)).toBeFalse();
+    checkbox.click();
+    expect(moves.isSelected(card)).toBeTrue();
+    expect(sheet()).toBeNull();
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('a touch tap in select mode raises no sheet over the selection', async () => {
@@ -1818,7 +1834,7 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     const c = fixture.componentInstance;
     expect(c.cardModal?.selectedCard?.id).toBe('bolt');
     expect(c.qtySheetId).withContext('no sheet').toBeNull();
-    expect(c.tileInfoId).withContext('no description overlay').toBeNull();
+    expect(el.querySelector('.card-info-panel')).toBeNull();
   });
 
   it('Card details swaps the sheet for the card modal', async () => {

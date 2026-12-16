@@ -486,10 +486,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   // ---- Card-grid hover -------------------------------------------
-  //
-  // Hover still prefetches printings (for the set picker and modal), but the info
-  // overlay is click-toggled to match the deck grid: single click shows the card's
-  // description, a second quick click opens the modal.
 
   onCardHover(card: CollectionCardDto): void {
     this.hoveredCard = card;
@@ -504,32 +500,15 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  tileInfoId: string | null = null;
-  private lastTileClick: { id: string; time: number } | null = null;
-
   /** The tile whose quantity sheet a touch tap opened, or null. */
   qtySheetId: string | null = null;
 
   onTileClick(card: CollectionCardDto, e: MouseEvent): void {
+    // Selection belongs to the wrapper, including the space around the art.
+    if (this.moves.selectMode) return;
     e.stopPropagation();
-    // A finger cannot hover, so the strip never appears for it, and a double tap is a
-    // zoom gesture before it is a modal. One tap raises the tile's controls instead.
-    if (!this.moves.selectMode && isTouchTap(e, this.breakpoints.isTouch)) {
-      this.lastTileClick = null;
-      this.tileInfoId = null;
-      this.qtySheetId = card.id;
-      return;
-    }
-    const now = performance.now();
-    if (this.lastTileClick?.id === card.id && now - this.lastTileClick.time < 350) {
-      this.lastTileClick = null;
-      this.tileInfoId = null;
-      this.openCard(card);
-      return;
-    }
-    this.lastTileClick = { id: card.id, time: now };
-    this.tileInfoId = this.tileInfoId === card.id ? null : card.id;
-    this.cdr.markForCheck();
+    if (isTouchTap(e, this.breakpoints.isTouch)) this.qtySheetId = card.id;
+    else this.openCard(card);
   }
 
   private qtySheetMemo: {
