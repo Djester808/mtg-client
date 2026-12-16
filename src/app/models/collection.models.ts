@@ -177,6 +177,7 @@ export interface CollectionPageData {
   queryError: string | null;
 }
 export interface CollectionDetailDto {
+  kind?: 'collection' | 'trade' | 'wishlist';
   pageData?: CollectionPageData;
   id: string;
   name: string;
