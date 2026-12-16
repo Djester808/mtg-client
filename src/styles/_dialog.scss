@@ -95,17 +95,33 @@
 }
 
 /// Shared geometry of both action buttons; colour comes from dialog-cancel / dialog-confirm.
+/// 12 px is the app's type floor (MtgEngine#410); the ring and the motion are the controls
+/// system's (`_controls.scss`).
 @mixin dialog-action-btn {
   min-height: $tap-min;
   font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(12px * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  padding: 7px 16px;
+  // The controls' side padding, so a two-up action row at 320 px keeps "Preview import" on
+  // one line at 12 px.
+  padding: 7px var(--ctl-pad-x);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 
 @mixin dialog-cancel {
@@ -119,13 +135,18 @@
   }
 }
 
+/// The primary action: the accent fill and its text, the same pair as `ctl-button(primary)`,
+/// so the header and every dialog draw one primary. Both fills keep the label at 4.5:1 or more.
 @mixin dialog-confirm {
-  background: var(--gold);
-  border: 1px solid var(--gold);
-  color: #1a1a12;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--on-accent);
 
-  &:hover:not(:disabled) {
-    filter: brightness(1.1);
+  @include can-hover {
+    &:hover:not(:disabled):not([aria-disabled='true']) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
   }
 
   &:disabled {
