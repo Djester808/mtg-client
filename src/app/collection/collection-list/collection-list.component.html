@@ -54,15 +54,9 @@
           [attr.aria-busy]="deleting().has(col.id) || null"
         >
           <!-- Cover art -->
-          <div
-            class="col-cover"
-            [style.backgroundImage]="coverUri(col) ? 'url(' + coverUri(col) + ')' : 'none'"
-            [class.no-cover]="!coverUri(col)"
-          >
-            <span class="no-cover-icon" *ngIf="!coverUri(col)"
-              ><i class="bi bi-image" aria-hidden="true"></i
-            ></span>
-          </div>
+          <app-tile-art class="col-cover" [src]="coverUri(col)">
+            <i class="no-cover-icon bi bi-image"></i>
+          </app-tile-art>
 
           <div class="col-info">
             <!-- Name or rename input -->

@@ -9,6 +9,7 @@ import {
   Signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import {
   FormsModule,
@@ -48,6 +49,7 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
   standalone: true,
   imports: [
     CommonModule,
+    TileArtComponent,
     FormsModule,
     ReactiveFormsModule,
     CoverPickerModalComponent,
