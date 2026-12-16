@@ -443,7 +443,7 @@ describe('CollectionDetailComponent — move into a new collection', () => {
     fixture.detectChanges();
     (store.dispatch as jasmine.Spy).calls.reset();
 
-    fixture.componentInstance.confirmMove(makeCollectionCard({ id: 'c1' }), '', {
+    fixture.componentInstance.moves.confirmMove(makeCollectionCard({ id: 'c1' }), '', {
       newName: 'Trades',
     });
 
@@ -1150,18 +1150,18 @@ describe('CollectionDetailComponent — display options', () => {
     const key = 'collection-swap-mode';
     const previous = localStorage.getItem(key);
     try {
-      component.toggleSelectMode();
-      component.selectedIds.add('selected');
+      component.moves.toggleSelectMode();
+      component.moves.selectedIds.add('selected');
       component.toggleSwapMode();
-      expect(component.selectMode).toBeFalse();
-      expect(component.selectedIds.size).toBe(0);
+      expect(component.moves.selectMode).toBeFalse();
+      expect(component.moves.selectedIds.size).toBe(0);
       expect(component.swapMode).toBeTrue();
       expect(localStorage.getItem(key)).toBe('1');
       component.toggleSwapMode();
-      expect(component.selectMode).toBeFalse();
+      expect(component.moves.selectMode).toBeFalse();
       expect(localStorage.getItem(key)).toBe('0');
       component.toggleSwapMode();
-      expect(component.selectMode).toBeFalse();
+      expect(component.moves.selectMode).toBeFalse();
     } finally {
       if (previous === null) localStorage.removeItem(key);
       else localStorage.setItem(key, previous);
@@ -1617,12 +1617,12 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
 
   it('a touch tap in select mode raises no sheet over the selection', async () => {
     const { fixture, tap, sheet } = await render([bolt()]);
-    fixture.componentInstance.toggleSelectMode();
+    fixture.componentInstance.moves.toggleSelectMode();
     fixture.detectChanges();
     tap(pointerClick('touch'));
     expect(sheet()).toBeNull();
     // The same tap outside select mode does raise it, so the guard is what held it back.
-    fixture.componentInstance.toggleSelectMode();
+    fixture.componentInstance.moves.toggleSelectMode();
     fixture.detectChanges();
     tap(pointerClick('touch'));
     expect(sheet()).not.toBeNull();
@@ -1953,7 +1953,7 @@ describe('CollectionDetailComponent — one control system', () => {
     fixture = TestBed.createComponent(CollectionDetailComponent);
     component = fixture.componentInstance;
     show(TestBed.inject(MockStore), makeCollection([makeCollectionCard()]));
-    component.selectMode = true;
+    component.moves.selectMode = true;
     render();
   });
 

@@ -1,0 +1,25 @@
+@use '../../../styles/controls' as *;
+
+.select-count {
+  font-family: var(--font-display);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.select-fill {
+  flex: 1;
+}
+
+// A bar's actions are buttons, never borderless links: "Move to…" as bare text read as
+// nothing (MtgEngine#364). Quiet is for popovers and sheets only.
+.select-link {
+  @include ctl-button;
+}
+
+.select-move-btn {
+  @include ctl-button(primary);
+}
