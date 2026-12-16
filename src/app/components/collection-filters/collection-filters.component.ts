@@ -179,8 +179,6 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     this.filters.clearFilters();
     this.choices.prefix('');
     this.apply();
-    // A call from outside this template does not mark this OnPush view.
-    this.cdr.markForCheck();
     if (toSearch && this.search) this.search.focus();
     else (this.expanded ? this.done : this.trigger).nativeElement.focus();
   }
