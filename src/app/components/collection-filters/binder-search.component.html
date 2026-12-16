@@ -30,6 +30,7 @@
     (window:scroll)="fit(box, menu)"
     *ngIf="matches().length"
     role="listbox"
+    tabindex="-1"
     [id]="id"
     aria-label="Matching cards"
   >

@@ -150,6 +150,15 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await expect(list).toBeInViewport({ ratio: 0.99 });
   await expect.poll(() => hit(last)).toBe(true);
+  if (info.project.name === 'se-375') {
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await box.press('Tab');
+    await expect(page.getByRole('button', { name: /^Filters/ }).first()).toBeFocused();
+    await expect(list).toBeHidden();
+    await box.focus();
+    await box.press('ArrowUp');
+    await expect(last).toHaveAttribute('aria-selected', 'true');
+  }
   await box.press('Enter');
   await expect(box).toHaveValue('Acorn 7');
   noUnansweredApi(api);
