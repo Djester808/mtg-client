@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Subject, of } from 'rxjs';
+import { provideMockStore } from '@ngrx/store/testing';
+import { Subject, of, throwError } from 'rxjs';
 import { CollectionMetadataComponent } from './collection-metadata.component';
 import { setPointer, StyledFrame, styledFrame } from '../../testing/styled-frame';
 import {
@@ -73,6 +74,8 @@ describe('Owned card details form', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        // The Location picker (canFile) reads the session for its list.
+        provideMockStore({ initialState: { auth: { token: 'session' } } }),
         { provide: CollectionMetadataApiService, useValue: api },
       ],
     });
@@ -498,5 +501,319 @@ describe('Owned card details form', () => {
     expect(box('.cm-language').top - box('.cm-finish').bottom).toBe(
       box('.cm-condition').top - box('.cm-language').bottom,
     );
+  });
+
+  // ---- A tag typed but not added, when Save is pressed (MtgEngine#421) ---------------------
+  describe('a typed tag on Save', () => {
+    function typeOnly(text: string) {
+      draft().value = text;
+      draft().dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    it('is added and saved with the others, and the field empties', () => {
+      open({ tags: ['Trade'] });
+      typeOnly('  Deck box  ');
+      submit();
+      expect(sent().tags).toEqual(['Trade', 'Deck box']);
+      expect(chips()).toEqual(['Trade', 'Deck box']);
+      expect(draft().value).toBe('');
+      expect(message()).toBe('');
+    });
+
+    for (const [why, stored, typed, said] of [
+      ['already a tag', ['Trade'], 'TRADE', '“TRADE” is already a tag.'],
+      ['over 64 characters', ['Trade'], 'x'.repeat(65), 'A tag can be up to 64 characters.'],
+      ['over the limit', tagsOf(19), 'one, two', 'A card can have up to 20 tags.'],
+      ['partly refused', ['Trade'], 'Deck box, trade', '“trade” is already a tag.'],
+    ] as const)
+      it(`is kept, with the reason and no request, when it is ${why}`, () => {
+        open({ tags: [...stored] });
+        typeOnly(typed);
+        submit();
+        expect(api.update).not.toHaveBeenCalled();
+        expect(draft().value).toBe(typed);
+        expect(message()).toBe(said);
+        expect(chips()).toEqual([...stored]);
+        expect(document.activeElement).toBe(draft());
+      });
+  });
+
+  // ---- Where a save's outcome shows, and what a retry sends (MtgEngine#422) ---------------
+  describe('save feedback', () => {
+    const unavailable = () =>
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 503,
+            error: { detail: 'The service is unavailable. Try again shortly.' },
+          }),
+      );
+    const saveError = () => el.querySelector('.cm-save-error') as HTMLElement | null;
+    function priceTo(value: string) {
+      const price = el.querySelector<HTMLInputElement>('input[name=purchasePrice]')!;
+      price.value = value;
+      price.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    it('shows a failed save under Save, as an alert in the danger colour', () => {
+      open();
+      api.update.and.returnValue(unavailable());
+      submit();
+      const alert = saveError()!;
+      expect(alert.getAttribute('role')).toBe('alert');
+      expect(alert.textContent).toContain('Card details were not saved.');
+      expect(alert.textContent).toContain('The service is unavailable. Try again shortly.');
+      expect(alert.textContent).toContain('Your changes are still here.');
+      expect(save().nextElementSibling).toBe(alert);
+      expect(getComputedStyle(alert).color).toBe('rgb(248, 113, 113)');
+      expect(el.querySelectorAll('[role=alert]').length).toBe(1);
+      // No Try again that reloads the stored values over the edits: Save is the retry.
+      expect(alert.querySelector('button')).toBeNull();
+      expect(el.querySelector('form')).not.toBeNull();
+    });
+
+    it('still says the save failed when the failure carries no message', () => {
+      open();
+      api.update.and.returnValue(throwError(() => new Error('offline')));
+      submit();
+      expect(saveError()?.textContent).toContain(
+        'Card details were not saved. Something went wrong.',
+      );
+    });
+
+    it('brings the failure into view under Save', async () => {
+      open();
+      const seen: Element[] = [];
+      spyOn(Element.prototype, 'scrollIntoView').and.callFake(function (
+        this: Element,
+        arg?: boolean | ScrollIntoViewOptions,
+      ) {
+        expect(arg).toEqual({ block: 'nearest' });
+        seen.push(this);
+      });
+      api.update.and.returnValue(unavailable());
+      submit();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(seen).toEqual([saveError()!]);
+    });
+
+    it('keeps the edits after a failed save, and Save sends them again without a reload', async () => {
+      open();
+      await fixture.whenStable();
+      priceTo('9.87');
+      el.querySelector<HTMLButtonElement>('.cm-condition .asm-btn')!.click();
+      fixture.detectChanges();
+      document
+        .querySelectorAll<HTMLButtonElement>('[role=option]')
+        .forEach((o) => o.textContent?.trim() === 'Heavily played' && o.click());
+      fixture.detectChanges();
+      api.update.and.returnValue(unavailable());
+      submit();
+      expect(el.querySelector<HTMLInputElement>('input[name=purchasePrice]')!.value).toBe('9.87');
+      api.update.and.returnValue(of(undefined));
+      submit();
+      expect(api.update).toHaveBeenCalledTimes(2);
+      expect(sent().purchasePrice).toBe(9.87);
+      expect(sent().condition).toBe('HP');
+      expect(api.get).toHaveBeenCalledTimes(1);
+      expect(saveError()).toBeNull();
+      expect(el.querySelector('.cm-save-notice')?.textContent?.trim()).toBe('Card details saved.');
+    });
+
+    it('announces a saved form under Save through a status that is always there', () => {
+      open();
+      const status = el.querySelector('.cm-save-row [role=status]') as HTMLElement;
+      expect(status.textContent?.trim()).toBe('');
+      submit();
+      expect(el.querySelector('.cm-save-row [role=status]')).toBe(status);
+      expect(status.textContent?.trim()).toBe('Card details saved.');
+    });
+
+    it('still offers Try again for a failed load, which reloads', () => {
+      api.get.and.returnValue(unavailable());
+      fixture = TestBed.createComponent(CollectionMetadataComponent);
+      fixture.componentRef.setInput('collectionId', 'c1');
+      fixture.componentRef.setInput('rowId', 'r1');
+      fixture.detectChanges();
+      el = fixture.nativeElement;
+      const alert = el.querySelector('[role=alert]') as HTMLElement;
+      expect(alert.textContent).toContain('The service is unavailable. Try again shortly.');
+      expect(el.querySelector('form')).toBeNull();
+      api.get.and.returnValue(
+        of({ language: 'en', condition: null, purchasePrice: null, currency: null, tags: [] }),
+      );
+      alert.querySelector('button')!.click();
+      fixture.detectChanges();
+      http.expectOne('/api/collections/languages').flush([]);
+      fixture.detectChanges();
+      expect(api.get).toHaveBeenCalledTimes(2);
+      expect(el.querySelector('form')).not.toBeNull();
+      expect(el.querySelector('[role=alert]')).toBeNull();
+    });
+  });
+
+  // ---- An invalid price or currency says why, beside the field (MtgEngine#455) ------------
+  describe('invalid purchase details', () => {
+    const price = () => el.querySelector<HTMLInputElement>('input[name=purchasePrice]')!;
+    const currency = () => el.querySelector<HTMLInputElement>('input[name=currency]')!;
+    function enter(input: HTMLInputElement, value: string) {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+    const describedBy = (input: HTMLElement) =>
+      document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent?.trim();
+
+    it('labels each purchase field by its own id', () => {
+      open();
+      for (const [input, text] of [
+        [price(), 'Purchase price'],
+        [currency(), 'Currency'],
+      ] as const) {
+        expect(input.id).not.toBe('');
+        expect(document.getElementById(input.id)).toBe(input);
+        expect(input.labels?.[0]?.textContent?.trim()).toBe(text);
+      }
+      expect(price().id).not.toBe(currency().id);
+    });
+
+    it('never leaves the check to the browser bubble', () => {
+      open();
+      expect(el.querySelector('form')!.noValidate).toBeTrue();
+    });
+
+    for (const value of ['-1', '21474836.48', '0.005'])
+      it(`marks ${value} invalid, says the rule beside the field, and Save names it`, async () => {
+        open();
+        await fixture.whenStable();
+        enter(price(), value);
+        expect(price().getAttribute('aria-invalid')).toBe('true');
+        expect(describedBy(price())).toBe(
+          'Enter an amount from 0 to 21,474,836.47 with at most 2 decimals.',
+        );
+        expect(getComputedStyle(price()).borderTopColor).toBe('rgb(248, 113, 113)');
+        expect(save().disabled).toBeTrue();
+        expect(save().getAttribute('aria-describedby')).toBe(
+          price().getAttribute('aria-describedby'),
+        );
+        fixture.componentInstance.save();
+        expect(api.update).not.toHaveBeenCalled();
+        enter(price(), '12.34');
+        expect(price().hasAttribute('aria-invalid')).toBeFalse();
+        expect(price().hasAttribute('aria-describedby')).toBeFalse();
+        expect(el.querySelector('.cm-field-error')).toBeNull();
+        expect(save().hasAttribute('aria-describedby')).toBeFalse();
+        submit();
+        expect(sent().purchasePrice).toBe(12.34);
+      });
+
+    it('marks a currency code that is not 3 letters, and Save names it', async () => {
+      open({ purchasePrice: 5, currency: 'USD' });
+      await fixture.whenStable();
+      enter(currency(), 'US');
+      expect(currency().getAttribute('aria-invalid')).toBe('true');
+      expect(describedBy(currency())).toBe('Enter a 3-letter currency code, such as USD.');
+      expect(save().disabled).toBeTrue();
+      expect(save().getAttribute('aria-describedby')).toBe(
+        currency().getAttribute('aria-describedby'),
+      );
+      enter(currency(), 'EUR');
+      expect(currency().hasAttribute('aria-invalid')).toBeFalse();
+      expect(save().disabled).toBeFalse();
+    });
+
+    it('clears a price error when another finish loads', async () => {
+      open();
+      await fixture.whenStable();
+      enter(price(), '-1');
+      fixture.componentInstance.selectFinish('foil');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(price().value).toBe('');
+      expect(price().hasAttribute('aria-invalid')).toBeFalse();
+      expect(el.querySelector('.cm-field-error')).toBeNull();
+      expect(save().disabled).toBeFalse();
+    });
+  });
+
+  // ---- One control system for every field (MtgEngine#425) ---------------------------------
+  describe('control tokens', () => {
+    const rgb = (c: string) => c.match(/\d+/g)!.slice(0, 3).map(Number);
+    const lum = (c: string) => {
+      const [r, g, b] = rgb(c).map((v) => {
+        v /= 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [x, y] = [lum(a), lum(b)];
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    };
+    async function laidOut(width: number) {
+      open({ tags: ['Trade'] });
+      fixture.componentRef.setInput('canFile', true);
+      fixture.detectChanges();
+      http.match(() => true).forEach((r) => r.flush([]));
+      fixture.detectChanges();
+      const f = await styledFrame(width, 1200);
+      frames.push(f);
+      setPointer(f, 'mouse');
+      f.doc.body.innerHTML = el.outerHTML;
+      return (s: string) => f.win.getComputedStyle(f.doc.querySelector(s)!);
+    }
+    const controls = [
+      '.cm-finish .asm-btn',
+      '.cm-language .asm-btn',
+      '.cm-condition .asm-btn',
+      'app-location-select .place',
+      'input[name=purchasePrice]',
+      'input[name=currency]',
+      'input[name=tagDraft]',
+      '.tag-add',
+    ];
+
+    for (const [width, size] of [
+      [1280, '13px'],
+      [375, '14px'],
+    ] as const)
+      it(`draws every control with one surface, a 3:1 edge and the label type at ${width}`, async () => {
+        const style = await laidOut(width);
+        for (const s of controls) {
+          const c = style(s);
+          expect(c.backgroundColor).withContext(s).toBe('rgb(27, 27, 31)');
+          expect(c.borderTopColor).withContext(s).toBe(style('.cm-finish .asm-btn').borderTopColor);
+          expect(contrast(c.borderTopColor, c.backgroundColor)).withContext(s).toBeGreaterThan(3);
+          expect(c.borderTopLeftRadius).withContext(s).toBe('8px');
+          expect(c.fontWeight).withContext(s).toBe('600');
+          expect(c.fontSize).withContext(s).toBe(size);
+        }
+        expect(style('app-location-select .place').paddingLeft).toBe(
+          style('.cm-condition .asm-btn').paddingLeft,
+        );
+        expect(style('app-location-select .place').columnGap).toBe(
+          style('.cm-condition .asm-btn').columnGap,
+        );
+        expect(style('app-location-select .bi-chevron-down').fontSize).toBe(
+          style('.cm-condition .asm-chev').fontSize,
+        );
+      });
+
+    it('makes Save the accent primary', async () => {
+      const style = await laidOut(1280);
+      expect(style('.cm-save').backgroundColor).toBe('rgb(184, 0, 224)');
+      expect(style('.cm-save').color).toBe('rgb(255, 255, 255)');
+    });
+
+    it('keeps its gaps on the 4/8 scale', async () => {
+      const style = await laidOut(1280);
+      expect(style('.cm-field').rowGap).toBe('8px');
+      expect(style('.tag-chips').columnGap).toBe('8px');
+      expect(style('.tag-chip-name').paddingLeft).toBe('12px');
+    });
   });
 });

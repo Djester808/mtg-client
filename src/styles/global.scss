@@ -58,6 +58,9 @@ body:has(.status-line.is-up)
   --gold-glow: rgba(184, 0, 224, 0.15);
   --red-accent: #c0392b;
   --red-glow: rgba(192, 57, 43, 0.2);
+  // Error text, icons and the invalid-field edge: 6.8:1 on --bg-surface, 6.1:1 on --bg-raised.
+  // --red-accent is a fill (the danger button) and reads at 3.2:1 as text, so it is not used here.
+  --danger-text: #f87171;
 
   // Mana colors
   --mana-W: #f0e6c8;
