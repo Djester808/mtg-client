@@ -10,10 +10,14 @@
   min-width: 0;
   gap: 5px;
   max-width: 20em;
-  span {
-    white-space: normal;
-    line-height: 1.1;
-    overflow-wrap: anywhere;
+  // One line always (MtgEngine#406: "Grid ·" / "Name ↑" at 320 px). A narrow bar drops the
+  // layout word for its icon first; a long grouping then ends in an ellipsis, and the full
+  // summary is the title, the accessible name and one tap away in the panel.
+  > span {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 .view-panel:popover-open {
@@ -131,10 +135,14 @@ app-select-menu.sort-select-menu {
 .view-panel .phone {
   display: none;
 }
-@container cgf (max-width: 20em) {
-  .view-trigger i {
+// Below this the word no longer fits beside Filters and Select (at 14 px: View has
+// C - 196 px and needs 117 px with the word, 79 px without); the grid or list icon says it.
+@container cgf (max-width: 22.5em) {
+  .layout-word {
     display: none;
   }
+}
+@container cgf (max-width: 20em) {
   .view-trigger {
     align-self: stretch;
   }

@@ -67,10 +67,13 @@ button:not(.ctl-switch, .search-mode) {
   inset: auto;
   margin: 0;
   z-index: 365;
-  top: max(8px, calc(100dvh - max(248px, var(--room)) - 12px));
+  // --top is set by place(): under the trigger, lifted when the panel would run off the
+  // bottom. Sized by the viewport, so it scrolls inside itself only when it is taller than
+  // the screen (MtgEngine#406: the Tag field was cut off at 640-780 px with room to spare).
+  top: var(--top);
   right: clamp(8px, var(--anchor), max(8px, 100vw - 828px));
   width: min(820px, 100vw - 16px);
-  max-height: min(100dvh - 16px, max(248px, var(--room)));
+  max-height: calc(100dvh - 16px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
