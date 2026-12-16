@@ -4,7 +4,8 @@
 
 // Projected into the card modal's title bar, beside the close button.
 // The type, radius and cursor are the shared action button's; this one is a compact title-bar
-// control, so it drops the 44 px height and sets a smaller type size and padding of its own.
+// control, so with a mouse it drops the 44 px height and sets a smaller type size and padding of
+// its own. On touch it keeps the 44 px target.
 .modal-title-btn {
   @include dialog-action-btn;
   min-height: auto;
@@ -26,6 +27,11 @@
     color: var(--accent-text);
     border-color: var(--gold-dim);
     background: var(--gold-glow);
+  }
+
+  // Compact with a mouse; a finger needs the full target (#374).
+  @include touch {
+    min-height: $tap-min;
   }
 }
 

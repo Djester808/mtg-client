@@ -5,7 +5,6 @@ import { CollectionCardsChangedDto } from '../models/collection.models';
 import { CollectionOwnershipService } from './collection-ownership.service';
 export interface CollectionMetadata {
   finish?: string;
-  notes?: string | null;
   language: string;
   condition: string | null;
   purchasePrice: number | null;

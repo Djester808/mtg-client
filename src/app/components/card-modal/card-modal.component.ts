@@ -37,6 +37,7 @@ import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
+import { SelectMenuComponent } from '../select-menu/select-menu.component';
 
 let nextTitleId = 0;
 
@@ -598,8 +599,14 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
     this.detachMoveListener();
   }
 
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
+  /**
+   * An open select menu is the innermost layer: Escape closes it and leaves the modal open
+   * (the import sheet's rule). The menu marks the Escape it used; if the modal hears it first,
+   * the menu is still open.
+   */
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(e: Event): void {
+    if (e.defaultPrevented || SelectMenuComponent.isAnyOpen()) return;
     this.close();
   }
 }
