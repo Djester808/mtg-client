@@ -1,8 +1,8 @@
 /**
  * Whether a click on a card tile came from a finger.
  *
- * A tile answers a finger with its quantity sheet and a mouse with its description overlay
- * (MtgEngine#85, #244). The click says which pointer made it. A browser whose click is not
+ * Touch opens a quantity sheet. The page decides what a mouse click opens, for example
+ * the collection card dialog (#367) or the deck's description overlay. A click that isn't
  * a PointerEvent falls back to the device question the stylesheet asks (`@include touch`,
  * `BreakpointsService.isTouch`), passed in so a spec can drive it.
  */
