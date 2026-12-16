@@ -568,7 +568,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         if (p.collectionGroup) this.groupMode = p.collectionGroup as CardGroupMode;
         this.zoomLevel = p.collectionZoom ?? 1;
         // Build puts search in the grid area. Restore it directly, without a preference write.
-        this.swapMode = p.collectionSwapMode ?? false;
+        this.swapMode = !this.selectMode && (p.collectionSwapMode ?? false);
         if (this.swapMode) this.showSearchPanel = true;
         this.syncPaging(this.shown);
         this.cdr.markForCheck();

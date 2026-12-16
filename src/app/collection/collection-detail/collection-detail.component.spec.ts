@@ -1148,6 +1148,18 @@ describe('CollectionDetailComponent — display options', () => {
     expect(component.textStyle).toBeFalse();
   });
 
+  it('keeps a new selection visible if a delayed preference read returns Build', () => {
+    const delayed = new Subject<{ collectionSwapMode: boolean }>();
+    preferencesApi.load.and.returnValue(delayed);
+    component.ngOnInit();
+    component.toggleSelectMode();
+    component.selectedIds.add('active');
+    delayed.next({ collectionSwapMode: true });
+    expect(component.swapMode).toBeFalse();
+    expect(component.selectedIds.has('active')).toBeTrue();
+    expect(preferencesApi.save).not.toHaveBeenCalled();
+  });
+
   it('restores the saved layout and group mode on init', () => {
     preferencesApi.load.and.returnValue(
       of({
