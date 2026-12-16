@@ -279,6 +279,7 @@
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [attr.data-card-id]="card.id"
                   [attr.data-tile-key]="card.id"
+                  (click)="moves.selectMode && moves.toggleSelected(card, $event)"
                   (mouseenter)="onCardHover(card)"
                   (mouseleave)="onCardLeave()"
                 >
@@ -287,8 +288,8 @@
                     <button
                       class="tile-select"
                       *ngIf="moves.selectMode"
+                      [attr.aria-label]="'Select ' + (card.cardDetails?.name ?? card.oracleId)"
                       [class.is-checked]="moves.isSelected(card)"
-                      (click)="moves.toggleSelected(card, $event)"
                       [attr.aria-pressed]="moves.isSelected(card)"
                       [title]="moves.isSelected(card) ? 'Deselect' : 'Select'"
                     >
@@ -299,14 +300,12 @@
                       class="card-tile"
                       [class.is-selectable]="moves.selectMode"
                       [class.is-selected]="moves.selectMode && moves.isSelected(card)"
-                      (click)="moves.selectMode && moves.toggleSelected(card, $event)"
+                      [attr.inert]="moves.selectMode ? '' : null"
                       [class.is-foil]="card.quantityFoil > 0"
-                      [class.has-info]="tileInfoId === card.id"
                       [card]="card"
                       [image]="tileImage(card)"
                       [hasBack]="tileHasBack(card)"
                       [flipped]="flippedCardIds.has(card.id)"
-                      [showInfo]="tileInfoId === card.id"
                       (flip)="toggleTileFlip(card, $event)"
                       (artClick)="onTileClick(card, $event)"
                       (details)="openCard(card)"

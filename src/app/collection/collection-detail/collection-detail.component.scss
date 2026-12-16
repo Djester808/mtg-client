@@ -263,7 +263,6 @@ app-collection-insights {
 // ---- Single-row bottom bar: set · normal · foil · flip ----
 
 // The tile control strip: hidden at rest, sliding up over the art on hover/focus.
-// Sits above the hover info panel (z 200), which is pointer-events: none anyway.
 .card-bottom {
   @include tile-hover-strip;
   z-index: 210;
@@ -315,7 +314,7 @@ app-collection-insights {
   }
 
   @container (width < 172px) {
-    .card-tile:is(:hover, :focus-within):not(.has-info) {
+    .card-tile:is(:hover, :focus-within) {
       overflow: visible;
     }
 
@@ -334,12 +333,6 @@ app-collection-insights {
 .card-tile:hover .card-bottom,
 .card-tile:focus-within .card-bottom {
   @include tile-hover-strip-visible;
-}
-
-// While the description overlay is open, the strip stays down — otherwise it covers
-// the overlay's bottom (you are necessarily hovering while reading).
-.card-tile.has-info .card-bottom {
-  @include tile-hover-strip-hidden;
 }
 
 // A tap leaves a sticky :hover behind on a touch screen, which would slide up the
@@ -409,7 +402,7 @@ app-collection-insights {
   }
 }
 
-.card-tile.is-selectable {
+.card-wrap:has(.tile-select) {
   cursor: pointer;
 }
 
