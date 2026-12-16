@@ -1,0 +1,9 @@
+<span class="select-count"> {{ count }} selected </span>
+<button class="select-link" (click)="selectAll.emit()">Select all shown</button>
+<button class="select-link" (click)="clear.emit()" [disabled]="!count">Clear</button>
+<span class="select-fill"></span>
+<button class="select-move-btn" [disabled]="!count" (click)="move.emit()">
+  <i class="bi bi-box-arrow-right"></i> Move to…
+</button>
+<button class="select-link" [disabled]="!count" (click)="edit.emit()">Edit selected…</button>
+<button class="select-link" (click)="done.emit()">Done</button>

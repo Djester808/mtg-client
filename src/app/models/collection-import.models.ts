@@ -24,7 +24,11 @@ export interface CollectionImportOwnerFields {
   notes: string | null;
 }
 
+export type CollectionImportCounts = Record<CollectionImportFinish, number>;
+
 export interface CollectionImportPrintingDto {
+  /** Present on exact matches and candidates from the selected collection's preview. */
+  owned?: CollectionImportCounts | null;
   scryfallId: string;
   oracleId: string;
   name: string;
