@@ -422,6 +422,8 @@ describe('Filing a printing from Owned details', () => {
     expect(service.error()).toBe('');
     service.load();
     http.expectOne(endpoint).flush([box]);
+    service.load();
+    http.expectNone(endpoint);
     service.load(true);
     expect(service.loading()).toBeTrue();
     http.expectOne(endpoint).flush(null, { status: 500, statusText: 'Internal' });
@@ -429,5 +431,19 @@ describe('Filing a printing from Owned details', () => {
     expect(service.error()).toBe('Locations could not load.');
     TestBed.inject(MockStore).setState({ auth: { token: null } });
     expect(service.error()).toBe('');
+  });
+  it('requires an explicit opt-in before the location field can appear', () => {
+    expect(form().canFile).toBeFalse();
+    fixture.componentRef.setInput('collectionId', 'c');
+    fixture.componentRef.setInput('rowId', 'row');
+    fixture.detectChanges();
+    http
+      .expectOne(details + '?finish=nonfoil')
+      .flush({ language: 'en', tags: [], storageLocationId: box.id });
+    fixture.detectChanges();
+    http.expectOne('/api/collections/languages').flush([]);
+    fixture.detectChanges();
+    expect(trigger()).toBeNull();
+    http.expectNone(endpoint);
   });
 });
