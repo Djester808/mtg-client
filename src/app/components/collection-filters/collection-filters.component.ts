@@ -22,6 +22,8 @@ import { COLOR_CHIPS, CMC_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chi
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { BinderChoices } from './binder-choices';
+import { BinderSearchComponent } from './binder-search.component';
+import { CollectionCardDto } from '../../models/card.models';
 import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
 
 @Component({
@@ -29,6 +31,7 @@ import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
   standalone: true,
   imports: [
     CommonModule,
+    BinderSearchComponent,
     FormsModule,
     FilterChipsComponent,
     LanguageOptionsPipe,
@@ -48,8 +51,8 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   @Input() totalRows = 0;
   @Input() languages: CardLanguage[] | null = null;
   @Input() sets: SelectMenuOption[] | null = null;
-  /** Search lives on the shared bar and mutates the same filter state. */
-  @Input() query = '';
+  @Input() cards: CollectionCardDto[] | null = null;
+  @Input() queryError = '';
   @Output() changed = new EventEmitter<void>();
   @Output() opening = new EventEmitter<void>();
   @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;

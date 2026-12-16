@@ -16,6 +16,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ownedPattern } from '../../utils/owned-query';
 import { CardFilters, SortBy } from '../../models/card-filters';
+import { CollectionCardDto } from '../../models/card.models';
 import { CardLanguage } from '../../services/card-languages.service';
 import { CollectionFiltersComponent } from '../collection-filters/collection-filters.component';
 import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
@@ -79,6 +80,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
 
   /** Card names offered under the box. Already narrowed by the caller. */
   @Input() suggestions: string[] = [];
+  @Input() binderCards: CollectionCardDto[] = [];
   @Input() placeholder = 'Filter cards…';
 
   /**

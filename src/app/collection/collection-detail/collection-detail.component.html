@@ -126,8 +126,7 @@
           [totalRows]="col.pageData?.totalRows ?? col.cards.length"
           [languages]="languages$ | async"
           [setOptions]="setFilterOptions(col)"
-          [suggestions]="filterSuggestions(col)"
-          placeholder="Search this collection by name"
+          [binderCards]="col.cards"
           (filtersChange)="onFiltersChanged()"
         >
           <app-collection-view
