@@ -380,6 +380,55 @@ describe('CollectionDetailComponent — a bulk edit answer', () => {
 // A move into a collection the dialog creates sends the move once the collection exists, and
 // does not read the list first: that read could land before the move and show it empty.
 describe('CollectionDetailComponent — move into a new collection', () => {
+  it('moves only the selected binder row and excludes the current destination', async () => {
+    await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    const store = TestBed.inject(MockStore);
+    const activeCollection = pagedCollection([
+      makeCollectionCard(),
+      makeCollectionCard({ id: 'other' }),
+    ]);
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        activeCollection,
+        collections: [
+          { id: 'col-1', name: 'This binder' },
+          { id: 'col-2', name: 'Trades' },
+        ],
+      },
+    });
+    const dispatch = spyOn(store, 'dispatch');
+    // The shared picker mounts on the body, outside the collection host.
+    const el = document.body;
+    const click = (selector: string) => {
+      el.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    fixture.detectChanges();
+    click('.collection-select');
+    expect(el.querySelector<HTMLButtonElement>('.select-move-btn')!.disabled).toBeTrue();
+    click('.tile-select');
+    expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('1 selected');
+    click('.select-move-btn');
+    expect(el.querySelectorAll('.picker-target').length).toBe(1);
+    expect(el.querySelector('.picker-target')!.textContent).toContain('Trades');
+    click('.picker-target');
+    dispatch.calls.reset();
+    click('.picker-confirm');
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        targetCollectionId: 'col-2',
+        targetName: 'Trades',
+        cardIds: ['card-1'],
+      }),
+    );
+    expect(el.querySelector('.select-bar')).toBeNull();
+    expect(el.querySelector('.picker-confirm')).toBeNull();
+    TestBed.resetTestingModule();
+  });
+
   it('moves the card into the created collection without reading the list first', async () => {
     await setupTestBed();
     const createCollection = jasmine
