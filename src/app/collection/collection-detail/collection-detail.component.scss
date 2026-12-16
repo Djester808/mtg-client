@@ -48,9 +48,10 @@ app-collection-insights {
 // track's minimum outgrows a phone (300px x 2 in list layout), and a minmax() minimum
 // past the container overflows the page rather than shrinking.
 @mixin tile-tracks($min) {
+  // At half zoom a Name tile would be 39px, smaller than the touch Flip button.
   grid-template-columns: repeat(
     auto-fill,
-    minmax(min(100%, calc(#{$min} * var(--card-zoom, 1))), 1fr)
+    minmax(min(100%, max(56px, #{$min} * var(--card-zoom, 1))), 1fr)
   );
 }
 
@@ -267,8 +268,8 @@ app-collection-insights {
 
   .ctrl-btn {
     flex: none;
-    width: 24px;
-    height: 24px;
+    width: var(--ctl-h);
+    height: var(--ctl-h);
   }
 
   .ctrl-label {
@@ -286,7 +287,7 @@ app-collection-insights {
     white-space: normal;
   }
 
-  @container (width < 200px) {
+  @container (width < 240px) {
     .ctrl-strip-row {
       flex-direction: column;
       align-items: stretch;
@@ -299,7 +300,7 @@ app-collection-insights {
   display: none;
 }
 
-// At 50% the tile can be just 56px wide. Keep the first 32px clear for Flip
+// At 50% the tile can be just 56px wide. Keep the top clear for Flip
 // and let the strip grow below the art when larger text needs another line.
 @media (hover: hover) {
   .card-wrap:is(:hover, :focus-within) {
@@ -308,19 +309,19 @@ app-collection-insights {
   }
 
   .card-tile:has(.ct-flip):not(.is-selectable) .tile-badges {
-    top: max(29px, 32px * var(--card-zoom, 1));
+    top: max(var(--ctl-h) + 7px, 32px * var(--card-zoom, 1));
   }
 
-  @container (width < 150px) {
+  @container (width < 172px) {
     .card-tile:is(:hover, :focus-within) {
       overflow: visible;
     }
 
     .card-bottom {
-      inset: max(32px, 100% - 96px) auto auto 50%;
+      inset: max(var(--ctl-h) + 10px, 100% - 120px) auto auto 50%;
       translate: -50%;
-      width: max(100%, 108px);
-      min-height: 96px;
+      width: max(100%, 2 * var(--ctl-h) + 58px);
+      min-height: 120px;
       padding: 5px;
       border-radius: 6px;
       box-shadow: 0 4px 14px #0009;
