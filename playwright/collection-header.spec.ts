@@ -216,6 +216,42 @@ test.describe('collection header on a phone', () => {
   });
 
   for (const width of [375, 320]) {
+    for (const name of ['Travel binder', 'A library of very long names '.repeat(6)]) {
+      test(`can reach charts and cards at 160% text, ${width}px, ${name.length}-character title`, async ({
+        page,
+        context,
+      }) => {
+        const height = width === 320 ? 568 : 667;
+        await page.setViewportSize({ width, height });
+        const binder = {
+          ...JSON.parse(detail),
+          name,
+          description: 'Trade night • rare and foil cards',
+        };
+        await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
+        await page.route('**/value-history*', (r) => r.fulfill({ json: [] }));
+        await openRoute(page, context, route);
+        await page.evaluate(() =>
+          document.documentElement.style.setProperty('--text-scale', '1.6'),
+        );
+        const shell = page.locator('app-collection-detail .detail-shell');
+        const grid = page.locator('app-collection-detail .detail-body');
+        const title = page.locator('.detail-header h1');
+        expect((await title.boundingBox())!.height).toBeLessThan(110);
+        const toggle = page.getByRole('button', { name: 'Insights' });
+        await toggle.tap();
+        await expect(page.getByRole('region', { name: 'Collection insights' })).toBeVisible();
+        expect((await grid.boundingBox())!.height).toBeGreaterThanOrEqual(260);
+        // Start in the header margin. A wheel over the title scrolls the name itself.
+        await page.mouse.move(8, 105);
+        await page.mouse.wheel(0, 1500);
+        await expect(page.locator('.card-wrap').first()).toBeInViewport();
+        await page.mouse.wheel(0, -1500);
+        await expect(toggle).toBeInViewport();
+        await toggle.tap();
+        await expect(shell.locator('.collection-insights')).toHaveCount(0);
+      });
+    }
     test(`keeps every action labelled, 44 px and on screen at ${width} px`, async ({
       page,
       context,
