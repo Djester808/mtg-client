@@ -44,6 +44,7 @@ export interface SelectMenuOption {
     <button
       type="button"
       class="asm-btn"
+      role="combobox"
       [class.has-error]="hasError"
       [class.is-open]="open"
       [disabled]="disabled"
@@ -169,6 +170,7 @@ export interface SelectMenuOption {
          text baseline instead of pushing the label onto its own line. */
       .app-menu-item {
         display: flex;
+        min-height: var(--ctl-h);
         align-items: center;
         gap: 6px;
         /* The menu stops at the screen edge (maxWidth below); a longer label wraps rather
@@ -242,7 +244,8 @@ export class SelectMenuComponent implements OnDestroy {
     // Estimate the rendered height from the option count (capped by the menu's
     // max-height) so short menus hug the button when flipping upward and tall ones
     // don't overhang the bottom.
-    const height = Math.min(MENU_MAX_H, Math.max(1, this.options.length) * 33 + 10);
+    const rowHeight = parseFloat(getComputedStyle(document.body).getPropertyValue('--ctl-h'));
+    const height = Math.min(MENU_MAX_H, Math.max(1, this.options.length) * rowHeight + 2);
     // Viewport coordinates — correct only because the menu is lifted to <body> below.
     // Left in the template it would be laid out against any ancestor that establishes a
     // containing block for position: fixed (a transform or backdrop-filter is enough).
@@ -326,6 +329,7 @@ export class SelectMenuComponent implements OnDestroy {
 
   private close(): void {
     this.restoreMenu();
+    this.typed = '';
     this.open = false;
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
     document.removeEventListener('scroll', this.closeOnScroll, true);
@@ -397,6 +401,10 @@ export class SelectMenuComponent implements OnDestroy {
         e.preventDefault();
         this.openMenu();
       }
+      return;
+    }
+    if (e.key === 'Tab') {
+      this.closeAndRefresh();
       return;
     }
     const last = this.options.length - 1;

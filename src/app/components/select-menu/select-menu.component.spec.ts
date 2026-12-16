@@ -188,6 +188,7 @@ describe('SelectMenuComponent', () => {
 
     const list = document.querySelector('.asm-menu')!;
     expect(list.getAttribute('role')).toBe('listbox');
+    expect(button().getAttribute('role')).toBe('combobox');
     expect(list.getAttribute('aria-label')).toBe('Language');
     expect(button().getAttribute('aria-controls')).toBe(list.id);
     expect(list.id).not.toBe('');
@@ -198,6 +199,7 @@ describe('SelectMenuComponent', () => {
       'false',
     ]);
     expect(menuItems().map((o) => o.tabIndex)).toEqual([-1, -1, -1]);
+    expect(menuItems().map((o) => o.offsetHeight)).toEqual([36, 36, 36]);
     expect(highlighted()).toBe('Beta');
   });
 
@@ -282,7 +284,7 @@ describe('SelectMenuComponent', () => {
     type('g', 1200);
     expect(highlighted()).toBe('German');
     // A second later the letters start a new word.
-    type('J', 2300);
+    type('J', 2200);
     expect(highlighted()).toBe('Japanese');
     type('g', 3400);
     type('r', 3500);
@@ -297,10 +299,50 @@ describe('SelectMenuComponent', () => {
     expect(type('e', 6100, { metaKey: true }).defaultPrevented).toBeFalse();
     expect(type('e', 6200, { altKey: true }).defaultPrevented).toBeFalse();
     expect(type(' ', 6300).defaultPrevented).toBeFalse();
-    expect(type('Tab', 6400).defaultPrevented).toBeFalse();
     expect(highlighted()).toBe('Greek');
     type('e', 7500);
     expect(highlighted()).toBe('English');
+  });
+
+  it('dismisses the listbox on Tab in either direction without trapping focus or selecting', () => {
+    fixture.componentRef.setInput('value', 'a');
+    fixture.detectChanges();
+    for (const shiftKey of [false, true]) {
+      button().click();
+      fixture.detectChanges();
+      key('End');
+      expect(highlighted()).toBe('Gamma');
+      expect(key('Tab', { shiftKey }).defaultPrevented).toBeFalse();
+      expect(menuItems()).toEqual([]);
+      expect(button().getAttribute('aria-expanded')).toBe('false');
+      expect(button().textContent).toContain('Alpha');
+    }
+  });
+
+  it('starts a fresh search after reopening within the previous prefix timeout', () => {
+    button().click();
+    key('b');
+    expect(highlighted()).toBe('Beta');
+    key('Escape');
+    button().click();
+    key('g');
+    expect(highlighted()).toBe('Gamma');
+  });
+
+  it('keeps the current prefix match when several labels share its first two letters', () => {
+    fixture.componentRef.setInput('options', [
+      { value: '1', label: 'Alpha' },
+      { value: '2', label: 'Alpine' },
+      { value: '3', label: 'Arctic' },
+    ]);
+    fixture.componentRef.setInput('value', '3');
+    button().click();
+    key('a');
+    key('l');
+    expect(highlighted()).toBe('Alpha');
+    key('p');
+    key('i');
+    expect(highlighted()).toBe('Alpine');
   });
 
   it('picks the highlighted option with Enter and hands focus back to the trigger', () => {

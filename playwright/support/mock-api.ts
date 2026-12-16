@@ -21,6 +21,7 @@ const API: ApiAnswer[] = [
   { method: 'GET', path: /^\/api\/commanders$/, fixture: 'commanders.json' },
   { method: 'GET', path: /^\/api\/users$/, fixture: 'players.json' },
   { method: 'GET', path: /^\/api\/collections$/, fixture: 'collections.json' },
+  { method: 'GET', path: /^\/api\/collections\/languages$/, fixture: 'card-languages.json' },
   { method: 'GET', path: /^\/api\/decks$/, fixture: 'decks.json' },
   // Signed in: the navbar's avatar.
   { method: 'GET', path: /^\/api\/profile\/me$/, fixture: 'my-profile.json' },

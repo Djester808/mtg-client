@@ -180,6 +180,20 @@ describe('Owned card details form', () => {
       expect(message()).toBe('');
     });
 
+    it('keeps focus on the next or previous removal control and then the empty tag field', () => {
+      open({ tags: ['Trade', 'Binder', 'Deck'] });
+      const removeAt = (index: number) => {
+        const control = el.querySelectorAll<HTMLButtonElement>('.tag-chip-remove')[index];
+        control.focus();
+        control.click();
+        fixture.detectChanges();
+        return document.activeElement?.getAttribute('aria-label');
+      };
+      expect(removeAt(1)).toBe('Remove tag Deck');
+      expect(removeAt(1)).toBe('Remove tag Trade');
+      expect(removeAt(0)).toBe('Add a tag');
+    });
+
     it('removes a chip with its named button', () => {
       open({ tags: ['Trade', 'Binder', 'Deck'] });
       const remove = el.querySelectorAll('.tag-chip-remove')[1] as HTMLButtonElement;

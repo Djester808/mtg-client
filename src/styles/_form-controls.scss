@@ -1,17 +1,6 @@
-@use 'breakpoints' as *;
-
-// Form controls from the UI standard (mtg-client CLAUDE.md, "Controls"). `--ctl-h` does not
-// exist yet, so the values are matched here, once, for every form that uses them.
-
-/// 36 px with a mouse; $tap-min at phone width and on touch.
+/// Use the shared control size, including phone and touch overrides.
 @mixin ctl-height {
-  min-height: 36px;
-  @include upto($bp-phone) {
-    min-height: $tap-min;
-  }
-  @include touch {
-    min-height: $tap-min;
-  }
+  min-height: var(--ctl-h);
 }
 
 /// `app-select-menu` as a form field. Include it on the `app-select-menu` element. The select

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   EventEmitter,
   Input,
   OnChanges,
@@ -170,7 +171,16 @@ export class CollectionMetadataComponent implements OnChanges {
   }
   /** Keyed on the text: a removal keeps every other chip (and its focus) in place. */
   trackTag = (_: number, tag: string): string => tag;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   removeTag(index: number) {
+    // trackTag preserves the neighbouring controls. Move focus before Angular removes the chip.
+    const root = this.host.nativeElement;
+    const controls = root.querySelectorAll<HTMLButtonElement>('.tag-chip-remove');
+    const next =
+      controls[index + 1] ??
+      controls[index - 1] ??
+      root.querySelector<HTMLInputElement>('[name="tagDraft"]');
+    next?.focus();
     this.tags = this.tags.filter((_, i) => i !== index);
     this.tagMessage.set('');
   }
