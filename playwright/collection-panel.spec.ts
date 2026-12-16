@@ -94,6 +94,13 @@ test('chooses a printing by name and moves match options into Filters on phones'
   const card = rows.last();
   await expect(card.locator('app-set-icon img')).toHaveAttribute('src', /\/und\.svg/);
   await expect(card.locator('.ms.ms-cost.ms-shadow')).toHaveCount(2);
+  await box.press('Tab');
+  await expect(
+    phone ? page.getByRole('button', { name: /^Filters/ }).first() : button,
+  ).toBeFocused();
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await box.focus();
+  await expect(card).toBeVisible();
   if (phone) await card.tap();
   else {
     await box.press('ArrowUp');
@@ -143,6 +150,15 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await expect(list).toBeInViewport({ ratio: 0.99 });
   await expect.poll(() => hit(last)).toBe(true);
+  if (info.project.name === 'se-375') {
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await box.press('Tab');
+    await expect(page.getByRole('button', { name: /^Filters/ }).first()).toBeFocused();
+    await expect(list).toBeHidden();
+    await box.focus();
+    await box.press('ArrowUp');
+    await expect(last).toHaveAttribute('aria-selected', 'true');
+  }
   await box.press('Enter');
   await expect(box).toHaveValue('Acorn 7');
   noUnansweredApi(api);
