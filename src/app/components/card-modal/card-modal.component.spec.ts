@@ -817,14 +817,22 @@ describe('CardModalComponent info tabs', () => {
   const navCollapsed = signal(false);
 
   function render(
-    opts: { tabLabel?: string | null; rulings?: RulingDto[]; printings?: PrintingDto[] } = {},
+    opts: {
+      tabLabel?: string | null;
+      rulings?: RulingDto[] | Subject<RulingDto[]>;
+      printings?: PrintingDto[];
+    } = {},
   ) {
     const cardApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
       'getCardRulings',
       'getPriceHistory',
+      'getCardHistory',
     ]);
-    cardApi.getCardRulings.and.returnValue(of(opts.rulings ?? []));
+    cardApi.getCardRulings.and.returnValue(
+      opts.rulings instanceof Subject ? opts.rulings : of(opts.rulings ?? []),
+    );
     cardApi.getPriceHistory.and.returnValue(of([]));
+    cardApi.getCardHistory.and.returnValue(of([]));
     TestBed.configureTestingModule({
       imports: [CardModalComponent],
       schemas: [NO_ERRORS_SCHEMA],
@@ -944,6 +952,41 @@ describe('CardModalComponent info tabs', () => {
       'Prices',
       'History',
     ]);
+  });
+
+  it('relabels the strip when the rulings land and when the host adds or drops its tab', () => {
+    const late = new Subject<RulingDto[]>();
+    const { fixture, tabs } = render({ tabLabel: null, rulings: late });
+    const labels = () => tabs().map((t) => t.textContent!.trim());
+    expect(labels()).toEqual(['Details', 'Rulings', 'Prices', 'History']);
+
+    late.next([{ source: 'wotc', publishedAt: '2020-01-01', comment: 'x' }]);
+    fixture.detectChanges();
+    expect(labels()).toEqual(['Details', 'Rulings (1)', 'Prices', 'History']);
+
+    fixture.componentRef.setInput('infoTabLabel', 'Owned details');
+    fixture.detectChanges();
+    expect(labels()).toEqual(['Details', 'Rulings (1)', 'Prices', 'History', 'Owned details']);
+
+    fixture.componentRef.setInput('infoTabLabel', null);
+    fixture.detectChanges();
+    expect(labels()).toEqual(['Details', 'Rulings (1)', 'Prices', 'History']);
+  });
+
+  it('opens each tab’s own panel', () => {
+    const { fixture, root, tabs } = render();
+    const shows = (i: number, selector: string) => {
+      tabs()[i].click();
+      fixture.detectChanges();
+      expect(tabs()[i].id).toMatch(
+        new RegExp(`-tab-${['details', 'rulings', 'prices', 'history', 'extra'][i]}$`),
+      );
+      return root.querySelector(`[role="tabpanel"] ${selector}`);
+    };
+    expect(shows(2, 'app-card-prices-panel')).withContext('Prices').not.toBeNull();
+    expect(shows(3, 'app-card-history-panel')).withContext('History').not.toBeNull();
+    expect(shows(3, 'app-card-prices-panel')).withContext('History hides Prices').toBeNull();
+    expect(shows(1, '.modal-rulings')).withContext('Rulings').not.toBeNull();
   });
 
   it('a click selects the tab and makes it the Tab stop', () => {
