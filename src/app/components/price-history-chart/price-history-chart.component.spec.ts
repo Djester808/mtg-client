@@ -54,6 +54,16 @@ describe('PriceHistoryChartComponent table', () => {
     expect(el.querySelector('svg.chart-svg')!.getAttribute('aria-label')).toBe('Price history');
   });
 
+  it('writes the empty message in upright 12 px body text (MtgEngine#435)', () => {
+    fixture.componentRef.setInput('points', []);
+    fixture.detectChanges();
+    const style = getComputedStyle(
+      (fixture.nativeElement as HTMLElement).querySelector('.chart-empty')!,
+    );
+    expect(style.fontSize).toBe('12px');
+    expect(style.fontStyle).toBe('normal');
+  });
+
   it('lists only the non-foil column for a plain printing', () => {
     const el = render([day('2026-12-01T00:00:00Z', { usd: 1.25, eur: 1 })]);
     expect(headers(el)).toEqual(['Date', 'Non-foil']);
