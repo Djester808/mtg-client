@@ -14,6 +14,9 @@
 .export-modal {
   @include dialog-panel;
   width: min(520px, 92vw);
+  // Measure the room for the result in its own text units, including larger text settings.
+  container-type: inline-size;
+  font-size: calc(13px * var(--text-scale, 1));
 }
 
 @include dialog-keyframes;
@@ -177,6 +180,11 @@
 
   @include upto($bp-phone) {
     min-height: 3em;
+  }
+
+  // At 320px with 160% text the Mass Entry confirmation takes three lines in DejaVu Sans.
+  @container (max-width: 17em) {
+    min-height: 4.5em;
   }
 
   // Not colour alone: an error also carries its warning icon (template).
