@@ -13,6 +13,27 @@ import { CollectionViewComponent } from '../components/collection-view/collectio
 import { CardFilters } from '../models/card-filters';
 import { CollectionDetailDto } from '../models/collection.models';
 
+describe('Controls outside an owned binder', () => {
+  it('opens the filters and lists existing grouping modes without requiring a catalog', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(CollectionFiltersComponent);
+    fixture.componentRef.setInput('filters', new CardFilters());
+    fixture.componentRef.setInput('binderId', 'other');
+    fixture.detectChanges();
+    fixture.componentInstance.toggle();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/collections/other/filter-choices')
+      .flush({ types: [], tags: [] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.location-field')).toBeNull();
+    const view = TestBed.createComponent(CollectionViewComponent).componentInstance;
+    expect(view.groups.some((g) => g.value === 'location')).toBeFalse();
+    expect(view.groups.some((g) => g.value === 'name')).toBeTrue();
+  });
+});
+
 describe('Binder location controls', () => {
   const list = signal([{ id: 'box', name: 'Blue' }]);
   const error = signal('');
@@ -54,6 +75,7 @@ describe('Binder location controls', () => {
   it('shows a live chip for the chosen id and removes only that filter', () => {
     locations.enabled.set(true);
     const { fixture, filters } = open();
+    expect(fixture.nativeElement.querySelector('.filter-token')).toBeNull();
     expect(load).toHaveBeenCalledOnceWith(true);
     const choose = fixture.debugElement.query(By.css('.location-field app-select-menu'));
     filters.language = 'ja';
