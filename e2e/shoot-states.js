@@ -272,7 +272,31 @@ const STATES = [
  {id:'collection-tile-qty-sheet',label:'Tile quantities after a touch tap',root:'.qty-sheet',async drive(d){await toOwnedCollection(d,true);await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000);await d.executeScript("document.querySelector('.card-wrap .ct-art').dispatchEvent(new PointerEvent('click',{pointerType:'touch',bubbles:true}))");await d.wait(until.elementLocated(By.css('.qty-sheet .ctrl-btn')),5000);await sleep(400);}},
  {id:'collection-view',label:'Collection view',root:'.view-panel:popover-open',async drive(d){await toOwnedCollection(d,true);await d.findElement(By.css('app-collection-view .view-trigger')).click();await d.wait(until.elementLocated(By.css('.view-panel:popover-open')),5000);}},
  {id:'collection-select',label:'Collection selection bar',root:'app-collection-select-bar',async drive(d){await toOwnedCollection(d,true);await d.findElement(By.css('.collection-select')).click();await d.wait(until.elementLocated(By.css('.tile-select')),5000).then(button=>button.click());await d.wait(until.elementLocated(By.css('app-collection-select-bar .select-move-btn:enabled')),5000);}},
- {id:'collection-list-max-zoom',label:'Collection list layout at the top zoom step',root:'.col-groups.is-list',async drive(d){await toOwnedCollection(d,true);await d.executeScript("localStorage.setItem('collection-zoom','2')");await d.navigate().refresh();await skipFeatureIntro(d);await (await d.wait(until.elementLocated(By.css('app-collection-view .view-trigger')),15000)).click();await d.findElement(By.xpath('//app-collection-view//button[normalize-space(.)="List"]')).click();await d.actions().sendKeys(Key.ESCAPE).perform();await d.wait(until.elementLocated(By.css('.col-groups.is-list .card-wrap')),5000);await d.executeScript("localStorage.removeItem('collection-zoom')");}},
+ {id:'collection-list-max-zoom',label:'Collection list layout at the top zoom step',root:'.col-groups.is-list',async drive(d){
+   await ensureSignedIn(d);
+   const id = await ownedCollectionId(d,true);
+   // Isolate this fixture from the account. Restore the exact cache before the next state.
+   await withBlockedUrls(d,['*/api/preferences*'],async () => {
+     const [key,previous] = await d.executeScript(`
+       const owner = sessionStorage.getItem('auth_username') ?? localStorage.getItem('auth_username');
+       const key = 'pref.display.' + owner.toLowerCase();
+       const previous = localStorage.getItem(key);
+       localStorage.setItem(key, JSON.stringify({collectionLayout:'list',collectionZoom:2}));
+       return [key, previous];
+     `);
+     try {
+       await d.get(baseUrl+'/collection/'+id);
+       await skipFeatureIntro(d);
+       await d.wait(until.elementLocated(By.css('.col-groups.is-list .card-wrap')),15000);
+       await d.findElement(By.css('app-collection-view .view-trigger')).click();
+       const size = await d.findElement(By.css('app-collection-view input[type=range]'));
+       await d.wait(async () => (await size.getAttribute('value')) === '200',5000);
+       await d.actions().sendKeys(Key.ESCAPE).perform();
+     } finally {
+       await d.executeScript('if (arguments[1] === null) localStorage.removeItem(arguments[0]); else localStorage.setItem(arguments[0], arguments[1]);', key, previous);
+     }
+   });
+ }},
  {id:'collection-partial-move',label:'Move copy quantities',root:'.picker-modal',async drive(d){await toOwnedCollection(d,true);await d.actions().doubleClick(await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000)).perform();await d.wait(until.elementLocated(By.css('app-card-modal app-owned-card-badge')),10000);await d.findElement(By.css('.modal-title-btn[title="Move this card to another collection"]')).click();await d.wait(until.elementLocated(By.css('.picker-modal input[type=number]')),5000);}},
  {id:'collection-location',label:'Choose a storage location',root:'.place-overlay [role=dialog]',async drive(d){
    await toOwnedCollection(d,true);

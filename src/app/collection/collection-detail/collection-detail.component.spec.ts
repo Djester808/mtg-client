@@ -1105,67 +1105,69 @@ describe('CollectionDetailComponent — display options', () => {
   });
 
   it('resets display preferences once, leaving exact filters and search intact', () => {
-    const key = 'collection-zoom';
-    const previous = localStorage.getItem(key);
-    try {
-      component.setZoom(0.2);
-      expect(component.zoomLevel).toBe(0.5);
-      component.setZoom(2.25);
-      expect(component.zoomLevel).toBe(2);
-      expect(localStorage.getItem(key)).toBe('2');
-      component.filters.query = 'Bolt';
-      component.filters.tag = 'Trade';
-      component.filters.setSort('price');
-      component.filters.toggleSortDir();
-      component.layout = 'list';
-      component.groupMode = 'color';
-      component.textStyle = true;
-      component.density = 'name';
-      component.groupSameCard = true;
-      const refresh = spyOn(component, 'onFiltersChanged').and.callThrough();
-      component.resetView();
-      expect(refresh).toHaveBeenCalledTimes(1);
-      expect(component.filters.query).toBe('Bolt');
-      expect(component.filters.tag).toBe('Trade');
-      expect(component.layout).toBe('visual');
-      expect(component.groupMode).toBe('none');
-      expect(component.textStyle).toBeFalse();
-      expect(component.density).toBe('half');
-      expect(component.groupSameCard).toBeFalse();
-      expect(component.filters.sort).toBe('name');
-      expect(component.filters.sortDir).toBe('asc');
-      expect(component.zoomLevel).toBe(1);
-      expect(localStorage.getItem(key)).toBe('1');
-      expect(preferencesApi.save).toHaveBeenCalledOnceWith({
+    component.setZoom(0.2);
+    expect(component.zoomLevel).toBe(0.5);
+    expect(preferencesApi.save).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ collectionZoom: 0.5 }),
+    );
+    preferencesApi.save.calls.reset();
+    component.setZoom(0.5);
+    expect(preferencesApi.save).not.toHaveBeenCalled();
+    component.setZoom(2.25);
+    expect(component.zoomLevel).toBe(2);
+    expect(preferencesApi.save).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ collectionZoom: 2 }),
+    );
+    preferencesApi.save.calls.reset();
+    component.filters.query = 'Bolt';
+    component.filters.tag = 'Trade';
+    component.filters.setSort('price');
+    component.filters.toggleSortDir();
+    component.layout = 'list';
+    component.groupMode = 'color';
+    component.textStyle = true;
+    component.density = 'name';
+    component.groupSameCard = true;
+    const refresh = spyOn(component, 'onFiltersChanged').and.callThrough();
+    component.resetView();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(component.filters.query).toBe('Bolt');
+    expect(component.filters.tag).toBe('Trade');
+    expect(component.layout).toBe('visual');
+    expect(component.groupMode).toBe('none');
+    expect(component.textStyle).toBeFalse();
+    expect(component.density).toBe('half');
+    expect(component.groupSameCard).toBeFalse();
+    expect(component.filters.sort).toBe('name');
+    expect(component.filters.sortDir).toBe('asc');
+    expect(component.zoomLevel).toBe(1);
+    expect(preferencesApi.save).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
         collectionLayout: 'visual',
         collectionGroup: 'none',
-      });
-    } finally {
-      if (previous === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, previous);
-    }
+        collectionZoom: 1,
+      }),
+    );
   });
 
   it('leaves selection when Build replaces the binder grid', () => {
-    const key = 'collection-swap-mode';
-    const previous = localStorage.getItem(key);
-    try {
-      component.moves.toggleSelectMode();
-      component.moves.selectedIds.add('selected');
-      component.toggleSwapMode();
-      expect(component.moves.selectMode).toBeFalse();
-      expect(component.moves.selectedIds.size).toBe(0);
-      expect(component.swapMode).toBeTrue();
-      expect(localStorage.getItem(key)).toBe('1');
-      component.toggleSwapMode();
-      expect(component.moves.selectMode).toBeFalse();
-      expect(localStorage.getItem(key)).toBe('0');
-      component.toggleSwapMode();
-      expect(component.moves.selectMode).toBeFalse();
-    } finally {
-      if (previous === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, previous);
-    }
+    component.moves.toggleSelectMode();
+    component.moves.selectedIds.add('selected');
+    component.toggleSwapMode();
+    expect(component.moves.selectMode).toBeFalse();
+    expect(component.moves.selectedIds.size).toBe(0);
+    expect(component.swapMode).toBeTrue();
+    expect(preferencesApi.save).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ collectionSwapMode: true }),
+    );
+    preferencesApi.save.calls.reset();
+    component.toggleSwapMode();
+    expect(component.moves.selectMode).toBeFalse();
+    expect(preferencesApi.save).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ collectionSwapMode: false }),
+    );
+    component.toggleSwapMode();
+    expect(component.moves.selectMode).toBeFalse();
   });
 
   it('persists the group mode so it survives a reload', () => {
@@ -1195,13 +1197,39 @@ describe('CollectionDetailComponent — display options', () => {
     expect(component.textStyle).toBeFalse();
   });
 
+  it('keeps a new selection visible if a delayed preference read returns Build', () => {
+    const delayed = new Subject<{ collectionSwapMode: boolean }>();
+    preferencesApi.load.and.returnValue(delayed);
+    component.ngOnInit();
+    component.moves.toggleSelectMode();
+    component.moves.selectedIds.add('active');
+    delayed.next({ collectionSwapMode: true });
+    expect(component.swapMode).toBeFalse();
+    expect(component.moves.selectedIds.has('active')).toBeTrue();
+    expect(preferencesApi.save).not.toHaveBeenCalled();
+  });
+
   it('restores the saved layout and group mode on init', () => {
     preferencesApi.load.and.returnValue(
-      of({ collectionLayout: 'list', collectionGroup: 'artist' }),
+      of({
+        collectionLayout: 'list',
+        collectionGroup: 'artist',
+        collectionZoom: 1.5,
+        collectionSwapMode: true,
+      }),
     );
     component.ngOnInit();
     expect(component.layout).toBe('list');
     expect(component.groupMode).toBe('artist');
+    expect(component.zoomLevel).toBe(1.5);
+    expect(component.swapMode).toBeTrue();
+    expect(component.showSearchPanel).toBeTrue();
+    expect(preferencesApi.save).not.toHaveBeenCalled();
+    component.onSearchPanelClose();
+    expect(component.swapMode).toBeFalse();
+    expect(preferencesApi.save).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ collectionSwapMode: false }),
+    );
   });
 
   it('falls back to the ungrouped visual grid when nothing is stored', () => {
@@ -1226,8 +1254,12 @@ describe('CollectionDetailComponent — display options', () => {
 describe('CollectionDetailComponent — load failure', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  async function failed(patch: object) {
-    await setupTestBed();
+  async function failed(patch: object, build = false) {
+    const { preferencesApi } = await setupTestBed();
+    if (build)
+      preferencesApi.load.and.returnValue(
+        of({ collectionLayout: 'list', collectionSwapMode: true }),
+      );
     const store = TestBed.inject(MockStore);
     store.setState({
       collection: { ...INITIAL_STATE.collection, activeCollection: null, ...patch },
@@ -1296,15 +1328,10 @@ describe('CollectionDetailComponent — load failure', () => {
   });
 
   it('shows the load error in swap mode too, where the grid area is otherwise not drawn', async () => {
-    localStorage.setItem('collection-swap-mode', '1');
-    try {
-      const { el } = await failed({ detailError: { id: 'col-1', status: 0 } });
-      expect(el.querySelector('app-load-error .empty-title')?.textContent?.trim()).toBe(
-        "This collection didn't load",
-      );
-    } finally {
-      localStorage.removeItem('collection-swap-mode');
-    }
+    const { el } = await failed({ detailError: { id: 'col-1', status: 0 } }, true);
+    expect(el.querySelector('app-load-error .empty-title')?.textContent?.trim()).toBe(
+      "This collection didn't load",
+    );
   });
 
   it('ignores an error recorded for a different collection', async () => {
@@ -1879,20 +1906,15 @@ describe('CollectionDetailComponent — template reads', () => {
   }));
 
   it('the grid in swap mode waits to ask for its page until it is on screen', fakeAsync(() => {
-    localStorage.setItem('collection-swap-mode', '1');
-    try {
-      preferencesApi.load.and.returnValue(of({ collectionGroup: 'cmc' }));
-      show(store, pagedCollection([makeCollectionCard()]));
-      create();
-      tick(1000);
-      expect(refreshes()).toEqual([]);
+    preferencesApi.load.and.returnValue(of({ collectionGroup: 'cmc', collectionSwapMode: true }));
+    show(store, pagedCollection([makeCollectionCard()]));
+    create();
+    tick(1000);
+    expect(refreshes()).toEqual([]);
 
-      component.toggleSwapMode();
-      tick(1000);
-      expect(refreshes().length).toBe(1);
-    } finally {
-      localStorage.removeItem('collection-swap-mode');
-    }
+    component.toggleSwapMode();
+    tick(1000);
+    expect(refreshes().length).toBe(1);
   }));
 
   it('the pager counts the pages of the shown collection without a render, and follows the store', () => {
