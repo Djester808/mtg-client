@@ -370,6 +370,7 @@ describe('Collection import sheet', () => {
     sheet.choose(row, 'clb');
     fixture.detectChanges();
     expect(counts()).toContain('Now · 0 copies');
+    expect(counts()).not.toContain('0 copies ()');
     expect(counts()).toContain('After · 1 copy (1 foil)');
     sheet.skip(row);
     fixture.detectChanges();
@@ -387,6 +388,7 @@ describe('Collection import sheet', () => {
           importRow({ match: bolt, quantity: 9999 }),
           importRow({ match: side, board: 'side', line: 3 }),
           importRow({ match: side, language: 'de', line: 4, finish: 'etched', quantity: 5 }),
+          importRow({ match: bolt, finish: 'foil', line: 5, quantity: 2 }),
           row,
         ],
       }),
@@ -400,12 +402,12 @@ describe('Collection import sheet', () => {
     fixture.detectChanges();
     expect(counts()).toContain('9,999');
     expect(counts()).not.toContain('After · 10002');
-    expect(button('Import 10006 cards')?.disabled).toBeTrue();
+    expect(button('Import 10008 cards')?.disabled).toBeTrue();
     sheet.commit();
     http.expectNone('/api/collections/c1/import');
     sheet.skip(row);
     fixture.detectChanges();
-    expect(button('Import 10005 cards')?.disabled).toBeFalse();
+    expect(button('Import 10007 cards')?.disabled).toBeFalse();
   });
 
   it('offers every group past 100 without rendering all at once', () => {
@@ -415,7 +417,8 @@ describe('Collection import sheet', () => {
         match: { ...empty, scryfallId: String(i), collectorNumber: String(i) },
       }),
     );
-    readFile('', preview({ rows }));
+    const extra = importRow({ status: 'ambiguous', line: 102, candidates: [bolt] });
+    readFile('', preview({ rows: [...rows, extra] }));
     expect(counts()).toContain('CLB #99');
     expect(counts()).not.toContain('CLB #100');
     expect(counts()).toContain('1–100');
@@ -429,6 +432,12 @@ describe('Collection import sheet', () => {
     expect(counts()).toContain('CLB #100');
     expect(counts()).not.toContain('CLB #99');
     expect(sheet.countRows().length).toBe(1);
+    sheet.choose(extra, 'm11');
+    expect(sheet.countPage()).toBe(0);
+    sheet.countPage.set(1);
+    sheet.skip(extra);
+    expect(sheet.countPage()).toBe(0);
+    sheet.countPage.set(1);
     click('Back');
     expect(sheet.countPage()).toBe(0);
   });
@@ -466,8 +475,6 @@ describe('Collection import sheet', () => {
         { scryfallId: 'm11', setCode: 'm11' },
       ],
       [
-        { scryfallId: 'm11', board: 'side', language: 'en', quantity: 7 },
-        { scryfallId: 'm11', board: 'main', language: 'ja', quantity: 5 },
         {
           scryfallId: 'm11',
           board: 'main',
@@ -476,6 +483,8 @@ describe('Collection import sheet', () => {
           quantityFoil: 2,
           quantityEtched: 3,
         },
+        { scryfallId: 'm11', board: 'side', language: 'en', quantity: 7 },
+        { scryfallId: 'm11', board: 'main', language: 'ja', quantity: 5 },
       ],
     );
     expect(counts()).toContain('Now · 9 copies (4 nonfoil, 2 foil, 3 etched)');
