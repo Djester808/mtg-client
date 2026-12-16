@@ -71,15 +71,9 @@
           (dragend)="onDeckDragEnd()"
         >
           <!-- Cover art -->
-          <div
-            class="deck-cover"
-            [style.backgroundImage]="coverUri(deck) ? 'url(' + coverUri(deck) + ')' : 'none'"
-            [class.no-cover]="!coverUri(deck)"
-          >
-            <span class="no-cover-icon" *ngIf="!coverUri(deck)"
-              ><i class="bi bi-image" aria-hidden="true"></i
-            ></span>
-          </div>
+          <app-tile-art class="deck-cover" [src]="coverUri(deck)">
+            <i class="no-cover-icon bi bi-image"></i>
+          </app-tile-art>
 
           <div class="deck-info">
             <!-- Name or rename input. The name is the tile's link, stretched over the tile
