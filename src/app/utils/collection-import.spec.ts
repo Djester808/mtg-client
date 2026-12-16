@@ -149,6 +149,7 @@ describe('collection import rows', () => {
   it('counts ready rows and their copies, rows needing a printing, rows not found, and bad rows', () => {
     expect(importTally(rows, new Map())).toEqual({
       ready: 1,
+      assumed: 0,
       copies: 4,
       open: 1,
       notFound: 1,
@@ -156,6 +157,7 @@ describe('collection import rows', () => {
     });
     expect(importTally(rows, new Map([[3, m11]]))).toEqual({
       ready: 2,
+      assumed: 0,
       copies: 6,
       open: 0,
       notFound: 1,
@@ -163,6 +165,7 @@ describe('collection import rows', () => {
     });
     expect(importTally(rows, new Map([[4, m11]]))).toEqual({
       ready: 2,
+      assumed: 0,
       copies: 7,
       open: 1,
       notFound: 0,
@@ -171,7 +174,7 @@ describe('collection import rows', () => {
   });
 
   it('words each unresolved count in the words of its own section', () => {
-    const tally = { ready: 0, copies: 0, open: 0, notFound: 0, invalid: 0 };
+    const tally = { ready: 0, assumed: 0, copies: 0, open: 0, notFound: 0, invalid: 0 };
     expect(importSkipNote(tally)).toBe('');
     expect(importSkipNote({ ...tally, open: 1, notFound: 1 })).toBe(
       '1 row needs a printing. 1 card was not found. Both are skipped until you choose or fix them.',
@@ -267,7 +270,7 @@ describe('collection import file checks', () => {
   const sized = (bytes: number) => new File([new Uint8Array(bytes)], 'export.csv');
 
   it('asks for a file, takes one of exactly 2 MB, and refuses one byte more before sending', () => {
-    expect(importFileError(null)).toBe('Choose a CSV file to import.');
+    expect(importFileError(null)).toBe('Choose a CSV or TXT file to import.');
     expect(importFileError(sized(IMPORT_MAX_FILE_BYTES))).toBe('');
     expect(importFileError(sized(IMPORT_MAX_FILE_BYTES + 1))).toBe(
       'The file is larger than 2 MB. Split it and import each part.',

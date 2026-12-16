@@ -8,7 +8,7 @@
     [attr.aria-busy]="busy() || reading() || undoBusy()"
   >
     <header class="import-header">
-      <h2 id="import-title">Import CSV</h2>
+      <h2 id="import-title">Import cards</h2>
       <button
         type="button"
         class="import-close"
@@ -25,24 +25,22 @@
         <!-- Step 1: the file and where it came from. -->
         <ng-container *ngSwitchCase="'choose'">
           <p class="import-lead">
-            Import a CSV exported from this app (Full CSV), ManaBox, Moxfield, Archidekt or
-            TCGplayer into
+            Import a text list (including TCGplayer Mass Entry) or CSV into
             <strong>{{ collectionName }}</strong
-            >. Each card in the file is set to the file's count. Cards the file leaves out do not
-            change. When the import is done, you can undo it here.
+            >. You can review the counts first and undo the import here.
           </p>
           <label class="import-file" [class.has-file]="file()">
             <input
               type="file"
-              accept=".csv,text/csv"
+              accept=".csv,text/csv,.txt,text/plain"
               (change)="pickFile($any($event.target))"
               [disabled]="reading()"
             />
             <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>
-            <span>{{ file()?.name ?? 'Choose CSV file' }}</span>
+            <span>{{ file()?.name ?? 'Choose CSV or TXT file' }}</span>
           </label>
           <label class="import-field"
-            >Exported from<app-select-menu
+            >File format<app-select-menu
               class="import-source"
               [options]="sources"
               [value]="source"
@@ -50,7 +48,10 @@
               (valueChange)="setSource($event)"
             ></app-select-menu
           ></label>
-          <p class="import-hint">A file can hold up to 5,000 card rows and 2 MB.</p>
+          <p class="import-hint">
+            CSV formats include Full CSV, ManaBox, Moxfield, Archidekt or TCGplayer. A file can hold
+            up to 5,000 card rows and 2 MB.
+          </p>
         </ng-container>
 
         <!-- Step 2: what the file holds, and the choices it needs. -->
@@ -62,11 +63,18 @@
             data-step-focus
             *ngIf="preview() as p"
           >
-            <strong>{{ sourceNames[p.source] }} export.</strong>
+            <strong>{{ sourceNames[p.source] }}{{ p.source === 'text' ? '' : ' export' }}.</strong>
             {{ tally().ready }} {{ tally().ready === 1 ? 'row is' : 'rows are' }} ready ({{
               tally().copies
             }}
             {{ tally().copies === 1 ? 'card' : 'cards' }}).
+            <ng-container *ngIf="tally().assumed as count">
+              {{ count }} {{ count === 1 ? 'ready row defaults' : 'ready rows default' }} to
+              nonfoil.
+            </ng-container>
+            <ng-container *ngIf="tally().ready">
+              Import replaces the count for each listed finish. Other finishes stay the same.
+            </ng-container>
             {{ skipNote() }}
             <ng-container *ngIf="tally().invalid"
               >{{ tally().invalid }} bad
@@ -208,6 +216,7 @@
                 <div class="import-row-text">
                   <span class="import-row-name">{{ row.match?.name ?? row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
+                  <span class="import-row-reason" *ngIf="row.reason">{{ row.reason }}</span>
                 </div>
               </li>
             </ul>

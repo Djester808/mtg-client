@@ -37,7 +37,7 @@ describe('Collection value and exports', () => {
     button.click();
     f.detectChanges();
     const sheet = document.querySelector('app-collection-import');
-    expect(sheet?.querySelector('h2')?.textContent).toBe('Import CSV');
+    expect(sheet?.querySelector('h2')?.textContent).toBe('Import cards');
     expect(sheet?.textContent).toContain('All cards');
     f.componentInstance.refresh();
     expect(dispatch).toHaveBeenCalledWith(

@@ -16,6 +16,8 @@ export type ImportChoices = ReadonlyMap<number, CollectionImportPrintingDto>;
 export interface ImportTally {
   /** Rows that will be imported: matched, or given a printing. */
   ready: number;
+  /** Ready rows that the server counted as nonfoil because the file omitted a finish. */
+  assumed: number;
   copies: number;
   /** Ambiguous rows still without a printing; they are skipped. */
   open: number;
@@ -60,11 +62,12 @@ export function importTally(
   rows: readonly CollectionImportRowDto[],
   choices: ImportChoices,
 ): ImportTally {
-  const tally: ImportTally = { ready: 0, copies: 0, open: 0, notFound: 0, invalid: 0 };
+  const tally: ImportTally = { ready: 0, assumed: 0, copies: 0, open: 0, notFound: 0, invalid: 0 };
   for (const row of rows) {
     if (row.status === 'invalid') tally.invalid++;
     else if (chosenPrinting(row, choices)) {
       tally.ready++;
+      if (row.finishAssumed) tally.assumed++;
       tally.copies += row.quantity;
     } else if (row.status === 'unmatched') tally.notFound++;
     else tally.open++;
@@ -167,7 +170,7 @@ export const IMPORT_PREVIEW_TIMEOUT_MS = 60_000;
 
 /** Why this file cannot be previewed before it is sent, or '' when it can. */
 export function importFileError(file: File | null): string {
-  if (!file) return 'Choose a CSV file to import.';
+  if (!file) return 'Choose a CSV or TXT file to import.';
   return file.size > IMPORT_MAX_FILE_BYTES ? IMPORT_TOO_LARGE : '';
 }
 

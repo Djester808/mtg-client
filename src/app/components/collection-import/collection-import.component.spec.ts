@@ -8,7 +8,7 @@ import { CollectionUndoService } from '../../services/collection-undo.service';
 import { NO_OWNER_FIELDS, importPrinting, importRow } from '../../utils/collection-import.spec';
 import { IMPORT_MAX_FILE_BYTES, IMPORT_PREVIEW_TIMEOUT_MS } from '../../utils/collection-import';
 
-describe('Collection CSV import sheet', () => {
+describe('Collection import sheet', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<CollectionImportComponent>;
   let sheet: CollectionImportComponent;
@@ -96,9 +96,9 @@ describe('Collection CSV import sheet', () => {
   }
 
   it('asks for a file before reading, then uploads it with the source the user named', () => {
-    expect(text()).toContain("Each card in the file is set to the file's count.");
+    expect(text()).toContain('TCGplayer Mass Entry');
     click('Preview import');
-    expect(text()).toContain('Choose a CSV file to import.');
+    expect(text()).toContain('Choose a CSV or TXT file to import.');
     http.expectNone('/api/collections/c1/import/preview');
 
     const request = readFile('moxfield');
@@ -110,9 +110,61 @@ describe('Collection CSV import sheet', () => {
   });
 
   it("names this app's own Full CSV export first among the files it reads", () => {
-    expect(text()).toContain(
-      'Import a CSV exported from this app (Full CSV), ManaBox, Moxfield, Archidekt or TCGplayer into',
+    expect(text()).toContain('Full CSV, ManaBox, Moxfield, Archidekt or TCGplayer');
+  });
+
+  it('uploads a text list with the chosen source and shows why an exact match is nonfoil', () => {
+    const input = fixture.nativeElement.querySelector('input[type=file]') as HTMLInputElement;
+    expect(input.accept.split(',')).toEqual(['.csv', 'text/csv', '.txt', 'text/plain']);
+    const files = new DataTransfer();
+    files.items.add(new File(['6 Lightning Bolt [M11] 149'], 'cards.txt', { type: 'text/plain' }));
+    input.files = files.files;
+    input.dispatchEvent(new Event('change'));
+    fixture.nativeElement.querySelector('.import-source .asm-btn').click();
+    fixture.detectChanges();
+    const option = Array.from(document.querySelectorAll<HTMLButtonElement>('.app-menu-item')).find(
+      (item) => item.textContent?.trim() === 'Text list (TXT)',
     );
+    expect(option).toBeDefined();
+    option?.click();
+    fixture.detectChanges();
+    click('Preview import');
+    const req = http.expectOne((r) => r.url.endsWith('/import/preview'));
+    expect(req.request.params.get('source')).toBe('text');
+    expect((req.request.body.get('file') as File).name).toBe('cards.txt');
+    const reason = 'Finish not given; counted as nonfoil.';
+    req.flush({
+      source: 'text',
+      rows: [{ ...importRow({ match: m11, reason, quantity: 6 }), finishAssumed: true }],
+    });
+    fixture.detectChanges();
+    expect(text()).toContain('Text list.');
+    expect(text()).toContain('Import replaces the count for each listed finish.');
+    expect(text()).toContain('Other finishes stay the same.');
+    expect(fixture.nativeElement.querySelector('.import-ready').textContent).toContain(reason);
+    expect(text()).toContain('1 ready row defaults to nonfoil.');
+  });
+
+  it('counts implicit finishes past the 100-row limit and only for kept rows', () => {
+    const rows = Array.from({ length: READY_ROWS_SHOWN + 1 }, (_, i) => ({
+      ...importRow({ line: i + 1, match: m11 }),
+      finishAssumed: i === READY_ROWS_SHOWN,
+    }));
+    const open = {
+      ...importRow({ line: 102, status: 'ambiguous', candidates: [m11] }),
+      finishAssumed: true,
+    };
+    const invalid = { ...importRow({ line: 103, status: 'invalid' }), finishAssumed: true };
+    readFile('', preview({ rows: [...rows, open, invalid] }));
+    const summary = () =>
+      fixture.nativeElement.querySelector('.import-summary').innerText.replace(/\s+/g, ' ');
+    expect(summary()).toContain('1 ready row defaults to nonfoil.');
+    sheet.choose(open, m11.scryfallId);
+    fixture.detectChanges();
+    expect(summary()).toContain('2 ready rows default to nonfoil.');
+    sheet.skip(open);
+    fixture.detectChanges();
+    expect(summary()).toContain('1 ready row defaults to nonfoil.');
   });
 
   it('lets the header name the source when the user does not', () => {
@@ -171,6 +223,7 @@ describe('Collection CSV import sheet', () => {
       'Moxfield',
       'Archidekt',
       'TCGplayer',
+      'Text list (TXT)',
     ]);
     options[1].click();
     fixture.detectChanges();
@@ -191,10 +244,10 @@ describe('Collection CSV import sheet', () => {
 
   it('clears a stale error when a file is chosen', () => {
     click('Preview import');
-    expect(text()).toContain('Choose a CSV file to import.');
+    expect(text()).toContain('Choose a CSV or TXT file to import.');
     sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
     fixture.detectChanges();
-    expect(text()).not.toContain('Choose a CSV file to import.');
+    expect(text()).not.toContain('Choose a CSV or TXT file to import.');
     expect(text()).toContain('x.csv');
   });
 
@@ -715,7 +768,7 @@ describe('Collection CSV import sheet', () => {
 
     expect(sheet.file()).toBeNull();
     expect(sheet.error()).toBe('');
-    expect(text()).toContain('Choose CSV file');
+    expect(text()).toContain('Choose CSV or TXT file');
   });
 
   it('drops a preview in flight when the sheet is taken down', () => {
