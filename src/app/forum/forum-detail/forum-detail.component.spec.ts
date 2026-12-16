@@ -18,6 +18,10 @@ import { CollectionCardDto } from '../../models/card.models';
 import { CardType } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
+// A signed-out visitor's choices persist on the device. A root-level hook runs after every spec in
+// the run, so no spec's layout or sort reaches the next.
+afterEach(() => localStorage.removeItem('pref.guest.display'));
+
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
     id: 'cc-1',
