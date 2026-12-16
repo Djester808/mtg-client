@@ -18,6 +18,71 @@ const route = {
 };
 const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8');
 
+test('double-faced tiles keep Flip and both quantity pairs reachable', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'pointer controls');
+  await answerDetail(page);
+  const data = JSON.parse(detail);
+  data.cards[0].cardDetails.imageUriNormalBack = data.cards[1].cardDetails.imageUriNormal;
+  // A Flip button in the next row must not cover this tile's expanded foil controls.
+  data.cards = Array.from({ length: 20 }, (_, i) => ({
+    ...data.cards[0],
+    id: '60000000-0000-4000-8000-' + String(i).padStart(12, '0'),
+    quantity: 9999,
+    quantityFoil: 9999,
+  }));
+  data.pageData.totalRows = data.pageData.total = data.cards.length;
+  await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
+  const api = await openRoute(page, context, route);
+  const tile = page
+    .locator('.card-tile')
+    .filter({ has: page.locator('.ct-flip') })
+    .first();
+  const flip = tile.getByTitle('Flip card');
+  await expect(flip).toBeVisible();
+  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  await page.evaluate(() => document.fonts.ready);
+  for (const zoom of [1, 0.5, 0.75, 1.5, 2]) {
+    await page.mouse.move(0, 0);
+    await tile.evaluate(
+      (el, z) => el.closest<HTMLElement>('.card-grid')!.style.setProperty('--card-zoom', String(z)),
+      zoom,
+    );
+    const box = (await tile.boundingBox())!;
+    const badges = (await tile.locator('.tile-badges').boundingBox())!;
+    const button = (await flip.boundingBox())!;
+    expect(badges.y).toBeGreaterThanOrEqual(button.y + button.height);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
+    const buttons = tile.locator('.ct-flip, .card-bottom .ctrl-btn');
+    await expect(buttons).toHaveCount(5);
+    await expect
+      .poll(
+        () =>
+          buttons.evaluateAll((items) =>
+            items
+              .filter((el) => {
+                const r = el.getBoundingClientRect();
+                return !el.contains(
+                  document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+                );
+              })
+              .map((el) => el.getAttribute('title')),
+          ),
+        { timeout: 3000 },
+      )
+      .toEqual([]);
+  }
+  await flip.click();
+  await expect(flip).toHaveClass(/is-flipped/);
+  await page.locator('.collection-select').click();
+  await expect(flip).toBeHidden();
+  await expect(tile.locator('.card-bottom')).toBeHidden();
+  noUnansweredApi(api);
+});
+
 /** Page-specific requests, including the hover prefetch when a resize moves a tile under the pointer. */
 async function answerDetail(page: Page): Promise<void> {
   const json = (body: string) => ({ contentType: 'application/json', body });
