@@ -37,6 +37,15 @@
   }
   input {
     width: 100%;
+    &[name='purchasePrice'] {
+      appearance: textfield;
+
+      &::-webkit-inner-spin-button,
+      &::-webkit-outer-spin-button {
+        appearance: none;
+        margin: 0;
+      }
+    }
     &:focus-visible {
       outline: 2px solid var(--focus);
       outline-offset: 2px;

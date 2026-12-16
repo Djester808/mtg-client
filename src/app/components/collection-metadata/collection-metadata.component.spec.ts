@@ -83,6 +83,31 @@ describe('Owned card details form', () => {
     http.verify();
   });
 
+  it('requests a decimal keypad and keeps the native price range and cent step', async () => {
+    open({ currency: 'USD' });
+    await fixture.whenStable();
+    const price = el.querySelector<HTMLInputElement>('input[name=purchasePrice]')!;
+    expect(price.inputMode).toBe('decimal');
+    expect(getComputedStyle(price).appearance).toBe('textfield');
+    function enter(value: string) {
+      price.value = value;
+      price.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      submit();
+    }
+    for (const value of ['-0.01', '21474836.48', '0.123']) {
+      enter(value);
+      expect(api.update).withContext(value).not.toHaveBeenCalled();
+    }
+    for (const value of ['0', '21474836.47', '19.99', '']) {
+      enter(value);
+      expect(api.update).withContext(value).toHaveBeenCalledTimes(1);
+      expect(sent().purchasePrice).toBe(value ? Number(value) : null);
+      expect(sent().currency).toBe(value ? 'USD' : null);
+      api.update.calls.reset();
+    }
+  });
+
   describe('language', () => {
     const button = () => el.querySelector('.cm-language .asm-btn') as HTMLButtonElement;
 
