@@ -1,3 +1,23 @@
+<app-binder-search
+  *ngIf="cards"
+  class="cgf-center"
+  [cards]="cards"
+  [query]="filters.query"
+  [error]="queryError"
+  (edited)="filters.query = $event; apply()"
+>
+  <button
+    *ngFor="let option of options"
+    type="button"
+    class="search-mode"
+    [title]="option.label"
+    [attr.aria-label]="option.label"
+    [attr.aria-pressed]="filters[option.key]"
+    (click)="filters[option.key] = !filters[option.key]; apply()"
+  >
+    <span [class.word]="option.key === 'matchWord'">{{ option.symbol }}</span>
+  </button>
+</app-binder-search>
 <button
   #trigger
   class="filters-trigger"
@@ -144,7 +164,7 @@
     </button>
     <small id="double-printing">Printings you own more than one copy of.</small>
   </div>
-  <div class="query-options">
+  <div class="phone-options">
     <button
       *ngFor="let option of options"
       type="button"

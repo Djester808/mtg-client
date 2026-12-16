@@ -620,26 +620,6 @@
     grid-template-areas: 'center facets view select';
     gap: 8px;
   }
-  .cgf-center {
-    padding: 0;
-  }
-  .cgf-group--filter {
-    width: 100%;
-  }
-  .cgf-group--filter .cgf-label {
-    display: none;
-  }
-  .cgf-group--filter .filter-wrap {
-    max-width: none;
-  }
-  .filter-wrap .filter-input {
-    @include ctl-field;
-    padding-left: 38px;
-    width: 100%;
-  }
-  .filter-wrap .filter-icon {
-    font-size: 18px;
-  }
   @container (max-width: 680px) {
     .cgf-row {
       grid-template-areas: 'center center center' 'facets view select';
