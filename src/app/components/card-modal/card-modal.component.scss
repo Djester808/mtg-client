@@ -324,6 +324,16 @@
   flex: 0 0 34%;
   min-width: 240px;
 
+  // Wrapped actions and the printings carousel can otherwise squeeze the image to zero.
+  // On phones the whole sheet already scrolls.
+  @include from($bp-nav) {
+    overflow-y: auto;
+
+    .modal-art {
+      min-height: 150px;
+    }
+  }
+
   @include upto($bp-nav) {
     flex: 0 0 auto;
     min-width: 0;
