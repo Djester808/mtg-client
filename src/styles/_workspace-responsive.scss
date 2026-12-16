@@ -355,6 +355,14 @@
         flex: 1 1 0;
         min-height: 0;
         z-index: auto;
+        // Search and its Filters come first in the short half; the copy language is
+        // read only when a card is added, so it rides below them (MtgEngine#457).
+        > app-copy-language-picker {
+          order: 1;
+        }
+        > .panel-body {
+          order: 2;
+        }
       }
       > app-card-side-list {
         flex: 0 0 28%;
