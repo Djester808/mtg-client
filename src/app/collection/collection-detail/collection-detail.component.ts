@@ -133,8 +133,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   @ViewChild('selectToggle') private selectToggle?: ElementRef<HTMLButtonElement>;
   @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
 
-  // Let Filters, View and nested menus consume Escape on document first.
-  @HostListener('window:keydown.escape', ['$event'])
+  // Check overlays before their document listeners close them and restore focus.
+  @HostListener('document:keydown.escape', ['$event'])
   leaveSelection(event?: KeyboardEvent): void {
     if (
       !this.moves.selectMode ||
@@ -142,6 +142,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.bulkDetailsOpen ||
       this.moves.bulkMoveOpen ||
       this.gridFilters?.menuOpen ||
+      document.querySelector(':popover-open') ||
       SelectMenuComponent.isAnyOpen()
     )
       return;

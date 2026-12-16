@@ -458,6 +458,20 @@ describe('Collection selection on the visible page', () => {
     expect(grid.scrollTop).toBe(76);
   });
 
+  it('does not exit selection when Escape dismisses Edit', async () => {
+    const { click, page, fixture } = await selecting();
+    click('.tile-select');
+    click('.select-edit-btn');
+    expect(page.bulkDetailsOpen).toBeTrue();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    expect(page.bulkDetailsOpen).toBeFalse();
+    expect(page.moves.selectMode).toBeTrue();
+    expect(page.moves.selectedIds.size).toBe(1);
+  });
+
   it('closes Filters on the first Escape without dropping the selection', async () => {
     const { click, page, fixture } = await selecting();
     click('.tile-select');
