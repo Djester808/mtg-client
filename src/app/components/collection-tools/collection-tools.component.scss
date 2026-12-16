@@ -1,75 +1,140 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
+
+// No box of its own (MtgEngine#366): the title column and the action row are the page
+// header's flex items, so the header lays them out beside its back button and cover.
 :host {
-  display: block;
+  display: contents;
 }
-// Two groups, not three: what the collection is worth with the Insights that explain it on
-// the left, the file actions on the right. `space-between` over three children floated
-// Insights in the middle of the bar, attached to neither (#309). The 32px inset is the
-// page header's, so the value lines up under the header's first control.
-.collection-tools {
+
+// The meta line under the binder name: count · value · [hide] · copies priced, 13 px muted.
+.tools-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 12px 32px;
-  border-bottom: 1px solid var(--border-dim);
-  background: var(--bg-surface);
-}
-.collection-value,
-.export-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.export-actions {
-  margin-left: auto;
-}
-.value-label {
+  gap: 2px 6px;
+  margin-top: 2px;
   color: var(--text-secondary);
-  font: 700 10px var(--font-display);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.4;
+
+  strong {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
 }
-strong {
-  color: var(--text-primary);
-  font-size: 14px;
-}
-small {
-  display: block;
+
+.tools-status {
+  margin: 2px 0 0;
   color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 400;
+  font-size: calc(12px * var(--text-scale, 1));
 }
-// The collection header's controls (MtgEngine#369): the same control as Collections, Scan and
-// Add Cards in the header above, `--ctl-h` tall in sentence case. The value toggle is the one
-// icon-only control, so it is a square.
-button {
+
+// Insights, Import, Export ▾, then the page's Scan and Add cards: one row of --ctl-h controls
+// in the control label, sentence case (MtgEngine#369's height rule, finished for the header).
+.header-right {
+  gap: 8px;
+}
+
+.header-right > button,
+.value-toggle {
   @include ctl-button;
   letter-spacing: normal;
   text-transform: none;
+
+  // A disclosure that is open (Insights' panel, Export's menu) reads like an open select.
+  &[aria-expanded='true'] {
+    background: var(--ctl-hover);
+    border-color: var(--ctl-border-hover);
+  }
 }
-.collection-value button {
+
+// The one icon-only control: a square, named by its aria-label.
+.value-toggle {
   min-width: var(--ctl-h);
   padding: 0;
 }
-p {
-  flex-basis: 100%;
-  color: var(--text-secondary);
-  margin: 0;
-}
-[role='alert'] {
-  color: #ff8a5b;
-}
-@include upto($bp-phone) {
-  .collection-tools {
-    padding: 12px 16px;
+
+.export-caret {
+  font-size: calc(11px * var(--text-scale, 1));
+  transition: transform var(--dur-thumb) var(--ease-out);
+
+  [aria-expanded='true'] > & {
+    transform: rotate(180deg);
   }
-  .export-actions {
-    width: 100%;
-    button {
-      flex: 1;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+@include ctl-keyframes;
+
+// Re-parented to <body> and placed in viewport coordinates by the component: above the page,
+// the command bar and the navbar, below the dialogs (1200).
+.export-menu {
+  position: fixed;
+  z-index: 1100;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--ctl-border);
+  border-radius: 12px;
+  background: var(--ctl-popover-bg);
+  box-shadow: var(--ctl-popover-shadow);
+  transform-origin: top right;
+  @include ctl-popover-motion;
+}
+
+.menu-item {
+  // Inside a menu, the quiet variant: text only until hovered or focused.
+  @include ctl-button(quiet);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: $tap-min;
+  padding: 6px 10px;
+  text-align: left;
+  white-space: normal;
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+.menu-hint {
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 400;
+  line-height: 1.33;
+}
+
+.menu-divider {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--ctl-border);
+}
+
+.menu-note {
+  margin: 6px 10px 4px;
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.33;
+}
+
+// A phone: the actions share their full-width row (styles/_workspace-responsive places it),
+// wrapping; the page grows its projected Scan and Add cards the same way. MtgEngine#368
+// replaces this row with the binder sheet.
+@include upto($bp-phone) {
+  .header-right {
+    flex-wrap: wrap;
+
+    > button {
+      flex: 1 1 auto;
     }
   }
 }

@@ -76,7 +76,7 @@ const instrument = `(()=>{window.__collectionReads=[];const nativeFetch=window.f
       await setQuery(long);
       await d.wait(async () => (await d.findElements(By.css('.card-wrap'))).length === 1, 10000);
       assert.equal((await d.findElements(By.css('app-card-grid-filters [role=alert]'))).length, 0);
-      assert((await d.findElement(By.css('.header-count')).getAttribute('textContent')).includes('201'));
+      assert((await d.findElement(By.css('app-collection-tools .tools-meta')).getAttribute('textContent')).includes('201'));
       assert(await d.executeScript('return document.documentElement.scrollWidth<=innerWidth+1'));
       await save(d, device.id, 'regex-full');
       const reads = await d.executeScript('return window.__collectionReads');

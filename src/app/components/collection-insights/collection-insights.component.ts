@@ -7,10 +7,12 @@ import {
 } from '../../services/collection-insights.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { CollectionValueChartComponent } from '../collection-value-chart/collection-value-chart.component';
+import { ManaCostComponent } from '../mana-cost/mana-cost.component';
+import { SetIconComponent } from '../set-icon/set-icon.component';
 @Component({
   selector: 'app-collection-insights',
   standalone: true,
-  imports: [CommonModule, CollectionValueChartComponent],
+  imports: [CommonModule, CollectionValueChartComponent, ManaCostComponent, SetIconComponent],
   templateUrl: './collection-insights.component.html',
   styleUrls: ['./collection-insights.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -82,7 +82,7 @@ test("a collection's cards open offline after one online visit", async ({
   ).toBeAttached();
   await expect(page.getByText(/This collection didn.t load/)).toHaveCount(0);
   await expectNoticeClearOfThePage(page);
-  for (const name of ['Add Cards', 'Scan', 'Import CSV']) {
+  for (const name of ['Add cards', 'Scan', 'Import', 'Export']) {
     await expect.soft(page.getByRole('button', { name, exact: true })).toBeDisabled();
   }
   await expect(page.getByLabel('Add regular Acorn Stash').first()).toBeDisabled();
@@ -91,5 +91,5 @@ test("a collection's cards open offline after one online visit", async ({
     Object.defineProperty(navigator, 'onLine', { value: true });
     window.dispatchEvent(new Event('online'));
   });
-  await expect(page.getByRole('button', { name: 'Add Cards', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Add cards', exact: true })).toBeEnabled();
 });

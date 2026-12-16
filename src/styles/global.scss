@@ -14,7 +14,7 @@
 
 // Keep online-only actions in place while the status line explains the interruption.
 body:has(.status-line.is-up)
-  :is(app-collection-detail, app-collection-list, app-deck-list)
+  :is(app-collection-detail, app-collection-list, app-deck-list, .export-menu)
   :is(button:disabled, a[aria-disabled='true']) {
   cursor: not-allowed;
   opacity: 1;
@@ -113,6 +113,9 @@ body:has(.status-line.is-up)
   --ctl-pad-x-tight: 6px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
+  // A popover or menu's surface (the header's Export menu).
+  --ctl-popover-bg: #16161a;
+  --ctl-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
 
   // Motion — Emil Kowalski's rules: UI under 300 ms, ease-out, only transform and opacity.
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -645,58 +648,38 @@ body.is-dragging-card * {
 // as the one the mixin draws, sized down to the header's height.
 @include cover-block('header', rgba(184, 0, 224, 0.25), rgba(184, 0, 224, 0.15));
 
+// A square control (MtgEngine#366): --ctl-h on each side, the shared frame and states, the
+// cover card's art crop filling it. With no cover yet it is a dashed outline holding a pencil,
+// so it reads as "set one" rather than as an image that failed to load (#309).
 .header-cover {
-  width: 62px;
-  height: $tap-min;
-  margin-right: 4px;
-  // A real <button>: reset its chrome so it draws like the block it replaced.
+  @include ctl-button;
+  width: var(--ctl-h);
+  min-width: var(--ctl-h);
+  height: var(--ctl-h);
   padding: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
+  overflow: hidden;
 
-  &:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-
-    .header-cover-overlay {
-      opacity: 1;
-    }
+  &:focus-visible .header-cover-overlay {
+    opacity: 1;
   }
 
-  // No cover yet: a 62px box holding a 25%-alpha glyph read as an image that failed to
-  // load (#309). Until there is a picture to show, it is what it does — a square icon
-  // button in the back button's chrome, beside it.
   &:has(.no-cover) {
-    width: $tap-min;
-    border-color: var(--border-subtle);
-    border-radius: 8px;
-    transition: border-color 0.2s;
+    border-style: dashed;
+    border-color: var(--ctl-border-hover);
+    background: none;
 
     .header-cover-art.no-cover {
       background: none;
     }
 
     .header-cover-placeholder {
-      font-size: calc(17px * var(--text-scale, 1));
-      // The back button's label colour: it wears the control system's (#369).
-      color: var(--text-primary);
-      transition: color 0.2s;
+      font-size: calc(15px * var(--text-scale, 1));
+      color: var(--text-secondary);
     }
 
-    // The pencil overlay is for swapping a picture; here the glyph already says it.
+    // The pencil overlay is for swapping a picture; here the placeholder pencil already says it.
     .header-cover-overlay {
       display: none;
-    }
-
-    @include can-hover {
-      &:hover {
-        border-color: var(--gold);
-
-        .header-cover-placeholder {
-          color: var(--gold);
-        }
-      }
     }
   }
 }

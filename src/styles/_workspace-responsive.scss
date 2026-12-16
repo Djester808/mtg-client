@@ -2,6 +2,19 @@
 @use 'safe-area' as *;
 
 @mixin workspace-layouts {
+  // When a large title and Insights fill the viewport, scroll the shell to
+  // keep all controls reachable and reserve a usable area for the cards.
+  app-collection-detail > .detail-shell:has(> .detail-header) {
+    overflow-y: auto;
+    .detail-body {
+      min-height: 320px;
+    }
+    .header-name {
+      max-height: 3lh;
+      overflow-y: auto;
+    }
+  }
+
   // Computed grids reflow. A saved free board keeps its authored coordinates.
   app-collection-detail .detail-shell {
     .grid-area {
@@ -170,14 +183,27 @@
         justify-content: end;
         gap: 8px;
       }
-      .header-count {
-        display: none;
-      }
-      .scan-btn-header,
-      .add-btn {
-        padding: 8px 10px;
-        min-height: $tap-min;
-        letter-spacing: 0.04em;
+      // Let the title share the back button's row. Metadata and the five labelled
+      // actions can then use the full phone width, even with an optional status line.
+      @include upto($bp-phone) {
+        .header-center {
+          display: contents;
+        }
+        .back-btn {
+          grid-row: 1;
+        }
+        .header-name {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .header-center > :not(h1),
+        .header-right {
+          grid-column: 1 / -1;
+          grid-row: auto;
+        }
+        .header-right {
+          justify-content: stretch;
+        }
       }
     }
 
