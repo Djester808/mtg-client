@@ -368,9 +368,8 @@ test('keeps View and Build reachable while selecting at 320px and 160% text', as
   await page.getByRole('dialog', { name: 'View' }).getByRole('button', { name: 'Build' }).click();
   await expect(select).toHaveCount(0);
   await expect(page.locator('.select-bar')).toHaveCount(0);
-  const back = page.locator('.swap-exit-btn');
-  await expect(back).toHaveText('Grid');
-  await expect(back).toHaveCSS('min-height', '44px');
+  const back = page.locator('.side-list-header').getByRole('button', { name: 'Build' });
+  await expect(back).toHaveAttribute('aria-pressed', 'true');
   await back.click();
   await expect(select).toHaveAttribute('aria-pressed', 'false');
 });

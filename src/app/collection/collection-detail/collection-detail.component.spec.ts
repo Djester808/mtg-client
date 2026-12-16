@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -2423,5 +2423,55 @@ describe('CollectionDetailComponent — one control system', () => {
     render();
     expect(component.groupSameCard).toBeFalse();
     expect(sw().getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+// ── Leaving Build (MtgEngine#446) ────────────────────────────────────────────
+
+describe('CollectionDetailComponent — leaving Build', () => {
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+
+  beforeEach(async () => {
+    await setupTestBed();
+    // A binder with cards: its bar, and the View control in it, show only then.
+    show(TestBed.inject(MockStore), pagedCollection([makeCollectionCard()]));
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+    // On the page, so focus and layout are real.
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleSwapMode();
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.nativeElement.remove();
+    TestBed.resetTestingModule();
+  });
+
+  const exit = () =>
+    fixture.nativeElement.querySelector('.side-list-header button') as HTMLButtonElement;
+
+  it('leaves through the shared Build toggle, pressed and at the control height', () => {
+    expect(exit().textContent!.trim()).toBe('Build');
+    expect(exit().getAttribute('aria-pressed')).toBe('true');
+    const ctlH = parseFloat(getComputedStyle(exit()).getPropertyValue('--ctl-h'));
+    expect(exit().getBoundingClientRect().height).toBe(ctlH);
+  });
+
+  it('returns focus to the View trigger that opened Build', () => {
+    exit().focus();
+    // Render the way the app does: the grid is drawn again first, then the after-render
+    // work runs, where focus moves. (A DOM click would tick the application before this
+    // fixture, which is not attached to it, had redrawn.)
+    fixture.debugElement
+      .query(By.css('.side-list-header app-build-toggle'))
+      .triggerEventHandler('toggled');
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(fixture.componentInstance.swapMode).toBeFalse();
+    const trigger = fixture.nativeElement.querySelector('app-collection-view .view-trigger');
+    expect(trigger).not.toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 });

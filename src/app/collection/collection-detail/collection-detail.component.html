@@ -393,14 +393,7 @@
         <div side-list-header class="side-list-header">
           <div class="side-list-title-row">
             <span class="side-list-title">Collection</span>
-            <button
-              class="swap-exit-btn"
-              (click)="toggleSwapMode()"
-              [title]="layout === 'list' ? 'Back to list view' : 'Back to grid view'"
-            >
-              <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
-              {{ layout === 'list' ? 'List' : 'Grid' }}
-            </button>
+            <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
           </div>
           <span class="side-list-count"
             >{{ col.pageData?.totalRows ?? col.cards.length }} card{{
