@@ -3,14 +3,19 @@
 @use '../../../styles/controls' as *;
 
 @include dialog-keyframes;
+// The trigger matches the app-select-menu triggers it sits under in Owned details: the shared
+// select frame and label type, the same icon gap and the same chevron size.
 .place {
   @include ctl-select;
   width: 100%;
   display: flex;
-  gap: 10px;
+  gap: 6px;
   align-items: center;
   text-align: left;
-  font: inherit;
+  .bi-chevron-down {
+    flex: none;
+    font-size: calc(9px * var(--text-scale, 1));
+  }
   span {
     flex: 1;
     overflow: hidden;

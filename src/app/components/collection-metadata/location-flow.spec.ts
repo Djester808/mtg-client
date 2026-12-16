@@ -259,7 +259,8 @@ describe('Filing a printing from Owned details', () => {
     fixture.detectChanges();
     expect(form().locationDraft).toBe('b');
     expect(trigger().textContent).toContain('unavailable');
-    expect(form().error()).toBe('Location missing');
+    expect(form().saveError()).toBe('Location missing');
+    expect(form().error()).toBe('');
     expect(form().busy()).toBeFalse();
   });
   for (const fail of [false, true])
@@ -277,6 +278,7 @@ describe('Filing a printing from Owned details', () => {
       else old.flush(null);
       fixture.detectChanges();
       expect(form().error()).toBe('');
+      expect(form().saveError()).toBe('');
       expect(form().notice()).toBe('');
       expect(form().location).toBeNull();
       expect(trigger().textContent).toContain('No location');

@@ -588,8 +588,9 @@ describe('Owned card details form', () => {
       expect(seen).toEqual([saveError()!]);
     });
 
-    it('keeps the edits after a failed save, and Save sends them again without a reload', () => {
+    it('keeps the edits after a failed save, and Save sends them again without a reload', async () => {
       open();
+      await fixture.whenStable();
       priceTo('9.87');
       el.querySelector<HTMLButtonElement>('.cm-condition .asm-btn')!.click();
       fixture.detectChanges();
@@ -705,7 +706,11 @@ describe('Owned card details form', () => {
       enter(price(), '-1');
       fixture.componentInstance.selectFinish('foil');
       fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(price().value).toBe('');
       expect(price().hasAttribute('aria-invalid')).toBeFalse();
+      expect(el.querySelector('.cm-field-error')).toBeNull();
       expect(save().disabled).toBeFalse();
     });
   });
