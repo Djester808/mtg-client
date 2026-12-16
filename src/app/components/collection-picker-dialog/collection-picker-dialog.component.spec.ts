@@ -53,6 +53,8 @@ describe('CollectionPickerDialogComponent', () => {
     fixture.detectChanges();
     expect(submit.disabled).toBeFalse();
     expect(submit.textContent?.trim()).toBe('Move to Binder 8');
+    component.onSearch('Binder');
+    expect(component.selectedId).toBe('8');
     component.onSearch('8');
     expect(component.selectedId).toBe('8');
     component.onSearch('7');
@@ -172,6 +174,31 @@ describe('CollectionPickerDialogComponent', () => {
   const many = (n: number): CollectionDto[] =>
     Array.from({ length: n }, (_, i) => col(`id-${i}`, `Binder ${i}`));
 
+  it('keeps a merge selection and its action label when narrowing the regular picker', () => {
+    component.confirmLabel = 'Merge';
+    component.targets = many(7);
+    expect(component.showSearch).toBeTrue();
+    component.select('id-0');
+    component.onSearch('Binder 3');
+    expect(component.selectedId).toBe('id-0');
+    expect(component.actionLabel).toBe('Merge');
+    component.targets = many(6);
+    expect(component.showSearch).toBeFalse();
+  });
+  it('preserves the search and refreshes the chosen bulk destination when a long list changes', () => {
+    fixture.componentRef.setInput('bulk', true);
+    fixture.componentRef.setInput('targets', many(9));
+    fixture.detectChanges();
+    component.select('id-3');
+    component.onSearch('Binder 3');
+    const rows = many(10);
+    rows[3].name = 'Binder 3 (new)';
+    fixture.componentRef.setInput('targets', rows);
+    fixture.detectChanges();
+    expect(component.actionLabel).toBe('Move to Binder 3 (new)');
+    expect(component.search).toBe('Binder 3');
+    expect(component.visibleTargets).toEqual([rows[3]]);
+  });
   it('hides the search box for a short list and shows it for a long one', () => {
     component.targets = many(4);
     expect(component.showSearch).toBeFalse();

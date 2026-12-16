@@ -18,7 +18,7 @@
         (click)="closed.emit()"
         title="Close"
         aria-label="Close"
-        [disabled]="busy"
+        [disabled]="bulk && busy"
       >
         <i class="bi bi-x-lg"></i>
       </button>
@@ -36,7 +36,7 @@
           (input)="onSearch($any($event.target).value)"
           placeholder="Search collections…"
           aria-label="Search collections"
-          [disabled]="busy"
+          [disabled]="bulk && busy"
           autocomplete="off"
         />
       </div>
@@ -133,7 +133,12 @@
       /></label>
       <p class="picker-error" role="alert" *ngIf="error">{{ error }}</p>
       <div class="picker-actions">
-        <button type="button" class="picker-cancel" (click)="closed.emit()" [disabled]="busy">
+        <button
+          type="button"
+          class="picker-cancel"
+          (click)="closed.emit()"
+          [disabled]="bulk && busy"
+        >
           Cancel
         </button>
         <button

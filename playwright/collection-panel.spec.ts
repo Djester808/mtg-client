@@ -62,6 +62,9 @@ test('bulk picker keeps keyboard focus through Cancel, confirmation and named Un
   await cancel.press('Enter');
   await expect(move).toBeFocused();
   await move.press('Enter');
+  await close.press('Escape');
+  await expect(move).toBeFocused();
+  await move.press('Enter');
   await expect(dialog.getByRole('radio')).toHaveCount(9);
   const search = dialog.getByRole('textbox', { name: 'Search collections' });
   await search.fill('trade');
@@ -74,7 +77,8 @@ test('bulk picker keeps keyboard focus through Cancel, confirmation and named Un
   const undo = page.locator('.collection-undo-banner');
   await expect(undo).toContainText('Moved 1 card to Trade binder');
   await expect(undo.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
-  expect((await undo.boundingBox())!.y + (await undo.boundingBox())!.height).toBeLessThan(
+  const banner = (await undo.boundingBox())!;
+  expect(banner.y + banner.height).toBeLessThan(
     (await page.locator('.select-bar').boundingBox())!.y,
   );
   noUnansweredApi(api);

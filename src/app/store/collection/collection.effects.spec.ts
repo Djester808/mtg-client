@@ -577,7 +577,9 @@ describe('CollectionEffects — one request per card change', () => {
         targetName: 'Other',
       }),
     );
-    http.expectOne('/api/collections/col-1/cards/move').flush({
+    const move = http.expectOne('/api/collections/col-1/cards/move');
+    expect(move.request.body).toEqual({ targetCollectionId, cardIds });
+    move.flush({
       cardsMoved: cardIds.length,
       cardsFolded: 0,
       copiesTransferred: cardIds.length,
@@ -595,6 +597,25 @@ describe('CollectionEffects — one request per card change', () => {
     http.verify();
   });
 
+  it('identifies the affected binder and provides a readable reason on move failure', () => {
+    actions.next(
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        cardIds: ['a'],
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+      }),
+    );
+    http
+      .expectOne('/api/collections/col-1/cards/move')
+      .flush({ detail: 'Choose another destination.' }, { status: 409, statusText: 'Conflict' });
+    expect(out).toContain(
+      CollectionActions.moveCardsFailure({
+        collectionId: 'col-1',
+        error: 'Choose another destination.',
+      }),
+    );
+  });
   it('uses a singular Undo label for one selected row', () => {
     const accept = spyOn(TestBed.inject(CollectionUndoService), 'accept');
     moveMany('col-2', ['a']);
