@@ -97,6 +97,20 @@
     </div>
   </div>
   <div class="owned-filters">
+    <div class="owned-field location-field" *ngIf="locations?.enabled() && locations as boxes">
+      <span>Location</span>
+      <app-select-menu
+        ariaLabel="Location"
+        [options]="boxes.options()"
+        [value]="filters.location"
+        placeholder="Location unavailable"
+        (valueChange)="filters.location = $event; apply()"
+      />
+      <small role="status" *ngIf="boxes.catalog()?.loading()">Loading locations…</small>
+      <small role="alert" *ngIf="!offline && boxes.catalog()?.error() as problem">
+        {{ problem }} <button type="button" (click)="boxes.load()">Try again</button>
+      </small>
+    </div>
     <div class="set-field">
       <span>Set</span>
       <app-select-menu

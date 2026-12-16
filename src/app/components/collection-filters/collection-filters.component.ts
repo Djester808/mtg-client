@@ -22,6 +22,7 @@ import { COLOR_CHIPS, CMC_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chi
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { BinderChoices } from './binder-choices';
+import { BinderLocations } from '../../services/binder-locations';
 import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
 import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
@@ -61,6 +62,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly choices = inject(BinderChoices);
+  readonly locations = inject(BinderLocations, { optional: true });
   readonly colors = COLOR_CHIPS;
   readonly costs = CMC_CHIPS;
   readonly rarities = RARITY_CHIPS;
@@ -81,6 +83,14 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
 
   private refresh(): void {
     this.tokens = filterTokens(this.filters, this.languages);
+    const { filters, locations } = this;
+    if (filters.location && locations)
+      this.tokens.push({
+        get name() {
+          return 'Location: ' + locations.label(filters.location);
+        },
+        remove: () => (filters.location = ''),
+      });
     this.activeCost = this.filters.activeAsSet(this.filters.cmc);
     // Chip rows are OnPush. A token removal changes these sets outside their own handlers.
     this.activeColors = new Set(this.filters.colors);
@@ -109,7 +119,10 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     this.room = window.innerHeight - rect.bottom - 20;
     this.right = window.innerWidth - rect.right;
     this.expanded = true;
-    if (!this.offline && this.binderId) this.choices.open(this.binderId, this.filters.tag);
+    if (!this.offline && this.binderId) {
+      this.choices.open(this.binderId, this.filters.tag);
+      this.locations?.load();
+    }
     this.cdr.detectChanges();
     this.panel.nativeElement.showPopover();
     this.done.nativeElement.focus({ preventScroll: true });

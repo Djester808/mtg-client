@@ -154,12 +154,12 @@ function count(card: CollectionCardDto): number {
   return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
 }
 
-function section(label: string, key: string, cards: CollectionCardDto[]): CardSection {
+export function section(label: string, key: string, cards: CollectionCardDto[]): CardSection {
   return { label, key, cards, totalCount: cards.reduce((s, c) => s + count(c), 0) };
 }
 
 /** Groups by a per-card key, preserving first-seen order of the keys. */
-function bucket(
+export function bucket(
   cards: CollectionCardDto[],
   keyOf: (c: CollectionCardDto) => string,
 ): Map<string, CollectionCardDto[]> {
@@ -230,6 +230,7 @@ export class CardGridFilterService {
       s.condition,
       s.language,
       s.tag,
+      s.location,
       s.duplicatesOnly,
       s.matchCase,
       s.matchWord,
@@ -257,6 +258,7 @@ export class CardGridFilterService {
       this.matchesFinishMetadata(card, s) &&
       (!s.language || card.language?.toLowerCase() === s.language.toLowerCase()) &&
       (!s.duplicatesOnly || count(card) > 1) &&
+      (!s.location || (card.storageLocationId ?? 'none') === s.location) &&
       (!s.set || d?.setCode?.toLowerCase() === s.set) &&
       matchesColorSelection(d?.colorIdentity ?? [], s.colors) &&
       (s.types.size === 0 || (d?.cardTypes ?? []).some((t) => s.types.has(t))) &&

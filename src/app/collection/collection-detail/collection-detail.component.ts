@@ -49,9 +49,9 @@ import { PrintingsService } from '../../services/printings.service';
 import {
   AvailableFacets,
   CardGridFilterService,
-  CardGroupMode,
   CardSection,
 } from '../../services/card-grid-filter.service';
+import { BinderGroup, BinderLocations } from '../../services/binder-locations';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CardFilters } from '../../models/card-filters';
 import { CardLanguagesService } from '../../services/card-languages.service';
@@ -96,7 +96,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
 @Component({
   selector: 'app-collection-detail',
   standalone: true,
-  providers: [CollectionMoveFlow, CollectionPageService, CollectionSetMenuService],
+  providers: [CollectionMoveFlow, CollectionPageService, CollectionSetMenuService, BinderLocations],
   imports: [
     VirtualContentDirective,
     CollectionToolsComponent,
@@ -164,7 +164,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * sorted grid before it had sections, and every other mode re-orders inside its own
    * section, which would silently override the Sort chips.
    */
-  groupMode: CardGroupMode = 'none';
+  groupMode: BinderGroup = 'none';
+  private readonly locations = inject(BinderLocations);
 
   /** Rows with a thumbnail, or full tiles. */
   layout: CollectionLayout = 'visual';
@@ -175,8 +176,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** Either layout can render as plain text rows instead of art. */
   textStyle = false;
 
-  setGroupMode(mode: CardGroupMode): void {
+  setGroupMode(mode: BinderGroup): void {
     this.groupMode = mode;
+    if (mode === 'location' && !this.offline()) this.locations.load();
     this.onFiltersChanged();
     this.prefs.save({ collectionGroup: mode });
     this.cdr.markForCheck();
@@ -209,7 +211,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private readonly breakpoints = inject(BreakpointsService);
   private readonly copies = inject(CollectionCopiesService);
   getGroups(collection: CollectionDetailDto): CardSection[] {
-    return this.filterRules.sections(this.filteredCards(collection), this.groupMode);
+    const rows = this.filteredCards(collection);
+    return this.groupMode === 'location'
+      ? this.locations.sections(rows)
+      : this.filterRules.sections(rows, this.groupMode);
   }
 
   /**
@@ -219,6 +224,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    */
   private syncPaging(col: CollectionDetailDto | null): void {
     if (!col || this.swapMode) return;
+    this.locations.enabled.set(col.kind !== 'wishlist');
+    if (this.groupMode === 'location') {
+      if (col.kind === 'wishlist') this.groupMode = 'none';
+      else if (!this.offline() && !this.locations.catalog()) this.locations.load();
+    }
     this.paging.rows(
       col,
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
@@ -339,7 +349,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       .pipe(take(1), takeUntil(this.destroy$))
       .subscribe((p) => {
         this.layout = p.collectionLayout ?? 'visual';
-        if (p.collectionGroup) this.groupMode = p.collectionGroup as CardGroupMode;
+        if (p.collectionGroup) this.groupMode = p.collectionGroup as BinderGroup;
         this.zoomLevel = p.collectionZoom ?? 1;
         // Build puts search in the grid area. Restore it directly, without a preference write.
         this.swapMode = !this.moves.selectMode && (p.collectionSwapMode ?? false);
@@ -718,7 +728,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // it never rewrites which printing a row is pinned to.
 
   /** Whether copies of one card from different sets share a single tile. */
-  groupSameCard = false;
+  private mergePrintings = false;
+  get groupSameCard() {
+    return this.groupMode !== 'location' && this.mergePrintings;
+  }
+  set groupSameCard(value: boolean) {
+    this.mergePrintings = value;
+  }
 
   /** Grouped mode only: the printing the user picked to represent a card. */
   private groupChoice = new Map<string, string>();

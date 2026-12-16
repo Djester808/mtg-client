@@ -11,6 +11,7 @@ export interface CollectionDto {
 }
 
 export interface CollectionCardDto {
+  storageLocationId?: string | null;
   language?: string;
   condition?: string | null;
   tags?: string[];
