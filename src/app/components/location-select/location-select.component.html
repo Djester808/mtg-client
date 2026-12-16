@@ -62,18 +62,18 @@
       #list
       class="choices"
       role="listbox"
+      tabindex="-1"
+      [attr.inert]="saving() ? '' : null"
       aria-label="Locations"
       [id]="id"
       (mousedown)="$event.preventDefault()"
     >
-      <button
-        type="button"
+      <!-- The combobox owns keyboard focus. Options stay out of the dialog Tab cycle. -->
+      <div
         class="app-menu-item"
         *ngFor="let choice of options(); let i = index"
         role="option"
         [id]="id + '-' + i"
-        tabindex="-1"
-        [disabled]="saving()"
         [class.is-key-active]="active() === i"
         [attr.aria-selected]="!choice.create && choice.id === value"
         (click)="pick(choice)"
@@ -85,7 +85,7 @@
           ><span>{{ choice.name }}</span
           ><i class="bi bi-check-lg" aria-hidden="true" *ngIf="choice.id === value"></i
         ></ng-template>
-      </button>
+      </div>
     </div>
   </section>
 </div>
