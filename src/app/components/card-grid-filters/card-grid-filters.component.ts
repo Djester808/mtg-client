@@ -127,7 +127,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Output() zoomIn = new EventEmitter<void>();
   @Output() zoomOut = new EventEmitter<void>();
 
-  @ViewChild(CollectionFiltersComponent) private collectionFilters?: CollectionFiltersComponent;
+  /** The collection bar's filters (`ownableTypes`); the only bar `clearToSearch` serves. */
+  @ViewChild(CollectionFiltersComponent) private collectionFilters!: CollectionFiltersComponent;
 
   private readonly allColorChips = COLOR_CHIPS;
 
@@ -389,7 +390,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
 
   /** The page's empty result: the token row's Clear all, then focus in the search box. */
   clearToSearch(): void {
-    this.collectionFilters?.clear(true);
+    this.collectionFilters.clear(true);
   }
 
   pick(name: string): void {

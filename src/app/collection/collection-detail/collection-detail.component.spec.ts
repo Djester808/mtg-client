@@ -665,6 +665,23 @@ describe('CollectionDetailComponent — no matching cards', () => {
     // Sent there, not opened: the name list stays shut over the restored binder.
     expect(el.querySelector('app-binder-search [role="listbox"]')).toBeNull();
   });
+
+  it('drops the token row at once on a server-paged binder, before the next page arrives', () => {
+    // The server answered no rows. Clearing asks for a fresh page, which has not come back,
+    // so no input of the bar changes: the row must still go with the filters.
+    const paged = pagedCollection(CARDS);
+    show(TestBed.inject(MockStore), {
+      ...paged,
+      cards: [],
+      pageData: { ...paged.pageData!, total: 0 },
+    });
+    const { el, title, button } = render('', ['Instant'], ['G']);
+    expect(title).toBe('No cards match these filters');
+    button!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.filter-tokens')).toBeNull();
+    expect(el.querySelector('.no-results')).toBeNull();
+  });
 });
 
 // ── Quantity mutations ───────────────────────────────────────────────────────
