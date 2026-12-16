@@ -25,6 +25,7 @@
   <div
     class="app-menu filter-sugg-menu"
     #menu
+    popover="manual"
     (window:resize)="fit(box, menu)"
     (window:scroll)="fit(box, menu)"
     *ngIf="matches().length"

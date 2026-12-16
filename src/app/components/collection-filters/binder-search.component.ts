@@ -4,13 +4,11 @@ import {
   Component,
   EventEmitter,
   ElementRef,
-  Injector,
   ViewChild,
   Output,
+  OnDestroy,
   ViewChildren,
   QueryList,
-  afterNextRender,
-  inject,
   computed,
   input,
   signal,
@@ -28,11 +26,15 @@ import { binderMatches } from './binder-matches';
   styleUrls: ['./binder-search.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BinderSearchComponent {
-  private readonly injector = inject(Injector);
+export class BinderSearchComponent implements OnDestroy {
+  private frame = 0;
   @ViewChild('box', { static: true }) private box!: ElementRef<HTMLInputElement>;
   @ViewChild('menu') set menu(ref: ElementRef<HTMLElement> | undefined) {
-    if (ref) this.fit(this.box.nativeElement, ref.nativeElement);
+    if (ref) {
+      this.fit(this.box.nativeElement, ref.nativeElement);
+      // The sticky grid clips its children at the binder header on short screens.
+      if (ref.nativeElement.isConnected) ref.nativeElement.showPopover();
+    }
   }
   @ViewChildren('option') private rows!: QueryList<ElementRef<HTMLButtonElement>>;
   private static nextId = 0;
@@ -49,10 +51,13 @@ export class BinderSearchComponent {
   readonly highlighted = computed(() => this.matches()[this.active()] ?? null);
 
   fit(box: HTMLInputElement, menu: HTMLElement): void {
-    const { top, bottom } = box.getBoundingClientRect();
+    const { top, bottom, left, width } = box.getBoundingClientRect();
     const below = window.innerHeight - bottom;
     const above = below < 144 && top > below;
     menu.classList.toggle('above', above);
+    menu.style.setProperty('--left', left + 'px');
+    menu.style.setProperty('--width', width + 'px');
+    menu.style.setProperty('--anchor', (above ? window.innerHeight - top : bottom) + 6 + 'px');
     menu.style.setProperty('--space', Math.max(0, (above ? top : below) - 14) + 'px');
   }
 
@@ -63,6 +68,7 @@ export class BinderSearchComponent {
   }
 
   close(): void {
+    cancelAnimationFrame(this.frame);
     this.open.set(false);
     this.active.set(-1);
   }
@@ -87,10 +93,14 @@ export class BinderSearchComponent {
       const i = this.active();
       this.active.set(event.key === 'ArrowDown' ? (i + 1) % count : i <= 0 ? count - 1 : i - 1);
       // Reopening after Escape creates the option elements in the next render.
-      afterNextRender(
-        () => this.rows.get(this.active())?.nativeElement.scrollIntoView({ block: 'nearest' }),
-        { injector: this.injector },
-      );
+      cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(() => {
+        this.rows.get(this.active())?.nativeElement.scrollIntoView({ block: 'nearest' });
+      });
     }
+  }
+
+  ngOnDestroy(): void {
+    cancelAnimationFrame(this.frame);
   }
 }

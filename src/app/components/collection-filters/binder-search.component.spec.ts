@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { BinderSearchComponent } from './binder-search.component';
 
 describe('Binder name suggestions', () => {
@@ -40,7 +40,7 @@ describe('Binder name suggestions', () => {
     box = fixture.nativeElement.querySelector('input');
   });
 
-  it('starts closed before focus and keeps the active option in view on reopen', () => {
+  it('starts closed before focus and keeps the active option in view on reopen', fakeAsync(() => {
     expect(box.getAttribute('aria-expanded')).toBe('false');
     box.dispatchEvent(new Event('focus'));
     fixture.detectChanges();
@@ -49,9 +49,10 @@ describe('Binder name suggestions', () => {
     key('Escape');
     const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
     key('ArrowUp');
+    tick(17);
     expect(selected()).toBe('Rock');
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
-  });
+  }));
 
   it('limits the popup to the available room and flips when the bottom edge is close', () => {
     const height = window.innerHeight;
@@ -60,11 +61,22 @@ describe('Binder name suggestions', () => {
     type('c');
     const list: HTMLElement = fixture.nativeElement.querySelector('[role=listbox]');
     expect(list.classList.contains('above')).toBeTrue();
+    expect(list.matches(':popover-open')).toBeTrue();
+    expect(list.style.getPropertyValue('--anchor')).toBe('156px');
+    expect(list.style.getPropertyValue('--width')).toBe('320px');
+    expect(list.style.getPropertyValue('--left')).toBe('0px');
     expect(list.style.getPropertyValue('--space')).toBe(height - 164 + 'px');
     rect.and.returnValue(new DOMRect(0, 22, 320, 44));
     window.dispatchEvent(new Event('resize'));
     expect(list.classList.contains('above')).toBeFalse();
+    expect(list.style.getPropertyValue('--anchor')).toBe('72px');
     expect(list.style.getPropertyValue('--space')).toBe(height - 80 + 'px');
+    rect.and.returnValue(new DOMRect(0, height - 188, 320, 44));
+    window.dispatchEvent(new Event('resize'));
+    expect(list.classList.contains('above')).toBeFalse();
+    rect.and.returnValue(new DOMRect(0, 40, 320, height - 80));
+    window.dispatchEvent(new Event('resize'));
+    expect(list.classList.contains('above')).toBeFalse();
   });
 
   it('wraps either way, reopens after Escape, and confirms the selected row', () => {

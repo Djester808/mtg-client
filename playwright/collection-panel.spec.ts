@@ -113,6 +113,7 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   await answerDetail(page);
   const data = JSON.parse(detail);
   const template = data.cards[1];
+  if (info.project.name === 'se-375') await page.setViewportSize({ width: 320, height: 568 });
   data.cards = Array.from({ length: 8 }, (_, i) => ({
     ...template,
     id: template.id.slice(0, -1) + i,
@@ -126,6 +127,13 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   await box.fill('Acorn');
   const list = page.getByRole('listbox', { name: 'Matching cards' });
   await expect(list.getByRole('option')).toHaveCount(8);
+  // A sticky header can cover an option that is geometrically inside the viewport.
+  const hit = (option: ReturnType<typeof page.locator>) =>
+    option.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+  await expect.poll(() => hit(list.getByRole('option').first())).toBe(true);
   await box.press('Escape');
   await expect(list).toBeHidden();
   await box.press('ArrowUp');
@@ -134,6 +142,7 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   await expect(last.locator('img[width="22"]')).toBeHidden();
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await expect(list).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => hit(last)).toBe(true);
   await box.press('Enter');
   await expect(box).toHaveValue('Acorn 7');
   noUnansweredApi(api);
