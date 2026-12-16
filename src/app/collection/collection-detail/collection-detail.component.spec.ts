@@ -349,6 +349,144 @@ describe('CollectionDetailComponent — onPanelCardAdd', () => {
 
 // ── bulk edit answer (MtgEngine#115) ─────────────────────────────────────────
 
+describe('Collection selection on the visible page', () => {
+  const bolt = makeCollectionCard({
+    cardDetails: { name: 'Lightning Bolt' } as CollectionCardDto['cardDetails'],
+  });
+  const other = makeCollectionCard({
+    id: 'second',
+    oracleId: 'other',
+    cardDetails: { name: 'Counterspell' } as CollectionCardDto['cardDetails'],
+  });
+  async function selecting(col = pagedCollection([bolt, other])) {
+    await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    const store = TestBed.inject(MockStore);
+    show(store, col);
+    const host: HTMLElement = fixture.nativeElement;
+    const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
+    const click = (selector: string) => {
+      button(selector).click();
+      fixture.detectChanges();
+    };
+    fixture.detectChanges();
+    click('.collection-select');
+    return { host, button, click, fixture, store, page: fixture.componentInstance };
+  }
+
+  it('offers page actions, toggles all and clears without leaving Select', async () => {
+    const { host, button, click, page } = await selecting();
+    expect(host.querySelector('.select-count')?.textContent?.trim()).toBe('Click cards to select');
+    for (const selector of ['.select-move-btn', '.select-edit-btn']) {
+      expect(button(selector).disabled).toBeTrue();
+      expect(button(selector).title).toBe('Select cards first');
+    }
+    expect(button('.select-all').textContent?.trim()).toBe('Select all 2 on this page');
+    click('.select-all');
+    expect(button('.select-all').textContent?.trim()).toBe('Deselect all');
+    expect(button('.select-edit-btn').disabled).toBeFalse();
+    expect(button('.select-move-btn').disabled).toBeFalse();
+    click('.select-all');
+    expect(page.moves.selectedIds.size).toBe(0);
+    click('.tile-select');
+    click('.select-clear');
+    expect(page.moves.selectedIds.size).toBe(0);
+    click('.tile-select');
+    click('.select-done');
+    expect(page.moves.selectMode).toBeFalse();
+    expect(page.moves.selectedIds.size).toBe(0);
+    expect(document.activeElement).toBe(button('.collection-select'));
+  });
+
+  it('drops hidden selections immediately on local filters, including after clearing a filter', async () => {
+    const { page } = await selecting(makeCollection([bolt, other]));
+    page.moves.selectAll([bolt, other]);
+    page.filters.query = 'bolt';
+    page.onFiltersChanged();
+    expect([...page.moves.selectedIds]).toEqual([bolt.id]);
+    page.filters.query = '';
+    page.onFiltersChanged();
+    expect([...page.moves.selectedIds]).toEqual([bolt.id]);
+    page.filters.query = 'absent';
+    page.onFiltersChanged();
+    expect(page.moves.selectedIds.size).toBe(0);
+  });
+
+  it('retains only visible row IDs after reloading or changing the server page', async () => {
+    const { store, page } = await selecting();
+    page.moves.selectAll([bolt, other]);
+    show(store, pagedCollection([other]));
+    expect([...page.moves.selectedIds]).toEqual([other.id]);
+    show(store, pagedCollection([bolt]));
+    expect(page.moves.selectedIds.size).toBe(0);
+    expect(page.moves.selectMode).toBeTrue();
+  });
+
+  it('drops any printing hidden when a group folds', async () => {
+    const { page } = await selecting(
+      makeCollection([bolt, { ...bolt, id: 'alt', scryfallId: 'alt' }]),
+    );
+    page.moves.selectAll(page.collection()!.cards);
+    page.groupSameCard = true;
+    page.onFiltersChanged();
+    expect([...page.moves.selectedIds]).toEqual(
+      page.filteredCards(page.collection()!).map((row) => row.id),
+    );
+  });
+
+  it('reveals a focused selection above the dock and just below sticky filters', async () => {
+    const { host, button } = await selecting();
+    const shell = host.querySelector<HTMLElement>('.detail-shell')!;
+    const grid = host.querySelector<HTMLElement>('.grid-area')!;
+    const filters = host.querySelector<HTMLElement>('.grid-filters')!;
+    const tile = button('.tile-select');
+    Object.defineProperty(shell, 'scrollTop', { value: 0, writable: true });
+    Object.defineProperty(shell, 'scrollHeight', { value: 600 });
+    Object.defineProperty(grid, 'scrollTop', { value: 100, writable: true });
+    spyOn(filters, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 100, 320, 120));
+    const position = spyOn(tile, 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, 200, 44, 44),
+    );
+    const focus = () => tile.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    button('.collection-select').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(shell.scrollTop).toBe(0);
+    focus();
+    expect(grid.scrollTop).toBe(76);
+    expect(shell.scrollTop).toBe(600);
+    position.and.returnValue(new DOMRect(0, 240, 44, 44));
+    focus();
+    expect(grid.scrollTop).toBe(76);
+  });
+
+  it('lets dialogs and handled keys consume Escape before it exits Select', async () => {
+    const { page, click, button } = await selecting();
+    const escape = (handled = false) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      if (handled) event.preventDefault();
+      document.dispatchEvent(event);
+    };
+    click('.tile-select');
+    page.bulkDetailsOpen = true;
+    escape();
+    page.bulkDetailsOpen = false;
+    page.moves.bulkMoveOpen = true;
+    escape();
+    page.moves.bulkMoveOpen = false;
+    escape(true);
+    expect(page.moves.selectedIds.size).toBe(1);
+    escape();
+    expect(page.moves.selectMode).toBeFalse();
+    expect(page.moves.selectedIds.size).toBe(0);
+    expect(document.activeElement).toBe(button('.collection-select'));
+    escape();
+    expect(page.moves.selectMode).toBeFalse();
+  });
+});
+
 describe('CollectionDetailComponent — a bulk edit answer', () => {
   let component: CollectionDetailComponent;
   let store: MockStore;
@@ -1395,6 +1533,7 @@ describe('CollectionDetailComponent — display options', () => {
   });
 
   it('keeps a new selection visible if a delayed preference read returns Build', () => {
+    show(TestBed.inject(MockStore), makeCollection([makeCollectionCard({ id: 'active' })]));
     const delayed = new Subject<{ collectionSwapMode: boolean }>();
     preferencesApi.load.and.returnValue(delayed);
     component.ngOnInit();
@@ -2238,7 +2377,8 @@ describe('CollectionDetailComponent — one control system', () => {
   it('fills primary actions with the accent and keeps the rest on the raised surface', () => {
     const bg = (sel: string): string =>
       getComputedStyle(fixture.nativeElement.querySelector(sel)).backgroundColor;
-    expect(bg('.select-move-btn')).toBe('rgb(184, 0, 224)');
+    expect(bg('.select-done')).toBe('rgb(184, 0, 224)');
+    expect(bg('.select-move-btn')).toBe('rgb(27, 27, 31)');
     expect(bg('.add-btn')).toBe('rgb(184, 0, 224)');
     expect(bg('.select-link')).toBe('rgb(27, 27, 31)');
   });

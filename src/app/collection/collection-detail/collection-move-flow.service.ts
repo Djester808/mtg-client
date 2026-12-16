@@ -166,6 +166,14 @@ export class CollectionMoveFlow {
     return this.selectedIds.has(card.id);
   }
 
+  /** A filtered-out or paged-away row must never be included in a bulk action. */
+  retainVisible(rows: readonly CollectionCardDto[]): void {
+    const visible = new Set(rows.map((row) => row.id));
+    for (const id of this.selectedIds) {
+      if (!visible.has(id)) this.selectedIds.delete(id);
+    }
+  }
+
   selectAll(rows: readonly CollectionCardDto[]): void {
     // Only what is on screen — selecting cards hidden by the filter would move things
     // the user cannot see.

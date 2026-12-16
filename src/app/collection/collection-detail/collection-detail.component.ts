@@ -18,6 +18,8 @@ import {
   OnDestroy,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  ElementRef,
+  HostListener,
   ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -128,6 +130,23 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
 })
 export class CollectionDetailComponent implements OnInit, OnDestroy {
   bulkDetailsOpen = false;
+  @ViewChild('selectToggle') private selectToggle?: ElementRef<HTMLButtonElement>;
+  @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
+
+  @HostListener('document:keydown.escape', ['$event'])
+  leaveSelection(event?: KeyboardEvent): void {
+    if (
+      !this.moves.selectMode ||
+      event?.defaultPrevented ||
+      this.bulkDetailsOpen ||
+      this.moves.bulkMoveOpen ||
+      this.gridFilters?.menuOpen ||
+      SelectMenuComponent.isAnyOpen()
+    )
+      return;
+    this.moves.toggleSelectMode();
+    this.selectToggle?.nativeElement.focus();
+  }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
     this.cdr.markForCheck();
@@ -234,6 +253,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       col,
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
     );
+    if (this.moves.selectedIds.size) this.moves.retainVisible(this.filteredCards(col));
   }
 
   setZoom(value: number): void {
@@ -650,14 +670,26 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     .languages()
     .pipe(catchError(() => of(null)));
 
+  /** Tab can land just under the sticky filters after a card flip. */
+  revealSelection(event: FocusEvent): void {
+    const control = event.target as HTMLElement;
+    if (
+      !this.moves.selectMode ||
+      !control.matches('.tile-select, .col-text-row, .collection-paging button')
+    )
+      return;
+    const grid = event.currentTarget as HTMLElement;
+    const shell = grid.closest<HTMLElement>('.detail-shell');
+    if (shell) shell.scrollTop = shell.scrollHeight;
+    const filters = grid.querySelector('.grid-filters');
+    if (!filters) return;
+    const inset = filters.getBoundingClientRect().bottom + 4 - control.getBoundingClientRect().top;
+    if (inset > 0) grid.scrollTop -= inset;
+  }
+
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
-    const col = this.collection();
-    if (col)
-      this.paging.rows(
-        col,
-        this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
-      );
+    this.syncPaging(this.collection());
     this.cdr.markForCheck();
   }
 

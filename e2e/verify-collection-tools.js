@@ -16,8 +16,8 @@ for(const device of devices.filter(d=>['iphone-se','desktop'].includes(d.id))){c
   assert.equal(await d.executeScript('return document.documentElement.scrollWidth-innerWidth'),0);
   fs.writeFileSync(path.join(out,device.id+'-metadata.png'),await d.takeScreenshot(),'base64');
   await click(d,'.modal-close-btn');await d.wait(async()=>!(await d.findElements(By.css('.card-modal'))).length,5000);
-  await click(d,'button[title="Select several cards to move at once"]');await d.wait(async()=>d.executeScript("return document.querySelector('.select-bar').getAnimations().every(a=>a.playState !== 'running')"),5000);await d.findElement(By.xpath('//button[normalize-space(.)="Select all shown"]')).click();
-  const edit=await d.findElement(By.xpath('//button[contains(.,"Edit selected")]'));await edit.click();await d.wait(until.elementLocated(By.css('.bulk-tools')),5000);
+  await click(d,'.collection-select');await d.wait(async()=>d.executeScript("return document.querySelector('.select-bar').getAnimations().every(a=>a.playState !== 'running')"),5000);await click(d,'.select-all');
+  await click(d,'.select-edit-btn');await d.wait(until.elementLocated(By.css('.bulk-tools')),5000);
   await d.findElement(By.css('.bulk-tools input[name="tag"]')).sendKeys('Staples');fs.writeFileSync(path.join(out,device.id+'-bulk.png'),await d.takeScreenshot(),'base64');
   await click(d,'.bulk-tools form button');await d.wait(until.elementLocated(By.css('.bulk-tools .bulk-undo')),5000);await click(d,'.bulk-tools .bulk-undo');
   await d.wait(async()=>d.executeScript('return document.querySelector(".bulk-tools").textContent.includes("undone")'),5000);
