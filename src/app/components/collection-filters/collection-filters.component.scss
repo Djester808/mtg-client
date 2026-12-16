@@ -22,6 +22,20 @@ button:not(.ctl-switch) {
   background: var(--accent);
   border-radius: 50%;
 }
+@container cgf (max-width: 20em) {
+  .filters-trigger {
+    align-self: stretch;
+    flex-direction: column;
+    i {
+      display: none;
+    }
+    .badge-count {
+      min-height: 1.1em;
+      min-width: 1.1em;
+      border-radius: var(--ctl-radius);
+    }
+  }
+}
 
 .binder-panel:not([hidden]) {
   @include ctl-popover-motion;

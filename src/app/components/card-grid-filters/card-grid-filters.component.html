@@ -2,20 +2,26 @@
   <!-- Below the bar's breakpoint every control folds in here and the bar keeps one line:
        this button and the name box. Hidden at full width by CSS alone. -->
   <button
+    *ngIf="!ownableTypes"
     class="cgf-menu-btn"
     type="button"
     [class.is-open]="menuOpen"
-    [class.has-filters]="!ownableTypes && facets && filters.hasAny"
+    [class.has-filters]="facets && filters.hasAny"
     [attr.aria-expanded]="menuOpen"
     (click)="toggleMenu($event)"
-    [title]="ownableTypes ? 'View' : 'Grid controls and filters'"
+    title="Grid controls and filters"
   >
-    <i class="bi bi-sliders" aria-hidden="true"></i><span *ngIf="ownableTypes">View</span>
+    <i class="bi bi-sliders" aria-hidden="true"></i>
   </button>
 
   <!-- `display: contents` at full width, so everything inside is laid out by the bar's
        own grid; a dropping panel below the button once the bar is narrow. -->
-  <div class="cgf-clusters" [class.is-open]="menuOpen" [class.opens-up]="menuOpensUp">
+  <div
+    *ngIf="!ownableTypes"
+    class="cgf-clusters"
+    [class.is-open]="menuOpen"
+    [class.opens-up]="menuOpensUp"
+  >
     <div class="cgf-controls-line">
       <!-- Page-specific controls at the left, then the bar's own columns. -->
       <div class="cgf-left">
@@ -184,6 +190,7 @@
     (opening)="menuOpen = false; suggOpen = false"
     (changed)="filtersChange.emit()"
   ></app-collection-filters>
+  <ng-content select="[cgfView]"></ng-content>
 </div>
 <ng-container
   *ngIf="queryError && showQuery"

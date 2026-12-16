@@ -1055,23 +1055,68 @@ describe('CollectionDetailComponent — display options', () => {
     expect(total).toBe(component.filteredCards(col).length);
   });
 
-  it('offers every group mode the service can produce', () => {
-    // A mode the service supports but the menu omits is a mode nobody can reach.
-    expect(component.groupModeOptions.map((o) => o.value)).toEqual([
-      'none',
-      'cmc',
-      'type',
-      'creature-split',
-      'name',
-      'subtype',
-      'color',
-      'color-identity',
-      'rarity',
-      'artist',
-      'set',
-      'price',
-      'month',
-    ]);
+  it('resets display preferences once, leaving exact filters and search intact', () => {
+    const key = 'collection-zoom';
+    const previous = localStorage.getItem(key);
+    try {
+      component.setZoom(0.2);
+      expect(component.zoomLevel).toBe(0.5);
+      component.setZoom(2.25);
+      expect(component.zoomLevel).toBe(2);
+      expect(localStorage.getItem(key)).toBe('2');
+      component.filters.query = 'Bolt';
+      component.filters.tag = 'Trade';
+      component.filters.setSort('price');
+      component.filters.toggleSortDir();
+      component.layout = 'list';
+      component.groupMode = 'color';
+      component.textStyle = true;
+      component.density = 'name';
+      component.groupSameCard = true;
+      const refresh = spyOn(component, 'onFiltersChanged').and.callThrough();
+      component.resetView();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(component.filters.query).toBe('Bolt');
+      expect(component.filters.tag).toBe('Trade');
+      expect(component.layout).toBe('visual');
+      expect(component.groupMode).toBe('none');
+      expect(component.textStyle).toBeFalse();
+      expect(component.density).toBe('half');
+      expect(component.groupSameCard).toBeFalse();
+      expect(component.filters.sort).toBe('name');
+      expect(component.filters.sortDir).toBe('asc');
+      expect(component.zoomLevel).toBe(1);
+      expect(localStorage.getItem(key)).toBe('1');
+      expect(preferencesApi.save).toHaveBeenCalledOnceWith({
+        collectionLayout: 'visual',
+        collectionGroup: 'none',
+      });
+    } finally {
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    }
+  });
+
+  it('leaves selection when Build replaces the binder grid', () => {
+    const key = 'collection-swap-mode';
+    const previous = localStorage.getItem(key);
+    try {
+      component.toggleSelectMode();
+      component.selectedIds.add('selected');
+      component.toggleSwapMode();
+      expect(component.selectMode).toBeFalse();
+      expect(component.selectedIds.size).toBe(0);
+      expect(component.swapMode).toBeTrue();
+      expect(localStorage.getItem(key)).toBe('1');
+      component.toggleSwapMode();
+      expect(component.selectMode).toBeFalse();
+      expect(localStorage.getItem(key)).toBe('0');
+      component.toggleSwapMode();
+      expect(component.selectMode).toBeFalse();
+    } finally {
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    }
   });
 
   it('persists the group mode so it survives a reload', () => {
@@ -1391,11 +1436,13 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
   it('the view toggles are named and say which one is on', async () => {
     // The toolbar only draws for a collection with cards in it.
     const { el } = await render([makeCollectionCard()]);
-    const pressed = (name: string) =>
-      el.querySelector(`button[aria-label="${name}"]`)?.getAttribute('aria-pressed');
-    expect(pressed('List view')).toBe('false');
-    expect(pressed('Visual view')).toBe('true');
-    expect(pressed('Build mode')).toBe('false');
+    const layouts = Array.from(el.querySelectorAll('[aria-label="Layout"] button'));
+    expect(layouts.map((button) => button.textContent?.trim())).toEqual(['List', 'Grid', 'Build']);
+    expect(layouts.map((button) => button.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
   });
 
   it('each quantity button names the card it changes', async () => {
@@ -1828,8 +1875,8 @@ describe('CollectionDetailComponent — one control system', () => {
 
   /** The controls this page puts on the system: toolbar, header and selection bar. */
   const CONTROLS = [
-    '.sort-btn',
-    '.cgf-sort-chips .text-chip',
+    '.collection-select',
+    '.view-trigger',
     'app-collection-tools button',
     '.ctl-switch',
     '.display-toggle',
@@ -1908,7 +1955,7 @@ describe('CollectionDetailComponent — one control system', () => {
     expect(bg('.select-link')).toBe('rgb(27, 27, 31)');
   });
 
-  it('sets the sort chips and the header tools in the Group By select type, in sentence case', () => {
+  it('sets View, Select and the header tools in the Group By select type, in sentence case', () => {
     const type = (el: HTMLElement): string[] => {
       const s = getComputedStyle(el);
       return [s.fontFamily, s.fontSize, s.fontWeight, s.textTransform, s.letterSpacing];
@@ -1918,7 +1965,7 @@ describe('CollectionDetailComponent — one control system', () => {
     );
     expect(select[3]).toBe('none');
     const matched = [
-      ...fixture.nativeElement.querySelectorAll('.cgf-sort-chips .text-chip'),
+      ...fixture.nativeElement.querySelectorAll('.view-trigger, .collection-select'),
       ...fixture.nativeElement.querySelectorAll('app-collection-tools button'),
       fixture.nativeElement.querySelector('.scan-btn-header'),
     ] as HTMLElement[];
@@ -1938,7 +1985,7 @@ describe('CollectionDetailComponent — one control system', () => {
       ['.filters-trigger', 'minHeight', 1],
       ['.binder-panel [data-chips="cmc"] .text-chip', 'minHeight', 7],
       ['.binder-panel :is(.color-chip, .rarity-badge)', 'height', 11],
-      ['.cgf-zoom .zoom-btn', 'minHeight', 2],
+      ['.size-line .zoom-btn', 'minHeight', 2],
       ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
       ['.owned-field :is(select, input)', 'height', 3],
       ['.owned-field .asm-btn', 'minHeight', 1],
@@ -1971,7 +2018,8 @@ describe('CollectionDetailComponent — one control system', () => {
         '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
       ) as NodeListOf<HTMLElement>,
     );
-    expect(els.length).toBeGreaterThan(20);
+    // Seven mana values, the Filters trigger, Set and four owned fields.
+    expect(els.length).toBe(13);
     for (const el of els) {
       expect(type(el))
         .withContext(el.textContent?.trim() || el.className)
@@ -1984,25 +2032,23 @@ describe('CollectionDetailComponent — one control system', () => {
     const label = parseFloat(getComputedStyle(root).getPropertyValue('--ctl-font-size'));
     expect(parseFloat(glyph)).toBeGreaterThan(label);
     for (const el of Array.from(
-      fixture.nativeElement.querySelectorAll('.cgf-zoom .zoom-btn') as NodeListOf<HTMLElement>,
+      fixture.nativeElement.querySelectorAll('.size-line .zoom-btn') as NodeListOf<HTMLElement>,
     )) {
       expect(getComputedStyle(el).fontSize).toBe(glyph);
     }
   });
 
-  it('fills the chosen sort chip with the accent and leaves the others on the raised surface', () => {
-    const chips = Array.from(
-      fixture.nativeElement.querySelectorAll('.cgf-sort-chips .text-chip'),
-    ) as HTMLElement[];
-    const on = chips.filter((c) => c.classList.contains('is-active'));
-    expect(on.length).toBe(1);
-    expect(getComputedStyle(on[0]).backgroundColor).toBe('rgb(184, 0, 224)');
-    expect(getComputedStyle(on[0]).color).toBe('rgb(255, 255, 255)');
-    for (const off of chips.filter((c) => !c.classList.contains('is-active'))) {
-      expect(getComputedStyle(off).backgroundColor)
-        .withContext(off.textContent!)
-        .toBe('rgb(27, 27, 31)');
-    }
+  it('keeps the chosen sort live in the menu and its summary', () => {
+    component.filters.setSort('quantity');
+    component.filters.toggleSortDir();
+    render();
+    const view = fixture.nativeElement.querySelector('app-collection-view');
+    expect(view.querySelector('[aria-label="Sort by"]').value).toBe('quantity');
+    expect(view.querySelector('.view-trigger').textContent).toContain('Grid · Quantity ↓');
+    component.setGroupMode('color');
+    render();
+    expect(view.querySelector('.view-trigger').textContent).toContain('Grid · by Color');
+    expect(view.querySelector('[aria-label="Sort by"]').disabled).toBeTrue();
   });
 
   it('draws the segmented options inside its one frame, not as framed buttons', () => {
@@ -2014,7 +2060,8 @@ describe('CollectionDetailComponent — one control system', () => {
   });
 
   it('slides the segmented thumb to the chosen display', () => {
-    const toggle = (): HTMLElement => fixture.nativeElement.querySelector('.display-toggle');
+    const toggle = (): HTMLElement =>
+      fixture.nativeElement.querySelector('.display-toggle[aria-label="Show"]');
     component.layout = 'visual';
     component.textStyle = false;
     const expected: [CollectionDensity, string][] = [
@@ -2042,7 +2089,8 @@ describe('CollectionDetailComponent — one control system', () => {
   });
 
   it('turns the group-same-card switch on and off, and says so', () => {
-    const sw = (): HTMLElement => fixture.nativeElement.querySelector('.ctl-switch');
+    const sw = (): HTMLElement =>
+      fixture.nativeElement.querySelector('app-collection-view .ctl-switch');
     expect(sw().getAttribute('role')).toBe('switch');
     expect(sw().getAttribute('aria-checked')).toBe('false');
     sw().click();
