@@ -8,14 +8,14 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, of } from 'rxjs';
+import { NEVER, of, Subject, throwError } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionActions } from '../../store/collection/collection.actions';
-import { CollectionDetailDto, CollectionCardDto } from '../../models/card.models';
+import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
 import { ScannedCard } from '../../components/card-scanner/card-scanner.component';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
@@ -133,8 +133,56 @@ async function setupTestBed() {
     ],
   }).compileComponents();
 
-  return { printings, preferencesApi, collectionApi };
+  return { printings, preferencesApi, collectionApi, gameApi };
 }
+
+describe('CollectionDetailComponent — binder set picker', () => {
+  const all = { value: '__all', label: 'All Sets' };
+  const neo = { value: 'neo', label: 'NEO' };
+  const symbol = { ...neo, iconCode: 'neo', buttonLabel: 'NEO' };
+  const named = { ...symbol, label: 'NEO · Kamigawa: Neon Dynasty' };
+  const summary = { code: 'NEO', name: 'Kamigawa: Neon Dynasty', cardCount: 302, releasedAt: null };
+
+  it('keeps the binder order and off-page symbols while names load, without adding other sets', async () => {
+    const { gameApi } = await setupTestBed();
+    const catalog = new Subject<SetSummaryDto[]>();
+    gameApi.getSets.and.returnValue(catalog);
+    const component = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+    const col = pagedCollection();
+    const unknown = { value: 'zzz', label: 'ZZZ' };
+    col.pageData!.setOptions = [all, neo, unknown];
+    const fallback = { ...unknown, buttonLabel: 'ZZZ', iconCode: 'zzz' };
+    const pending = component.setFilterOptions(col);
+    expect(pending).toEqual([all, symbol, fallback]);
+    catalog.next([summary, { ...summary, code: 'ZZZ', name: 'ZZZ' }, { ...summary, code: 'ABC' }]);
+    const options = component.setFilterOptions(col);
+    expect(options).toEqual([all, named, fallback]);
+    expect(component.setFilterOptions(col)).toBe(options);
+    expect(col.pageData!.setOptions).toEqual([all, neo, unknown]);
+    const other = pagedCollection();
+    expect(component.setFilterOptions(other)).toEqual([]);
+    expect(gameApi.getSets).toHaveBeenCalledTimes(1);
+  });
+
+  it('names sets derived from local cards too', async () => {
+    const { gameApi } = await setupTestBed();
+    gameApi.getSets.and.returnValue(of([summary]));
+    const cardDetails = { setCode: 'neo' } as CollectionCardDto['cardDetails'];
+    const col = makeCollection([makeCollectionCard({ cardDetails })]);
+    const component = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+    expect(component.setFilterOptions(col)).toEqual([all, named]);
+  });
+
+  it('keeps the symbol and code when the catalog is unavailable', async () => {
+    const { gameApi } = await setupTestBed();
+    gameApi.getSets.and.returnValue(throwError(() => new Error('offline')));
+    const col = pagedCollection();
+    col.pageData!.setOptions = [neo];
+    expect(
+      TestBed.createComponent(CollectionDetailComponent).componentInstance.setFilterOptions(col),
+    ).toEqual([symbol]);
+  });
+});
 
 // ── Search panel toggle ──────────────────────────────────────────────────────
 

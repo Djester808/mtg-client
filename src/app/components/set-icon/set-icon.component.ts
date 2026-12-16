@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 /**
@@ -44,11 +44,16 @@ import { CommonModule } from '@angular/common';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SetIconComponent {
+export class SetIconComponent implements OnChanges {
   @Input() setCode: string | null | undefined = null;
   @Input() setName: string | null | undefined = null;
 
   failed = false;
+
+  ngOnChanges(changes: SimpleChanges): void {
+    // The picker keeps the same icon component when switching between sets.
+    if (changes['setCode']) this.failed = false;
+  }
 
   get url(): string | null {
     const code = this.setCode?.trim().toLowerCase();
