@@ -58,9 +58,28 @@ import { FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { printingOptions as buildPrintingOptions } from '../../utils/printing-options';
 import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase } from '../card-search-base';
+import { LoadErrorComponent } from '../load-error/load-error.component';
+import { HttpErrorResponse } from '@angular/common/http';
+import { describeHttpError } from '../../utils/http-error.utils';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** Gap kept between the set menu and the edge of the panel that clips it. */
+/** What a failed card search says, in place of "No cards found". */
+export interface SearchFailure {
+  heading: string;
+  message: string;
+}
+
+/**
+ * A search that never reached the server says it needs a connection (MtgEngine#443): "No
+ * cards found" there told the user a card does not exist. Any other failure says it failed.
+ */
+export function searchFailure(err: unknown): SearchFailure {
+  return err instanceof HttpErrorResponse && err.status === 0
+    ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
+    : { heading: 'Search didn’t work', message: describeHttpError(err, 'Try again in a moment.') };
+}
+
 const SET_MENU_MARGIN = 8;
 /** Below this there is not enough menu left below the trigger to be worth opening into. */
 const SET_MENU_MIN = 180;
@@ -100,6 +119,7 @@ export function setMenuPlacement(
     OracleSymbolsPipe,
     TileQtySheetComponent,
     CardOpenDirective,
+    LoadErrorComponent,
   ],
   templateUrl: './card-search-panel.component.html',
   styleUrls: ['./card-search-panel.component.scss'],
@@ -260,6 +280,17 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   // Filter/query/paging state and toggles live in CardSearchBase.
   readonly PAGE_SIZE = 20;
 
+  /** Why the last search failed, or null: the panel says so instead of "No cards found". */
+  searchError: SearchFailure | null = null;
+  /** Bumped by Try again, so the same query is sent again past distinctUntilChanged. */
+  private searchAttempt = 0;
+
+  /** The failure panel's Try again: the same search, now. */
+  retrySearch(): void {
+    this.searchAttempt++;
+    this.filterChange$.next();
+  }
+
   // ---- Filter option lists (colorOptions/rarityOptions differ per view) -------------
 
   readonly colorOptions = COLOR_CHIPS;
@@ -395,6 +426,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           matchCase: this.matchCase,
           matchWord: this.matchWord,
           useRegex: this.useRegex,
+          attempt: this.searchAttempt,
         })),
         distinctUntilChanged(
           (a, b) =>
@@ -403,10 +435,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
             a.sortDir === b.sortDir &&
             a.matchCase === b.matchCase &&
             a.matchWord === b.matchWord &&
-            a.useRegex === b.useRegex,
+            a.useRegex === b.useRegex &&
+            a.attempt === b.attempt,
         ),
         switchMap(({ query, sortBy, sortDir, matchCase, matchWord, useRegex }) => {
           this.resetPageRequests();
+          this.searchError = null;
           if (!query.trim()) {
             this.loading = false;
             this.searched = false;
@@ -424,7 +458,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           this.cdr.markForCheck();
           return this.api
             .searchCards(query, this.PAGE_SIZE, 0, sortBy, sortDir, matchCase, matchWord, useRegex)
-            .pipe(catchError(() => of<CardDto[]>([])));
+            .pipe(
+              catchError((err: unknown) => {
+                this.searchError = searchFailure(err);
+                return of<CardDto[]>([]);
+              }),
+            );
         }),
         takeUntil(this.destroy$),
       )
@@ -854,6 +893,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.searchText.setValue('', { emitEvent: false });
     this.results = [];
     this.searched = false;
+    this.searchError = null;
     this.loading = false;
     this.flippedIds.clear();
     this.searchSelectedScryfallId.clear();

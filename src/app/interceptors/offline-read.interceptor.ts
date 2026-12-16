@@ -24,9 +24,9 @@ export const offlineReadInterceptor: HttpInterceptorFn = (request, next) => {
   const generation = cache.generation;
   return next(request).pipe(
     tap((event) => {
-      // Only a 2xx arrives here as a response; anything else is an error, below.
+      // Only a 2xx arrives here as a response; anything else is an error, below. The
+      // server-reach interceptor, inside this one, has already taken the notice down.
       if (!(event instanceof HttpResponse)) return;
-      notice.reachedServer();
       if (untracked(username) === owner) void cache.put(owner, request, event.body, generation);
     }),
     catchError((error) => {

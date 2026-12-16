@@ -213,7 +213,15 @@
 
   <div class="search-spinner" *ngIf="loading">Searching…</div>
 
-  <div class="search-empty" *ngIf="!loading && searched && results.length === 0">
+  <!-- A search that failed is not a search that found nothing (MtgEngine#443). -->
+  <app-load-error
+    *ngIf="!loading && searchError as failure"
+    [heading]="failure.heading"
+    [message]="failure.message"
+    (action)="retrySearch()"
+  />
+
+  <div class="search-empty" *ngIf="!loading && searched && !searchError && results.length === 0">
     No cards found
   </div>
 

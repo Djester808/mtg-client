@@ -37,17 +37,36 @@
   right: 0;
   z-index: 999;
 
+  // The page column's inset, so the icon starts where the page header's back button does.
+  // Pixel padding, not rem: --status-h follows the box whatever the text size.
   &.is-up {
-    @apply flex items-center gap-2 py-1.5 bg-raised border-0 border-b border-solid;
-    min-height: 32px;
-    padding-left: calc(16px + var(--safe-left));
-    padding-right: calc(16px + var(--safe-right));
-    border-color: rgba(230, 126, 34, 0.4);
-    background-image: linear-gradient(rgba(230, 126, 34, 0.06), rgba(230, 126, 34, 0.06));
+    display: flex;
+    // On the first line's baseline, so the icon stays with the start of a wrapped sentence.
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px calc(var(--page-x) + var(--safe-right)) 8px calc(var(--page-x) + var(--safe-left));
+    background: var(--bg-raised) linear-gradient(var(--warn-tint), var(--warn-tint));
+    border-bottom: 1px solid var(--warn-edge);
   }
 
-  .toast-icon {
-    color: #e67e22;
+  // Body text, not the toasts' tracked caption: this sentence is the only place the page
+  // explains why its controls are off (MtgEngine#448). 13 px, 14 px on a phone (#92).
+  .status-msg {
+    font-family: var(--font-body);
+    font-size: calc(13px * var(--text-scale, 1));
+    line-height: 1.4;
+    color: var(--text-secondary);
+
+    @include upto($bp-phone) {
+      font-size: calc(14px * var(--text-scale, 1));
+    }
+  }
+
+  .status-icon {
+    flex-shrink: 0;
+    color: var(--warn);
+    font-size: calc(16px * var(--text-scale, 1));
+    line-height: 1;
   }
 }
 
@@ -84,8 +103,8 @@
     background-image: linear-gradient(rgba(39, 174, 96, 0.06), rgba(39, 174, 96, 0.06));
   }
   &.warn {
-    border-color: rgba(230, 126, 34, 0.4);
-    background-image: linear-gradient(rgba(230, 126, 34, 0.06), rgba(230, 126, 34, 0.06));
+    border-color: var(--warn-edge);
+    background-image: linear-gradient(var(--warn-tint), var(--warn-tint));
   }
   &.error {
     border-color: rgba(231, 76, 60, 0.5);
@@ -103,7 +122,7 @@
     color: var(--mana-G);
   }
   .warn & {
-    color: #e67e22;
+    color: var(--warn);
   }
   .error & {
     color: var(--mana-R);

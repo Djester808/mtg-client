@@ -16,6 +16,7 @@ import { DeckEffects } from './store/deck/deck.effects';
 import { ForumEffects } from './store/forum/forum.effects';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { offlineReadInterceptor } from './interceptors/offline-read.interceptor';
+import { serverReachInterceptor } from './interceptors/server-reach.interceptor';
 import { AuthActions } from './store/auth/auth.actions';
 import { KeywordLinkService } from './services/keyword-link.service';
 
@@ -40,7 +41,12 @@ export const appConfig: ApplicationConfig = {
     { provide: RouteReuseStrategy, useClass: DetailRouteReuseStrategy },
     { provide: TitleStrategy, useClass: AppTitleStrategy },
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
-    provideHttpClient(withFetch(), withInterceptors([offlineReadInterceptor, authInterceptor])),
+    // Order matters: the reach check must see the network's answer, before offline-read can
+    // stand a saved copy in for it.
+    provideHttpClient(
+      withFetch(),
+      withInterceptors([offlineReadInterceptor, serverReachInterceptor, authInterceptor]),
+    ),
     provideAnimations(),
     provideStore(appReducers, { metaReducers: appMetaReducers }),
     provideEffects([CollectionEffects, AuthEffects, DeckEffects, ForumEffects]),

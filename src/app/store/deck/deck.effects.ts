@@ -43,7 +43,9 @@ export class DeckEffects {
       switchMap(({ id }) =>
         this.api.getDeck(id).pipe(
           map((deck) => DeckActions.loadDeckSuccess({ deck })),
-          catchError((err) => of(DeckActions.loadDeckFailure({ error: describeHttpError(err) }))),
+          catchError((err) =>
+            of(DeckActions.loadDeckFailure({ id, error: describeHttpError(err) })),
+          ),
         ),
       ),
       restartOnSessionChange(this.actions$),
@@ -61,7 +63,9 @@ export class DeckEffects {
           withLatestFrom(this.store.select(selectActiveDeck)),
           filter(([deck, active]) => active?.id === deck.id),
           map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
-          catchError((err) => of(DeckActions.loadDeckFailure({ error: describeHttpError(err) }))),
+          catchError((err) =>
+            of(DeckActions.loadDeckFailure({ id, error: describeHttpError(err) })),
+          ),
         ),
       ),
       restartOnSessionChange(this.actions$),

@@ -410,6 +410,103 @@ describe('collectionReducer', () => {
     expect(state.activeCollection!.cards[0].notes).toBe('server');
   });
 
+  // ---- a failed update rolls back (MtgEngine#444) ----------------
+
+  describe('an update the server never took', () => {
+    const plus = (quantity: number, quantityFoil = 0) =>
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'cc-1',
+        request: { quantity, quantityFoil },
+      });
+    const failed = (cardId = 'cc-1', collectionId = 'col-1') =>
+      CollectionActions.updateCardFailure({
+        collectionId,
+        cardId,
+        error: 'Cannot reach the server',
+      });
+    const tile = (s: CollectionState) => s.activeCollection!.cards[0];
+    const start = (): CollectionState => ({
+      ...initialState(),
+      activeCollection: makeCollectionDetail({
+        cards: [
+          makeCollectionCard({ id: 'cc-1', quantity: 2, quantityFoil: 1, quantityEtched: 1 }),
+        ],
+      }),
+    });
+
+    it('puts the tile back to what the server holds, not the ×3 it never saved', () => {
+      let state = collectionReducer(start(), plus(3));
+
+      state = collectionReducer(state, failed());
+
+      expect([tile(state).quantity, tile(state).quantityFoil, tile(state).quantityEtched]).toEqual([
+        2, 1, 1,
+      ]);
+      expect(state.pendingCardUpdates).toEqual({});
+      expect(state.confirmedCounts).toEqual({});
+    });
+
+    it('keeps the newer optimistic count while another update is still in flight', () => {
+      let state = collectionReducer(start(), plus(3));
+      state = collectionReducer(state, plus(4));
+
+      state = collectionReducer(state, failed());
+
+      expect(tile(state).quantity).toBe(4);
+      expect(state.pendingCardUpdates).toEqual({ 'cc-1': 1 });
+    });
+
+    it('rolls back to the count the server last confirmed, when the last of two fails', () => {
+      let state = collectionReducer(start(), plus(3));
+      state = collectionReducer(state, plus(4));
+      state = collectionReducer(
+        state,
+        CollectionActions.updateCardSuccess({
+          collectionId: 'col-1',
+          card: makeCollectionCard({ id: 'cc-1', quantity: 3, quantityFoil: 1, quantityEtched: 1 }),
+          summary: null,
+        }),
+      );
+
+      state = collectionReducer(state, failed());
+
+      expect(tile(state).quantity).toBe(3);
+    });
+
+    it('rolls back to where the first update in flight started, not to a later optimistic count', () => {
+      let state = collectionReducer(start(), plus(3));
+      state = collectionReducer(state, plus(4));
+      state = collectionReducer(state, failed());
+
+      state = collectionReducer(state, failed());
+
+      expect(tile(state).quantity).toBe(2);
+    });
+
+    it('leaves another collection’s page alone', () => {
+      const state = collectionReducer(collectionReducer(start(), plus(3)), failed('cc-1', 'col-2'));
+
+      expect(tile(state).quantity).toBe(3);
+    });
+
+    it('starts again from the server’s counts once the page reloads', () => {
+      let state = collectionReducer(start(), plus(3));
+      state = collectionReducer(
+        state,
+        CollectionActions.loadCollectionSuccess({
+          collection: makeCollectionDetail({
+            cards: [makeCollectionCard({ id: 'cc-1', quantity: 5 })],
+          }),
+        }),
+      );
+
+      state = collectionReducer(state, failed());
+
+      expect(tile(state).quantity).toBe(5);
+    });
+  });
+
   it('applies quantities optimistically on updateCard dispatch', () => {
     const original = makeCollectionCard({ id: 'cc-1', quantity: 1, quantityFoil: 0 });
     const base: CollectionState = {
@@ -532,7 +629,7 @@ describe('collectionReducer', () => {
     ['addCardFailure', CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'x' })],
     [
       'updateCardFailure',
-      CollectionActions.updateCardFailure({ collectionId: 'col-1', error: 'x' }),
+      CollectionActions.updateCardFailure({ collectionId: 'col-1', cardId: 'cc-1', error: 'x' }),
     ],
     [
       'removeCardFailure',

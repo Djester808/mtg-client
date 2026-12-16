@@ -110,6 +110,56 @@ describe('deckReducer', () => {
     expect(state.activeDeck?.legality).toBeNull();
   });
 
+  // ---- did not load (MtgEngine#447) ---------------------------------
+
+  describe('a load that failed with nothing on screen', () => {
+    const fail = (s: DeckState) => deckReducer(s, DeckActions.loadDecksFailure({ error: 'x' }));
+    const failDeck = (s: DeckState, id = 'deck-1') =>
+      deckReducer(s, DeckActions.loadDeckFailure({ id, error: 'x' }));
+
+    it('marks the list as not loaded when no deck is on screen', () => {
+      expect(fail(initialState()).listLoadFailed).toBeTrue();
+    });
+
+    it('keeps decks already on screen as the list, not an error, when a refresh fails', () => {
+      expect(fail({ ...initialState(), decks: [makeDeckDto()] }).listLoadFailed).toBeFalse();
+    });
+
+    it('keeps the failure through a retry, and clears it when the list arrives', () => {
+      const retrying = deckReducer(fail(initialState()), DeckActions.loadDecks());
+      expect(retrying.listLoadFailed).toBeTrue();
+
+      const loaded = deckReducer(retrying, DeckActions.loadDecksSuccess({ decks: [] }));
+      expect(loaded.listLoadFailed).toBeFalse();
+    });
+
+    it('records which deck did not load', () => {
+      expect(failDeck(initialState(), 'deck-9').failedDeckId).toBe('deck-9');
+    });
+
+    it('does not call a deck on screen "not loaded" when only its refresh failed', () => {
+      const state = failDeck({ ...initialState(), activeDeck: makeDeckDetail() });
+      expect(state.failedDeckId ?? null).toBeNull();
+    });
+
+    it('keeps the failure through a retry of the same deck, and drops it for another', () => {
+      const failed = failDeck(initialState(), 'deck-1');
+
+      expect(deckReducer(failed, DeckActions.loadDeck({ id: 'deck-1' })).failedDeckId).toBe(
+        'deck-1',
+      );
+      expect(deckReducer(failed, DeckActions.loadDeck({ id: 'deck-2' })).failedDeckId).toBeNull();
+    });
+
+    it('clears the failure when the deck arrives', () => {
+      const state = deckReducer(
+        failDeck(initialState()),
+        DeckActions.loadDeckSuccess({ deck: makeDeckDetail() }),
+      );
+      expect(state.failedDeckId).toBeNull();
+    });
+  });
+
   // ---- load ---------------------------------------------------------
 
   it('sets loading and clears active deck on loadDeck', () => {
