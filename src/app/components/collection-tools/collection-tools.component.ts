@@ -36,7 +36,7 @@ import { ExportDialogComponent, ExportOption } from '../export-dialog/export-dia
 
 /**
  * The full CSV first: it is the default and the only one that keeps everything. Then the plain
- * list, then the other apps' CSV layouts, each one their import reads (MtgEngine #117).
+ * list, then the other apps' CSV layouts and the Mass Entry text list (MtgEngine #117, #371).
  */
 const COLLECTION_EXPORT_OPTIONS: readonly ExportOption<CollectionExportFormat>[] = [
   {
@@ -81,6 +81,14 @@ const COLLECTION_EXPORT_OPTIONS: readonly ExportOption<CollectionExportFormat>[]
     description: "For TCGplayer's collection import: each printing with its finish and condition.",
     copyable: false,
     fallbackFile: 'collection-tcgplayer.csv',
+  },
+  {
+    format: 'tcgplayer-mass-entry',
+    label: 'TCGplayer Mass Entry',
+    description:
+      'Text list for pasting into TCGplayer. Combines finishes into one count per printing.',
+    copyable: false,
+    fallbackFile: 'collection-tcgplayer-mass-entry.txt',
   },
 ];
 

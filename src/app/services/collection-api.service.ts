@@ -38,7 +38,8 @@ export type CollectionExportFormat =
   | 'manabox'
   | 'moxfield'
   | 'archidekt'
-  | 'tcgplayer';
+  | 'tcgplayer'
+  | 'tcgplayer-mass-entry';
 
 /**
  * What one app preset changes or leaves out of the collection, as sentences ready to show

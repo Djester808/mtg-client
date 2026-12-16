@@ -511,10 +511,13 @@ describe('Collection value and exports', () => {
     expect(notice()).toBe(
       'Could not check what each format leaves out. Full CSV keeps everything.',
     );
-    await downloadFrom('Moxfield', (request) => request.flush(new Blob(['x'])));
+    expect(text(exportRow('TCGplayer Mass Entry').querySelector('.export-desc'))).toBe(
+      'Text list for pasting into TCGplayer. Combines finishes into one count per printing.',
+    );
+    await downloadFrom('TCGplayer Mass Entry', (request) => request.flush(new Blob(['x'])));
     f.detectChanges();
     expect(text(document.querySelector('app-export-dialog .export-status'))).toBe(
-      'collection-moxfield.csv downloaded.',
+      'collection-tcgplayer-mass-entry.txt downloaded.',
     );
     f.destroy();
   });
@@ -529,7 +532,7 @@ describe('Collection value and exports', () => {
     await new Promise((done) => setTimeout(done));
   }
 
-  it('offers the full CSV first, as the one that keeps everything, then text and the four app presets', () => {
+  it('offers Full CSV first, then plain text, the four CSV presets and Mass Entry', () => {
     const f = setup();
     // Closed until Export is pressed.
     expect(document.querySelector('app-export-dialog')).toBeNull();
@@ -537,14 +540,7 @@ describe('Collection value and exports', () => {
 
     const dialog = document.querySelector('app-export-dialog .export-modal')!;
     // Download only: a whole collection is a file, not a paste (plan on MtgEngine#117).
-    expect(exportRows().map((r) => !!r.querySelector('button[aria-label^="Copy "]'))).toEqual([
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect(dialog.querySelector('button[aria-label^="Copy "]')).toBeNull();
     expect(
       document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent!.trim(),
     ).toBe('Export collection');
@@ -555,6 +551,7 @@ describe('Collection value and exports', () => {
       'Moxfield',
       'Archidekt',
       'TCGplayer',
+      'TCGplayer Mass Entry',
     ]);
     // Full CSV keeps everything the file writes, and the import reads all of it back (MtgEngine#338).
     expect(exportRow('Full CSV').querySelector('.export-desc')!.textContent!.trim()).toBe(
@@ -573,6 +570,33 @@ describe('Collection value and exports', () => {
     f.destroy();
   });
 
+  it('describes the Mass Entry download with its own finish warning and fixed limits', () => {
+    const f = setup();
+    openExport(f, 'pending');
+    const warning =
+      '2 foil and etched cards will be written without their finish. Imported back here, they count as nonfoil.';
+    const note = 'Language, condition and board are not included.';
+    http.expectOne('/api/collections/collection/export/limits').flush({
+      presets: [
+        { format: 'tcgplayer', warnings: [], fixed: ['No Scryfall ID.'] },
+        { format: 'tcgplayer-mass-entry', warnings: [warning], fixed: [note] },
+      ],
+    });
+    f.detectChanges();
+    expect(notice()).toBe(
+      'TCGplayer Mass Entry changes or leaves out some of this collection. Full CSV keeps everything.',
+    );
+    expect(tcgWarningTexts()).toEqual([]);
+    const row = exportRow('TCGplayer Mass Entry');
+    expect(text(row.querySelector('.export-warning'))).toBe(warning);
+    expect(text(row.querySelector('.export-note'))).toBe(note);
+    const button = row.querySelector('button[aria-label="Download TCGplayer Mass Entry file"]')!;
+    expect(text(document.getElementById(button.getAttribute('aria-describedby')!))).toBe(
+      `${warning} ${note}`,
+    );
+    f.destroy();
+  });
+
   it("asks for each row's own format and saves it under the name the server sends", async () => {
     const f = setup();
     openExport(f);
@@ -587,6 +611,7 @@ describe('Collection value and exports', () => {
       ['Moxfield', 'moxfield'],
       ['Archidekt', 'archidekt'],
       ['TCGplayer', 'tcgplayer'],
+      ['TCGplayer Mass Entry', 'tcgplayer-mass-entry'],
     ];
 
     for (const [label, format] of expected) {
@@ -595,13 +620,21 @@ describe('Collection value and exports', () => {
         expect(request.request.responseType).toBe('blob');
         request.flush(new Blob(['x']), {
           headers: new HttpHeaders({
-            'Content-Disposition': `attachment; filename=server-${format}.csv`,
+            'Content-Disposition': `attachment; filename=server-${format}.${format === 'tcgplayer-mass-entry' ? 'txt' : 'csv'}`,
           }),
         });
       });
     }
 
-    expect(saved).toEqual(expected.map(([, format]) => `server-${format}.csv`));
+    expect(saved).toEqual([
+      'server-csv.csv',
+      'server-text.csv',
+      'server-manabox.csv',
+      'server-moxfield.csv',
+      'server-archidekt.csv',
+      'server-tcgplayer.csv',
+      'server-tcgplayer-mass-entry.txt',
+    ]);
     f.destroy();
   });
 
@@ -612,7 +645,15 @@ describe('Collection value and exports', () => {
     spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
       saved.push(this.download);
     });
-    const labels = ['Full CSV', 'Plain text', 'ManaBox', 'Moxfield', 'Archidekt', 'TCGplayer'];
+    const labels = [
+      'Full CSV',
+      'Plain text',
+      'ManaBox',
+      'Moxfield',
+      'Archidekt',
+      'TCGplayer',
+      'TCGplayer Mass Entry',
+    ];
     for (const label of labels) {
       await downloadFrom(label, (request) => request.flush(new Blob(['x'])));
     }
@@ -624,6 +665,7 @@ describe('Collection value and exports', () => {
       'collection-moxfield.csv',
       'collection-archidekt.csv',
       'collection-tcgplayer.csv',
+      'collection-tcgplayer-mass-entry.txt',
     ]);
     f.destroy();
   });
