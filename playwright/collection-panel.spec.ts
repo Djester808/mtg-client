@@ -67,6 +67,87 @@ function panelGeometry(page: Page) {
   });
 }
 
+test('chooses a printing by name and moves match options into Filters on phones', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and keyboard');
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  const box = page.getByRole('combobox', { name: 'Search this collection by name' });
+  const button = page.getByRole('button', { name: 'Match case', exact: true });
+  const phone = info.project.name === 'se-375';
+  if (phone) {
+    await expect(button).toBeHidden();
+    await openPanel(page);
+    const toggle = page.getByRole('switch', { name: 'Match case' });
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('button', { name: 'Done', exact: true }).tap();
+  } else {
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+  }
+  await box.fill('Acorn');
+  const rows = page.getByRole('listbox', { name: 'Matching cards' }).getByRole('option');
+  await expect(rows).toHaveCount(2);
+  const card = rows.last();
+  await expect(card.locator('app-set-icon img')).toHaveAttribute('src', /\/und\.svg/);
+  await expect(card.locator('.ms.ms-cost.ms-shadow')).toHaveCount(2);
+  if (phone) await card.tap();
+  else {
+    await box.press('ArrowUp');
+    await expect(card).toHaveAttribute('aria-selected', 'true');
+    await box.press('Enter');
+  }
+  await expect(box).toHaveValue('Acornelia, Fashionable Filcher');
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  noUnansweredApi(api);
+});
+
+test('reopening with ArrowUp brings the last card into view at large text', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and keyboard');
+  await answerDetail(page);
+  const data = JSON.parse(detail);
+  const template = data.cards[1];
+  if (info.project.name === 'se-375') await page.setViewportSize({ width: 320, height: 568 });
+  data.cards = Array.from({ length: 8 }, (_, i) => ({
+    ...template,
+    id: template.id.slice(0, -1) + i,
+    cardDetails: { ...template.cardDetails, name: 'Acorn ' + i, imageUriSmall: '/missing-art.jpg' },
+  }));
+  await page.route('**/missing-art.jpg', (r) => r.abort());
+  await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
+  const api = await openRoute(page, context, route);
+  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  const box = page.getByRole('combobox', { name: 'Search this collection by name' });
+  await box.fill('Acorn');
+  const list = page.getByRole('listbox', { name: 'Matching cards' });
+  await expect(list.getByRole('option')).toHaveCount(8);
+  // A sticky header can cover an option that is geometrically inside the viewport.
+  const hit = (option: ReturnType<typeof page.locator>) =>
+    option.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+  await expect.poll(() => hit(list.getByRole('option').first())).toBe(true);
+  await box.press('Escape');
+  await expect(list).toBeHidden();
+  await box.press('ArrowUp');
+  const last = list.getByRole('option').last();
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  await expect(last.locator('img[width="22"]')).toBeHidden();
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+  await expect(list).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => hit(last)).toBe(true);
+  await box.press('Enter');
+  await expect(box).toHaveValue('Acorn 7');
+  noUnansweredApi(api);
+});
+
 test('filters the binder, counts tokens and returns focus after clearing', async ({
   page,
   context,

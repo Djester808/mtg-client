@@ -1,0 +1,85 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/breakpoints' as *;
+
+:host {
+  grid-area: center;
+  min-width: 0;
+}
+.filter-wrap {
+  position: relative;
+  width: 100%;
+  max-width: none;
+}
+.filter-wrap .filter-input {
+  @include ctl-field;
+  width: 100%;
+  padding-inline: 38px 100px;
+  text-overflow: ellipsis;
+}
+.filter-wrap .filter-icon {
+  font-size: 18px;
+}
+.query-options {
+  position: absolute;
+  inset: 0 6px 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+@include upto($bp-phone) {
+  .filter-wrap .filter-input {
+    padding-inline-end: 12px;
+  }
+  .query-options {
+    display: none;
+  }
+}
+.filter-sugg-menu {
+  position: fixed;
+  inset: var(--anchor) auto auto var(--left);
+  margin: 0;
+  width: min(var(--width), 520px);
+  max-height: min(354px, 42dvh, var(--space, 42dvh));
+  &.above {
+    top: auto;
+    bottom: var(--anchor);
+  }
+  overflow: auto;
+  padding-block: 5px;
+  scroll-padding-block: 4px;
+  overscroll-behavior: contain;
+}
+.filter-sugg-menu .app-menu-item {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  min-height: 44px;
+  height: auto;
+  align-items: center;
+  white-space: normal;
+  text-align: left;
+}
+.app-menu-item[aria-selected='true'] {
+  background: var(--bg-hover);
+  box-shadow: inset 3px 0 var(--accent);
+}
+img {
+  border-radius: 2px;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+app-mana-cost {
+  max-width: 42%;
+  overflow: auto;
+}
+p {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 6px 0 0;
+  color: #f87171;
+  overflow-wrap: anywhere;
+}

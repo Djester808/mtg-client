@@ -1,0 +1,68 @@
+<div class="filter-wrap">
+  <span class="filter-icon"><i class="bi bi-search" aria-hidden="true"></i></span>
+  <input
+    #box
+    type="text"
+    class="filter-input"
+    role="combobox"
+    aria-label="Search this collection by name"
+    placeholder="Search this collection by name"
+    aria-autocomplete="list"
+    [attr.aria-expanded]="!!matches().length"
+    [attr.aria-controls]="matches().length ? id : null"
+    [attr.aria-activedescendant]="highlighted() ? id + '-' + active() : null"
+    [attr.aria-invalid]="!!error()"
+    maxlength="200"
+    autocomplete="off"
+    [value]="query()"
+    (input)="edit(box.value)"
+    (focus)="open.set(true)"
+    (click)="open.set(true)"
+    (keydown)="key($event)"
+    (blur)="close()"
+  />
+  <div class="query-options"><ng-content></ng-content></div>
+  <div
+    class="app-menu filter-sugg-menu"
+    #menu
+    popover="manual"
+    (window:resize)="fit(box, menu)"
+    (window:scroll)="fit(box, menu)"
+    *ngIf="matches().length"
+    role="listbox"
+    [id]="id"
+    aria-label="Matching cards"
+  >
+    @for (card of matches(); track card.name; let i = $index) {
+      <button
+        #option
+        type="button"
+        role="option"
+        class="app-menu-item"
+        [id]="id + '-' + i"
+        [attr.aria-selected]="active() === i"
+        [attr.aria-label]="card.name + ' ' + card.manaCost + ' ' + (card.setCode || '')"
+        tabindex="-1"
+        (mousedown)="$event.preventDefault()"
+        (click)="pick(card)"
+      >
+        <img
+          *ngIf="card.imageUriSmall as src"
+          #art
+          [src]="src"
+          alt=""
+          width="22"
+          height="30"
+          (error)="art.hidden = true"
+          (load)="art.hidden = false"
+        />
+        <span class="name">{{ card.name }}</span>
+        <app-mana-cost [cost]="card.manaCost" [attr.aria-label]="card.manaCost"></app-mana-cost>
+        <app-set-icon [setCode]="card.setCode"></app-set-icon>
+      </button>
+    }
+  </div>
+</div>
+<p *ngIf="error()" role="alert">
+  <i class="bi bi-exclamation-circle" aria-hidden="true"></i> {{ error() }}
+</p>
