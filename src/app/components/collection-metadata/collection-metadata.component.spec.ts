@@ -233,27 +233,33 @@ describe('Owned card details form', () => {
       expect(message()).toBe('A card can have up to 20 tags.');
     });
 
-    it('shows every tag of a card over the limit, holds Save until it is back to 20, then saves', () => {
+    it('keeps all inherited tags when saving and allows a partial trim above 20', () => {
       open({ tags: tagsOf(22) });
       expect(chips().length).toBe(22);
       expect(count()).toBe('22/20');
-      expect(el.querySelector('.tag-count')?.classList).toContain('is-over');
+      expect(draft().disabled).toBeTrue();
+      expect((el.querySelector('.tag-add') as HTMLButtonElement).disabled).toBeTrue();
       expect(el.querySelector('.tag-limit')?.textContent?.trim()).toBe(
-        'This card has 22 tags. Remove 2 to save.',
+        'You can keep these 22 tags. Remove 3 to add another.',
       );
-      expect(save().disabled).toBeTrue();
-      fixture.componentInstance.save();
-      expect(api.update).not.toHaveBeenCalled();
+      expect(save().disabled).toBeFalse();
+      submit();
+      expect(sent().tags).toEqual(tagsOf(22));
       (el.querySelectorAll('.tag-chip-remove')[0] as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(el.querySelector('.tag-limit')?.textContent?.trim()).toBe(
-        'This card has 21 tags. Remove 1 to save.',
+        'You can keep these 21 tags. Remove 2 to add another.',
       );
-      expect(save().disabled).toBeTrue();
+      expect(draft().disabled).toBeTrue();
+      fixture.componentInstance.tagDraft = 'replacement';
+      fixture.componentInstance.addTags();
+      fixture.detectChanges();
+      expect(save().disabled).toBeFalse();
+      submit();
+      expect(sent().tags).toEqual(tagsOf(22).slice(1));
       (el.querySelectorAll('.tag-chip-remove')[0] as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(count()).toBe('20/20');
-      expect(el.querySelector('.tag-count')?.classList).not.toContain('is-over');
       expect(save().disabled).toBeFalse();
       submit();
       expect(sent().tags).toEqual(tagsOf(22).slice(2));
@@ -358,6 +364,12 @@ describe('Owned card details form', () => {
     expect(el.querySelectorAll('.tag-chip')[1]).toBe(deck);
   });
 
+  it('does not save before any finish has loaded', () => {
+    fixture = TestBed.createComponent(CollectionMetadataComponent);
+    fixture.componentInstance.save();
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
   it('sends one save at a time', () => {
     open();
     api.update.and.returnValue(new Subject<void>());
@@ -376,27 +388,33 @@ describe('Owned card details form', () => {
     );
   });
 
-  it('points a disabled Save at the reason, and only while there is one', () => {
+  it('explains disabled tag entry until there is room to add another', () => {
     open({ tags: tagsOf(21) });
     const reason = el.querySelector('.tag-limit') as HTMLElement;
     expect(reason.id).not.toBe('');
-    expect(save().getAttribute('aria-describedby')).toBe(reason.id);
+    expect(draft().getAttribute('aria-describedby')).toBe(reason.id);
+    expect(el.querySelector('.tag-add')?.getAttribute('aria-describedby')).toBe(reason.id);
+    expect(save().hasAttribute('aria-describedby')).toBeFalse();
     expect(document.getElementById(reason.id)).toBe(reason);
     (el.querySelectorAll('.tag-chip-remove')[0] as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(save().hasAttribute('aria-describedby')).toBeFalse();
+    expect(draft().getAttribute('aria-describedby')).toBe(reason.id);
+    (el.querySelectorAll('.tag-chip-remove')[0] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(draft().hasAttribute('aria-describedby')).toBeFalse();
+    expect(el.querySelector('.tag-add')?.hasAttribute('aria-describedby')).toBeFalse();
   });
 
   it('gives each form its own reason id', () => {
     open({ tags: tagsOf(21) });
-    const first = save().getAttribute('aria-describedby');
+    const first = draft().getAttribute('aria-describedby');
     // The language list is already fetched, so the second form makes no request.
     const other = TestBed.createComponent(CollectionMetadataComponent);
     other.componentRef.setInput('collectionId', 'c1');
     other.componentRef.setInput('rowId', 'r1');
     other.detectChanges();
     const second = (other.nativeElement as HTMLElement)
-      .querySelector('button[type=submit]')!
+      .querySelector('input[name=tagDraft]')!
       .getAttribute('aria-describedby');
     other.destroy();
     expect(first).toBeTruthy();
