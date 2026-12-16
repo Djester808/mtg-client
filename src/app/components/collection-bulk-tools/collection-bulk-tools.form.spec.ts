@@ -55,6 +55,37 @@ describe('CollectionBulkToolsComponent form', () => {
     fixture.destroy();
   });
 
+  it('releases a pending lookup when switching action, closing or leaving the page', async () => {
+    const begin = async () => {
+      await typeTag('Tr');
+      return http.expectOne('/api/collections/col/filter-choices');
+    };
+    const switched = await begin();
+    await choose('condition');
+    expect(switched.cancelled).toBeTrue();
+    await choose('tag');
+    http.expectOne('/api/collections/col/filter-choices').flush({ tags: [], types: [] });
+    const closed = await begin();
+    fixture.componentRef.setInput('open', false);
+    await settle();
+    expect(closed.cancelled).toBeTrue();
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    const left = http.expectOne('/api/collections/col/filter-choices');
+    fixture.destroy();
+    expect(left.cancelled).toBeTrue();
+  });
+
+  it('keeps untagged rows out of the chips and clears errors on Cancel', async () => {
+    fixture.componentRef.setInput('cards', [{ id: 'r1', finishData: { foil: {} } }]);
+    await choose('untag');
+    expect(fixture.nativeElement.querySelectorAll('.choices button').length).toBe(0);
+    const page = fixture.componentInstance;
+    page.error.set('Could not save');
+    page.cancel();
+    expect(page.error()).toBe('');
+  });
+
   it('keeps an active tag draft and offers current binder matches as the user types', async () => {
     await typeTag('Tra');
     const lookup = http.expectOne('/api/collections/col/filter-choices');
