@@ -83,6 +83,42 @@
           </p>
           <p class="import-hint" *ngIf="!preview()?.rows?.length">The file has no card rows.</p>
 
+          <p role="alert" class="import-row-error" *ngIf="overLimit()">
+            A finish exceeds 9,999 copies. Change the printing or adjust the file before importing.
+          </p>
+          <details
+            class="import-group import-counts"
+            *ngIf="comparisons().length"
+            [open]="comparisons().length <= 8"
+          >
+            <summary>
+              <h3>
+                Copy counts <span>{{ comparisons().length }}</span>
+              </h3>
+            </summary>
+            <app-select-menu
+              *ngIf="pageOptions().length > 1"
+              ariaLabel="Copy counts shown"
+              [options]="pageOptions()"
+              [value]="countPage() + ''"
+              (valueChange)="countPage.set(+$event)"
+            ></app-select-menu>
+            <ul>
+              <li class="import-row" *ngFor="let group of countRows()">
+                <div class="import-row-text">
+                  <span class="import-row-name">{{ group.name }}</span>
+                  <span class="import-row-meta">{{ group.meta }}</span>
+                  <span class="import-row-meta">{{
+                    group.now ? 'Now · ' + group.now : 'Counts unavailable'
+                  }}</span>
+                  <span class="import-row-meta" *ngIf="group.after">After · {{ group.after }}</span>
+                  <span class="import-row-error" *ngIf="group.exceeded"
+                    >More than 9,999 copies of one finish.</span
+                  >
+                </div>
+              </li>
+            </ul>
+          </details>
           <section class="import-group" *ngIf="toChoose().length" aria-labelledby="import-choose">
             <h3 id="import-choose">
               Choose a printing <span>{{ toChoose().length }}</span>
@@ -124,9 +160,19 @@
                 <div class="import-row-text">
                   <span class="import-row-name">{{ row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
-                  <span class="import-row-reason"
-                    >{{ row.reason }} It is skipped unless you fix it.</span
+                  <span
+                    class="import-row-reason"
+                    *ngIf="choices().get(row.line) as choice; else unresolved"
                   >
+                    Matched to {{ choice.name }}.<ng-container *ngIf="row.finishAssumed">
+                      Finish not given. Counted as nonfoil.</ng-container
+                    >
+                  </span>
+                  <ng-template #unresolved>
+                    <span class="import-row-reason"
+                      >{{ row.reason }} It is skipped unless you fix it.</span
+                    >
+                  </ng-template>
                 </div>
                 <ng-container *ngIf="fixes().get(row.line) as fix; else fixButton">
                   <div class="import-fix">
@@ -288,7 +334,7 @@
           type="button"
           class="import-primary"
           (click)="commit()"
-          [disabled]="busy() || !tally().ready"
+          [disabled]="busy() || !tally().ready || overLimit()"
         >
           {{
             busy()
