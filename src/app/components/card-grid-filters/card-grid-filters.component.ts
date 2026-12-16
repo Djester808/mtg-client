@@ -153,17 +153,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   }
   private readonly allCmcChips = CMC_CHIPS;
   private readonly allRarityChips = RARITY_CHIPS;
-  readonly ownedSortChips: FilterChip[] = [
-    ...SORT_CHIPS,
-    { code: 'set', label: 'Set' },
-    { code: 'rarity', label: 'Rarity' },
-    { code: 'price', label: 'Price' },
-    { code: 'quantity', label: 'Quantity' },
-    { code: 'added', label: 'Added' },
-  ];
-  get sortChips(): FilterChip[] {
-    return this.ownableTypes ? this.ownedSortChips : SORT_CHIPS;
-  }
+  readonly sortChips = SORT_CHIPS;
   readonly clearChips = CLEAR_CHIPS;
   /** Chips that act as buttons rather than toggles never read as active. */
   readonly none: ReadonlySet<string> = new Set<string>();

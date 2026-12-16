@@ -1,0 +1,175 @@
+<button
+  #trigger
+  type="button"
+  class="view-trigger"
+  [attr.aria-label]="'View: ' + summary"
+  [title]="summary"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="expanded"
+  (click)="toggle()"
+>
+  <i
+    class="bi"
+    [class.bi-list]="layout === 'list'"
+    [class.bi-grid]="layout === 'visual'"
+    aria-hidden="true"
+  ></i
+  ><span>{{ summary }}</span>
+</button>
+<section #panel class="view-panel" popover="manual" role="dialog" aria-label="View">
+  <header>
+    View
+    <button class="phone" type="button" (click)="resetView.emit()">Reset</button>
+    <button class="desktop" type="button" (click)="close()">Done</button>
+  </header>
+  <div>
+    Layout
+    <div
+      class="display-toggle"
+      role="group"
+      aria-label="Layout"
+      [style.--seg-count]="3"
+      [style.--seg-index]="layout === 'list' ? 0 : 1"
+    >
+      <span class="ctl-seg-thumb" aria-hidden="true"></span>
+      <button
+        #first
+        type="button"
+        [attr.aria-pressed]="layout === 'list'"
+        (click)="layoutChange.emit('list')"
+      >
+        List
+      </button>
+      <button
+        type="button"
+        [attr.aria-pressed]="layout === 'visual'"
+        (click)="layoutChange.emit('visual')"
+      >
+        Grid
+      </button>
+      <button type="button" aria-pressed="false" (click)="close(false); build.emit()">Build</button>
+    </div>
+    <small>Build puts card search above the binder list.</small>
+  </div>
+  <div>
+    Group by
+    <app-select-menu
+      class="sort-select-menu ctl-select-menu"
+      ariaLabel="Group by"
+      [value]="group"
+      [options]="groups"
+      (valueChange)="groupChange.emit($any($event))"
+    ></app-select-menu>
+  </div>
+  <div>
+    Sort by
+    <div class="sort-line" [class.grouped]="group !== 'none'">
+      <select
+        #sortBox
+        aria-label="Sort by"
+        [value]="sort"
+        [disabled]="group !== 'none'"
+        [attr.aria-disabled]="group !== 'none'"
+        (change)="sortChange.emit($any(sortBox.value))"
+      >
+        <option *ngFor="let entry of sorts" [value]="entry[0]" [selected]="sort === entry[0]">
+          {{ entry[1] }}
+        </option>
+      </select>
+      <button
+        type="button"
+        class="direction"
+        [disabled]="group !== 'none'"
+        [attr.aria-disabled]="group !== 'none'"
+        [attr.aria-label]="'Sort direction: ' + (direction === 'asc' ? 'ascending' : 'descending')"
+        (click)="reverse.emit()"
+      >
+        <i class="bi bi-arrow-up" [class.down]="direction === 'desc'" aria-hidden="true"></i>
+      </button>
+    </div>
+    <small *ngIf="group !== 'none'">Groups set their own order</small>
+  </div>
+  <div>
+    Show
+    <div
+      class="display-toggle"
+      role="group"
+      aria-label="Show"
+      [style.--seg-count]="layout === 'list' ? 2 : 4"
+      [style.--seg-index]="displayIndex"
+    >
+      <span class="ctl-seg-thumb" aria-hidden="true"></span>
+      <button
+        type="button"
+        *ngIf="layout === 'list'; else grid"
+        [attr.aria-pressed]="!text"
+        (click)="textChange.emit(false)"
+      >
+        Thumbnail
+      </button>
+      <ng-template #grid>
+        <button
+          type="button"
+          *ngFor="let value of densities"
+          [attr.aria-pressed]="!text && density === value"
+          (click)="densityChange.emit(value)"
+        >
+          {{ value === 'full' ? 'Full card' : value === 'half' ? 'Half' : 'Name' }}
+        </button>
+      </ng-template>
+      <button type="button" [attr.aria-pressed]="text" (click)="textChange.emit(true)">Text</button>
+    </div>
+  </div>
+  <div>
+    Card size <output>{{ zoom * 100 }}%</output>
+    <div class="size-line">
+      <button
+        type="button"
+        class="zoom-btn"
+        aria-label="Zoom out"
+        [disabled]="zoom <= 0.5"
+        (click)="zoomChange.emit(zoom - 0.25)"
+      >
+        −
+      </button>
+      <input
+        #size
+        type="range"
+        min="50"
+        max="200"
+        step="25"
+        aria-label="Card size"
+        [attr.aria-valuetext]="zoom * 100 + '%'"
+        [value]="zoom * 100"
+        (input)="zoomChange.emit(size.valueAsNumber / 100)"
+      />
+      <button
+        type="button"
+        class="zoom-btn"
+        aria-label="Zoom in"
+        [disabled]="zoom >= 2"
+        (click)="zoomChange.emit(zoom + 0.25)"
+      >
+        +
+      </button>
+    </div>
+  </div>
+  <div>
+    <button
+      type="button"
+      class="ctl-switch"
+      role="switch"
+      [attr.aria-checked]="merged"
+      aria-describedby="merge-hint"
+      (click)="mergeChange.emit()"
+    >
+      <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Merge printings
+    </button>
+    <small id="merge-hint">One tile per card, copies from every set added up</small>
+  </div>
+  <footer>
+    <button type="button" class="desktop" (click)="resetView.emit()">Reset view</button>
+    <small>Layout and grouping sync to your account</small>
+    <button type="button" class="phone" (click)="close()">Done</button>
+  </footer>
+</section>
