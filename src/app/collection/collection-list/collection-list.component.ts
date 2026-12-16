@@ -1,5 +1,6 @@
 import {
   Component,
+  inject,
   OnInit,
   OnDestroy,
   ChangeDetectionStrategy,
@@ -8,6 +9,7 @@ import {
   Signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import {
   FormsModule,
   ReactiveFormsModule,
@@ -63,6 +65,7 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionListComponent implements OnInit, OnDestroy {
+  readonly offline = inject(OfflineNoticeService).offline;
   collections$: Observable<CollectionDto[]>;
   loading$: Observable<boolean>;
   /** Which of failed / loading / empty / grid is showing. */

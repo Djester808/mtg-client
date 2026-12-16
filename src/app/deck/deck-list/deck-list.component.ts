@@ -1,5 +1,6 @@
 import {
   Component,
+  inject,
   OnInit,
   OnDestroy,
   ChangeDetectionStrategy,
@@ -8,6 +9,7 @@ import {
   Signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import {
   FormsModule,
   ReactiveFormsModule,
@@ -60,6 +62,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DeckListComponent implements OnInit, OnDestroy {
+  readonly offline = inject(OfflineNoticeService).offline;
   decks$: Observable<DeckDto[]>;
   loading$: Observable<boolean>;
 

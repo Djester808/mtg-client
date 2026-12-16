@@ -12,6 +12,18 @@
 @tailwind components;
 @tailwind utilities;
 
+// Keep online-only actions in place while the status line explains the interruption.
+body:has(.status-line.is-up)
+  :is(app-collection-detail, app-collection-list, app-deck-list)
+  :is(button:disabled, a[aria-disabled='true']) {
+  cursor: not-allowed;
+  opacity: 1;
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  border: 1px dashed var(--border-subtle);
+  box-shadow: none;
+}
+
 // ---- Design Tokens ----------------------------------------
 :root {
   // The app is dark, and this is the only way to tell the browser so.
@@ -78,9 +90,12 @@
   // The fixed top bar's own row. Its box is taller by --safe-top on a notched phone; the
   // row of logo, links and toggle keeps this height under the notch.
   --nav-h: 52px;
-  // Where the page starts: the bottom edge of the bar. Everything pinned under the bar
-  // (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
-  --nav-top: calc(var(--nav-h) + var(--safe-top));
+  // The height of the status line pinned under the bar (the offline notice, MtgEngine#152);
+  // 0 while it is empty. The toast container writes it, so the page moves down, not under.
+  --status-h: 0px;
+  // Where the page starts: the bottom edge of the bar and its status line. Everything pinned
+  // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
+  --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
 
   // Controls — one system (MtgEngine#369, mtg-client CLAUDE.md "Controls, motion and card
   // assets"). Every button, select, segmented control, switch, input and stepper that

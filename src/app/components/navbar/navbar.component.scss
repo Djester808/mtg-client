@@ -1,5 +1,6 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/filter-bar' as *;
+@use '../../../styles/popup-menu' as *;
 
 :host {
   display: block;
@@ -12,10 +13,11 @@
   right: 0;
   z-index: 1000;
   // The bar paints edge to edge, under a phone's notch, and its row sits below the notch:
-  // the box is --nav-top tall and the --safe-top padding keeps the --nav-h row clear of it.
-  // The side padding adds the landscape insets the same way, so the logo and the toggle
-  // never sit under the notch or a rounded corner.
-  height: var(--nav-top);
+  // the box is --nav-h + --safe-top tall and the --safe-top padding keeps the --nav-h row
+  // clear of it. The side padding adds the landscape insets the same way, so the logo and the
+  // toggle never sit under the notch or a rounded corner. Not --nav-top: that also counts the
+  // status line under the bar.
+  height: calc(var(--nav-h) + var(--safe-top));
   display: flex;
   align-items: center;
   //
@@ -463,30 +465,14 @@ $nav-morph: 160ms;
 }
 
 .dropdown-item {
-  display: block;
-  width: 100%;
-  padding: 8px 12px;
-  font-size: calc(13px * var(--text-scale, 1));
-  color: var(--text-secondary);
-  text-decoration: none;
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  text-align: left;
-  transition:
-    background 0.12s,
-    color 0.12s;
+  @include popup-menu-item;
 
-  &:hover {
-    background: var(--bg-raised);
-    color: var(--text-primary);
-  }
+  padding: 8px 12px;
+  text-decoration: none;
+  border-radius: 6px;
+
   &.danger {
-    color: #e74c3c;
-    &:hover {
-      background: rgba(231, 76, 60, 0.1);
-    }
+    @include popup-menu-item-danger;
   }
 }
 

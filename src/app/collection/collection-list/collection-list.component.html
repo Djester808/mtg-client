@@ -12,7 +12,9 @@
       <span class="header-mark">✦</span>
       <h1>My Collections</h1>
     </div>
-    <button class="create-btn" (click)="openCreateForm()">+ New Collection</button>
+    <button class="create-btn" [disabled]="offline()" (click)="openCreateForm()">
+      + New Collection
+    </button>
   </header>
 
   <!-- Content -->
@@ -34,7 +36,9 @@
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         <p class="empty-title">No collections yet</p>
         <p class="empty-sub">Create your first collection to start tracking your cards.</p>
-        <button class="create-btn" (click)="openCreateForm()">+ New Collection</button>
+        <button class="create-btn" [disabled]="offline()" (click)="openCreateForm()">
+          + New Collection
+        </button>
       </div>
 
       <!-- Grid -->
