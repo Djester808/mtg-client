@@ -36,6 +36,32 @@ export async function styledFrame(width: number, height: number): Promise<Styled
 }
 
 /**
+ * Stands the frame in for a mouse or a finger, whatever the browser Karma runs in reports:
+ * drops every `(hover: none)` block from its sheets, and for `touch` applies those blocks
+ * unconditionally. Call it once every sheet is in the frame (after `mountStyled`, which adds
+ * the component's own).
+ */
+export function setPointer(target: StyledFrame, kind: 'mouse' | 'touch'): void {
+  const lifted: string[] = [];
+  const MediaRule = (target.win as typeof window).CSSMediaRule;
+  for (const sheet of Array.from(target.doc.styleSheets)) {
+    const rules = sheet.cssRules;
+    for (let i = rules.length - 1; i >= 0; i--) {
+      const rule = rules[i];
+      if (rule instanceof MediaRule && rule.conditionText.replace(/\s/g, '') === '(hover:none)') {
+        lifted.unshift(...Array.from(rule.cssRules, (inner) => inner.cssText));
+        sheet.deleteRule(i);
+      }
+    }
+  }
+  if (kind === 'touch') {
+    const style = target.doc.createElement('style');
+    style.textContent = lifted.join('\n');
+    target.doc.head.appendChild(style);
+  }
+}
+
+/**
  * Puts `html` in the frame inside a `hostTag` element, styled by `component`'s own
  * stylesheet, without constructing the component: for layout specs of components whose
  * constructors need services the layout does not care about. The compiled styles carry

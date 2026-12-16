@@ -18,12 +18,15 @@ const route = {
 };
 const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8');
 
-/** The three calls the detail page makes beyond the shared fixture table. */
+/** Page-specific requests, including the hover prefetch when a resize moves a tile under the pointer. */
 async function answerDetail(page: Page): Promise<void> {
   const json = (body: string) => ({ contentType: 'application/json', body });
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill(json(detail)));
   await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
   await page.route('**/api/cards/sets', (r) => r.fulfill(json('[]')));
+  for (const card of JSON.parse(detail).cards) {
+    await page.route(`**/api/cards/${card.oracleId}/printings`, (r) => r.fulfill(json('[]')));
+  }
 }
 
 async function openPanel(page: Page): Promise<void> {

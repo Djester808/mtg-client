@@ -1,4 +1,6 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/form-controls' as *;
+
 .collection-metadata {
   margin-top: 16px;
   border-top: 1px solid var(--border-subtle);
@@ -15,33 +17,160 @@
     flex-direction: column;
     gap: 12px;
   }
-  label {
+  label,
+  .cm-field {
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
-  textarea,
   input,
-  select,
   button {
-    min-height: $tap-min;
-    padding: 10px 12px;
+    @include ctl-height;
+    box-sizing: border-box;
+    // No vertical padding: the min-height sets the control's height and the text centres in it.
+    padding: 0 12px;
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
     background: var(--bg-surface);
     color: var(--text-primary);
     font: inherit;
-    width: 100%;
   }
-  textarea {
-    min-height: 90px;
-    resize: vertical;
-    box-sizing: border-box;
+  input {
+    width: 100%;
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
   }
   button {
     cursor: pointer;
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
   }
-  button:disabled {
-    opacity: 0.5;
+  button:disabled,
+  input:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
+  app-select-menu {
+    @include form-select;
+  }
+}
+
+// Finish sits outside the form; this matches the form's own gap, so Finish → Language is
+// spaced like Language → Condition.
+.cm-finish {
+  margin-bottom: 12px;
+}
+
+.cm-save {
+  width: 100%;
+}
+
+.cm-tags {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cm-tags-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.tag-count {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  &.is-over {
+    color: #f87171;
+    font-weight: 600;
+  }
+}
+
+.tag-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+// A chip is a control: the remove button is its full height and square, so the target is
+// 36 px with a mouse and 44 px on touch. A long tag wraps inside the chip, never elides.
+.tag-chip {
+  @include ctl-height;
+  display: inline-flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  max-width: 100%;
+  // An inset ring rather than a border, so the remove button fills the chip's full height.
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.tag-chip-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 4px 4px 4px 10px;
+  overflow-wrap: anywhere;
+}
+
+.collection-metadata .tag-chip-remove {
+  flex: none;
+  width: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 8px 8px 0;
+  background: none;
+  color: var(--text-secondary);
+  @include upto($bp-phone) {
+    width: $tap-min;
+  }
+  @include touch {
+    width: $tap-min;
+  }
+  @include can-hover {
+    &:hover {
+      color: #f87171;
+      background: rgba(248, 113, 113, 0.1);
+    }
+  }
+}
+
+.tag-add-row {
+  display: flex;
+  gap: 8px;
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.collection-metadata .tag-add {
+  flex: none;
+  padding: 0 16px;
+}
+
+.collection-metadata .tag-message,
+.collection-metadata .tag-limit {
+  margin: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+
+.collection-metadata .tag-limit.is-over {
+  color: #f87171;
 }

@@ -11,6 +11,7 @@ import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto } from '../../models/card.models';
 import { UI_PREFERENCES_KEY, UiPreferencesService } from '../../services/ui-preferences.service';
 import { CollectionExportPresetLimits } from '../../services/collection-api.service';
+import { Toast, ToastService } from '../../services/toast.service';
 describe('Collection value and exports', () => {
   let http: HttpTestingController;
   /** Fixtures put in the document so focus can move; removed after each spec. */
@@ -31,7 +32,7 @@ describe('Collection value and exports', () => {
       store = TestBed.inject(MockStore),
       dispatch = spyOn(store, 'dispatch');
     const button = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Import CSV',
+      (b) => b.textContent?.trim() === 'Import',
     ) as HTMLButtonElement;
     button.click();
     f.detectChanges();
@@ -80,36 +81,264 @@ describe('Collection value and exports', () => {
     expect(TestBed.inject(UiPreferencesService).state().hideCollectionValue).toBeFalse();
     f.destroy();
   });
-  it('opens the value chart and all ten insights and respects hidden value', () => {
+  /** The meta line as read, with the eye toggle (which has no text) shown as [eye]. */
+  const meta = (f: ReturnType<typeof setup>) =>
+    Array.from((f.nativeElement as HTMLElement).querySelector('.tools-meta')!.children)
+      .map((child) => (child.tagName === 'BUTTON' ? '[eye]' : text(child)))
+      .join(' ');
+
+  it('writes the meta line as count · value · copies priced, counting every matched row', () => {
     const f = setup();
-    f.componentInstance.showInsights.set(true);
+    expect(meta(f)).toBe('2 cards · $11.00 · [eye] · 3 of 4 copies priced');
+    const page = (
+      totalRows: number,
+      valuation: { value: number; priced: number; copies: number },
+    ) =>
+      f.componentRef.setInput('collection', {
+        ...f.componentInstance.collection,
+        pageData: { totalRows, valuation },
+      } as CollectionDetailDto);
+    page(1312, { value: 1204.55, priced: 1290, copies: 1312 });
     f.detectChanges();
-    http.expectOne('/api/collections/collection/value-history?days=90').flush([]);
-    const articles = f.nativeElement.querySelectorAll('app-collection-insights article');
-    expect(articles.length).toBe(11);
-    expect(articles[0].querySelector('h3').textContent).toBe('Value over time');
-    f.componentInstance.toggleValue();
+    expect(meta(f)).toBe('1,312 cards · $1,204.55 · [eye] · 1,290 of 1,312 copies priced');
+    page(1, { value: 0, priced: 0, copies: 1 });
     f.detectChanges();
-    expect(f.nativeElement.querySelector('app-collection-insights').textContent).toContain(
-      'Show collection value',
-    );
+    expect(meta(f)).toBe('1 card · $0.00 · [eye] · 0 of 1 copies priced');
     f.destroy();
   });
+
+  it('turns the value into "Value hidden", drops the priced count and presses the eye', () => {
+    const f = setup();
+    const eye = (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.value-toggle')!;
+    expect(eye.getAttribute('aria-pressed')).toBe('false');
+    expect(eye.getAttribute('aria-label')).toBe('Hide collection value');
+    eye.click();
+    f.detectChanges();
+    expect(meta(f)).toBe('2 cards · Value hidden · [eye]');
+    expect(eye.getAttribute('aria-pressed')).toBe('true');
+    expect(eye.getAttribute('aria-label')).toBe('Show collection value');
+    f.destroy();
+  });
+
+  it('asks the page to open or close its insights, and says which it is', () => {
+    const f = setup();
+    const asked: boolean[] = [];
+    f.componentInstance.insightsOpenChange.subscribe((open) => asked.push(open));
+    const insights = button(f, 'Insights');
+    expect(insights.getAttribute('aria-expanded')).toBe('false');
+    insights.click();
+    f.componentRef.setInput('insightsOpen', true);
+    f.detectChanges();
+    expect(insights.getAttribute('aria-expanded')).toBe('true');
+    insights.click();
+    expect(asked).toEqual([true, false]);
+    f.destroy();
+  });
+
+  /** A header button by its visible label. */
+  function button(f: ReturnType<typeof setup>, label: string): HTMLButtonElement {
+    return Array.from((f.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => text(b) === label,
+    ) as HTMLButtonElement;
+  }
+  const menu = () => document.querySelector<HTMLElement>('.export-menu');
+  const menuItem = (label: string) =>
+    Array.from(menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (b) => text(b.querySelector('.menu-label')) === label,
+    )!;
+
+  /** Opens the Export menu from its button, attached so focus can move. */
+  function openMenu(f: ReturnType<typeof setup>) {
+    const trigger = button(f, 'Export');
+    attached.push(document.body.appendChild(f.nativeElement));
+    trigger.focus();
+    trigger.click();
+    f.detectChanges();
+    return trigger;
+  }
+
+  it('closes the menu and moves focus to Insights only on a connection loss with Export open', () => {
+    const f = setup();
+    const status = TestBed.inject(ToastService);
+    const trigger = openMenu(f);
+    menuItem('Full CSV').focus();
+    status.setStatus('Offline');
+    TestBed.flushEffects();
+    f.detectChanges();
+    expect(menu()).toBeNull();
+    expect(trigger.disabled).toBeTrue();
+    expect(document.activeElement).toBe(button(f, 'Insights'));
+    status.setStatus(null);
+    TestBed.flushEffects();
+    f.detectChanges();
+    trigger.click();
+    f.detectChanges();
+    expect(menu()).not.toBeNull();
+    trigger.click();
+    f.detectChanges();
+    trigger.focus();
+    status.setStatus('Offline');
+    TestBed.flushEffects();
+    f.detectChanges();
+    expect(document.activeElement).not.toBe(button(f, 'Insights'));
+  });
+
+  it('opens a menu of Full CSV, Plain text and More formats…, and says it exports the whole binder', () => {
+    const f = setup();
+    const trigger = openMenu(f);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-controls')).toBe(menu()!.id);
+    expect(document.getElementById(trigger.getAttribute('aria-controls')!)).toBe(menu());
+    expect(menu()!.parentElement).toBe(document.body);
+    expect(
+      Array.from(menu()!.querySelectorAll('[role="menuitem"]')).map((i) => [
+        text(i.querySelector('.menu-label')),
+        i.querySelector('.menu-hint') && text(i.querySelector('.menu-hint')),
+      ]),
+    ).toEqual([
+      ['Full CSV', 'Every column, for a spreadsheet'],
+      ['Plain text', '"4 Lightning Bolt (2XM)" lines'],
+      ['More formats…', null],
+    ]);
+    expect(text(menu()!.querySelector('.menu-note'))).toBe(
+      'Exports the whole binder, not just the filtered cards.',
+    );
+    expect(document.activeElement).toBe(menuItem('Full CSV'));
+    f.destroy();
+  });
+
+  it('closes the menu on Escape and gives focus back to Export', () => {
+    const f = setup();
+    const trigger = openMenu(f);
+    menu()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(menu()).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    f.destroy();
+  });
+
+  it('closes the menu on a second press of Export or a click outside, leaving focus alone', () => {
+    const f = setup();
+    const trigger = openMenu(f);
+    trigger.click();
+    f.detectChanges();
+    expect(menu()).toBeNull();
+    openMenu(f);
+    menu()!.click();
+    f.detectChanges();
+    expect(menu()).withContext('a click inside keeps it open').not.toBeNull();
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    attached.push(elsewhere);
+    elsewhere.focus();
+    elsewhere.click();
+    f.detectChanges();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    f.destroy();
+  });
+
+  it('hangs the menu right-aligned under Export and follows it when the window resizes', () => {
+    const f = setup();
+    const trigger = button(f, 'Export');
+    const at = { left: 300, right: 400, top: 20, bottom: 56 };
+    spyOn(trigger, 'getBoundingClientRect').and.callFake(
+      () => ({ ...at, width: at.right - at.left, height: at.bottom - at.top }) as DOMRect,
+    );
+    window.dispatchEvent(new Event('resize'));
+    expect(trigger.getBoundingClientRect).not.toHaveBeenCalled();
+    openMenu(f);
+    const box = () => {
+      const s = menu()!.style;
+      return [s.left, s.top, s.width];
+    };
+    // Its right edge on the button's (400 - 264), 4 px under it.
+    expect(box()).toEqual(['136px', '60px', '264px']);
+    at.left = 260;
+    at.right = 360;
+    window.dispatchEvent(new Event('resize'));
+    f.detectChanges();
+    expect(box()).toEqual(['96px', '60px', '264px']);
+    f.destroy();
+  });
+
+  /** Lets a download's promise chain run to its end (one macrotask). */
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  /** The toasts on screen, as "kind: message". */
+  function toasts(): string[] {
+    let shown: Toast[] = [];
+    TestBed.inject(ToastService)
+      .toasts$.subscribe((t) => (shown = t))
+      .unsubscribe();
+    return shown.map((t) => `${t.kind}: ${t.message}`);
+  }
+
+  it('downloads the whole binder as Full CSV or Plain text straight from the menu', async () => {
+    const f = setup();
+    const saved: string[] = [];
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    const trigger = openMenu(f);
+    menuItem('Full CSV').click();
+    f.detectChanges();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.classList).toContain('is-loading');
+    expect(trigger.getAttribute('aria-busy')).toBe('true');
+    const csv = http.expectOne((r) => r.url === '/api/collections/collection/export');
+    expect(csv.request.params.get('format')).toBe('csv');
+    csv.flush(new Blob(['x']), {
+      headers: new HttpHeaders({ 'Content-Disposition': 'attachment; filename=binder.csv' }),
+    });
+    await settle();
+    f.detectChanges();
+    expect(trigger.classList).not.toContain('is-loading');
+    expect(trigger.hasAttribute('aria-busy')).toBeFalse();
+
+    openMenu(f);
+    menuItem('Plain text').click();
+    const txt = http.expectOne((r) => r.url === '/api/collections/collection/export');
+    expect(txt.request.params.get('format')).toBe('text');
+    txt.flush(new Blob(['x']));
+    await settle();
+    expect(saved).toEqual(['binder.csv', 'collection.txt']);
+    expect(toasts()).toEqual([
+      'success: binder.csv downloaded.',
+      'success: collection.txt downloaded.',
+    ]);
+    f.destroy();
+  });
+
+  it('says a menu download failed, and starts no second download while one is running', async () => {
+    const f = setup();
+    openMenu(f);
+    menuItem('Full CSV').click();
+    f.detectChanges();
+    openMenu(f);
+    menuItem('Plain text').click();
+    const only = http.expectOne((r) => r.url === '/api/collections/collection/export');
+    expect(only.request.params.get('format')).toBe('csv');
+    only.flush(null, { status: 500, statusText: 'Server Error' });
+    await settle();
+    f.detectChanges();
+    expect(toasts()).toEqual(['error: Download failed. Please try again.']);
+    expect(button(f, 'Export').classList).not.toContain('is-loading');
+    f.destroy();
+  });
+
   /**
-   * Opens the export dialog from the bar's one Export button (MtgEngine#117) and answers its
-   * limits request (#329) with `limits`, or leaves it pending when `limits` is 'pending'.
+   * Opens the export dialog through the Export menu's "More formats…" (MtgEngine#366) and
+   * answers its limits request (#329) with `limits`, or leaves it pending when `limits` is
+   * 'pending'.
    */
   function openExport(
     f: ReturnType<typeof setup>,
     limits: CollectionExportPresetLimits[] | 'pending' = [],
   ) {
-    const trigger = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Export',
-    ) as HTMLButtonElement;
-    // A pressed button has focus in a browser; the dialog hands it back on close.
-    attached.push(document.body.appendChild(f.nativeElement));
-    trigger.focus();
-    trigger.click();
+    const trigger = openMenu(f);
+    menuItem('More formats…').click();
     f.detectChanges();
     if (limits !== 'pending') {
       http.expectOne('/api/collections/collection/export/limits').flush({ presets: limits });
@@ -407,28 +636,5 @@ describe('Collection value and exports', () => {
     expect(document.querySelector('app-export-dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
     f.destroy();
-  });
-
-  it('keeps Insights beside the value and the exports at the far edge (MtgEngine#309)', () => {
-    // On master `space-between` over three children floated Insights in the middle of the
-    // bar, attached to neither the value nor the exports.
-    const f = setup();
-    const frame = document.createElement('div');
-    frame.style.width = '1280px';
-    frame.appendChild(f.nativeElement);
-    document.body.appendChild(frame);
-    const bar = (f.nativeElement as HTMLElement).querySelector('.collection-tools')!;
-    const value = bar.querySelector('.collection-value')!.getBoundingClientRect();
-    const insights = Array.from(bar.querySelectorAll('button'))
-      .find((b) => b.textContent!.trim() === 'Insights')!
-      .getBoundingClientRect();
-    const exports = bar.querySelector('.export-actions')!.getBoundingClientRect();
-    const edge = bar.getBoundingClientRect();
-    expect(insights.left - value.right).toBeLessThanOrEqual(12);
-    expect(edge.right - exports.right).toBe(32);
-    // The value starts on the page header's 32px inset.
-    expect(value.left - edge.left).toBe(32);
-    f.destroy();
-    frame.remove();
   });
 });

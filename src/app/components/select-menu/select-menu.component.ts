@@ -44,10 +44,16 @@ export interface SelectMenuOption {
     <button
       type="button"
       class="asm-btn"
+      role="combobox"
       [class.has-error]="hasError"
       [class.is-open]="open"
       [disabled]="disabled"
       [title]="selected?.title ?? selected?.label ?? placeholder"
+      [attr.aria-label]="ariaLabel ? ariaLabel + ': ' + (selected?.label ?? placeholder) : null"
+      aria-haspopup="listbox"
+      [attr.aria-expanded]="open"
+      [attr.aria-controls]="open ? id : null"
+      [attr.aria-activedescendant]="open && activeIdx >= 0 ? id + '-' + activeIdx : null"
       (click)="toggle($event)"
     >
       <app-set-icon
@@ -61,9 +67,14 @@ export interface SelectMenuOption {
       <i class="bi bi-chevron-down asm-chev" [class.is-open]="open"></i>
     </button>
 
+    <!-- A listbox the trigger keeps focus over: the arrows move aria-activedescendant, so a
+         screen reader reads each option as it is reached, and the options are never tab stops. -->
     <div
       class="app-menu asm-menu"
       *ngIf="open"
+      role="listbox"
+      [id]="id"
+      [attr.aria-label]="ariaLabel"
       [style.left.px]="menuX"
       [style.top.px]="menuY"
       [style.minWidth.px]="menuW"
@@ -74,6 +85,10 @@ export interface SelectMenuOption {
         type="button"
         class="app-menu-item"
         *ngFor="let o of options; let i = index"
+        role="option"
+        tabindex="-1"
+        [id]="id + '-' + i"
+        [attr.aria-selected]="o.value === value"
         [class.is-active]="o.value === value"
         [class.is-key-active]="i === activeIdx"
         [title]="o.title ?? o.label"
@@ -155,6 +170,7 @@ export interface SelectMenuOption {
          text baseline instead of pushing the label onto its own line. */
       .app-menu-item {
         display: flex;
+        min-height: var(--ctl-h);
         align-items: center;
         gap: 6px;
         /* The menu stops at the screen edge (maxWidth below); a longer label wraps rather
@@ -173,6 +189,8 @@ export class SelectMenuComponent implements OnDestroy {
   @Input() emptyLabel = 'Loading…';
   @Input() disabled = false;
   @Input() hasError = false;
+  /** What the select chooses ("Language"); the button is then named "Language: English". */
+  @Input() ariaLabel: string | null = null;
 
   @Output() valueChange = new EventEmitter<string>();
   /** Fires when the menu opens — lazy option loaders (printings) hook this. */
@@ -187,6 +205,12 @@ export class SelectMenuComponent implements OnDestroy {
   menuMaxH = MENU_MAX_H;
   /** Keyboard-highlighted option index while the menu is open. */
   activeIdx = -1;
+  /** The listbox's element id; option i is `${id}-${i}`, for aria-activedescendant. */
+  readonly id = `asm-${++SelectMenuComponent.count}`;
+  private static count = 0;
+  /** Type-ahead: the letters typed in quick succession, and when the last one came. */
+  private typed = '';
+  private typedAt = 0;
 
   /**
    * The single open menu app-wide. Button clicks stop propagation (they must not
@@ -220,7 +244,8 @@ export class SelectMenuComponent implements OnDestroy {
     // Estimate the rendered height from the option count (capped by the menu's
     // max-height) so short menus hug the button when flipping upward and tall ones
     // don't overhang the bottom.
-    const height = Math.min(MENU_MAX_H, Math.max(1, this.options.length) * 33 + 10);
+    const rowHeight = parseFloat(getComputedStyle(document.body).getPropertyValue('--ctl-h'));
+    const height = Math.min(MENU_MAX_H, Math.max(1, this.options.length) * rowHeight + 2);
     // Viewport coordinates — correct only because the menu is lifted to <body> below.
     // Left in the template it would be laid out against any ancestor that establishes a
     // containing block for position: fixed (a transform or backdrop-filter is enough).
@@ -249,8 +274,18 @@ export class SelectMenuComponent implements OnDestroy {
 
   pick(o: SelectMenuOption, e: Event): void {
     e.stopPropagation();
+    this.choose(o);
+  }
+
+  /** Closes on a choice and hands focus back to the trigger, as a native <select> does. */
+  private choose(o: SelectMenuOption): void {
     this.close();
+    this.focusTrigger();
     if (o.value !== this.value) this.valueChange.emit(o.value);
+  }
+
+  private focusTrigger(): void {
+    this.host.nativeElement.querySelector<HTMLElement>('.asm-btn')?.focus();
   }
 
   /** The menu node while it is parked on <body>, and the slot to put it back into. */
@@ -294,6 +329,7 @@ export class SelectMenuComponent implements OnDestroy {
 
   private close(): void {
     this.restoreMenu();
+    this.typed = '';
     this.open = false;
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
     document.removeEventListener('scroll', this.closeOnScroll, true);
@@ -345,6 +381,7 @@ export class SelectMenuComponent implements OnDestroy {
     if (!this.open) return;
     e.preventDefault();
     this.closeAndRefresh();
+    this.focusTrigger();
   }
 
   @HostListener('window:resize')
@@ -352,7 +389,10 @@ export class SelectMenuComponent implements OnDestroy {
     if (this.open) this.closeAndRefresh();
   }
 
-  /** Keyboard support the native <select> had: arrows navigate, Enter picks. */
+  /**
+   * Keyboard support the native <select> had: the arrows, Home and End move the highlight,
+   * typing jumps to the next option starting with the letters typed, Enter picks.
+   */
   @HostListener('keydown', ['$event'])
   onKeydown(e: KeyboardEvent): void {
     if (this.disabled) return;
@@ -363,19 +403,52 @@ export class SelectMenuComponent implements OnDestroy {
       }
       return;
     }
+    if (e.key === 'Tab') {
+      this.closeAndRefresh();
+      return;
+    }
+    const last = this.options.length - 1;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      this.activeIdx = Math.min(this.options.length - 1, Math.max(0, this.activeIdx + step));
-      this.host.nativeElement
-        .querySelectorAll('.app-menu-item')
-        [this.activeIdx]?.scrollIntoView({ block: 'nearest' });
+      this.highlight(Math.min(last, Math.max(0, this.activeIdx + step)));
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      this.highlight(e.key === 'Home' ? 0 : last);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const o = this.options[this.activeIdx];
-      if (o) {
-        this.close();
-        if (o.value !== this.value) this.valueChange.emit(o.value);
+      if (o) this.choose(o);
+    } else if (/^\S$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      this.typeAhead(e);
+    }
+  }
+
+  private highlight(i: number): void {
+    this.activeIdx = i;
+    // The menu sits on <body> while open, so it is looked up there, not under the host.
+    this.movedMenu?.querySelectorAll('.app-menu-item')[i]?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
+   * Letters typed within a second of each other build one prefix ("ge" finds German); a
+   * single letter repeated steps through the options that start with it, from the next one on.
+   */
+  private typeAhead(e: KeyboardEvent): void {
+    e.preventDefault();
+    const now = e.timeStamp;
+    this.typed = now - this.typedAt < 1000 ? this.typed + e.key.toLowerCase() : e.key.toLowerCase();
+    this.typedAt = now;
+    const repeat = this.typed.length > 1 && [...this.typed].every((c) => c === this.typed[0]);
+    const prefix = repeat ? this.typed[0] : this.typed;
+    const n = this.options.length;
+    // A new prefix may still match the highlighted option; a repeated letter moves past it.
+    const from = prefix.length > 1 ? this.activeIdx : this.activeIdx + 1;
+    for (let k = 0; k < n; k++) {
+      const i = (((from + k) % n) + n) % n;
+      if (this.options[i].label.toLowerCase().startsWith(prefix)) {
+        this.highlight(i);
+        return;
       }
     }
   }
