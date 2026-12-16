@@ -557,6 +557,15 @@ app-collection-insights {
   padding: 12px;
   color: var(--text-secondary);
   font-size: calc(12px * var(--text-scale, 1));
+  @include upto($bp-phone) {
+    gap: 6px;
+    padding: 6px 0;
+    span {
+      order: -1;
+      flex-basis: 100%;
+      text-align: center;
+    }
+  }
   button {
     @include ctl-button;
   }

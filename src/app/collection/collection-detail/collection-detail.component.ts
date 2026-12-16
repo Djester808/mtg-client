@@ -133,7 +133,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   @ViewChild('selectToggle') private selectToggle?: ElementRef<HTMLButtonElement>;
   @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
 
-  @HostListener('document:keydown.escape', ['$event'])
+  // Let Filters, View and nested menus consume Escape on document first.
+  @HostListener('window:keydown.escape', ['$event'])
   leaveSelection(event?: KeyboardEvent): void {
     if (
       !this.moves.selectMode ||
