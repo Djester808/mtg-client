@@ -41,10 +41,20 @@ for (const id of ['collection', 'deck'] as const) {
     }
     await expectSeparateNames();
 
-    const toggle = page.locator('button:has(i.bi-sliders)').first();
-    await toggle.click();
-    await page.locator('button[title="Name only"]:visible').first().click();
-    await toggle.click();
+    if (collection) {
+      await page.getByRole('button', { name: /^View: / }).click();
+      const view = page.getByRole('dialog', { name: 'View' });
+      const name = view.getByRole('button', { name: 'Name', exact: true });
+      await name.click();
+      await expect(name).toHaveAttribute('aria-pressed', 'true');
+      await view.getByRole('button', { name: 'Done' }).click();
+      await expect(view).toBeHidden();
+    } else {
+      const toggle = page.locator('button:has(i.bi-sliders)').first();
+      await toggle.click();
+      await page.locator('button[title="Name only"]:visible').first().click();
+      await toggle.click();
+    }
     await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
     await expect
       .poll(() =>

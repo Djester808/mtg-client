@@ -181,9 +181,9 @@ app-select-menu {
   }
 }
 
-.import-ready summary {
-  display: flex;
-  align-items: center;
+.import-group summary {
+  display: list-item;
+  padding-block: 12px;
   min-height: $tap-min;
   cursor: pointer;
   list-style-position: inside;
