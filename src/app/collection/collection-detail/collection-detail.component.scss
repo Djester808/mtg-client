@@ -262,10 +262,34 @@ app-collection-insights {
 
 // ---- Single-row bottom bar: set · normal · foil · flip ----
 
-// The tile control strip: hidden at rest, sliding up over the art on hover/focus.
+// The tile's quick controls (MtgEngine#411). The strip rises over the lower art on hover or
+// focus and never leaves the tile, so it covers no neighbour. Its rows follow the tile's
+// width, and its height is fixed by them so Flip can ride on its top edge (global.scss).
+// Above the strip stay the card's name line and the count pills, below the name line.
+//
+//   from $tile-strip-wide   printing, then normal and foil side by side   2 rows
+//   from $tile-strip-set    printing, normal, foil                         3 rows
+//   from $tile-strip-min    normal, foil (the printing is in the dialog)  2 rows
+//   narrower                no strip and no Flip: a thumbnail whose click opens the dialog
+.card-tile {
+  --strip-rows: 2;
+  --strip-h: calc(var(--strip-rows) * var(--ctl-h) + (var(--strip-rows) + 1) * var(--tile-gap));
+
+  @include tile-upto($tile-strip-wide) {
+    --strip-rows: 3;
+  }
+  @include tile-upto($tile-strip-set) {
+    --strip-rows: 2;
+  }
+}
+
 .card-bottom {
   @include tile-hover-strip;
   z-index: 210;
+  box-sizing: border-box;
+  height: var(--strip-h);
+  padding: var(--tile-gap);
+  gap: var(--tile-gap);
 
   .ctrl-btn {
     flex: none;
@@ -277,23 +301,42 @@ app-collection-insights {
     min-width: 0;
     padding: 0;
     line-height: 1.15;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .ctrl-row {
-    gap: 2px;
+    gap: var(--tile-gap);
   }
 
   .set-single-label {
-    padding-inline: 2px;
-    white-space: normal;
+    box-sizing: border-box;
+    min-height: var(--ctl-h);
   }
 
-  @container (width < 240px) {
+  @include tile-upto($tile-strip-wide) {
     .ctrl-strip-row {
       flex-direction: column;
       align-items: stretch;
-      gap: 4px;
+      gap: var(--tile-gap);
     }
+  }
+
+  // Two 36 px buttons leave a count no room for its glyph here. The row order (normal over
+  // foil, as everywhere), the foil row's colour and the pill above it still say which is which.
+  @include tile-upto($tile-strip-set) {
+    .set-single-label,
+    .set-select-menu,
+    .ctrl-glyph {
+      display: none;
+    }
+  }
+
+  @include tile-upto($tile-strip-min) {
+    display: none;
   }
 }
 
@@ -301,32 +344,21 @@ app-collection-insights {
   display: none;
 }
 
-// At 50% the tile can be just 56px wide. Keep the top clear for Flip
-// and let the strip grow below the art when larger text needs another line.
-@media (hover: hover) {
-  .card-wrap:is(:hover, :focus-within) {
-    overflow: visible;
-    z-index: 8;
-  }
+// The pills start under the printed name line, which holds the mana cost on the right. When
+// the tile carries Flip they keep out of its column on the left, wrapping instead.
+.card-tile .tile-badges {
+  top: calc(#{$tile-name-line} + var(--tile-gap));
+  left: var(--tile-gap);
+  right: var(--tile-gap);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 
-  .card-tile:has(.ct-flip):not(.is-selectable) .tile-badges {
-    top: max(var(--ctl-h) + 7px, 32px * var(--card-zoom, 1));
-  }
+.card-tile:has(.ct-flip):not(.is-selectable) .tile-badges {
+  left: calc(2 * var(--tile-gap) + var(--ctl-h));
 
-  @container (width < 172px) {
-    .card-tile:is(:hover, :focus-within) {
-      overflow: visible;
-    }
-
-    .card-bottom {
-      inset: max(var(--ctl-h) + 10px, 100% - 120px) auto auto 50%;
-      translate: -50%;
-      width: max(100%, 2 * var(--ctl-h) + 58px);
-      min-height: 120px;
-      padding: 5px;
-      border-radius: 6px;
-      box-shadow: 0 4px 14px #0009;
-    }
+  @include tile-upto($tile-strip-min) {
+    left: var(--tile-gap);
   }
 }
 
@@ -448,13 +480,13 @@ app-collection-insights {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: var(--tile-gap);
   width: 100%;
-  padding: 3px 8px;
+  padding: var(--tile-gap) calc(2 * var(--tile-gap));
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid var(--border-dim);
-  border-radius: 5px;
-  font-size: calc(10px * var(--text-scale, 1));
+  border-radius: var(--ctl-radius);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   letter-spacing: 0.06em;
   overflow: hidden;
   text-overflow: ellipsis;

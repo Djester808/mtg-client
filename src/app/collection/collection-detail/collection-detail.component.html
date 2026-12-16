@@ -519,7 +519,7 @@
         −
       </button>
       <span class="ctrl-label"
-        ><i class="bi bi-layers" aria-hidden="true"></i> {{ card.quantity }}</span
+        ><i class="bi bi-layers ctrl-glyph" aria-hidden="true"></i> {{ card.quantity }}</span
       >
       <button
         class="ctrl-btn ctrl-inc"
@@ -542,7 +542,9 @@
       >
         −
       </button>
-      <span class="ctrl-label ctrl-label-foil">✦ {{ card.quantityFoil }}</span>
+      <span class="ctrl-label ctrl-label-foil"
+        ><span class="ctrl-glyph" aria-hidden="true">✦</span> {{ card.quantityFoil }}</span
+      >
       <button
         class="ctrl-btn ctrl-inc"
         (click)="incrementFoil(card)"
