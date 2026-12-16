@@ -411,7 +411,7 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
       .screenshot({ path: info.outputPath('header-960-mouse.png') });
   });
 
-  test('on a phone from 320 to 899: 44 px controls and never one control alone on a row', async ({
+  test('on a phone from 320 to 899: 44 px controls, no control alone but a full-width Add cards', async ({
     page,
     context,
   }) => {
@@ -428,9 +428,18 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
         expect.soft(b.left, `${b.label} inside at ${at}`).toBeGreaterThanOrEqual(back.left);
         expect.soft(b.right, `${b.label} inside at ${at}`).toBeLessThanOrEqual(width - back.left);
       }
-      const actionRows = rowsOf(g.buttons.filter((b) => ACTIONS.includes(b.label)));
-      for (const row of actionRows)
-        expect.soft(row.length, `${row.join(', ')} alone at ${at}`).toBeGreaterThan(1);
+      const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
+      // No control alone, except where a wide system face cannot fit three buttons across
+      // even without icons (320 px in CI's Linux face; Segoe UI and Roboto fit): then the
+      // layout is two by two and Add cards spans the whole last row.
+      for (const row of rowsOf(actions)) {
+        if (row.length > 1) continue;
+        expect.soft(row, `${row.join(', ')} alone at ${at}`).toEqual(['Add cards']);
+        const add = actions.find((a) => a.label === 'Add cards')!;
+        expect
+          .soft([add.left, add.right], `Add cards spans at ${at}`)
+          .toEqual([back.left, Math.max(...actions.map((a) => a.right))]);
+      }
       expect
         .soft(Math.abs(back.mid - g.title.mid), `back beside title at ${at}`)
         .toBeLessThanOrEqual(1);
