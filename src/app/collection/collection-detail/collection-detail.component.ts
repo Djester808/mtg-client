@@ -11,6 +11,8 @@ import { CollectionSetMenuService } from './collection-set-menu.service';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
 import { CollectionInsightsComponent } from '../../components/collection-insights/collection-insights.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
+import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { CollectionCopiesService, CopyFinish } from './collection-copies.service';
 import {
   Component,
@@ -121,6 +123,8 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     CardTileComponent,
     LoadErrorComponent,
     TileQtySheetComponent,
+    NameClampDirective,
+    NameClampToggleComponent,
   ],
   templateUrl: './collection-detail.component.html',
   styleUrls: ['./collection-detail.component.scss'],
