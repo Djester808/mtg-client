@@ -23,7 +23,6 @@ async function answerDetail(page: Page): Promise<void> {
   const json = (body: string) => ({ contentType: 'application/json', body });
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill(json(detail)));
   await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
-  await page.route('**/api/cards/sets', (r) => r.fulfill(json('[]')));
   await page.route('**/api/collections/*/filter-choices', (r) =>
     r.fulfill({ json: { types: ['Creature', 'Other'], tags: ['Trade', 'Trade night'] } }),
   );
@@ -115,7 +114,7 @@ test('keeps Set and its focus ring inside the panel after a keyboard selection',
   const data = JSON.parse(detail);
   data.pageData.setOptions = [
     { value: '__all', label: 'All sets' },
-    { value: 'und', label: 'Unsanctioned (UND)', iconCode: 'und', buttonLabel: 'UND' },
+    { value: 'und', label: 'UND' },
   ];
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
   await openRoute(page, context, route);
@@ -126,7 +125,7 @@ test('keeps Set and its focus ring inside the panel after a keyboard selection',
     await menu.scrollIntoViewIfNeeded();
     await menu.press('ArrowDown');
     await page.keyboard.press('End');
-    await expect(page.getByRole('option', { name: /UND/ })).toBeVisible();
+    await expect(page.getByRole('option', { name: /UND · Unsanctioned/ })).toBeVisible();
     await page.keyboard.press('Enter');
     await expect(menu).toBeFocused();
     await expect(menu).toContainText('UND');

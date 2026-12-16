@@ -56,6 +56,8 @@ describe('Collection filter tokens', () => {
   it('keeps unknown language codes visible, and clears filters independently of view', () => {
     const filters = new CardFilters();
     filters.language = 'tlh';
+    filters.query = '   ';
+    expect(filterTokens(filters, [{ code: 'de', name: 'German' }])[0].name).toBe('Language: tlh');
     filters.toggleRarity('common');
     filters.sort = 'price';
     filters.sortDir = 'desc';
@@ -67,6 +69,11 @@ describe('Collection filter tokens', () => {
     expect(filterTokens(filters, null)).toEqual([]);
     expect(filters.sort).toBe('price');
     expect(filters.sortDir).toBe('desc');
+    filters.query = 'Bear';
+    filters.clear();
+    expect(filters.query).toBe('');
+    expect(filters.sort).toBe('name');
+    expect(filters.sortDir).toBe('asc');
   });
 });
 
@@ -82,6 +89,21 @@ describe('BinderChoices', () => {
   });
   afterEach(() => http.verify());
   const url = '/api/collections/a/filter-choices';
+  it('ignores offline edits until a binder is open and again after closing', fakeAsync(() => {
+    expect(choices.tags()).toEqual([]);
+    expect(choices.types()).toEqual([]);
+    expect(choices.unavailable()).toBeFalse();
+    choices.prefix('Trade');
+    tick(200);
+    http.expectNone(() => true);
+    choices.open('a', '');
+    http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+    choices.close();
+    expect(choices.unavailable()).toBeFalse();
+    choices.prefix('');
+    tick(200);
+    http.expectNone(() => true);
+  }));
   it('opens once, cancels old requests immediately and debounces only typing', fakeAsync(() => {
     choices.open('a', '');
     const request = http.expectOne(url);

@@ -156,6 +156,23 @@ describe('Collection filters in the binder', () => {
     expect(query('.binder-panel').matches(':popover-open')).toBeTrue();
     expect(query('.filters-trigger').getAttribute('aria-expanded')).toBe('true');
   });
+  it('toggles from the trigger, restores focus and notifies View only on opening', () => {
+    const trigger = query('.filters-trigger');
+    let opened = 0;
+    fixture.componentInstance.opening.subscribe(() => opened++);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expand();
+    click('[title=Creature]');
+    click('[title=Green]');
+    click('.filters-trigger');
+    expect(opened).toBe(1);
+    expect(document.activeElement).toBe(trigger);
+    expect(query('.binder-panel').matches(':popover-open')).toBeFalse();
+    const first = query('.filter-token');
+    click('[aria-label="Remove Color: Green"]');
+    expect(document.activeElement).toBe(first);
+  });
+
   it('closes when Tab reaches a chip outside the panel without stealing focus', () => {
     expand();
     click('[title=Green]');
@@ -179,9 +196,9 @@ describe('Collection filters in the binder', () => {
     escape.preventDefault();
     document.dispatchEvent(escape);
     expect(panel.matches(':popover-open')).toBeTrue();
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-    );
+    const close = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.dispatchEvent(close);
+    expect(close.defaultPrevented).toBeTrue();
     expect(document.activeElement).toBe(trigger);
     expect(panel.matches(':popover-open')).toBeFalse();
     const outside = document.createElement('button');
