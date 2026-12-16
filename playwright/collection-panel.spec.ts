@@ -94,6 +94,13 @@ test('chooses a printing by name and moves match options into Filters on phones'
   const card = rows.last();
   await expect(card.locator('app-set-icon img')).toHaveAttribute('src', /\/und\.svg/);
   await expect(card.locator('.ms.ms-cost.ms-shadow')).toHaveCount(2);
+  await box.press('Tab');
+  await expect(
+    phone ? page.getByRole('button', { name: /^Filters/ }).first() : button,
+  ).toBeFocused();
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await box.focus();
+  await expect(card).toBeVisible();
   if (phone) await card.tap();
   else {
     await box.press('ArrowUp');
