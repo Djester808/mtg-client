@@ -569,6 +569,18 @@ describe('Owned card details form', () => {
       expect(save().nextElementSibling).toBe(alert);
       expect(getComputedStyle(alert).color).toBe('rgb(248, 113, 113)');
       expect(el.querySelectorAll('[role=alert]').length).toBe(1);
+      // No Try again that reloads the stored values over the edits: Save is the retry.
+      expect(alert.querySelector('button')).toBeNull();
+      expect(el.querySelector('form')).not.toBeNull();
+    });
+
+    it('still says the save failed when the failure carries no message', () => {
+      open();
+      api.update.and.returnValue(throwError(() => new Error('offline')));
+      submit();
+      expect(saveError()?.textContent).toContain(
+        'Card details were not saved. Something went wrong.',
+      );
     });
 
     it('brings the failure into view under Save', async () => {
@@ -654,6 +666,19 @@ describe('Owned card details form', () => {
     }
     const describedBy = (input: HTMLElement) =>
       document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent?.trim();
+
+    it('labels each purchase field by its own id', () => {
+      open();
+      for (const [input, text] of [
+        [price(), 'Purchase price'],
+        [currency(), 'Currency'],
+      ] as const) {
+        expect(input.id).not.toBe('');
+        expect(document.getElementById(input.id)).toBe(input);
+        expect(input.labels?.[0]?.textContent?.trim()).toBe(text);
+      }
+      expect(price().id).not.toBe(currency().id);
+    });
 
     it('never leaves the check to the browser bubble', () => {
       open();

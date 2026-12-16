@@ -88,6 +88,7 @@ export class CollectionMetadataComponent implements OnChanges {
   /** A failed load: shown above the form, with Try again to reload. */
   readonly error = signal('');
   /** A failed save: shown under Save. The edits stay; Save sends them again. */
+  // mutation-gate equivalent `"Stryker was here!"`: load() clears it before the form renders.
   readonly saveError = signal('');
   readonly notice = signal('');
   readonly loaded = signal(false);
@@ -122,6 +123,7 @@ export class CollectionMetadataComponent implements OnChanges {
     currencyError: `${this.limitId}-currency-error`,
   };
   /** The price field's own range and cent-step check failed (or it holds no number). */
+  // mutation-gate equivalent `true`: load() resets it before the form renders.
   readonly priceInvalid = signal(false);
   /** The API's list; until it arrives (or if it fails) the select offers the stored code. */
   readonly languages$ = inject(CardLanguagesService)
@@ -219,10 +221,10 @@ export class CollectionMetadataComponent implements OnChanges {
    * is sent: the field keeps the text, the message says why, and focus goes back to the field.
    */
   private takeDraft(): boolean {
-    if (!this.tagDraft.trim()) return true;
     const { tags, message } = this.mergeDraft();
     if (message) {
       this.tagMessage.set(message);
+      // mutation-gate equivalent `this.host.nativeElement.querySelector<HTMLInputElement>('[name="tagDraft"]').focus`: a refused draft was typed into this field, so it is rendered
       this.host.nativeElement.querySelector<HTMLInputElement>('[name="tagDraft"]')?.focus();
       return false;
     }
@@ -286,10 +288,11 @@ export class CollectionMetadataComponent implements OnChanges {
         // it into view in case Save was at the bottom edge of the scroll area.
         this.saveError.set(describeHttpError(e, 'Something went wrong.'));
         afterNextRender(
-          () =>
-            this.host.nativeElement
-              .querySelector('.cm-save-error')
-              ?.scrollIntoView({ block: 'nearest' }),
+          () => {
+            const alert = this.host.nativeElement.querySelector('.cm-save-error');
+            // mutation-gate equivalent `alert.scrollIntoView`: saveError is set, so the alert has rendered
+            alert?.scrollIntoView({ block: 'nearest' });
+          },
           { injector: this.injector },
         );
       },
