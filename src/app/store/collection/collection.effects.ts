@@ -286,19 +286,27 @@ export class CollectionEffects {
     this.actions$.pipe(
       ofType(CollectionActions.moveCards),
       concatMap(({ collectionId, cardIds, targetCollectionId, targetName }) =>
-        this.api.moveCards(collectionId, { targetCollectionId, cardIds }).pipe(
-          map((result) =>
-            CollectionActions.moveCardsSuccess({
-              collectionId,
-              result,
-              targetCollectionId,
-              targetName,
-            }),
+        this.api
+          .moveCards(
+            collectionId,
+            { targetCollectionId, cardIds },
+            `Moved ${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'} to ${targetName}`,
+          )
+          .pipe(
+            map((result) =>
+              CollectionActions.moveCardsSuccess({
+                collectionId,
+                result,
+                targetCollectionId,
+                targetName,
+              }),
+            ),
+            catchError((err) =>
+              of(
+                CollectionActions.moveCardsFailure({ collectionId, error: describeHttpError(err) }),
+              ),
+            ),
           ),
-          catchError((err) =>
-            of(CollectionActions.moveCardsFailure({ collectionId, error: describeHttpError(err) })),
-          ),
-        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
@@ -411,7 +419,6 @@ export class CollectionEffects {
           CollectionActions.updateCardFailure,
           CollectionActions.removeCardFailure,
           CollectionActions.moveCardFailure,
-          CollectionActions.moveCardsFailure,
           CollectionActions.mergeCollectionsFailure,
         ),
         tap(({ error }) => this.toast.error(error)),
@@ -449,22 +456,12 @@ export class CollectionEffects {
   notifyTransferSuccess$ = createEffect(
     () =>
       this.actions$.pipe(
-        ofType(
-          CollectionActions.moveCardSuccess,
-          CollectionActions.moveCardsSuccess,
-          CollectionActions.mergeCollectionsSuccess,
-        ),
+        ofType(CollectionActions.moveCardSuccess, CollectionActions.mergeCollectionsSuccess),
         tap((action) => {
           if (action.type === CollectionActions.moveCardSuccess.type) {
             const moved = action.result.target;
             const name = moved.cardDetails?.name ?? 'Card';
             this.toast.show(`Moved ${name} to ${action.targetName}`, 'success');
-          } else if (action.type === CollectionActions.moveCardsSuccess.type) {
-            const n = action.result.removedCardIds.length;
-            this.toast.show(
-              `Moved ${n} ${n === 1 ? 'card' : 'cards'} to ${action.targetName}`,
-              'success',
-            );
           } else {
             const { cardsMoved, cardsFolded, copiesTransferred } = action.result;
             const rows = cardsMoved + cardsFolded;

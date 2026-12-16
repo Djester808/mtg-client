@@ -13,6 +13,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CollectionDto } from '../../models/card.models';
 import { ToBodyDirective } from '../../shared/to-body.directive';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 
 /**
  * Picks a destination collection and confirms. Both transfers ask the same question —
@@ -25,7 +26,7 @@ import { ToBodyDirective } from '../../shared/to-body.directive';
 @Component({
   selector: 'app-collection-picker-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DialogFocusDirective],
   templateUrl: './collection-picker-dialog.component.html',
   styleUrls: ['./collection-picker-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +38,7 @@ export class CollectionPickerDialogComponent implements OnChanges {
   @Input() allowCreate = false;
   @Input() error = '';
   @Input() busy = false;
+  @Input() bulk = false;
   newName = '';
   normal = 0;
   foil = 0;
@@ -71,6 +73,7 @@ export class CollectionPickerDialogComponent implements OnChanges {
 
   constructor(private cdr: ChangeDetectorRef) {}
   ngOnChanges(changes: SimpleChanges): void {
+    if (this.bulk && changes['targets']) this.onSearch(this.showSearch ? this.search : '');
     if (changes['quantities'] && this.quantities) {
       this.normal = this.quantities.quantity;
       this.foil = this.quantities.quantityFoil;
@@ -79,7 +82,15 @@ export class CollectionPickerDialogComponent implements OnChanges {
   }
 
   get showSearch(): boolean {
-    return this.targets.length > CollectionPickerDialogComponent.SEARCH_THRESHOLD;
+    const threshold = this.bulk
+      ? CollectionPickerDialogComponent.VISIBLE_LIMIT
+      : CollectionPickerDialogComponent.SEARCH_THRESHOLD;
+    return this.targets.length > threshold;
+  }
+
+  get actionLabel(): string {
+    if (!this.bulk || !this.selectedId) return this.confirmLabel;
+    return 'Move to ' + this.matches.find((t) => t.id === this.selectedId)?.name;
   }
 
   private matchMemo: {
@@ -98,8 +109,9 @@ export class CollectionPickerDialogComponent implements OnChanges {
     return value;
   }
 
-  /** The capped slice actually rendered. */
+  /** Bulk destinations must all be reachable by arrow keys, including those past eight. */
   get visibleTargets(): CollectionDto[] {
+    if (this.bulk) return this.matches;
     return this.matches.slice(0, CollectionPickerDialogComponent.VISIBLE_LIMIT);
   }
 
@@ -113,6 +125,7 @@ export class CollectionPickerDialogComponent implements OnChanges {
 
   onSearch(value: string): void {
     this.search = value;
+    if (this.bulk && !this.matches.some((t) => t.id === this.selectedId)) this.selectedId = null;
     this.cdr.markForCheck();
   }
 

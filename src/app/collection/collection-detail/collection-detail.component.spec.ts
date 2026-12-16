@@ -8,6 +8,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { Actions } from '@ngrx/effects';
+import { Action } from '@ngrx/store';
 import { NEVER, of, Subject, throwError, defer, finalize } from 'rxjs';
 import { selectActiveCollection } from '../../store/collection/collection.selectors';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
@@ -84,7 +86,7 @@ function pagedCollection(cards: CollectionCardDto[] = []): CollectionDetailDto {
   };
 }
 
-async function setupTestBed() {
+async function setupTestBed(actions: Actions = new Actions(NEVER)) {
   const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
     'searchCards',
     'getSets',
@@ -118,6 +120,7 @@ async function setupTestBed() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideMockStore({ initialState: INITIAL_STATE }),
+      { provide: Actions, useValue: actions },
       { provide: CollectionApiService, useValue: collectionApi },
       {
         provide: CollectionMetadataApiService,
@@ -385,7 +388,8 @@ describe('CollectionDetailComponent — a bulk edit answer', () => {
 // does not read the list first: that read could land before the move and show it empty.
 describe('CollectionDetailComponent — move into a new collection', () => {
   it('moves only the selected binder row and excludes the current destination', async () => {
-    await setupTestBed();
+    const actions = new Subject<Action>();
+    await setupTestBed(new Actions(actions));
     const fixture = TestBed.createComponent(CollectionDetailComponent);
     const store = TestBed.inject(MockStore);
     const activeCollection = pagedCollection([
@@ -428,7 +432,18 @@ describe('CollectionDetailComponent — move into a new collection', () => {
         cardIds: ['card-1'],
       }),
     );
-    expect(el.querySelector('.select-bar')).toBeNull();
+    expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('1 selected');
+    expect(el.querySelector('.picker-confirm')!.textContent?.trim()).toBe('Moving…');
+    actions.next(
+      CollectionActions.moveCardsSuccess({
+        collectionId: 'col-1',
+        targetCollectionId: 'col-2',
+        targetName: 'Trades',
+        result: { removedCardIds: ['card-1'] } as never,
+      }),
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('0 selected');
     expect(el.querySelector('.picker-confirm')).toBeNull();
     TestBed.resetTestingModule();
   });

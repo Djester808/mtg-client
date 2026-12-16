@@ -30,6 +30,49 @@ describe('CollectionPickerDialogComponent', () => {
     component.targets = [col('a', 'Alpha'), col('b', 'Beta')];
   });
 
+  it('lists every bulk destination, names the choice and forgets hidden or removed targets', () => {
+    const render = (n: number) => {
+      fixture.componentRef.setInput('bulk', true);
+      fixture.componentRef.setInput('confirmLabel', 'Move');
+      fixture.componentRef.setInput(
+        'targets',
+        Array.from({ length: n }, (_, i) => col(String(i), 'Binder ' + i, i)),
+      );
+      fixture.detectChanges();
+    };
+    render(8);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.picker-search')).toBeNull();
+    const submit = el.querySelector<HTMLButtonElement>('.picker-confirm')!;
+    expect(submit.disabled).toBeTrue();
+    render(9);
+    expect(el.querySelector('.picker-search')).toBeTruthy();
+    const radios = el.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    expect(radios.length).toBe(9);
+    radios[8]?.click();
+    fixture.detectChanges();
+    expect(submit.disabled).toBeFalse();
+    expect(submit.textContent?.trim()).toBe('Move to Binder 8');
+    component.onSearch('Binder');
+    expect(component.selectedId).toBe('8');
+    component.onSearch('8');
+    expect(component.selectedId).toBe('8');
+    component.onSearch('7');
+    fixture.detectChanges();
+    expect(component.selectedId).toBeNull();
+    expect(submit.disabled).toBeTrue();
+    expect(submit.textContent?.trim()).toBe('Move');
+    component.select('7');
+    render(7);
+    expect(component.selectedId).toBeNull();
+    expect(component.search).toBe('');
+    expect(el.querySelectorAll('input[type=radio]').length).toBe(7);
+    const emit = spyOn(component.confirmed, 'emit');
+    component.select('6');
+    component.confirm();
+    expect(emit).toHaveBeenCalledOnceWith({ targetId: '6', checked: false });
+  });
+
   it('rejects invalid partial quantities and emits a valid partial move', () => {
     component.quantities = { quantity: 3, quantityFoil: 2 };
     component.normal = 4;
@@ -131,6 +174,31 @@ describe('CollectionPickerDialogComponent', () => {
   const many = (n: number): CollectionDto[] =>
     Array.from({ length: n }, (_, i) => col(`id-${i}`, `Binder ${i}`));
 
+  it('keeps a merge selection and its action label when narrowing the regular picker', () => {
+    component.confirmLabel = 'Merge';
+    component.targets = many(7);
+    expect(component.showSearch).toBeTrue();
+    component.select('id-0');
+    component.onSearch('Binder 3');
+    expect(component.selectedId).toBe('id-0');
+    expect(component.actionLabel).toBe('Merge');
+    component.targets = many(6);
+    expect(component.showSearch).toBeFalse();
+  });
+  it('preserves the search and refreshes the chosen bulk destination when a long list changes', () => {
+    fixture.componentRef.setInput('bulk', true);
+    fixture.componentRef.setInput('targets', many(9));
+    fixture.detectChanges();
+    component.select('id-3');
+    component.onSearch('Binder 3');
+    const rows = many(10);
+    rows[3].name = 'Binder 3 (new)';
+    fixture.componentRef.setInput('targets', rows);
+    fixture.detectChanges();
+    expect(component.actionLabel).toBe('Move to Binder 3 (new)');
+    expect(component.search).toBe('Binder 3');
+    expect(component.visibleTargets).toEqual([rows[3]]);
+  });
   it('hides the search box for a short list and shows it for a long one', () => {
     component.targets = many(4);
     expect(component.showSearch).toBeFalse();

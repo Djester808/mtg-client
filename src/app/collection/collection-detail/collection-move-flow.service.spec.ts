@@ -1,4 +1,7 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { Actions } from '@ngrx/effects';
+import { Action } from '@ngrx/store';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Subject } from 'rxjs';
@@ -13,6 +16,23 @@ import { CollectionMoveFlow } from './collection-move-flow.service';
   providers: [CollectionMoveFlow],
 })
 class HostComponent {}
+
+@Component({
+  standalone: true,
+  selector: 'app-move-status-test',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [CollectionMoveFlow],
+  template: "{{ moves.moveBusy ? 'Moving' : moves.moveError }}",
+})
+class MoveStatusComponent {
+  readonly moves = inject(CollectionMoveFlow);
+}
+@Component({
+  standalone: true,
+  imports: [MoveStatusComponent],
+  template: '<app-move-status-test/>',
+})
+class StatusParentComponent {}
 
 describe('CollectionMoveFlow', () => {
   const card: CollectionCardDto = {
@@ -33,7 +53,19 @@ describe('CollectionMoveFlow', () => {
   let create: jasmine.Spy;
   let close: jasmine.Spy;
   let row: HTMLElement;
+  let actions: Subject<Action>;
+  function succeed() {
+    actions.next(
+      CollectionActions.moveCardsSuccess({
+        collectionId: 'mine',
+        targetCollectionId: 'trade',
+        targetName: 'Trades',
+        result: { removedCardIds: [...flow.selectedIds] } as never,
+      }),
+    );
+  }
   beforeEach(() => {
+    actions = new Subject<Action>();
     created = new Subject<CollectionDto>();
     create = jasmine.createSpy().and.returnValue(created);
     close = jasmine.createSpy();
@@ -43,6 +75,7 @@ describe('CollectionMoveFlow', () => {
           initialState: { collection: { collections: [{ id: 'mine' }, target] } },
         }),
         { provide: CollectionApiService, useValue: { createCollection: create } },
+        { provide: Actions, useValue: new Actions(actions) },
       ],
     });
     const fixture = TestBed.createComponent(HostComponent);
@@ -111,7 +144,7 @@ describe('CollectionMoveFlow', () => {
       }),
     );
   });
-  it('keeps selection in the current binder and ends it on a valid bulk move', () => {
+  it('keeps Select active and clears the selection only on a valid bulk move', () => {
     expect(flow.selectMode).toBeFalse();
     expect(flow.bulkMoveOpen).toBeFalse();
     flow.toggleSelectMode();
@@ -124,7 +157,7 @@ describe('CollectionMoveFlow', () => {
     flow.toggleSelected(card, click);
     expect(click.stopPropagation).toHaveBeenCalledTimes(1);
     expect(flow.isSelected(card)).toBeTrue();
-    expect(flow.bulkMoveLead).toContain('1 selected card to');
+    expect(flow.bulkMoveHeading).toBe('Move 1 card');
     flow.toggleSelected(card, click);
     expect(flow.isSelected(card)).toBeFalse();
     flow.selectAll([card, second]);
@@ -136,9 +169,7 @@ describe('CollectionMoveFlow', () => {
     flow.toggleSelectMode();
     flow.selectAll([card, second]);
     expect(flow.selectMode).toBeTrue();
-    expect(flow.bulkMoveLead).toBe(
-      'Move 2 selected cards to another collection. Each keeps when you added it and what it cost then.',
-    );
+    expect(flow.bulkMoveHeading).toBe('Move 2 cards');
     flow.openBulkMove();
     expect(flow.bulkMoveOpen).toBeTrue();
     flow.confirmBulkMove('mine');
@@ -152,9 +183,65 @@ describe('CollectionMoveFlow', () => {
         cardIds: ['a', 'b'],
       }),
     );
+    expect(flow.bulkMoveOpen).toBeTrue();
+    expect(flow.moveBusy).toBeTrue();
+    expect(flow.selectedIds.size).toBe(2);
+    flow.confirmBulkMove('trade');
+    flow.closeBulkMove();
+    expect(flow.bulkMoveOpen).toBeTrue();
+    expect(dispatched).toHaveBeenCalledTimes(1);
+    actions.next(CollectionActions.moveCardsFailure({ collectionId: 'other', error: 'Ignored' }));
+    expect(flow.moveBusy).toBeTrue();
+    succeed();
+    expect(flow.moveBusy).toBeFalse();
     expect(flow.bulkMoveOpen).toBeFalse();
-    expect(flow.selectMode).toBeFalse();
+    expect(flow.selectMode).toBeTrue();
     expect(flow.selectedIds.size).toBe(0);
+    flow.selectAll([card]);
+    succeed();
+    expect(flow.isSelected(card)).toBeTrue();
+  });
+  it('keeps the chosen rows available after a failed move and cancellation', () => {
+    flow.toggleSelectMode();
+    flow.selectAll([card]);
+    flow.openBulkMove();
+    flow.confirmBulkMove('trade');
+    expect(flow.moveError).toBe('');
+    actions.next(CollectionActions.moveCardsFailure({ collectionId: 'mine', error: 'Not moved' }));
+    expect(flow.moveBusy).toBeFalse();
+    expect(flow.bulkMoveOpen).toBeTrue();
+    expect(flow.moveError).toBe('Not moved');
+    flow.closeBulkMove();
+    expect(flow.bulkMoveOpen).toBeFalse();
+    expect(flow.isSelected(card)).toBeTrue();
+    flow.openBulkMove();
+    expect(flow.moveError).toBe('');
+    flow.confirmBulkMove('trade');
+    actions.next(
+      CollectionActions.moveCardsFailure({ collectionId: 'mine', error: 'Please retry' }),
+    );
+    expect(flow.moveError).toBe('Please retry');
+    flow.confirmBulkMove('trade');
+    expect(flow.moveError).toBe('');
+    succeed();
+    expect(flow.selectedIds.size).toBe(0);
+  });
+  it('updates OnPush feedback while awaiting a move and on retryable failure', () => {
+    const fixture = TestBed.createComponent(StatusParentComponent);
+    const moves: CollectionMoveFlow = fixture.debugElement.query(By.directive(MoveStatusComponent))
+      .componentInstance.moves;
+    moves.bind('mine', close);
+    moves.selectAll([card]);
+    moves.openBulkMove();
+    fixture.detectChanges();
+    moves.confirmBulkMove('trade');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toBe('Moving');
+    actions.next(
+      CollectionActions.moveCardsFailure({ collectionId: 'mine', error: 'Selection unchanged' }),
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toBe('Selection unchanged');
   });
   describe('card flights', () => {
     const image = 'data:image/svg+xml,%3Csvg%2F%3E';
@@ -196,6 +283,7 @@ describe('CollectionMoveFlow', () => {
       cards.forEach((entry, i) => tile(entry.id, 100 + i * 10));
       flow.selectAll([card, ...cards]);
       flow.confirmBulkMove('trade');
+      succeed();
       expect(dispatched.calls.mostRecent().args[0].cardIds.length).toBe(14);
       tick(0);
       expect(ghosts.length).toBe(1);
@@ -208,6 +296,15 @@ describe('CollectionMoveFlow', () => {
       expect(ghosts[1].style.left).toBe('110px');
       tick(1000);
       expect(animations).toHaveBeenCalledTimes(12);
+    }));
+    it('skips flight if the destination link is hidden', fakeAsync(() => {
+      tile(card.id, 140);
+      row.parentElement!.querySelector('.nav-link')!.remove();
+      flow.selectAll([card]);
+      flow.confirmBulkMove('trade');
+      succeed();
+      tick(1000);
+      expect(animations).not.toHaveBeenCalled();
     }));
     it('flies the selected printing using its art crop, then small and normal image fallbacks', () => {
       tile(card.id, 135);
