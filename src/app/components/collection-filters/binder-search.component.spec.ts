@@ -40,6 +40,33 @@ describe('Binder name suggestions', () => {
     box = fixture.nativeElement.querySelector('input');
   });
 
+  it('starts closed before focus and keeps the active option in view on reopen', () => {
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+    box.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(selected()).toBeNull();
+    expect(box.getAttribute('aria-controls')).toMatch(/^binder-matches-\d+$/);
+    key('Escape');
+    const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    key('ArrowUp');
+    expect(selected()).toBe('Rock');
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('limits the popup to the available room and flips when the bottom edge is close', () => {
+    const height = window.innerHeight;
+    const rect = spyOn(box, 'getBoundingClientRect');
+    rect.and.returnValue(new DOMRect(0, height - 150, 320, 44));
+    type('c');
+    const list: HTMLElement = fixture.nativeElement.querySelector('[role=listbox]');
+    expect(list.classList.contains('above')).toBeTrue();
+    expect(list.style.getPropertyValue('--space')).toBe(height - 164 + 'px');
+    rect.and.returnValue(new DOMRect(0, 22, 320, 44));
+    window.dispatchEvent(new Event('resize'));
+    expect(list.classList.contains('above')).toBeFalse();
+    expect(list.style.getPropertyValue('--space')).toBe(height - 80 + 'px');
+  });
+
   it('wraps either way, reopens after Escape, and confirms the selected row', () => {
     type(' c ');
     expect(selected()).toBeNull();

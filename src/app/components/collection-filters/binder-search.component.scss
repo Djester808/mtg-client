@@ -39,7 +39,11 @@
   top: calc(100% + 6px);
   left: 0;
   width: min(100%, 520px);
-  max-height: min(354px, 42dvh);
+  max-height: min(354px, 42dvh, var(--space, 42dvh));
+  &.above {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
   overflow: auto;
   overscroll-behavior: contain;
 }

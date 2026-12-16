@@ -105,6 +105,40 @@ test('chooses a printing by name and moves match options into Filters on phones'
   noUnansweredApi(api);
 });
 
+test('reopening with ArrowUp brings the last card into view at large text', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and keyboard');
+  await answerDetail(page);
+  const data = JSON.parse(detail);
+  const template = data.cards[1];
+  data.cards = Array.from({ length: 8 }, (_, i) => ({
+    ...template,
+    id: template.id.slice(0, -1) + i,
+    cardDetails: { ...template.cardDetails, name: 'Acorn ' + i, imageUriSmall: '/missing-art.jpg' },
+  }));
+  await page.route('**/missing-art.jpg', (r) => r.abort());
+  await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
+  const api = await openRoute(page, context, route);
+  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  const box = page.getByRole('combobox', { name: 'Search this collection by name' });
+  await box.fill('Acorn');
+  const list = page.getByRole('listbox', { name: 'Matching cards' });
+  await expect(list.getByRole('option')).toHaveCount(8);
+  await box.press('Escape');
+  await expect(list).toBeHidden();
+  await box.press('ArrowUp');
+  const last = list.getByRole('option').last();
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  await expect(last.locator('img[width="22"]')).toBeHidden();
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+  await expect(list).toBeInViewport({ ratio: 0.99 });
+  await box.press('Enter');
+  await expect(box).toHaveValue('Acorn 7');
+  noUnansweredApi(api);
+});
+
 test('filters the binder, counts tokens and returns focus after clearing', async ({
   page,
   context,

@@ -24,6 +24,9 @@
   <div class="query-options"><ng-content></ng-content></div>
   <div
     class="app-menu filter-sugg-menu"
+    #menu
+    (window:resize)="fit(box, menu)"
+    (window:scroll)="fit(box, menu)"
     *ngIf="matches().length"
     role="listbox"
     [id]="id"
@@ -42,7 +45,16 @@
         (mousedown)="$event.preventDefault()"
         (click)="pick(card)"
       >
-        <img *ngIf="card.imageUriSmall as src" [src]="src" alt="" width="22" height="30" />
+        <img
+          *ngIf="card.imageUriSmall as src"
+          #art
+          [src]="src"
+          alt=""
+          width="22"
+          height="30"
+          (error)="art.hidden = true"
+          (load)="art.hidden = false"
+        />
         <span class="name">{{ card.name }}</span>
         <app-mana-cost [cost]="card.manaCost" [attr.aria-label]="card.manaCost"></app-mana-cost>
         <app-set-icon [setCode]="card.setCode"></app-set-icon>
