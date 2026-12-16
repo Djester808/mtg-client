@@ -1,0 +1,219 @@
+import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
+import { CardFilters } from '../../models/card-filters';
+import { CollectionFiltersComponent } from './collection-filters.component';
+
+describe('Collection filters in the binder', () => {
+  let fixture: ComponentFixture<CollectionFiltersComponent>;
+  let http: HttpTestingController;
+  let filters: CardFilters;
+  const endpoint = '/api/collections/binder/filter-choices';
+  const query = (selector: string): HTMLElement => fixture.nativeElement.querySelector(selector);
+  const all = (selector: string): HTMLElement[] =>
+    Array.from(fixture.nativeElement.querySelectorAll(selector));
+  const click = (selector: string) => {
+    query(selector).click();
+    fixture.detectChanges();
+  };
+  const input = (key: string, value: unknown) => {
+    fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+  };
+  const expand = () => {
+    click('.filters-trigger');
+    const req = http.expectOne(endpoint);
+    req.flush({ types: ['Enchantment', 'Creature'], tags: ['Trade'] });
+    fixture.detectChanges();
+  };
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [CollectionFiltersComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    filters = new CardFilters();
+    fixture = TestBed.createComponent(CollectionFiltersComponent);
+    fixture.componentRef.setInput('filters', filters);
+    fixture.componentRef.setInput('binderId', 'binder');
+    fixture.componentRef.setInput('totalRows', 200);
+    input('total', 125);
+  });
+  afterEach(() => http.verify());
+
+  it('uses the whole binder, keeps choices while paging, and refreshes active chips after token removal', () => {
+    http.expectNone(endpoint);
+    let changed = 0;
+    fixture.componentInstance.changed.subscribe(() => changed++);
+    expand();
+    expect(document.activeElement).toBe(query('header button'));
+    expect(query('[role=status]').textContent).toContain('Showing 125 of 200 cards');
+    expect(all('[data-chips=types] button').map((el) => el.textContent?.trim())).toEqual([
+      'Creature',
+      'Enchantment',
+    ]);
+    input('total', 0);
+    expect(query('[role=status]').textContent).toContain('Showing 0 of 200 cards');
+    http.expectNone(endpoint);
+    click('[title=Creature]');
+    click('[title=Green]');
+    click('[title=Mythic]');
+    click('[title="6+"]');
+    expect(changed).toBe(4);
+    expect(query('.badge-count').textContent).toBe('4');
+    expect(all('[aria-pressed=true]').length).toBe(4);
+    click('header button');
+    expect(document.activeElement).toBe(query('.filters-trigger'));
+    click('[aria-label="Remove Color: Green"]');
+    expect(filters.colors.size).toBe(0);
+    expect(document.activeElement).toBe(query('[aria-label="Remove Rarity: Mythic"]'));
+    expand();
+    expect(query('[title=Green]').getAttribute('aria-pressed')).toBe('false');
+    expect(query('[title=Creature]').getAttribute('aria-pressed')).toBe('true');
+    click('footer button');
+    expect(query('.filter-tokens')).toBeNull();
+    expect(query('.badge-count')).toBeNull();
+    expect(all('[aria-pressed=true]').length).toBe(0);
+    expect((query('footer button') as HTMLButtonElement).disabled).toBeTrue();
+    expect(document.activeElement).toBe(query('header button'));
+    expect(changed).toBe(6);
+  });
+
+  it('cancels requests on close, destruction, binder change and disconnection', () => {
+    click('.filters-trigger');
+    const pending = http.expectOne(endpoint);
+    click('.filters-trigger');
+    expect(pending.cancelled).toBeTrue();
+    expect(query('.filters-trigger').getAttribute('aria-expanded')).toBe('false');
+    click('.filters-trigger');
+    const next = http.expectOne(endpoint);
+    input('offline', true);
+    expect(next.cancelled).toBeTrue();
+    click('.filters-trigger');
+    http.expectNone(endpoint);
+    expect(query('.binder-panel').textContent).toContain('unavailable');
+    input('offline', false);
+    expand();
+    input('binderId', 'another');
+    expect(query('.filters-trigger').getAttribute('aria-expanded')).toBe('false');
+    expect(all('datalist option').length).toBe(0);
+    click('.filters-trigger');
+    const last = http.expectOne('/api/collections/another/filter-choices');
+    fixture.destroy();
+    expect(last.cancelled).toBeTrue();
+  });
+
+  it('applies exact tags immediately and keeps suggestions separate from the query', fakeAsync(() => {
+    expand();
+    const tag = query('input') as HTMLInputElement;
+    tag.value = 'Trad';
+    tag.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(filters.tag).toBe('Trad');
+    expect(query('.filter-token').textContent).toContain('Tag: Trad');
+    tick(200);
+    const req = http.expectOne(endpoint);
+    expect(req.request.body).toEqual({ tagPrefix: 'Trad' });
+    req.flush({ types: ['Land'], tags: ['Trade', 'Trading'] });
+    fixture.detectChanges();
+    expect(all('datalist option').map((el) => el.getAttribute('value'))).toEqual([
+      'Trade',
+      'Trading',
+    ]);
+    expect(filters.tag).toBe('Trad');
+    click('footer button');
+    tick(200);
+    expect(http.expectOne(endpoint).request.body).toEqual({ tagPrefix: '' });
+  }));
+
+  it('removes the last token, clears all and returns to the trigger', () => {
+    filters.query = 'Bear';
+    input('query', 'Bear');
+    click('.filter-token');
+    expect(filters.query).toBe('');
+    expect(document.activeElement).toBe(query('.filters-trigger'));
+    expand();
+    click('[role=switch]');
+    click('header button');
+    expect(filters.duplicatesOnly).toBeTrue();
+    click('.clear');
+    expect(filters.duplicatesOnly).toBeFalse();
+    expect(document.activeElement).toBe(query('.filters-trigger'));
+  });
+
+  it('keeps the nested select above the panel and dismisses it first', () => {
+    input('sets', [
+      { value: '__all', label: 'All sets' },
+      { value: 'und', label: 'Unsanctioned (UND)', iconCode: 'und' },
+    ]);
+    expand();
+    click('.set-filter-menu button');
+    expect(query('.binder-panel [role="listbox"]')).not.toBeNull();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.dispatchEvent(escape);
+    fixture.detectChanges();
+    expect(query('.binder-panel [role="listbox"]')).toBeNull();
+    expect(query('.binder-panel').matches(':popover-open')).toBeTrue();
+    expect(query('.filters-trigger').getAttribute('aria-expanded')).toBe('true');
+  });
+  it('toggles from the trigger, restores focus and notifies View only on opening', () => {
+    const trigger = query('.filters-trigger');
+    let opened = 0;
+    fixture.componentInstance.opening.subscribe(() => opened++);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expand();
+    click('[title=Creature]');
+    click('[title=Green]');
+    click('.filters-trigger');
+    expect(opened).toBe(1);
+    expect(document.activeElement).toBe(trigger);
+    expect(query('.binder-panel').matches(':popover-open')).toBeFalse();
+    const first = query('.filter-token');
+    click('[aria-label="Remove Color: Green"]');
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('closes when Tab reaches a chip outside the panel without stealing focus', () => {
+    expand();
+    click('[title=Green]');
+    const token = query('.filter-token');
+    token.focus();
+    expect(document.activeElement).toBe(token);
+    expect(query('.binder-panel').matches(':popover-open')).toBeFalse();
+  });
+
+  it('reveals the named popover anchored below its trigger and lets focus leave', () => {
+    const trigger = query('.filters-trigger');
+    const rect = trigger.getBoundingClientRect();
+    expand();
+    const panel = query('.binder-panel');
+    expect(panel.matches(':popover-open')).toBeTrue();
+    expect(panel.style.getPropertyValue('--room')).toBe(
+      window.innerHeight - rect.bottom - 20 + 'px',
+    );
+    expect(panel.style.getPropertyValue('--anchor')).toBe(window.innerWidth - rect.right + 'px');
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    escape.preventDefault();
+    document.dispatchEvent(escape);
+    expect(panel.matches(':popover-open')).toBeTrue();
+    const close = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.dispatchEvent(close);
+    expect(close.defaultPrevented).toBeTrue();
+    expect(document.activeElement).toBe(trigger);
+    expect(panel.matches(':popover-open')).toBeFalse();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    try {
+      expand();
+      outside.focus();
+      expect(document.activeElement).toBe(outside);
+      expect(panel.matches(':popover-open')).toBeFalse();
+      expand();
+      outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      expect(panel.matches(':popover-open')).toBeFalse();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      outside.remove();
+    }
+  });
+});

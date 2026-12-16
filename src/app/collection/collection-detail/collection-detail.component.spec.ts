@@ -1935,14 +1935,14 @@ describe('CollectionDetailComponent — one control system', () => {
       Array.from(fixture.nativeElement.querySelectorAll(sel) as NodeListOf<HTMLElement>);
     // [selector, the property that carries the height, the minimum count rendered]
     const panel: [string, 'minHeight' | 'height', number][] = [
-      ['.cgf-clusters [data-chips="types"] .text-chip', 'minHeight', 1],
-      ['.cgf-clusters [data-chips="cmc"] .text-chip', 'minHeight', 1],
-      ['.cgf-clusters :is(.color-chip, .rarity-badge)', 'height', 1],
+      ['.filters-trigger', 'minHeight', 1],
+      ['.binder-panel [data-chips="cmc"] .text-chip', 'minHeight', 7],
+      ['.binder-panel :is(.color-chip, .rarity-badge)', 'height', 11],
       ['.cgf-zoom .zoom-btn', 'minHeight', 2],
       ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
       ['.owned-field :is(select, input)', 'height', 3],
       ['.owned-field .asm-btn', 'minHeight', 1],
-      ['.owned-check', 'minHeight', 4],
+      ['.binder-panel .ctl-switch', 'minHeight', 4],
     ];
     for (const size of [getComputedStyle(root).getPropertyValue('--ctl-h').trim(), '52px']) {
       root.style.setProperty('--ctl-h', size);
@@ -1968,7 +1968,7 @@ describe('CollectionDetailComponent — one control system', () => {
     );
     const els = Array.from(
       fixture.nativeElement.querySelectorAll(
-        '.cgf-clusters .text-chip, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn), .owned-check',
+        '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
       ) as NodeListOf<HTMLElement>,
     );
     expect(els.length).toBeGreaterThan(20);

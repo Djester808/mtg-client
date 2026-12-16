@@ -23,16 +23,20 @@ async function answerDetail(page: Page): Promise<void> {
   const json = (body: string) => ({ contentType: 'application/json', body });
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill(json(detail)));
   await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
-  await page.route('**/api/cards/sets', (r) => r.fulfill(json('[]')));
+  await page.route('**/api/collections/*/filter-choices', (r) =>
+    r.fulfill({ json: { types: ['Battle', 'Creature', 'Other'], tags: ['Trade', 'Trade night'] } }),
+  );
   for (const card of JSON.parse(detail).cards) {
     await page.route(`**/api/cards/${card.oracleId}/printings`, (r) => r.fulfill(json('[]')));
   }
 }
 
 async function openPanel(page: Page): Promise<void> {
-  await page.locator('.cgf-menu-btn').first().click();
-  const pill = page.locator('app-collection-detail .cgf-clusters .fx-toggle').first();
-  if ((await pill.getAttribute('aria-expanded')) === 'false') await pill.click();
+  await page
+    .getByRole('button', { name: /^Filters/ })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 }
 
@@ -41,15 +45,15 @@ function panelGeometry(page: Page) {
   return page.evaluate(() => {
     const q = (s: string) =>
       Array.from(
-        document.querySelectorAll<HTMLElement>(`app-collection-detail .cgf-clusters ${s}`),
+        document.querySelectorAll<HTMLElement>(`app-collection-detail .binder-panel ${s}`),
       );
     const rows = (els: HTMLElement[]) => {
       const tops = els.map((e) => Math.round(e.getBoundingClientRect().top));
       return [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
     };
     const cmc = q('[data-chips="cmc"] button').map((e) => e.getBoundingClientRect());
-    const set = q('[facetTrail] .asm-btn')[0]?.getBoundingClientRect();
-    const panel = document.querySelector<HTMLElement>('app-collection-detail .cgf-clusters')!;
+    const set = q('.set-filter-menu .asm-btn')[0]?.getBoundingClientRect();
+    const panel = document.querySelector<HTMLElement>('app-collection-detail .binder-panel')!;
     return {
       colors: rows(q('[data-chips="colors"] button')),
       cmc: rows(q('[data-chips="cmc"] button')),
@@ -63,6 +67,89 @@ function panelGeometry(page: Page) {
   });
 }
 
+test('filters the binder, counts tokens and returns focus after clearing', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and mouse');
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  const trigger = page.getByRole('button', { name: /^Filters/ }).first();
+  await trigger.press('Enter');
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  await expect(panel.getByRole('button', { name: 'Done' })).toBeFocused({ timeout: 3000 });
+  await expect(panel.locator('[data-chips=types] button')).toHaveText([
+    'Creature',
+    'Other',
+    'Battle',
+  ]);
+  const reset = panel.getByRole('button', { name: 'Clear all filters' });
+  await expect(reset).toBeDisabled();
+  for (const name of ['Battle', 'Green', 'Rare']) {
+    await panel.getByRole('button', { name, exact: true }).click();
+  }
+  await expect(trigger).toHaveText('Filters 3');
+  await expect(panel).toContainText('Printings you own more than one copy of.');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  const tokens = page
+    .getByRole('group', { name: 'Active filters' })
+    .getByRole('button', { name: /^Remove / });
+  await expect(tokens).toHaveCount(3);
+  await expect(tokens.first()).toHaveAccessibleName('Remove Type: Battle');
+  await tokens.nth(1).press('Enter');
+  await expect(tokens).toHaveCount(2);
+  await expect(tokens.nth(1)).toBeFocused();
+  await expect(trigger).toHaveText('Filters 2');
+  await tokens.first().press('Enter');
+  await expect(tokens).toHaveCount(1);
+  await expect(tokens.first()).toHaveAccessibleName('Remove Rarity: Rare');
+  await page.getByRole('button', { name: 'Clear all', exact: true }).click();
+  await expect(tokens).toHaveCount(0);
+  await expect(trigger).toHaveText('Filters');
+  await expect(trigger).toBeFocused();
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await expect(page.locator('app-card-grid-filters .cgf-clusters')).toBeInViewport({ ratio: 1 });
+  noUnansweredApi(api);
+});
+
+test('keeps Set and its focus ring inside the panel after a keyboard selection', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'both phone widths');
+  await answerDetail(page);
+  const data = JSON.parse(detail);
+  data.pageData.setOptions = [
+    { value: '__all', label: 'All sets' },
+    { value: 'und', label: 'UND' },
+  ];
+  await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
+  await openRoute(page, context, route);
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 667 });
+    await openPanel(page);
+    const menu = page.getByRole('combobox', { name: /^Set:/ });
+    await menu.scrollIntoViewIfNeeded();
+    await menu.press('ArrowDown');
+    await page.keyboard.press('End');
+    await expect(page.getByRole('option', { name: /UND · Unsanctioned/ })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeFocused();
+    await expect(menu).toContainText('UND');
+    const edge = await menu.evaluate(
+      (el) =>
+        el.getBoundingClientRect().left - el.closest('.binder-panel')!.getBoundingClientRect().left,
+    );
+    expect(edge).toBeGreaterThanOrEqual(12);
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('button', { name: 'Remove Set: UND' }).locator('app-set-icon'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Remove Set: UND' }).click();
+  }
+});
+
 test('selects a language by name and sends its code, then clears the filter', async ({
   page,
   context,
@@ -70,15 +157,14 @@ test('selects a language by name and sends its code, then clears the filter', as
   test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and mouse');
   await answerDetail(page);
   const api = await openRoute(page, context, route);
-  await page.locator('.cgf-menu-btn').first().click();
+  await openPanel(page);
   const menu = page.getByRole('combobox', { name: /^Language: / });
   await expect(menu).toHaveText('Any language');
   await expect(menu).toHaveCSS('height', info.project.use.hasTouch ? '44px' : '36px');
   // A real user scrolls the field into view before tapping it. A scroll closes fixed menus.
-  // Start at the scrollport edge. Applying the first filter can add a Clear row above.
   await menu.evaluate((el) => {
     el.scrollIntoView({ block: 'end' });
-    el.closest('.cgf-clusters')!.scrollBy(0, 12);
+    el.closest('.binder-panel')!.scrollBy(0, 12);
   });
   await expect(menu).toBeInViewport({ ratio: 1 });
   await menu.click();
@@ -159,12 +245,12 @@ test.describe('collection filter panel on a phone', () => {
         return (x + 0.05) / (y + 0.05);
       };
       const panel = rgb(
-        getComputedStyle(document.querySelector('app-collection-detail .cgf-clusters')!)
+        getComputedStyle(document.querySelector('app-collection-detail .binder-panel')!)
           .backgroundColor,
       );
       return Array.from(
         document.querySelectorAll<HTMLElement>(
-          'app-collection-detail .cgf-clusters [data-chips="rarities"] button:not(.is-active)',
+          'app-collection-detail .binder-panel [data-chips="rarities"] button:not(.is-active)',
         ),
       ).map((e) => {
         const s = getComputedStyle(e);

@@ -37,6 +37,8 @@ export interface FilterChip {
         [class.text-chip]="!c.symbol && !c.rarity"
         [class.is-narrow]="narrow && !c.symbol && !c.rarity"
         [class.is-active]="active.has(c.code)"
+        [attr.aria-label]="toggleable ? (c.title ?? c.label ?? c.code) : null"
+        [attr.aria-pressed]="toggleable ? active.has(c.code) : null"
         [title]="c.title ?? c.label ?? c.code"
         (click)="toggled.emit(c.code)"
       >
@@ -54,6 +56,7 @@ export class FilterChipsComponent {
   @Input() active: ReadonlySet<string> = new Set<string>();
   @Input() label: string | null = null;
   @Input() narrow = false;
+  @Input() toggleable = false;
 
   @Output() toggled = new EventEmitter<string>();
 

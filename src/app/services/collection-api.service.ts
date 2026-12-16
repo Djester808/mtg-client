@@ -89,6 +89,13 @@ export class CollectionApiService {
 
   constructor(private http: HttpClient) {}
 
+  filterChoices(id: string, tagPrefix: string) {
+    return this.http.post<{ types: string[]; tags: string[] }>(
+      `${this.base}/${encodeURIComponent(id)}/filter-choices`,
+      { tagPrefix },
+    );
+  }
+
   /** Matches CSV or text rows without changing the collection. */
   previewImport(
     id: string,
