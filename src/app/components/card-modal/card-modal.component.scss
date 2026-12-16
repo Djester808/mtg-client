@@ -637,6 +637,7 @@
 .modal-info-tab {
   flex: 1 0 auto;
   min-height: var(--ctl-h);
+  scroll-margin-block: 4px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;

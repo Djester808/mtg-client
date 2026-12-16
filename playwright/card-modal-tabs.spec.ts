@@ -63,10 +63,11 @@ for (const host of ['collection', 'deck']) {
         }
         await buttons.first().press('Enter');
         await expect(buttons.first()).toBeFocused();
-        await expect(buttons.first()).toBeInViewport({ ratio: 0.99 });
+        // Half a pixel hidden at the sheet edge clips the keyboard focus ring.
+        await expect(buttons.first()).toBeInViewport({ ratio: 1 });
         for (let i = 1; i < (await buttons.count()); i++) await page.keyboard.press('Tab');
         await expect(last).toBeFocused();
-        await expect(last).toBeInViewport({ ratio: 0.99 });
+        await expect(last).toBeInViewport({ ratio: 1 });
         await page.keyboard.press('Enter');
         await expect(last).toHaveClass(/is-active/);
         await expect(body).toHaveJSProperty('scrollLeft', 0);
