@@ -22,7 +22,8 @@ test('double-faced tiles keep Flip and both quantity pairs reachable', async ({
   page,
   context,
 }, info) => {
-  test.skip(info.project.name !== 'desktop-1280', 'pointer controls');
+  const phone = info.project.name === 'se-375';
+  test.skip(!phone && info.project.name !== 'desktop-1280', 'pointer and phone controls');
   await answerDetail(page);
   const data = JSON.parse(detail);
   data.cards[0].cardDetails.imageUriNormalBack = data.cards[1].cardDetails.imageUriNormal;
@@ -42,6 +43,15 @@ test('double-faced tiles keep Flip and both quantity pairs reachable', async ({
     .first();
   const flip = tile.getByTitle('Flip card');
   await expect(flip).toBeVisible();
+  if (phone) {
+    const rect = (await flip.boundingBox())!;
+    expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+    await flip.tap();
+    await expect(flip).toHaveClass(/is-flipped/);
+    await expect(page.locator('.qty-sheet-details')).toBeHidden();
+    noUnansweredApi(api);
+    return;
+  }
   await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
   await page.evaluate(() => document.fonts.ready);
   for (const zoom of [1, 0.5, 0.75, 1.5, 2]) {
@@ -58,6 +68,13 @@ test('double-faced tiles keep Flip and both quantity pairs reachable', async ({
     await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
     const buttons = tile.locator('.ct-flip, .card-bottom .ctrl-btn');
     await expect(buttons).toHaveCount(5);
+    const sizes = await buttons.evaluateAll((items) =>
+      items.map((el) => {
+        const { width, height } = el.getBoundingClientRect();
+        return Math.min(width, height);
+      }),
+    );
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(36);
     await expect
       .poll(
         () =>

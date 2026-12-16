@@ -6694,6 +6694,11 @@ app-deck-detail {
 
 // Keep Flip clear of the collection's quantity strip. Touch uses a separate sheet.
 app-collection-detail .card-tile {
+  .ct-flip {
+    min-width: var(--ctl-h);
+    min-height: var(--ctl-h);
+  }
+
   &.is-selectable .ct-flip {
     display: none;
   }
@@ -6702,8 +6707,6 @@ app-collection-detail .card-tile {
     .ct-flip {
       $offset: calc(5px * var(--card-zoom, 1));
       inset: $offset auto auto $offset;
-      min-width: 24px;
-      min-height: 24px;
     }
   }
 }
