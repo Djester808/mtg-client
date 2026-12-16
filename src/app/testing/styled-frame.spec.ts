@@ -110,6 +110,18 @@ describe('setPointer', () => {
     return [css('.sp-a').width, css('.sp-a').height, css('.sp-b').height, css('.sp-d').height];
   }
 
+  it('applies a touch rule even when it is the first rule in the sheet', async () => {
+    const f = await styledFrame(375, 667);
+    frames.push(f.frame);
+    const style = f.doc.createElement('style');
+    style.textContent = '@media (hover: none) { .first-rule { width: 44px } }';
+    f.doc.head.appendChild(style);
+    setPointer(f, 'touch');
+    expect(style.sheet!.cssRules.length).toBe(0);
+    f.doc.body.innerHTML = '<div class="first-rule"></div>';
+    expect(f.win.getComputedStyle(f.doc.querySelector('.first-rule')!).width).toBe('44px');
+  });
+
   it('applies every (hover: none) rule, in source order, for a finger', async () => {
     expect(await probe('touch')).toEqual(['44px', '44px', '20px', '50px']);
   });

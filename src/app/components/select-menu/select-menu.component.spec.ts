@@ -500,6 +500,12 @@ describe('SelectMenuComponent', () => {
     fixture.detectChanges();
 
     expect(document.querySelector('.app-menu-empty')!.textContent).toContain('Loading…');
+    const changed = jasmine.createSpy('valueChange');
+    component.valueChange.subscribe(changed);
+    key('ArrowDown');
+    key('Enter');
+    expect(component.open).toBeTrue();
+    expect(changed).not.toHaveBeenCalled();
   });
 
   // ---- The safe area (MtgEngine#259) ----------------------------------------------------
