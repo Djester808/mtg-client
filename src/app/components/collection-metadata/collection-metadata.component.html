@@ -55,9 +55,7 @@
     <fieldset class="cm-tags">
       <legend class="cm-tags-head">
         Tags
-        <span class="tag-count" [class.is-over]="tagsOver > 0"
-          >{{ tags.length }}/{{ maxTags }}</span
-        >
+        <span class="tag-count">{{ tags.length }}/{{ maxTags }}</span>
       </legend>
       <ul class="tag-chips" *ngIf="tags.length">
         <li class="tag-chip" *ngFor="let tag of tags; let i = index; trackBy: trackTag">
@@ -80,6 +78,7 @@
           autocomplete="off"
           enterkeyhint="done"
           [value]="tagDraft"
+          [attr.aria-describedby]="tagsOver >= 0 ? limitId : null"
           [disabled]="tags.length >= maxTags"
           (input)="tagDraft = $any($event.target).value"
           (keydown)="onTagKey($event)"
@@ -87,6 +86,7 @@
         <button
           type="button"
           class="tag-add"
+          [attr.aria-describedby]="tagsOver >= 0 ? limitId : null"
           [disabled]="tags.length >= maxTags"
           (click)="addTags()"
         >
@@ -95,9 +95,10 @@
       </div>
       <div aria-live="polite">
         <p class="tag-message" *ngIf="tagMessage()">{{ tagMessage() }}</p>
-        <p class="tag-limit" [id]="limitId" [class.is-over]="tagsOver > 0" *ngIf="tagsOver >= 0">
+        <p class="tag-limit" [id]="limitId" *ngIf="tagsOver >= 0">
           <ng-container *ngIf="tagsOver > 0; else atLimit"
-            >This card has {{ tags.length }} tags. Remove {{ tagsOver }} to save.</ng-container
+            >You can keep these {{ tags.length }} tags. Remove {{ tagsOver + 1 }} to add
+            another.</ng-container
           >
           <ng-template #atLimit
             >{{ maxTags }} of {{ maxTags }} tags. Remove one to add another.</ng-template
@@ -105,13 +106,7 @@
         </p>
       </div>
     </fieldset>
-    <!-- Disabled over the limit; aria-describedby gives the reason to a screen reader. -->
-    <button
-      type="submit"
-      class="cm-save"
-      [disabled]="busy() || details.invalid || tagsOver > 0"
-      [attr.aria-describedby]="tagsOver > 0 ? limitId : null"
-    >
+    <button type="submit" class="cm-save" [disabled]="busy() || details.invalid">
       {{ busy() ? 'Saving…' : 'Save card details' }}
     </button>
   </form>

@@ -90,10 +90,6 @@
 .tag-count {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
-  &.is-over {
-    color: #f87171;
-    font-weight: 600;
-  }
 }
 
 .tag-chips {
@@ -169,8 +165,4 @@
 .collection-metadata .tag-limit {
   margin: 0;
   font-size: calc(12px * var(--text-scale, 1));
-}
-
-.collection-metadata .tag-limit.is-over {
-  color: #f87171;
 }
