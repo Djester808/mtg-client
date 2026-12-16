@@ -11,6 +11,7 @@ import {
   NgZone,
   OnDestroy,
   Output,
+  ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -125,6 +126,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Output() suggestionPicked = new EventEmitter<string>();
   @Output() zoomIn = new EventEmitter<void>();
   @Output() zoomOut = new EventEmitter<void>();
+
+  @ViewChild(CollectionFiltersComponent) private collectionFilters?: CollectionFiltersComponent;
 
   private readonly allColorChips = COLOR_CHIPS;
 
@@ -382,6 +385,11 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   onClear(): void {
     this.filters.clear();
     this.changed();
+  }
+
+  /** The page's empty result: the token row's Clear all, then focus in the search box. */
+  clearToSearch(): void {
+    this.collectionFilters?.clear(true);
   }
 
   pick(name: string): void {
