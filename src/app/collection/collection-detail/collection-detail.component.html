@@ -38,7 +38,11 @@
         [insightsOpen]="showInsights"
         (insightsOpenChange)="showInsights = $event"
       >
-        <h1 class="header-name" toolsTitle>{{ col.name }}</h1>
+        <!-- Three lines at most; a longer name offers itself in full (MtgEngine#431). -->
+        <div class="header-title" toolsTitle appNameClamp=".header-name" #titleClamp="appNameClamp">
+          <h1 class="header-name">{{ col.name }}</h1>
+          <app-name-clamp-toggle *ngIf="titleClamp.clamped()" [clamp]="titleClamp" />
+        </div>
         <p class="header-desc" toolsDescription *ngIf="col.description">
           {{ col.description }}
         </p>

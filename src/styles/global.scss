@@ -113,8 +113,7 @@ body:has(.status-line.is-up)
   --ctl-pad-x-tight: 6px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
-  // A popover or menu's surface (the header's Export menu).
-  --ctl-popover-bg: #16161a;
+  // A popover or menu's shadow (styles/_popup-menu: the tile, content and Export menus).
   --ctl-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
 
   // Motion — Emil Kowalski's rules: UI under 300 ms, ease-out, only transform and opacity.

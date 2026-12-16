@@ -9,10 +9,6 @@
     .detail-body {
       min-height: 320px;
     }
-    .header-name {
-      max-height: 3lh;
-      overflow-y: auto;
-    }
   }
 
   // Computed grids reflow. A saved free board keeps its authored coordinates.
@@ -44,12 +40,18 @@
         minmax(min(100%, calc(78px * var(--card-zoom, 1))), 1fr)
       );
     }
+    // From $bp-nav, one row (MtgEngine#366, #429): back, cover, the title column, the five
+    // actions. The title column takes the room the actions leave, down to 10rem, and its name
+    // wraps (three lines, then "Show full name") before the row does. When even that does not
+    // fit (the largest text), the actions move to a row of their own under the back button,
+    // all five together, and stretch to its width.
     .detail-header {
       flex-wrap: wrap;
-      gap: 12px 16px;
+      gap: 12px;
     }
     .header-center {
-      flex: 1 1 240px;
+      flex: 1000 1 10rem;
+      min-width: 0;
     }
     .header-name,
     .header-desc {
@@ -57,8 +59,15 @@
       overflow-wrap: anywhere;
     }
     .header-right {
-      margin-left: auto;
-      flex-wrap: wrap;
+      display: flex;
+      flex: 1 0 auto;
+      justify-content: flex-end;
+    }
+    .header-actions {
+      flex: 1 0 auto;
+      > button {
+        flex: 1 0 auto;
+      }
     }
   }
 
@@ -158,55 +167,87 @@
       min-height: $tap-min;
     }
 
+    // Below $bp-nav (MtgEngine#429): the title shares the back button's row, and the meta
+    // line, the description and the five labelled actions take the full width under it, all
+    // on the back button's left edge. The back button is the shared control, so it is
+    // --ctl-h like the actions: 36 px with a mouse from $bp-phone, 44 px on a phone or touch.
     app-collection-detail .detail-shell > .detail-header {
       display: grid;
       grid-template-columns: max-content minmax(0, 1fr);
-      padding: 10px 16px;
+      align-items: center;
+      padding: 12px 16px;
       gap: 8px 12px;
       .header-cover {
         display: none;
       }
       .header-center {
-        grid-column: 1 / -1;
+        display: contents;
+      }
+      .back-btn {
+        grid-column: 1;
+        grid-row: 1;
+      }
+      .header-title {
+        grid-column: 2;
         grid-row: 1;
       }
       .header-name {
         font-size: calc(17px * var(--text-scale, 1));
         line-height: 1.25;
       }
-      .back-btn {
-        grid-column: 1;
-        grid-row: 2;
-        padding: 8px 10px;
-        min-height: $tap-min;
-      }
+      .header-center > :not(.header-title),
       .header-right {
-        grid-column: 2;
-        grid-row: 2;
-        justify-content: end;
-        gap: 8px;
+        grid-column: 1 / -1;
       }
-      // Let the title share the back button's row. Metadata and the five labelled
-      // actions can then use the full phone width, even with an optional status line.
-      @include upto($bp-phone) {
-        .header-center {
-          display: contents;
+      // The action row measures itself in its own label size, so the text setting moves
+      // the points where it rearranges. Never one action alone on a row: all five in one row
+      // when they fit, else three over two; when not even three fit (the largest text on the
+      // narrowest phone) two by two, with Add cards, the primary action, across the last row.
+      .header-right {
+        container: header-actions / inline-size;
+        font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+      }
+      .header-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    // The widths, measured at 85-160% text. The labels are system-ui, so their width depends
+    // on the platform's face (Verdana-wide faces run 30% past Segoe UI); they are counted in
+    // `ch`, which a container query reads from the container's own font, and the icons,
+    // caret, padding and gaps in em and px. Three equal buttons are as wide as Export:
+    // its icon, caret and gaps (2.7em), its label (up to 5.63ch, Arial and Roboto; Segoe
+    // 5.4ch), 2 x --ctl-pad-x and border; with two 8 px gaps, 5.3em + 16.9ch + 136px.
+    // Without the leading icons (1em + 6 px each) that is 2.3em + 16.9ch + 118px. Five are as
+    // wide as Add cards (label up to 8.8ch): 4.5em + 44ch + 200px. Where three fit only
+    // without icons, the icons go (labels and Export's caret stay), so a 320 px phone still
+    // gets three over two rather than a lone button.
+    @container header-actions (width < calc(5.3em + 16.9ch + 136px)) {
+      app-collection-detail .header-actions > button > i.bi:not(.export-caret) {
+        display: none;
+      }
+    }
+    @container header-actions (width < calc(2.3em + 16.9ch + 122px)) {
+      app-collection-detail .detail-header .header-actions > :last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
+    }
+    @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
+      app-collection-detail .detail-shell > .detail-header .header-actions:has(> :nth-child(5)) {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        > * {
+          grid-column: span 2;
         }
-        .back-btn {
-          grid-row: 1;
+        > :nth-child(n + 4) {
+          grid-column: span 3;
         }
-        .header-name {
-          grid-column: 2;
-          grid-row: 1;
-        }
-        .header-center > :not(h1),
-        .header-right {
-          grid-column: 1 / -1;
-          grid-row: auto;
-        }
-        .header-right {
-          justify-content: stretch;
-        }
+      }
+    }
+    @container header-actions (width >= calc(4.5em + 44ch + 204px)) {
+      app-collection-detail .detail-shell > .detail-header .header-actions {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
       }
     }
 

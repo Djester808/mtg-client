@@ -253,7 +253,7 @@ describe('CollectionDetailComponent — header', () => {
     ]);
     const center = header.querySelector('.header-center')!;
     expect(Array.from(center.children).map((c) => c.className.split(' ')[0])).toEqual([
-      'header-name',
+      'header-title',
       'tools-meta',
       'header-desc',
     ]);
