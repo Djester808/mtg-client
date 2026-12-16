@@ -15,6 +15,8 @@ import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { StorageLocationsService } from '../../services/storage-locations.service';
+import { BinderLocations } from '../../services/binder-locations';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
@@ -1097,6 +1099,32 @@ describe('CollectionDetailComponent — location view', () => {
     boxes.load.calls.reset();
     TestBed.overrideProvider(StorageLocationsService, { useValue: boxes });
   });
+  it('keeps boxes distinct offline and refreshes names on re-entry after reconnect', () => {
+    let offline = true;
+    TestBed.overrideProvider(OfflineNoticeService, { useValue: { offline: () => offline } });
+    const col = makeCollection(cards);
+    show(TestBed.inject(MockStore), col);
+    const page = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+    page.ngOnInit();
+    page.setGroupMode('location');
+    expect(boxes.load).not.toHaveBeenCalled();
+    expect(
+      page
+        .getGroups(col)
+        .map((group) => group.key)
+        .sort(),
+    ).toEqual(['b', 'd']);
+    offline = false;
+    page.setGroupMode('none');
+    expect(boxes.load).not.toHaveBeenCalled();
+    page.setGroupMode('location');
+    expect(boxes.load.calls.count()).toBe(1);
+    page.setGroupMode('none');
+    expect(boxes.load.calls.count()).toBe(1);
+    page.setGroupMode('location');
+    expect(boxes.load.calls.count()).toBe(2);
+    expect(page.getGroups(col).map((group) => group.label)).toEqual(['Binder', 'Deck']);
+  });
   for (const paged of [true, false])
     it(
       'separates copies across boxes and restores Merge printings for ' +
@@ -1135,8 +1163,10 @@ describe('CollectionDetailComponent — location view', () => {
       (TestBed.inject(PreferencesApiService).load as jasmine.Spy).and.returnValue(
         of({ collectionGroup: 'location' }),
       );
-      const page = TestBed.createComponent(CollectionDetailComponent).componentInstance;
+      const fixture = TestBed.createComponent(CollectionDetailComponent);
+      const page = fixture.componentInstance;
       page.ngOnInit();
+      expect(fixture.debugElement.injector.get(BinderLocations).enabled()).toBe(!wishlist);
       expect(page.groupMode).toBe(wishlist ? 'none' : 'location');
       expect(boxes.load.calls.count()).toBe(wishlist ? 0 : 1);
       show(TestBed.inject(MockStore), { ...col });
