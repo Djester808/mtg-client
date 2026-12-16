@@ -287,6 +287,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** The failure panel's Try again: the same search, now. */
   retrySearch(): void {
+    // mutation-gate equivalent `this.searchAttempt--`: any change of the count lets the search through
     this.searchAttempt++;
     this.filterChange$.next();
   }

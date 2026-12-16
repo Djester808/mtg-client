@@ -151,6 +151,17 @@ describe('deckReducer', () => {
       expect(deckReducer(failed, DeckActions.loadDeck({ id: 'deck-2' })).failedDeckId).toBeNull();
     });
 
+    it('stops loading however a load settles, so a retry’s busy state always ends', () => {
+      const loading = { ...initialState(), loading: true };
+
+      expect(fail(loading).loading).toBeFalse();
+      expect(failDeck(loading).loading).toBeFalse();
+      expect(deckReducer(loading, DeckActions.loadDecksSuccess({ decks: [] })).loading).toBeFalse();
+      expect(
+        deckReducer(loading, DeckActions.loadDeckSuccess({ deck: makeDeckDetail() })).loading,
+      ).toBeFalse();
+    });
+
     it('clears the failure when the deck arrives', () => {
       const state = deckReducer(
         failDeck(initialState()),

@@ -373,6 +373,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   /** Server writes are off while the status line is up (MtgEngine#445). */
   private readonly offline = inject(OfflineNoticeService).offline;
   private readonly failedDeckId = inject(Store).selectSignal(selectFailedDeckId);
+  // mutation-gate equivalent `signal("Stryker was here!")`: ngOnInit sets the id before the template reads it
   private readonly deckIdSignal = signal('');
   /** This deck did not load and there is no saved copy: the error panel, not "Loading…". */
   readonly deckLoadFailed = computed(() => this.failedDeckId() === this.deckIdSignal());

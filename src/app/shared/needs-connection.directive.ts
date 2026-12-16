@@ -19,11 +19,13 @@ export class NeedsConnectionDirective {
   private readonly offline = inject(OfflineNoticeService).offline;
 
   /** True when the control is off for a reason of its own as well. */
+  // mutation-gate equivalent `"Stryker was here!"`: only `true` disables; any other value is the bare attribute
   @Input() appNeedsConnection: boolean | '' = '';
   /** The control's own tooltip, shown whenever the connection is not the reason. */
   @Input() title: string | null = null;
 
   @HostBinding('attr.disabled') get disabled(): '' | null {
+    // mutation-gate equivalent `"Stryker was here!"`: a present disabled attribute disables, whatever its value
     return this.offline() || this.appNeedsConnection === true ? '' : null;
   }
 

@@ -57,6 +57,7 @@ export class OfflineNoticeService {
    */
   serverUnreachable(): void {
     // A device with no connection is told so, not that the server is down.
+    // mutation-gate equivalent `this.window.navigator`: a browser always has its window
     if (this.window?.navigator.onLine === false) return this.wentOffline();
     if (this.toasts.status() !== null) return;
     this.toasts.setStatus('Can’t reach the server. Changes won’t save until it’s back.');

@@ -7,7 +7,11 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { tap } from 'rxjs/operators';
-import { CardSearchPanelComponent, setMenuPlacement } from './card-search-panel.component';
+import {
+  CardSearchPanelComponent,
+  searchFailure,
+  setMenuPlacement,
+} from './card-search-panel.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
@@ -1179,6 +1183,13 @@ describe('CardSearchPanelComponent — a search that failed', () => {
     expect(text()).toContain('Card data is updating.');
     expect(text()).not.toContain('No cards found');
   }));
+
+  it('asks the user to try again when the failure carries no reason of its own', () => {
+    expect(searchFailure(new Error('boom'))).toEqual({
+      heading: 'Search didn’t work',
+      message: 'Try again in a moment.',
+    });
+  });
 
   it('still says "No cards found" when the search worked and matched nothing', fakeAsync(() => {
     initComponent(fixture);
