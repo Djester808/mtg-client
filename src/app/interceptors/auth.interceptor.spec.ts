@@ -122,6 +122,29 @@ describe('authInterceptor', () => {
       store.dispatch(AuthActions.loginSuccess({ token: 'old-jwt', username: 'Nissa' })),
     );
 
+    const passesThrough = (url: string, status: number, headers?: Record<string, string>) => {
+      const seen: { error?: HttpErrorResponse } = {};
+      http.get(url, { headers }).subscribe({ error: (e: HttpErrorResponse) => (seen.error = e) });
+      backend.expectOne(url).flush(null, { status, statusText: 'No' });
+      backend.expectNone('/api/auth/refresh');
+      expect(seen.error?.status).toBe(status);
+      expect(seen.error?.url).toBe(url);
+    };
+
+    it('hands any other failure straight to the caller', () => passesThrough('/api/decks', 500));
+
+    it('leaves a 401 on a request that carried its own token to the caller', () =>
+      passesThrough('/api/matches', 401, { Authorization: 'Bearer seat-jwt' }));
+
+    it('never refreshes for a 401 from the auth endpoints themselves', () =>
+      passesThrough('/api/auth/sessions', 401));
+
+    it('does not refresh for a request sent while signed out', () => {
+      store.dispatch(AuthActions.logout());
+      backend.expectOne('/api/auth/logout').flush(null);
+      passesThrough('/api/decks', 401);
+    });
+
     it('replays the request once with the refreshed token and hands the caller its data', () => {
       const seen = send('/api/storage-locations');
       backend.expectOne('/api/storage-locations').flush(null, expired);
