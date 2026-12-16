@@ -58,7 +58,7 @@ import { BinderGroup, BinderLocations } from '../../services/binder-locations';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CardFilters } from '../../models/card-filters';
 import { CardLanguagesService } from '../../services/card-languages.service';
-import { printingOption, setCodeOption } from '../../utils/printing-options';
+import { CollectionPrintingOptions } from './collection-printing-options';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CollectionBulkToolsComponent } from '../../components/collection-bulk-tools/collection-bulk-tools.component';
@@ -582,7 +582,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     // Grouped: picking a set only changes which of your copies the tile shows (the value
     // is a row id, not a printing). Re-pinning the row here would silently rewrite what
     // set you own, which is not what was asked.
-    if (this.usesGroupedPicker(card.oracleId)) {
+    if (this.groupedRows(card.oracleId)) {
       this.groupChoice.set(card.oracleId, scryfallId);
       this.cdr.markForCheck();
       return;
@@ -606,55 +606,14 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     );
   }
 
+  private readonly tilePrintings = new CollectionPrintingOptions();
+
   printingOptions(card: CollectionCardDto): SelectMenuOption[] {
-    // Grouped: the choice is which owned printing to show, so only those are offered.
-    if (this.usesGroupedPicker(card.oracleId)) return this.groupPrintingOptions(card.oracleId);
-
-    // Ungrouped, a tile *is* one row — one printing you own — so the same rule applies as
-    // when grouped: the picker offers what you own, not the whole catalogue. One option
-    // means singlePrintingLabel renders it as static text. Listing every printing in
-    // existence here made a card you own in one set look like a five-way choice.
-    return this.ownedPrintingOption(card);
+    const rows = this.groupedRows(card.oracleId);
+    return this.tilePrintings.forTile(card, rows, this.printings.cached(card.oracleId));
   }
 
-  private ownedOptionCache = new Map<
-    string,
-    { row: CollectionCardDto; printings: PrintingDto[] | null; opts: SelectMenuOption[] }
-  >();
-
-  private ownedPrintingOption(card: CollectionCardDto): SelectMenuOption[] {
-    const cached = this.printings.cached(card.oracleId);
-    const hit = this.ownedOptionCache.get(card.id);
-    if (hit && hit.row === card && hit.printings === cached) return hit.opts;
-
-    const p = card.scryfallId ? cached?.find((x) => x.scryfallId === card.scryfallId) : undefined;
-    const value = card.scryfallId ?? card.id;
-    const opts: SelectMenuOption[] = p
-      ? [printingOption(p, { value })]
-      : card.cardDetails?.setCode
-        ? [setCodeOption(value, card.cardDetails.setCode)]
-        : [];
-    this.ownedOptionCache.set(card.id, { row: card, printings: cached, opts });
-    return opts;
-  }
-
-  /**
-   * The label for a card with exactly one printing, or null when a picker is warranted.
-   * Only reports once the printings have actually loaded — the placeholder list built
-   * above is a single entry too, and treating that as "only one printing" would freeze
-   * the picker away before the real list arrived. Mirrors the search panel's helper.
-   */
-  /**
-   * The label for a card with nothing to choose between, or null when a picker is
-   * warranted. One rule for both modes, read off the option list the picker would be
-   * given: exactly one option is plain text, anything else is a menu. Deriving it from
-   * the options rather than from a second, parallel condition is what stops the two
-   * from disagreeing — which is how a grouped card with two printings ended up rendering
-   * as static text with no way to reach the other one.
-   *
-   * Zero options is a menu on purpose: that is the not-yet-loaded state, and freezing it
-   * to text would strand the card on whatever printing happened to be showing.
-   */
+  /** A lone option is static text. An empty menu can still load printing details on open. */
   singlePrintingLabel(card: CollectionCardDto): string | null {
     const opts = this.printingOptions(card);
     return opts.length === 1 ? opts[0].label : null;
@@ -760,52 +719,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** True when this card actually has copies in more than one set. */
   isGrouped(oracleId: string): boolean {
-    return this.groupSameCard && (this.groupMembers.get(oracleId)?.length ?? 0) > 1;
+    return (this.groupedRows(oracleId)?.length ?? 0) > 1;
   }
 
-  /**
-   * Whether the tile's picker is offering owned rows rather than every printing. True
-   * for any card the grouping pass has seen, including one owned in a single set — the
-   * picker must not silently switch meaning between "your copies" and "all printings"
-   * depending on how many you happen to own.
-   */
-  private usesGroupedPicker(oracleId: string): boolean {
-    return this.groupSameCard && this.groupMembers.has(oracleId);
-  }
-
-  private groupOptionsCache = new Map<
-    string,
-    { rows: CollectionCardDto[]; printings: PrintingDto[] | null; opts: SelectMenuOption[] }
-  >();
-
-  /**
-   * The owned printings of a grouped card. Unlike the ungrouped picker — which lists
-   * every printing in existence so you can re-pin a row — this lists only what you own,
-   * because the choice here is "which of mine do I want to look at".
-   *
-   * Keyed by row id, not printing id: a row that pins no printing still represents copies
-   * you own, and keying on the printing dropped those rows out of the list entirely.
-   */
-  private groupPrintingOptions(oracleId: string): SelectMenuOption[] {
-    const rows = this.groupMembers.get(oracleId) ?? [];
-    const cached = this.printings.cached(oracleId);
-    const hit = this.groupOptionsCache.get(oracleId);
-    // Keyed on the printings too. Keying on the rows alone meant options built before the
-    // printings finished loading were never rebuilt, so they kept the degraded label
-    // ("DBL" with no collector number) for the life of the page.
-    if (hit && hit.rows === rows && hit.printings === cached) return hit.opts;
-
-    const opts = rows.map((r) => {
-      const p = r.scryfallId ? cached?.find((x) => x.scryfallId === r.scryfallId) : undefined;
-      // The copy count only earns its place when there is more than one row to compare.
-      const suffix =
-        rows.length > 1 ? ` ×${r.quantity + r.quantityFoil + (r.quantityEtched ?? 0)}` : '';
-      return p
-        ? printingOption(p, { value: r.id, suffix })
-        : setCodeOption(r.id, r.cardDetails?.setCode, suffix);
-    });
-    this.groupOptionsCache.set(oracleId, { rows, printings: cached, opts });
-    return opts;
+  /** A grouped picker uses row IDs even if the card has only one owned printing. */
+  private groupedRows(oracleId: string): CollectionCardDto[] | undefined {
+    return this.groupSameCard ? this.groupMembers.get(oracleId) : undefined;
   }
 
   /** What the tile's picker is currently set to — the row when grouped, else the printing. */
