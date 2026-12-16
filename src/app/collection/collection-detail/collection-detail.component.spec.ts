@@ -1109,6 +1109,7 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
     ]);
     show(store, makeCollection([known]));
     component.toggleGroupSameCard();
+    expect(component.isGrouped(known.oracleId)).toBeFalse();
     expect(component.singlePrintingLabel(known)).toBe('LEA');
     expect(component.printingOptions(known)[0].value).toBe('unbound');
   });
@@ -1177,6 +1178,21 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
     component.toggleGroupSameCard();
 
     expect(component.singlePrintingLabel(col.cards[0])).not.toBeNull();
+  });
+
+  it('keeps an ungrouped set change on the owned row with its original quantities', () => {
+    const card = makeCollectionCard({ id: 'r1', quantity: 2, quantityFoil: 3 });
+    show(store, makeCollection([card]));
+    const cached = TestBed.inject(PrintingsService).cached as jasmine.Spy;
+    cached.and.returnValue([{ scryfallId: 'alternate' }]);
+    component.onSetChange(card, 'alternate');
+    expect(store.dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'r1',
+        request: { quantity: 2, quantityFoil: 3, scryfallId: 'alternate' },
+      }),
+    );
   });
 
   it('switching the grouped picker changes the shown printing without touching the data', () => {
