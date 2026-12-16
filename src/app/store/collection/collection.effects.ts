@@ -262,8 +262,9 @@ export class CollectionEffects {
   moveCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCard),
-      concatMap(({ collectionId, cardId, request, targetName }) =>
-        this.api.moveCard(collectionId, cardId, request).pipe(
+      concatMap(({ collectionId, cardId, request, targetName, cardName }) =>
+        // The undo banner is the move's one confirmation, with Undo on it (MtgEngine#441).
+        this.api.moveCard(collectionId, cardId, request, `Moved ${cardName} to ${targetName}`).pipe(
           map((result) =>
             CollectionActions.moveCardSuccess({
               collectionId,
@@ -451,26 +452,21 @@ export class CollectionEffects {
     { dispatch: false },
   );
 
-  // Moves and merges are the two actions whose result isn't visible on the page you are
-  // on (the copies land somewhere else), so they confirm in words as well as motion.
+  // A merge's result isn't visible on the page you are on (the copies land somewhere else),
+  // so it confirms in words. A move says so in the undo banner instead, one message with
+  // Undo on it rather than a toast beside it (MtgEngine#441).
   notifyTransferSuccess$ = createEffect(
     () =>
       this.actions$.pipe(
-        ofType(CollectionActions.moveCardSuccess, CollectionActions.mergeCollectionsSuccess),
-        tap((action) => {
-          if (action.type === CollectionActions.moveCardSuccess.type) {
-            const moved = action.result.target;
-            const name = moved.cardDetails?.name ?? 'Card';
-            this.toast.show(`Moved ${name} to ${action.targetName}`, 'success');
-          } else {
-            const { cardsMoved, cardsFolded, copiesTransferred } = action.result;
-            const rows = cardsMoved + cardsFolded;
-            this.toast.show(
-              `Merged ${copiesTransferred} ${copiesTransferred === 1 ? 'copy' : 'copies'} ` +
-                `(${rows} ${rows === 1 ? 'card' : 'cards'}) into ${action.targetName}`,
-              'success',
-            );
-          }
+        ofType(CollectionActions.mergeCollectionsSuccess),
+        tap(({ result, targetName }) => {
+          const { cardsMoved, cardsFolded, copiesTransferred } = result;
+          const rows = cardsMoved + cardsFolded;
+          this.toast.show(
+            `Merged ${copiesTransferred} ${copiesTransferred === 1 ? 'copy' : 'copies'} ` +
+              `(${rows} ${rows === 1 ? 'card' : 'cards'}) into ${targetName}`,
+            'success',
+          );
         }),
       ),
     { dispatch: false },

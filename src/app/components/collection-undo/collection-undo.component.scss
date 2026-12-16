@@ -6,8 +6,9 @@
 .collection-undo-error {
   position: fixed;
   // Off the home indicator and a landscape corner, not just the glass. An offset, not
-  // padding, so the safe-area-padding mixin does not apply.
-  bottom: calc(16px + var(--safe-bottom));
+  // padding, so the safe-area-padding mixin does not apply. Select mode's dock publishes its
+  // height, so the banner sits above Done and never over "← Collections" (MtgEngine#441).
+  bottom: calc(16px + var(--safe-bottom) + var(--selection-dock, 0px));
   right: calc(16px + var(--safe-right));
   z-index: 1400;
   box-sizing: border-box;
@@ -45,19 +46,7 @@ button {
   }
 }
 
-// Keep the selection actions available for the next batch while Undo is offered.
-:host-context(body:has(app-collection-select-bar)) .collection-undo-banner {
-  top: calc(var(--nav-top) + 16px + var(--prior-notice-height, 0px));
-  bottom: auto;
-  span {
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-}
-
-// Edit offers its own Undo for five seconds. Allow two lines and a touch control.
-:host-context(body:has(.bulk-undo-notice)) {
-  --prior-notice-height: max(84px, 7em);
+.is-notice:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

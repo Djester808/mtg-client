@@ -53,10 +53,4 @@ export class CollectionMetadataApiService {
       })
       .pipe(tap((result) => this.ownership.applyChanges(result.changes ?? null)));
   }
-  /** Undo puts back rows this page never saw, so the owned counts reload. */
-  undo(token: string) {
-    return this.http
-      .post<void>(`/api/collections/undo/${token}`, {})
-      .pipe(tap(() => this.ownership.invalidate()));
-  }
 }

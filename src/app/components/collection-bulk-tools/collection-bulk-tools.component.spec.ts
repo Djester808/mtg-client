@@ -6,6 +6,7 @@ import { CollectionOwnershipService } from '../../services/collection-ownership.
 import { CollectionCardsChangedDto } from '../../models/collection.models';
 import { saveAuth, clearAuth } from '../../services/auth-storage';
 import { BulkEditAction } from '../../services/collection-metadata-api.service';
+import { CollectionUndoService } from '../../services/collection-undo.service';
 
 // A bulk edit answers with what it changed (MtgEngine#115), so the page and the owned-card
 // counts take that in place: one request, no /owned and no /query after it.
@@ -67,10 +68,10 @@ describe('CollectionBulkToolsComponent', () => {
     http.expectNone('/api/collections/col/query');
     expect(emitted).toEqual([changes]);
     expect(owned.count('o', 'p')).toEqual({ normal: 3, foil: 0, etched: 0 });
-    expect(tools.notice()).toBe('Removed 1 card.');
+    expect(TestBed.inject(CollectionUndoService).offer()?.label).toBe('Removed 1 card');
   });
 
-  it('asks for the page and the owned counts again after an undo', () => {
+  it('asks for the owned counts and the collection again after an undo from the banner', () => {
     const tools = open('tag');
     tools.apply();
     http.expectOne('/api/collections/col/cards/bulk').flush({
@@ -80,11 +81,14 @@ describe('CollectionBulkToolsComponent', () => {
       changes: { rows: [row], removedIds: [], summary },
     });
     expect(owned.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 0 });
-    tools.undo();
+    const undo = TestBed.inject(CollectionUndoService);
+    const refreshed: string[][] = [];
+    undo.completed.subscribe((ids) => refreshed.push(ids));
+    undo.undo(undo.offer()!);
     http.expectOne('/api/collections/undo/t').flush(null);
     http.expectOne('/api/collections/owned').flush([]);
-    expect(emitted.length).toBe(2);
-    expect(emitted[1]).toBeNull();
+    expect(refreshed).toEqual([['col']]);
+    expect(emitted.length).toBe(1);
   });
 
   // MtgEngine#350: apply() is the last line of defence; the button state is not the only caller.

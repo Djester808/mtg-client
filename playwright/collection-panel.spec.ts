@@ -54,6 +54,10 @@ test('bulk picker keeps keyboard focus through Cancel, confirmation and named Un
   const move = page.locator('.select-move-btn');
   await move.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Move 1 card' });
+  // Nine destinations: focus starts in the search box, not on the icon-only Close (MtgEngine#82).
+  const search = dialog.getByRole('textbox', { name: 'Search collections' });
+  await expect(search).toBeFocused();
+  await search.press('Shift+Tab');
   const close = dialog.getByRole('button', { name: 'Close' });
   await expect(close).toBeFocused();
   await close.press('Shift+Tab');
@@ -62,11 +66,10 @@ test('bulk picker keeps keyboard focus through Cancel, confirmation and named Un
   await cancel.press('Enter');
   await expect(move).toBeFocused();
   await move.press('Enter');
-  await close.press('Escape');
+  await search.press('Escape');
   await expect(move).toBeFocused();
   await move.press('Enter');
   await expect(dialog.getByRole('radio')).toHaveCount(9);
-  const search = dialog.getByRole('textbox', { name: 'Search collections' });
   await search.fill('trade');
   await search.press('Tab');
   await page.keyboard.press('Space');

@@ -65,6 +65,9 @@ export class CollectionPickerDialogComponent implements OnChanges {
   selectedId: string | null = null;
   checked = false;
   search = '';
+  private static opened = 0;
+  /** The dialog is named by its own title (aria-labelledby), unique per open dialog. */
+  readonly titleId = 'picker-title-' + ++CollectionPickerDialogComponent.opened;
 
   /** Rows rendered at once. Past this the list stops being scannable and the search earns its place. */
   private static readonly VISIBLE_LIMIT = 8;

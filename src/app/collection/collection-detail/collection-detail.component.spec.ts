@@ -415,6 +415,75 @@ describe('Collection selection on the visible page', () => {
     expect(page.moves.selectedIds.size).toBe(0);
   });
 
+  // mtg-client#125 review blocker: with one of two selected cards filtered away, Edit offered
+  // "Remove 2 cards" and would have deleted the card nobody could see.
+  it('counts, edits and removes only the selected cards the filter still shows', async () => {
+    const { host, click, page, fixture } = await selecting(makeCollection([bolt, other]));
+    const tiles = host.querySelectorAll<HTMLButtonElement>('.tile-select');
+    tiles[0].click();
+    tiles[1].click();
+    fixture.detectChanges();
+    expect(host.querySelector('.select-count')?.textContent?.trim()).toBe('2 selected');
+    page.filters.query = 'bolt';
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(host.querySelectorAll('.tile-select').length).toBe(1);
+    expect(host.querySelector('.select-count')?.textContent?.trim()).toBe('1 selected');
+    click('.select-edit-btn');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(document.querySelector('#bulk-title')?.textContent?.trim()).toBe('Edit 1 selected card');
+    (document.querySelector('#bulk-remove') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const remove = document.querySelector('.bulk-panel button[type=submit]') as HTMLButtonElement;
+    expect(remove.textContent?.trim()).toBe('Remove 1 card');
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    remove.click();
+    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null);
+  });
+
+  // MtgEngine#367 AC3, read from the rendered page: the motion table's values and the ring.
+  it('draws the checkbox, tick, ring and bar with the select-mode motion and sizes', async () => {
+    const { host, click } = await selecting();
+    click('.tile-select');
+    const bar = getComputedStyle(host.querySelector('.select-bar')!);
+    expect(bar.animationDuration).toBe('0.28s');
+    expect(bar.animationTimingFunction).toBe('cubic-bezier(0.23, 1, 0.32, 1)');
+    const box = host.querySelector('.tile-select i') as HTMLElement;
+    const check = getComputedStyle(box);
+    expect(check.animationDuration).toBe('0.15s');
+    expect(check.animationTimingFunction).toBe('cubic-bezier(0.23, 1, 0.32, 1)');
+    expect(check.borderTopWidth).toBe('2px');
+    expect(check.borderTopLeftRadius).toBe('6px');
+    // Layout size, not the rect: the check-in scale is still running here.
+    expect(box.offsetWidth).toBe(22);
+    expect(box.offsetHeight).toBe(22);
+    expect(getComputedStyle(box, '::before').animationDuration).toBe('0.18s');
+    const target = host.querySelector('.tile-select')!.getBoundingClientRect();
+    expect(target.width).toBeGreaterThanOrEqual(36);
+    expect(target.height).toBeGreaterThanOrEqual(36);
+    const ring = getComputedStyle(host.querySelector('.card-tile.is-selected')!, '::after');
+    expect(ring.borderTopWidth).toBe('3px');
+    expect(ring.borderTopColor).toBe('rgb(184, 0, 224)');
+  });
+
+  it('marks Done as where focus goes after an undo empties the selection', async () => {
+    const { button } = await selecting();
+    expect(button('.select-done').hasAttribute('data-undo-focus')).toBeTrue();
+  });
+
+  // MtgEngine#441: the fixed undo banner stands on the dock's measured height.
+  it('publishes the dock height for the undo banner and takes it back on Done', async () => {
+    const { host, click } = await selecting();
+    const root = document.documentElement.style;
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    const bar = host.querySelector('app-collection-select-bar') as HTMLElement;
+    expect(bar.offsetHeight).toBeGreaterThan(0);
+    expect(root.getPropertyValue('--selection-dock')).toBe(bar.offsetHeight + 'px');
+    click('.select-done');
+    expect(root.getPropertyValue('--selection-dock')).toBe('');
+  });
+
   it('retains only visible row IDs after reloading or changing the server page', async () => {
     const { store, page } = await selecting();
     page.moves.selectAll([bolt, other]);
@@ -631,7 +700,8 @@ describe('CollectionDetailComponent — move into a new collection', () => {
       }),
     );
     fixture.detectChanges();
-    expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('0 selected');
+    // Select mode stays on after a move (MtgEngine#367), ready for the next batch.
+    expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('Click cards to select');
     expect(el.querySelector('.picker-confirm')).toBeNull();
     TestBed.resetTestingModule();
   });
@@ -662,6 +732,7 @@ describe('CollectionDetailComponent — move into a new collection', () => {
           cardId: 'c1',
           request: { targetCollectionId: 'col-new' },
           targetName: 'Trades',
+          cardName: 'Card',
         }),
       ],
     ]);

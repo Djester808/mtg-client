@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionBulkToolsComponent } from './collection-bulk-tools.component';
+import { CollectionUndoService } from '../../services/collection-undo.service';
 
 // MtgEngine#343: the Tag field exists only for "Add tag" / "Remove tag". Fields the chosen
 // action does not show must never keep the submit button disabled.
@@ -227,7 +228,7 @@ describe('CollectionBulkToolsComponent form', () => {
     req.flush({ undoToken: 'ok', expiresAt: '2999-01-01', affected: 2 });
     expect(applied).toHaveBeenCalledTimes(1);
     expect(closed).toHaveBeenCalledTimes(1);
-    expect(page.notice()).toBe('Updated 2 cards.');
+    expect(TestBed.inject(CollectionUndoService).offer()?.label).toBe('Set 2 cards to NM');
   });
 
   it('enables "Set condition" with an empty tag', async () => {

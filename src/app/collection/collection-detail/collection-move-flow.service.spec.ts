@@ -107,6 +107,7 @@ describe('CollectionMoveFlow', () => {
         collectionId: 'mine',
         cardId: 'b',
         targetName: 'Trades',
+        cardName: 'Card',
         request: { targetCollectionId: 'trade', ...counts },
       }),
     );
@@ -140,6 +141,7 @@ describe('CollectionMoveFlow', () => {
         collectionId: 'mine',
         cardId: 'a',
         targetName: 'Trades',
+        cardName: 'Card',
         request: { targetCollectionId: 'trade' },
       }),
     );
@@ -315,6 +317,7 @@ describe('CollectionMoveFlow', () => {
           collectionId: 'mine',
           cardId: 'a',
           targetName: 'Trades',
+          cardName: 'Card',
           request: { targetCollectionId: 'trade' },
         }),
       );

@@ -239,6 +239,59 @@ describe('CollectionPickerDialogComponent', () => {
     expect(component.visibleTargets.length).toBeLessThan(10);
   });
 
+  // MtgEngine#82: a modal dialog named by its visible title, with focus taken in and handed back.
+  it('is a modal dialog named by its title', () => {
+    fixture.componentRef.setInput('heading', 'Move 3 cards');
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('[role=dialog]') as HTMLElement;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.hasAttribute('aria-label')).toBeFalse();
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby')!);
+    expect(title?.tagName).toBe('H2');
+    expect(title?.id).toMatch(/^picker-title-\d+$/);
+    expect(title?.textContent?.trim()).toBe('Move 3 cards');
+    expect(dialog.contains(title)).toBeTrue();
+  });
+
+  it('takes focus to the first destination, not Close, and returns it to the opener', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    fixture.detectChanges();
+    const first = fixture.nativeElement.querySelector('.picker-target') as HTMLElement;
+    expect(document.activeElement).toBe(first);
+    fixture.destroy();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('starts in the search box when the list is long enough to search', () => {
+    fixture.componentRef.setInput('targets', many(9));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.picker-search input'),
+    );
+  });
+
+  it('wraps a long destination name instead of cutting it off, in every mode', () => {
+    const name = 'Long destination binder named so that it runs past every reasonable width';
+    for (const bulk of [false, true]) {
+      fixture.componentRef.setInput('bulk', bulk);
+      fixture.componentRef.setInput('targets', [col('a', name)]);
+      fixture.detectChanges();
+      const label = fixture.nativeElement.querySelector('.picker-target-name') as HTMLElement;
+      expect(label.textContent?.trim()).toBe(name);
+      expect(getComputedStyle(label).whiteSpace)
+        .withContext('bulk ' + bulk)
+        .toBe('normal');
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    }
+    (fixture.nativeElement.querySelector('input[type=radio]') as HTMLInputElement).click();
+    fixture.detectChanges();
+    const confirm = fixture.nativeElement.querySelector('.picker-confirm') as HTMLElement;
+    expect(confirm.title).toBe('Move to ' + name);
+  });
+
   it('hides the checkbox unless a label is supplied', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.picker-check')).toBeNull();

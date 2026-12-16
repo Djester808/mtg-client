@@ -116,6 +116,7 @@ body:has(.status-line.is-up)
   // A popover or menu's surface (the header's Export menu).
   --ctl-popover-bg: #16161a;
   --ctl-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --ctl-popover-radius: 12px;
 
   // Motion — Emil Kowalski's rules: UI under 300 ms, ease-out, only transform and opacity.
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -129,6 +130,15 @@ body:has(.status-line.is-up)
   --dur-backdrop: 200ms;
   --dur-thumb: 220ms;
   --dur-knob: 200ms;
+  // Select mode (MtgEngine#367): the tile checkbox fades and scales in, its tick draws, and
+  // the selection bar rises from the bottom.
+  --dur-check: 150ms;
+  --dur-tick: 180ms;
+  --dur-bar: 280ms;
+  // The checkbox sits on card art of any colour, so it carries its own dark scrim; a
+  // selected text row is tinted with the accent.
+  --check-scrim: rgb(8 8 12 / 78%);
+  --accent-tint: rgb(184 0 224 / 14%);
   --press-scale: 0.97;
 
   @include upto($bp-phone) {

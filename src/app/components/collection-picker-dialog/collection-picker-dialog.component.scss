@@ -1,3 +1,4 @@
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/dialog' as *;
 
@@ -144,9 +145,9 @@
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  // A destination is never cut off: a long binder name wraps (MtgEngine#82).
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .picker-target-count {
@@ -188,17 +189,15 @@
   @include dialog-actions;
 }
 
-.picker-cancel,
-.picker-confirm {
-  @include dialog-action-btn;
-}
-
+// The page's control buttons, the same pair the Edit dialog beside it uses. _dialog.scss
+// still draws the older gold action buttons (styles/_dialog.scss is #410's to change).
 .picker-cancel {
-  @include dialog-cancel;
+  @include ctl-button;
 }
 
 .picker-confirm {
-  @include dialog-confirm;
+  @include ctl-button(primary);
+  white-space: normal;
 }
 
 .picker-field {

@@ -7,12 +7,12 @@
     "
     role="dialog"
     aria-modal="true"
-    [attr.aria-label]="heading"
+    [attr.aria-labelledby]="titleId"
     [class.picker-bulk]="bulk"
     (click)="$event.stopPropagation()"
   >
     <div class="picker-header">
-      <h2>{{ heading }}</h2>
+      <h2 [id]="titleId">{{ heading }}</h2>
       <button
         class="picker-close"
         (click)="closed.emit()"
@@ -36,6 +36,7 @@
           (input)="onSearch($any($event.target).value)"
           placeholder="Search collections…"
           aria-label="Search collections"
+          autofocus
           [disabled]="bulk && busy"
           autocomplete="off"
         />
@@ -57,9 +58,11 @@
           </span>
         </ng-template>
         <ng-container *ngIf="!bulk; else bulkDestinations">
+          <!-- Focus starts on the first destination, not the icon-only Close (MtgEngine#82). -->
           <button
             class="picker-target"
-            *ngFor="let t of visibleTargets; trackBy: trackById"
+            *ngFor="let t of visibleTargets; trackBy: trackById; first as first"
+            [attr.autofocus]="first && !showSearch ? '' : null"
             [class.is-selected]="selectedId === t.id"
             (click)="select(t.id)"
           >
@@ -70,13 +73,14 @@
         <ng-template #bulkDestinations>
           <label
             class="picker-target"
-            *ngFor="let t of visibleTargets; trackBy: trackById"
+            *ngFor="let t of visibleTargets; trackBy: trackById; first as first"
             [class.is-selected]="selectedId === t.id"
           >
             <ng-container *ngTemplateOutlet="destination; context: { $implicit: t }"></ng-container>
             <input
               type="radio"
               name="move-destination"
+              [attr.autofocus]="first && !showSearch ? '' : null"
               [disabled]="busy"
               [checked]="selectedId === t.id"
               (change)="select(t.id)"
@@ -144,6 +148,7 @@
         <button
           type="button"
           class="picker-confirm"
+          [attr.title]="bulk && selectedId ? actionLabel : null"
           [disabled]="!selectedId || (!bulk && busy)"
           [attr.aria-disabled]="busy || !selectedId"
           (click)="confirm()"

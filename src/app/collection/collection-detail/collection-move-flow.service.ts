@@ -130,6 +130,7 @@ export class CollectionMoveFlow {
             : {}),
         },
         targetName: target.name,
+        cardName: entry.cardDetails?.name ?? 'Card',
       }),
     );
     this.closeMove();

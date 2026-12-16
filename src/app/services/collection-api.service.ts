@@ -157,17 +157,21 @@ export class CollectionApiService {
     return this.http.get<string[]>(`${this.base}/owned-oracle-ids`);
   }
 
-  /** Moves copies of a card row into another collection, folding into a matching printing there. */
+  /**
+   * Moves copies of a card row into another collection, folding into a matching printing there.
+   * `undoLabel` is what the undo banner says, e.g. "Moved Lightning Bolt to Trades".
+   */
   moveCard(
     collectionId: string,
     cardId: string,
     req: MoveCardRequest,
+    undoLabel?: string,
   ): Observable<MoveCardResultDto> {
     return this.changed(
       this.http.post<MoveCardResultDto>(`${this.base}/${collectionId}/cards/${cardId}/move`, req, {
         observe: 'response',
       }),
-      undefined,
+      undoLabel,
       ({ body }) => {
         // Owned counts sum the account's collections and leave decks out. The move dialog
         // only offers collections, so copies from a collection change no count. A null

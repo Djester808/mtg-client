@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   EventEmitter,
+  HostListener,
   inject,
   Input,
   OnChanges,
@@ -18,9 +19,17 @@ import {
   BulkEditAction,
   CollectionMetadataApiService,
 } from '../../services/collection-metadata-api.service';
+import { CollectionUndoService } from '../../services/collection-undo.service';
+import { storedAuth } from '../../services/auth-storage';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { CollectionCardDto, CollectionCardsChangedDto } from '../../models/collection.models';
 import { BinderChoices } from '../collection-filters/binder-choices';
+
+/**
+ * Where focus goes when the dialog closes: back to Edit…, or to Done once an edit emptied the
+ * selection and disabled Edit…. Edit… comes first in the bar, so it wins while it is enabled.
+ */
+const RETURN_FOCUS = '.select-edit-btn:not(:disabled), .select-done';
 
 @Component({
   selector: 'app-collection-bulk-tools',
@@ -43,8 +52,6 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   @Output() readonly changed = new EventEmitter<CollectionCardsChangedDto | null>();
   readonly busy = signal(false);
   readonly error = signal('');
-  readonly notice = signal('');
-  readonly undoToken = signal<string | null>(null);
   action: BulkEditAction = 'tag';
   readonly tabs = [
     { id: 'tag', label: 'Add tag' },
@@ -53,10 +60,11 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     { id: 'remove', label: 'Remove' },
   ] as const;
   readonly choices = inject(BinderChoices);
+  private readonly undo = inject(CollectionUndoService);
   selectedTags: string[] = [];
   tag = '';
   condition = 'NM';
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  readonly returnTo = RETURN_FOCUS;
   constructor(private api: CollectionMetadataApiService) {}
   ngOnChanges(changes: SimpleChanges) {
     if (!this.open) {
@@ -107,6 +115,14 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     (group.children[target] as HTMLButtonElement).focus();
   }
 
+  /** Escape closes the dialog and is spent here, so the page under it keeps Select mode. */
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscape(event: KeyboardEvent) {
+    if (!this.open) return;
+    event.preventDefault();
+    this.cancel();
+  }
+
   cancel() {
     if (this.busy()) return;
     this.error.set('');
@@ -119,14 +135,36 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     if (this.action === 'untag') return this.selectedTags.includes(this.tag);
     return this.action !== 'tag' || (this.tag.trim().length > 0 && this.tag.length <= 64);
   }
+
+  /** The submit button names the edit, and for Remove how many cards go. */
+  get actionLabel(): string {
+    if (this.action === 'remove') return 'Remove ' + cards(this.selectedIds.size);
+    return this.tabs.find((t) => t.id === this.action)!.label;
+  }
+
   private get usesTag(): boolean {
     return this.action === 'tag' || this.action === 'untag';
   }
+
+  /** What the undo banner says the edit did. */
+  private describe(affected: number): string {
+    const n = cards(affected);
+    switch (this.action) {
+      case 'tag':
+        return `Added tag “${this.tag}” to ${n}`;
+      case 'untag':
+        return `Removed tag “${this.tag}” from ${n}`;
+      case 'condition':
+        return `Set ${n} to ${this.condition || 'Unspecified'}`;
+      default:
+        return `Removed ${n}`;
+    }
+  }
+
   apply() {
     if (this.busy() || !this.canApply) return;
     this.busy.set(true);
     this.error.set('');
-    this.notice.set('');
     this.api
       .bulk(
         this.collectionId,
@@ -138,16 +176,16 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
       .subscribe({
         next: (result) => {
           this.busy.set(false);
-          const verb = this.action === 'remove' ? 'Removed' : 'Updated';
-          this.notice.set(
-            `${verb} ${result.affected} ${result.affected === 1 ? 'card' : 'cards'}.`,
-          );
-          this.undoToken.set(result.undoToken);
-          clearTimeout(this.timer);
-          this.timer = setTimeout(
-            () => this.undoToken.set(null),
-            Math.max(0, Date.parse(result.expiresAt) - Date.now()),
-          );
+          // The page's one undo banner offers it (MtgEngine#441), as for a move.
+          this.undo.show({
+            token: result.undoToken,
+            expires: Date.parse(result.expiresAt),
+            collections: [this.collectionId],
+            kind: this.action === 'remove' ? 'remove' : 'edit',
+            owner: storedAuth('auth_username') ?? '',
+            label: this.describe(result.affected),
+            undoneLabel: 'Bulk edit undone.',
+          });
           this.changed.emit(result.changes ?? null);
           this.applied.emit();
           this.closed.emit();
@@ -158,27 +196,11 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         },
       });
   }
-  undo() {
-    const token = this.undoToken();
-    if (!token || this.busy()) return;
-    this.busy.set(true);
-    this.error.set('');
-    this.api.undo(token).subscribe({
-      next: () => {
-        this.busy.set(false);
-        this.undoToken.set(null);
-        this.notice.set('Bulk edit undone.');
-        this.changed.emit(null);
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.undoToken.set(null);
-        this.error.set(describeHttpError(e, 'Undo could not be completed safely.'));
-      },
-    });
-  }
   ngOnDestroy() {
     this.choices.close();
-    clearTimeout(this.timer);
   }
+}
+
+function cards(n: number): string {
+  return `${n} ${n === 1 ? 'card' : 'cards'}`;
 }
