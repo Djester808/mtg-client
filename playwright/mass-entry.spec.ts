@@ -38,6 +38,10 @@ test('a wrapped Mass Entry filename leaves the focused download in view', async 
   await expect(download).toHaveAccessibleDescription(
     'Language, condition and board are not included.',
   );
+  // No empty band is drawn before a download (MtgEngine#419).
+  expect(
+    await page.locator('.export-status').evaluate((e) => e.getBoundingClientRect().height),
+  ).toBe(0);
   await download.tap();
   await expect(page.locator('.export-status')).toHaveText(
     'collection-tcgplayer-mass-entry.txt downloaded.',
