@@ -15,6 +15,7 @@ import { AuthEffects } from './store/auth/auth.effects';
 import { DeckEffects } from './store/deck/deck.effects';
 import { ForumEffects } from './store/forum/forum.effects';
 import { authInterceptor } from './interceptors/auth.interceptor';
+import { offlineReadInterceptor } from './interceptors/offline-read.interceptor';
 import { AuthActions } from './store/auth/auth.actions';
 import { KeywordLinkService } from './services/keyword-link.service';
 
@@ -39,7 +40,7 @@ export const appConfig: ApplicationConfig = {
     { provide: RouteReuseStrategy, useClass: DetailRouteReuseStrategy },
     { provide: TitleStrategy, useClass: AppTitleStrategy },
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
-    provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
+    provideHttpClient(withFetch(), withInterceptors([offlineReadInterceptor, authInterceptor])),
     provideAnimations(),
     provideStore(appReducers, { metaReducers: appMetaReducers }),
     provideEffects([CollectionEffects, AuthEffects, DeckEffects, ForumEffects]),

@@ -8,7 +8,7 @@ const PLACEHOLDER_PNG = readFileSync(join(FIXTURES, 'placeholder.png'));
 
 /** Every API call a snapshotted route makes, answered from a fixture file. */
 interface ApiAnswer {
-  method: 'GET';
+  method: 'GET' | 'POST';
   path: RegExp;
   fixture: string;
 }
@@ -22,6 +22,14 @@ const API: ApiAnswer[] = [
   { method: 'GET', path: /^\/api\/users$/, fixture: 'players.json' },
   { method: 'GET', path: /^\/api\/collections$/, fixture: 'collections.json' },
   { method: 'GET', path: /^\/api\/decks$/, fixture: 'decks.json' },
+  // A collection's cards and a deck's page (offline-lists.spec.ts). The query is a read
+  // with its filters in the body.
+  {
+    method: 'POST',
+    path: /^\/api\/collections\/[^/]+\/query$/,
+    fixture: 'collection-detail.json',
+  },
+  { method: 'GET', path: /^\/api\/decks\/[^/]+$/, fixture: 'deck-detail.json' },
   // Signed in: the navbar's avatar.
   { method: 'GET', path: /^\/api\/profile\/me$/, fixture: 'my-profile.json' },
   // Signed in: the email verification status. Verified, so no banner sits over the pages.

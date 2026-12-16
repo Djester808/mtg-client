@@ -11,6 +11,7 @@
     <button
       type="button"
       class="header-cover"
+      [disabled]="offline()"
       *ngIf="collection$ | async as coverCol"
       (click)="openDetailCoverPicker()"
       [attr.aria-label]="coverCol.coverUri ? 'Change cover image' : 'Set a cover image'"
@@ -43,19 +44,26 @@
         >
         <button
           class="scan-btn-header"
+          [disabled]="offline()"
           (click)="showScanner = true"
           title="Scan a card with your camera"
         >
-          <i class="bi bi-camera"></i> Scan
+          <i class="bi bi-camera" aria-hidden="true"></i> Scan
         </button>
         <!-- Hidden while swapped: the search panel is the main area there and must stay open. -->
         <button
           class="add-btn"
+          [disabled]="offline() && !showSearchPanel"
           *ngIf="!swapMode"
           [class.is-active]="showSearchPanel"
           (click)="toggleSearchPanel()"
         >
-          <i class="bi" [class.bi-x]="showSearchPanel" [class.bi-plus]="!showSearchPanel"></i>
+          <i
+            class="bi"
+            aria-hidden="true"
+            [class.bi-x]="showSearchPanel"
+            [class.bi-plus]="!showSearchPanel"
+          ></i>
           {{ showSearchPanel ? 'Close' : 'Add Cards' }}
         </button>
       </div>
@@ -156,6 +164,7 @@
                   [class.is-active]="swapMode"
                   [attr.aria-pressed]="swapMode"
                   (click)="toggleSwapMode()"
+                  [disabled]="offline()"
                   title="Build mode — search fills the area, collection as a side list"
                   aria-label="Build mode"
                 >
@@ -174,6 +183,7 @@
                   [class.is-active]="selectMode"
                   [attr.aria-pressed]="selectMode"
                   (click)="toggleSelectMode()"
+                  [disabled]="offline() && !selectMode"
                   title="Select several cards to move at once"
                   aria-label="Select several cards to move at once"
                 >
@@ -321,7 +331,9 @@
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         <p class="empty-title">No cards yet</p>
         <p class="empty-sub">Click "Add Cards" to search and add cards to your collection.</p>
-        <button class="add-btn-primary" (click)="toggleSearchPanel()">+ Add Cards</button>
+        <button class="add-btn-primary" [disabled]="offline()" (click)="toggleSearchPanel()">
+          + Add Cards
+        </button>
       </div>
 
       <!-- Card grid, cut into the sections Group By names. One header per section, then
@@ -620,6 +632,7 @@
   <app-select-menu
     *ngIf="!singlePrintingLabel(card)"
     class="set-select-menu"
+    [disabled]="offline()"
     [options]="printingOptions(card)"
     [value]="pickerValue(card)"
     [placeholder]="card.cardDetails?.setCode?.toUpperCase() ?? '···'"
@@ -632,6 +645,7 @@
       <button
         class="ctrl-btn ctrl-dec"
         (click)="decrementNormal(card)"
+        [disabled]="offline()"
         title="Remove regular"
         [attr.aria-label]="'Remove regular ' + (card.cardDetails?.name ?? '')"
       >
@@ -643,6 +657,7 @@
       <button
         class="ctrl-btn ctrl-inc"
         (click)="incrementNormal(card)"
+        [disabled]="offline()"
         title="Add regular"
         [attr.aria-label]="'Add regular ' + (card.cardDetails?.name ?? '')"
       >
@@ -654,6 +669,7 @@
       <button
         class="ctrl-btn ctrl-dec"
         (click)="decrementFoil(card)"
+        [disabled]="offline()"
         title="Remove foil"
         [attr.aria-label]="'Remove foil ' + (card.cardDetails?.name ?? '')"
       >
@@ -663,6 +679,7 @@
       <button
         class="ctrl-btn ctrl-inc"
         (click)="incrementFoil(card)"
+        [disabled]="offline()"
         title="Add foil"
         [attr.aria-label]="'Add foil ' + (card.cardDetails?.name ?? '')"
       >

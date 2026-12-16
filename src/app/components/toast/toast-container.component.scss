@@ -26,6 +26,31 @@
   @apply flex flex-col gap-1.5 items-end;
 }
 
+// The standing status line (MtgEngine#152): under the bar, full width, at every size. Its
+// height becomes --status-h and so part of --nav-top, which is where the page starts, so it
+// never sits over the page header. Empty, it has no padding or border and takes no room.
+// Under the navbar's own z-index, so the phone menu still drops over it.
+.status-line {
+  position: fixed;
+  top: calc(var(--nav-h) + var(--safe-top));
+  left: 0;
+  right: 0;
+  z-index: 999;
+
+  &.is-up {
+    @apply flex items-center gap-2 py-1.5 bg-raised border-0 border-b border-solid;
+    min-height: 32px;
+    padding-left: calc(16px + var(--safe-left));
+    padding-right: calc(16px + var(--safe-right));
+    border-color: rgba(230, 126, 34, 0.4);
+    background-image: linear-gradient(rgba(230, 126, 34, 0.06), rgba(230, 126, 34, 0.06));
+  }
+
+  .toast-icon {
+    color: #e67e22;
+  }
+}
+
 // The message wraps instead of ending in an ellipsis: a long error toast cut short at
 // 375px loses the half that says what to do next. The kind tints are layered over the
 // opaque raised background, not in place of it, so a toast over card art stays legible.

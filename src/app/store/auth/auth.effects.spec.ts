@@ -2,10 +2,13 @@ import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpRequest } from '@angular/common/http';
+import { ROOT_EFFECTS_INIT } from '@ngrx/effects';
+import { clearAuth, saveAuth } from '../../services/auth-storage';
 import { AuthEffects } from './auth.effects';
 import { AuthActions } from './auth.actions';
 import { AuthService } from '../../services/auth.service';
+import { OfflineReadCache } from '../../services/offline-read-cache.service';
 
 describe('AuthEffects', () => {
   let actions$: Observable<unknown>;
@@ -109,6 +112,55 @@ describe('AuthEffects', () => {
     expect(() => tick()).not.toThrow();
     expect(localStorage.getItem('auth_token')).toBeNull();
   }));
+
+  describe('offline copy', () => {
+    const lists = new HttpRequest('GET', '/api/collections');
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+    let cache: OfflineReadCache;
+    // An IndexedDB mutant that never settles fails here in 2.5 s rather than hanging to
+    // StrykerJS's timeout, which restarts Karma (offline-read.interceptor.spec.ts).
+    let usual = 0;
+    beforeAll(() => {
+      usual = jasmine.DEFAULT_TIMEOUT_INTERVAL;
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = 2500;
+    });
+    afterAll(() => (jasmine.DEFAULT_TIMEOUT_INTERVAL = usual));
+
+    beforeEach(async () => {
+      cache = TestBed.inject(OfflineReadCache);
+      await cache.put('alice', lists, ['c1']);
+    });
+    afterEach(() => clearAuth());
+
+    it('forgets the saved offline lists on sign-out', async () => {
+      actions$ = of(AuthActions.logout());
+
+      TestBed.inject(AuthEffects).clearOnLogout$.subscribe();
+      await settle();
+
+      expect(await cache.get('alice', lists)).toBeNull();
+    });
+
+    it('forgets them at start-up when no session is restored ("don\'t remember me")', async () => {
+      clearAuth();
+      actions$ = of({ type: ROOT_EFFECTS_INIT });
+
+      TestBed.inject(AuthEffects).clearWithoutSession$.subscribe();
+      await settle();
+
+      expect(await cache.get('alice', lists)).toBeNull();
+    });
+
+    it('keeps them at start-up when a session is restored', async () => {
+      saveAuth('jwt', 'alice', false);
+      actions$ = of({ type: ROOT_EFFECTS_INIT });
+
+      TestBed.inject(AuthEffects).clearWithoutSession$.subscribe();
+      await settle();
+
+      expect((await cache.get('alice', lists))?.body).toEqual(['c1']);
+    });
+  });
 
   it('persists the server username so a restored session is not stale', (done) => {
     auth.login.and.returnValue(of({ token: 'jwt', username: 'TestUser' }));

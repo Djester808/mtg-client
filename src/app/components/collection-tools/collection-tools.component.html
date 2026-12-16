@@ -30,10 +30,10 @@
     {{ showInsights() ? 'Close insights' : 'Insights' }}
   </button>
   <div class="export-actions" role="group" aria-label="Import and export">
-    <button type="button" (click)="showImport.set(true)">
+    <button type="button" [disabled]="offline()" (click)="showImport.set(true)">
       <i class="bi bi-upload" aria-hidden="true"></i> Import CSV
     </button>
-    <button type="button" aria-haspopup="dialog" (click)="openExport()">
+    <button type="button" aria-haspopup="dialog" [disabled]="offline()" (click)="openExport()">
       <i class="bi bi-download" aria-hidden="true"></i> Export
     </button>
   </div>

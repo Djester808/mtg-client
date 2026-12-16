@@ -1,4 +1,5 @@
 import { CollectionInsightsComponent } from '../collection-insights/collection-insights.component';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
@@ -78,6 +79,7 @@ const COLLECTION_EXPORT_OPTIONS: readonly ExportOption<CollectionExportFormat>[]
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionToolsComponent {
+  readonly offline = inject(OfflineNoticeService).offline;
   @Input({ required: true }) collection!: CollectionDetailDto;
   readonly showInsights = signal(false);
   readonly showImport = signal(false);

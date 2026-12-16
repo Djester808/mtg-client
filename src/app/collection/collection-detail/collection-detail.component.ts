@@ -1,4 +1,5 @@
 import { CollectionQueryState } from '../../services/collection-query-state';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CollectionPageService } from '../../services/collection-page.service';
 import { VirtualContentDirective } from '../../shared/virtual-content.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -210,6 +211,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** Sections for the grid, memoized by the service on (cards identity, mode). */
   readonly paging = inject(CollectionPageService);
+  readonly offline = inject(OfflineNoticeService).offline;
   readonly queries = inject(CollectionQueryState);
   private readonly breakpoints = inject(BreakpointsService);
   private readonly copies = inject(CollectionCopiesService);
