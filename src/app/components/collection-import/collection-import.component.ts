@@ -14,7 +14,18 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription, map, switchMap, timeout } from 'rxjs';
+import {
+  Subject,
+  Subscription,
+  catchError,
+  forkJoin,
+  map,
+  of,
+  switchMap,
+  takeUntil,
+  timeout,
+} from 'rxjs';
+import { addOwnedCounts, copyComparisons } from '../../utils/import-counts';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -109,6 +120,7 @@ export class CollectionImportComponent {
    */
   readonly reading = signal(false);
   private readSub: Subscription | null = null;
+  private readonly cancelFixes = new Subject<void>();
   /** A commit is on its way. It locks the sheet: an import half-seen is worse than a wait. */
   readonly busy = signal(false);
   readonly error = signal('');
@@ -122,6 +134,20 @@ export class CollectionImportComponent {
   readonly step = computed(() => (this.result() ? 'done' : this.preview() ? 'preview' : 'choose'));
   private readonly rows = computed(() => this.preview()?.rows ?? []);
   readonly tally = computed(() => importTally(this.rows(), this.choices()));
+  readonly comparisons = computed(() => copyComparisons(this.rows(), this.choices()));
+  readonly overLimit = computed(() => this.comparisons().some((group) => group.exceeded));
+  readonly countPage = signal(0);
+  readonly pageOptions = computed(() => {
+    const length = this.comparisons().length;
+    return Array.from({ length: Math.ceil(length / READY_ROWS_SHOWN) }, (_, index) => ({
+      value: String(index),
+      label: index * READY_ROWS_SHOWN + 1 + '–' + Math.min((index + 1) * READY_ROWS_SHOWN, length),
+    }));
+  });
+  readonly countRows = computed(() => {
+    const start = this.countPage() * READY_ROWS_SHOWN;
+    return this.comparisons().slice(start, start + READY_ROWS_SHOWN);
+  });
   readonly skipNote = computed(() => importSkipNote(this.tally()));
   readonly toChoose = computed(() => this.rows().filter((r) => r.status === 'ambiguous'));
   readonly notFound = computed(() => this.rows().filter((r) => r.status === 'unmatched'));
@@ -177,6 +203,8 @@ export class CollectionImportComponent {
 
   /** Drops a preview in flight: the request is aborted, and nothing it returns is shown. */
   private endRead() {
+    this.cancelFixes.next();
+    this.countPage.set(0);
     this.readSub?.unsubscribe();
     this.readSub = null;
     this.reading.set(false);
@@ -184,11 +212,13 @@ export class CollectionImportComponent {
 
   back() {
     if (this.busy()) return;
+    this.endRead();
     this.preview.set(null);
     this.error.set('');
   }
 
   choose(row: CollectionImportRowDto, scryfallId: string) {
+    this.countPage.set(0);
     const candidates = row.candidates.length
       ? row.candidates
       : (this.fixes().get(row.line)?.candidates ?? []);
@@ -202,6 +232,7 @@ export class CollectionImportComponent {
   }
 
   skip(row: CollectionImportRowDto) {
+    this.countPage.set(0);
     this.choices.update((all) => {
       const next = new Map(all);
       next.delete(row.line);
@@ -234,10 +265,19 @@ export class CollectionImportComponent {
       .pipe(
         switchMap((card) => {
           this.setFix(row.line, { ...fix, name: card.name, busy: true, error: '', candidates: [] });
-          return this.printings
-            .get(card.oracleId)
-            .pipe(map((list) => importCandidates(card.name, card.oracleId, list)));
+          return forkJoin({
+            list: this.printings.get(card.oracleId),
+            cards: this.api.lookupRows(this.collectionId, [card.oracleId]).pipe(
+              timeout(IMPORT_PREVIEW_TIMEOUT_MS),
+              catchError(() => of(null)),
+            ),
+          }).pipe(
+            map(({ list, cards }) =>
+              addOwnedCounts(importCandidates(card.name, card.oracleId, list), row, cards),
+            ),
+          );
         }),
+        takeUntil(this.cancelFixes),
       )
       .subscribe({
         next: (candidates) => {
@@ -264,7 +304,7 @@ export class CollectionImportComponent {
 
   commit() {
     const lines = importLines(this.rows(), this.choices());
-    if (this.busy() || !lines.length) return;
+    if (this.busy() || !lines.length || this.overLimit()) return;
     this.busy.set(true);
     this.error.set('');
     this.api

@@ -337,8 +337,186 @@ describe('Collection import sheet', () => {
     expect(button('Undo import')).toBeUndefined();
   });
 
+  const counts = () =>
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('.import-counts')
+      ?.textContent?.replace(/\s+/g, ' ');
+  const bolt = { ...m11, owned: { nonfoil: 4, foil: 2, etched: 0 } };
+  const empty = { ...clb, owned: { nonfoil: 0, foil: 0, etched: 0 } };
+
+  it('sums repeated lines, replaces selected finishes, and updates on changing or skipping a choice', () => {
+    const row = importRow({
+      line: 4,
+      status: 'ambiguous',
+      candidates: [bolt, empty],
+      finish: 'foil',
+    });
+    readFile(
+      '',
+      preview({
+        rows: [
+          importRow({ match: bolt, quantity: 2 }),
+          importRow({ match: bolt, quantity: 4, line: 3 }),
+          row,
+          importRow({ line: 5, status: 'invalid', match: bolt }),
+        ],
+      }),
+    );
+    expect(counts()).toContain('Now · 6 copies (4 nonfoil, 2 foil)');
+    expect(counts()).toContain('After · 8 copies (6 nonfoil, 2 foil)');
+    sheet.choose(row, 'm11');
+    fixture.detectChanges();
+    expect(counts()).toContain('After · 7 copies (6 nonfoil, 1 foil)');
+    sheet.choose(row, 'clb');
+    fixture.detectChanges();
+    expect(counts()).toContain('Now · 0 copies');
+    expect(counts()).not.toContain('0 copies ()');
+    expect(counts()).toContain('After · 1 copy (1 foil)');
+    sheet.skip(row);
+    fixture.detectChanges();
+    expect(counts()).not.toContain('CLB');
+    expect(counts()).toContain('After · 8 copies');
+  });
+
+  it('separates language and board, keeps etched and blocks only over-limit finish totals', () => {
+    const side = { ...m11, owned: { nonfoil: 0, foil: 0, etched: 1 } };
+    const row = importRow({ status: 'ambiguous', candidates: [bolt], line: 6 });
+    readFile(
+      '',
+      preview({
+        rows: [
+          importRow({ match: bolt, quantity: 9999 }),
+          importRow({ match: side, board: 'side', line: 3 }),
+          importRow({ match: side, language: 'de', line: 4, finish: 'etched', quantity: 5 }),
+          importRow({ match: bolt, finish: 'foil', line: 5, quantity: 2 }),
+          row,
+        ],
+      }),
+    );
+    expect(counts()).toContain('M11 #149 · EN · side');
+    expect(counts()).toContain('After · 2 copies (1 nonfoil, 1 etched)');
+    expect(counts()).toContain('M11 #149 · DE · main');
+    expect(counts()).toContain('After · 5 copies (5 etched)');
+    expect(counts()).toContain('After · 10001 copies');
+    sheet.choose(row, 'm11');
+    fixture.detectChanges();
+    expect(counts()).toContain('9,999');
+    expect(counts()).not.toContain('After · 10002');
+    expect(button('Import 10008 cards')?.disabled).toBeTrue();
+    sheet.commit();
+    http.expectNone('/api/collections/c1/import');
+    sheet.skip(row);
+    fixture.detectChanges();
+    expect(button('Import 10007 cards')?.disabled).toBeFalse();
+  });
+
+  it('offers every group past 100 without rendering all at once', () => {
+    const rows = Array.from({ length: 101 }, (_, i) =>
+      importRow({
+        line: i + 1,
+        match: { ...empty, scryfallId: String(i), collectorNumber: String(i) },
+      }),
+    );
+    const extra = importRow({ status: 'ambiguous', line: 102, candidates: [bolt] });
+    readFile('', preview({ rows: [...rows, extra] }));
+    expect(counts()).toContain('CLB #99');
+    expect(counts()).not.toContain('CLB #100');
+    expect(counts()).toContain('1–100');
+    expect(counts()).toContain('Copy counts');
+    expect(sheet.pageOptions()).toEqual([
+      { value: '0', label: '1–100' },
+      { value: '1', label: '101–101' },
+    ]);
+    sheet.countPage.set(1);
+    fixture.detectChanges();
+    expect(counts()).toContain('CLB #100');
+    expect(counts()).not.toContain('CLB #99');
+    expect(sheet.countRows().length).toBe(1);
+    sheet.choose(extra, 'm11');
+    expect(sheet.countPage()).toBe(0);
+    sheet.countPage.set(1);
+    sheet.skip(extra);
+    expect(sheet.countPage()).toBe(0);
+    sheet.countPage.set(1);
+    click('Back');
+    expect(sheet.countPage()).toBe(0);
+  });
+
+  it('accepts a legacy manual row with default language, board and no etched count', () => {
+    readFile('', preview({ rows: [preview().rows[2]] }));
+    fixWith(
+      'Lightning Bolt',
+      [{ scryfallId: 'm11', setCode: 'm11' }],
+      [{ scryfallId: 'm11', quantity: 2, quantityFoil: 1 }],
+    );
+    expect(counts()).toContain('Now · 3 copies (2 nonfoil, 1 foil)');
+    expect(counts()).toContain('After · 2 copies (1 nonfoil, 1 foil)');
+  });
+
+  it('omits missing collector numbers, avoids assuming zero on older servers and ignores unresolved rows', () => {
+    readFile(
+      '',
+      preview({
+        rows: [importRow({ match: { ...m11, collectorNumber: null } }), preview().rows[1]],
+      }),
+    );
+    expect(counts()).toContain('M11 · EN · main');
+    expect(counts()).toContain('Counts unavailable');
+    expect(counts()).not.toContain('After');
+    expect(sheet.comparisons().length).toBe(1);
+  });
+
+  it('uses only the corrected printing in the same language and board', () => {
+    readFile('', preview({ rows: [preview().rows[2]] }));
+    fixWith(
+      'Lightning Bolt',
+      [
+        { scryfallId: 'clb', setCode: 'clb' },
+        { scryfallId: 'm11', setCode: 'm11' },
+      ],
+      [
+        {
+          scryfallId: 'm11',
+          board: 'main',
+          language: 'en',
+          quantity: 4,
+          quantityFoil: 2,
+          quantityEtched: 3,
+        },
+        { scryfallId: 'm11', board: 'side', language: 'en', quantity: 7 },
+        { scryfallId: 'm11', board: 'main', language: 'ja', quantity: 5 },
+      ],
+    );
+    expect(counts()).toContain('Now · 9 copies (4 nonfoil, 2 foil, 3 etched)');
+    expect(counts()).toContain('After · 6 copies (1 nonfoil, 2 foil, 3 etched)');
+    expect(text()).not.toContain('It is skipped unless you fix it.');
+    expect(text()).toContain('Matched to Lightning Bolt');
+    sheet.choose(sheet.notFound()[0], 'clb');
+    fixture.detectChanges();
+    expect(counts()).toContain('Now · 0 copies');
+    sheet.skip(sheet.notFound()[0]);
+    fixture.detectChanges();
+    expect(text()).toContain('It is skipped unless you fix it.');
+  });
+
+  it('keeps corrections usable when counts are unavailable and cancels old requests on Back', () => {
+    readFile('', preview({ rows: [preview().rows[2]] }));
+    fixWith('Lightning Bolt', [{ scryfallId: 'm11', setCode: 'm11' }], null);
+    expect(counts()).toContain('Counts unavailable');
+    expect(counts()).not.toContain('0 copies');
+    expect(sheet.tally().ready).toBe(1);
+    sheet.find(sheet.notFound()[0]);
+    const req = http.expectOne((r) => r.url === '/api/cards/by-name');
+    sheet.back();
+    expect(req.cancelled).toBeTrue();
+  });
+
   /** Opens the fix on the not-found row, types `name`, and answers the lookups. */
-  function fixWith(name: string, printings: { scryfallId: string; setCode: string }[]) {
+  function fixWith(
+    name: string,
+    printings: { scryfallId: string; setCode: string }[],
+    rows: object[] | null = [],
+  ) {
     click('Fix name');
     sheet.rename(sheet.notFound()[0], name);
     click('Find card');
@@ -349,6 +527,10 @@ describe('Collection import sheet', () => {
       .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
     fixture.detectChanges();
     // Still finding: the printings are the second half of the lookup.
+    const lookup = http.expectOne('/api/collections/c1/rows');
+    expect(lookup.request.body).toEqual(['bolt']);
+    if (rows) lookup.flush(rows);
+    else lookup.flush({}, { status: 503, statusText: 'Unavailable' });
     expect(button('Finding…')?.disabled).toBeTrue();
     expect(sheet.fixes().get(4)?.candidates).toEqual([]);
     http
@@ -555,6 +737,7 @@ describe('Collection import sheet', () => {
     const byName = http.expectOne((r) => r.url === '/api/cards/by-name');
     expect(byName.request.params.get('name')).toBe('Lightning Bolt');
     byName.flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+    http.expectOne('/api/collections/c1/rows').flush([]);
     http.expectOne('/api/cards/bolt/printings').flush([
       { scryfallId: 'p-m11', setCode: 'm11', setName: 'Magic 2011', collectorNumber: '149' },
       {
