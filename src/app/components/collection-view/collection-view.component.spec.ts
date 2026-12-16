@@ -98,25 +98,37 @@ describe('Collection View controls', () => {
 
   it('anchors to its trigger, toggles closed, and redirects focus only for dismissal', () => {
     const rect = trigger().getBoundingClientRect();
+    const first = el<HTMLButtonElement>('[aria-label="Layout"] button');
+    const focusFirst = spyOn(first, 'focus').and.callThrough();
+    const focusTrigger = spyOn(trigger(), 'focus').and.callThrough();
     click('.view-trigger');
+    expect(focusFirst).toHaveBeenCalledWith({ preventScroll: true });
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
     expect(panel().matches(':popover-open')).toBeTrue();
     expect(panel().style.getPropertyValue('--anchor')).toBe(window.innerWidth - rect.right + 'px');
     expect(panel().style.getPropertyValue('--start')).toBe(rect.bottom + 8 + 'px');
     expect(document.activeElement!.textContent?.trim()).toBe('List');
     click('.view-trigger');
     expect(panel().matches(':popover-open')).toBeFalse();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(focusTrigger).toHaveBeenCalledWith({ preventScroll: true });
     expect(document.activeElement).toBe(trigger());
     const next = document.createElement('button');
     document.body.append(next);
     try {
       click('.view-trigger');
+      focusTrigger.calls.reset();
       next.focus();
       expect(document.activeElement).toBe(next);
       expect(panel().matches(':popover-open')).toBeFalse();
+      expect(focusTrigger).not.toHaveBeenCalled();
       click('.view-trigger');
       next.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       expect(document.activeElement).toBe(trigger());
       expect(panel().matches(':popover-open')).toBeFalse();
+      focusTrigger.calls.reset();
+      next.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      expect(focusTrigger).not.toHaveBeenCalled();
     } finally {
       next.remove();
     }

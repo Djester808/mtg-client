@@ -1073,7 +1073,9 @@ describe('CollectionDetailComponent — display options', () => {
       component.textStyle = true;
       component.density = 'name';
       component.groupSameCard = true;
+      const refresh = spyOn(component, 'onFiltersChanged').and.callThrough();
       component.resetView();
+      expect(refresh).toHaveBeenCalledTimes(1);
       expect(component.filters.query).toBe('Bolt');
       expect(component.filters.tag).toBe('Trade');
       expect(component.layout).toBe('visual');
@@ -1106,6 +1108,11 @@ describe('CollectionDetailComponent — display options', () => {
       expect(component.selectedIds.size).toBe(0);
       expect(component.swapMode).toBeTrue();
       expect(localStorage.getItem(key)).toBe('1');
+      component.toggleSwapMode();
+      expect(component.selectMode).toBeFalse();
+      expect(localStorage.getItem(key)).toBe('0');
+      component.toggleSwapMode();
+      expect(component.selectMode).toBeFalse();
     } finally {
       if (previous === null) localStorage.removeItem(key);
       else localStorage.setItem(key, previous);
