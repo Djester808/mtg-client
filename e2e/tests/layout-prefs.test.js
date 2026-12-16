@@ -42,14 +42,20 @@ const TEST_DECK_TEXT = [
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Read a localStorage key directly from the browser. */
-async function getLocalStorage(driver, key) {
-  return driver.executeScript(`return localStorage.getItem(arguments[0])`, key);
+async function cacheKey(driver) {
+  const owner = await driver.executeScript(`
+    return sessionStorage.getItem('auth_username') ?? localStorage.getItem('auth_username');
+  `);
+  return 'pref.display.' + owner.toLowerCase();
 }
 
-/** Delete a localStorage key directly from the browser. */
-async function removeLocalStorage(driver, key) {
-  return driver.executeScript(`localStorage.removeItem(arguments[0])`, key);
+async function preference(driver, field) {
+  const raw = await driver.executeScript('return localStorage.getItem(arguments[0])', await cacheKey(driver));
+  return JSON.parse(raw)?.[field] ?? null;
+}
+
+async function clearDisplay(driver) {
+  await driver.executeScript('localStorage.removeItem(arguments[0])', await cacheKey(driver));
 }
 
 /** Returns the currently active view mode class in deck-detail ('list'/'visual'/'free'). */
@@ -200,9 +206,7 @@ describe('Layout Preferences', () => {
     try {
       await driver.get('http://localhost:4200');
       await driver.sleep(500);
-      for (const key of ['pref.deckLayout', 'pref.forumLayout', 'pref.forumSort']) {
-        await removeLocalStorage(driver, key);
-      }
+      await clearDisplay(driver);
     } catch {}
 
     // Delete test deck
@@ -226,14 +230,14 @@ describe('Layout Preferences', () => {
   // ── A. Deck-detail layout ─────────────────────────────────────────────────
 
   describe('Deck-detail layout preference', () => {
-    test('switching to list view writes pref.deckLayout = "list" to localStorage', async () => {
+    test('switching to list view writes deckLayout = "list" to localStorage', async () => {
       if (!testDeckId) return;
       await driver.get(`http://localhost:4200/deck/${testDeckId}`);
       await driver.wait(async () => (await driver.findElements(By.css('.filter-bar'))).length > 0, 10000, 'Deck detail did not load');
 
       await clickDeckViewBtn(driver, 'List view');
 
-      const val = await getLocalStorage(driver, 'pref.deckLayout');
+      const val = await preference(driver, 'deckLayout');
       expect(val).toBe('list');
     });
 
@@ -249,10 +253,10 @@ describe('Layout Preferences', () => {
       expect(mode).toBe('list');
     });
 
-    test('switching to visual view writes pref.deckLayout = "visual" to localStorage', async () => {
+    test('switching to visual view writes deckLayout = "visual" to localStorage', async () => {
       if (!testDeckId) return;
       await clickDeckViewBtn(driver, 'Visual view');
-      const val = await getLocalStorage(driver, 'pref.deckLayout');
+      const val = await preference(driver, 'deckLayout');
       expect(val).toBe('visual');
     });
 
@@ -279,10 +283,10 @@ describe('Layout Preferences', () => {
       await driver.sleep(600);
     });
 
-    test('switching to visual view writes pref.forumLayout = "visual"', async () => {
+    test('switching to visual view writes forumLayout = "visual"', async () => {
       if (!forumPostId) return;
       await clickForumViewBtn(driver, 'Visual view');
-      const val = await getLocalStorage(driver, 'pref.forumLayout');
+      const val = await preference(driver, 'forumLayout');
       expect(val).toBe('visual');
     });
 
@@ -298,10 +302,10 @@ describe('Layout Preferences', () => {
       expect(mode).toBe('visual');
     });
 
-    test('switching sort to CMC writes pref.forumSort = "cmc"', async () => {
+    test('switching sort to CMC writes forumSort = "cmc"', async () => {
       if (!forumPostId) return;
       await clickForumSortBtn(driver, 'CMC');
-      const val = await getLocalStorage(driver, 'pref.forumSort');
+      const val = await preference(driver, 'forumSort');
       expect(val).toBe('cmc');
     });
 
@@ -345,12 +349,8 @@ describe('Layout Preferences', () => {
       await driver.sleep(500); // allow PUT /api/preferences to fire
 
       // Step 2: Wipe localStorage to simulate a fresh device
-      await driver.executeScript(`
-        localStorage.removeItem('pref.forumLayout');
-        localStorage.removeItem('pref.forumSort');
-        localStorage.removeItem('pref.deckLayout');
-      `);
-      const cleared = await getLocalStorage(driver, 'pref.forumLayout');
+      await clearDisplay(driver);
+      const cleared = await preference(driver, 'forumLayout');
       expect(cleared).toBeNull();
 
       // Step 3: Reload the page — preferences service calls GET /api/preferences
@@ -374,7 +374,7 @@ describe('Layout Preferences', () => {
       await driver.sleep(500);
 
       // Clear localStorage
-      await driver.executeScript(`localStorage.removeItem('pref.deckLayout')`);
+      await clearDisplay(driver);
 
       // Navigate to deck list then back to deck
       await driver.get('http://localhost:4200/deck');
