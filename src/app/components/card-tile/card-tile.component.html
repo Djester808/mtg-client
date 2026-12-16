@@ -1,10 +1,7 @@
-<div
-  class="ct-art"
-  [class.no-image]="!image"
-  [style.backgroundImage]="image ? 'url(' + image + ')' : 'none'"
-  (click)="artClick.emit($event)"
->
-  <span class="ct-placeholder" *ngIf="!image">◈</span>
+<div class="ct-art" (click)="artClick.emit($event)">
+  <app-tile-art class="card-face" [src]="image">
+    <span class="ct-placeholder"><span>◈</span>{{ card.cardDetails?.name ?? card.oracleId }}</span>
+  </app-tile-art>
 
   <!-- The tile's one keyboard stop (see CardOpenDirective): a key opens the card, a pointer
        keeps the page's own click handling. -->

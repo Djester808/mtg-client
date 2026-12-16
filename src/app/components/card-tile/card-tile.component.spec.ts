@@ -72,6 +72,37 @@ describe('CardTileComponent — keyboard open', () => {
     return { fixture, el, open: el.querySelector<HTMLButtonElement>('button.card-open') };
   }
 
+  it('identifies missing or failed art and retries when the face changes', () => {
+    const { fixture, el, open } = render(card({ name: 'Delver of Secrets' }), true);
+    const label = () => el.querySelector('.ct-placeholder')?.textContent;
+    const image = () => el.querySelector<HTMLImageElement>('.ct-art img');
+    const art = el.querySelector('app-tile-art')!;
+    expect(art.getAttribute('aria-hidden')).toBe('true');
+    expect(art.classList.contains('no-cover')).toBeTrue();
+    expect(label()).toContain('Delver of Secrets');
+    fixture.componentRef.setInput('image', '/front.jpg');
+    fixture.detectChanges();
+    expect(image()?.getAttribute('src')).toBe('/front.jpg');
+    expect(art.classList.contains('no-cover')).toBeFalse();
+    expect(label()).toBeUndefined();
+    image()?.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(label()).toContain('◈');
+    expect(art.classList.contains('no-cover')).toBeTrue();
+    expect(label()).toContain('Delver of Secrets');
+    expect(image()).toBeNull();
+    expect(open?.getAttribute('aria-label')).toBe('Delver of Secrets');
+
+    fixture.componentRef.setInput('image', '/back.jpg');
+    fixture.detectChanges();
+    expect(image()?.getAttribute('src')).toBe('/back.jpg');
+    expect(label()).toBeUndefined();
+    fixture.componentRef.setInput('image', null);
+    fixture.detectChanges();
+    expect(image()).toBeNull();
+    expect(label()).toContain('Delver of Secrets');
+  });
+
   it('gives the art one button named by the card, with nothing inside it', () => {
     const { el, open } = render(card({ name: 'Asmoranomardicadaistinaculdacar' }));
     expect(open).withContext('a keyboard stop on the art').not.toBeNull();

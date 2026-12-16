@@ -493,6 +493,11 @@ body.is-dragging-card * {
   pointer-events: none;
 }
 
+// Unavailable art has no printed mana cost. Keep the pills above the fallback label.
+.card-face.no-cover ~ .tile-badges {
+  top: 4px;
+}
+
 .qty-pill {
   // Zoom-scaled: at 175% a fixed 11px pill reads as a speck against the card art.
   font-size: calc(11px * var(--card-zoom, 1));
@@ -4325,19 +4330,11 @@ app-deck-detail {
   .ct-art {
     width: 100%;
     @include card-surface;
-    @include card-art-crop;
     transition: box-shadow 0.25s ease;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 
     .visual-card:hover & {
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
-    }
-
-    &.no-image {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(30, 27, 75, 0.9));
     }
   }
 

@@ -15,11 +15,14 @@
 .ct-art {
   width: 100%;
   @include card-surface;
-  @include card-art-crop;
+  background-color: var(--bg-raised);
   cursor: pointer;
+}
 
-  // No art yet (or none published): the frame still has to read as a card.
-  &.no-image {
+.card-face {
+  position: absolute;
+  inset: 0;
+  &.no-cover {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -28,12 +31,39 @@
 }
 
 .ct-placeholder {
-  position: absolute;
-  inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  font-size: calc(28px * var(--text-scale, 1));
-  color: var(--text-dim);
-  opacity: 0.25;
+  gap: 5px;
+  padding: 26px 7px 4px;
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 600;
+  line-height: 1.23;
+  color: var(--text-primary);
+  text-align: center;
+  overflow-wrap: anywhere;
+  span {
+    font-size: 16px;
+    line-height: 1;
+    color: var(--text-secondary);
+  }
+}
+
+// The following card in a stack can leave as little as 32px visible.
+:host(.density-name),
+:host(.density-half),
+:host(.free-card) {
+  .card-face.no-cover {
+    align-items: flex-start;
+  }
+  .ct-placeholder {
+    width: 100%;
+    flex-direction: row;
+    align-items: baseline;
+    text-align: left;
+    padding: 7px 10px;
+    span {
+      font-size: inherit;
+    }
+  }
 }

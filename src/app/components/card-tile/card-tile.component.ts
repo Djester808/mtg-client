@@ -5,6 +5,7 @@ import { buildTypeLine } from '../../utils/card.utils';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardOpenDirective } from '../../shared/card-open.directive';
+import { TileArtComponent } from '../tile-art/tile-art.component';
 
 /**
  * One card's art surface: the image, its flip button, and the click-toggled description
@@ -25,7 +26,13 @@ import { CardOpenDirective } from '../../shared/card-open.directive';
 @Component({
   selector: 'app-card-tile',
   standalone: true,
-  imports: [CommonModule, ManaCostComponent, OracleSymbolsPipe, CardOpenDirective],
+  imports: [
+    CommonModule,
+    ManaCostComponent,
+    OracleSymbolsPipe,
+    CardOpenDirective,
+    TileArtComponent,
+  ],
   templateUrl: './card-tile.component.html',
   styleUrls: ['./card-tile.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

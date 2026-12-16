@@ -65,9 +65,12 @@
         max-width: none;
         width: auto;
       }
+      // Stack overlap is a percentage of the parent. Cap it together with its cards.
+      .visual-stack {
+        max-width: 260px;
+      }
       .visual-card {
         width: 100%;
-        max-width: 260px;
       }
     }
     .groups-list.is-visual.is-vert .visual-stack {
