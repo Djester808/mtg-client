@@ -108,8 +108,9 @@
     border-style: solid;
   }
 
-  &:focus-within {
-    outline: 2px solid var(--accent-text);
+  // The app's focus ring (global.scss), drawn for the keyboard only, as on every other control.
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 }
@@ -153,11 +154,14 @@ app-select-menu {
 .import-group {
   margin-top: 20px;
 
+  // Every group heading is one 44 px row, whether it is a plain section's or a collapsible
+  // group's summary, so all five share one left edge and one top offset (MtgEngine#414).
   h3 {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 0 8px;
+    min-height: $tap-min;
+    margin: 0;
     font-family: var(--font-display);
     font-size: calc(12px * var(--text-scale, 1));
     font-weight: 700;
@@ -181,16 +185,47 @@ app-select-menu {
   }
 }
 
+// The disclosure marker sits at the row's end, inside the summary's own box, so the heading
+// keeps the plain sections' left edge. The whole row is the 44 px target.
 .import-group summary {
-  display: list-item;
-  padding-block: 12px;
-  min-height: $tap-min;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 8px;
   cursor: pointer;
-  list-style-position: inside;
+  list-style: none;
 
-  h3 {
-    display: inline-flex;
-    margin: 0 0 0 4px;
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @include can-hover {
+    &:hover .import-disclosure {
+      color: var(--text-primary);
+    }
+  }
+}
+
+.import-disclosure {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: calc(14px * var(--text-scale, 1));
+  // Its own line box never grows the 44 px row past the plain sections' heading row.
+  line-height: 1;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+
+  details[open] > summary & {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -258,13 +293,20 @@ app-select-menu {
   font-size: calc(12px * var(--text-scale, 1));
 }
 
+// Three counts, always three: one row of three tiles, and on a phone one line each, label
+// then count, so no tile is left alone on a second row (MtgEngine#416).
 .import-result {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
 
+  // A label that wraps (larger text) pushes its own count down; the counts stay on one line
+  // across the three tiles because each sits at its tile's foot.
   div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     padding: 12px;
     background: var(--bg-raised);
     border: 1px solid var(--border-dim);
@@ -277,9 +319,25 @@ app-select-menu {
   }
 
   dd {
-    margin: 4px 0 0;
+    margin: auto 0 0;
     color: var(--text-primary);
     font: 700 calc(20px * var(--text-scale, 1)) var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @include upto($bp-phone) {
+    grid-template-columns: minmax(0, 1fr);
+
+    div {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    dd {
+      margin: 0;
+    }
   }
 }
 
