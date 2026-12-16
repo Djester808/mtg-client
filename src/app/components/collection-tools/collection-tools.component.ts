@@ -9,6 +9,7 @@ import {
   Output,
   ViewChild,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -138,6 +139,8 @@ export class CollectionToolsComponent {
   /** The quick export in flight; the Export button shows a spinner meanwhile. */
   readonly downloading = signal<CollectionExportFormat | null>(null);
   @ViewChild('exportTrigger') private exportTrigger?: ElementRef<HTMLButtonElement>;
+  @ViewChild('insightsTrigger', { static: true })
+  private insightsTrigger!: ElementRef<HTMLButtonElement>;
   @ViewChild('exportMenu') private exportMenu?: ElementRef<HTMLElement>;
   private readonly document = inject(DOCUMENT);
   private readonly toast = inject(ToastService);
@@ -174,7 +177,18 @@ export class CollectionToolsComponent {
   constructor(
     private api: CollectionApiService,
     public preferences: UiPreferencesService,
-  ) {}
+  ) {
+    // Export becomes disabled offline, so it cannot receive focus from the closing menu.
+    effect(
+      () => {
+        if (this.offline() && this.menuOpen()) {
+          this.closeExportMenu(false);
+          this.insightsTrigger.nativeElement.focus();
+        }
+      },
+      { allowSignalWrites: true },
+    );
+  }
   get valuation() {
     if (this.collection.pageData) return this.collection.pageData.valuation;
     if (this.last !== this.collection) {

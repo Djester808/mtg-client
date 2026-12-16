@@ -157,6 +157,32 @@ describe('Collection value and exports', () => {
     return trigger;
   }
 
+  it('closes the menu and moves focus to Insights only on a connection loss with Export open', () => {
+    const f = setup();
+    const status = TestBed.inject(ToastService);
+    const trigger = openMenu(f);
+    menuItem('Full CSV').focus();
+    status.setStatus('Offline');
+    TestBed.flushEffects();
+    f.detectChanges();
+    expect(menu()).toBeNull();
+    expect(trigger.disabled).toBeTrue();
+    expect(document.activeElement).toBe(button(f, 'Insights'));
+    status.setStatus(null);
+    TestBed.flushEffects();
+    f.detectChanges();
+    trigger.click();
+    f.detectChanges();
+    expect(menu()).not.toBeNull();
+    trigger.click();
+    f.detectChanges();
+    trigger.focus();
+    status.setStatus('Offline');
+    TestBed.flushEffects();
+    f.detectChanges();
+    expect(document.activeElement).not.toBe(button(f, 'Insights'));
+  });
+
   it('opens a menu of Full CSV, Plain text and More formats…, and says it exports the whole binder', () => {
     const f = setup();
     const trigger = openMenu(f);

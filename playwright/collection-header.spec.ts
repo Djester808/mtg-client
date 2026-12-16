@@ -214,7 +214,7 @@ test.describe('collection header on a desktop', () => {
     await expect(dialog).toContainText('ManaBox');
   });
 
-  test('blocks both quick downloads and presets if connectivity drops with Export open', async ({
+  test('closes Export and preserves keyboard focus if connectivity drops with the menu open', async ({
     page,
     context,
   }) => {
@@ -223,12 +223,18 @@ test.describe('collection header on a desktop', () => {
     await trigger.click();
     const items = page.getByRole('menuitem');
     await expect(items).toHaveCount(3);
+    await expect(items.first()).toBeFocused();
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await expect(trigger).toBeDisabled();
-    for (const item of await items.all()) await expect(item).toBeDisabled();
+    await expect(items).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Insights' })).toBeFocused();
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(trigger).toBeEnabled();
-    for (const item of await items.all()) await expect(item).toBeEnabled();
+    await trigger.press('Enter');
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(items).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   });
 });
 

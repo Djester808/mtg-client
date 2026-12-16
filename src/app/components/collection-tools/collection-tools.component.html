@@ -39,7 +39,12 @@
 </div>
 
 <div class="header-right">
-  <button type="button" (click)="toggleInsights()" [attr.aria-expanded]="insightsOpen">
+  <button
+    #insightsTrigger
+    type="button"
+    (click)="toggleInsights()"
+    [attr.aria-expanded]="insightsOpen"
+  >
     <i class="bi bi-bar-chart" aria-hidden="true"></i> Insights
   </button>
   <button
