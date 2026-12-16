@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { ApplicationRef, ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, ErrorHandler, NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -2473,5 +2473,20 @@ describe('CollectionDetailComponent — leaving Build', () => {
     const trigger = fixture.nativeElement.querySelector('app-collection-view .view-trigger');
     expect(trigger).not.toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('leaves Build quietly when the binder has emptied and its View control is gone', () => {
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    show(TestBed.inject(MockStore), pagedCollection([]));
+    fixture.detectChanges();
+    fixture.debugElement
+      .query(By.css('.side-list-header app-build-toggle'))
+      .triggerEventHandler('toggled');
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(fixture.componentInstance.swapMode).toBeFalse();
+    expect(fixture.nativeElement.querySelector('app-collection-view')).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
   });
 });

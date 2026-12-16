@@ -67,4 +67,30 @@ describe('BuildToggleComponent (MtgEngine#446)', () => {
     expect(toggle.focus()).toBeFalse();
     expect(document.activeElement).not.toBe(button);
   });
+
+  it('takes focus without scrolling the page to it', () => {
+    // Focus returns after the board is redrawn; the board must stay where the user left it.
+    const pane = document.createElement('div');
+    pane.style.cssText = 'height: 100px; overflow: auto';
+    const spacer = document.createElement('div');
+    spacer.style.height = '1000px';
+    pane.append(spacer, fixture.nativeElement);
+    document.body.appendChild(pane);
+    try {
+      expect(toggle.focus()).toBeTrue();
+      expect(pane.scrollTop).toBe(0);
+    } finally {
+      pane.remove();
+    }
+  });
+});
+
+describe('BuildToggleComponent with no state bound', () => {
+  it('starts unpressed', () => {
+    const fixture = TestBed.createComponent(BuildToggleComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('button').getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+  });
 });

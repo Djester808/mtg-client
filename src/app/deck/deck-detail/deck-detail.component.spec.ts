@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ApplicationRef, ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, ErrorHandler, NO_ERRORS_SCHEMA } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -7,6 +7,7 @@ import { HttpResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { DeckActions } from '../../store/deck/deck.actions';
+import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
 import { CardApiService } from '../../services/card-api.service';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
@@ -4015,17 +4016,20 @@ describe('DeckDetailComponent — tiles by touch and by keyboard', () => {
 describe('DeckDetailComponent — Build toggle', () => {
   let fixture: ComponentFixture<DeckDetailComponent>;
   let component: DeckDetailComponent;
+  let store: MockStore;
 
   beforeEach(async () => {
     // Build is remembered per device; every case starts on the board.
     localStorage.removeItem('deck-swap-mode');
-    ({ fixture, component } = await setup());
+    ({ fixture, component, store } = await setup());
     // On the page, so focus and layout are real.
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
   });
 
   afterEach(() => {
+    // An overridden selector is memoised module-wide; later suites need the real one.
+    store.resetSelectors();
     fixture.nativeElement.remove();
     localStorage.removeItem('deck-swap-mode');
     TestBed.resetTestingModule();
@@ -4103,5 +4107,23 @@ describe('DeckDetailComponent — Build toggle', () => {
       leave();
       expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.cgf-menu-btn'));
     });
+  });
+
+  it('leaves Build quietly when neither the toggle nor the bar menu is on the page', () => {
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    enter();
+    // The deck has gone (deleted elsewhere), taking the bar's projected toggle with it.
+    store.overrideSelector(selectActiveDeck, null);
+    store.refreshState();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.cgf-menu-btn')?.remove();
+
+    component.toggleSwapMode();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(component.swapMode).toBeFalse();
+    expect(toggles().length).toBe(0);
+    expect(errors).not.toHaveBeenCalled();
   });
 });

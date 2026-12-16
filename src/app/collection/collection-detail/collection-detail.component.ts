@@ -290,8 +290,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   @ViewChild(CardSideListComponent) sideList?: CardSideListComponent;
   /** The View control, which opens Build; focus returns to its trigger when Build closes. */
-  @ViewChild(CollectionViewComponent, { read: ElementRef })
-  private viewControl?: ElementRef<HTMLElement>;
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
 
   constructor(
@@ -407,9 +406,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     // Leaving Build removes the control that was pressed. Focus goes back to the one that
     // opened Build, the View trigger, once the grid and its bar are drawn again (#446).
+    // mutation-gate equivalent `true`: in Build the grid, its bar and the View trigger are not drawn (the bar needs a loaded binder), so on entering the query finds nothing.
     if (!this.swapMode)
       afterNextRender(
-        () => this.viewControl?.nativeElement.querySelector<HTMLElement>('.view-trigger')?.focus(),
+        () =>
+          this.host.nativeElement
+            .querySelector<HTMLElement>('app-collection-view .view-trigger')
+            ?.focus(),
         { injector: this.injector },
       );
   }
