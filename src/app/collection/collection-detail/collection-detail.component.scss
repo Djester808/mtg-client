@@ -17,6 +17,11 @@
 
 @include detail-bg(rgba(184, 0, 224, 0.08));
 
+// Keep the decorative glow out of the shell's scrollable area on focus changes.
+.detail-bg {
+  overflow: clip;
+}
+
 // One row (MtgEngine#366): back, cover, the title column, then the labelled actions.
 .detail-header {
   @include detail-header;
