@@ -34,7 +34,7 @@ export function validPreferences(raw: UserPreferences): UserPreferences {
   if (forumSort && GROUP_MODES.includes(forumSort)) prefs.forumSort = forumSort;
   if (collectionLayout === 'list' || collectionLayout === 'visual')
     prefs.collectionLayout = collectionLayout;
-  if (collectionGroup && GROUP_MODES.includes(collectionGroup))
+  if (collectionGroup && (collectionGroup === 'location' || GROUP_MODES.includes(collectionGroup)))
     prefs.collectionGroup = collectionGroup;
   if (typeof collectionZoom === 'number' && collectionZoom >= 0.5 && collectionZoom <= 2)
     prefs.collectionZoom = collectionZoom;

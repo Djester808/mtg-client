@@ -22,6 +22,7 @@ const API: ApiAnswer[] = [
   { method: 'GET', path: /^\/api\/users$/, fixture: 'players.json' },
   { method: 'GET', path: /^\/api\/collections$/, fixture: 'collections.json' },
   { method: 'GET', path: /^\/api\/collections\/languages$/, fixture: 'card-languages.json' },
+  { method: 'GET', path: /^\/api\/storage-locations$/, fixture: 'storage-locations.json' },
   { method: 'GET', path: /^\/api\/cards\/sets$/, fixture: 'card-sets.json' },
   { method: 'GET', path: /^\/api\/decks$/, fixture: 'decks.json' },
   // A collection's cards and a deck's page (offline-lists.spec.ts). The query is a read
