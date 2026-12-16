@@ -13,6 +13,7 @@ import {
   signal,
 } from '@angular/core';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { placeMenu } from '../../shared/menu-placement';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { ToBodyDirective } from '../../shared/to-body.directive';
@@ -122,6 +123,7 @@ let nextId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionToolsComponent {
+  readonly offline = inject(OfflineNoticeService).offline;
   @Input({ required: true }) collection!: CollectionDetailDto;
   /** Whether the page shows its insights panel; the Insights button asks for the other state. */
   @Input() insightsOpen = false;

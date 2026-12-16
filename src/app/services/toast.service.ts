@@ -1,4 +1,4 @@
-import { Injectable, effect, inject, untracked } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { BreakpointsService } from '../shared/breakpoints.service';
 
@@ -23,6 +23,14 @@ export class ToastService {
   toasts$ = this._toasts$.asObservable();
 
   /**
+   * The standing status line under the navbar, or null. A state that lasts (no connection)
+   * goes here rather than into a persistent toast: the line is part of the shell and moves
+   * the page down, where a toast floats over the page header (MtgEngine#152).
+   */
+  private readonly _status = signal<string | null>(null);
+  readonly status = this._status.asReadonly();
+
+  /**
    * Below `$bp-phone` the stack sits at the top, under the navbar, over the page header; a
    * stack of toasts there would bury the header, so a phone shows one toast at a time, as
    * Material's snackbar does: the newest is up and the rest wait their turn. A waiting toast's clock is stopped, so one that arrives
@@ -45,6 +53,11 @@ export class ToastService {
     this._toasts$.next([...this._toasts$.value, toast]);
     this.runClocks();
     return toast.id;
+  }
+
+  /** Puts `message` on the status line, or takes the line down with null. */
+  setStatus(message: string | null): void {
+    this._status.set(message);
   }
 
   error(message: string): void {

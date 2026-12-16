@@ -1,4 +1,13 @@
-import { Component, ChangeDetectionStrategy, ElementRef, HostBinding, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostBinding,
+  inject,
+  OnInit,
+  ViewChild,
+} from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { motionReduced } from '../../shared/reorder-motion.directive';
 import { animate, style, transition, trigger } from '@angular/animations';
@@ -10,6 +19,20 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
   standalone: true,
   imports: [CommonModule],
   template: `
+    <!-- Kept mounted so screen readers announce changes. Its height offsets the shell. -->
+    <div
+      #statusLine
+      class="status-line"
+      [class.is-up]="toastService.status() !== null"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      <ng-container *ngIf="toastService.status() as text">
+        <span class="toast-icon" aria-hidden="true">⚠</span>
+        <span class="toast-msg">{{ text }}</span>
+      </ng-container>
+    </div>
     <!-- The stack is the live region, present before any toast: a region inserted together
          with its text, as each toast used to be, is not announced. role="status" is atomic by
          default, which would re-read every toast still up (a persistent offline notice, say)
@@ -78,7 +101,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
     ]),
   ],
 })
-export class ToastContainerComponent {
+export class ToastContainerComponent implements OnInit {
   /**
    * Below `$bp-phone` the stack moves to the top, under the navbar: at the bottom it sat on a
    * failed-load panel's retry, and the collection undo banner owns the bottom edge. The same
@@ -94,7 +117,27 @@ export class ToastContainerComponent {
   /** Where focus was before it entered the stack, so closing a toast hands it back. */
   private returnFocusTo: HTMLElement | null = null;
 
+  @ViewChild('statusLine', { static: true })
+  private readonly statusLine!: ElementRef<HTMLElement>;
+
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor(public toastService: ToastService) {}
+
+  ngOnInit(): void {
+    // The status line's height is how far the page starts below the bar. Measured rather
+    // than fixed: the text wraps on a narrow phone and grows with the text-size setting.
+    const root = this.document.documentElement;
+    const observer = new ResizeObserver(([entry]) =>
+      root.style.setProperty('--status-h', `${entry.borderBoxSize[0].blockSize}px`),
+    );
+    observer.observe(this.statusLine.nativeElement);
+    this.destroyRef.onDestroy(() => {
+      // mutation-gate equivalent `;`: a removed element is not reported, so this only frees memory
+      observer.disconnect();
+      root.style.removeProperty('--status-h');
+    });
+  }
 
   /** Read on every change detection, so switching the setting takes effect on the next toast. */
   get reducedMotion(): boolean {

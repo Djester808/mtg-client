@@ -124,7 +124,8 @@ test.describe('collection header on a desktop', () => {
   });
 
   test('keeps long binder names legible at the largest text setting', async ({ page, context }) => {
-    const binder = { ...JSON.parse(detail), name: '超長い名前🔥' + 'Trade'.repeat(9) };
+    const binder = { ...JSON.parse(detail), name: '超長い名前🔥' + 'Trade'.repeat(32) };
+    await page.route('**/value-history*', (r) => r.fulfill({ json: [] }));
     await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
     await openRoute(page, context, route);
     await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
@@ -133,6 +134,11 @@ test.describe('collection header on a desktop', () => {
       return parseFloat(style.lineHeight) / parseFloat(style.fontSize);
     });
     expect(line).toBeGreaterThanOrEqual(1.2);
+    await page.getByRole('button', { name: 'Insights' }).click();
+    expect(
+      (await page.locator('app-collection-detail .detail-body').boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(260);
+    expect((await page.locator('.detail-header h1').boundingBox())!.height).toBeLessThan(140);
   });
 
   test('hides the value in the meta line and keeps the toggle pressed', async ({
@@ -206,6 +212,23 @@ test.describe('collection header on a desktop', () => {
     const dialog = page.getByRole('dialog', { name: 'Export collection' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('ManaBox');
+  });
+
+  test('blocks both quick downloads and presets if connectivity drops with Export open', async ({
+    page,
+    context,
+  }) => {
+    await openRoute(page, context, route);
+    const trigger = page.getByRole('button', { name: 'Export', exact: true });
+    await trigger.click();
+    const items = page.getByRole('menuitem');
+    await expect(items).toHaveCount(3);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await expect(trigger).toBeDisabled();
+    for (const item of await items.all()) await expect(item).toBeDisabled();
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(trigger).toBeEnabled();
+    for (const item of await items.all()) await expect(item).toBeEnabled();
   });
 });
 

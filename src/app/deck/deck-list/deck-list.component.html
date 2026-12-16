@@ -13,12 +13,19 @@
       <h1>My Decks</h1>
     </div>
     <div class="header-actions">
-      <button class="import-btn" (click)="openImportModal()">
-        <i class="bi bi-download"></i> Import
+      <button class="import-btn" [disabled]="offline()" (click)="openImportModal()">
+        <i class="bi bi-download" aria-hidden="true"></i> Import
       </button>
-      <a class="import-btn" routerLink="/deck/build"> <i class="bi bi-stars"></i> Build with AI </a>
-      <button class="create-btn" (click)="openCreateForm()">
-        <i class="bi bi-plus"></i> New Deck
+      <a
+        class="import-btn"
+        role="link"
+        [attr.aria-disabled]="offline()"
+        [routerLink]="offline() ? null : '/deck/build'"
+      >
+        <i class="bi bi-stars" aria-hidden="true"></i> Build with AI
+      </a>
+      <button class="create-btn" [disabled]="offline()" (click)="openCreateForm()">
+        <i class="bi bi-plus" aria-hidden="true"></i> New Deck
       </button>
     </div>
   </header>
@@ -33,8 +40,16 @@
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         <p class="empty-title">No decks yet</p>
         <p class="empty-sub">Build your first deck to start playing.</p>
-        <button class="create-btn" (click)="openCreateForm()">+ New Deck</button>
-        <a class="import-btn" routerLink="/deck/build">Or build one with AI</a>
+        <button class="create-btn" [disabled]="offline()" (click)="openCreateForm()">
+          + New Deck
+        </button>
+        <a
+          class="import-btn"
+          role="link"
+          [attr.aria-disabled]="offline()"
+          [routerLink]="offline() ? null : '/deck/build'"
+          >Or build one with AI</a
+        >
       </div>
 
       <!-- Grid -->

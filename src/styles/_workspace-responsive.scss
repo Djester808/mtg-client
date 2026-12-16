@@ -2,6 +2,19 @@
 @use 'safe-area' as *;
 
 @mixin workspace-layouts {
+  // When a large title and Insights fill the viewport, scroll the shell to
+  // keep all controls reachable and reserve a usable area for the cards.
+  app-collection-detail > .detail-shell:has(> .detail-header) {
+    overflow-y: auto;
+    .detail-body {
+      min-height: 320px;
+    }
+    .header-name {
+      max-height: 3lh;
+      overflow-y: auto;
+    }
+  }
+
   // Computed grids reflow. A saved free board keeps its authored coordinates.
   app-collection-detail .detail-shell {
     .grid-area {
@@ -119,14 +132,6 @@
     :is(app-collection-detail, app-deck-detail) .detail-body {
       min-height: 0;
     }
-    // At large text sizes the header and Insights can fill a phone. Scroll the
-    // shell so both remain reachable, leaving a usable viewport for the card list.
-    app-collection-detail > .detail-shell:has(> .detail-header) {
-      overflow-y: auto;
-      .detail-body {
-        min-height: 320px;
-      }
-    }
     app-card-search-panel.is-open:not(.is-board),
     app-deck-detail .side-panel.is-open,
     app-mana-suggest-panel.is-open,
@@ -165,8 +170,6 @@
       .header-name {
         font-size: calc(17px * var(--text-scale, 1));
         line-height: 1.25;
-        max-height: 3.75em;
-        overflow-y: auto;
       }
       .back-btn {
         grid-column: 1;

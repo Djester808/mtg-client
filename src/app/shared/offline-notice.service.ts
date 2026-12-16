@@ -1,22 +1,14 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, inject, Injectable } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable } from '@angular/core';
 import { ToastService } from '../services/toast.service';
 
-/**
- * Says so while the device has no connection, because nothing else does: a save that cannot
- * reach the server otherwise looks exactly like one that worked until the page is reloaded.
- *
- * The notice is a persistent toast in the shared stack rather than a second banner, so the app
- * keeps one place where status messages appear. It stays until the connection returns, then
- * gives way to a short "Back online."
- */
+/** The shell status line and controls share one offline state, including server outages. */
 @Injectable({ providedIn: 'root' })
 export class OfflineNoticeService {
   private readonly toasts = inject(ToastService);
+  readonly offline = computed(() => this.toasts.status() !== null);
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly destroyRef = inject(DestroyRef);
-  /** The id of the offline toast while it is up. */
-  private notice: number | null = null;
 
   watch(): void {
     const win = this.window;
@@ -32,19 +24,38 @@ export class OfflineNoticeService {
     if (!win.navigator.onLine) this.wentOffline();
   }
 
+  /**
+   * A saved copy of the user's lists is on screen instead of a live one (#152): the notice
+   * says so, with the time it was saved, so nobody mistakes it for current counts. It says
+   * "offline" only when the device is; otherwise the server is what could not be reached.
+   */
+  showingSaved(savedAt: number): void {
+    const time = new Date(savedAt).toLocaleString(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    // mutation-gate equivalent `this.window.navigator`: a browser always has its window
+    const why =
+      this.window?.navigator.onLine === false ? 'You’re offline.' : 'Can’t reach the server.';
+    this.toasts.setStatus(`${why} Showing lists saved ${time}. Changes won’t save.`);
+  }
+
+  /**
+   * A request just got an answer from the server. When the server was all that was down, no
+   * `online` event will ever come, so this is what takes the notice away.
+   */
+  reachedServer(): void {
+    this.cameBack();
+  }
+
   private wentOffline(): void {
-    if (this.notice !== null) return;
-    this.notice = this.toasts.show(
-      'You’re offline. Changes won’t save until you reconnect.',
-      'warn',
-      0,
-    );
+    if (this.toasts.status() !== null) return;
+    this.toasts.setStatus('You’re offline. Changes won’t save until you reconnect.');
   }
 
   private cameBack(): void {
-    if (this.notice === null) return;
-    this.toasts.dismiss(this.notice);
-    this.notice = null;
+    if (this.toasts.status() === null) return;
+    this.toasts.setStatus(null);
     this.toasts.show('Back online.', 'success');
   }
 }
