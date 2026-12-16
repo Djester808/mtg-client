@@ -1099,6 +1099,56 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
     expect(grouped[0].quantityFoil).toBe(1);
   });
 
+  it('keeps an empty picker while loading and falls back to the owned row without a pin', () => {
+    const row = makeCollectionCard({ id: 'unbound', scryfallId: null });
+    expect(component.printingOptions(row)).toEqual([]);
+    expect(component.singlePrintingLabel(row)).toBeNull();
+    const known = { ...row, cardDetails: { setCode: 'lea' } as CollectionCardDto['cardDetails'] };
+    expect(component.printingOptions(known)).toEqual([
+      { value: 'unbound', label: 'LEA', iconCode: 'lea', title: 'LEA' },
+    ]);
+    show(store, makeCollection([known]));
+    component.toggleGroupSameCard();
+    expect(component.isGrouped(known.oracleId)).toBeFalse();
+    expect(component.singlePrintingLabel(known)).toBe('LEA');
+    expect(component.printingOptions(known)[0].value).toBe('unbound');
+  });
+
+  it('refreshes one owned printing and its grouped label when set details arrive', () => {
+    const row = makeCollectionCard({
+      id: 'r1',
+      scryfallId: 'scry-a',
+      cardDetails: { setCode: 'neo' } as CollectionCardDto['cardDetails'],
+      quantity: 2,
+      quantityFoil: 1,
+      quantityEtched: 1,
+    });
+    const other = makeCollectionCard({ id: 'r2', scryfallId: null, cardDetails: null });
+    show(store, makeCollection([row, other]));
+    const first = component.printingOptions(row);
+    expect(component.singlePrintingLabel(row)).toBe('NEO');
+    expect(first[0].value).toBe('scry-a');
+    expect(component.printingOptions(row)).toBe(first);
+    component.toggleGroupSameCard();
+    const initial = component.printingOptions(row);
+    expect(initial.map((o) => o.label)).toEqual(['NEO ×4', '··· ×1']);
+    expect(component.printingOptions(row)).toBe(initial);
+    const cache = TestBed.inject(PrintingsService).cached as jasmine.Spy;
+    cache.and.returnValue([
+      { scryfallId: 'unowned', setCode: 'lea', setName: 'Alpha', collectorNumber: '8' },
+      { scryfallId: 'scry-a', setCode: 'neo', setName: 'Kamigawa', collectorNumber: '12' },
+    ]);
+    const grouped = component.printingOptions(row);
+    expect(grouped.map((o) => o.value)).toEqual(['r1', 'r2']);
+    expect(grouped[0].label).toBe('NEO #12 ×4');
+    expect(grouped[0].iconCode).toBe('neo');
+    expect(grouped[1].label).toBe('··· ×1');
+    expect(component.singlePrintingLabel(row)).toBeNull();
+    component.toggleGroupSameCard();
+    expect(component.singlePrintingLabel(row)).toBe('NEO #12');
+    expect(component.printingOptions(row)[0].value).toBe('scry-a');
+  });
+
   it('offers every owned printing in the grouped picker, not just the displayed one', () => {
     const col = groupedCollection();
     show(store, col);
@@ -1128,6 +1178,21 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
     component.toggleGroupSameCard();
 
     expect(component.singlePrintingLabel(col.cards[0])).not.toBeNull();
+  });
+
+  it('keeps an ungrouped set change on the owned row with its original quantities', () => {
+    const card = makeCollectionCard({ id: 'r1', quantity: 2, quantityFoil: 3 });
+    show(store, makeCollection([card]));
+    const cached = TestBed.inject(PrintingsService).cached as jasmine.Spy;
+    cached.and.returnValue([{ scryfallId: 'alternate' }]);
+    component.onSetChange(card, 'alternate');
+    expect(store.dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'r1',
+        request: { quantity: 2, quantityFoil: 3, scryfallId: 'alternate' },
+      }),
+    );
   });
 
   it('switching the grouped picker changes the shown printing without touching the data', () => {
