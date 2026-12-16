@@ -74,13 +74,13 @@
         </div>
       </div>
       <label *ngIf="action === 'condition'"
-        >Condition
+        >Condition{{ condition ? ' · ' + condition : '' }}
         <select name="condition" [disabled]="busy()" [(ngModel)]="condition">
-          <option value="NM">NM · Near mint</option>
-          <option value="LP">LP · Lightly played</option>
-          <option value="MP">MP · Moderately played</option>
-          <option value="HP">HP · Heavily played</option>
-          <option value="DMG">DMG · Damaged</option>
+          <option value="NM">Near mint</option>
+          <option value="LP">Lightly played</option>
+          <option value="MP">Moderately played</option>
+          <option value="HP">Heavily played</option>
+          <option value="DMG">Damaged</option>
           <option value="">Unspecified</option>
         </select>
       </label>
