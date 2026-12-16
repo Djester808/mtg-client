@@ -6,6 +6,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { isTouchTap } from '../../shared/touch-tap';
 import { inject } from '@angular/core';
+import { CollectionSetMenuService } from './collection-set-menu.service';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
 import { CollectionInsightsComponent } from '../../components/collection-insights/collection-insights.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
@@ -96,7 +97,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
 @Component({
   selector: 'app-collection-detail',
   standalone: true,
-  providers: [CollectionPageService],
+  providers: [CollectionPageService, CollectionSetMenuService],
   imports: [
     VirtualContentDirective,
     CollectionToolsComponent,
@@ -945,9 +946,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** Sets represented in this collection — the deck grid asks the same question. */
+  private readonly setMenu = inject(CollectionSetMenuService);
+
   setFilterOptions(col: CollectionDetailDto): SelectMenuOption[] {
-    return col.pageData?.setOptions ?? this.filterRules.setOptions(col.cards);
+    return this.setMenu.options(col.pageData?.setOptions ?? this.filterRules.setOptions(col.cards));
   }
 
   /**
