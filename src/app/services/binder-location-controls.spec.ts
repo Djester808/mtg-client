@@ -7,6 +7,7 @@ import { BinderLocations } from './binder-locations';
 import { CollectionPageService } from './collection-page.service';
 import { CollectionQueryState } from './collection-query-state';
 import { PreferencesApiService } from './preferences-api.service';
+import { saveAuth, clearAuth } from './auth-storage';
 import { StorageLocationsService } from './storage-locations.service';
 import { CollectionFiltersComponent } from '../components/collection-filters/collection-filters.component';
 import { CollectionViewComponent } from '../components/collection-view/collection-view.component';
@@ -177,11 +178,13 @@ describe('Binder location controls', () => {
     ['', undefined],
   ] as const)
     it('keeps local grouping collection-only: ' + group, () => {
-      const keys = ['pref.collectionGroup', 'pref.forumSort'];
-      const old = keys.map((key) => localStorage.getItem(key));
+      const key = 'pref.display.binderowner';
+      saveAuth('token-a', 'BinderOwner', true);
       try {
-        localStorage.setItem(keys[0], group);
-        localStorage.setItem(keys[1], 'location');
+        localStorage.setItem(
+          key,
+          JSON.stringify({ collectionGroup: group, forumSort: 'location' }),
+        );
         const received = jasmine.createSpy();
         TestBed.inject(PreferencesApiService).load().subscribe(received);
         http.expectOne('/api/preferences').flush(null, { status: 503, statusText: 'Offline' });
@@ -189,11 +192,33 @@ describe('Binder location controls', () => {
         expect(prefs.collectionGroup).toEqual(expected);
         expect(prefs.forumSort).toBeUndefined();
       } finally {
-        keys.forEach((key, i) => {
-          const value = old[i];
-          if (value === null) localStorage.removeItem(key);
-          else localStorage.setItem(key, value);
-        });
+        localStorage.removeItem(key);
+        clearAuth();
       }
     });
+  it('persists grouping while preserving Build, zoom and the forum order on the owner profile', () => {
+    const key = 'pref.display.binderowner';
+    saveAuth('token-a', 'BinderOwner', true);
+    try {
+      localStorage.setItem(key, '{}');
+      const profile = {
+        collectionGroup: 'location',
+        collectionZoom: 1.25,
+        collectionSwapMode: true,
+        forumSort: 'set',
+      };
+      const prefs = TestBed.inject(PreferencesApiService);
+      const received = jasmine.createSpy();
+      prefs.load().subscribe(received);
+      http.expectOne('/api/preferences').flush(profile);
+      expect(received).toHaveBeenCalledOnceWith(profile);
+      prefs.save({ collectionZoom: 1.5 });
+      const put = http.expectOne({ url: '/api/preferences', method: 'PUT' });
+      expect(put.request.body).toEqual({ ...profile, collectionZoom: 1.5 });
+      put.flush(null);
+    } finally {
+      localStorage.removeItem(key);
+      clearAuth();
+    }
+  });
 });

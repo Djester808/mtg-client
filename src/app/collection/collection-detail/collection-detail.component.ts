@@ -180,7 +180,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.groupMode = mode;
     if (mode === 'location' && !this.offline()) this.locations.load();
     this.onFiltersChanged();
-    this.persistDisplay();
+    this.prefs.save({ collectionGroup: mode });
     this.cdr.markForCheck();
   }
 
@@ -189,7 +189,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     // Text style is a property of the rows, not of the page: carrying it across a layout
     // switch leaves the user on a text list after asking for cards.
     this.textStyle = false;
-    this.persistDisplay();
+    this.prefs.save({ collectionLayout: mode });
     this.cdr.markForCheck();
   }
 
@@ -235,13 +235,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     );
   }
 
-  private persistDisplay(): void {
-    this.prefs.save({ collectionLayout: this.layout, collectionGroup: this.groupMode });
-  }
-
   setZoom(value: number): void {
-    this.zoomLevel = Math.max(0.5, Math.min(2, value));
-    localStorage.setItem('collection-zoom', String(this.zoomLevel));
+    const zoom = Math.max(0.5, Math.min(2, value));
+    if (zoom === this.zoomLevel) return;
+    this.zoomLevel = zoom;
+    this.prefs.save({ collectionZoom: zoom });
   }
 
   resetView(): void {
@@ -252,8 +250,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.groupSameCard = false;
     this.filters.sort = 'name';
     this.filters.sortDir = 'asc';
-    this.setZoom(1);
-    this.persistDisplay();
+    this.zoomLevel = 1;
+    this.prefs.save({
+      collectionLayout: this.layout,
+      collectionGroup: this.groupMode,
+      collectionZoom: this.zoomLevel,
+    });
     this.onFiltersChanged();
   }
 
@@ -337,13 +339,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moves.bind(this.collectionId, () => this.closeCard());
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.shown);
-    const savedZoom = localStorage.getItem('collection-zoom');
-    if (savedZoom) this.zoomLevel = Math.max(0.5, Math.min(2.0, parseFloat(savedZoom) || 1.0));
-
-    // Swap mode keeps the search browser as the grid area; the search panel must be
-    // open from the start or the restored layout would show an empty main area.
-    this.swapMode = localStorage.getItem('collection-swap-mode') === '1';
-    if (this.swapMode) this.showSearchPanel = true;
 
     // Layout and grouping follow the user across devices, the way the deck's do. The
     // service falls back to localStorage when the request fails, so this still restores
@@ -355,6 +350,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       .subscribe((p) => {
         this.layout = p.collectionLayout ?? 'visual';
         if (p.collectionGroup) this.groupMode = p.collectionGroup as BinderGroup;
+        this.zoomLevel = p.collectionZoom ?? 1;
+        // Build puts search in the grid area. Restore it directly, without a preference write.
+        this.swapMode = !this.moves.selectMode && (p.collectionSwapMode ?? false);
+        if (this.swapMode) this.showSearchPanel = true;
         this.syncPaging(this.shown);
         this.cdr.markForCheck();
       });
@@ -389,7 +388,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     if (!this.swapMode && this.moves.selectMode) this.moves.toggleSelectMode();
     this.swapMode = !this.swapMode;
     this.showSearchPanel = this.swapMode;
-    localStorage.setItem('collection-swap-mode', this.swapMode ? '1' : '0');
+    this.prefs.save({ collectionSwapMode: this.swapMode });
     this.syncPaging(this.shown);
     this.cdr.markForCheck();
   }
