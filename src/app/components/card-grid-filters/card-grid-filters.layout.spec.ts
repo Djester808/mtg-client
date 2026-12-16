@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { CardGridFiltersComponent } from './card-grid-filters.component';
 import { CardFilters } from '../../models/card-filters';
+import { CollectionApiService } from '../../services/collection-api.service';
 import { PHONE_QUERY } from '../../shared/breakpoints.service';
 
 /**
@@ -23,6 +24,7 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
 @Component({
   standalone: true,
   imports: [CommonModule, CardGridFiltersComponent],
+  providers: [{ provide: CollectionApiService, useValue: {} }],
   template: `
     <div [style.width.px]="width" [style.--text-scale]="textScale">
       <app-card-grid-filters
@@ -357,42 +359,34 @@ describe('Collection bar layout (owned-copy filters)', () => {
     });
   }
 
-  it('sets the facet chips beside the name box, on the box’s line', () => {
+  it('sets the Filters trigger beside the name box on a wide bar', () => {
     const bar = renderCollectionBar(1520);
     const box = rect(bar, '.filter-wrap');
-    const chips = rect(bar, '.cgf-facets');
+    const chips = rect(bar, '.filters-trigger');
     // Right of the box, not in a band of their own under the whole bar.
     expect(chips.left).toBeGreaterThanOrEqual(box.right);
     expect(chips.left - box.right).toBeLessThan(24);
-    // Their last line ends on the box's bottom edge.
-    expect(Math.abs(chips.bottom - box.bottom)).toBeLessThanOrEqual(1);
+    expect(Math.abs(chips.top + chips.height / 2 - box.top - box.height / 2)).toBeLessThanOrEqual(
+      1,
+    );
   });
 
-  it('lays the owned-copy filters on one line with one bottom edge, at the control height', () => {
+  it('keeps all five fields level and on the control height', () => {
     const bar = renderCollectionBar(1520);
-    // The collection opts into the shared control sizes, including the language menu.
     bar.classList.add('ctl-panel');
-    const fields = Array.from(
-      bar.querySelectorAll<HTMLElement>('.owned-field :is(select, input, .asm-btn)'),
+    bar.querySelector<HTMLButtonElement>('.filters-trigger')!.click();
+    fixture!.detectChanges();
+    // The detached top layer uses the viewport, not the 1520px host probe.
+    // Give it the desktop width even in Karma's smaller runner window.
+    bar.querySelector<HTMLElement>('.binder-panel')!.style.width = '820px';
+    const controls = Array.from(
+      bar.querySelectorAll<HTMLElement>('.owned-filters :is(select,input,.asm-btn)'),
     );
-    const checks = Array.from(bar.querySelectorAll<HTMLElement>('.owned-check'));
-    expect(checks.map((c) => c.textContent!.trim())).toEqual([
-      'Duplicates only',
-      'Match case',
-      'Whole word',
-      'Regular expression',
-    ]);
-    const controls = fields.concat(checks);
-    expect(controls.length).toBe(8);
+    expect(controls.length).toBe(5);
     for (const height of [36, 44]) {
-      bar.style.setProperty('--ctl-h', `${height}px`);
-      for (const c of controls) {
-        expect(Math.round(c.getBoundingClientRect().height))
-          .withContext(`${c.textContent || c.tagName} height`)
-          .toBe(height);
-      }
-      const bottoms = new Set(controls.map((c) => Math.round(c.getBoundingClientRect().bottom)));
-      expect(bottoms.size).withContext('controls on more than one bottom edge').toBe(1);
+      bar.style.setProperty('--ctl-h', height + 'px');
+      for (const c of controls) expect(c.offsetHeight).toBe(height);
+      expect(new Set(controls.map((c) => c.getBoundingClientRect().top)).size).toBe(1);
     }
   });
 
@@ -410,15 +404,17 @@ describe('Collection bar layout (owned-copy filters)', () => {
   });
 
   for (const width of [375, 900]) {
-    it(`makes the controls button a full 44px target, level with the box, at ${width}px`, () => {
+    it(`keeps View and Filters accessible at ${width}px`, () => {
       const bar = renderCollectionBar(width);
-      const button = rect(bar, '.cgf-menu-btn');
-      const box = rect(bar, '.filter-wrap');
-      expect(Math.round(button.width)).toBeGreaterThanOrEqual(44);
-      expect(Math.round(button.height)).toBeGreaterThanOrEqual(44);
-      expect(
-        Math.abs(button.top + button.height / 2 - (box.top + box.height / 2)),
-      ).toBeLessThanOrEqual(1);
+      const view = rect(bar, '.cgf-menu-btn'),
+        filters = rect(bar, '.filters-trigger'),
+        box = rect(bar, '.filter-wrap');
+      expect(view.left).toBeGreaterThanOrEqual(filters.right);
+      expect(filters.width).toBeGreaterThanOrEqual(44);
+      expect(view.width).toBeGreaterThanOrEqual(44);
+      expect(view.top).toBeCloseTo(filters.top, 0);
+      if (width === 375) expect(box.bottom).toBeLessThanOrEqual(filters.top);
+      else expect(box.right).toBeLessThanOrEqual(filters.left);
     });
   }
 
@@ -441,26 +437,12 @@ describe('Collection bar layout (owned-copy filters)', () => {
       expect(r.left).withContext('cut off at the left').toBeGreaterThanOrEqual(inner.left);
       expect(r.right).withContext('cut off at the right').toBeLessThanOrEqual(inner.right);
     }
-    // The empty Filters slot is not held open in the menu.
-    const reserved = menu.querySelector('.cgf-group.is-reserved') as HTMLElement;
-    expect(getComputedStyle(reserved).display).toBe('none');
+    expect(menu.querySelector('.cgf-group.is-reserved')).toBeNull();
   });
 
-  // 1400: inside the 900-1439 range where the menu is wider than the phone's, the range a
-  // 1494px window's bar falls in.
-  it('gives the facet chips the menu’s width, several to a line, at a 1400px bar', () => {
+  it('keeps facets out of the view menu', () => {
     const bar = renderCollectionBar(1400);
-    (bar.querySelector('.cgf-menu-btn') as HTMLElement).click();
-    fixture!.detectChanges();
-    const menu = bar.querySelector('.cgf-clusters') as HTMLElement;
-    expect(menu.classList).toContain('is-open');
-
-    // On master the block measured 0px and every chip took a line of its own.
-    const facets = rect(menu, '.cgf-facets');
-    expect(facets.width).toBeGreaterThan(menu.getBoundingClientRect().width / 2);
-    const chips = Array.from(menu.querySelectorAll<HTMLElement>('.cgf-facets button'));
-    expect(chips.length).toBeGreaterThan(4);
-    const lines = new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top)));
-    expect(lines.size).toBeLessThan(chips.length / 2);
+    expect(bar.querySelector('.cgf-clusters [data-chips]')).toBeNull();
+    expect(bar.querySelectorAll('.binder-panel [data-chips=colors] button').length).toBe(7);
   });
 });

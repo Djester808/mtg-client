@@ -16,7 +16,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ownedPattern } from '../../utils/owned-query';
 import { CardFilters, SortBy } from '../../models/card-filters';
-import { CardLanguage, LanguageOptionsPipe } from '../../services/card-languages.service';
+import { CardLanguage } from '../../services/card-languages.service';
+import { CollectionFiltersComponent } from '../collection-filters/collection-filters.component';
 import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { FilterFacetsComponent } from '../filter-facets/filter-facets.component';
 import { navBarBottom } from '../../shared/shell-metrics';
@@ -59,7 +60,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
     FilterChipsComponent,
     FilterFacetsComponent,
     SelectMenuComponent,
-    LanguageOptionsPipe,
+    CollectionFiltersComponent,
   ],
   templateUrl: './card-grid-filters.component.html',
   styleUrls: ['./card-grid-filters.component.scss'],
@@ -137,6 +138,10 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
    */
   @Input() @HostBinding('class.has-owned') ownableTypes = false;
   @Input() languages: CardLanguage[] | null = null;
+  @Input() binderId = '';
+  @Input() offline = false;
+  @Input() total = 0;
+  @Input() totalRows = 0;
 
   /**
    * The extra two also appear on a phone regardless: the bar sits one tap from the card
@@ -350,15 +355,6 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   onSet(code: string): void {
     this.filters.selectSet(code === '__all' ? null : code);
     this.changed();
-  }
-
-  onLanguage(code: string, field: HTMLElement): void {
-    this.filters.language = code;
-    this.changed();
-    // Adding the Clear row above can move the focused picker below the panel edge.
-    requestAnimationFrame(() => {
-      if (field.contains(document.activeElement)) field.scrollIntoView({ block: 'nearest' });
-    });
   }
 
   onSort(field: SortBy): void {

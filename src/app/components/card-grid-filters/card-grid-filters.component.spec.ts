@@ -1,5 +1,4 @@
 import { ChangeDetectorRef, ElementRef, NgZone } from '@angular/core';
-import { fakeAsync, tick } from '@angular/core/testing';
 import { CardGridFiltersComponent, gridMenuPlacement } from './card-grid-filters.component';
 import { CardFilters } from '../../models/card-filters';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -117,30 +116,6 @@ describe('CardGridFiltersComponent', () => {
     c.onSet('__all');
     expect(c.filters.set).toBeNull();
   });
-
-  it('keeps the language picker in view after layout only while it retains focus', fakeAsync(() => {
-    const { c, changes } = make();
-    const field = document.createElement('div');
-    const trigger = document.createElement('button');
-    field.append(trigger);
-    document.body.append(field);
-    const scroll = spyOn(field, 'scrollIntoView');
-    try {
-      trigger.focus();
-      c.onLanguage('ja', field);
-      expect(c.filters.language).toBe('ja');
-      expect(changes.length).toBe(1);
-      expect(scroll).not.toHaveBeenCalled();
-      tick(16);
-      expect(scroll).toHaveBeenCalledOnceWith({ block: 'nearest' });
-      c.onLanguage('', field);
-      trigger.blur();
-      tick(16);
-      expect(scroll).toHaveBeenCalledTimes(1);
-    } finally {
-      field.remove();
-    }
-  }));
 
   it('wraps single-select facets as one-entry sets for the chip rows', () => {
     const { c } = make();

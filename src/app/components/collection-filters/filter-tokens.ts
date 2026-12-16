@@ -1,0 +1,61 @@
+import { CardFilters } from '../../models/card-filters';
+import { CardLanguage } from '../../services/card-languages.service';
+import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
+
+export interface FilterToken {
+  name: string;
+  symbol?: string;
+  set?: string;
+  remove: () => void;
+}
+
+export const SEARCH_OPTIONS = [
+  { key: 'matchCase', label: 'Match case' },
+  { key: 'matchWord', label: 'Whole word' },
+  { key: 'regex', label: 'Regular expression' },
+] as const;
+
+/** Keep the badge, accessible names and individual removals on the same snapshot. */
+export function filterTokens(f: CardFilters, languages: CardLanguage[] | null): FilterToken[] {
+  const tokens: FilterToken[] = [];
+  if (f.query.trim()) tokens.push({ name: 'Search: ' + f.query, remove: () => (f.query = '') });
+  for (const t of f.types) tokens.push({ name: 'Type: ' + t, remove: () => f.toggleType(t) });
+  for (const code of f.colors) {
+    const chip = COLOR_CHIPS.find((c) => c.code === code)!;
+    tokens.push({
+      name: 'Color: ' + chip.title,
+      symbol: chip.symbol,
+      remove: () => f.toggleColor(code),
+    });
+  }
+  for (const r of f.rarities)
+    tokens.push({
+      name: 'Rarity: ' + RARITY_CHIPS.find((c) => c.code === r)!.title,
+      remove: () => f.toggleRarity(r),
+    });
+  if (f.cmc !== null) tokens.push({ name: 'Mana value: ' + f.cmc, remove: () => (f.cmc = null) });
+  if (f.set)
+    tokens.push({
+      name: 'Set: ' + f.set.toUpperCase(),
+      set: f.set,
+      remove: () => f.selectSet(null),
+    });
+  if (f.finish)
+    tokens.push({
+      name: 'Finish: ' + f.finish[0].toUpperCase() + f.finish.slice(1),
+      remove: () => (f.finish = ''),
+    });
+  if (f.condition)
+    tokens.push({ name: 'Condition: ' + f.condition, remove: () => (f.condition = '') });
+  if (f.language)
+    tokens.push({
+      name: 'Language: ' + (languages?.find((l) => l.code === f.language)?.name ?? f.language),
+      remove: () => (f.language = ''),
+    });
+  if (f.tag) tokens.push({ name: 'Tag: ' + f.tag, remove: () => (f.tag = '') });
+  if (f.duplicatesOnly)
+    tokens.push({ name: 'Duplicates only', remove: () => (f.duplicatesOnly = false) });
+  for (const { key, label } of SEARCH_OPTIONS)
+    if (f[key]) tokens.push({ name: label, remove: () => (f[key] = false) });
+  return tokens;
+}

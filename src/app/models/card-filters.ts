@@ -102,6 +102,13 @@ export class CardFilters {
   }
 
   clear(): void {
+    this.clearFilters();
+    this.sort = 'name';
+    this.sortDir = 'asc';
+  }
+
+  /** A collection's display order belongs to View, independent of the filters. */
+  clearFilters(): void {
     this.finish = '';
     this.condition = '';
     this.language = '';
@@ -116,8 +123,6 @@ export class CardFilters {
     this.rarities.clear();
     this.cmc = null;
     this.set = null;
-    this.sort = 'name';
-    this.sortDir = 'asc';
   }
 
   get hasAny(): boolean {
