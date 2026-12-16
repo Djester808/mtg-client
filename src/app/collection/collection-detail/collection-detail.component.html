@@ -12,7 +12,7 @@
   <header class="detail-header">
     <button type="button" class="back-btn" (click)="goBack()">← Collections</button>
 
-    <ng-container *ngIf="collection$ | async as col; else loadingHeader">
+    <ng-container *ngIf="collection() as col; else loadingHeader">
       <button
         type="button"
         class="header-cover"
@@ -85,10 +85,10 @@
 
   <ng-container *ngIf="showInsights">
     <app-collection-insights
-      *ngIf="collection$ | async as collection"
-      [cards]="collection.cards"
-      [collectionId]="collection.id"
-      [summary]="collection.pageData?.insights ?? null"
+      *ngIf="collection() as col"
+      [cards]="col.cards"
+      [collectionId]="col.id"
+      [summary]="col.pageData?.insights ?? null"
     />
   </ng-container>
 
@@ -104,7 +104,7 @@
       (drop)="onAreaDrop($event)"
     >
       <!-- Filter bar (only when cards exist) -->
-      <ng-container *ngIf="collection$ | async as col">
+      <ng-container *ngIf="collection() as col">
         <!-- The bar itself is app-card-grid-filters, shared with the deck grid. What is
              projected into it is what only this page has: the cover picker on the left,
              the select / group / display cluster on the right.
@@ -193,7 +193,7 @@
         class="empty-state"
         *ngIf="
           (load$ | async)?.loading === false &&
-          ((collection$ | async)?.pageData?.totalRows ?? (collection$ | async)?.cards?.length) === 0
+          (collection()?.pageData?.totalRows ?? collection()?.cards?.length) === 0
         "
       >
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
@@ -206,7 +206,7 @@
 
       <!-- Card grid, cut into the sections Group By names. One header per section, then
            the same tiles as before — the tile markup is untouched by grouping. -->
-      <ng-container *ngIf="collection$ | async as col"
+      <ng-container *ngIf="collection() as col"
         ><ng-container *ngIf="getGroups(col) as pageGroups">
           <nav
             class="collection-paging"
@@ -362,10 +362,10 @@
 
     <!-- Search panel (shared component, slides in from right; fills the main area in swap mode) -->
     <app-card-search-panel
-      [collectionId]="(collection$ | async)?.id ?? null"
+      [collectionId]="collection()?.id ?? null"
       [isOpen]="showSearchPanel"
       [boardMode]="swapMode"
-      [ownedCards]="(collection$ | async)?.cards ?? []"
+      [ownedCards]="collection()?.cards ?? []"
       (cardAdd)="onPanelCardAdd($event)"
       (cardRemove)="onPanelCardRemove($event)"
       (cardDecrementNormal)="onPanelDecrementNormal($event)"
@@ -379,7 +379,7 @@
     ></app-card-search-panel>
 
     <!-- Swap mode: the collection itself as a compact side list -->
-    <ng-container *ngIf="swapMode && (collection$ | async) as col">
+    <ng-container *ngIf="swapMode && collection() as col">
       <app-card-side-list
         [cards]="filteredCards(col)"
         [foilMode]="true"
@@ -413,7 +413,7 @@
   </div>
 
   <!-- Detail cover picker modal -->
-  <ng-container *ngIf="collection$ | async as col">
+  <ng-container *ngIf="collection() as col">
     <app-cover-picker-modal
       *ngIf="showDetailCoverPicker"
       [currentCoverUri]="col.coverUri ?? null"
@@ -440,7 +440,7 @@
        always visible without scrolling back to the toolbar. -->
   <app-collection-select-bar
     class="select-bar"
-    *ngIf="moves.selectMode && (collection$ | async) as selCol"
+    *ngIf="moves.selectMode && collection() as selCol"
     [count]="moves.selectedIds.size"
     (selectAll)="moves.selectAll(filteredCards(selCol))"
     (clear)="moves.clearSelection()"
@@ -479,7 +479,7 @@
 </div>
 
 <app-collection-bulk-tools
-  *ngIf="collection$ | async as toolsCollection"
+  *ngIf="collection() as toolsCollection"
   [open]="bulkDetailsOpen"
   [collectionId]="toolsCollection.id"
   [selectedIds]="moves.selectedIds"

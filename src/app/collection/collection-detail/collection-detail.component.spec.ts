@@ -8,7 +8,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { NEVER, of, Subject, throwError, defer, finalize } from 'rxjs';
+import { selectActiveCollection } from '../../store/collection/collection.selectors';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
@@ -576,6 +577,107 @@ describe('CollectionDetailComponent — filteredCards', () => {
 });
 
 // ── Quantity mutations ───────────────────────────────────────────────────────
+
+describe('CollectionDetailComponent — active binder reads', () => {
+  it('binds paging to the route before accepting totals and applies each new filter', async () => {
+    const { preferencesApi } = await setupTestBed();
+    preferencesApi.load.and.returnValue(NEVER);
+    const store = TestBed.inject(MockStore);
+    const collection = pagedCollection([makeCollectionCard()]);
+    collection.pageData!.total = 250;
+    show(store, collection);
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    const page = fixture.componentInstance;
+    expect(page.paging.pages).toBe(1);
+    fixture.detectChanges();
+    expect(page.paging.pages).toBe(3);
+    const rows = spyOn(page.paging, 'rows').and.callThrough();
+    page.onFiltersChanged();
+    expect(rows).toHaveBeenCalledOnceWith(collection, jasmine.anything());
+    store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: null } });
+    page.onFiltersChanged();
+    expect(rows).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('resolves off-page removals by oracle ID and leaves the binder alone on lookup failure', async () => {
+    const { collectionApi } = await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const dispatch = spyOn(store, 'dispatch');
+    const card = makeCollectionCard({ id: 'other-page', oracleId: 'wanted' });
+    show(store, pagedCollection());
+    collectionApi.lookupRows.and.returnValue(of([card]));
+    page.onPanelCardRemove('wanted');
+    expect(collectionApi.lookupRows).toHaveBeenCalledOnceWith('col-1', ['wanted']);
+    expect(dispatch).toHaveBeenCalledWith(
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'other-page' }),
+    );
+    dispatch.calls.reset();
+    collectionApi.lookupRows.and.returnValue(throwError(() => new Error('offline')));
+    page.onPanelCardRemove('wanted');
+    store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: null } });
+    page.onPanelCardRemove('wanted');
+    expect(collectionApi.lookupRows).toHaveBeenCalledTimes(2);
+    expect(dispatch).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it('shares one live binder subscription across the page and uses the latest row before repaint', async () => {
+    await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    const select = store.select.bind(store);
+    // Track the page's selector stream. Its child modal creates a separate one.
+    let pageStreamFound = false;
+    let opened = 0;
+    let active = 0;
+    const track = (selector: typeof selectActiveCollection) => {
+      const values = select(selector);
+      if (selector !== selectActiveCollection || pageStreamFound) return values;
+      pageStreamFound = true;
+      return defer(() => {
+        opened++;
+        active++;
+        return values.pipe(finalize(() => active--));
+      });
+    };
+    spyOn(store, 'select').and.callFake(track as typeof store.select);
+    const dispatch = spyOn(store, 'dispatch');
+    const stale = makeCollectionCard({ id: 'bolt', quantity: 1 });
+    show(store, makeCollection([stale]));
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.moves.toggleSelectMode();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.select-bar')).not.toBeNull();
+    page.onFiltersChanged();
+    show(store, makeCollection([makeCollectionCard({ id: 'other' }), { ...stale, quantity: 4 }]));
+    page.incrementNormal(stale);
+    expect(dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'bolt',
+        request: { quantity: 5, quantityFoil: 0 },
+      }),
+    );
+    store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: null } });
+    page.incrementNormal(stale);
+    expect(dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'bolt',
+        request: { quantity: 2, quantityFoil: 0 },
+      }),
+    );
+    expect(opened).toBe(1);
+    expect(active).toBe(1);
+    fixture.destroy();
+    expect(active).toBe(0);
+  });
+});
 
 describe('CollectionDetailComponent — quantity mutations', () => {
   let component: CollectionDetailComponent;
@@ -1794,6 +1896,10 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     expect(sheet()).withContext('open before the removal').not.toBeNull();
     // Another card stays on the page: the sheet's own card is the one that matters.
     const other = { ...bolt(), id: 'other' };
+    withCards(store, [other, bolt()]);
+    expect(fixture.componentInstance.qtySheetId).toBe('bolt');
+    store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: null } });
+    expect(fixture.componentInstance.qtySheetId).withContext('waiting for rows').toBe('bolt');
     withCards(store, [other]);
     fixture.detectChanges();
     expect(sheet()).toBeNull();
