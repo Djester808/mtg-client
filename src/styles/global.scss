@@ -4787,6 +4787,8 @@ app-deck-detail {
   .side-panel-title {
     // #a78bfa is the deck page's accent throughout — its active tab, its links, its bars.
     @include drawer-title(#a78bfa);
+    // An h2 now (MtgEngine#533): the user-agent margin would push the title off the header's rhythm.
+    margin: 0;
   }
 
   .side-panel-close {
@@ -5442,7 +5444,8 @@ app-deck-detail {
     gap: 0;
     // One left edge for every block in the panel: the inset lives here, so a block inside
     // adds none of its own (the buttons were flush, the second commander and notes 16 px in).
-    padding: 0 16px;
+    // The 8 px on top is the gap the removed "Commander" caption used to leave under the header.
+    padding: 8px 16px 0;
     border-bottom: 1px solid var(--border-dim);
     flex-shrink: 0;
   }
@@ -5541,12 +5544,6 @@ app-deck-detail {
         min-height: $tap-min;
       }
     }
-  }
-
-  .cp-cmdr-label {
-    @include ctl-caption;
-    color: var(--accent-text);
-    padding: 8px 0;
   }
 
   // The commander's three actions are the shared button: the control label at --ctl-h, one
