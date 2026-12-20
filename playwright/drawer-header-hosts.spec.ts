@@ -149,6 +149,7 @@ async function measure(page: Page, host: Host) {
       },
       closeOnScreen: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight,
       closeReachable: hit !== null && close.contains(hit),
+      closeSize: { width: c.width, height: c.height },
     };
   }, sel);
 }
@@ -182,6 +183,16 @@ for (const host of HOSTS) {
       expect(seen.title.clipped, `${at}: title is not cut off`).toBe(false);
       expect(seen.closeOnScreen, `${at}: close button is on screen`).toBe(true);
       expect(seen.closeReachable, `${at}: a tap on close lands on close`).toBe(true);
+      // Layout is sub-pixel: the tile sheet's close measured 43.99997 px tall in one run, which
+      // is 44 px to the eye. Round to whole pixels so that noise does not fail a 44 px target.
+      expect(
+        Math.round(seen.closeSize.width),
+        `${at}: close button is 44 px wide`,
+      ).toBeGreaterThanOrEqual(44);
+      expect(
+        Math.round(seen.closeSize.height),
+        `${at}: close button is 44 px tall`,
+      ).toBeGreaterThanOrEqual(44);
     }
     noUnansweredApi(api);
   });
