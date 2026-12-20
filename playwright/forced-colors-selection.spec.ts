@@ -639,4 +639,13 @@ for (const scheme of ['light', 'dark'] as const)
     );
     await page.locator('.collection-select').press('Enter');
     await expectBarPaintsCanvas(page.locator('app-collection-select-bar'), null, 'selection dock');
+    // The account page's save bar, fixed to the bottom once a field changes.
+    await openRoute(page, context, {
+      id: 'account',
+      path: '/account',
+      ready: '.pe-input',
+      signedIn: true,
+    });
+    await page.locator('.pe-input').first().fill('Changed name');
+    await expectBarPaintsCanvas(page.locator('.pe-savebar'), 'top', 'account save bar');
   });
