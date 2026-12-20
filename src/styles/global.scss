@@ -58,6 +58,9 @@ body:has(.status-line.is-up)
   --gold-glow: rgba(184, 0, 224, 0.15);
   --red-accent: #c0392b;
   --red-glow: rgba(192, 57, 43, 0.2);
+  // Error text, icons and the invalid-field edge: 6.8:1 on --bg-surface, 6.1:1 on --bg-raised.
+  // --red-accent is a fill (the danger button) and reads at 3.2:1 as text, so it is not used here.
+  --danger-text: #f87171;
   // A price or value that rose or fell: the card modal's price change, the card history's
   // gain and loss, Insights' movers. Down is 4.6:1 on --bg-raised and 5.1:1 on --bg-surface;
   // up is 7.6:1 and 8.4:1. Never colour alone: the amount keeps its sign.
