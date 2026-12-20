@@ -34,6 +34,19 @@ export interface ChartSeries {
   areaPath: string | null;
   points: ChartPoint[];
   end: ChartPoint | null;
+  /** Where the latest value is written; null when there is no end point. */
+  endLabel: EndLabel | null;
+}
+
+/**
+ * The latest value's label: right of the end dot when it fits in the chart, else inside it,
+ * ending at the dot on the side the line does not come from.
+ */
+export interface EndLabel {
+  x: number;
+  y: number;
+  anchor: 'start' | 'end';
+  text: string;
 }
 
 export interface AxisTick {
@@ -77,6 +90,16 @@ const HEIGHT = 190;
 const PAD = { top: 14, right: 58, bottom: 26, left: 52 };
 /** Room one x label needs ("Dec 15" at 11px) plus a gap, so neighbours never touch. */
 const MIN_X_LABEL_GAP = 72;
+/** The chart's text size at 100% text: the type floor (`--type-min`). */
+const LABEL_PX = 12;
+/**
+ * A label's width per character, in em, at its widest: DejaVu Sans digits and "$" are 0.636em,
+ * the widest face the app draws in (CI's Linux font). An overestimate only moves a label
+ * inside sooner; an underestimate lets it run past the chart's edge.
+ */
+const LABEL_EM_PER_CHAR = 0.64;
+/** Space between the end dot and its label. */
+const END_LABEL_GAP = 8;
 
 export function formatUsd(value: number): string {
   return formatMoney('$', value);
@@ -130,6 +153,7 @@ export function buildPriceChart(
   points: PricePointDto[],
   usdLabel = 'Non-foil',
   width = DEFAULT_CHART_WIDTH,
+  textScale = 1,
 ): ChartModel {
   // Floor, not round: a viewBox wider than the box scales text below its css size.
   const WIDTH = Math.max(MIN_CHART_WIDTH, Math.floor(width));
@@ -217,6 +241,8 @@ export function buildPriceChart(
         `L${seriesPoints[0].x.toFixed(2)},${(plot.y + plot.h).toFixed(2)} Z`
       : null;
 
+    const end = seriesPoints[seriesPoints.length - 1];
+    const before = seriesPoints[seriesPoints.length - 2] ?? end;
     return {
       key,
       label,
@@ -224,7 +250,25 @@ export function buildPriceChart(
       path,
       areaPath,
       points: seriesPoints,
-      end: seriesPoints[seriesPoints.length - 1],
+      end,
+      endLabel: endLabel(end, before),
+    };
+  };
+
+  const fontPx = LABEL_PX * textScale;
+  const endLabel = (end: ChartPoint, before: ChartPoint): EndLabel => {
+    const text = formatUsd(end.value);
+    const right = end.x + END_LABEL_GAP;
+    if (right + text.length * LABEL_EM_PER_CHAR * fontPx <= WIDTH)
+      return { x: right, y: end.y + fontPx / 4, anchor: 'start', text };
+    // Inside, ending at the dot: above it when the line rises into the dot (or is flat),
+    // below it when it falls, so the text sits where the line is not.
+    const above = before.y >= end.y && end.y - END_LABEL_GAP - fontPx >= 0;
+    return {
+      x: end.x,
+      y: above ? end.y - END_LABEL_GAP : end.y + END_LABEL_GAP + fontPx,
+      anchor: 'end',
+      text,
     };
   };
 

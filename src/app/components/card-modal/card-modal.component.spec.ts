@@ -549,6 +549,26 @@ describe('CardModalComponent', () => {
     expect(d.percent).toBe(50);
   });
 
+  it("priceDelta compares today's price for the finish chosen", () => {
+    component.ownedEntry = owned({
+      priceUsdAtAdd: 1,
+      priceUsdFoilAtAdd: 1,
+      priceUsdEtchedAtAdd: 1,
+    });
+    component.printings = [
+      makePrinting({
+        scryfallId: 's1',
+        prices: { ...prices(2, 3), usdEtched: 4 },
+      }),
+    ];
+    component.viewedScryfallId = 's1';
+    const nowFor = (finish: 'nonfoil' | 'foil' | 'etched') => {
+      component.priceFinish = finish;
+      return component.priceDelta?.now;
+    };
+    expect([nowFor('nonfoil'), nowFor('foil'), nowFor('etched')]).toEqual([2, 3, 4]);
+  });
+
   it('priceDelta reports a loss when the price has fallen', () => {
     component.ownedEntry = owned({ priceUsdAtAdd: 4 });
     withCurrentUsd(3);

@@ -165,6 +165,20 @@ describe('PriceHistoryChartComponent sizing (#336)', () => {
     }
   });
 
+  // MtgEngine#556 review: the user's text size reaches the chart, so at 200% the latest values
+  // move inside the plot instead of running past the right edge on a phone.
+  it('keeps the end labels inside the chart at 200% text', async () => {
+    host.style.setProperty('--text-scale', '2');
+    const svg = await renderAt(276);
+    const right = svg.getBoundingClientRect().right;
+    const ends = Array.from(svg.querySelectorAll('.chart-end-label text'));
+    expect(ends.length).toBe(2);
+    for (const end of ends) {
+      expect(end.getAttribute('text-anchor')).toBe('end');
+      expect(end.getBoundingClientRect().right).toBeLessThanOrEqual(right);
+    }
+  });
+
   it('keeps neighbouring date labels apart at the narrowest width', async () => {
     const svg = await renderAt(240);
     const dates = Array.from(svg.querySelectorAll('.chart-axis-text text[text-anchor="middle"]'))

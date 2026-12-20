@@ -49,6 +49,9 @@ import {
 
 let nextTitleId = 0;
 
+/** Today's price field for each finish the Prices tab's Finish choice offers. */
+const FINISH_PRICE = { nonfoil: 'usd', foil: 'usdFoil', etched: 'usdEtched' } as const;
+
 type InfoTab = 'details' | 'rulings' | 'prices' | 'history' | 'extra';
 type InfoTabItem = { key: InfoTab; label: string };
 
@@ -75,6 +78,7 @@ export interface PriceDelta {
     CardPricesPanelComponent,
     CardPrintingsComponent,
     SetIconComponent,
+    SelectMenuComponent,
     DialogFocusDirective,
     TabKeysDirective,
   ],
@@ -351,12 +355,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
     let value: PriceDelta | null = null;
     const then = this.priceAtAdd;
-    const now =
-      (this.priceFinish === 'foil'
-        ? prices?.usdFoil
-        : this.priceFinish === 'etched'
-          ? prices?.usdEtched
-          : prices?.usd) ?? null;
+    const now = prices?.[FINISH_PRICE[this.priceFinish]] ?? null;
     if (then != null && now != null) {
       const diff = now - then;
       value = {
