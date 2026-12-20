@@ -2733,8 +2733,8 @@ describe('CollectionDetailComponent — one control system', () => {
       ['.binder-panel :is(.color-chip, .rarity-badge)', 'height', 11],
       ['.size-line .zoom-btn', 'minHeight', 2],
       ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
-      ['.owned-field :is(select, input)', 'height', 3],
-      ['.owned-field .asm-btn', 'minHeight', 1],
+      ['.owned-field input', 'height', 1],
+      ['.owned-field .asm-btn', 'minHeight', 3],
       ['.binder-panel .ctl-switch', 'minHeight', 4],
     ];
     for (const size of [getComputedStyle(root).getPropertyValue('--ctl-h').trim(), '52px']) {
