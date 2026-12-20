@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 // MtgEngine#384. A third finish can push both Etched buttons over the adjacent form.
 test('finish actions stay in the art column and leave Save reachable at large text', async ({
@@ -41,7 +42,7 @@ test('finish actions stay in the art column and leave Save reachable at large te
   await expect(actions).toHaveCount(6);
   await expect(page.locator('.modal-printings-count')).toBeVisible();
   for (const width of desktop ? [1280] : [375, 320]) {
-    await page.setViewportSize({ width, height: desktop ? 800 : 667 });
+    await resize(page, { width, height: desktop ? 800 : 667 });
     for (const scale of ['1', '1.6']) {
       await page.evaluate(
         (s) => document.documentElement.style.setProperty('--text-scale', s),

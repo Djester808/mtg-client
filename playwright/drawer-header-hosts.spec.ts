@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
+import { resize } from './support/sweep';
 
 // The four sheets that wear the shared drawer header and had no spec of their own: the keyword
 // sheet, the tile quantity sheet, the seat sheet and its backdrop picker (MtgEngine#566).
@@ -272,7 +273,7 @@ for (const host of HOSTS) {
     }, info) => {
       const project = info.project.name as keyof typeof WIDTHS;
       test.skip(!WIDTHS[project]?.includes(width as never), 'the phone floor and desktop');
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       await checkHeader(page, context, host);
     });
   }

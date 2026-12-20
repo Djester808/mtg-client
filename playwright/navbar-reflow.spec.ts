@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 // MtgEngine#536: at 1280 px and 200% text the bar's Rules link ran 12 px under the settings
 // gear, and the account name was cut to "Fixtur…" with no way to read the rest. The bar folds
@@ -136,7 +137,7 @@ for (const signedIn of [false, true]) {
         await setType(page, font, scale);
         let unfoldedAt: number | null = null;
         for (const width of WIDTHS) {
-          await page.setViewportSize({ width, height });
+          await resize(page, { width, height });
           const at = `${width} px, ${Number(scale) * 100}% text`;
           defects.push(...(await audit(page, at)));
           const { folded, room } = await shape(page);
@@ -171,7 +172,7 @@ test('navbar: folded at 1280 px by 200% text, the menu button opens every destin
     ready: '.tool-card',
     signedIn: true,
   });
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resize(page, { width: 1280, height: 800 });
   await setType(page, DEJAVU, '2');
   const toggle = page.getByRole('button', { name: 'Menu', exact: true });
   await expect(toggle).toBeVisible();

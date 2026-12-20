@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DEJAVU_200, setLook, type Look } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
+import { resize } from './support/sweep';
 
 // The deck list header's Import, Build with AI and New Deck (MtgEngine#450). They drew an 11 px
 // uppercase display-face label, 44 px tall on every screen, on a hard-coded purple fill. They
@@ -116,7 +117,7 @@ test('header reflows by whole buttons every 20 px from 320 to 1920, 100% and 200
   for (const scale of [1, 2]) {
     await setLook(page, { font: DEJAVU_200.font, scale });
     for (let width = 320; width <= 1920; width += 20) {
-      await page.setViewportSize({ width, height });
+      await resize(page, { width, height });
       await settle(page);
       const want = wantHeight(hasTouch, width);
       const found = await page.evaluate(
@@ -216,7 +217,7 @@ test('empty state: its two buttons are control buttons and fit from 320 to 1920 
   for (const scale of [1, 2]) {
     await setLook(page, { font: DEJAVU_200.font, scale });
     for (let width = 320; width <= 1920; width += 160) {
-      await page.setViewportSize({ width, height });
+      await resize(page, { width, height });
       await settle(page);
       const want = wantHeight(hasTouch, width);
       const at = `${width}px ${scale * 100}%`;
@@ -252,7 +253,7 @@ test('capture the header', async ({ page, context }, info) => {
   await openRoute(page, context, route);
   for (const width of [320, 375, 640, 720, 800, 1280])
     for (const scale of [1, 2]) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       await setLook(page, { font: DEJAVU_200.font, scale });
       await settle(page);
       await page.screenshot({

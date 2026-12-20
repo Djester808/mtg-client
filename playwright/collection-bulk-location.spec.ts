@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { settle } from './support/settle';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 // MtgEngine#439: the selection's Edit… dialog files every selected card in one location, from
 // the page's one location picker, and the page's undo banner puts the old locations back.
@@ -52,7 +53,7 @@ for (const size of SIZES) {
         info.project.name !== (desktop ? 'desktop-1280' : 'se-375'),
         'one phone project drives the narrow widths',
       );
-      await page.setViewportSize(size);
+      await resize(page, size);
       const writes: Record<string, unknown>[] = [];
       const undone: string[] = [];
       for (const [url, json] of [
@@ -175,7 +176,7 @@ test('the five Edit tabs keep their rows and one-line labels in DejaVu Sans', as
   await page.locator('.select-edit-btn').press('Enter');
   for (const size of SIZES)
     for (const scale of [1, 2]) {
-      await page.setViewportSize(size);
+      await resize(page, size);
       await page.evaluate(
         (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
         scale,

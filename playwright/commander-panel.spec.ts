@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
-import { sweep } from './support/sweep';
+import { resize, sweep } from './support/sweep';
 
 // The deck page's Commander panel (MtgEngine#521). Its labels were 10 px, uppercase and tracked,
 // and its blocks started at three different x positions: the commander's buttons flush with the
@@ -420,7 +420,7 @@ for (const drawer of DRAWERS)
     const height = info.project.use.viewport?.height ?? 800;
     const failures: string[] = [];
     for (let width = 320; width <= 1920; width += 40) {
-      await page.setViewportSize({ width, height });
+      await resize(page, { width, height });
       const found = await page.evaluate(
         async ({ sel, fonts }) => {
           await new Promise((r) => requestAnimationFrame(r));

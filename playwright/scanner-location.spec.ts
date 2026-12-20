@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { settle } from './support/settle';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 // MtgEngine#438: a scanner session files every scan into the box chosen in its "Filing into"
 // field, from the page's one location picker. The session stays open between cards, and a new
@@ -165,7 +166,7 @@ for (const size of SIZES) {
         info.project.name !== (desktop ? 'desktop-1280' : 'se-375'),
         'one phone project drives the narrow widths',
       );
-      await page.setViewportSize(size);
+      await resize(page, size);
       await page.addInitScript(fakeCamera);
       const adds: Record<string, unknown>[] = [];
       const shutter = new Shutter();
@@ -255,7 +256,7 @@ for (const size of [SIZES[0], SIZES[1], SIZES[3]]) {
         info.project.name !== (desktop ? 'desktop-1280' : 'se-375'),
         'one phone project drives the narrow widths',
       );
-      await page.setViewportSize(size);
+      await resize(page, size);
       await page.addInitScript(fakeCamera);
       const adds: Record<string, unknown>[] = [];
       const shutter = new Shutter();
@@ -299,7 +300,7 @@ for (const size of SIZES.slice(0, 3)) {
       context,
     }, info) => {
       test.skip(info.project.name !== 'se-375', 'one phone project drives the narrow widths');
-      await page.setViewportSize(size);
+      await resize(page, size);
       await page.addInitScript(fakeCamera);
       const shutter = new Shutter();
       await answer(page, [], shutter);
@@ -542,7 +543,7 @@ for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[3]]) {
         info.project.name !== (desktop ? 'desktop-1280' : 'se-375'),
         'one phone project drives the narrow widths',
       );
-      await page.setViewportSize(size);
+      await resize(page, size);
       await page.addInitScript(fakeCamera);
       const shutter = new Shutter();
       await answer(page, [], shutter);

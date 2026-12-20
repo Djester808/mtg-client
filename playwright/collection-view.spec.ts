@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
+import { resize } from './support/sweep';
 
 // The collection's View popover and phone sheet on the control system (MtgEngine#451). Swept
 // 320-1280 px in 20 px steps with a mouse (desktop-1280) and with touch (se-375): every option
@@ -119,7 +120,7 @@ for (const project of ['desktop-1280', 'se-375']) {
     const api = await openRoute(page, context, route);
     const touch = !!info.project.use.hasTouch;
     for (let width = 320; width <= 1280; width += 20) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       await openView(page);
       const m = await measure(page);
       const at = `${width} px`;
@@ -171,7 +172,7 @@ test('no segment option breaks inside a word at 320 px and 200% text', async ({
   context,
 }, info) => {
   test.skip(info.project.name !== 'se-375', 'narrow phone');
-  await page.setViewportSize({ width: 320, height: 568 });
+  await resize(page, { width: 320, height: 568 });
   await answerDetail(page);
   await openRoute(page, context, route);
   await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '2'));

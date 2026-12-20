@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { openFirstCard } from './support/open-card-modal';
+import { resize } from './support/sweep';
 
 // A document overflow check misses a horizontally scrolled modal (#387).
 async function expectInColumn(element: Locator, column: Locator) {
@@ -21,7 +22,7 @@ for (const [width, height] of [
     context,
   }, info) => {
     test.skip(info.project.name !== 'se-375');
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await openFirstCard(page, context, 'collection');
     const body = page.locator('.modal-body');
     for (const scale of [1, 1.6]) {
@@ -62,7 +63,7 @@ for (const host of ['collection', 'deck']) {
     }, info) => {
       const phone = width < 600;
       test.skip(info.project.name !== (phone ? 'se-375' : 'desktop-1280'));
-      await page.setViewportSize({ width, height: phone ? 667 : 800 });
+      await resize(page, { width, height: phone ? 667 : 800 });
       await openFirstCard(page, context, host);
       const body = page.locator('.modal-body');
       const row = body.getByRole('tablist', { name: 'Card information' });

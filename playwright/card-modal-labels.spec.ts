@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { openSerraAngel } from './support/serra-angel';
 import { settle } from './support/settle';
+import { resize } from './support/sweep';
 
 const ORACLE = '4b7ac066-e5c7-43e6-9e7e-2739b24a905d';
 
@@ -206,7 +207,7 @@ for (const dejaVu of [false, true]) {
   }, info) => {
     test.skip(info.project.name !== 'se-375');
     if (dejaVu) await useDejaVu(page);
-    await page.setViewportSize({ width: 320, height: 568 });
+    await resize(page, { width: 320, height: 568 });
     await openFilled(page, context);
     await setTextScale(page, 2);
     const modal = page.locator('.card-modal');
@@ -335,7 +336,7 @@ for (const scale of [1, 1.6]) {
     context,
   }, info) => {
     test.skip(info.project.name !== 'se-375');
-    await page.setViewportSize({ width: 320, height: 568 });
+    await resize(page, { width: 320, height: 568 });
     await openFilled(page, context);
     await setTextScale(page, scale);
     const modal = page.locator('.card-modal');
@@ -446,7 +447,7 @@ for (const dejaVu of [false, true]) {
   }, info) => {
     test.skip(info.project.name !== 'se-375');
     if (dejaVu) await useDejaVu(page);
-    await page.setViewportSize({ width: 320, height: 568 });
+    await resize(page, { width: 320, height: 568 });
     await openFilled(page, context);
     await setTextScale(page, 2);
     const modal = page.locator('.card-modal');

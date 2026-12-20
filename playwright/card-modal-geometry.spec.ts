@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { openFirstCard } from './support/open-card-modal';
+import { resize } from './support/sweep';
 
 // The card modal's window geometry: it re-fits when the browser window changes size
 // (MtgEngine#423), its title-bar buttons meet the control height (#424), and a desktop
@@ -21,7 +22,7 @@ async function resizeTo(page: Page, width: number, height: number) {
         addEventListener('resize', () => requestAnimationFrame(() => resolve()), { once: true }),
       ),
   );
-  await page.setViewportSize({ width, height });
+  await resize(page, { width, height });
   await handled;
 }
 
@@ -83,7 +84,7 @@ test.describe('card modal window geometry (mouse)', () => {
       page,
       context,
     }) => {
-      await page.setViewportSize({ width: from, height: 800 });
+      await resize(page, { width: from, height: 800 });
       await openFirstCard(page, context, 'collection');
       await resizeTo(page, 1024, 800);
       const { modal, close, vw } = await titleBar(page);
