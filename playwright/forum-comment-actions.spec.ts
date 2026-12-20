@@ -40,6 +40,13 @@ function forumPost(): string {
         createdAt: '2026-06-12T19:00:00Z',
         updatedAt: '2026-06-12T19:00:00Z',
       },
+      {
+        id: 'c0000000-0000-4000-8000-000000000002',
+        authorUsername: 'tolarian-scholar',
+        content: 'Agreed, and the sideboard is tidy.',
+        createdAt: '2026-06-12T20:00:00Z',
+        updatedAt: '2026-06-12T20:00:00Z',
+      },
     ],
   });
 }
@@ -96,3 +103,21 @@ test('Delete is set apart from Edit and its hover keeps the danger text colour',
   await del.hover();
   await expect.poll(() => colour(del)).toBe(danger);
 });
+
+// The time sits next to the author's name on every comment (MtgEngine#540). It floated to the
+// middle of the row on other members' comments, because the time and the menu both took the
+// free space with `margin-left: auto`.
+for (const [author, label] of [
+  ['fixture-planeswalker', 'your own comment'],
+  ['tolarian-scholar', "another member's comment"],
+] as const) {
+  test(`the time sits beside the author name on ${label}`, async ({ page, context }) => {
+    await openPost(page, context);
+    const header = page.locator('.comment-header').filter({ hasText: author });
+    const name = (await header.locator('.comment-author').boundingBox())!;
+    const time = (await header.locator('.comment-time').boundingBox())!;
+    // One 8 px gap, not the free space of the row.
+    expect(time.x - (name.x + name.width), 'gap between name and time').toBeLessThanOrEqual(8.5);
+    expect(time.x, 'time starts after the name').toBeGreaterThan(name.x);
+  });
+}

@@ -706,7 +706,8 @@ $fd-page-width: 1300px;
 .comment-time {
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
-  margin-left: auto;
+  // Stays beside the author's name. Whatever follows (Edit and Delete, or the menu) takes the
+  // free space with its own auto margin, so the time never floats mid-row (MtgEngine#540).
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -717,6 +718,7 @@ $fd-page-width: 1300px;
 .comment-actions {
   display: flex;
   gap: 8px;
+  margin-left: auto;
 }
 
 // The 44px target overhangs the header row instead of making every comment taller.
