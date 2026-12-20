@@ -368,12 +368,40 @@ $fd-page-width: 1300px;
 // control, as the collection View panel's Layout and the Deck Stats chart switch are: one
 // frame, a --ctl-h option per board, the accent thumb under the board on show (MtgEngine#512).
 // The options are equal width and a label never wraps ("Maybeboard" over "(16)"); where three
-// long labels outgrow a phone, the switch pans rather than squeezing them.
-.board-tabs {
-  @include ctl-segmented;
-  max-width: 100%;
+// long labels outgrow a phone, the row pans rather than squeezing them. The switch keeps its
+// max-content width so every option is as wide as the widest label, which is where the thumb
+// (a 1/N slice of the switch) expects them; the row around it is what scrolls.
+.list-toolbar:has(> .board-tabs) {
   overflow-x: auto;
   scrollbar-width: none;
+  // Room for the options' 2 px focus ring, which the scrolling row would otherwise clip; the
+  // negative margin keeps the switch on the page's left edge.
+  padding: 4px;
+  margin: -4px -4px 8px;
+
+  // The edge that has more switch past it fades (classes from appScrollEdges), so a cut-off
+  // option reads as more to pan to, not as a broken row.
+  &.can-scroll-right {
+    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  }
+  &.can-scroll-left {
+    mask-image: linear-gradient(to right, transparent, black 28px);
+  }
+  &.can-scroll-left.can-scroll-right {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 28px,
+      black calc(100% - 28px),
+      transparent
+    );
+  }
+}
+
+.board-tabs {
+  @include ctl-segmented;
+  width: max-content;
+  flex-shrink: 0;
 
   > .board-tab {
     padding-inline: var(--ctl-pad-x-tight);

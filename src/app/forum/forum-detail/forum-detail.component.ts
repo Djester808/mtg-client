@@ -42,6 +42,7 @@ import {
   SelectMenuOption,
 } from '../../components/select-menu/select-menu.component';
 import { CardFilters } from '../../models/card-filters';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import {
   AvailableFacets,
   CARD_GROUP_OPTIONS,
@@ -77,6 +78,7 @@ const FORUM_BOARDS: readonly ForumBoard[] = [
     CardGridFiltersComponent,
     SelectMenuComponent,
     ContentMenuComponent,
+    ScrollEdgesDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
