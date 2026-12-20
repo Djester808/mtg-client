@@ -341,7 +341,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
     );
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
-    // The list is needed for the move dialog's destinations; it also keeps the counts
     this.moves.bind(this.collectionId, () => this.closeCard());
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
