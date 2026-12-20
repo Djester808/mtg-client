@@ -192,7 +192,7 @@ app-select-menu {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-radius: 8px;
+  border-radius: var(--ctl-radius);
   cursor: pointer;
   list-style: none;
 
@@ -218,7 +218,8 @@ app-select-menu {
   font-size: calc(14px * var(--text-scale, 1));
   // Its own line box never grows the 44 px row past the plain sections' heading row.
   line-height: 1;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  // The Export menu caret's turn (collection-tools), so the app has one disclosure motion.
+  transition: transform var(--dur-thumb) var(--ease-out);
 
   details[open] > summary & {
     transform: rotate(180deg);
