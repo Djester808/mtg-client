@@ -41,4 +41,4 @@ export { fonts, textScale, type Face, type TextScale } from './look';
 export { openRoute } from './open-route';
 export { routeFixtures, WORST_CASE } from './route-fixtures';
 export { settle } from './settle';
-export { sweep, type SweepStep } from './sweep';
+export { resize, sweep, type SweepStep } from './sweep';

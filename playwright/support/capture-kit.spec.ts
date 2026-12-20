@@ -14,6 +14,7 @@ import {
   openEveryDialog,
   openRoute,
   openScreen,
+  resize,
   settle,
   sweep,
   test,
@@ -131,6 +132,22 @@ test.describe('helpers', () => {
       ['320 x 600 at 200% text', 320, 600, '2'],
       ['667 x 375 at 200% text', 667, 375, '2'],
     ]);
+  });
+
+  test('resize fails, naming the size, when Chromium never answers, and resizes when it does', async ({
+    page,
+  }) => {
+    // The one boundary faked: a browser that takes the resize and never replies (MtgEngine#611).
+    const silent = { setViewportSize: () => new Promise<void>(() => undefined) };
+    const started = Date.now();
+    await expect(resize(silent, { width: 1060, height: 667 }, 200)).rejects.toThrow(
+      'resize to 1060 x 667: Chromium did not answer in 200 ms',
+    );
+    expect(Date.now() - started, 'fails at its deadline, not the test timeout').toBeLessThan(5_000);
+
+    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    await resize(page, { width: 412, height: 600 }, 200);
+    expect(await page.evaluate(() => [innerWidth, innerHeight])).toEqual([412, 600]);
   });
 
   test('capture writes only when CAPTURE_DIR is set, under the project name', async ({

@@ -38,23 +38,18 @@
 // ---- Search bar ------------------------------------------
 
 // The field's text may not run under the glyph, the clear button or the three flag buttons
-// (MtgEngine#580). Each is sized from the text setting, and the field's padding on that side is
-// derived from them, so the padding and the things it clears are one set of numbers and scale
-// together. The flags sit inside the field's right edge; below $bp-phone there is no room for
-// them beside any text, so they drop to a row under it and only the clear button is cleared.
+// (MtgEngine#580). The clear button and the flags are the shared `app-search-clear` and
+// `app-search-toggles`, each a `--ctl-h` square (36 px with a mouse, 44 px on touch or a phone,
+// MtgEngine#601 and #615), and the field's padding on that side is derived from that size, so
+// the padding and the things it clears are one set of numbers. The flags sit inside the field's
+// right edge; below $bp-phone there is no room for them beside any text, so they drop to a row
+// under it and only the clear button is cleared.
 .search-bar-wrap {
   @include search-glyph(17px, 11px, 14px);
-  --search-edge: 14px;
-  --search-clear: calc(14px * var(--text-scale, 1));
-  --search-clear-room: calc(var(--search-edge) + var(--search-clear) + 8px);
-  --search-flag: calc(28px * var(--text-scale, 1));
-  --search-flag-count: 3;
-  --search-flag-gap: 3px;
-  --search-flags-width: calc(
-    var(--search-flag-count) * var(--search-flag) + (var(--search-flag-count) - 1) *
-      var(--search-flag-gap)
-  );
-  --search-flags-room: calc(var(--search-clear-room) + var(--search-flags-width) + 8px);
+  --search-edge: 4px;
+  --search-clear-room: calc(var(--search-edge) + var(--ctl-h) + 8px);
+  --search-flags-room: calc(var(--search-clear-room) + 3 * var(--ctl-h) + 8px);
+
   width: 100%;
   max-width: 600px;
   position: relative;
@@ -88,6 +83,9 @@
     padding-right: var(--search-clear-room);
   }
 
+  // Tall enough to leave a 4px margin round the `--ctl-h` buttons drawn inside it.
+  min-height: calc(var(--ctl-h) + 2 * var(--search-edge));
+
   border-radius: 10px;
 
   font-size: calc(15px * var(--text-scale, 1));
@@ -111,67 +109,20 @@
   top: 0;
   bottom: 0;
   right: var(--search-clear-room);
-  display: flex;
   align-items: center;
-  gap: var(--search-flag-gap);
 
-  // On a phone the flags are their own row of tap targets: each one is at least $tap-min
-  // square (MtgEngine#601), so the row needs only a small margin to clear the field.
+  // On a phone the flags are their own row under the field, so the row needs only a small
+  // margin to clear it.
   @include upto($bp-phone) {
-    --search-flag: max(#{$tap-min}, calc(28px * var(--text-scale, 1)));
     position: static;
     justify-content: flex-end;
     margin-top: 4px;
-
-    .search-flag-btn {
-      height: var(--search-flag);
-    }
   }
 }
 
-.search-flag-btn {
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-family: var(--font-mono, monospace);
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 600;
-  line-height: 1;
-  box-sizing: border-box;
-  width: var(--search-flag);
-  padding: 3px 0;
-  text-align: center;
-  transition:
-    color 0.15s,
-    border-color 0.15s,
-    background 0.15s;
-
-  &:hover {
-    color: var(--text-secondary);
-    border-color: var(--border-subtle);
-  }
-
-  &.is-active {
-    color: var(--accent-text);
-    border-color: var(--gold-dim);
-    background: rgba(184, 0, 224, 0.08);
-  }
-}
-
-.search-clear {
+app-search-clear {
   position: absolute;
   right: var(--search-edge);
-  width: var(--search-clear);
-  text-align: center;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(13px * var(--text-scale, 1));
-  transition: color 0.15s;
-  &:hover {
-    color: var(--text-primary);
-  }
 }
 
 // ---- Filter row ------------------------------------------

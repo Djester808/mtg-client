@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 // MtgEngine#514: with the Add Cards panel open at 1280 px and 200% text, the collection search
 // field was 213 px wide and its placeholder was cut to "Se…" (DejaVu Sans, CI's system font) or
@@ -88,7 +89,7 @@ for (const [label, font, scale] of [
     await page.getByRole('button', { name: 'Close', exact: true }).first().click();
     await expect(page.locator('app-card-search-panel.is-open')).toHaveCount(0);
     for (const width of WIDTHS) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       await page.evaluate(() =>
         Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
       );
@@ -214,7 +215,7 @@ for (const host of HOSTS) {
       const first = await field(page);
       expect.soft(first.name, `${host.name} field's accessible name`).toBe(host.accessibleName);
       for (const width of SWEEP) {
-        await page.setViewportSize({ width, height: 800 });
+        await resize(page, { width, height: 800 });
         await page.evaluate(() =>
           Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
         );
@@ -277,7 +278,7 @@ for (const [label, font, scale] of [
     await openAddCardsPanel(page, context, { font, scale });
     let beside = 0;
     for (const width of PANEL_SWEEP) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       await page.evaluate(() =>
         Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
       );

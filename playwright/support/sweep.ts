@@ -24,6 +24,40 @@ export interface SweepOptions {
   each: (step: SweepStep) => Promise<void>;
 }
 
+/** How long one resize may take. CI answers in under 0.1 s and a 6x CPU throttle in under 3 s. */
+const RESIZE_DEADLINE_MS = 10_000;
+
+/**
+ * `page.setViewportSize`, bounded. Playwright gives that call no timeout of its own, and once
+ * Chromium did not answer it at all: on CI (MtgEngine#611) the renderer drew the new width and
+ * the protocol reply never came, so a 320-1920 px sweep sat in one resize until the test's
+ * 3 minutes ran out. Here a resize with no answer fails at once, naming the size, and the time
+ * left goes to the next test.
+ */
+export async function resize(
+  page: Pick<Page, 'setViewportSize'>,
+  size: { width: number; height: number },
+  deadlineMs = RESIZE_DEADLINE_MS,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `resize to ${size.width} x ${size.height}: Chromium did not answer in ${deadlineMs} ms`,
+          ),
+        ),
+      deadlineMs,
+    );
+  });
+  try {
+    await Promise.race([page.setViewportSize(size), stalled]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Visits every text size and, inside each, every width, settled before `each` measures:
  * the hand-written `for scale / for width / setViewportSize / settle` loop of most specs.
@@ -34,7 +68,7 @@ export async function sweep(page: Page, options: SweepOptions): Promise<void> {
     if (scale !== undefined) await textScale(page, scale);
     for (const size of options.widths) {
       const box = typeof size === 'number' ? { width: size, height } : size;
-      await page.setViewportSize(box);
+      await resize(page, box);
       await settleLayout(page);
       const text = scale === undefined ? '' : ` at ${scale * 100}% text`;
       await options.each({ ...box, scale, where: `${box.width} x ${box.height}${text}` });

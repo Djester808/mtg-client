@@ -405,7 +405,8 @@
         // fit-content caps the right column, so at a large text size Export and Publish
         // stack (see .header-actions) instead of squeezing the tag chip under them.
         grid-template-columns: minmax(0, 1fr) fit-content(60%);
-        padding: 8px 16px;
+        // The page gutter at the sides, as the board below it (MtgEngine#599).
+        padding: 8px var(--page-x);
         gap: 6px 10px;
         > .back-btn {
           display: inline-flex;
@@ -509,7 +510,6 @@
         --cgf-sticky-top: 0px;
         position: relative !important;
         top: auto !important;
-        margin-inline: 0;
       }
     }
 
@@ -635,14 +635,16 @@
     // phone's gutter, not the desktop's 24px a side. With 24px the board switch was 352px,
     // half a pixel under its 39ch short-names step in DejaVu Sans, so it stacked three
     // rows high and pushed the first card below the bottom edge.
-    // The board row bleeds over that gutter to draw its rule edge to edge, so it bleeds by
-    // the new one.
+    // The column takes it as its page gutter, so the board's own rules (its padding and the
+    // bands' bleed, all `--page-x`) inset every block of the column by it (MtgEngine#599).
     app-deck-detail > .detail-shell > .detail-body .groups-area {
-      padding-inline: var(--space-2);
-      > .board-row {
-        margin-inline: calc(-1 * var(--space-2));
-        padding-inline: var(--space-2);
-      }
+      --page-x: var(--space-2);
+    }
+    // The rail is phone-wide too, at a fixed --detail-rail-w, and holds the board switch
+    // (#555): it takes a phone's gutter. At the desktop's 32 px the Maybeboard option spilt
+    // at 640 x 375, 200% text.
+    app-deck-detail > .detail-shell > .detail-header {
+      --page-x: var(--page-x-phone);
     }
     // In the rail Export and Publish stacked at the right edge beside a lone "+ tag". They
     // take a row of their own under the tags, sharing it, one over the other only when

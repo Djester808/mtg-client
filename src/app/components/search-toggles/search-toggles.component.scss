@@ -1,0 +1,16 @@
+@use '../../../styles/controls' as *;
+
+:host {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.search-flag-btn {
+  @include ctl-in-field;
+  font-family: var(--font-mono, monospace);
+
+  // On is the accent fill every pressed control wears.
+  &[aria-pressed='true'] {
+    @include ctl-on;
+  }
+}

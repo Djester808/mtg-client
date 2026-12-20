@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { DEJAVU_200, setLook, type Look } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
+import { resize } from './support/sweep';
 
 // The deck page's board switch and drawer buttons (MtgEngine#510), and the same board switch on
 // the forum post (MtgEngine#530). At 200% text the deck's tabs and buttons shared one line and
@@ -149,7 +150,7 @@ async function sweep(page: Page, info: TestInfo, selector: string, count: number
   const height = info.project.use.viewport?.height ?? 800;
   const failures: string[] = [];
   for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     failures.push(...(await sweepWidth(page, looks, selector)));
   }
   expect(failures).toEqual([]);
@@ -172,7 +173,7 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
   if (dir)
     for (const width of [320, 375, 1280])
       for (const scale of SCALES) {
-        await page.setViewportSize({ width, height: info.project.use.viewport?.height ?? 800 });
+        await resize(page, { width, height: info.project.use.viewport?.height ?? 800 });
         await setLook(page, { font: DEJAVU_200.font, scale });
         const name = `${dir}/${info.project.name}-${width}-${scale * 100}pct-dejavu`;
         await page.locator(DECK_HOME).screenshot({ path: `${name}-row.png` });
@@ -197,7 +198,7 @@ test('deck page: every drawer button is one control height, 320-1920 px, both fa
   const looks = FONTS.flatMap((font) => SCALES.map((scale) => ({ font, scale })));
   const failures: string[] = [];
   for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     const expected = touch || width < BP_NAV ? 44 : 36;
     const found = await page.evaluate(
       async ({ looks, expected, home }) => {
@@ -262,7 +263,7 @@ async function sweepFit(
   const height = info.project.use.viewport?.height ?? 800;
   const failures: string[] = [];
   for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     failures.push(
       ...(await page.evaluate(
         async ({ looks, selector }) => {
@@ -358,7 +359,7 @@ test('forum post: no board option splits its name from its count, 320-1920 px, 1
   if (dir)
     for (const width of [320, 375, 1280])
       for (const scale of SCALES) {
-        await page.setViewportSize({ width, height: info.project.use.viewport?.height ?? 800 });
+        await resize(page, { width, height: info.project.use.viewport?.height ?? 800 });
         await setLook(page, { font: DEJAVU_200.font, scale });
         await page
           .locator('.board-tabs')
@@ -382,7 +383,7 @@ for (const { step, width, scale, shown } of STEPS)
   }, info) => {
     test.skip(info.project.name !== 'se-375', 'the steps follow the width, set here');
     await openDeck(page, context);
-    await page.setViewportSize({ width, height: 800 });
+    await resize(page, { width, height: 800 });
     await setLook(page, { font: DEJAVU_200.font, scale });
     const side = page.getByRole('button', { name: 'Sideboard (100)', exact: true });
     await side.click();
@@ -437,7 +438,7 @@ test('deck page: scrolled, the pinned filter bar sits below the pinned board row
   for (const width of [900, 1100, 1280, 1920])
     for (const font of FONTS)
       for (const scale of SCALES) {
-        await page.setViewportSize({ width, height: 800 });
+        await resize(page, { width, height: 800 });
         await setLook(page, { font, scale });
         const gap = await page.evaluate(async () => {
           const area = document.querySelector<HTMLElement>('.groups-area')!;

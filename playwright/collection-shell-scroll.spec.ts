@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 // The binder page's shell clips sideways, and clipped content can still be scrolled from
 // code: a focus call or scrollIntoView moved .detail-shell 16 px left on a phone and
@@ -60,7 +61,7 @@ test('the binder shell never scrolls sideways through Filters, View, a long loca
     });
   const remove = page.getByRole('button', { name: 'Remove Location: ' + box.name });
   for (const width of desktop ? [1280] : [320, 375, 414, 768]) {
-    await page.setViewportSize({ width, height: desktop ? 800 : width === 320 ? 568 : 667 });
+    await resize(page, { width, height: desktop ? 800 : width === 320 ? 568 : 667 });
     await still('loaded');
     await page.locator('.filters-trigger').click();
     await expect(page.getByRole('combobox', { name: /^Location:/ })).toBeVisible();

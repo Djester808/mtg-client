@@ -260,11 +260,10 @@ describe('Home — Global Card Search', () => {
 
   test('match-case flag toggles on click', async () => {
     const btn = await driver.findElement(page.flagMatchCase);
-    const before = await btn.getAttribute('class');
+    expect(await btn.getAttribute('aria-pressed')).toBe('false');
     await btn.click();
     await driver.sleep(200);
-    const after = await btn.getAttribute('class');
-    expect(after).not.toBe(before);
+    expect(await btn.getAttribute('aria-pressed')).toBe('true');
     // Reset
     await btn.click();
     await driver.sleep(200);
@@ -272,11 +271,10 @@ describe('Home — Global Card Search', () => {
 
   test('match-word flag toggles on click', async () => {
     const btn = await driver.findElement(page.flagMatchWord);
-    const before = await btn.getAttribute('class');
+    expect(await btn.getAttribute('aria-pressed')).toBe('false');
     await btn.click();
     await driver.sleep(200);
-    const after = await btn.getAttribute('class');
-    expect(after).not.toBe(before);
+    expect(await btn.getAttribute('aria-pressed')).toBe('true');
     await btn.click();
     await driver.sleep(200);
   });

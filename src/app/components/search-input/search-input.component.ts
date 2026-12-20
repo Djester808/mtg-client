@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { SearchClearComponent } from '../search-clear/search-clear.component';
 
 /**
  * The one search box. Every list in the app grew its own icon-plus-input with its own
@@ -23,30 +24,31 @@ import { FormsModule } from '@angular/forms';
 @Component({
   selector: 'app-search-input',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SearchClearComponent],
   template: `
     <div class="si-wrap" [class.si-wrap--compact]="compact">
       <i class="bi bi-search si-icon"></i>
-      <input
-        class="si-input"
-        type="text"
-        [ngModel]="value"
-        (ngModelChange)="onInput($event)"
-        [placeholder]="placeholder"
-        [title]="title"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <button
-        class="si-clear"
-        *ngIf="value"
-        (click)="clear()"
-        type="button"
-        title="Clear search"
-        aria-label="Clear search"
-      >
-        <i class="bi bi-x-circle"></i>
-      </button>
+      <!-- The clear button is placed against the input, not the row, so a trailing count
+           beside the field is never drawn under it. -->
+      <span class="si-field">
+        <input
+          #field
+          class="si-input"
+          type="text"
+          [ngModel]="value"
+          (ngModelChange)="onInput($event)"
+          [placeholder]="placeholder"
+          [title]="title"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <app-search-clear
+          class="si-clear"
+          *ngIf="value"
+          [field]="field"
+          (cleared)="clear()"
+        ></app-search-clear>
+      </span>
       <span class="si-trailing"><ng-content select="[trailing]"></ng-content></span>
     </div>
   `,

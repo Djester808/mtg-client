@@ -198,6 +198,10 @@
               <span class="group-count">{{ group.totalCount }}</span>
             </div>
             <div class="card-row" *ngFor="let card of group.cards" (click)="openCard(card)">
+              <button
+                [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
+                (keyOpen)="openCard(card)"
+              ></button>
               <span class="card-qty">{{ cardCount(card) }}</span>
               <span class="card-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
               <app-mana-cost
@@ -246,6 +250,10 @@
           <div class="text-group" *ngFor="let group of getGroups(post)">
             <div class="text-group-label">{{ group.label }} ({{ group.totalCount }})</div>
             <div class="text-row" *ngFor="let card of group.cards" (click)="openCard(card)">
+              <button
+                [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
+                (keyOpen)="openCard(card)"
+              ></button>
               <span class="text-qty">{{ cardCount(card) }}×</span>
               <span class="text-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
             </div>

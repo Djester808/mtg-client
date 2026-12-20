@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEJAVU_200, setLook, type Look } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
+import { resize } from './support/sweep';
 
 // The deck list's New Deck and Import Deck dialogs (MtgEngine#554). Their Cancel and Create
 // buttons drew an 11 px uppercase display-face label on hard-coded purples, 37 px tall, in a
@@ -137,7 +138,7 @@ async function capture(page: Page, dialog: Locator, project: string, what: strin
   if (!dir) return;
   for (const width of [320, 375, 1280])
     for (const scale of [1, 2]) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       await setLook(page, { font: DEJAVU_200.font, scale });
       await settle(page);
       await dialog.screenshot({ path: `${dir}/${project}-${what}-${width}-${scale * 100}pct.png` });
@@ -198,7 +199,7 @@ test('Import Deck: Cancel and Import can be scrolled into view at 375 px, 200% t
   await page.locator('button.import-btn').click();
   const dialog = page.getByRole('dialog', { name: 'Import Deck' });
   await expect(dialog).toBeVisible();
-  await page.setViewportSize({ width: 375, height: 667 });
+  await resize(page, { width: 375, height: 667 });
   await setLook(page, DEJAVU_200);
   await settle(page);
   const import_ = dialog.getByRole('button', { name: 'Import', exact: true });
