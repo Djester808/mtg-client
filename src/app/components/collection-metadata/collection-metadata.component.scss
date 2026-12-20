@@ -1,7 +1,13 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/form-controls' as *;
 
 .collection-metadata {
+  // Every control here takes the shared control tokens and the shared form edge (see
+  // form-edge: the shared --ctl-border is under 3:1 until MtgEngine#454). Set on the root, so
+  // the fields, the tag chips and the Location picker take the same edge as the selects.
+  @include form-edge;
+
   margin-top: 16px;
   border-top: 1px solid var(--border-subtle);
   padding-top: 16px;
@@ -17,25 +23,13 @@
     flex-direction: column;
     gap: 12px;
   }
-  label,
   .cm-field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-  }
-  input,
-  button {
-    @include ctl-height;
-    box-sizing: border-box;
-    // No vertical padding: the min-height sets the control's height and the text centres in it.
-    padding: 0 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--bg-surface);
-    color: var(--text-primary);
-    font: inherit;
+    gap: 8px;
   }
   input {
+    @include ctl-field;
     width: 100%;
     &[name='purchasePrice'] {
       appearance: textfield;
@@ -46,29 +40,81 @@
         margin: 0;
       }
     }
-    &:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
+    // The danger edge holds under the mouse too: ctl-field's hover rule outranks this one and
+    // draws --ctl-border-hover, so an invalid field sets both edge tokens to the danger colour.
+    &[aria-invalid='true'] {
+      --ctl-border: var(--danger-text);
+      --ctl-border-hover: var(--danger-text);
     }
-  }
-  button {
-    cursor: pointer;
-    &:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
+    &:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
     }
-  }
-  button:disabled,
-  input:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
   }
   app-select-menu {
     @include form-select;
   }
+  small,
+  .cm-field-error,
+  .tag-message,
+  .tag-limit {
+    margin: 0;
+    font-size: calc(12px * var(--text-scale, 1));
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+  .cm-error-text {
+    text-wrap: pretty;
+  }
   small {
     color: var(--text-secondary);
-    line-height: 1.45;
+  }
+
+  // ---- Errors: the danger colour with an icon, never colour alone ----
+  .cm-error,
+  .cm-field-error {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--danger-text);
+    i {
+      flex: none;
+    }
+  }
+  .cm-load-error {
+    flex-wrap: wrap;
+    align-items: center;
+    .cm-error-text {
+      flex: 1 1 12em;
+    }
+  }
+  .cm-error-hint {
+    display: block;
+    margin-top: 4px;
+    color: var(--text-secondary);
+  }
+  .cm-save-error {
+    margin: 8px 0 0;
+  }
+  .cm-save-notice {
+    margin: 0;
+    > span {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-top: 8px;
+    }
+  }
+
+  // ---- Buttons: the shared control button; Save is the primary ----
+  .cm-retry,
+  .tag-add {
+    @include ctl-button;
+    flex: none;
+  }
+  .cm-save {
+    @include ctl-button(primary);
+    width: 100%;
   }
 }
 
@@ -78,8 +124,9 @@
   margin-bottom: 12px;
 }
 
-.cm-save {
-  width: 100%;
+.cm-save-row {
+  display: flex;
+  flex-direction: column;
 }
 
 .cm-tags {
@@ -97,7 +144,7 @@
   align-items: baseline;
   gap: 8px;
   padding: 0;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .tag-count {
@@ -111,11 +158,12 @@
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
-// A chip is a control: the remove button is its full height and square, so the target is
-// 36 px with a mouse and 44 px on touch. A long tag wraps inside the chip, never elides.
+// A chip is a control: the shared surface, edge and label type. The remove button is its full
+// height and square, so the target is 36 px with a mouse and 44 px on touch. A long tag wraps
+// inside the chip, never elides.
 .tag-chip {
   @include ctl-height;
   display: inline-flex;
@@ -123,29 +171,39 @@
   box-sizing: border-box;
   max-width: 100%;
   // An inset ring rather than a border, so the remove button fills the chip's full height.
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
-  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--ctl-border);
+  border-radius: var(--ctl-radius);
   background: var(--bg-raised);
   color: var(--text-primary);
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-weight: var(--ctl-font-weight);
 }
 
 .tag-chip-name {
   display: flex;
   align-items: center;
   min-width: 0;
-  padding: 4px 4px 4px 10px;
+  padding: 4px 4px 4px var(--ctl-pad-x);
   overflow-wrap: anywhere;
 }
 
 .collection-metadata .tag-chip-remove {
   flex: none;
   width: 36px;
-  min-height: 0;
   padding: 0;
   border: 0;
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--ctl-radius) var(--ctl-radius) 0;
   background: none;
   color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out);
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
   @include upto($bp-phone) {
     width: $tap-min;
   }
@@ -154,9 +212,12 @@
   }
   @include can-hover {
     &:hover {
-      color: #f87171;
-      background: rgba(248, 113, 113, 0.1);
+      color: var(--danger-text);
+      background: color-mix(in srgb, var(--danger-text) 10%, transparent);
     }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -167,15 +228,4 @@
     flex: 1;
     min-width: 0;
   }
-}
-
-.collection-metadata .tag-add {
-  flex: none;
-  padding: 0 16px;
-}
-
-.collection-metadata .tag-message,
-.collection-metadata .tag-limit {
-  margin: 0;
-  font-size: calc(12px * var(--text-scale, 1));
 }

@@ -1,32 +1,27 @@
 @use 'breakpoints' as *;
+@use 'controls' as *;
 
-// The small "⋯" options menu: a collection's options on the collection list, and the
-// report / hide / block menu on forum posts, comments and profiles. One look for both.
+// The app's small menus, one look for all of them (MtgEngine#433): a collection's options on
+// the collection list, the report / hide / block menu on forum posts, comments and profiles,
+// and the collection header's Export menu. The surface, radius, shadow and opening motion are
+// the control system's (styles/_controls.scss, #369): it grows .98→1 and fades in 150 ms from
+// its trigger (the includer sets `transform-origin`), and only fades under reduced motion.
 // Placement (above or below the trigger) is the includer's: only the panel's frame is here.
 // Angular scopes @keyframes per component, so each includer emits `popup-menu-keyframes`.
 
 @mixin popup-menu-keyframes {
-  @keyframes menu-in {
-    from {
-      opacity: 0;
-      transform: scale(0.95) translateY(4px);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-    }
-  }
+  @include ctl-keyframes;
 }
 
 @mixin popup-menu-panel {
   background: var(--bg-surface);
   border: 1px solid var(--border-lit);
-  border-radius: 10px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+  border-radius: var(--ctl-radius);
+  box-shadow: var(--ctl-popover-shadow);
   min-width: 160px;
   overflow: hidden;
   z-index: 50;
-  animation: menu-in 0.12s ease;
+  @include ctl-popover-motion;
 }
 
 @mixin popup-menu-item {
@@ -38,21 +33,27 @@
   color: var(--text-secondary);
   cursor: pointer;
   font-family: var(--font-body);
-  font-size: calc(13px * var(--text-scale, 1));
-  padding: 10px 16px;
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  padding: 12px var(--ctl-pad-x);
   text-align: left;
   transition:
-    background 0.12s,
-    color 0.12s;
+    background-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out);
 
-  &:hover {
-    background: var(--bg-raised);
-    color: var(--text-primary);
+  @include can-hover {
+    &:hover {
+      background: var(--bg-raised);
+      color: var(--text-primary);
+    }
   }
 
   &:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
