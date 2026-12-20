@@ -143,8 +143,9 @@ async function expectWhole(page: Page, surface: Surface): Promise<void> {
   expect(overflow, 'page overflow').toBeLessThanOrEqual(0);
 }
 
-// A tall viewport, so the capture shows the filter bar under the header as well.
-const HEIGHT = 900;
+// A tall viewport, so the capture shows the filter bar under the header as well, even when the
+// header is five stacked actions tall (320 px, 200% text).
+const HEIGHT = 1500;
 
 for (const surface of SURFACES) {
   for (const width of WIDTHS) {
