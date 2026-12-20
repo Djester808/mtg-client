@@ -18,6 +18,7 @@ import { CandidateCardDto, CardDto, PrintingDto } from '../../models/card.models
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { DeckDetailDto } from '../../services/deck-api.service';
+import { DeckStatsService } from '../../deck/deck-stats.service';
 import {
   DeckApiService,
   DeckSuggestionsDto,
@@ -122,6 +123,14 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     return this.deck?.format === 'commander';
   }
 
+  /**
+   * Copies in the deck, the same number the deck page's "Card Count N/100" chip shows: the
+   * stats service's main-board total (quantity + foil + etched), commander included.
+   */
+  get deckCardCount(): number {
+    return this.deck ? this.stats.getDeckStats(this.deck).total : 0;
+  }
+
   requestCommander(): void {
     this.commanderRequested.emit();
   }
@@ -180,6 +189,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     private deckApi: DeckApiService,
     private gameApi: CardApiService,
     private printings: PrintingsService,
+    private stats: DeckStatsService,
     private cdr: ChangeDetectorRef,
   ) {}
 

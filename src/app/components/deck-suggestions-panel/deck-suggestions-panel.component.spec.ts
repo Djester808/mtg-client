@@ -5,6 +5,7 @@ import { DeckSuggestionsPanelComponent } from './deck-suggestions-panel.componen
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
+import { CollectionCardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
 /**
@@ -184,5 +185,72 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
       expect(fill.backgroundColor).toBe(getComputedStyle(header).color);
       expect(fill.opacity).toBe('0.15');
     }
+  });
+
+  describe('commander caption count', () => {
+    const entry = (
+      id: string,
+      quantity: number,
+      quantityFoil = 0,
+      board = 'main',
+      quantityEtched?: number,
+    ): CollectionCardDto => ({
+      id,
+      oracleId: id,
+      scryfallId: id,
+      quantity,
+      quantityFoil,
+      quantityEtched,
+      notes: null,
+      board,
+      addedAt: '2026-01-01',
+      cardDetails: makeCard(),
+    });
+
+    const caption = (cards: CollectionCardDto[]) => {
+      component.deck = makeDeck({ cards });
+      component.commanderCard = makeCard({ name: 'Chief of the Wilds' });
+      fixture.detectChanges();
+      return (fixture.nativeElement.querySelector('.sugg-cmdr-sub') as HTMLElement).textContent
+        ?.replace(/\s+/g, ' ')
+        .trim();
+    };
+
+    it('counts copies, not entries: 3 entries holding 17 copies read 17 cards', () => {
+      expect(caption([entry('a', 1), entry('b', 6), entry('c', 10)])).toBe(
+        'Commander · 17 cards in deck',
+      );
+    });
+
+    it('adds foil and etched copies to the regular ones', () => {
+      expect(caption([entry('a', 2, 3, 'main', 4)])).toBe('Commander · 9 cards in deck');
+    });
+
+    it('leaves the sideboard and maybeboard out, as the Card Count chip does', () => {
+      expect(caption([entry('a', 1), entry('b', 5, 0, 'side'), entry('c', 7, 0, 'maybe')])).toBe(
+        'Commander · 1 card in deck',
+      );
+    });
+
+    it('reads "1 card", singular, for a single copy', () => {
+      expect(caption([entry('a', 1)])).toBe('Commander · 1 card in deck');
+    });
+
+    it('reads "1 card" for one foil copy held by a single entry', () => {
+      expect(caption([entry('a', 0, 1)])).toBe('Commander · 1 card in deck');
+    });
+
+    it('reads "0 cards" for an empty deck', () => {
+      expect(caption([])).toBe('Commander · 0 cards in deck');
+    });
+
+    it('reads "0 cards" when there is no deck yet', () => {
+      component.deck = null;
+      component.commanderCard = makeCard({ name: 'Chief of the Wilds' });
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement.querySelector('.sugg-cmdr-sub') as HTMLElement).textContent,
+      ).toContain('0 cards in deck');
+    });
   });
 });
