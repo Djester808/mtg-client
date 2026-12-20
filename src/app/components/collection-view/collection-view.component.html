@@ -14,7 +14,9 @@
     [class.bi-grid]="layout === 'visual'"
     aria-hidden="true"
   ></i
-  ><span>{{ summary }}</span>
+  ><span
+    ><span class="layout-word">{{ layoutWord }} · </span>{{ order }}</span
+  >
 </button>
 <section #panel class="view-panel" popover="manual" role="dialog" aria-label="View">
   <header>

@@ -36,7 +36,6 @@
   [hidden]="!expanded"
   role="dialog"
   aria-label="Filters"
-  [style.--room]="room + 'px'"
   [style.--anchor]="right + 'px'"
 >
   <header>
@@ -195,6 +194,9 @@
     <span role="status">Showing {{ total | number }} of {{ totalRows | number }} cards</span>
   </footer>
 </section>
+<!-- The page's own bar controls (View, Select) go between Filters and the tokens, so the Tab
+     order is the order the bar is drawn in: the tokens row sits under the whole bar. -->
+<ng-content></ng-content>
 <div *ngIf="tokens.length" class="filter-tokens" role="group" aria-label="Active filters">
   <button
     type="button"

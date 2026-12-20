@@ -526,7 +526,7 @@
 <ng-template #tileControls let-card>
   <!-- A dropdown that can only ever pick what is already selected is noise; one printing
        renders as a plain label instead. -->
-  <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only">
+  <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only" [title]="only">
     <app-set-icon [setCode]="card.cardDetails?.setCode"></app-set-icon>
     {{ only }}
   </span>
@@ -553,7 +553,7 @@
         −
       </button>
       <span class="ctrl-label"
-        ><i class="bi bi-layers" aria-hidden="true"></i> {{ card.quantity }}</span
+        ><i class="bi bi-layers ctrl-glyph" aria-hidden="true"></i> {{ card.quantity }}</span
       >
       <button
         class="ctrl-btn ctrl-inc"
@@ -576,7 +576,9 @@
       >
         −
       </button>
-      <span class="ctrl-label ctrl-label-foil">✦ {{ card.quantityFoil }}</span>
+      <span class="ctrl-label ctrl-label-foil"
+        ><span class="ctrl-glyph" aria-hidden="true">✦</span> {{ card.quantityFoil }}</span
+      >
       <button
         class="ctrl-btn ctrl-inc"
         (click)="incrementFoil(card)"
