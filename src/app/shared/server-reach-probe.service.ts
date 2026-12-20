@@ -1,4 +1,3 @@
-import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
@@ -21,7 +20,6 @@ export class ServerReachProbe {
   static readonly EVERY_MS = 10_000;
   private readonly http = inject(HttpClient);
   private readonly offline = toObservable(inject(OfflineNoticeService).offline);
-  private readonly window = inject(DOCUMENT).defaultView;
   private readonly destroyRef = inject(DestroyRef);
 
   start(): void {
@@ -30,7 +28,7 @@ export class ServerReachProbe {
         switchMap((off) =>
           off ? timer(ServerReachProbe.EVERY_MS, ServerReachProbe.EVERY_MS) : EMPTY,
         ),
-        filter(() => this.window?.navigator.onLine !== false),
+        filter(() => navigator.onLine),
         // One question at a time: a slow answer is not asked again over the top of itself.
         exhaustMap(() => this.http.get('/api/account').pipe(catchError(() => EMPTY))),
         takeUntilDestroyed(this.destroyRef),

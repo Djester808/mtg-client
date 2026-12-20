@@ -48,4 +48,8 @@ describe('describeHttpError', () => {
       'Card data is updating.',
     );
   });
+
+  it('falls back to a plain sentence for anything that is not an HTTP failure', () => {
+    expect(describeHttpError(new Error('stack detail'))).toBe('Something went wrong');
+  });
 });
