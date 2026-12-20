@@ -24,9 +24,12 @@ import {
   ElementRef,
   HostListener,
   Injector,
+  NgZone,
   ViewChild,
   afterNextRender,
+  afterRender,
 } from '@angular/core';
+import { FocusFollowsMove } from '../../shared/focus-follows-move';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -320,6 +323,34 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
 
   /**
+   * On a short landscape screen the filter bar (search, Filters, View, Select) renders at the
+   * foot of the header rail instead of above the cards, so the column beside the rail holds
+   * only cards. Above them the search and Filters rows left 189 px at 667 x 375, under a
+   * 226 px tile, and at 200% text the binder opened on no card at all (MtgEngine#573). CSS
+   * cannot reparent it; the deck moves its board tools the same way (MtgEngine#555).
+   */
+  get filtersInRail(): boolean {
+    return this.breakpoints.isShortLandscape();
+  }
+
+  /** When the screen turns, the focused bar control moves; focus goes to its twin. */
+  private readonly movedFocus = new FocusFollowsMove(
+    this.host.nativeElement,
+    'app-card-grid-filters :is(button, input)',
+    inject(NgZone),
+  );
+
+  @HostListener('focusin', ['$event.target'])
+  noteFocus(el: HTMLElement): void {
+    this.movedFocus.note(el);
+  }
+
+  @HostListener('focusout', ['$event.target'])
+  forgetFocus(el: HTMLElement): void {
+    this.movedFocus.forget(el);
+  }
+
+  /**
    * Present whenever a filter can be on: the bar is how filters are set. Absent in swap mode,
    * where Escape still reads it to leave Select.
    */
@@ -345,6 +376,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.store.select(selectActiveCollection).pipe(tap((col) => this.onCollectionChanged(col))),
       { requireSync: true },
     );
+    afterRender(() => this.movedFocus.restore());
   }
 
   /**
