@@ -457,6 +457,81 @@ describe('Filing a printing from Owned details', () => {
     TestBed.inject(MockStore).setState({ auth: { token: null, username: null } });
     expect(service.error()).toBe('');
   });
+  /** Deletes a location through the manager the field's own link opens (MtgEngine#440). */
+  function deleteFromManager(location: { id: string; name: string }) {
+    deleteInManager(location);
+    document.querySelector<HTMLButtonElement>('[aria-label="Close manage locations"]')!.click();
+    fixture.detectChanges();
+  }
+  function deleteInManager(location: { id: string; name: string }) {
+    const manage = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ).find((b) => b.textContent?.trim() === 'Manage locations…')!;
+    manage.click();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>(`[aria-label="Delete ${location.name}"]`)!.click();
+    http.expectOne(`${endpoint}/${location.id}/usage`).flush({ cards: 3 });
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+    http
+      .expectOne({ method: 'DELETE', url: `${endpoint}/${location.id}` })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+  }
+
+  it('reports a delete at once and returns focus to its link when the manager closes', () => {
+    open();
+    http.expectOne(endpoint).flush([box, second]);
+    fixture.detectChanges();
+    const told: string[] = [];
+    form().locationRemoved.subscribe((id) => told.push(id));
+    deleteInManager(box);
+    expect(told).toEqual([box.id]);
+    expect(document.querySelector('app-location-manager')).not.toBeNull();
+
+    document.querySelector<HTMLButtonElement>('[aria-label="Close manage locations"]')!.click();
+    fixture.detectChanges();
+    expect(document.activeElement?.classList).toContain('cm-manage');
+  });
+
+  it('shows No location once the stored location is deleted, and sends no change on Save', () => {
+    open();
+    http.expectOne(endpoint).flush([box, second]);
+    fixture.detectChanges();
+    deleteFromManager(box);
+
+    expect(trigger().getAttribute('aria-label')).toBe('Location: No location');
+    const put = save();
+    expect(put.request.body.storageLocationId).toBeUndefined();
+    put.flush(null);
+  });
+
+  it('keeps the stored location when another one is deleted', () => {
+    open();
+    http.expectOne(endpoint).flush([box, second]);
+    fixture.detectChanges();
+    deleteFromManager(second);
+    expect(trigger().getAttribute('aria-label')).toBe('Location: ' + box.name);
+  });
+
+  it('drops a pending choice of a location deleted before Save', () => {
+    open(second.id);
+    http.expectOne(endpoint).flush([box, second]);
+    fixture.detectChanges();
+    trigger().click();
+    fixture.detectChanges();
+    type('blue');
+    press('ArrowDown');
+    press('Enter');
+    expect(trigger().getAttribute('aria-label')).toBe('Location: ' + box.name);
+    deleteFromManager(box);
+
+    expect(trigger().getAttribute('aria-label')).toBe('Location: ' + second.name);
+    const put = save();
+    expect(put.request.body.storageLocationId).toBeUndefined();
+    put.flush(null);
+  });
+
   it('requires an explicit opt-in before the location field can appear', () => {
     expect(form().canFile).toBeFalse();
     fixture.componentRef.setInput('collectionId', 'c');

@@ -55,6 +55,7 @@ class MetadataStubComponent {
   @Input() quantities: unknown;
   @Output() languageChanged = new EventEmitter<string>();
   @Output() saved = new EventEmitter<void>();
+  @Output() locationRemoved = new EventEmitter<string>();
 }
 
 /** The page's place in the tree: a default-checked parent with the modal as a child. */
@@ -415,6 +416,28 @@ describe('CollectionCardModalComponent', () => {
   });
 
   // ---- owned rows on a paged collection --------------------------
+
+  // MtgEngine#440: a refetch while the modal is open rebuilds Owned details, sheet and all.
+  it('tells the page of deleted locations once, when the card closes', () => {
+    const card = makeCollectionCard({ language: 'en' });
+    show(makeCollection([card]));
+    const { fixture } = render();
+    const told: string[] = [];
+    modal.locationRemoved.subscribe((id) => told.push(id));
+    modal.open(card);
+    fixture.detectChanges();
+    const details = fixture.debugElement.query(By.directive(MetadataStubComponent))
+      .componentInstance as MetadataStubComponent;
+
+    details.locationRemoved.emit('a');
+    details.locationRemoved.emit('b');
+    expect(told).toEqual([]);
+
+    modal.close();
+    expect(told).toEqual(['a', 'b']);
+    modal.close();
+    expect(told).toEqual(['a', 'b']);
+  });
 
   describe('paged rows', () => {
     const opened = makeCollectionCard({ id: 'r1', quantity: 1 });

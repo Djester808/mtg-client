@@ -470,6 +470,7 @@
     [groupedTotals]="groupedTotalsFor"
     (move)="moves.openMove($event)"
     (saved)="refreshDetails($event)"
+    (locationRemoved)="locationRemoved($event)"
   />
 
   <!-- Selection bar: slides up while picking cards, so the count and the action are
