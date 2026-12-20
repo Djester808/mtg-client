@@ -60,7 +60,7 @@ import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { HttpErrorResponse } from '@angular/common/http';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, neverReachedApi } from '../../utils/http-error.utils';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** Gap kept between the set menu and the edge of the panel that clips it. */
@@ -75,7 +75,7 @@ export interface SearchFailure {
  * cards found" there told the user a card does not exist. Any other failure says it failed.
  */
 export function searchFailure(err: unknown): SearchFailure {
-  return err instanceof HttpErrorResponse && err.status === 0
+  return err instanceof HttpErrorResponse && neverReachedApi(err)
     ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
     : { heading: 'Search didn’t work', message: describeHttpError(err, 'Try again in a moment.') };
 }

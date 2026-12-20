@@ -5,10 +5,12 @@ import { catchError, from, mergeMap, tap, throwError } from 'rxjs';
 import { isCacheableRead, OfflineReadCache } from '../services/offline-read-cache.service';
 import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { selectUsername } from '../store/auth/auth.selectors';
+import { neverReachedApi } from '../utils/http-error.utils';
 
 /**
  * Network first for the signed-in user's collection and deck reads: every good response is
- * saved, and when the request cannot reach the server at all (status 0) the saved copy is
+ * saved, and when the request cannot reach the server at all (`neverReachedApi`: status 0,
+ * or a proxy's 5xx in front of a stopped API) the saved copy is
  * served instead and the offline notice says how old it is (#152). Signed-out requests,
  * writes and server errors pass through untouched, so a write offline still fails.
  *
@@ -30,7 +32,7 @@ export const offlineReadInterceptor: HttpInterceptorFn = (request, next) => {
       if (untracked(username) === owner) void cache.put(owner, request, event.body, generation);
     }),
     catchError((error) => {
-      if (!(error instanceof HttpErrorResponse) || error.status !== 0)
+      if (!(error instanceof HttpErrorResponse) || !neverReachedApi(error))
         return throwError(() => error);
       return from(cache.get(owner, request)).pipe(
         mergeMap((saved) => {

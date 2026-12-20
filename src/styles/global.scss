@@ -291,11 +291,7 @@ body.is-dragging-card * {
       box-shadow: 0 4px 24px rgba(184, 0, 224, 0.35);
       transform: translateY(-1px);
     }
-
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
+    // Disabled: the one global rule at the top of this file (40 %, not-allowed).
   }
 
   .field-input {

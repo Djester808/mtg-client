@@ -12,6 +12,7 @@ import { CollectionDetailDto } from '../../models/card.models';
 import { UI_PREFERENCES_KEY, UiPreferencesService } from '../../services/ui-preferences.service';
 import { CollectionExportPresetLimits } from '../../services/collection-api.service';
 import { Toast, ToastService } from '../../services/toast.service';
+import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 describe('Collection value and exports', () => {
   let http: HttpTestingController;
   /** Fixtures put in the document so focus can move; removed after each spec. */
@@ -181,6 +182,23 @@ describe('Collection value and exports', () => {
     TestBed.flushEffects();
     f.detectChanges();
     expect(document.activeElement).not.toBe(button(f, 'Insights'));
+  });
+
+  it('turns Import and Export off offline with the reason, and gives them back online', () => {
+    const f = setup();
+    const status = TestBed.inject(ToastService);
+    status.setStatus('Offline');
+    f.detectChanges();
+    for (const label of ['Import', 'Export']) {
+      const b = button(f, label);
+      expect(b.disabled).withContext(label).toBeTrue();
+      expect(b.title).withContext(label).toBe(NEEDS_CONNECTION);
+      expect(b.getAttribute('aria-describedby')).withContext(label).toBe(NEEDS_CONNECTION_ID);
+    }
+    status.setStatus(null);
+    f.detectChanges();
+    expect(button(f, 'Import').disabled).toBeFalse();
+    expect(button(f, 'Export').getAttribute('aria-describedby')).toBeNull();
   });
 
   it('opens a menu of Full CSV, Plain text and More formats…, and says it exports the whole binder', () => {

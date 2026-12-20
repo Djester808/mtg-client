@@ -21,12 +21,21 @@ export class NeedsConnectionDirective {
   /** True when the control is off for a reason of its own as well. */
   // mutation-gate equivalent `"Stryker was here!"`: only `true` disables; any other value is the bare attribute
   @Input() appNeedsConnection: boolean | '' = '';
+  /**
+   * True while the control only closes or leaves what it opened (the search panel, select
+   * mode), which works offline: it stays on so the user is never shut in (MtgEngine#475).
+   */
+  @Input() keepOnOffline = false;
   /** The control's own tooltip, shown whenever the connection is not the reason. */
   @Input() title: string | null = null;
 
+  private get cut(): boolean {
+    return this.offline() && !this.keepOnOffline;
+  }
+
   @HostBinding('attr.disabled') get disabled(): '' | null {
     // mutation-gate equivalent `"Stryker was here!"`: a present disabled attribute disables, whatever its value
-    return this.offline() || this.appNeedsConnection === true ? '' : null;
+    return this.cut || this.appNeedsConnection === true ? '' : null;
   }
 
   /** Also for a link, which has no disabled state of its own. */
@@ -35,10 +44,10 @@ export class NeedsConnectionDirective {
   }
 
   @HostBinding('attr.title') get tooltip(): string | null {
-    return this.offline() ? NEEDS_CONNECTION : this.title;
+    return this.cut ? NEEDS_CONNECTION : this.title;
   }
 
   @HostBinding('attr.aria-describedby') get describedBy(): string | null {
-    return this.offline() ? NEEDS_CONNECTION_ID : null;
+    return this.cut ? NEEDS_CONNECTION_ID : null;
   }
 }

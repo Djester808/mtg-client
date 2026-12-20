@@ -28,7 +28,7 @@ describe('serverReachInterceptor', () => {
   async function send(
     method: 'GET' | 'PUT',
     url: string,
-    answer: { status: number; body?: unknown },
+    answer: { status: number; body?: unknown; type?: string },
   ): Promise<number> {
     const result = firstValueFrom(http.request(method, url, { body: {} })).then(
       () => 200,
@@ -37,7 +37,12 @@ describe('serverReachInterceptor', () => {
     const req = backend.expectOne(url);
     if (answer.status === 0) req.error(new ProgressEvent('error'), { status: 0 });
     else if (answer.status >= 400)
-      req.flush(answer.body ?? null, { status: answer.status, statusText: 'x' });
+      req.flush(answer.body ?? null, {
+        status: answer.status,
+        statusText: 'x',
+        // What the API sends with every failure: ProblemDetails JSON.
+        headers: { 'content-type': answer.type ?? 'application/problem+json' },
+      });
     else req.flush(answer.body ?? {});
     return result;
   }
@@ -64,6 +69,32 @@ describe('serverReachInterceptor', () => {
 
   it('does not read a server error as the server being unreachable', async () => {
     await send('PUT', '/api/collections/c1/cards/k1', { status: 503 });
+
+    expect(toasts.status()).toBeNull();
+  });
+
+  it('raises the status line when the dev proxy answers for a stopped API (500, empty text)', async () => {
+    spyOnProperty(Navigator.prototype, 'onLine', 'get').and.returnValue(true);
+
+    await send('PUT', '/api/collections/c1/cards/k1', {
+      status: 500,
+      body: '',
+      type: 'text/plain',
+    });
+
+    expect(toasts.status()).toBe(UNREACHABLE);
+  });
+
+  it('raises the status line when a gateway answers for a stopped API (502 page)', async () => {
+    spyOnProperty(Navigator.prototype, 'onLine', 'get').and.returnValue(true);
+
+    await send('GET', '/api/decks', { status: 502, body: '<html>', type: 'text/html' });
+
+    expect(toasts.status()).toBe(UNREACHABLE);
+  });
+
+  it('does not read a client error without JSON as the server being unreachable', async () => {
+    await send('GET', '/api/decks', { status: 404, body: '', type: 'text/plain' });
 
     expect(toasts.status()).toBeNull();
   });

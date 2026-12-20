@@ -1,4 +1,4 @@
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -1172,7 +1172,12 @@ describe('CardSearchPanelComponent — a search that failed', () => {
   it('says the search failed, with the server’s reason, for any other failure', fakeAsync(() => {
     gameApi.searchCards.and.returnValue(
       throwError(
-        () => new HttpErrorResponse({ status: 503, error: { detail: 'Card data is updating.' } }),
+        () =>
+          new HttpErrorResponse({
+            status: 503,
+            error: { detail: 'Card data is updating.' },
+            headers: new HttpHeaders({ 'content-type': 'application/problem+json' }),
+          }),
       ),
     );
     initComponent(fixture);
@@ -1189,6 +1194,16 @@ describe('CardSearchPanelComponent — a search that failed', () => {
       heading: 'Search didn’t work',
       message: 'Try again in a moment.',
     });
+  });
+
+  it('says search needs a connection when a proxy answers for a stopped API', () => {
+    const proxy = new HttpErrorResponse({
+      status: 500,
+      error: '',
+      headers: new HttpHeaders({ 'content-type': 'text/plain' }),
+    });
+
+    expect(searchFailure(proxy).heading).toBe('Search needs a connection');
   });
 
   it('still says "No cards found" when the search worked and matched nothing', fakeAsync(() => {

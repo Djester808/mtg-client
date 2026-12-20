@@ -17,6 +17,8 @@ import { PreferencesApiService } from '../../services/preferences-api.service';
 import { StorageLocationsService } from '../../services/storage-locations.service';
 import { BinderLocations } from '../../services/binder-locations';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { ToastService } from '../../services/toast.service';
+import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
@@ -1768,6 +1770,30 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
       'Remove foil Lightning Bolt',
       'Add foil Lightning Bolt',
     ]);
+  });
+
+  it('offline, the header writes and every quantity button say why they are off (MtgEngine#475)', async () => {
+    const { fixture, el } = await render([makeCollectionCard()]);
+    TestBed.inject(ToastService).setStatus('You’re offline.');
+    fixture.detectChanges();
+    const off = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '.header-cover, .scan-btn-header, .add-btn, .ctrl-btn',
+      ),
+    );
+    expect(off.length).toBe(7);
+    for (const b of off) {
+      expect(b.disabled).withContext(b.className).toBeTrue();
+      expect(b.title).withContext(b.className).toBe(NEEDS_CONNECTION);
+      expect(b.getAttribute('aria-describedby')).withContext(b.className).toBe(NEEDS_CONNECTION_ID);
+    }
+    // Select only leaves select mode once it is on, which needs no server.
+    const select = el.querySelector<HTMLButtonElement>('.collection-select')!;
+    expect(select.disabled).toBeTrue();
+    fixture.componentInstance.moves.toggleSelectMode();
+    fixture.detectChanges();
+    expect(select.disabled).toBeFalse();
+    expect(select.getAttribute('aria-describedby')).toBeNull();
   });
 });
 
