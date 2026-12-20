@@ -310,6 +310,14 @@ const STATES = [
    await d.wait(until.elementLocated(By.css('app-location-select .place')),10000).then(button=>button.click());
    await d.wait(until.elementLocated(By.css('.place-overlay [role=option]')),5000);
  }},
+ // MtgEngine#440: rename and delete live in this sheet, opened from Owned details.
+ {id:'collection-location-manage',label:'Manage storage locations',root:'app-location-manager .lm-overlay [role=dialog]',async drive(d){
+   await toOwnedCollection(d,true);
+   await clickCollectionArt(d, await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000));
+   await d.wait(until.elementLocated(By.xpath("//button[normalize-space(.)='Owned details']")),10000).then(button=>button.click());
+   await d.wait(until.elementLocated(By.css('.cm-manage')),10000).then(button=>button.click());
+   await d.wait(until.elementLocated(By.css('.lm-overlay .lm-lead')),5000);
+ }},
  {id:'collection-art-unavailable',label:'Card names without art',root:'app-tile-art .ct-placeholder',async drive(d){
    await withBlockedUrls(d,['*://cards.scryfall.io/*'],async()=>{
      await toOwnedCollection(d,true);

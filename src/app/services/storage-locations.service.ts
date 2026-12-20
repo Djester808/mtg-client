@@ -11,6 +11,14 @@ export interface StorageLocation {
   name: string;
 }
 
+/** Copies of every finish filed in one location (`GET /api/storage-locations/{id}/usage`). */
+export interface StorageLocationUsage {
+  cards: number;
+}
+
+/** A user keeps at most this many locations (`StorageLocation.MaxPerUser` in the API). */
+export const LOCATION_CAP = 200;
+
 /**
  * Private to one signed-in account. An old list or create response must not reach a new account.
  * Keyed on the user, not the token: a silent refresh swaps the token every 15 minutes for the
@@ -22,6 +30,9 @@ export class StorageLocationsService {
   private readonly endpoint = '/api/storage-locations';
   private readonly changed = new Subject<void>();
   readonly sessionChanged = this.changed.asObservable();
+  private readonly deleted = new Subject<string>();
+  /** The id of each location this account deleted; its cards now have no location. */
+  readonly removed = this.deleted.asObservable();
   readonly list = signal<StorageLocation[] | null>(null);
   readonly error = signal('');
   readonly loading = signal(false);
@@ -59,15 +70,40 @@ export class StorageLocationsService {
   }
 
   create(name: string) {
-    return this.http.post<StorageLocation>(this.endpoint, { name }).pipe(
+    return this.http
+      .post<StorageLocation>(this.endpoint, { name })
+      .pipe(takeUntil(this.changed), tap(this.keep));
+  }
+
+  rename(id: string, name: string) {
+    return this.http
+      .put<StorageLocation>(`${this.endpoint}/${id}`, { name })
+      .pipe(takeUntil(this.changed), tap(this.keep));
+  }
+
+  /** The cards a delete would clear the location from, read fresh for the confirm (MtgEngine#440). */
+  usage(id: string) {
+    return this.http
+      .get<StorageLocationUsage>(`${this.endpoint}/${id}/usage`)
+      .pipe(takeUntil(this.changed));
+  }
+
+  /** The server clears the location from every card row that named it, so pages showing it refetch. */
+  remove(id: string) {
+    return this.http.delete<void>(`${this.endpoint}/${id}`).pipe(
       takeUntil(this.changed),
-      tap((item) =>
-        this.list.update((list) =>
-          [...(list ?? []).filter((x) => x.id !== item.id), item].sort((a, b) =>
-            a.name.localeCompare(b.name),
-          ),
-        ),
-      ),
+      tap(() => {
+        this.list.update((list) => list && list.filter((x) => x.id !== id));
+        this.deleted.next(id);
+      }),
     );
   }
+
+  /** Adds or replaces one location, keeping the list in name order. */
+  private readonly keep = (item: StorageLocation) =>
+    this.list.update((list) =>
+      [...(list ?? []).filter((x) => x.id !== item.id), item].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    );
 }

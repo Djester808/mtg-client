@@ -46,6 +46,7 @@ import {
   importCandidates,
   importFileError,
   importLines,
+  importNewLocations,
   importRowMeta,
   importSkipNote,
   importTally,
@@ -151,6 +152,11 @@ export class CollectionImportComponent {
     return this.comparisons().slice(start, start + READY_ROWS_SHOWN);
   });
   readonly skipNote = computed(() => importSkipNote(this.tally()));
+  /** Locations the commit would create, so 40 new boxes never arrive without notice (MtgEngine#440). */
+  readonly newLocations = computed(() =>
+    // mutation-gate equivalent `this.preview().newLocations`: read only by the summary, drawn once a preview is in
+    importNewLocations(this.preview()?.newLocations, importLines(this.rows(), this.choices())),
+  );
   readonly toChoose = computed(() => this.rows().filter((r) => r.status === 'ambiguous'));
   readonly notFound = computed(() => this.rows().filter((r) => r.status === 'unmatched'));
   readonly invalid = computed(() => this.rows().filter((r) => r.status === 'invalid'));

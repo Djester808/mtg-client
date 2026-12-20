@@ -54,7 +54,17 @@
     <p role="alert" *ngIf="locations.error() as problem">
       {{ problem }} <button type="button" (click)="locations.load()">Try again</button>
     </p>
-    <p role="alert" *ngIf="problem()">{{ problem() }}</p>
+    <p role="alert" *ngIf="problem()">
+      {{ problem() }}
+      <button
+        type="button"
+        *ngIf="capped()"
+        appNeedsConnection
+        (click)="manage('.place-overlay input')"
+      >
+        Manage locations…
+      </button>
+    </p>
     <p *ngIf="locations.list()?.length === 0 && !query()">
       No locations yet. Type a name to create one.
     </p>
@@ -89,3 +99,4 @@
     </div>
   </section>
 </div>
+<app-location-manager *ngIf="managing()" [returnFocusTo]="manageReturn()" (closed)="endManage()" />

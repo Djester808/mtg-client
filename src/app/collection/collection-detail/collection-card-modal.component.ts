@@ -52,6 +52,8 @@ export class CollectionCardModalComponent {
   @Output() move = new EventEmitter<CollectionCardDto>();
   /** A metadata save landed for this collection id. */
   @Output() saved = new EventEmitter<string>();
+  /** The id of a location deleted from Owned details: the page's rows still name it. */
+  @Output() locationRemoved = new EventEmitter<string>();
 
   private store = inject<Store<AppState>>(Store);
   private printings = inject(PrintingsService);
@@ -99,6 +101,19 @@ export class CollectionCardModalComponent {
   close(): void {
     this.selectedCard = null;
     this.cdr.markForCheck();
+    const removed = this.removedWhileOpen;
+    this.removedWhileOpen = [];
+    for (const id of removed) this.locationRemoved.emit(id);
+  }
+
+  /**
+   * Locations deleted from Owned details, reported when the modal closes (MtgEngine#440). The
+   * page refetches on a delete, and a refetch rebuilds Owned details with the open location
+   * sheet and any unsaved edit in it.
+   */
+  private removedWhileOpen: string[] = [];
+  holdRemoved(id: string): void {
+    this.removedWhileOpen.push(id);
   }
 
   /** A card opened without a printing shows the newest once the printings land. */

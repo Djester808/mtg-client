@@ -1,4 +1,4 @@
-<div class="confirm-overlay" (click)="cancelled.emit()">
+<div class="confirm-overlay" [class.is-raised]="raised" (click)="cancelled.emit()">
   <div
     class="confirm-modal"
     appDialogFocus
