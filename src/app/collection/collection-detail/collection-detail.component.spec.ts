@@ -440,7 +440,7 @@ describe('Collection selection on the visible page', () => {
     expect(remove.textContent?.trim()).toBe('Remove 1 card');
     const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
     remove.click();
-    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null);
+    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null);
   });
 
   // MtgEngine#367 AC3, read from the rendered page: the motion table's values and the ring.
