@@ -10,8 +10,10 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   HostListener,
+  Injector,
   NgZone,
   ViewChild,
+  afterNextRender,
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -58,6 +60,7 @@ import { ManaCostComponent } from '../../components/mana-cost/mana-cost.componen
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { CardSideListComponent } from '../../components/card-side-list/card-side-list.component';
+import { BuildToggleComponent } from '../../components/build-toggle/build-toggle.component';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { DeckSuggestionsPanelComponent } from '../../components/deck-suggestions-panel/deck-suggestions-panel.component';
 import { ManaSuggestPanelComponent } from '../../components/mana-suggest-panel/mana-suggest-panel.component';
@@ -125,6 +128,7 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     CardModalComponent,
     CardSearchPanelComponent,
     CardSideListComponent,
+    BuildToggleComponent,
     CoverPickerModalComponent,
     DeckSuggestionsPanelComponent,
     ManaSuggestPanelComponent,
@@ -354,6 +358,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   @ViewChild(CardSearchPanelComponent) searchPanel?: CardSearchPanelComponent;
   @ViewChild(CardSideListComponent) sideList?: CardSideListComponent;
+  /** The toolbar's Build toggle, which opens Build; focus returns to it when Build closes. */
+  @ViewChild('buildEntry') private buildEntry?: BuildToggleComponent;
+  private readonly injector = inject(Injector);
 
   // Protected rather than private: the refine panel binds it. Angular templates can reach
   // protected members, and the alternative — a public field or a getter — would widen the
@@ -2357,6 +2364,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     } else {
       this.showSearchPanel = false;
       this.commanderSearchMode = false;
+      // The pressed control goes with the side list. Focus returns to the toggle that
+      // opened Build once the board and its toolbar are drawn again (#446). On a phone the
+      // toggle is folded into the bar's closed menu, so the menu button takes it.
+      afterNextRender(
+        () => {
+          if (!this.buildEntry?.focus())
+            this.host.nativeElement.querySelector<HTMLElement>('.cgf-menu-btn')?.focus();
+        },
+        { injector: this.injector },
+      );
     }
     localStorage.setItem('deck-swap-mode', this.swapMode ? '1' : '0');
     this.cdr.markForCheck();

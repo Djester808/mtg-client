@@ -84,12 +84,12 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
     expect(btn).toBe(true);
   });
 
-  test('clicking match-case toggles its active state', async () => {
+  test('clicking match-case toggles its pressed state', async () => {
     const btn = await driver.findElement(By.css('.search-flags .search-flag-btn[title="Match case"]'));
-    const before = await btn.getAttribute('class');
+    const before = await btn.getAttribute('aria-pressed');
     await btn.click();
     await driver.sleep(200);
-    const after = await btn.getAttribute('class');
+    const after = await btn.getAttribute('aria-pressed');
     expect(after).not.toBe(before);
     // Reset
     await btn.click();
