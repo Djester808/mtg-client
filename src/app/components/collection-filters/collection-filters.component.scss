@@ -45,7 +45,8 @@ button:not(.ctl-switch, .search-mode) {
   background: var(--accent);
   border-radius: 50%;
 }
-@container cgf (max-width: 20em) {
+// The narrow bar, in ch so it follows the system font's width (see collection-view).
+@container cgf (max-width: 37ch) {
   .filters-trigger {
     align-self: stretch;
     flex-direction: column;

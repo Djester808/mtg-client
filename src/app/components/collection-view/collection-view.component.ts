@@ -69,7 +69,9 @@ export class CollectionViewComponent implements OnChanges {
   readonly densities = ['full', 'half', 'name'] as const;
   summary = '';
   /** The two halves of the summary: a narrow bar drops the word and keeps its icon. */
+  // mutation-gate equivalent `"Stryker was here!"`: ngOnChanges sets it before the first render (the one host binds every input).
   layoutWord = '';
+  // mutation-gate equivalent `"Stryker was here!"`: ngOnChanges sets it before the first render (the one host binds every input).
   order = '';
   displayIndex = 0;
   expanded = false;

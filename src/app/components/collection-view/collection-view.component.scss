@@ -8,7 +8,8 @@
   @include ctl-button;
   grid-area: view;
   min-width: 0;
-  gap: 5px;
+  // The icon-to-label gap of Filters and Select beside it.
+  gap: 6px;
   max-width: 20em;
   // One line always (MtgEngine#406: "Grid ·" / "Name ↑" at 320 px). A narrow bar drops the
   // layout word for its icon first; a long grouping then ends in an ellipsis, and the full
@@ -135,14 +136,18 @@ app-select-menu.sort-select-menu {
 .view-panel .phone {
   display: none;
 }
-// Below this the word no longer fits beside Filters and Select (at 14 px: View has
-// C - 196 px and needs 117 px with the word, 79 px without); the grid or list icon says it.
-@container cgf (max-width: 22.5em) {
+// Below this the word no longer fits beside Filters and Select; the grid or list icon says
+// it. In ch, not em: the bar's words are as wide as the system font draws them, and ch
+// follows that font (Segoe UI and DejaVu Sans differ by 18 %). The word needs about 41ch
+// of bar in both, so an em threshold that fit Segoe cut the label short on Linux.
+@container cgf (max-width: 43ch) {
   .layout-word {
     display: none;
   }
 }
-@container cgf (max-width: 20em) {
+// The narrow bar (Filters stacked, no Select icon) in collection-filters and
+// collection-detail uses the same 37ch, so the three controls change together.
+@container cgf (max-width: 37ch) {
   .view-trigger {
     align-self: stretch;
   }
