@@ -31,7 +31,8 @@ export interface UserPreferences {
 }
 
 interface DisplaySession {
-  owner: string;
+  /** The signed-in account, or null for a visitor whose choices stay on this device. */
+  owner: string | null;
   /** Only a successful GET supplies a safe starting point for full replacement. */
   profile?: UserPreferences;
   local: UserPreferences;
@@ -51,7 +52,7 @@ export class PreferencesApiService {
   load(): Observable<UserPreferences> {
     return defer(() => {
       const session = this.account();
-      if (!session) return of({});
+      if (session.owner === null) return of(session.local);
       const result = new ReplaySubject<UserPreferences>(1);
       session.operations.next(
         this.read(session).pipe(
@@ -66,8 +67,13 @@ export class PreferencesApiService {
   /** PUT replaces the blob. Serialize reads and changes so a late response cannot undo a newer choice. */
   save(prefs: UserPreferences): void {
     const session = this.account();
-    if (!session) return;
     const change = validPreferences(prefs);
+    if (session.owner === null) {
+      // A visitor has no account to send to: keep the choice on this device only.
+      session.local = { ...session.local, ...change };
+      saveDisplay(null, session.local);
+      return;
+    }
     session.pending.push(change);
     this.remember(session);
     session.operations.next(
@@ -114,11 +120,7 @@ export class PreferencesApiService {
   }
 
   private account() {
-    const owner = storedAuth('auth_username')?.toLowerCase();
-    if (!owner) {
-      this.session = undefined;
-      return undefined;
-    }
+    const owner = this.signedInOwner();
     if (this.session?.owner !== owner) {
       const operations = new Subject<Observable<unknown>>();
       operations.pipe(concatAll()).subscribe();
@@ -127,7 +129,11 @@ export class PreferencesApiService {
     return this.session;
   }
 
+  private signedInOwner() {
+    return storedAuth('auth_username')?.toLowerCase() || null;
+  }
+
   private active(session: DisplaySession) {
-    return this.session === session && session.owner === storedAuth('auth_username')?.toLowerCase();
+    return this.session === session && session.owner === this.signedInOwner();
   }
 }
