@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { ApplicationRef, ChangeDetectorRef, ErrorHandler, NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -1628,6 +1629,28 @@ describe('CollectionDetailComponent — location view', () => {
     makeCollectionCard({ id: 'deck', storageLocationId: 'd' }),
     makeCollectionCard({ id: 'binder', storageLocationId: 'b' }),
   ];
+  it('refetches the page and drops a filter on a location deleted from the card modal (MtgEngine#440)', () => {
+    const store = TestBed.inject(MockStore);
+    const col = makeCollection(cards);
+    show(store, col);
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    const page = fixture.componentInstance;
+    page.ngOnInit();
+    page.filters.location = 'd';
+    fixture.detectChanges();
+    const dispatch = spyOn(store, 'dispatch');
+    const modal = fixture.debugElement.query(By.directive(CollectionCardModalComponent));
+
+    modal.componentInstance.locationRemoved.emit('b');
+    expect(page.filters.location).toBe('d');
+    modal.componentInstance.locationRemoved.emit('d');
+
+    expect(page.filters.location).toBe('');
+    expect(dispatch.calls.allArgs()).toEqual([
+      [CollectionActions.refreshCollection({ id: col.id })],
+      [CollectionActions.refreshCollection({ id: col.id })],
+    ]);
+  });
   beforeEach(async () => {
     await setupTestBed();
     boxes.load.calls.reset();
@@ -2749,8 +2772,8 @@ describe('CollectionDetailComponent — one control system', () => {
       ['.binder-panel :is(.color-chip, .rarity-badge)', 'height', 11],
       ['.size-line .zoom-btn', 'minHeight', 2],
       ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
-      ['.owned-field :is(select, input)', 'height', 3],
-      ['.owned-field .asm-btn', 'minHeight', 1],
+      ['.owned-field input', 'height', 1],
+      ['.owned-field .asm-btn', 'minHeight', 3],
       ['.binder-panel .ctl-switch', 'minHeight', 4],
     ];
     for (const size of [getComputedStyle(root).getPropertyValue('--ctl-h').trim(), '52px']) {

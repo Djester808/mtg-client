@@ -109,3 +109,85 @@ describe('LocationSelectComponent across a silent token refresh', () => {
     http.expectNone(endpoint);
   });
 });
+
+// MtgEngine#440: at the cap, the refusal is a way out, not a dead end.
+describe('LocationSelectComponent at the 200-location cap', () => {
+  let fixture: ComponentFixture<LocationSelectComponent>;
+  let http: HttpTestingController;
+  const endpoint = '/api/storage-locations';
+  const full = Array.from({ length: 200 }, (_, i) => ({ id: 'l' + i, name: 'Box ' + i }));
+  const search = () => document.querySelector<HTMLInputElement>('.place-overlay input')!;
+  const alert = () => document.querySelector('.place-overlay [role=alert]');
+  const manageButton = () =>
+    Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.place-overlay [role=alert] button'),
+    ).find((b) => b.textContent?.trim() === 'Manage locations…');
+
+  function refuseCreate(list: { id: string; name: string }[]) {
+    fixture.componentRef.setInput('value', null);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button.place').click();
+    fixture.detectChanges();
+    http.expectOne(endpoint).flush(list);
+    fixture.detectChanges();
+    search().value = 'Box 999';
+    search().dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    for (const key of ['ArrowUp', 'Enter'])
+      search().dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+    http
+      .expectOne({ method: 'POST', url: endpoint })
+      .flush(
+        { detail: 'You can keep up to 200 storage locations.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    fixture.detectChanges();
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [LocationSelectComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideStore({ auth: authReducer }),
+      ],
+    });
+    TestBed.inject(Store).dispatch(AuthActions.loginSuccess({ token: 'jwt', username: 'Nissa' }));
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(LocationSelectComponent);
+  });
+  afterEach(() => {
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('offers Manage locations with the cap message, and opens the manager from it', () => {
+    refuseCreate(full);
+    expect(alert()?.textContent).toContain('You can keep up to 200 storage locations.');
+
+    manageButton()!.click();
+    fixture.detectChanges();
+    expect(document.querySelector('app-location-manager [role=dialog]')).not.toBeNull();
+    expect(document.querySelector('#lm-title')?.textContent).toBe('Manage locations');
+  });
+
+  it('clears the refusal when the manager closes, so the next try starts fresh', () => {
+    refuseCreate(full);
+    manageButton()!.click();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('[aria-label="Close manage locations"]')!.click();
+    fixture.detectChanges();
+
+    expect(document.querySelector('app-location-manager')).toBeNull();
+    expect(alert()).toBeNull();
+    // The button that opened it went with the message, so focus goes back to the search.
+    expect(document.activeElement).toBe(document.querySelector('.place-overlay input'));
+  });
+
+  it('offers no manager for a refusal below the cap', () => {
+    refuseCreate(full.slice(1));
+    expect(alert()?.textContent).toContain('You can keep up to 200 storage locations.');
+    expect(manageButton()).toBeUndefined();
+  });
+});

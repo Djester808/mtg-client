@@ -69,6 +69,10 @@
   small {
     color: var(--text-secondary);
   }
+  .cm-manage {
+    @include ctl-button;
+    align-self: flex-start;
+  }
 
   // ---- Errors: the danger colour with an icon, never colour alone ----
   .cm-error,

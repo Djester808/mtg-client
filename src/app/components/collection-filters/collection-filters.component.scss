@@ -162,7 +162,7 @@ small {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, max(180px, 12em)), 1fr));
   }
 }
-.owned-field :is(select, input) {
+.owned-field input {
   width: 100%;
   min-width: 0;
 }

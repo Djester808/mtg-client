@@ -41,9 +41,11 @@
     <div class="cm-field" *ngIf="canFile">
       <span>Location</span>
       <app-location-select
+        #place
         [value]="location"
         [disabled]="busy()"
         (chosen)="locationDraft = $event"
+        (locationRemoved)="removedLocation($event)"
       />
       <small *ngIf="language !== originalLanguage; else shared">
         {{
@@ -57,6 +59,14 @@
           >All finishes of this printing in the selected language share a location.</small
         ></ng-template
       >
+      <button
+        type="button"
+        class="cm-manage"
+        appNeedsConnection
+        (click)="place.manage('.cm-manage')"
+      >
+        Manage locations…
+      </button>
     </div>
     <!-- The browser's own range and step check decides validity; the message is the app's. -->
     <div class="cm-field">

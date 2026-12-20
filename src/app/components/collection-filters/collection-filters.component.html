@@ -120,26 +120,24 @@
         (valueChange)="filters.selectSet($event === '__all' ? null : $event); apply()"
       ></app-select-menu>
     </div>
-    <label class="owned-field"
-      >Finish
-      <select [(ngModel)]="filters.finish" (ngModelChange)="apply()">
-        <option value="">All finishes</option>
-        <option value="nonfoil">Nonfoil</option>
-        <option value="etched">Etched</option>
-        <option value="foil">Foil</option>
-      </select>
-    </label>
-    <label class="owned-field"
-      >Condition
-      <select [(ngModel)]="filters.condition" (ngModelChange)="apply()">
-        <option value="">All conditions</option>
-        <option>NM</option>
-        <option>LP</option>
-        <option>MP</option>
-        <option>HP</option>
-        <option>DMG</option>
-      </select>
-    </label>
+    <div class="owned-field">
+      <span>Finish</span>
+      <app-select-menu
+        ariaLabel="Finish"
+        [options]="finishes"
+        [value]="filters.finish"
+        (valueChange)="filters.finish = $event; apply()"
+      ></app-select-menu>
+    </div>
+    <div class="owned-field">
+      <span>Condition</span>
+      <app-select-menu
+        ariaLabel="Condition"
+        [options]="conditions"
+        [value]="filters.condition"
+        (valueChange)="filters.condition = $event; apply()"
+      ></app-select-menu>
+    </div>
     <div class="owned-field">
       <span>Language</span>
       <app-select-menu

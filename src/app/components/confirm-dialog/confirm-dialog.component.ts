@@ -42,6 +42,8 @@ export class ConfirmDialogComponent {
   /** What will happen, in a sentence or two. */
   @Input() message = '';
   @Input() confirmLabel = 'Delete';
+  /** Asked from inside another sheet that sits above the page's dialogs (the location manager). */
+  @Input() raised = false;
 
   @Output() confirmed = new EventEmitter<void>();
   @Output() cancelled = new EventEmitter<void>();

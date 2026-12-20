@@ -712,6 +712,26 @@ describe('SelectMenuComponent', () => {
       expect(gap).toBeLessThan(4 + height);
     });
 
+    it('opens upward when taller rows leave no room below, rather than cut an option off', () => {
+      // Two control-height rows (74 px) fit in the ~100 px below; wrapped labels (~180) do not.
+      component.options = ['Alpha', 'Beta'].map((value) => ({
+        value,
+        label: `${value} is a label long enough to wrap onto several lines in a narrow menu`,
+      }));
+      fixture.detectChanges();
+      parkTrigger(innerHeight - 30 - 112);
+
+      button().click();
+      fixture.detectChanges();
+
+      const el = document.querySelector<HTMLElement>('.asm-menu')!;
+      expect(el.scrollHeight).toBeLessThanOrEqual(el.clientHeight);
+      // It hugs the trigger at the height it really has (4 px gap), not at a guess.
+      const gap = button().getBoundingClientRect().top - menu().bottom;
+      expect(gap).toBeGreaterThanOrEqual(4);
+      expect(gap).toBeLessThan(5);
+    });
+
     it('scrolls rather than run under the home indicator when it can only open downward', () => {
       component.options = Array.from({ length: 20 }, (_, i) => ({ value: `${i}`, label: `${i}` }));
       fixture.detectChanges();

@@ -173,6 +173,23 @@
   // selected text row is tinted with the accent.
   --check-scrim: rgb(8 8 12 / 78%);
   --accent-tint: rgb(184 0 224 / 14%);
+  // Translucent steps of the tokens above, for overlays on photos and soft edges. Written as
+  // rgb() with alpha, not color-mix(): a packaged build runs in the phone's own WebKit, and
+  // iOS before 16.2 (Capacitor 8 supports iOS 15) drops a color-mix() declaration whole.
+  // Scrims are --bg-void (#0a0a0b); the accent steps are --accent (#b800e0).
+  --scrim-30: rgb(10 10 11 / 30%);
+  --scrim-35: rgb(10 10 11 / 35%);
+  --scrim-60: rgb(10 10 11 / 60%);
+  --scrim-80: rgb(10 10 11 / 80%);
+  --scrim-85: rgb(10 10 11 / 85%);
+  --accent-20: rgb(184 0 224 / 20%);
+  --accent-30: rgb(184 0 224 / 30%);
+  --accent-40: rgb(184 0 224 / 40%);
+  // --text-primary (#f0e8d8) at 85%: a glyph laid over art. At 1.5%: a page's faint ruling.
+  --text-on-art: rgb(240 232 216 / 85%);
+  --grid-line: rgb(240 232 216 / 1.5%);
+  // --border-dim (#232328) at a fifth: a rule between list rows, felt more than seen.
+  --row-rule: rgb(35 35 40 / 20%);
   --press-scale: 0.97;
 
   @include upto($bp-phone) {
@@ -707,10 +724,7 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
 // so it reads as "set one" rather than as an image that failed to load (#309).
 .header-cover {
   @include ctl-button;
-  width: var(--ctl-h);
-  min-width: var(--ctl-h);
-  height: var(--ctl-h);
-  padding: 0;
+  @include ctl-square;
   overflow: hidden;
 
   &:focus-visible .header-cover-overlay {
@@ -736,6 +750,14 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
       display: none;
     }
   }
+}
+
+// The card modal's close, in its title bar beside Move to… (MtgEngine#424): the same control,
+// square, quiet inside the window. Global because card-modal.component.scss is over its 16 kB
+// budget, and budgets count the CSS a component emits, mixins included.
+.modal-close-btn {
+  @include ctl-button(quiet);
+  @include ctl-square;
 }
 
 .back-btn {
