@@ -1,6 +1,7 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/detail-page' as *;
 @use '../../../styles/form-controls' as *;
 @use '../../../styles/safe-area' as *;
 
@@ -313,6 +314,104 @@
     white-space: normal;
     border-radius: var(--ctl-radius);
   }
+}
+
+// ---- Compact title bar (MtgEngine#490) ---------------------
+//
+// At large text the sheet's title bar is three rows (name; Move to… and close; the Added chip)
+// and left the selected tab under half the sheet at 320 px. There, the title bar scrolls away
+// with the art, and once the art has gone (`.is-hero-out`, set by appInView) this bar slides
+// in at the top: the card's name and the Added chip on one row, in the drawer header every
+// side panel wears. It holds no control; the title bar's own buttons are one scroll up, and
+// Escape closes the sheet. Off the large-text sheet it is never drawn.
+
+// One row tall, whatever the text size: the name's line (`drawer-title` caps it at 15 px times
+// the text scale) and the chip's (12 px, plus its padding) both fit 22 px a step. The sheet
+// keeps this much clear at its top for anything scrolled into view (scroll-padding below), so
+// a focused tab is never parked under the bar.
+$compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
+
+.modal-compact {
+  display: none;
+}
+
+@include upto($bp-nav) {
+  // The settings mark text at 125 % and over on the root (UiPreferencesService).
+  :host-context(html[data-large-text]) {
+    // The whole sheet scrolls, title bar included, rather than its body under a fixed bar.
+    .card-modal {
+      overflow-y: auto;
+      scroll-padding-top: $compact-bar-h;
+    }
+
+    .modal-body {
+      flex: 0 0 auto;
+      overflow: visible;
+    }
+
+    // Takes no room in the sheet: the bar hangs from a zero-height strip pinned to the top.
+    .modal-compact {
+      display: block;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      height: 0;
+    }
+
+    .modal-compact-bar {
+      @include drawer-header;
+      // The title bar's own padding: a one-row bar on the 4/8 scale.
+      padding: 8px 16px;
+      height: $compact-bar-h;
+      box-sizing: border-box;
+      overflow: hidden;
+      background: var(--bg-raised);
+      @include bar-opaque-forced(bottom);
+      // Slides down from behind the sheet's top edge as the art leaves, and back up when it
+      // returns. Hidden as well as moved while up, so it is never hit or read there.
+      transform: translateY(-100%);
+      visibility: hidden;
+      transition:
+        transform var(--dur-bar) var(--ease-out),
+        visibility 0s linear var(--dur-bar);
+    }
+
+    .card-modal.is-hero-out .modal-compact-bar {
+      transform: none;
+      visibility: visible;
+      transition: transform var(--dur-bar) var(--ease-out);
+    }
+  }
+}
+
+.modal-compact-name {
+  @include drawer-title;
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.25;
+  white-space: nowrap;
+  // As in the title bar on the sheet: a name too long for the room pans rather than losing its
+  // tail.
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+// The title bar's chip with the date only: the time stays in the title bar.
+// Written after the phone rule that lets the title bar's chip wrap onto two lines: this one
+// stays a one-line pill.
+.modal-added-chip--compact {
+  order: 0;
+  margin: 0;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  line-height: 1.25;
+  border-radius: 999px;
 }
 
 // ---- Body layout -------------------------------------------

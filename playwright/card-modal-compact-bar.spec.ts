@@ -1,0 +1,289 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openFirstCard } from './support/open-card-modal';
+import { setLook } from './support/look';
+
+// The card modal's compact title bar (MtgEngine#490). On the full-screen sheet at large text the
+// three-row title bar scrolls away with the art, and once the art has left the sheet a one-row
+// bar with the card's name and the Added chip slides in at the top. At 100 % text and in the
+// desktop window nothing changes. Both font tokens are DejaVu Sans, CI's face.
+
+type Box = { top: number; bottom: number; left: number; right: number; height: number };
+
+/** The fixture's first card and when its copy was added (2026-06-01T12:00Z, in Chicago). */
+const NAME = 'Acorn Stash';
+const ADDED = 'Jun 1, 2026';
+
+/** Puts DejaVu and a text size on the root, and the large-text flag the settings set at 125 %. */
+async function look(page: Page, scale: number) {
+  await setLook(page, { font: "'DejaVu Sans'", scale });
+  await page.evaluate(
+    (s) => document.documentElement.toggleAttribute('data-large-text', s >= 1.25),
+    scale,
+  );
+}
+
+async function open(page: Page, context: Parameters<typeof openFirstCard>[1], scale: number) {
+  await openFirstCard(page, context, 'collection');
+  await look(page, scale);
+}
+
+const sheet = (page: Page) => page.locator('.card-modal');
+const bar = (page: Page) => page.locator('.modal-compact-bar');
+
+function box(locator: Locator): Promise<Box> {
+  return locator.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height };
+  });
+}
+
+/** Three frames: room for the intersection observer to report and the view to update. */
+const settle = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let n = 3;
+        const step = () => (--n ? requestAnimationFrame(step) : resolve());
+        requestAnimationFrame(step);
+      }),
+  );
+
+/** Waits for the bar to show and its slide to end, so it is measured where it comes to rest. */
+async function barIn(page: Page) {
+  await expect(bar(page)).toBeVisible();
+  await bar(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await settle(page);
+}
+
+/** Scrolls the sheet so that `shown` px of the art column's bottom stay in view (negative: past it). */
+async function scrollArtTo(page: Page, shown: number) {
+  await sheet(page).evaluate((modal, keep) => {
+    const art = modal.querySelector('.modal-art-col')!.getBoundingClientRect();
+    const top = modal.getBoundingClientRect().top;
+    modal.scrollTop += art.bottom - top - keep;
+  }, shown);
+  await settle(page);
+}
+
+/** The Tab stops inside the dialog from its first focusable, as a reader names them. */
+async function tabOrder(page: Page, stops: number) {
+  const order: string[] = [];
+  await page.locator('.modal-drag-name').focus();
+  for (let i = 0; i < stops; i++) {
+    order.push(
+      await page.evaluate(() => {
+        const e = document.activeElement as HTMLElement;
+        const where = e.closest('.modal-compact') ? 'COMPACT BAR ' : '';
+        return (
+          where +
+          e.tagName +
+          ':' +
+          (e.getAttribute('aria-label') ?? e.textContent?.trim().slice(0, 24))
+        );
+      }),
+    );
+    await page.keyboard.press('Tab');
+  }
+  return order;
+}
+
+test.describe('card modal compact title bar on the sheet', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) >= 900, 'the desktop window has its own test');
+
+  test('at 200 % text it shows only once the art has left the sheet, and goes when it returns', async ({
+    page,
+    context,
+  }) => {
+    await open(page, context, 2);
+    await expect(page.locator('.modal-compact')).toHaveAttribute('aria-hidden', 'true');
+    await expect(bar(page), 'at the top').toBeHidden();
+
+    await scrollArtTo(page, 20);
+    await expect(sheet(page)).not.toHaveClass(/is-hero-out/);
+    await expect(bar(page), 'with the art 20 px in view').toBeHidden();
+
+    await scrollArtTo(page, -1);
+    await expect(bar(page), 'with the art gone').toBeVisible();
+    await expect(page.locator('.modal-compact-name')).toHaveText(NAME);
+    await expect(page.locator('.modal-added-chip--compact')).toHaveText(ADDED);
+    await barIn(page);
+    const [shown, modal] = [await box(bar(page)), await box(sheet(page))];
+    expect(Math.abs(shown.top - modal.top), 'pinned at the top of the sheet').toBeLessThan(1);
+    expect(shown.left).toBeGreaterThanOrEqual(0);
+    expect(shown.right).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+    await sheet(page).evaluate((m) => (m.scrollTop = 0));
+    await expect(bar(page), 'back at the top').toBeHidden();
+  });
+
+  test('at 100 % text the title bar stays pinned and the compact bar never shows', async ({
+    page,
+    context,
+  }) => {
+    await open(page, context, 1);
+    await page.locator('.modal-body').evaluate((b) => (b.scrollTop = b.scrollHeight));
+    await settle(page);
+    await expect(bar(page)).toBeHidden();
+    const [title, modal] = [await box(page.locator('.modal-drag')), await box(sheet(page))];
+    expect(Math.abs(title.top - modal.top), 'title bar still at the top').toBeLessThan(1);
+  });
+
+  test('at 200 % text a tab brought into view sits below the bar, not under it', async ({
+    page,
+    context,
+  }) => {
+    await open(page, context, 2);
+    await page.locator('.modal-info-tabs').evaluate((e) => e.scrollIntoView({ block: 'start' }));
+    await barIn(page);
+    const shown = await box(bar(page));
+    const strip = await box(page.locator('.modal-info-tabs'));
+    expect(strip.top, 'tab strip top vs bar bottom').toBeGreaterThanOrEqual(shown.bottom - 0.5);
+
+    // From the keyboard: the last tab, then back to the first.
+    await page.locator('.modal-info-tab').first().focus();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Home');
+    const first = await box(page.locator('.modal-info-tab').first());
+    expect(first.top, 'focused tab top vs bar bottom').toBeGreaterThanOrEqual(shown.bottom - 0.5);
+  });
+
+  test('the Tab order is the same with the bar hidden and shown, and never enters it', async ({
+    page,
+    context,
+  }) => {
+    await open(page, context, 2);
+    await expect(
+      page.locator('.modal-compact :is(a, button, input, select, textarea, [tabindex])'),
+    ).toHaveCount(0);
+    const hidden = await tabOrder(page, 14);
+
+    await scrollArtTo(page, -1);
+    await expect(bar(page)).toBeVisible();
+    const shown = await tabOrder(page, 14);
+    expect(shown).toEqual(hidden);
+    expect(hidden.filter((stop) => stop.startsWith('COMPACT BAR'))).toEqual([]);
+  });
+
+  test('the bar slides in, and with reduced motion it appears without the slide', async ({
+    page,
+    context,
+  }) => {
+    await open(page, context, 2);
+    const reduce = await page.evaluate(
+      () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+    );
+    // Watch for the transition from the moment the class changes.
+    await bar(page).evaluate((el) => {
+      (window as unknown as { slid: string[] }).slid = [];
+      el.addEventListener('transitionrun', (e) =>
+        (window as unknown as { slid: string[] }).slid.push((e as TransitionEvent).propertyName),
+      );
+    });
+    await scrollArtTo(page, -1);
+    await expect(bar(page)).toBeVisible();
+    await expect(bar(page)).toHaveCSS('transform', 'none');
+    const slid = await page.evaluate(() => (window as unknown as { slid: string[] }).slid);
+    if (reduce)
+      expect(slid, 'no transform transition under reduced motion').not.toContain('transform');
+    else expect(slid, 'the bar slides').toContain('transform');
+  });
+
+  test('in forced colours the bar is opaque Canvas with an edge toward the content', async ({
+    page,
+    context,
+  }) => {
+    test.skip(
+      !(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)),
+      'forced colours only',
+    );
+    await open(page, context, 2);
+    await scrollArtTo(page, -1);
+    await expect(bar(page)).toBeVisible();
+    const canvas = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('div'));
+      probe.style.background = 'Canvas';
+      const value = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return value;
+    });
+    await expect(bar(page)).toHaveCSS('background-color', canvas);
+    await expect(bar(page)).toHaveCSS('border-bottom-style', 'solid');
+    await expect(bar(page)).toHaveCSS('border-bottom-width', '1px');
+  });
+});
+
+test.describe('card modal at 320 × 568 with large text (MtgEngine#490)', () => {
+  // One phone run is enough: the size is set here, and touch decides the title bar's targets.
+  test.skip(
+    ({ viewport, hasTouch }) => !hasTouch || viewport?.width !== 375 || viewport?.height !== 667,
+  );
+
+  /** Owned details selected and the tab strip scrolled to the top, as the issue measured it. */
+  async function ownedStripAtTop(page: Page) {
+    await page.locator('.modal-info-tab').last().click();
+    await page.locator('.modal-info-tabs').evaluate((e) => e.scrollIntoView({ block: 'start' }));
+    await barIn(page);
+    const panel = await box(page.locator('.modal-info-panel'));
+    const modal = await box(sheet(page));
+    return {
+      panel,
+      modal,
+      share: (Math.min(panel.bottom, modal.bottom) - Math.max(panel.top, modal.top)) / modal.height,
+      overflow: await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    };
+  }
+
+  test('at 100 % the title bar stays pinned and the compact bar never shows', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page, context, 1);
+    await page.locator('.modal-body').evaluate((b) => (b.scrollTop = b.scrollHeight));
+    await settle(page);
+    await expect(bar(page)).toBeHidden();
+    await expect(page.locator('.modal-drag')).toBeInViewport();
+  });
+
+  test('at 160 % the selected panel gets at least 60 % of the sheet', async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page, context, 1.6);
+    const { share, overflow } = await ownedStripAtTop(page);
+    expect(share, 'panel share of the sheet').toBeGreaterThanOrEqual(0.6);
+    expect(overflow, 'sideways page scroll').toBe(0);
+  });
+
+  test('at 200 % only the compact bar and the tab strip sit above the panel', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page, context, 2);
+    const { panel, modal, overflow } = await ownedStripAtTop(page);
+    const shown = await box(bar(page));
+    const strip = await box(page.locator('.modal-info-tabs'));
+    expect(shown.height, 'the bar is one row').toBeLessThanOrEqual(16 + 22 * 2 + 0.5);
+    expect(strip.top - shown.bottom, 'gap between bar and strip').toBeLessThan(1);
+    expect(panel.top - modal.top, 'chrome above the panel').toBeLessThanOrEqual(
+      shown.height + strip.height + 12,
+    );
+    expect(overflow, 'sideways page scroll').toBe(0);
+  });
+});
+
+test.describe('card modal compact title bar in the desktop window', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 900);
+
+  for (const scale of [1, 2])
+    test(`at ${scale * 100} % text the window keeps its title bar and never shows the compact one`, async ({
+      page,
+      context,
+    }) => {
+      await open(page, context, scale);
+      await page.locator('.modal-info-col').evaluate((c) => (c.scrollTop = c.scrollHeight));
+      await page.locator('.modal-art-col').evaluate((c) => (c.scrollTop = c.scrollHeight));
+      await settle(page);
+      await expect(bar(page)).toBeHidden();
+      await expect(page.locator('.modal-drag')).toBeInViewport();
+    });
+});

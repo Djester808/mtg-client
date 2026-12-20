@@ -35,6 +35,7 @@ import { CardApiService } from '../../services/card-api.service';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -81,6 +82,7 @@ export interface PriceDelta {
     SelectMenuComponent,
     DialogFocusDirective,
     TabKeysDirective,
+    InViewDirective,
   ],
   templateUrl: './card-modal.component.html',
   styleUrls: ['./card-modal.component.scss'],
@@ -202,6 +204,19 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    * being re-parented to <body> by ToBodyDirective, which was cancelling the :leave.
    */
   closing = false;
+
+  /**
+   * True once the art column has scrolled out of the sheet. At large text the title bar then
+   * scrolls away with it, and a compact bar with the name and the Added chip slides in
+   * (MtgEngine#490); the stylesheet decides where that applies.
+   */
+  heroOut = false;
+
+  onHeroInView(inView: boolean): void {
+    this.heroOut = !inView;
+    this.cdr.markForCheck();
+  }
+
   /** Must match the .card-modal.is-closing animation duration in the SCSS. */
   private static readonly CLOSE_MS = 240;
 
