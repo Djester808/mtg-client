@@ -35,6 +35,8 @@
   line-height: 1.28;
   // A Japanese name never starts a line with a small kana or a prolonged sound mark.
   line-break: strict;
+  // No last line of one short fragment ("…-big-box-" then "xyz").
+  text-wrap: pretty;
 }
 
 .header-title.is-name-expanded .header-name {

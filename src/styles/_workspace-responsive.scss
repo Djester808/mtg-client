@@ -53,6 +53,13 @@
       flex: 1000 1 10rem;
       min-width: 0;
     }
+    // At large text (125% and up) a 10rem column holds two or three words a line: the name
+    // clamps, the meta line and description stack, and the header doubles in height. There
+    // the actions take their own row until the title column keeps 24rem beside them (about
+    // 1300 px at 160%), and the title stays beside the back button and cover.
+    html[data-large-text] & .header-center {
+      flex-basis: 24rem;
+    }
     .header-name,
     .header-desc {
       white-space: normal;

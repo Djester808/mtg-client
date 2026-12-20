@@ -510,6 +510,29 @@ test.describe('binder title (MtgEngine#431)', () => {
         expect(await lines()).toEqual({ shown: 3, cut: true, ellipsis: '3' });
         const more = page.getByRole('button', { name: 'Show full name' });
         await expect(more).toHaveAttribute('aria-expanded', 'false');
+        // It reads like the header's other labels (MtgEngine#366): the control label in
+        // sentence case, as tall as the other header controls (#429).
+        const look = await more.evaluate((b) => {
+          const s = getComputedStyle(b);
+          const back = document.querySelector('.back-btn')!.getBoundingClientRect().height;
+          return {
+            transform: s.textTransform,
+            weight: s.fontWeight,
+            size: s.fontSize,
+            backSize: getComputedStyle(document.querySelector('.back-btn')!).fontSize,
+            // At least --ctl-h; two lines in a phone's title column at 160% (MtgEngine#486).
+            height: b.getBoundingClientRect().height === back || innerWidth < 640,
+            tall: b.getBoundingClientRect().height >= back,
+          };
+        });
+        expect(look).toEqual({
+          transform: 'none',
+          weight: '600',
+          size: look.backSize,
+          backSize: look.backSize,
+          height: true,
+          tall: true,
+        });
         await more.click();
         expect((await lines()).cut).toBe(false);
         await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute(
