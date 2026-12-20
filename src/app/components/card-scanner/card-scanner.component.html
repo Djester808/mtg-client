@@ -17,6 +17,21 @@
       </button>
     </div>
 
+    <!-- MtgEngine#438: where every scan of this session goes. Not for a wishlist (the API refuses
+         a location there), and not once the camera has failed. -->
+    <div class="scanner-session" *ngIf="canFile && state !== 'error'">
+      <span class="session-label" aria-hidden="true">Filing into</span>
+      <app-location-select
+        name="Filing into"
+        [value]="session.location()"
+        (chosen)="session.location.set($event)"
+        (locationRemoved)="session.removed($event)"
+      />
+    </div>
+    <!-- Always in the page, so each change is announced: the last add's answer stays here
+         through the next scans (the page's own toasts are under this dialog). -->
+    <p class="session-note" role="status" [class.is-on]="session.note()">{{ session.note() }}</p>
+
     <!-- ── Idle ── -->
     <div class="scanner-body" *ngIf="state === 'idle'">
       <p class="scanner-hint">
