@@ -42,12 +42,17 @@ export function validPreferences(raw: UserPreferences): UserPreferences {
   return prefs;
 }
 
-const key = (owner: string) => 'pref.display.' + owner;
-export function saveDisplay(owner: string, prefs: UserPreferences) {
+/**
+ * Signed-out visitors keep their choices on the device under a key outside the per-owner
+ * namespace, so no account name can collide with it and no account ever reads it.
+ */
+const key = (owner: string | null) =>
+  owner === null ? 'pref.guest.display' : 'pref.display.' + owner;
+export function saveDisplay(owner: string | null, prefs: UserPreferences) {
   localStorage.setItem(key(owner), JSON.stringify(prefs));
 }
 
-export function loadDisplay(owner: string): UserPreferences {
+export function loadDisplay(owner: string | null): UserPreferences {
   const saved = localStorage.getItem(key(owner));
   if (saved !== null) {
     try {
@@ -56,6 +61,8 @@ export function loadDisplay(owner: string): UserPreferences {
       return {};
     }
   }
+  // Legacy keys belong to the first account that signs in, never to a visitor.
+  if (owner === null) return {};
 
   // Old versions shared the same keys on the device. Claim them once, never on every login.
   const take = (name: string) => {
