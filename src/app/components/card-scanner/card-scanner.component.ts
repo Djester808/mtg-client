@@ -17,7 +17,7 @@ import { PrintingsService } from '../../services/printings.service';
 import { ScanFrameService } from '../../services/scan-frame.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
-import { SCAN_FINISH_INDEX, SCAN_FINISHES } from './scan-finishes';
+import { CARD_FINISHES } from '../../models/card-finishes';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -79,9 +79,12 @@ export class CardScannerComponent implements OnDestroy {
   @Input() target: ScanTarget = 'collection';
   readonly session = inject(ScannerSession);
 
-  readonly finishes = SCAN_FINISHES;
-  /** Where the segmented control's thumb sits for each finish. */
-  readonly finishIndex = SCAN_FINISH_INDEX;
+  readonly finishes = CARD_FINISHES;
+  /** Where the segmented control's thumb sits for each finish: its place in `CARD_FINISHES`. */
+  readonly finishIndex = Object.fromEntries(CARD_FINISHES.map((f, i) => [f.value, i])) as Record<
+    CardFinish,
+    number
+  >;
   /** Finish of the copy in hand. Kept across Scan Again: it is usually the same card. */
   finish: CardFinish = 'nonfoil';
 

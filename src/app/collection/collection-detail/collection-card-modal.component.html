@@ -42,9 +42,9 @@
               type="button"
               class="modal-action-btn"
               (click)="modalIncrementNormal(modalCol, card)"
-              aria-label="Add a normal copy"
+              aria-label="Add a regular copy"
             >
-              <i class="bi bi-plus-lg" aria-hidden="true"></i> Normal
+              <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ ('nonfoil' | finish).label }}
             </button>
             <button
               type="button"
@@ -53,7 +53,8 @@
               aria-label="Add a foil copy"
             >
               <i class="bi bi-plus-lg" aria-hidden="true"></i
-              ><span class="modal-foil-mark" aria-hidden="true">✦</span> Foil
+              ><span class="modal-foil-mark" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
+              {{ ('foil' | finish).label }}
             </button>
             <button
               type="button"
@@ -76,9 +77,9 @@
             class="modal-action-btn modal-action-btn--remove"
             [disabled]="viewed.quantity <= 0"
             (click)="modalDecrementNormal(modalCol, card)"
-            aria-label="Remove a normal copy"
+            aria-label="Remove a regular copy"
           >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i> Normal
+            <i class="bi bi-dash-lg" aria-hidden="true"></i> {{ ('nonfoil' | finish).label }}
           </button>
           <button
             type="button"
@@ -88,7 +89,8 @@
             aria-label="Remove a foil copy"
           >
             <i class="bi bi-dash-lg" aria-hidden="true"></i
-            ><span class="modal-foil-mark" aria-hidden="true">✦</span> Foil
+            ><span class="modal-foil-mark" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
+            {{ ('foil' | finish).label }}
           </button>
           <button
             type="button"

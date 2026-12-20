@@ -94,9 +94,10 @@ describe('CollectionMoveFlow', () => {
     expect(flow.moveLead(card)).toBe(
       'Move this card to another collection. It keeps when you added it and what it cost then.',
     );
-    expect(flow.moveLead(second)).toContain('this card (3 normal, 1 foil)');
-    expect(flow.moveLead({ ...card, quantityFoil: 1 })).toContain('(1 normal, 1 foil)');
-    expect(flow.moveLead({ ...card, quantityEtched: 1 })).toContain('(1 normal)');
+    expect(flow.moveLead(second)).toContain('this card (3 regular · 1 foil)');
+    expect(flow.moveLead({ ...card, quantityFoil: 1 })).toContain('(1 regular · 1 foil)');
+    // Etched copies travel too, so the line names them (it used to say only "(1 normal)").
+    expect(flow.moveLead({ ...card, quantityEtched: 1 })).toContain('(1 regular · 1 etched)');
     flow.confirmMove(card, 'mine');
     expect(dispatched).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();

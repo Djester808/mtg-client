@@ -252,7 +252,7 @@ for (const scale of [1, 2]) {
     await setTextScale(page, scale);
     const modal = page.locator('.card-modal');
     await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
-    const finish = modal.getByRole('combobox', { name: 'Price finish: Nonfoil' });
+    const finish = modal.getByRole('combobox', { name: 'Price finish: Regular' });
     const tabSize = await modal
       .getByRole('tab', { name: 'Prices', exact: true })
       .evaluate((t) => getComputedStyle(t).fontSize);

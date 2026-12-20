@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { storedAuth } from './auth-storage';
 import { CollectionCardsChangedDto } from '../models/collection.models';
+import { FinishCounts } from '../models/card-finishes';
 export interface OwnedPrinting {
   oracleId: string;
   scryfallId: string | null;
@@ -11,10 +12,8 @@ export interface OwnedPrinting {
   quantityEtched?: number;
 }
 /** The copies one collection row holds, as the server last reported them. */
-export type OwnedRow = Pick<
-  OwnedPrinting,
-  'oracleId' | 'scryfallId' | 'quantity' | 'quantityFoil' | 'quantityEtched'
-> & { id: string };
+export type OwnedRow = Pick<OwnedPrinting, 'oracleId' | 'scryfallId'> &
+  FinishCounts & { id: string };
 @Injectable({ providedIn: 'root' })
 export class CollectionOwnershipService {
   private readonly http = inject(HttpClient);

@@ -1,3 +1,4 @@
+import { CARD_FINISHES, finishQuantity } from '../models/card-finishes';
 import { CollectionCardDto } from '../models/collection.models';
 import {
   CollectionImportBoard,
@@ -25,11 +26,9 @@ export function addOwnedCounts(
     const card = matching.get(candidate.scryfallId);
     return {
       ...candidate,
-      owned: {
-        nonfoil: card?.quantity ?? 0,
-        foil: card?.quantityFoil ?? 0,
-        etched: card?.quantityEtched ?? 0,
-      },
+      owned: Object.fromEntries(
+        CARD_FINISHES.map(({ value }) => [value, card ? finishQuantity(card, value) : 0]),
+      ) as CollectionImportCounts,
     };
   });
 }
@@ -53,9 +52,9 @@ const total = (counts: CollectionImportCounts) => counts.nonfoil + counts.foil +
 function describe(counts: CollectionImportCounts) {
   const copies = total(counts);
   if (!copies) return '0 copies';
-  const finishes = Object.entries(counts)
-    .filter(([, value]) => value)
-    .map(([finish, value]) => value + '\u00a0' + finish);
+  const finishes = CARD_FINISHES.filter(({ value }) => counts[value]).map(
+    ({ value, short }) => counts[value] + '\u00a0' + short,
+  );
   return copies + (copies === 1 ? ' copy' : ' copies') + ' (' + finishes.join(', ') + ')';
 }
 

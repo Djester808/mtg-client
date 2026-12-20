@@ -307,7 +307,7 @@ describe('Owned card details form', () => {
     expect(condition.getAttribute('aria-label')).toBe('Condition: Lightly played');
     expect(
       (el.querySelector('.cm-finish .asm-btn') as HTMLButtonElement).getAttribute('aria-label'),
-    ).toBe('Finish: Nonfoil');
+    ).toBe('Finish: Regular');
     condition.click();
     fixture.detectChanges();
     const items = Array.from(document.body.querySelectorAll('.asm-menu .app-menu-item'));
@@ -346,7 +346,7 @@ describe('Owned card details form', () => {
     (el.querySelector('.cm-finish .asm-btn') as HTMLButtonElement).click();
     fixture.detectChanges();
     const items = Array.from(document.body.querySelectorAll('.asm-menu .app-menu-item'));
-    expect(items.map((i) => i.textContent?.trim())).toEqual(['Nonfoil', 'Foil', 'Etched']);
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['Regular', 'Foil', 'Etched']);
     (items[2] as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(api.get.calls.mostRecent().args).toEqual(['c1', 'r1', 'etched']);

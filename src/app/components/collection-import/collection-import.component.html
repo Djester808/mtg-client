@@ -70,7 +70,7 @@
             {{ tally().copies === 1 ? 'card' : 'cards' }}).
             <ng-container *ngIf="tally().assumed as count">
               {{ count }} {{ count === 1 ? 'ready row defaults' : 'ready rows default' }} to
-              nonfoil.
+              regular.
             </ng-container>
             <ng-container *ngIf="tally().ready">
               Import replaces the count for each listed finish. Other finishes stay the same.
@@ -175,7 +175,7 @@
                     *ngIf="choices().get(row.line) as choice; else unresolved"
                   >
                     Matched to {{ choice.name }}.<ng-container *ngIf="row.finishAssumed">
-                      Finish not given. Counted as nonfoil.</ng-container
+                      Finish not given. Counted as regular.</ng-container
                     >
                   </span>
                   <ng-template #unresolved>

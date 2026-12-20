@@ -120,7 +120,7 @@
             class="modal-count-badge modal-count-badge--foil"
             *ngIf="foilCountBadge"
             [title]="foilCountBadge + ' foil owned'"
-            >✦ ×{{ foilCountBadge }}</span
+            >{{ ('foil' | finish).glyph }} ×{{ foilCountBadge }}</span
           ></span
         >
         <div class="modal-cost-col">
@@ -195,11 +195,7 @@
               <span class="owned-label">Finish</span
               ><app-select-menu
                 ariaLabel="Price finish"
-                [options]="[
-                  { value: 'nonfoil', label: 'Nonfoil' },
-                  { value: 'foil', label: 'Foil' },
-                  { value: 'etched', label: 'Etched' },
-                ]"
+                [options]="priceFinishes"
                 [value]="priceFinish"
                 (valueChange)="priceFinish = $any($event)"
               ></app-select-menu>

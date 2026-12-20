@@ -49,6 +49,7 @@ import {
 import { CardType } from '../../models/enums';
 import { buildTypeLine, colorIdentityViolations } from '../../utils/card.utils';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
+import { FinishPipe } from '../../pipes/finish.pipe';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
@@ -119,6 +120,7 @@ export function setMenuPlacement(
     FilterChipsComponent,
     FilterFacetsComponent,
     OracleSymbolsPipe,
+    FinishPipe,
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,

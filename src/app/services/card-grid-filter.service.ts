@@ -3,6 +3,8 @@ import { escapeRegExp } from '../utils/regex.utils';
 import { Injectable } from '@angular/core';
 import { CollectionCardDto, CardType, ManaColor } from '../models/card.models';
 import { CardFilterState } from '../models/card-filters';
+import { CARD_FINISHES, finishQuantity } from '../models/card-finishes';
+import { CardFinish } from '../models/collection.models';
 import { SelectMenuOption } from '../components/select-menu/select-menu.component';
 import { matchesColorSelection } from '../utils/color-filter';
 
@@ -249,12 +251,7 @@ export class CardGridFilterService {
     const d = card.cardDetails;
     return (
       this.matchesOwnedQuery(card, s) &&
-      (!s.finish ||
-        (s.finish === 'etched'
-          ? (card.quantityEtched ?? 0) > 0
-          : s.finish === 'foil'
-            ? card.quantityFoil > 0
-            : s.finish === 'nonfoil' && card.quantity > 0)) &&
+      (!s.finish || finishQuantity(card, s.finish as CardFinish) > 0) &&
       this.matchesFinishMetadata(card, s) &&
       (!s.language || card.language?.toLowerCase() === s.language.toLowerCase()) &&
       (!s.duplicatesOnly || count(card) > 1) &&
@@ -271,15 +268,9 @@ export class CardGridFilterService {
 
   private matchesFinishMetadata(card: CollectionCardDto, s: CardFilterState): boolean {
     if (!s.condition && !s.tag) return true;
-    const finishes = s.finish ? [s.finish] : ['nonfoil', 'foil', 'etched'];
+    const finishes = s.finish ? [s.finish as CardFinish] : CARD_FINISHES.map((f) => f.value);
     return finishes.some((f) => {
-      const quantity =
-        f === 'nonfoil'
-          ? card.quantity
-          : f === 'foil'
-            ? card.quantityFoil
-            : (card.quantityEtched ?? 0);
-      if (quantity <= 0) return false;
+      if (finishQuantity(card, f) <= 0) return false;
       const data = card.finishData?.[f] ?? card;
       return (
         (!s.condition || data.condition?.toLowerCase() === s.condition.toLowerCase()) &&

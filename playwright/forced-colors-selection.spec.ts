@@ -7,7 +7,7 @@ import { settle } from './support/settle';
 
 // MtgEngine#567. In Windows High Contrast the browser replaces every author colour with a
 // system one, so a one-of-N control that marks its choice with an accent fill and a text colour
-// shows no choice at all: the scanner's Finish control drew Nonfoil, Foil and Etched alike. The
+// shows no choice at all: the scanner's Finish control drew Regular, Foil and Etched alike. The
 // `forced-colors` project runs the real controls with the mode on and asks of each: does the
 // chosen option differ from every other, through a system colour pair (Highlight and
 // HighlightText) and not an author colour? Run only there; the other projects skip.
