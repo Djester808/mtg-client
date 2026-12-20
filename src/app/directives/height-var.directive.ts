@@ -22,21 +22,16 @@ export class HeightVarDirective implements OnInit, OnDestroy {
 
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
   private readonly zone = inject(NgZone);
-  private ro?: ResizeObserver;
+  private readonly ro = new ResizeObserver(() => {
+    const height = this.host.getBoundingClientRect().height;
+    this.host.parentElement!.style.setProperty(this.appHeightVar, `${height}px`);
+  });
 
   ngOnInit(): void {
-    const parent = this.host.parentElement;
-    if (!parent || typeof ResizeObserver === 'undefined') return;
-    this.zone.runOutsideAngular(() => {
-      this.ro = new ResizeObserver(() => {
-        const height = this.host.getBoundingClientRect().height;
-        parent.style.setProperty(this.appHeightVar, `${height}px`);
-      });
-      this.ro.observe(this.host, { box: 'border-box' });
-    });
+    this.zone.runOutsideAngular(() => this.ro.observe(this.host));
   }
 
   ngOnDestroy(): void {
-    this.ro?.disconnect();
+    this.ro.disconnect();
   }
 }
