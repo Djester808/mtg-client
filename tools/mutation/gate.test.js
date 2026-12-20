@@ -129,6 +129,7 @@ test('a base config with no karma section still gets the browser and the spec gl
 // given and writes a report in which pass 1 leaves line 3 without coverage and pass 2 kills it.
 const FAKE_STRYKER = `
 const fs = require('node:fs');
+if (process.argv[2] !== 'run') process.exit(1);
 const config = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 fs.appendFileSync('stryker-calls.json', JSON.stringify(config) + '\\n');
 const lines = config.mutate.flatMap((span) => {
