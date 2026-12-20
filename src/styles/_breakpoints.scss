@@ -106,11 +106,15 @@ $ctl-pointer: 36px;
 
 /// `short()` on its side: a phone held sideways, or a window as short and wider than tall.
 /// A 667 x 375 phone leaves 323px under the navbar, less than a detail page's header alone,
-/// so the page spends its spare width instead (MtgEngine#534).
+/// so the page spends its spare width instead (MtgEngine#534). From $bp-phone only: below
+/// it there is no room for two of anything, and a rail beside the cards left them a 140px
+/// column at 380 x 375 where the deck's board and drawer buttons spilled off screen.
 @mixin short-landscape {
   @include short {
     @media (orientation: landscape) {
-      @content;
+      @include from($bp-phone) {
+        @content;
+      }
     }
   }
 }
