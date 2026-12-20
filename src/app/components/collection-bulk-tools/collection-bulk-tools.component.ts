@@ -88,6 +88,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
    */
   locationId: string | null | undefined = undefined;
   readonly returnTo = RETURN_FOCUS;
+  /** A deleted location cannot be filed into: the server would answer 404, so pick again. */
+  locationRemoved(id: string) {
+    if (this.locationId === id) this.locationId = undefined;
+  }
   constructor(private api: CollectionMetadataApiService) {}
   ngOnChanges(changes: SimpleChanges) {
     if (!this.open) {

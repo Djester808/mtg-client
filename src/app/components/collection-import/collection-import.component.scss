@@ -76,6 +76,14 @@
   line-height: 1.5;
 }
 
+// What the commit adds besides cards: the box icon of the Location field, then the names.
+.import-locations {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
 // The native file input stays in the label for the keyboard and screen readers; the label is
 // what is seen and pressed.
 .import-file {
