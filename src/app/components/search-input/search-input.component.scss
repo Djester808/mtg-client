@@ -1,0 +1,82 @@
+@use '../../../styles/detail-page' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.si-wrap {
+  // A 12px glyph 10px in, 8px clear of the text (MtgEngine#549).
+  @include search-glyph(12px, 8px, 10px);
+  position: relative;
+  display: flex;
+  align-items: center;
+  // Let a host size the field: the input is ~28px of its own, and every caller that
+  // wanted a taller one had been getting it by accident from a flex row's stretch.
+  // Inherited min-height is auto unless the host sets one, so nothing else moves.
+  min-height: inherit;
+}
+
+.si-icon {
+  position: absolute;
+  left: var(--search-glyph-inset);
+  top: 50%;
+  transform: translateY(-50%);
+  color: #6b6050;
+  font-size: var(--search-glyph);
+  pointer-events: none;
+}
+
+.si-input {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  padding: 6px 10px 6px var(--search-glyph-room);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  color: #e8e0ce;
+  font-size: calc(12px * var(--text-scale, 1));
+  outline: none;
+  transition: border-color 0.15s;
+
+  &::placeholder {
+    color: #5a5040;
+  }
+  &:focus {
+    border-color: rgba(184, 0, 224, 0.4);
+  }
+}
+
+.si-wrap--compact .si-input {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+// Sits inside the field so the clear button never shifts the layout.
+.si-clear {
+  position: absolute;
+  right: 6px;
+  background: none;
+  border: none;
+  padding: 0 4px;
+  cursor: pointer;
+  color: #6b6050;
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1;
+
+  &:hover {
+    color: #e8e0ce;
+  }
+}
+
+.si-trailing:empty {
+  display: none;
+}
+
+.si-trailing {
+  margin-left: 8px;
+  font-size: calc(10px * var(--text-scale, 1));
+  color: #6b6050;
+  white-space: nowrap;
+}
