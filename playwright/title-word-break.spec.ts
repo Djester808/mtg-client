@@ -81,13 +81,10 @@ const HOSTS: Host[] = [
   },
 ];
 
+/** One word wider than a phone's line: the only name allowed to break inside a word. */
+const LONG_WORD = 'Bindertastically';
 /** Real names: short, medium, 30 characters of words, and one long word. */
-const NAMES = [
-  'Binder',
-  'Mono Red Burn Tribal',
-  'Grand Archive of Forgotten Ink',
-  'Bindertastically',
-];
+const NAMES = ['Binder', 'Mono Red Burn Tribal', 'Grand Archive of Forgotten Ink', LONG_WORD];
 const WIDTHS = [320, 360, 375, 414, 1280];
 /** Body text at 100% (`$text-body`): no title is drawn smaller at any text setting. */
 const BODY_PX = 15;
@@ -163,13 +160,15 @@ for (const host of HOSTS) {
           await settle(page);
           const m = await brokenWords(page, host.title);
           const at = `${width} px at ${scale * 100}% (${m.fontSize}px)`;
-          console.log(JSON.stringify({ host: host.name, name, scale, width, ...m }));
           expect
             .soft(m.fontSize, `title below body text at ${at}`)
             .toBeGreaterThanOrEqual(BODY_PX * scale);
           if (scale === 1)
             expect.soft(m.fontSize, `title smaller than before at ${at}`).toBe(host.full(width));
-          expect.soft(m.broken, `words that fit their line cut across lines at ${at}`).toEqual([]);
+          // An ordinary name's words always get a line wide enough to stay whole; the long word
+          // breaks only where it is wider than the title's whole line.
+          const cut = name === LONG_WORD ? m.broken : [...m.broken, ...m.tooWide];
+          expect.soft(cut, `words cut across lines at ${at}`).toEqual([]);
           expect.soft(m.stickOut, `title past its box at ${at}`).toBe(0);
           expect.soft(m.docOverflow, `page overflow at ${at}`).toBe(0);
         }
