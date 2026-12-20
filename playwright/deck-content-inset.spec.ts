@@ -165,6 +165,15 @@ for (const view of VIEWS) {
           `a filter control is drawn at ${where}`,
         ).not.toBeNull();
         await noHorizontalScroll(page, `${view.name} at ${where}`);
+        // The board pans inside its own scroll box, which the page-level check above does not
+        // see: on master the bands' -24 px bleed made list view's board 48 px wider than its
+        // box, so it scrolled sideways and faded its right edge (`can-scroll-right`). The fade
+        // class itself is not asserted: it can outlive a resize (MtgEngine#642).
+        const pan = await page.evaluate(() => {
+          const area = document.querySelector<HTMLElement>('app-deck-detail .groups-area')!;
+          return area.scrollWidth - area.clientWidth;
+        });
+        expect.soft(pan, `${view.name} at ${where}: px the board pans sideways`).toBe(0);
       },
     });
   });
