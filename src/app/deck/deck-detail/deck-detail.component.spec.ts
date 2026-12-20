@@ -3662,23 +3662,51 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     const labels = Array.from(el.querySelectorAll('.cp-portrait-actions > button')).map((b) =>
       b.textContent!.trim(),
     );
-    expect(labels).toEqual(['View Details', 'Change', 'Remove']);
+    expect(labels).toEqual(['View details', 'Change', 'Remove']);
   });
 
-  // Removing the stale-clear button took the only spec that dispatched a null commander
-  // with it, leaving this control — the one a player actually reaches — uncovered. It is
-  // the same `setCommander(null)` call, so it is the one worth keeping under test.
-  it('Remove dispatches updateDeckMeta with a null commander', async () => {
-    const { fixture, store } = await setup();
-    openCommanderPanel(fixture, { ...makeDeck([CMDR], 'commander'), commanderOracleId: 'o-cmdr' });
-    (store.dispatch as jasmine.Spy).calls.reset();
+  // Remove is the danger button, and one tap must not take the commander off the deck: it
+  // asks first (MtgEngine#521). Only the confirmation dispatches the null commander.
+  describe('Remove', () => {
+    const removeAction = DeckActions.updateDeckMeta({ id: 'deck-1', commanderOracleId: null });
 
-    const el: HTMLElement = fixture.nativeElement;
-    el.querySelector<HTMLButtonElement>('.cp-clear-btn-overlay')!.click();
+    async function tapRemove() {
+      const ctx = await setup();
+      openCommanderPanel(ctx.fixture, {
+        ...makeDeck([CMDR], 'commander'),
+        commanderOracleId: 'o-cmdr',
+      });
+      (ctx.store.dispatch as jasmine.Spy).calls.reset();
+      const el: HTMLElement = ctx.fixture.nativeElement;
+      el.querySelector<HTMLButtonElement>('.cp-clear-btn-overlay')!.click();
+      ctx.fixture.detectChanges();
+      // The dialog re-parents itself to <body>.
+      const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
+      return { ...ctx, dialog };
+    }
 
-    expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', commanderOracleId: null }),
-    );
+    it('sends nothing on the first tap and asks which commander it would remove', async () => {
+      const { store, dialog } = await tapRemove();
+      expect(store.dispatch).not.toHaveBeenCalledWith(removeAction);
+      expect(dialog()!.getAttribute('role')).toBe('alertdialog');
+      expect(dialog()!.textContent).toContain('Remove commander?');
+    });
+
+    it('dispatches updateDeckMeta with a null commander once confirmed', async () => {
+      const { fixture, store, dialog } = await tapRemove();
+      document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-ok')!.click();
+      fixture.detectChanges();
+      expect(store.dispatch).toHaveBeenCalledWith(removeAction);
+      expect(dialog()).toBeNull();
+    });
+
+    it('keeps the commander when the question is cancelled', async () => {
+      const { fixture, store, dialog } = await tapRemove();
+      document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-cancel')!.click();
+      fixture.detectChanges();
+      expect(store.dispatch).not.toHaveBeenCalledWith(removeAction);
+      expect(dialog()).toBeNull();
+    });
   });
 
   // Reported, and right: a slot showing no commander must not offer to remove one. A
