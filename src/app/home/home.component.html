@@ -26,6 +26,7 @@
           />
         </svg>
         <input
+          #searchInput
           class="search-input"
           type="text"
           [formControl]="searchText"
@@ -33,36 +34,21 @@
           autocomplete="off"
           spellcheck="false"
         />
-        <span class="search-clear" *ngIf="searchText.value" (click)="searchText.setValue('')"
-          >&#10005;</span
-        >
+        <app-search-clear
+          *ngIf="searchText.value"
+          [field]="searchInput"
+          (cleared)="searchText.setValue('')"
+        ></app-search-clear>
       </div>
-      <div class="search-flags">
-        <button
-          class="search-flag-btn"
-          [class.is-active]="matchCase"
-          (click)="toggleMatchCase()"
-          title="Match case"
-        >
-          Aa
-        </button>
-        <button
-          class="search-flag-btn"
-          [class.is-active]="matchWord"
-          (click)="toggleMatchWord()"
-          title="Match whole word"
-        >
-          \b
-        </button>
-        <button
-          class="search-flag-btn"
-          [class.is-active]="useRegex"
-          (click)="toggleUseRegex()"
-          title="Use regular expression"
-        >
-          .*
-        </button>
-      </div>
+      <app-search-toggles
+        class="search-flags"
+        [matchCase]="matchCase"
+        [matchWord]="matchWord"
+        [useRegex]="useRegex"
+        (matchCaseToggled)="toggleMatchCase()"
+        (matchWordToggled)="toggleMatchWord()"
+        (useRegexToggled)="toggleUseRegex()"
+      ></app-search-toggles>
     </div>
 
     <!-- Filter row -->

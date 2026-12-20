@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 test('Owned details lets a keyboard user file the card at the end of a full location list', async ({
   page,
@@ -53,7 +54,7 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
   // A one-line name keeps the trigger at exactly --ctl-h (MtgEngine#513).
   expect(await trigger.evaluate((el) => el.getBoundingClientRect().height)).toBe(desktop ? 36 : 44);
   for (const width of desktop ? [1280] : [375, 320]) {
-    await page.setViewportSize({ width, height: desktop ? 800 : width === 320 ? 568 : 667 });
+    await resize(page, { width, height: desktop ? 800 : width === 320 ? 568 : 667 });
     await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
     await trigger.press('Enter');
     await expect(search).toBeFocused();

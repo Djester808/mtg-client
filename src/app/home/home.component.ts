@@ -29,6 +29,8 @@ import { CardModalComponent } from '../components/card-modal/card-modal.componen
 import { CardSearchBase } from '../components/card-search-base';
 import { FilterFacetsComponent } from '../components/filter-facets/filter-facets.component';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../components/filter-chips/filter-chip-sets';
+import { SearchClearComponent } from '../components/search-clear/search-clear.component';
+import { SearchTogglesComponent } from '../components/search-toggles/search-toggles.component';
 
 @Component({
   selector: 'app-home',
@@ -40,6 +42,8 @@ import { COLOR_CHIPS, RARITY_CHIPS } from '../components/filter-chips/filter-chi
     ManaCostComponent,
     CardModalComponent,
     FilterFacetsComponent,
+    SearchClearComponent,
+    SearchTogglesComponent,
   ],
   templateUrl: './home.component.html',
   styleUrls: ['./home.component.scss'],

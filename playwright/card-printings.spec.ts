@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openFirstCard } from './support/open-card-modal';
+import { resize } from './support/sweep';
 
 // MtgEngine#463: the card modal's printings are reachable and usable from the keyboard, and
 // no chip is cut off at a phone's width, at large text or in a wider font.
@@ -127,7 +128,7 @@ for (const width of [320, 375, 414]) {
     context,
   }, info) => {
     test.skip(info.project.name !== 'se-375', 'One phone drives the three widths');
-    await page.setViewportSize({ width, height: 800 });
+    await resize(page, { width, height: 800 });
     await openFirstCard(page, context, 'collection', twelve);
     for (const font of [null, '"DejaVu Sans"']) {
       for (const scale of ['1', '2']) {

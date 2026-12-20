@@ -19,6 +19,9 @@ const API: ApiAnswer[] = [
   { method: 'GET', path: /^\/api\/rules$/, fixture: 'rules-index.json' },
   { method: 'GET', path: /^\/api\/forum$/, fixture: 'forum-posts.json' },
   { method: 'GET', path: /^\/api\/commanders$/, fixture: 'commanders.json' },
+  // A typed query on the Commander Hub (search-field-room.spec.ts): the same shape, so the
+  // list and its search field come back once the search has loaded.
+  { method: 'GET', path: /^\/api\/commanders\/search$/, fixture: 'commanders.json' },
   { method: 'GET', path: /^\/api\/users$/, fixture: 'players.json' },
   { method: 'GET', path: /^\/api\/collections$/, fixture: 'collections.json' },
   { method: 'GET', path: /^\/api\/collections\/languages$/, fixture: 'card-languages.json' },

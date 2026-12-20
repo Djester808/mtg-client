@@ -24,11 +24,19 @@ test('settle waits out the reversal that replaces a cancelled transition', async
 test('settle on a locator waits for its subtree and not for the rest of the page', async ({
   page,
 }) => {
+  // Inside, a transition on a descendant's ::after, the way the filter panel draws its colour
+  // discs (collection-panel.spec.ts settles the panel before it reads them).
   await page.setContent(`
-    <section id="root"><p><i id="inside" style="display: block; height: 10px"></i></p></section>
+    <style>
+      #inside::after { content: ''; display: block; height: 10px; opacity: 0; transition: opacity 800ms; }
+      #inside.on::after { opacity: 1; }
+    </style>
+    <section id="root"><p><i id="inside"></i></p></section>
     <div id="outside" style="height: 10px"></div>`);
   await page.evaluate(() => {
-    document.getElementById('inside')!.animate({ opacity: [0, 1] }, 800);
+    const inside = document.getElementById('inside')!;
+    getComputedStyle(inside, '::after').opacity;
+    inside.classList.add('on');
     document.getElementById('outside')!.animate({ opacity: [0, 1] }, 4000);
   });
   await settle(page.locator('#root'));

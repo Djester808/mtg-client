@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle as settleAnimations } from './support/settle';
+import { resize } from './support/sweep';
 
 // The collection tile's quick controls (MtgEngine#411, MtgEngine#413). With a mouse the
 // strip (Flip, the printing, the normal and foil counts) rises on hover or focus; on touch a
@@ -56,7 +57,7 @@ test('quick controls never cover the name line or a tile beside them, and no cou
       // and sits over every tile (MtgEngine#489). This test is about the tile's own
       // controls, so the bar scrolls away with the page here.
       await page.addStyleTag({ content: 'app-card-grid-filters { position: static !important; }' });
-      await page.setViewportSize({ width, height: 667 });
+      await resize(page, { width, height: 667 });
       for (const scale of ['1', '2']) {
         await setTextScale(page, scale);
         const g = await geometry(tile);
@@ -93,7 +94,7 @@ test('a mouse at phone width gets 44 px controls and a strip shape that holds th
   // 320 px leaves a 123 px tile, which holds the 36 px strip but not the 44 px one. The page
   // header takes most of a 568 px screen (all of it at 200 % text), and the grid's sticky
   // filter bar would sit over the tile, so the window is taller to show the strip whole.
-  await page.setViewportSize({ width: 320, height: 1600 });
+  await resize(page, { width: 320, height: 1600 });
   const api = await openTiles(page, context, MOST);
   const tile = flipTile(page);
   for (const scale of ['1', '2']) {

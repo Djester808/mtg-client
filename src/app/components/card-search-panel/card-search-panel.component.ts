@@ -22,6 +22,8 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { isTouchTap } from '../../shared/touch-tap';
 import { CardOpenDirective } from '../../shared/card-open.directive';
 import { TileQtySheetComponent } from '../tile-qty-sheet/tile-qty-sheet.component';
+import { SearchClearComponent } from '../search-clear/search-clear.component';
+import { SearchTogglesComponent } from '../search-toggles/search-toggles.component';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { escapeRegExp } from '../../utils/regex.utils';
@@ -120,6 +122,8 @@ export function setMenuPlacement(
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,
+    SearchClearComponent,
+    SearchTogglesComponent,
   ],
   templateUrl: './card-search-panel.component.html',
   styleUrls: ['./card-search-panel.component.scss'],
