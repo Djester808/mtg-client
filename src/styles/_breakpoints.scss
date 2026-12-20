@@ -19,7 +19,8 @@
 //   $bp-short (540)  A height, not a width: a phone held sideways (375-430px) or a laptop
 //                    window at large text. Below it, chrome that pins or fills the screen
 //                    scrolls away instead, so the cards keep the height (MtgEngine#510,
-//                    #534). One line for every page, through `short()`.
+//                    #534). One line for every page, through `short()`; on its side
+//                    the page also spends its spare width, through `short-landscape()`.
 //
 // Use the mixins rather than raw queries — `upto()` subtracts a hair so a rule and its
 // `from()` counterpart can never both match at exactly the boundary width.
@@ -100,6 +101,21 @@ $ctl-pointer: 36px;
 @mixin short {
   @media (max-height: $bp-short) {
     @content;
+  }
+}
+
+/// `short()` on its side: a phone held sideways, or a window as short and wider than tall.
+/// A 667 x 375 phone leaves 323px under the navbar, less than a detail page's header alone,
+/// so the page spends its spare width instead (MtgEngine#534). From $bp-phone only: below
+/// it there is no room for two of anything, and a rail beside the cards left them a 140px
+/// column at 380 x 375 where the deck's board and drawer buttons spilled off screen.
+@mixin short-landscape {
+  @include short {
+    @media (orientation: landscape) {
+      @include from($bp-phone) {
+        @content;
+      }
+    }
   }
 }
 
