@@ -155,7 +155,7 @@ test('chart type toggles show the chosen chart', async ({ page, context }) => {
     signedIn: true,
   });
   await page.locator('.tool-btn[title="Stats"]').first().click();
-  const groups = page.locator('.side-panel app-chart-type-toggle').getByRole('group');
+  const groups = page.locator('.side-panel app-chart-type-toggle').getByRole('radiogroup');
   await expect(groups.first()).toBeVisible();
   await settle(page);
   await expectChoiceShows(groups.first(), 'chart type');
@@ -191,8 +191,8 @@ test('the collection View panel shows the chosen layout and the chosen Show opti
   const panel = page.getByRole('dialog', { name: 'View', exact: true });
   await expect(panel).toBeVisible();
   await settle(page);
-  await expectChoiceShows(panel.getByRole('group', { name: 'Layout' }), 'layout');
-  await expectChoiceShows(panel.getByRole('group', { name: 'Show' }), 'show');
+  await expectChoiceShows(panel.getByRole('radiogroup', { name: 'Layout' }), 'layout');
+  await expectChoiceShows(panel.getByRole('radiogroup', { name: 'Show' }), 'show');
   noUnansweredApi(api);
 });
 

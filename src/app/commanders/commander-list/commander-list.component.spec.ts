@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { CommanderListComponent } from './commander-list.component';
 import { CommandersApiService } from '../../services/commanders-api.service';
 import { CommanderSummary } from '../../models/commander.models';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 describe('CommanderListComponent request ordering', () => {
   it('cancels an old search when another starts', () => {
@@ -85,16 +86,24 @@ describe('CommanderListComponent filter bar', () => {
     expect(qa('.commander-name').map((n) => n.textContent!.trim())).toEqual(['mono-red']);
   });
 
-  it('marks the pressed period preset and only that one', () => {
-    const periods = qa('.clf-date-btn');
-    click(periods[2]);
-    expect(periods.map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'false',
-      'true',
-      'false',
-      'false',
-    ]);
+  // MtgEngine#588: the period is one of N, so a radio group with one Tab stop.
+  it('checks the period chosen and only that one, and only it is a Tab stop', () => {
+    const period = radioGroup(el, 'Period');
+    expect(radioStates(period)).toEqual(checkedAt(0, 5));
+    click(radios(period)[2]);
+    expect(radioStates(period)).toEqual(checkedAt(2, 5));
+  });
+
+  it('chooses a period with the arrow keys, wrapping from All to the last', () => {
+    const period = radioGroup(el, 'Period');
+    radios(period)[0].focus();
+    pressKey('ArrowLeft');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.dateMonths).toBe(24);
+    expect(document.activeElement).toBe(radios(period)[4]);
+    pressKey('ArrowDown');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.dateMonths).toBe(0);
   });
 
   it('the Filters pill opens and closes the collapsible panel it controls', () => {
@@ -129,5 +138,49 @@ describe('CommanderListComponent filter bar', () => {
     fixture.componentInstance.onSearchChanged('kenrith');
     fixture.detectChanges();
     expect(q('.clf-menu-btn').classList).not.toContain('has-filters');
+  });
+});
+
+// MtgEngine#588: choosing a period reloads the list. The filter bar stays through the reload,
+// so focus stays on the period just chosen, and stays when that period has no commanders, so
+// the reader can choose another.
+describe('CommanderListComponent filter bar while a period loads', () => {
+  it('keeps the period group and its focus through the reload and an empty answer', () => {
+    const answers = new Map<number, Subject<CommanderSummary[]>>();
+    const api = {
+      getTopCommanders: (_: number, months: number) => {
+        const answer = new Subject<CommanderSummary[]>();
+        answers.set(months, answer);
+        return answer;
+      },
+      searchCommanders: () => of([]),
+    };
+    TestBed.configureTestingModule({
+      imports: [CommanderListComponent],
+      providers: [provideRouter([]), { provide: CommandersApiService, useValue: api }],
+    });
+    const fixture = TestBed.createComponent(CommanderListComponent);
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+    expect(el.querySelector('[role="radiogroup"]')).toBeNull();
+    const one = { oracleId: 'a', name: 'a', imageUri: null, imageUriArtCrop: null };
+    answers
+      .get(0)!
+      .next([
+        { ...one, colorIdentity: [], manaCost: null, deckCount: 1, rank: 1 } as CommanderSummary,
+      ]);
+    fixture.detectChanges();
+
+    radios(radioGroup(el, 'Period'))[0].focus();
+    pressKey('ArrowRight');
+    fixture.detectChanges();
+    expect(el.querySelector('.cl-loading')).not.toBeNull();
+    expect(document.activeElement).toBe(radios(radioGroup(el, 'Period'))[1]);
+
+    answers.get(3)!.next([]);
+    fixture.detectChanges();
+    expect(el.querySelector('.commander-grid')).toBeNull();
+    expect(document.activeElement).toBe(radios(radioGroup(el, 'Period'))[1]);
+    expect(radioStates(radioGroup(el, 'Period'))).toEqual(checkedAt(1, 5));
   });
 });

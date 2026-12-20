@@ -5,6 +5,7 @@ import { CardPricesPanelComponent } from './card-prices-panel.component';
 import { CardPricesDto, PrintingDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
 import { makeCard } from '../../testing/test-factories';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
   return {
@@ -194,30 +195,45 @@ describe('CardPricesPanelComponent', () => {
     expect(component.view).toBe('chart');
   });
 
-  // MtgEngine#556: the range is the segmented control; its thumb sits under the pressed option.
-  it('moves the range choice and its thumb with the option pressed', () => {
-    component.printings = [makePrinting()];
-    fixture.detectChanges();
-    const el: HTMLElement = fixture.nativeElement;
-    const group = el.querySelector<HTMLElement>('[role="group"]')!;
-    const option = (label: string) =>
-      Array.from(group.querySelectorAll('button')).find((b) => b.textContent!.trim() === label)!;
-    const pressed = () =>
-      Array.from(group.querySelectorAll('button[aria-pressed="true"]')).map((b) =>
-        b.textContent!.trim(),
-      );
-    expect(group.getAttribute('aria-label')).toBe('Price history range');
-    expect(pressed()).toEqual(['90D']);
-    expect(group.style.getPropertyValue('--seg-index')).toBe('2');
-    for (const [label, index] of [
-      ['7D', '0'],
-      ['All', '4'],
-    ]) {
-      option(label).click();
+  // MtgEngine#556: the range is the segmented control; its thumb sits under the checked option.
+  // MtgEngine#588: a radio group, so the check, the one Tab stop and the thumb move together.
+  describe('range', () => {
+    let group: HTMLElement;
+    const option = (label: string) => radios(group).find((b) => b.textContent!.trim() === label)!;
+
+    beforeEach(() => {
+      component.printings = [makePrinting()];
       fixture.detectChanges();
-      expect(pressed()).toEqual([label]);
-      expect(group.style.getPropertyValue('--seg-index')).toBe(index);
-    }
+      document.body.appendChild(fixture.nativeElement);
+      group = radioGroup(fixture.nativeElement, 'Price history range');
+    });
+
+    afterEach(() => (fixture.nativeElement as HTMLElement).remove());
+
+    it('moves the check, the Tab stop and the thumb with the option clicked', () => {
+      expect(radioStates(group)).toEqual(checkedAt(2, 5));
+      expect(group.style.getPropertyValue('--seg-index')).toBe('2');
+      for (const [label, index] of [
+        ['7D', 0],
+        ['All', 4],
+      ] as const) {
+        option(label).click();
+        fixture.detectChanges();
+        expect(radioStates(group)).toEqual(checkedAt(index, 5));
+        expect(group.style.getPropertyValue('--seg-index')).toBe(String(index));
+      }
+    });
+
+    it('chooses with the arrow keys, wrapping from the last range to the first', () => {
+      option('All').click();
+      fixture.detectChanges();
+      option('All').focus();
+      pressKey('ArrowRight');
+      fixture.detectChanges();
+      expect(component.rangeDays).toBe(7);
+      expect(radioStates(group)).toEqual(checkedAt(0, 5));
+      expect(document.activeElement).toBe(option('7D'));
+    });
   });
 
   it('marks the table toggle pressed while the table shows', () => {

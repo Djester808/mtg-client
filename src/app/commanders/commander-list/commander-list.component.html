@@ -5,7 +5,9 @@
   </header>
 
   <!-- Filter bar -->
-  <div class="cl-filters" *ngIf="!loading && commanders.length > 0">
+  <!-- The bar stays while a new list loads and when a filter leaves nothing: tearing it down
+       dropped keyboard focus from the period just chosen, and left no way back (MtgEngine#588). -->
+  <div class="cl-filters" *ngIf="commanders.length > 0 || hasActiveFilters">
     <!-- Search + the filter toggle are one unit; see styles/_filter-bar.scss. -->
     <div class="clf-row-top">
       <app-search-input
@@ -59,15 +61,18 @@
 
       <div class="clf-sep"></div>
 
-      <div class="clf-group" role="group" aria-label="Period">
+      <div class="clf-group">
         <span class="clf-label" title="Filter by deck publish date" aria-hidden="true">Period</span>
-        <div class="clf-date-group">
+        <!-- One period of five, so a radio group (MtgEngine#588). -->
+        <div class="clf-date-group" role="radiogroup" aria-label="Period" appTabKeys>
           <button
             type="button"
+            role="radio"
             class="clf-date-btn"
             *ngFor="let p of datePresets"
             [class.is-active]="dateMonths === p.months"
-            [attr.aria-pressed]="dateMonths === p.months"
+            [attr.aria-checked]="dateMonths === p.months"
+            [attr.tabindex]="dateMonths === p.months ? 0 : -1"
             [title]="p.months === 0 ? 'Show all time' : 'Show last ' + p.label"
             (click)="setDatePreset(p.months)"
           >

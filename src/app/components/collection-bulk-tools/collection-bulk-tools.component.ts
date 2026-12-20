@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -55,6 +56,7 @@ const UNFILED_TABS = TABS.filter((t) => t.id !== 'location');
     CommonModule,
     FormsModule,
     DialogFocusDirective,
+    TabKeysDirective,
     LocationSelectComponent,
     ConfirmDialogComponent,
   ],

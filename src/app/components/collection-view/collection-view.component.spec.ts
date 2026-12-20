@@ -1,4 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { CollectionViewComponent } from './collection-view.component';
 
 describe('Collection View controls', () => {
@@ -122,16 +123,67 @@ describe('Collection View controls', () => {
     expect(index()).toBe('0');
   });
 
+  // MtgEngine#588: Layout and Show are radio groups: the checked option is the one Tab stop,
+  // and the arrows choose, wrapping.
+  describe('Layout and Show', () => {
+    const layout = () => radioGroup(fixture.nativeElement, 'Layout');
+    const show = () => radioGroup(fixture.nativeElement, 'Show');
+    let picked: unknown[];
+
+    beforeEach(() => {
+      picked = [];
+      const view = fixture.componentInstance;
+      view.layoutChange.subscribe((v) => picked.push(v));
+      view.densityChange.subscribe((v) => picked.push(v));
+      view.textChange.subscribe((v) => picked.push(v));
+      click('.view-trigger');
+    });
+
+    afterEach(() => click('.view-trigger'));
+
+    it('checks the layout on show, and only it is a Tab stop', () => {
+      expect(radioStates(layout())).toEqual(checkedAt(1, 2));
+      update({ layout: 'list' });
+      expect(radioStates(layout())).toEqual(checkedAt(0, 2));
+    });
+
+    it('checks the Show choice on show, densities in a grid and Thumbnail in a list', () => {
+      expect(radioStates(show())).toEqual(checkedAt(1, 4));
+      update({ text: true });
+      expect(radioStates(show())).toEqual(checkedAt(3, 4));
+      update({ layout: 'list', text: false });
+      expect(radioStates(show())).toEqual(checkedAt(0, 2));
+      update({ text: true });
+      expect(radioStates(show())).toEqual(checkedAt(1, 2));
+    });
+
+    it('chooses a layout and a Show option with the arrow keys, wrapping', () => {
+      radios(layout())[1].focus();
+      pressKey('ArrowRight');
+      expect(document.activeElement).toBe(radios(layout())[0]);
+      radios(show())[0].focus();
+      pressKey('ArrowUp');
+      expect(document.activeElement).toBe(radios(show())[3]);
+      pressKey('ArrowLeft');
+      expect(picked).toEqual(['list', true, 'name']);
+    });
+  });
+
   it('anchors to its trigger, toggles closed, and redirects focus only for dismissal', () => {
     const rect = trigger().getBoundingClientRect();
-    const first = el<HTMLButtonElement>('[aria-label="Layout"] button');
-    const focusFirst = spyOn(first, 'focus').and.callThrough();
     const focusTrigger = spyOn(trigger(), 'focus').and.callThrough();
+    const grid = radios(radioGroup(fixture.nativeElement, 'Layout'))[1];
+    const focusGrid = spyOn(grid, 'focus').and.callThrough();
     click('.view-trigger');
-    expect(focusFirst).toHaveBeenCalledWith({ preventScroll: true });
+    expect(focusGrid).toHaveBeenCalledWith({ preventScroll: true });
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
     expect(panel().matches(':popover-open')).toBeTrue();
     expect(panel().style.getPropertyValue('--anchor')).toBe(window.innerWidth - rect.right + 'px');
+    // Focus enters on the checked layout, the group's one Tab stop.
+    expect(document.activeElement!.textContent?.trim()).toBe('Grid');
+    click('.view-trigger');
+    update({ layout: 'list' });
+    click('.view-trigger');
     expect(document.activeElement!.textContent?.trim()).toBe('List');
     click('.view-trigger');
     expect(panel().matches(':popover-open')).toBeFalse();

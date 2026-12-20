@@ -22,6 +22,7 @@ import { BinderGroup, BinderLocations } from '../../services/binder-locations';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { BuildToggleComponent } from '../build-toggle/build-toggle.component';
 import { fitTop } from '../../shared/menu-placement';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 const SORTS: Record<SortBy, string> = {
   name: 'Name',
@@ -36,7 +37,7 @@ const SORTS: Record<SortBy, string> = {
 @Component({
   selector: 'app-collection-view',
   standalone: true,
-  imports: [CommonModule, SelectMenuComponent, BuildToggleComponent],
+  imports: [CommonModule, SelectMenuComponent, BuildToggleComponent, TabKeysDirective],
   templateUrl: './collection-view.component.html',
   styleUrls: ['./collection-view.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,7 +65,7 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   @Output() resetView = new EventEmitter<void>();
   @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
   @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
-  @ViewChild('first', { static: true }) private first!: ElementRef<HTMLButtonElement>;
+  @ViewChild('layoutGroup', { static: true }) private layoutGroup!: ElementRef<HTMLElement>;
   private readonly locations = inject(BinderLocations, { optional: true });
   private readonly binderGroups = [...CARD_GROUP_OPTIONS, { value: 'location', label: 'Location' }];
   get groups() {
@@ -122,7 +123,10 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
     this.place();
     this.resize.observe(panel);
     panel.scrollTop = 0;
-    this.first.nativeElement.focus({ preventScroll: true });
+    // Focus enters on the layout on show: the Layout radio group's one Tab stop (MtgEngine#588).
+    this.layoutGroup.nativeElement
+      .querySelector<HTMLElement>('[aria-checked="true"]')!
+      .focus({ preventScroll: true });
   }
 
   /**

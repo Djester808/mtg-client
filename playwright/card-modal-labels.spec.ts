@@ -175,14 +175,14 @@ test('the price range is a segmented control with a full-height option each', as
   await openFilled(page, context);
   const modal = page.locator('.card-modal');
   await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
-  const range = modal.getByRole('group', { name: 'Price history range' });
-  const options = range.getByRole('button');
+  const range = modal.getByRole('radiogroup', { name: 'Price history range' });
+  const options = range.getByRole('radio');
   await expect(options).toHaveText(['7D', '30D', '90D', '1Y', 'All']);
-  await expect(range.getByRole('button', { pressed: true })).toHaveText('90D');
+  await expect(range.getByRole('radio', { checked: true })).toHaveText('90D');
   const thumb = range.locator('.ctl-seg-thumb');
   for (const label of ['30D', 'All']) {
     await options.filter({ hasText: label }).click();
-    const pressed = range.getByRole('button', { pressed: true });
+    const pressed = range.getByRole('radio', { checked: true });
     await expect(pressed).toHaveText(label);
     await settle(page);
     // The accent thumb sits under the chosen option.
@@ -212,8 +212,8 @@ for (const dejaVu of [false, true]) {
     await setTextScale(page, 2);
     const modal = page.locator('.card-modal');
     await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
-    const range = modal.getByRole('group', { name: 'Price history range' });
-    await range.getByRole('button', { name: '1Y' }).click();
+    const range = modal.getByRole('radiogroup', { name: 'Price history range' });
+    await range.getByRole('radio', { name: '1Y' }).click();
     await settle(page);
     const got = await range.evaluate((g) => {
       const panel = g.closest('.modal-info-panel')!.getBoundingClientRect();
@@ -226,7 +226,7 @@ for (const dejaVu of [false, true]) {
         p = p.parentElement
       )
         if (getComputedStyle(p).overflowX !== 'visible') panned = true;
-      const pressed = box(g.querySelector('[aria-pressed="true"]')!);
+      const pressed = box(g.querySelector('[aria-checked="true"]')!);
       const thumb = box(g.querySelector('.ctl-seg-thumb')!);
       return {
         panned,

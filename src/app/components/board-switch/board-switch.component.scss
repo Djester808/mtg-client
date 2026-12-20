@@ -40,7 +40,7 @@ $stack-row: 17ch;
     white-space: nowrap;
 
     @include can-hover {
-      &:hover:not([aria-pressed='true']) {
+      &:hover:not([aria-checked='true']) {
         color: var(--text-primary);
       }
     }

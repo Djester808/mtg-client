@@ -15,11 +15,19 @@ import { ManaCostPipe } from '../../pipes/mana-cost.pipe';
 import { SearchInputComponent } from '../../components/search-input/search-input.component';
 import { matchesColorSelection } from '../../utils/color-filter';
 import { COLOR_CHIPS } from '../../components/filter-chips/filter-chip-sets';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 @Component({
   selector: 'app-commander-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, ManaCostPipe, SearchInputComponent],
+  imports: [
+    CommonModule,
+    RouterModule,
+    FormsModule,
+    ManaCostPipe,
+    SearchInputComponent,
+    TabKeysDirective,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './commander-list.component.html',
   styleUrls: ['./commander-list.component.scss'],

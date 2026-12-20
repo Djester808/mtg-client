@@ -1,12 +1,15 @@
 <ng-container *ngIf="!preferences.state().hideCollectionValue; else hidden">
   <div class="value-controls">
-    <div class="sort-group" role="group" aria-label="Value history range">
+    <!-- One range of three, so a radio group (MtgEngine#588). -->
+    <div class="sort-group" role="radiogroup" aria-label="Value history range" appTabKeys>
       <button
         type="button"
+        role="radio"
         class="sort-btn"
         *ngFor="let r of ranges"
         [class.is-active]="rangeDays === r.days"
-        [attr.aria-pressed]="rangeDays === r.days"
+        [attr.aria-checked]="rangeDays === r.days"
+        [attr.tabindex]="rangeDays === r.days ? 0 : -1"
         [attr.aria-label]="r.name"
         (click)="selectRange(r.days)"
       >

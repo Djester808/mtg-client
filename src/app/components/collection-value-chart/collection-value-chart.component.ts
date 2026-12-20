@@ -13,6 +13,7 @@ import { CollectionValuePointDto, PricePointDto } from '../../models/collection.
 import { CollectionApiService } from '../../services/collection-api.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { PriceHistoryChartComponent } from '../price-history-chart/price-history-chart.component';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 /**
  * A collection's total value over the last 30, 90 or 365 days, drawn by the same
@@ -22,7 +23,7 @@ import { PriceHistoryChartComponent } from '../price-history-chart/price-history
 @Component({
   selector: 'app-collection-value-chart',
   standalone: true,
-  imports: [CommonModule, PriceHistoryChartComponent],
+  imports: [CommonModule, PriceHistoryChartComponent, TabKeysDirective],
   templateUrl: './collection-value-chart.component.html',
   styleUrls: ['./collection-value-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
