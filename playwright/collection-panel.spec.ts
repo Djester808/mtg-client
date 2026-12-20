@@ -576,6 +576,22 @@ async function expectSelectedColourMarked(page: Page): Promise<void> {
     .toBeGreaterThan(1.2);
   await green.click();
   await expect(green).toHaveAttribute('aria-pressed', 'false');
+
+  // A selected mana value fills its disc with the accent; the digit keeps 4.5:1 on it.
+  const three = panel.getByRole('button', { name: '3', exact: true });
+  await three.click();
+  await expect(three).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const [value, rest] = [await disc('3'), await disc('4')];
+  const ink = await three.evaluate((e) => getComputedStyle(e).color);
+  expect
+    .soft(contrast(over(value.fill, bg), over(rest.fill, bg)), 'selected mana value fill')
+    .toBeGreaterThanOrEqual(3);
+  expect
+    .soft(contrast(over(ink, bg), over(value.fill, bg)), 'mana value digit on its fill')
+    .toBeGreaterThanOrEqual(4.5);
+  await three.click();
+  await expect(three).toHaveAttribute('aria-pressed', 'false');
 }
 
 // MtgEngine#407: John's desktop feedback. The 820 px flyout spent a whole row on Location.
