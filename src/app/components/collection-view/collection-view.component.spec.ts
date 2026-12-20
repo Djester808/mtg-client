@@ -45,6 +45,13 @@ describe('Collection View controls', () => {
     expect(summary()).toBe('Grid · Name ↑');
     update({ layout: 'list', sort: 'added', direction: 'desc' });
     expect(summary()).toBe('List · Added ↓');
+    // A narrow bar hides this word and keeps the layout icon (MtgEngine#406).
+    expect(el('.view-trigger .layout-word').textContent).toBe('List · ');
+    expect(trigger().getAttribute('aria-label')).toBe('View: List · Added ↓');
+    // A saved location grouping is still named while the picker does not offer it.
+    update({ group: 'location' });
+    expect(summary()).toBe('List · by Location');
+    update({ group: 'none' });
     expect(sort.value).toBe('added');
     expect(el('.direction i').classList.contains('down')).toBeTrue();
     const labels = [
