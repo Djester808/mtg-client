@@ -19,7 +19,7 @@ p {
     color: #f87171;
   }
 }
-// The shared button, like every other on the deck page. This hand-rolled copy only showed
+// The shared button (36 px with a mouse, 44 px on touch). This hand-rolled copy only showed
 // its edge once its undefined --border-color became --ctl-border (MtgEngine#509).
 button {
   @include ctl-button;
