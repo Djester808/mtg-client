@@ -174,6 +174,85 @@ describe('price-chart', () => {
     expect(formatDay('2026-01-01T00:00:00Z')).not.toContain('2026');
   });
 
+  // MtgEngine#556 review: at 200% text the latest value ran past the chart's right edge on a
+  // phone. It stays right of the end dot only while it fits there, else it goes inside.
+  describe('end label', () => {
+    // The last step rises (or falls) into an end that sits mid-plot, with room on both sides.
+    const rising = [point('2026-11-01', 0.25), point('2026-11-15', 0.2), point('2026-11-30', 0.22)];
+    const falling = [
+      point('2026-11-01', 0.2),
+      point('2026-11-15', 0.25),
+      point('2026-11-30', 0.22),
+    ];
+
+    it('sits right of the end dot, on its line, while it fits', () => {
+      const s = buildPriceChart(rising, 'Non-foil', 276).series[0];
+      expect(s.endLabel).toEqual({
+        x: s.end!.x + 8,
+        y: s.end!.y + 3,
+        anchor: 'start',
+        text: '$0.22',
+      });
+      // At 1.30208…x text "$0.22" is exactly the 50px between the dot's gap and the edge.
+      const edge = buildPriceChart(rising, 'Non-foil', 276, 1.3020833333333333).series[0];
+      expect(edge.end!.x + 8 + 5 * 0.64 * 12 * 1.3020833333333333).toBe(276);
+      expect(edge.endLabel!.anchor).toBe('start');
+    });
+
+    it('goes inside, ending at the dot above a rising line, when it would pass the edge', () => {
+      expect(buildPriceChart(rising, 'Non-foil', 276, 1.31).series[0].endLabel!.anchor).toBe('end');
+      const s = buildPriceChart(rising, 'Non-foil', 276, 2).series[0];
+      expect(s.endLabel).toEqual({ x: s.end!.x, y: s.end!.y - 8, anchor: 'end', text: '$0.22' });
+    });
+
+    it('goes below the dot when the line falls into it', () => {
+      const s = buildPriceChart(falling, 'Non-foil', 276, 2).series[0];
+      expect(s.endLabel).toEqual({
+        x: s.end!.x,
+        y: s.end!.y + 8 + 24,
+        anchor: 'end',
+        text: '$0.22',
+      });
+    });
+
+    it('goes below the dot when there is no room above it', () => {
+      const s = buildPriceChart(
+        [point('2026-11-01', 1), point('2026-11-30', 2)],
+        'Non-foil',
+        276,
+        2,
+      ).series[0];
+      expect(s.end!.y).toBe(14);
+      expect(s.endLabel!.y).toBe(14 + 8 + 24);
+    });
+
+    it('goes above the dot when the gap and one line of text fit exactly, and not 3px less', () => {
+      const at = (end: number) =>
+        buildPriceChart(
+          [point('2026-11-01', 100), point('2026-11-15', 0), point('2026-11-30', end)],
+          'Non-foil',
+          276,
+          2,
+        ).series[0];
+      const fits = at(88);
+      expect(fits.end!.y).toBe(8 + 24);
+      expect(fits.endLabel!.y).toBe(fits.end!.y - 8);
+      const short = at(90);
+      expect(short.end!.y).toBe(29);
+      expect(short.endLabel!.y).toBe(29 + 8 + 24);
+    });
+
+    it('goes above the dot when the line runs flat into it', () => {
+      const s = buildPriceChart(
+        [point('2026-11-01', 0.25), point('2026-11-15', 0.22), point('2026-11-30', 0.22)],
+        'Non-foil',
+        276,
+        2,
+      ).series[0];
+      expect(s.endLabel!.y).toBe(s.end!.y - 8);
+    });
+  });
+
   describe('width (#336)', () => {
     const month = Array.from({ length: 30 }, (_, i) =>
       point(`2026-11-${String(i + 1).padStart(2, '0')}T00:00:00Z`, 1 + i),
