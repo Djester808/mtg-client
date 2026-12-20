@@ -82,6 +82,52 @@
   }
 }
 
+/// The chosen item of a one-of-N row, in forced colours (Windows High Contrast; MtgEngine#567).
+/// The mode replaces every accent fill, accent edge and text colour with the page's Canvas and
+/// text colours, so a choice marked by colour alone looks like the options beside it. The
+/// system selection pair marks it instead. Its colours are all system ones, so they are kept
+/// as written: left to forced colours the label gets a Canvas backplate and reads as a white
+/// block on the Highlight fill. Include it under the class or attribute that marks the choice.
+@mixin ctl-chosen-forced {
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+
+    @include ctl-chosen-forced-kept;
+  }
+}
+
+/// What the opt-out above would otherwise keep as authored: the focus ring and the children's
+/// colours. Opted out, the ring is `--focus` (white), so it vanished on a light high-contrast
+/// page; it is drawn in the text colour instead, clear of the fill. The opt-out is inherited,
+/// so a child's own literal (a count's tint) would show through: children take the pair.
+@mixin ctl-chosen-forced-kept {
+  &:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+
+  * {
+    color: inherit;
+    background-color: transparent;
+  }
+}
+
+/// The chosen tab of an underlined row, in forced colours: the accent underline becomes
+/// Highlight. Forced colours also draw the other tabs' clear edge in the text colour, so the
+/// colour alone is a small difference: the chosen label is underlined as well, a cue that needs
+/// no colour and no extra box height.
+@mixin ctl-chosen-edge-forced($side: bottom) {
+  @media (forced-colors: active) {
+    border-#{$side}-color: Highlight;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+}
+
 /// The on state: accent fill. A button reaches it through `aria-pressed='true'`; a control
 /// that marks its choice with a class of its own (the shared filter chips' `.is-active`)
 /// includes this under that class.
@@ -89,6 +135,8 @@
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
+
+  @include ctl-chosen-forced;
 }
 
 /// A button. `$variant`: default, primary (accent fill), danger, or quiet (text only —
@@ -119,6 +167,8 @@
       &:hover:not(:disabled):not([aria-disabled='true']) {
         background: var(--accent-hover);
         border-color: var(--accent);
+
+        @include ctl-chosen-forced;
       }
     }
   }
@@ -280,6 +330,16 @@
     &[aria-selected='true'],
     &[aria-pressed='true'] {
       color: var(--on-accent);
+
+      // The thumb under the option is the Highlight fill. Forced colours would draw a Canvas
+      // backplate behind this text, since its own background is clear: white on white, a
+      // blank block. Keeping the author colour, a system one, leaves the text on the thumb.
+      @media (forced-colors: active) {
+        forced-color-adjust: none;
+        color: HighlightText;
+
+        @include ctl-chosen-forced-kept;
+      }
     }
 
     &:focus-visible {
@@ -302,6 +362,35 @@
     @media (prefers-reduced-motion: reduce) {
       transition: none;
     }
+
+    // Forced colours (Windows High Contrast) replace the accent fill and the option's text
+    // colour with Canvas and the text colour, so every option read the same (MtgEngine#567).
+    // The thumb takes the system selection pair, and a 2 px inner edge in the text colour
+    // marks it without colour. The edge is inside the thumb's box (border-box), so no
+    // option changes size.
+    @media (forced-colors: active) {
+      box-sizing: border-box;
+      border: 2px solid HighlightText;
+      background: Highlight;
+    }
+  }
+}
+
+/// A `ctl-segmented` control whose options no longer fit in a row: one option a line across
+/// the whole width, and the thumb slides down instead of across. A derived row reflows to
+/// this; it never pans (mtg-client CLAUDE.md, "Derived layouts reflow"). Include it inside
+/// the container query that says the row does not fit.
+@mixin ctl-segmented-stacked {
+  width: 100%;
+  grid-auto-flow: row;
+  grid-auto-rows: 1fr;
+
+  > .ctl-seg-thumb {
+    right: 2px;
+    bottom: auto;
+    width: auto;
+    height: calc((100% - 4px) / var(--seg-count, 2));
+    transform: translateY(calc(100% * var(--seg-index, 0)));
   }
 }
 

@@ -201,6 +201,13 @@
   --accent-20: rgb(184 0 224 / 20%);
   --accent-30: rgb(184 0 224 / 30%);
   --accent-40: rgb(184 0 224 / 40%);
+  // A printing the account owns in another copy ("also owned", app-card-printings): the chip's
+  // edge (5.1:1 on --bg-raised) and its 10% and 30% steps, and the banner's fill, a darker blue
+  // that keeps white text at 5.34:1 over white art and 7.19:1 over black (mtg-client#176).
+  --owned-other: #5b8dd9;
+  --owned-other-10: rgb(91 141 217 / 10%);
+  --owned-other-30: rgb(91 141 217 / 30%);
+  --owned-other-fill: rgb(47 94 168 / 92%);
   // --bg-deep (#111113) at 30%; --danger-text (#f87171) at 10%, a hover wash.
   --bg-deep-30: rgb(17 17 19 / 30%);
   --danger-10: rgb(248 113 113 / 10%);
@@ -316,34 +323,6 @@ a.kw-link {
   &:hover {
     text-decoration: underline;
     color: #a8d4f5;
-  }
-}
-
-.loyalty-cost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 20px;
-  border-radius: 4px;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 700;
-  padding: 0 4px;
-  margin-right: 4px;
-  vertical-align: middle;
-
-  &.loyalty-up {
-    background: var(--gold);
-    color: #ffffff;
-  }
-  &.loyalty-down {
-    background: #5b8dd9;
-    color: #fff;
-  }
-  &.loyalty-zero {
-    background: #555;
-    color: #fff;
   }
 }
 

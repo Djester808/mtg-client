@@ -17,8 +17,14 @@
   }
 }
 
+// The hint, a row's detail and its time are secondary, never under the type floor (MtgEngine#556).
+.history-empty-hint,
+.history-detail,
+.history-when {
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+
 .history-empty-hint {
-  font-size: calc(11px * var(--text-scale, 1));
   opacity: 0.75;
 }
 
@@ -42,11 +48,14 @@
 
 .history-row {
   display: grid;
-  grid-template-columns: 18px 1fr max-content;
+  // The time takes the width it needs but never more than the row has: at large text on a
+  // phone it wraps inside its column instead of pushing the sheet sideways.
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, max-content);
   align-items: baseline;
   column-gap: 10px;
+  // The hover wash stays inside the panel: a negative margin bled 6 px past its right edge
+  // and the sheet scrolled sideways by that much.
   padding: 4px 6px;
-  margin: 0 -6px;
   border-radius: 4px;
   transition: background 0.12s;
 
@@ -84,16 +93,13 @@
 }
 
 .history-detail {
-  font-size: calc(10px * var(--text-scale, 1));
   color: var(--text-dim);
-  // Long collection names must not push the timestamp off the row.
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  // A long collection name wraps, whole, rather than pushing the time off the row or being
+  // cut short with no way to read the rest.
+  overflow-wrap: anywhere;
 }
 
 .history-when {
-  font-size: calc(10px * var(--text-scale, 1));
   color: var(--text-dim);
-  white-space: nowrap;
+  text-align: end;
 }

@@ -1,6 +1,7 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/form-controls' as *;
 @use '../../../styles/safe-area' as *;
 
 :host {
@@ -191,8 +192,20 @@
 .modal-mv,
 .modal-kw-chip,
 .legal-chip,
-.owned-label {
+.owned-label,
+.modal-ruling-date {
   @include ctl-caption;
+}
+
+// Text that is not a label (the type and set lines, flavor, notes, counts) sits at the type
+// floor too, never under it (MtgEngine#556).
+.modal-count-badge,
+.modal-type-line,
+.modal-set-line,
+.modal-flavor,
+.owned-change,
+.owned-note {
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
 }
 
 .modal-drag-name {
@@ -588,7 +601,6 @@
   vertical-align: middle;
   margin-left: 9px;
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
   font-weight: 700;
   letter-spacing: 0;
   color: #4ade80;
@@ -658,6 +670,8 @@
   &.is-active {
     color: var(--accent-text);
     border-bottom-color: var(--gold);
+
+    @include ctl-chosen-edge-forced;
   }
 }
 
@@ -680,20 +694,22 @@
 
 .modal-type-line {
   font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
   font-weight: 600;
-  letter-spacing: 0.07em;
   color: var(--text-secondary);
   border-bottom: 1px solid var(--border-dim);
   padding-bottom: 8px;
 }
 
+// Wraps rather than running past the sheet: a long set name at large text on a phone takes
+// a second line and the number follows it.
 .modal-set-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
@@ -737,7 +753,6 @@
 
 .modal-flavor {
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
   font-style: italic;
   line-height: 1.55;
   color: var(--text-dim);
@@ -882,10 +897,6 @@
 }
 
 .modal-ruling-date {
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.06em;
   color: var(--text-dim);
 }
 
@@ -935,7 +946,6 @@
 // Green when the card has gained value since it was added, red when it has lost.
 .owned-change {
   margin-left: 4px;
-  font-size: calc(11px * var(--text-scale, 1));
   font-weight: 600;
 
   i {
@@ -956,12 +966,15 @@
   font-weight: 400;
 }
 
-.owned-note,
-.modal-prices-empty {
+.owned-note {
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
   font-style: italic;
   color: var(--text-dim);
+}
+
+// The shared select as a form field (MtgEngine#558): --ctl-h tall, the control label size.
+.owned-row app-select-menu {
+  @include form-select;
 }
 
 // ---- Printings (app-card-printings) -------------------------
