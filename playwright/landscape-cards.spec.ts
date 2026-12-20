@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 
 // A phone held sideways is in the baseline (MtgEngine#534). At 667 x 375 by touch the binder's
 // header, five actions, search field and Filters row filled the whole height under the
@@ -133,6 +134,13 @@ const covering = (card: Locator) =>
  * on screen, and nothing is drawn over its name line.
  */
 async function firstCardShows(page: Page, host: Host, where: string) {
+  // Measure the settled layout, not a frame of the resize: every transition ended, then two
+  // frames for what a ResizeObserver writes back (the board row's height). On CI only the
+  // reduced-motion project, whose transitions end at once, saw the deck's real 932 x 430 layout.
+  await settle(page);
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
   await page.evaluate(() => {
     document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0));
   });
@@ -160,6 +168,12 @@ for (const host of HOSTS) {
   }, info) => {
     await answerCardModal(page);
     const api = await host.visit(page, context);
+    // CI's face on every machine: Linux draws both system-ui stacks in DejaVu Sans, about 18%
+    // wider than Segoe UI, and at 932 x 430 the deck's header wrapped there and nowhere else.
+    await page.addStyleTag({
+      content: ':root { --font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"; }',
+    });
+    await page.evaluate(() => document.fonts.ready);
     const own = page.viewportSize()!;
     // Touch is the project's own setting (hasTouch), never inferred from its name.
     const sizes = info.project.use.hasTouch ? [own, ...LANDSCAPE] : [own];
