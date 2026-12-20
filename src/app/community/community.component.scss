@@ -17,6 +17,7 @@
   background: rgba(8, 8, 8, 0.92);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  @include bar-opaque-forced(bottom);
 
   // Three tabs needed ~486px and ran off every phone. Scrolling them was the first fix
   // and it was the wrong one: a strip of THREE peers that slices the first label to

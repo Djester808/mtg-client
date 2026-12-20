@@ -470,15 +470,14 @@ a.import-btn {
   align-items: center;
   gap: 8px;
 
-  // On a phone the cluster takes the row and its buttons share it: Import and Build with AI
-  // side by side, New Deck, the primary and last in order, across the full width beneath them.
-  // Left to size to its label, New Deck wrapped alone as a small button under the other two.
+  // Buttons grow into their row, so one that wraps fills its line, never a small one alone (#578).
+  > * {
+    flex: 1 1 auto;
+  }
+
+  // On a phone the cluster takes the row, New Deck full width beneath the other two.
   @include upto($bp-phone) {
     flex: 1 1 100%;
-
-    > * {
-      flex: 1 1 auto;
-    }
 
     > .create-btn {
       flex-basis: 100%;

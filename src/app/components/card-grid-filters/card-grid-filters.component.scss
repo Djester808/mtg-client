@@ -649,5 +649,18 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
         gap: 8px;
       }
     }
+    // Filters, View and Select share a phone's row only while View keeps its whole label
+    // (MtgEngine#575: at 200% text it read "N.." squeezed between the other two). In em, so
+    // the text size moves the point: Filters and Select at about 2.7em + 28px, View at up to
+    // 8.8em + 14px (icon, "by Location"), and three 8 px gaps' worth of room. Narrower, View
+    // takes a row of its own under Filters and Select, which share the one above it.
+    @include upto($bp-phone) {
+      @container (max-width: calc(14.2em + 86px)) {
+        .cgf-row {
+          grid-template-areas: 'center center' 'facets select' 'view view';
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+      }
+    }
   }
 }

@@ -1,5 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ApplicationRef, ChangeDetectorRef, ErrorHandler, NO_ERRORS_SCHEMA } from '@angular/core';
+import {
+  ApplicationRef,
+  ChangeDetectorRef,
+  ErrorHandler,
+  NO_ERRORS_SCHEMA,
+  Provider,
+  Signal,
+  signal,
+} from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -17,6 +25,7 @@ import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 
 function makeDeckCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -60,7 +69,21 @@ const INITIAL_STATE = {
   },
 };
 
-async function setup() {
+/** The viewport questions, answered: a wide, tall, mouse screen unless `isShortLandscape`. */
+function breakpoints(isShortLandscape: Signal<boolean>): Provider {
+  return {
+    provide: BreakpointsService,
+    useValue: {
+      isPhone: () => false,
+      isNavCollapsed: () => false,
+      isShortViewport: () => false,
+      isTouch: () => false,
+      isShortLandscape,
+    },
+  };
+}
+
+async function setup(extraProviders: Provider[] = []) {
   const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get']);
   printings.cached.and.returnValue(null);
   printings.has.and.returnValue(false);
@@ -111,6 +134,7 @@ async function setup() {
       { provide: CollectionApiService, useValue: collectionApi },
       { provide: Router, useValue: { navigate: jasmine.createSpy() } },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'deck-1' } } } },
+      ...extraProviders,
     ],
   }).compileComponents();
 
@@ -2715,7 +2739,8 @@ describe('DeckDetailComponent — board switch', () => {
     ]);
 
   it('offers all three boards on the page, in order, empty ones too', async () => {
-    const { fixture } = await setup();
+    // Above the cards: the Karma window must not decide which home the switch takes.
+    const { fixture } = await setup([breakpoints(signal(false))]);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     const names = Array.from(el.querySelectorAll('.board-row .board-tab')).map(
@@ -4340,5 +4365,149 @@ describe('DeckDetailComponent — Build toggle', () => {
     expect(component.swapMode).toBeFalse();
     expect(toggles().length).toBe(0);
     expect(errors).not.toHaveBeenCalled();
+  });
+});
+
+// ── board switch and drawer buttons on a short landscape screen (MtgEngine#555) ──────────
+
+describe('DeckDetailComponent — board tools on a short landscape screen', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** The page with the short-landscape question answered by a switch the test holds. */
+  async function render(shortLandscape: boolean) {
+    const isShortLandscape = signal(shortLandscape);
+    const { fixture } = await setup([breakpoints(isShortLandscape)]);
+    const el = fixture.nativeElement as HTMLElement;
+    /** The titles of the boards and the drawer buttons inside `scope`, in document order. */
+    const tools = (scope: string) =>
+      Array.from(el.querySelectorAll<HTMLElement>(`${scope} :is(.board-tab, .tool-btn)`)).map(
+        (b) => b.title,
+      );
+    return { fixture, el, isShortLandscape, tools };
+  }
+
+  const ALL = [
+    'View main deck cards',
+    'View sideboard cards',
+    'View maybeboard cards',
+    'Stats',
+    'Commander',
+    'Mana analysis',
+    'Card suggestions',
+    'Refine deck',
+  ];
+
+  it('keeps the board switch and the drawer buttons above the cards on any other screen', async () => {
+    const { tools } = await render(false);
+    expect(tools('.groups-area .board-row')).toEqual(ALL);
+    expect(tools('.detail-header')).toEqual([]);
+  });
+
+  it('moves them into the header rail, after Export and Publish, on a short landscape screen', async () => {
+    const { el, tools } = await render(true);
+    expect(tools('.detail-header')).toEqual(ALL);
+    expect(el.querySelector('.board-row')).toBeNull();
+    // After the header's own actions: the rail reads back, name, actions, then the boards.
+    const [switcher, buttons] = Array.from(el.querySelector('.detail-header')!.children).slice(-2);
+    expect(switcher.tagName).toBe('APP-BOARD-SWITCH');
+    expect(buttons.classList).toContain('vbar-panel-btns');
+    expect(switcher.previousElementSibling!.classList).toContain('header-actions');
+  });
+
+  it('leaves them out of the rail in swap mode, where the side list carries the boards', async () => {
+    const { fixture, tools } = await render(true);
+    fixture.componentInstance.swapMode = true;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    expect(tools('.detail-header')).toEqual([]);
+  });
+
+  it('follows the screen when it turns', async () => {
+    const { fixture, isShortLandscape, tools } = await render(false);
+    isShortLandscape.set(true);
+    fixture.detectChanges();
+    expect(tools('.detail-header')).toEqual(ALL);
+    isShortLandscape.set(false);
+    fixture.detectChanges();
+    expect(tools('.groups-area .board-row')).toEqual(ALL);
+    expect(tools('.detail-header')).toEqual([]);
+  });
+
+  /** Turns the screen, then renders as the app does: the board, then the after-render work. */
+  function turn(
+    fixture: ComponentFixture<DeckDetailComponent>,
+    isShortLandscape: { set(on: boolean): void },
+    on: boolean,
+  ) {
+    isShortLandscape.set(on);
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+  }
+
+  /** One frame: what `forgetToolFocus` waits for before it forgets a blurred button. */
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+
+  it('keeps focus on the focused board or drawer button as it moves, both ways', async () => {
+    const { fixture, el, isShortLandscape } = await render(false);
+    el.querySelector<HTMLElement>('.board-row .board-tab[title="View sideboard cards"]')!.focus();
+    turn(fixture, isShortLandscape, true);
+    expect(document.activeElement).toBe(
+      el.querySelector('.detail-header .board-tab[title="View sideboard cards"]'),
+    );
+    // From one button to another, and a frame later: the move is remembered, not forgotten.
+    el.querySelector<HTMLElement>('.detail-header .tool-btn[title="Mana analysis"]')!.focus();
+    await frame();
+    turn(fixture, isShortLandscape, false);
+    expect(document.activeElement).toBe(
+      el.querySelector('.board-row .tool-btn[title="Mana analysis"]'),
+    );
+  });
+
+  it('does not pull focus back to a button the user had left', async () => {
+    const { fixture, el, isShortLandscape } = await render(false);
+    const stats = el.querySelector<HTMLElement>('.board-row .tool-btn[title="Stats"]')!;
+    stats.focus();
+    stats.blur();
+    await frame();
+    turn(fixture, isShortLandscape, true);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves focus where the page put it while the buttons moved', async () => {
+    const { fixture, el, isShortLandscape } = await render(false);
+    el.querySelector<HTMLElement>('.board-row .tool-btn[title="Stats"]')!.focus();
+    // A dialog, outside the page, taking focus in the same pass as the turn.
+    const dialog = document.body.appendChild(document.createElement('button'));
+    try {
+      dialog.focus();
+      turn(fixture, isShortLandscape, true);
+      expect(document.activeElement).toBe(dialog);
+    } finally {
+      dialog.remove();
+    }
+  });
+
+  it('lets focus go quietly when the focused button leaves with no twin (swap mode)', async () => {
+    const { fixture, el } = await render(true);
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    el.querySelector<HTMLElement>('.detail-header .tool-btn[title="Stats"]')!.focus();
+    fixture.componentInstance.swapMode = true;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(el.querySelector('.tool-btn[title="Stats"]')).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('a drawer button in the rail still opens its drawer', async () => {
+    const { fixture, el } = await render(true);
+    const component = fixture.componentInstance;
+    el.querySelector<HTMLButtonElement>('.detail-header .tool-btn[title="Stats"]')!.click();
+    fixture.detectChanges();
+    expect(component.showSidePanel).toBeTrue();
+    expect(component.sideTab).toBe('stats');
+    expect(el.querySelector('.detail-header .tool-btn[title="Stats"]')!.classList).toContain(
+      'is-active',
+    );
   });
 });

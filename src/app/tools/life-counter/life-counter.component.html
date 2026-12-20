@@ -11,13 +11,16 @@
     </header>
 
     <fieldset class="setup-group">
-      <legend class="setup-legend">Players</legend>
-      <div class="chip-row">
+      <legend class="setup-legend" id="lc-players-label">Players</legend>
+      <div class="chip-row" role="radiogroup" aria-labelledby="lc-players-label" appTabKeys>
         <button
           type="button"
           class="pick"
+          role="radio"
           *ngFor="let n of playerCounts"
           [class.active]="setupCount === n"
+          [attr.aria-checked]="setupCount === n"
+          [attr.tabindex]="setupCount === n ? 0 : -1"
           (click)="setupCount = n"
         >
           {{ n }}
@@ -26,13 +29,16 @@
     </fieldset>
 
     <fieldset class="setup-group">
-      <legend class="setup-legend">Starting life</legend>
-      <div class="chip-row">
+      <legend class="setup-legend" id="lc-life-label">Starting life</legend>
+      <div class="chip-row" role="radiogroup" aria-labelledby="lc-life-label" appTabKeys>
         <button
           type="button"
           class="pick"
+          role="radio"
           *ngFor="let life of lifePresets"
           [class.active]="setupLife === life"
+          [attr.aria-checked]="setupLife === life"
+          [attr.tabindex]="setupLife === life ? 0 : -1"
           (click)="setupLife = life"
         >
           {{ life }}
@@ -65,7 +71,9 @@
       <button
         type="button"
         class="bar-btn bar-toggle"
+        role="switch"
         [class.active]="flipAcross()"
+        [attr.aria-checked]="flipAcross()"
         (click)="flipAcross.set(!flipAcross())"
         title="Turn the far side of the table to face the players sitting there"
       >

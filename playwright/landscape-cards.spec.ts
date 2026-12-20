@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
+import { setLook, type Look } from './support/look';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 
@@ -23,6 +24,32 @@ const LANDSCAPE = [
   { width: 932, height: 430 },
 ];
 
+/** CI's face on every machine: Linux draws both system-ui stacks in DejaVu Sans, about 18%
+ * wider than Segoe UI, and at 932 x 430 the deck's header wrapped there and nowhere else. */
+const DEJAVU = "'DejaVu Sans'";
+
+/** Default text in CI's face: every page, at every size. */
+const DEFAULT_LOOK: Look = { font: DEJAVU, scale: 1 };
+
+/**
+ * Default text, then 200% text in CI's face and in the system one. At 200% the deck's board
+ * switch stacked three rows high and its five drawer buttons took a row each beside the rail,
+ * so it opened on no card (MtgEngine#555). The project's own size is checked at default text.
+ */
+const LARGE_TEXT_LOOKS: Look[] = [DEFAULT_LOOK, { font: DEJAVU, scale: 2 }, { font: '', scale: 2 }];
+
+/**
+ * A text size as the app's own setting applies it (services/ui-preferences.service): the
+ * scale, and from 125% the large-text flag, which widens the header rail.
+ */
+async function applyLook(page: Page, look: Look): Promise<void> {
+  await setLook(page, look);
+  await page.evaluate(
+    (scale) => document.documentElement.toggleAttribute('data-large-text', scale >= 1.25),
+    look.scale,
+  );
+}
+
 interface Host {
   name: string;
   /** A card on the page, in reading order. */
@@ -32,6 +59,12 @@ interface Host {
   /** How a mouse opens it: the deck's single click shows the card's text instead. */
   mouseOpen: 'click' | 'dblclick';
   visit: (page: Page, context: BrowserContext) => ReturnType<typeof openRoute>;
+  /** The looks it is opened in at the landscape sizes. 200% text on the binder and the forum
+   * post is MtgEngine#573 and #574. */
+  looks: Look[];
+  /** Controls that make room for the cards by moving off their column: each must stay
+   * reachable, scrolled to and not covered. */
+  controls?: string;
 }
 
 const binder = fixture('collection-detail');
@@ -43,6 +76,7 @@ const HOSTS: Host[] = [
     card: 'app-card-tile .ct-art',
     open: (page) => page.getByRole('dialog', { name: binder.cards[0].cardDetails.name }),
     mouseOpen: 'click',
+    looks: [DEFAULT_LOOK],
     visit: async (page, context) => {
       for (const [url, json] of [
         ['**/api/collections/*/rows', binder.cards],
@@ -62,6 +96,9 @@ const HOSTS: Host[] = [
     card: 'app-card-tile.visual-card .ct-art',
     open: (page) => page.getByRole('dialog', { name: deck.cards[0].cardDetails.name }),
     mouseOpen: 'dblclick',
+    looks: LARGE_TEXT_LOOKS,
+    // The three boards and the five drawer buttons, wherever the page puts them.
+    controls: 'app-deck-detail :is(.board-row, .detail-header) :is(.board-tab, .tool-btn)',
     visit: (page, context) =>
       openRoute(page, context, {
         id: 'deck-detail',
@@ -75,6 +112,7 @@ const HOSTS: Host[] = [
     card: '.card-list-section :is(.card-row, .visual-card-wrap, .text-row)',
     open: (page) => page.getByRole('dialog', { name: deck.cards[0].cardDetails.name }),
     mouseOpen: 'click',
+    looks: [DEFAULT_LOOK],
     visit: async (page, context) => {
       await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
         r.fulfill({ contentType: 'application/json', body: forumPost() }),
@@ -161,6 +199,28 @@ async function firstCardShows(page: Page, host: Host, where: string) {
   expect(await covering(card), `${host.name}'s first card is covered at ${where}`).toBeNull();
 }
 
+/**
+ * Every control the selector names is drawn, and once scrolled to it is on screen with its
+ * centre uncovered: making room for the cards hides nothing (MtgEngine#555).
+ */
+async function controlsReachable(page: Page, selector: string, where: string) {
+  const controls = page.locator(selector);
+  // Three boards and five drawer buttons.
+  await expect(controls, `controls drawn at ${where}`).toHaveCount(8);
+  for (const control of await controls.all()) {
+    const name = (await control.textContent())!.trim().replace(/\s+/g, ' ');
+    const blocked = await control.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.top < 0 || r.bottom > innerHeight) return 'off screen';
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (hit && el.contains(hit)) return null;
+      return hit ? `covered by ${hit.tagName.toLowerCase()}.${hit.classList[0] ?? ''}` : 'nothing';
+    });
+    expect(blocked, `${name} at ${where}`).toBeNull();
+  }
+}
+
 for (const host of HOSTS) {
   test(`the ${host.name} page shows its cards and opens the first one`, async ({
     page,
@@ -168,18 +228,15 @@ for (const host of HOSTS) {
   }, info) => {
     await answerCardModal(page);
     const api = await host.visit(page, context);
-    // CI's face on every machine: Linux draws both system-ui stacks in DejaVu Sans, about 18%
-    // wider than Segoe UI, and at 932 x 430 the deck's header wrapped there and nowhere else.
-    await page.addStyleTag({
-      content: ':root { --font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"; }',
-    });
-    await page.evaluate(() => document.fonts.ready);
     const own = page.viewportSize()!;
+    const views = [{ size: own, look: DEFAULT_LOOK }];
     // Touch is the project's own setting (hasTouch), never inferred from its name.
-    const sizes = info.project.use.hasTouch ? [own, ...LANDSCAPE] : [own];
-    for (const size of sizes) {
+    if (info.project.use.hasTouch)
+      for (const size of LANDSCAPE) for (const look of host.looks) views.push({ size, look });
+    for (const { size, look } of views) {
       await page.setViewportSize(size);
-      const where = `${size.width} x ${size.height}`;
+      await applyLook(page, look);
+      const where = `${size.width} x ${size.height}, ${look.scale * 100}% text in ${look.font ? 'DejaVu Sans' : 'the system face'}`;
       await firstCardShows(page, host, where);
       // On its name line, where it was shown: the rest of a deck card is under the next one.
       const first = page.locator(host.card).first();
@@ -190,6 +247,7 @@ for (const host of HOSTS) {
       await expect(host.open(page), `${host.name}'s first card opens at ${where}`).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(host.open(page)).toBeHidden();
+      if (host.controls) await controlsReachable(page, host.controls, where);
     }
     noUnansweredApi(api);
   });

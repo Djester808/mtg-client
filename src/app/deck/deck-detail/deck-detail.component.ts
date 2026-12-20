@@ -14,6 +14,7 @@ import {
   NgZone,
   ViewChild,
   afterNextRender,
+  afterRender,
   computed,
   inject,
   signal,
@@ -134,6 +135,9 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     )
   );
 }
+
+/** The board switch's tabs and the drawer buttons: the `#boardTools` template's controls. */
+const BOARD_TOOLS = ':is(.board-tab, .tool-btn)';
 
 @Component({
   selector: 'app-deck-detail',
@@ -319,6 +323,55 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   /**
+   * On a short landscape screen the board switch and the drawer buttons (Stats, Commander,
+   * Mana, Suggest, Refine) render in the header rail, under Export and Publish, instead of
+   * above the cards. There, at large text, the switch stacked three rows high and the buttons
+   * took a row each: they filled the column beside the rail and the deck opened on no card
+   * (MtgEngine#555). CSS cannot reparent them.
+   */
+  get toolsInRail(): boolean {
+    return this.breakpoints.isShortLandscape();
+  }
+
+  /**
+   * What holds focus in the page. When the screen turns, `toolsInRail` destroys the focused
+   * board or drawer button and renders its twin in the other place; focus fell to the page
+   * with it, and a keyboard or switch user lost their place. After the render that removed
+   * it, focus goes to the twin: the board or drawer button with the same title (each is
+   * unique). Through `afterRender` (constructor), not `ngAfterViewChecked`: from that hook,
+   * focus came back on some turns of the screen and not on others.
+   */
+  private focused: HTMLElement | null = null;
+
+  @HostListener('focusin', ['$event.target'])
+  noteFocus(el: HTMLElement): void {
+    this.focused = el;
+  }
+
+  /**
+   * Focus that left by itself is forgotten a frame later. A button removed from the page
+   * blurs as it goes, but the render that removed it hands focus on before that frame.
+   */
+  @HostListener('focusout', ['$event.target'])
+  forgetFocus(el: HTMLElement): void {
+    this.zone.runOutsideAngular(() =>
+      requestAnimationFrame(() => {
+        if (this.focused === el) this.focused = null;
+      }),
+    );
+  }
+
+  private refocusMovedTool(): void {
+    const removed = this.focused;
+    if (!removed || removed.isConnected) return;
+    this.focused = null;
+    if (document.activeElement !== document.body) return;
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`${BOARD_TOOLS}[title="${removed.title}"]`)
+      ?.focus();
+  }
+
+  /**
    * Visual view's group arrangement. Horizontal is the deck-building idiom — one column
    * per CMC, read as a curve — and it is right on a desktop board.
    *
@@ -430,6 +483,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         deck?.format === 'commander' ? (this.commanderCard(deck)?.cardDetails ?? null) : null,
       ),
     );
+    afterRender(() => this.refocusMovedTool());
   }
 
   ngOnInit(): void {
