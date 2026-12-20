@@ -202,14 +202,25 @@
 /// The deck title's neighbour: the rename button ($tap-min wide) and the gap before it.
 $rename-reserve: $tap-min + 10px;
 
-/// A title the reader typed (a binder, a deck, a post). It wraps between words; a word wider
-/// than the box shrinks the type first, as the drawer title does, and is cut only when it does
-/// not fit even then (MtgEngine#550). Put `title-box` on the title's parent. 9cqi holds 11em of
-/// word: "Bindertastically" in DejaVu Sans Bold is 10em with the display tracking. `$reserve` is
-/// the width of anything that sits beside the title in that box (the deck's rename button).
+/// Body text at 100%. `body` is set in it, and no title is ever drawn smaller.
+$text-body: 15px;
+
+/// A title the reader typed (a binder, a deck, a post), wrapped between words (MtgEngine#550).
+/// A word wider than the box shrinks the type, but only by the extra size the title has over
+/// body text: the floor is body text at the reader's text setting, so a larger setting always
+/// gives a larger title (WCAG 1.4.4). A word wider than the line even at that floor breaks
+/// inside, hyphenated where the language allows. Put `title-box` on the title's parent. The
+/// share, 12cqi, leaves every title its full size at 100% text on a 320 px phone (the binder's
+/// box there is about 147 px, the forum post's 272 px). `$reserve` is the width of anything
+/// beside the title in that box (the deck's rename button).
 @mixin title-fit($size, $reserve: 0px) {
-  font-size: fit-size($size, calc((100cqi - #{$reserve}) * 0.09));
-  overflow-wrap: break-word;
+  font-size: clamp(
+    calc(#{$text-body} * var(--text-scale, 1)),
+    calc((100cqi - #{$reserve}) * 0.12),
+    calc(#{$size} * var(--text-scale, 1))
+  );
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 @mixin drawer-title($icon: var(--gold)) {

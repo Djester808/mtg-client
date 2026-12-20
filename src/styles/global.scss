@@ -261,7 +261,7 @@ body {
   background: var(--bg-void);
   color: var(--text-primary);
   font-family: var(--font-body);
-  font-size: calc(15px * var(--text-scale, 1));
+  font-size: calc(#{$text-body} * var(--text-scale, 1));
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
