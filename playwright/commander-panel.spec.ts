@@ -182,6 +182,40 @@ test('the panel is one heading named Commander, then the labelled fields', async
   noUnansweredApi(api);
 });
 
+// The drawer is always in the DOM, so a closed one would put its h2 in the outline and its
+// fields in the tab order. One tab's title shows at a time, and a closed drawer shows none.
+test('the outline holds the drawer heading only while the drawer shows that tab', async ({
+  page,
+  context,
+}) => {
+  const api = await openPanel(page, context);
+  const headings = page.getByRole('heading', { level: 2 });
+
+  await expect(headings, 'Commander tab: one h2').toHaveText(['Commander']);
+
+  // Close it (a phone sheet covers the toolbar), then open Stats from the toolbar.
+  await page.locator('.side-panel.is-open .side-panel-close').click();
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
+  await expect(headings, 'closed drawer: no h2, no Stats heading').toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Close stats' }),
+    'closed: out of the tab order',
+  ).toHaveCount(0);
+
+  await page.locator('.tool-btn:has-text("Stats")').click();
+  await expect(headings, 'Stats tab: one h2').toHaveText(['Stats']);
+  const levels = await page.evaluate(() =>
+    Array.from(
+      document.querySelectorAll(
+        '.side-panel.is-open h1, .side-panel.is-open h2, .side-panel.is-open h3',
+      ),
+    ).map((el) => Number(el.tagName[1])),
+  );
+  expect(levels[0], 'the Stats drawer opens on its h2').toBe(2);
+  for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1]).toBeLessThanOrEqual(1);
+  noUnansweredApi(api);
+});
+
 test('the captions over a field share one colour', async ({ page, context }) => {
   const api = await openPanel(page, context);
   const colours = await page.evaluate(() =>
