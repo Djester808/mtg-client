@@ -86,15 +86,12 @@
 // started below the bottom edge: the binder, the deck and the forum post all opened on a
 // header and no card. That screen has width to spare, so below $bp-short in landscape the
 // header moves into a rail at the left and the cards take the column beside it from the top.
-// The rail's width is a third of a 667px phone's width upwards: room for the back button
-// and a two-word title on one row, and for two actions side by side under them.
-
-$detail-rail-w: clamp(240px, 40vw, 340px);
+// The rail's width is the --detail-rail-w token (global.scss), wider at large text.
 
 /// The page as two columns: the rail, then the cards. Place the children with the two below.
 @mixin detail-rail-grid {
   display: grid;
-  grid-template-columns: $detail-rail-w minmax(0, 1fr);
+  grid-template-columns: var(--detail-rail-w) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   align-items: start;
 }

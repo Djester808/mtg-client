@@ -488,6 +488,23 @@
           @include detail-rail-content;
         }
       }
+      // At large text the back button alone is most of the rail, and the name beside it broke
+      // a letter a line. It takes the full row under the button instead.
+      html[data-large-text] app-collection-detail > .detail-shell > .detail-header .header-title {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+      // In the rail Export and Publish stacked at the right edge beside a lone "+ tag". They
+      // take a row of their own under the tags, sharing it, one over the other only when
+      // large text will not fit both.
+      app-deck-detail > .detail-shell > .detail-header .header-actions {
+        grid-column: 1 / -1;
+        grid-row: 4;
+        > * {
+          flex: 1 1 auto;
+          justify-content: center;
+        }
+      }
       // Insights opens over the cards' column top, so the cards take the row under it.
       app-collection-detail > .detail-shell.detail-shell:has(> app-collection-insights) {
         > app-collection-insights {

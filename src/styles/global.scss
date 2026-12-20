@@ -112,6 +112,10 @@
   // Where the page starts: the bottom edge of the bar and its status line. Everything pinned
   // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
+  // A detail page's header rail on a short landscape screen (styles/_detail-page
+  // `detail-rail-grid`, MtgEngine#534): a back button and a two-word title on one row, and
+  // two actions side by side under them.
+  --detail-rail-w: clamp(240px, 40vw, 340px);
 
   // Controls — one system (MtgEngine#369, mtg-client CLAUDE.md "Controls, motion and card
   // assets"). Every button, select, segmented control, switch, input and stepper that
@@ -219,6 +223,13 @@
   @include touch {
     --ctl-h: #{$tap-min};
   }
+}
+
+// At large text the rail's labels outgrow a third of the screen: "← Community Decks" ran
+// into the cards' column and the binder's two-up actions spilled past the rail's left edge.
+// Half the width holds them as a 320px phone's column does.
+:root[data-large-text] {
+  --detail-rail-w: clamp(280px, 50vw, 420px);
 }
 
 // ---- Reset ------------------------------------------------
