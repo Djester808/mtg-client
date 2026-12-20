@@ -378,6 +378,44 @@ body.is-dragging-card * {
       border-color: var(--gold);
     }
   }
+
+  // A labelled field of the sign-in and register forms: label, input, then its hint or error,
+  // one 8 px step apart on one left edge (MtgEngine#519). Every field label there is
+  // `.field-label`; a second label style on one form is a defect.
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  // The caption over a field: the controls' one label rule at the 12 px type floor
+  // (`ctl-caption`), not a label definition of its own.
+  .field-label {
+    @include ctl-caption;
+    color: var(--text-secondary);
+  }
+
+  // The rule a label carries beside its name, e.g. "(8-128 characters)".
+  // inline-block: at a large text size the rule moves to the next line whole instead of
+  // breaking at its en dash ("(8-" / "128 characters)").
+  .field-label-hint {
+    display: inline-block;
+    font-weight: 400;
+    color: var(--text-dim);
+  }
+
+  // What sits under a field: its live hint (password strength) and its error.
+  .field-hint,
+  .field-error {
+    margin: 0;
+    font-size: calc(13px * var(--text-scale, 1));
+  }
+  .field-hint {
+    color: var(--text-secondary);
+  }
+  .field-error {
+    color: var(--danger-text);
+  }
 }
 
 // ---- Animations -------------------------------------------
