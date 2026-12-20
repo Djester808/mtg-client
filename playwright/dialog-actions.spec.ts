@@ -102,7 +102,7 @@ function textSizes(dialog: Locator) {
       return box.width > 1 && box.height > 1 && getComputedStyle(el).visibility !== 'hidden';
     };
     const own = (el: Element) =>
-      [...el.childNodes]
+      Array.from(el.childNodes)
         .filter((n) => n.nodeType === Node.TEXT_NODE)
         .map((n) => n.textContent!)
         .join(' ')
@@ -112,7 +112,7 @@ function textSizes(dialog: Locator) {
       el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
         ? (el.value || el.placeholder).trim()
         : '';
-    return [root, ...root.querySelectorAll('*')]
+    return [root, ...Array.from(root.querySelectorAll('*'))]
       .map((el) => ({ el, text: own(el) || field(el) }))
       .filter(({ el, text }) => text && drawn(el))
       .map(({ el, text }) => ({ text, px: parseFloat(getComputedStyle(el).fontSize) }));
