@@ -1,4 +1,4 @@
-import { NgFor } from '@angular/common';
+import { NgFor, NgIf } from '@angular/common';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { VirtualContentDirective } from './virtual-content.directive';
@@ -148,6 +148,25 @@ describe('Virtual card content', () => {
       f.destroy();
     });
 
+    it('gives each scroll box its own observer and lets go of one box alone', async () => {
+      const f = TestBed.createComponent(TwoBoxHostComponent);
+      f.detectChanges();
+      const el = f.nativeElement as HTMLElement;
+      const [a, b] = [el.querySelector('.a')!, el.querySelector('.b')!];
+      await frames(() => !a.querySelector('.slot-2 span') && !b.querySelector('.slot-2 span'));
+      expect(made.map((m) => m.observer.root)).toEqual([a, b]);
+      // Scrolling one box draws its own far slots and leaves the other box's released.
+      b.scrollTop = 99999;
+      await frames(() => !!b.querySelector('.slot-3 span'));
+      expect(b.querySelector('.slot-3 span')?.textContent).toBe('Card 3');
+      expect(a.querySelector('.slot-3 span')).toBeNull();
+      f.componentInstance.showA = false;
+      f.detectChanges();
+      expect(made.map((m) => m.disconnected)).toEqual([true, false]);
+      f.destroy();
+      expect(made[1].disconnected).toBeTrue();
+    });
+
     it('lets go of a scroll box when its last slot goes', () => {
       const first = TestBed.createComponent(HostComponent);
       first.detectChanges();
@@ -175,4 +194,25 @@ describe('Virtual card content', () => {
 })
 class ListHostComponent {
   cards = [0, 1, 2, 3];
+}
+// Two grids on one page, each in its own 300 px scroll box with the same four slots.
+@Component({
+  standalone: true,
+  imports: [VirtualContentDirective, NgFor, NgIf],
+  template: `
+    <div *ngIf="showA" class="a" style="height: 300px; overflow: auto">
+      <div *ngFor="let card of cards" [class]="'slot-' + card" style="height: 500px">
+        <span *appVirtualContent>Card {{ card }}</span>
+      </div>
+    </div>
+    <div class="b" style="height: 300px; overflow: auto">
+      <div *ngFor="let card of cards" [class]="'slot-' + card" style="height: 500px">
+        <span *appVirtualContent>Card {{ card }}</span>
+      </div>
+    </div>
+  `,
+})
+class TwoBoxHostComponent {
+  cards = [0, 1, 2, 3];
+  showA = true;
 }
