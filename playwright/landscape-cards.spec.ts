@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
-import { noUnansweredApi, openRoute } from './support/open-route';
-import { settle } from './support/settle';
+import { expect, fonts, openRoute, routeFixtures, sweep, test } from './support/kit';
 
 // A phone held sideways is in the baseline (MtgEngine#534). At 667 x 375 by touch the binder's
 // header, five actions, search field and Filters row filled the whole height under the
@@ -23,96 +22,38 @@ const LANDSCAPE = [
   { width: 932, height: 430 },
 ];
 
-interface Host {
-  name: string;
-  /** A card on the page, in reading order. */
-  card: string;
-  /** What a tap on that card opens. */
-  open: (page: Page) => ReturnType<Page['getByRole']>;
-  /** How a mouse opens it: the deck's single click shows the card's text instead. */
-  mouseOpen: 'click' | 'dblclick';
-  visit: (page: Page, context: BrowserContext) => ReturnType<typeof openRoute>;
-}
-
 const binder = fixture('collection-detail');
 const deck = fixture('deck-detail');
 
-const HOSTS: Host[] = [
+const HOSTS = [
   {
     name: 'collection',
     card: 'app-card-tile .ct-art',
-    open: (page) => page.getByRole('dialog', { name: binder.cards[0].cardDetails.name }),
+    title: binder.cards[0].cardDetails.name,
     mouseOpen: 'click',
-    visit: async (page, context) => {
-      for (const [url, json] of [
-        ['**/api/collections/*/rows', binder.cards],
-        ['**/api/collections/*/cards/*/metadata*', { language: 'en', condition: 'NM', tags: [] }],
-      ] as const)
-        await page.route(url, (r) => r.fulfill({ json }));
-      return openRoute(page, context, {
-        id: 'collection-detail',
-        path: '/collection/' + binder.id,
-        ready: '.detail-header .back-btn',
-        signedIn: true,
-      });
+    route: {
+      id: 'collection-detail',
+      path: '/collection/' + binder.id,
+      ready: '.detail-header .back-btn',
     },
   },
   {
     name: 'deck',
     card: 'app-card-tile.visual-card .ct-art',
-    open: (page) => page.getByRole('dialog', { name: deck.cards[0].cardDetails.name }),
+    title: deck.cards[0].cardDetails.name,
+    // The deck's single click shows the card's text instead.
     mouseOpen: 'dblclick',
-    visit: (page, context) =>
-      openRoute(page, context, {
-        id: 'deck-detail',
-        path: '/deck/' + deck.id,
-        ready: '.detail-header .back-btn',
-        signedIn: true,
-      }),
+    route: { id: 'deck-detail', path: '/deck/' + deck.id, ready: '.detail-header .back-btn' },
   },
   {
     name: 'forum',
     card: '.card-list-section :is(.card-row, .visual-card-wrap, .text-row)',
-    open: (page) => page.getByRole('dialog', { name: deck.cards[0].cardDetails.name }),
+    title: deck.cards[0].cardDetails.name,
     mouseOpen: 'click',
-    visit: async (page, context) => {
-      await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
-        r.fulfill({ contentType: 'application/json', body: forumPost() }),
-      );
-      return openRoute(page, context, {
-        id: 'forum-post',
-        path: `/forum/${FORUM_POST}`,
-        ready: '.copy-deck-btn',
-        signedIn: true,
-      });
-    },
+    route: { id: 'forum-post', path: `/forum/${FORUM_POST}`, ready: '.copy-deck-btn' },
   },
-];
-
-/** What the card modal asks for, on every host: its printings, rulings and owned counts. */
-async function answerCardModal(page: Page) {
-  const printings = new Map<string, unknown>(
-    [...binder.cards, ...deck.cards].map(
-      (c: { oracleId: string; scryfallId: string; cardDetails: object }) => [
-        c.oracleId,
-        { ...c.cardDetails, scryfallId: c.scryfallId },
-      ],
-    ),
-  );
-  await page.route('**/api/cards/*/printings', (r) => {
-    const oracleId = new URL(r.request().url()).pathname.split('/')[3];
-    return r.fulfill({ json: printings.has(oracleId) ? [printings.get(oracleId)] : [] });
-  });
-  for (const [url, json] of [
-    ['**/api/preferences', {}],
-    ['**/api/cards/*/rulings', []],
-    ['**/api/collections/owned', []],
-    ['**/api/collections/owned-oracle-ids', []],
-  ] as const)
-    await page.route(url, (r) => r.fulfill({ json }));
-  for (const url of ['**/api/explore/cards/*', '**/api/cards/by-name*'])
-    await page.route(url, (r) => r.fulfill({ status: 404, json: {} }));
-}
+] as const;
+type Host = (typeof HOSTS)[number];
 
 /** A thumb's width (styles/_breakpoints $tap-min): the least of a card that counts as shown. */
 const TAP_MIN = 44;
@@ -134,13 +75,6 @@ const covering = (card: Locator) =>
  * on screen, and nothing is drawn over its name line.
  */
 async function firstCardShows(page: Page, host: Host, where: string) {
-  // Measure the settled layout, not a frame of the resize: every transition ended, then two
-  // frames for what a ResizeObserver writes back (the board row's height). On CI only the
-  // reduced-motion project, whose transitions end at once, saw the deck's real 932 x 430 layout.
-  await settle(page);
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  );
   await page.evaluate(() => {
     document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0));
   });
@@ -166,31 +100,29 @@ for (const host of HOSTS) {
     page,
     context,
   }, info) => {
-    await answerCardModal(page);
-    const api = await host.visit(page, context);
-    // CI's face on every machine: Linux draws both system-ui stacks in DejaVu Sans, about 18%
-    // wider than Segoe UI, and at 932 x 430 the deck's header wrapped there and nowhere else.
-    await page.addStyleTag({
-      content: ':root { --font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"; }',
-    });
-    await page.evaluate(() => document.fonts.ready);
-    const own = page.viewportSize()!;
+    await routeFixtures(page);
+    await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
+      r.fulfill({ contentType: 'application/json', body: forumPost() }),
+    );
+    await openRoute(page, context, { ...host.route, signedIn: true });
+    // CI's face on every machine: at 932 x 430 the deck's header wrapped there and nowhere else.
+    await fonts(page, 'dejavu');
+    const dialog = page.getByRole('dialog', { name: host.title });
     // Touch is the project's own setting (hasTouch), never inferred from its name.
-    const sizes = info.project.use.hasTouch ? [own, ...LANDSCAPE] : [own];
-    for (const size of sizes) {
-      await page.setViewportSize(size);
-      const where = `${size.width} x ${size.height}`;
-      await firstCardShows(page, host, where);
-      // On its name line, where it was shown: the rest of a deck card is under the next one.
-      const first = page.locator(host.card).first();
-      const box = (await first.boundingBox())!;
-      const position = { x: box.width / 2, y: 8 };
-      if (info.project.use.hasTouch) await first.tap({ position });
-      else await first[host.mouseOpen]({ position });
-      await expect(host.open(page), `${host.name}'s first card opens at ${where}`).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(host.open(page)).toBeHidden();
-    }
-    noUnansweredApi(api);
+    const touch = info.project.use.hasTouch;
+    await sweep(page, {
+      widths: [page.viewportSize()!, ...(touch ? LANDSCAPE : [])],
+      each: async ({ where }) => {
+        await firstCardShows(page, host, where);
+        // On its name line, where it was shown: the rest of a deck card is under the next one.
+        const first = page.locator(host.card).first();
+        const position = { x: (await first.boundingBox())!.width / 2, y: 8 };
+        if (touch) await first.tap({ position });
+        else await first[host.mouseOpen]({ position });
+        await expect(dialog, `${host.name}'s first card opens at ${where}`).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+      },
+    });
   });
 }

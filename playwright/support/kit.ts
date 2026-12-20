@@ -1,0 +1,39 @@
+import { test as base } from '@playwright/test';
+import { isolate, type ApiLedger } from './mock-api';
+import { noUnansweredApi } from './open-route';
+
+// The capture kit (MtgEngine#596): one import for what a UI spec or capture run needs. See
+// mtg-client/CLAUDE.md § "Capture kit".
+
+/**
+ * Playwright's `test`, with `api`: the context is cut off from the network from the start
+ * (mock-api.ts), and when the test ends, any /api call nobody answered fails it, naming the
+ * call. `openRoute` returns the same ledger, so a spec never has to remember the check.
+ */
+export const test = base.extend<{ api: ApiLedger }>({
+  api: [
+    async ({ context }, use) => {
+      const ledger = await isolate(context);
+      await use(ledger);
+      noUnansweredApi(ledger);
+    },
+    { auto: true },
+  ],
+});
+export { expect } from '@playwright/test';
+
+export { capture, tokenDump, type ElementTokens } from './capture';
+export {
+  DIALOG_NAMES,
+  openDialog,
+  openEveryDialog,
+  openScreen,
+  type DialogName,
+  type Screen,
+} from './dialogs';
+export { noClippedControls, noHorizontalScroll } from './layout-checks';
+export { fonts, textScale, type Face, type TextScale } from './look';
+export { openRoute } from './open-route';
+export { routeFixtures, WORST_CASE } from './route-fixtures';
+export { settle } from './settle';
+export { sweep, type SweepStep } from './sweep';

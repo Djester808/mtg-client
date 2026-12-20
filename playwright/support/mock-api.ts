@@ -66,12 +66,19 @@ async function answerApi(route: Route, url: URL, ledger: ApiLedger): Promise<voi
   else await route.fulfill({ contentType: 'application/json', body: fixture(hit.fixture) });
 }
 
+/** One ledger per context, so the kit's `api` fixture and `openRoute` share the same one. */
+const ledgers = new WeakMap<BrowserContext, ApiLedger>();
+
 /**
  * Cuts the page off from everything but the dev server: /api from fixtures, any other
- * host's image as one placeholder, any other host's anything-else aborted.
+ * host's image as one placeholder, any other host's anything-else aborted. A second call on
+ * the same context returns the first call's ledger and adds no second route.
  */
 export async function isolate(context: BrowserContext): Promise<ApiLedger> {
+  const known = ledgers.get(context);
+  if (known) return known;
   const ledger: ApiLedger = { unmatched: [] };
+  ledgers.set(context, ledger);
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (isLocal(url) && url.pathname.startsWith('/api/')) return answerApi(route, url, ledger);

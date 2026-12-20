@@ -122,6 +122,32 @@ se-375 and desktop-1280 (the other projects skip it): the first tile scrolled up
 asserts every row is on screen and hit-testable, so a menu opening under the header fails with a
 reason, not only a pixel count (MtgEngine#325).
 
+#### Capture kit — use it before writing a probe
+
+A spec or a capture run imports what it needs from `playwright/support/kit.ts` (MtgEngine#596)
+instead of hand-building a harness. `support/capture-kit.spec.ts` is the kit's own test, and
+`landscape-cards.spec.ts` and `title-word-break.spec.ts` show it in use.
+
+| helper | what it does |
+|---|---|
+| `test` | Playwright's `test` with an `api` fixture: the context is isolated from the start, and any `/api` call nobody answered **fails the test at the end**, named. No `noUnansweredApi` to remember. |
+| `fonts(page, 'dejavu')` | CI's face for **both** `--font-body` and `--font-display`, through an init script (it holds across `goto`), checked by computed style and that the face is installed |
+| `textScale(page, 1 \| 1.6 \| 2)` | the reader's text size, written as `UiPreferencesService` writes it (`--text-scale` and `data-large-text`), checked and settled. Call it once the page is open |
+| `sweep(page, { widths, scales, height, each })` | every width inside every text size, settled (`settleLayout`) before `each({ width, height, scale, where })` measures. A width may be a whole size: `{ width: 667, height: 375 }` |
+| `capture(page, name, locator?)` | a PNG at `$CAPTURE_DIR/<project>/<name>.png`, only when `CAPTURE_DIR` is set (never on CI) |
+| `tokenDump(locator, name?)` | computed font, line height, letter spacing, case, colour, background, padding, border, radius and box of every match; with a name, also `<name>.json` beside the captures, for the token-deep audit table |
+| `noHorizontalScroll(page, where, soft?)` | neither the document nor the shell's `main.app-content` (what actually scrolls a page here) scrolls sideways, each measured against its own `clientWidth` (on a touch project `innerWidth` grows with the content and hides the overflow) |
+| `noClippedControls(page, scope, { skip })` | no button, link, combobox or select in `scope` is cut (content wider than a clipping box) or leaves the screen |
+| `routeFixtures(page, { worstCase })` | answers what a screen calls once in use (preferences, printings, rulings, owned counts, rows, metadata, filter choices, export limits). `worstCase` swaps in long and non-Latin binder and deck names, counts of 0, 1 and 1234, 22 tags and a real double-faced card (Kuja, with Scryfall's image URLs) — the names are in `WORST_CASE` |
+| `openScreen(page, context, 'binder' \| 'binders' \| 'decks')` | `routeFixtures` + `openRoute` for the signed-in screens the dialogs live on |
+| `openDialog(page, name)`, `openEveryDialog(page, context, each)` | the main dialogs and sheets (Import cards, Export collection, Filters, View, Card modal, Delete binder, New Deck, Import Deck), opened the way a reader opens them, visible and settled; `openEveryDialog` closes each with Escape and checks it went |
+
+`settle` skips endless animations (a spinner never finishes). A spec still decides its own
+projects: touch is `info.project.use.hasTouch`, never a project name. Add a screen, dialog or
+worst-case shape to the kit rather than to one spec, and give it a line in `capture-kit.spec.ts`.
+For a live API (the Selenium harness in `e2e/`), `e2e/.env.example` lists the env overrides
+that keep a run from hitting the import rate limit.
+
 **The CI job is advisory until `visual` is a required status check** on the master ruleset
 (a repository setting). Until then a red `visual` does not block a merge; read it.
 
