@@ -116,205 +116,207 @@
       </div>
 
       <app-owned-card-badge *ngIf="card" [oracleId]="card.oracleId" />
-      <!-- Info tabs: Details and Rulings always; hosts may add one more (e.g. Notes) -->
-      <div class="modal-info-tabs">
+      <!-- Info tabs: Details, Rulings, Prices and History always; a host may add one more
+           (Owned details). The WAI-ARIA tabs pattern: the shared appTabKeys keyboard model,
+           and only the selected tab in the Tab order. -->
+      <div class="modal-info-tabs" role="tablist" aria-label="Card information" appTabKeys>
         <button
+          type="button"
+          role="tab"
           class="modal-info-tab"
-          [class.is-active]="infoTab === 'details'"
-          (click)="infoTab = 'details'"
+          *ngFor="let tab of infoTabs"
+          [id]="tabId(tab.key)"
+          [attr.aria-controls]="panelId"
+          [attr.aria-selected]="infoTab === tab.key"
+          [attr.tabindex]="infoTab === tab.key ? 0 : -1"
+          [class.is-active]="infoTab === tab.key"
+          (click)="infoTab = tab.key"
         >
-          Details
-        </button>
-        <button
-          class="modal-info-tab"
-          [class.is-active]="infoTab === 'rulings'"
-          (click)="infoTab = 'rulings'"
-        >
-          Rulings<ng-container *ngIf="rulings.length"> ({{ rulings.length }})</ng-container>
-        </button>
-        <button
-          class="modal-info-tab"
-          [class.is-active]="infoTab === 'prices'"
-          (click)="infoTab = 'prices'"
-        >
-          Prices
-        </button>
-        <button
-          class="modal-info-tab"
-          [class.is-active]="infoTab === 'history'"
-          (click)="infoTab = 'history'"
-        >
-          History
-        </button>
-        <button
-          class="modal-info-tab"
-          *ngIf="infoTabLabel"
-          [class.is-active]="infoTab === 'extra'"
-          (click)="infoTab = 'extra'"
-        >
-          {{ infoTabLabel }}
+          {{ tab.label }}
         </button>
       </div>
 
-      <div class="modal-info-tab-body" [class.is-hidden]="infoTab !== 'extra'">
-        <ng-content select="[info-tab]"></ng-content>
-      </div>
-
-      <!-- Rulings tab -->
-      <div class="modal-rulings" *ngIf="infoTab === 'rulings'">
-        <div class="modal-rulings-loading" *ngIf="rulingsLoading">Loading…</div>
-        <div class="modal-ruling" *ngFor="let r of rulings">
-          <span class="modal-ruling-date">{{ r.publishedAt }}</span>
-          <span class="modal-ruling-text" [innerHTML]="r.comment | oracleSymbols"></span>
+      <div
+        class="modal-info-panel"
+        role="tabpanel"
+        tabindex="0"
+        [id]="panelId"
+        [attr.aria-labelledby]="tabId(infoTab)"
+      >
+        <div class="modal-info-tab-body" [class.is-hidden]="infoTab !== 'extra'">
+          <ng-content select="[info-tab]"></ng-content>
         </div>
-        <div class="modal-rulings-empty" *ngIf="!rulingsLoading && rulings.length === 0">
-          No rulings for this card.
-        </div>
-      </div>
 
-      <!-- History tab: what this user has done with the card. Its own component so the
+        <!-- Rulings tab -->
+        <div class="modal-rulings" *ngIf="infoTab === 'rulings'">
+          <div class="modal-rulings-loading" *ngIf="rulingsLoading">Loading…</div>
+          <div class="modal-ruling" *ngFor="let r of rulings">
+            <span class="modal-ruling-date">{{ r.publishedAt }}</span>
+            <span class="modal-ruling-text" [innerHTML]="r.comment | oracleSymbols"></span>
+          </div>
+          <div class="modal-rulings-empty" *ngIf="!rulingsLoading && rulings.length === 0">
+            No rulings for this card.
+          </div>
+        </div>
+
+        <!-- History tab: what this user has done with the card. Its own component so the
            request fires only when the tab is opened; *ngIf, not a hidden div, for the
            same reason. -->
-      <app-card-history-panel
-        *ngIf="infoTab === 'history'"
-        [oracleId]="card?.oracleId ?? null"
-        [reloadKey]="historyReloadKey"
-      ></app-card-history-panel>
+        <app-card-history-panel
+          *ngIf="infoTab === 'history'"
+          [oracleId]="card?.oracleId ?? null"
+          [reloadKey]="historyReloadKey"
+        ></app-card-history-panel>
 
-      <!-- Prices tab: what this copy cost when it was added versus today, then prices,
+        <!-- Prices tab: what this copy cost when it was added versus today, then prices,
            history chart and printing list (their own component). -->
-      <ng-container *ngIf="infoTab === 'prices'">
-        <div class="modal-owned-box" *ngIf="ownedEntry as owned">
-          <div class="owned-row">
-            <span class="owned-label">Finish</span
-            ><select
-              aria-label="Price finish"
-              [value]="priceFinish"
-              (change)="priceFinish = $any($event.target).value"
+        <ng-container *ngIf="infoTab === 'prices'">
+          <div class="modal-owned-box" *ngIf="ownedEntry as owned">
+            <div class="owned-row">
+              <span class="owned-label">Finish</span
+              ><select
+                aria-label="Price finish"
+                [value]="priceFinish"
+                (change)="priceFinish = $any($event.target).value"
+              >
+                <option value="nonfoil">Nonfoil</option>
+                <option value="foil">Foil</option>
+                <option value="etched">Etched</option>
+              </select>
+            </div>
+            <div class="owned-row" *ngIf="priceAtAdd != null">
+              <span class="owned-label">Price when added</span>
+              <span class="owned-value">{{ priceAtAdd | currency: 'USD' }}</span>
+            </div>
+            <div
+              class="owned-row owned-row--delta"
+              *ngIf="priceDelta as d"
+              [class.is-up]="d.direction === 'up'"
+              [class.is-down]="d.direction === 'down'"
             >
-              <option value="nonfoil">Nonfoil</option>
-              <option value="foil">Foil</option>
-              <option value="etched">Etched</option>
-            </select>
-          </div>
-          <div class="owned-row" *ngIf="priceAtAdd != null">
-            <span class="owned-label">Price when added</span>
-            <span class="owned-value">{{ priceAtAdd | currency: 'USD' }}</span>
-          </div>
-          <div
-            class="owned-row owned-row--delta"
-            *ngIf="priceDelta as d"
-            [class.is-up]="d.direction === 'up'"
-            [class.is-down]="d.direction === 'down'"
-          >
-            <span class="owned-label">Price now</span>
-            <span class="owned-value owned-now">
-              {{ d.now | currency: 'USD' }}
-              <span class="owned-change" *ngIf="d.direction !== 'flat'">
-                <i
-                  class="bi"
-                  [class.bi-caret-up-fill]="d.direction === 'up'"
-                  [class.bi-caret-down-fill]="d.direction === 'down'"
-                ></i>
-                {{ d.diff > 0 ? '+' : '' }}{{ d.diff | currency: 'USD' }}
-                <ng-container *ngIf="d.percent != null">
-                  ({{ d.diff > 0 ? '+' : '' }}{{ d.percent | number: '1.0-1' }}%)
-                </ng-container>
+              <span class="owned-label">Price now</span>
+              <span class="owned-value owned-now">
+                {{ d.now | currency: 'USD' }}
+                <span class="owned-change" *ngIf="d.direction !== 'flat'">
+                  <i
+                    class="bi"
+                    [class.bi-caret-up-fill]="d.direction === 'up'"
+                    [class.bi-caret-down-fill]="d.direction === 'down'"
+                  ></i>
+                  {{ d.diff > 0 ? '+' : '' }}{{ d.diff | currency: 'USD' }}
+                  <ng-container *ngIf="d.percent != null">
+                    ({{ d.diff > 0 ? '+' : '' }}{{ d.percent | number: '1.0-1' }}%)
+                  </ng-container>
+                </span>
+                <span class="owned-change" *ngIf="d.direction === 'flat'">unchanged</span>
               </span>
-              <span class="owned-change" *ngIf="d.direction === 'flat'">unchanged</span>
+            </div>
+            <div class="owned-note" *ngIf="priceAtAdd == null">
+              No price was recorded when this copy was added.
+            </div>
+          </div>
+
+          <app-card-prices-panel
+            [card]="card"
+            [printings]="printings"
+            [viewedScryfallId]="viewedScryfallId"
+            (printingSelect)="selectPrinting($event)"
+          ></app-card-prices-panel>
+        </ng-container>
+
+        <ng-container *ngIf="infoTab === 'details'">
+          <div class="modal-type-line" *ngIf="typeLine">{{ typeLine }}</div>
+
+          <div class="modal-set-line" *ngIf="currentPrinting as p">
+            <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
+            <span class="modal-set-code">{{ p.setCode.toUpperCase() }}</span>
+            <span class="modal-set-name">{{ p.setName }}</span>
+            <ng-container *ngIf="p.collectorNumber">
+              <span class="modal-set-sep">·</span>
+              <span class="modal-set-num">#{{ p.collectorNumber }}</span>
+            </ng-container>
+          </div>
+          <div class="modal-set-line" *ngIf="!currentPrinting && effectiveCard?.setCode">
+            <app-set-icon [setCode]="effectiveCard!.setCode"></app-set-icon>
+            <span class="modal-set-code">{{ effectiveCard!.setCode!.toUpperCase() }}</span>
+          </div>
+
+          <div
+            class="modal-oracle"
+            *ngIf="displayOracleText"
+            [innerHTML]="displayOracleText | oracleSymbols"
+          ></div>
+
+          <div class="modal-flavor" *ngIf="effectiveCard?.flavorText">
+            {{ effectiveCard!.flavorText }}
+          </div>
+
+          <div class="modal-keywords" *ngIf="effectiveCard?.keywords?.length">
+            <span class="modal-kw-chip" *ngFor="let kw of effectiveCard!.keywords">{{ kw }}</span>
+          </div>
+
+          <div class="modal-stats-row">
+            <span class="modal-pt" *ngIf="effectiveCard?.power != null">
+              {{ effectiveCard!.power }}/{{ effectiveCard!.toughness }}
+            </span>
+            <span class="modal-loyalty" *ngIf="effectiveCard?.startingLoyalty != null">
+              {{ effectiveCard!.startingLoyalty }}
+            </span>
+            <span
+              class="modal-artist"
+              *ngIf="currentPrinting?.artist ?? effectiveCard?.artist as artist"
+            >
+              Illus. {{ artist }}
             </span>
           </div>
-          <div class="owned-note" *ngIf="priceAtAdd == null">
-            No price was recorded when this copy was added.
-          </div>
-        </div>
 
-        <app-card-prices-panel
-          [card]="card"
-          [printings]="printings"
-          [viewedScryfallId]="viewedScryfallId"
-          (printingSelect)="selectPrinting($event)"
-        ></app-card-prices-panel>
-      </ng-container>
-
-      <ng-container *ngIf="infoTab === 'details'">
-        <div class="modal-type-line" *ngIf="typeLine">{{ typeLine }}</div>
-
-        <div class="modal-set-line" *ngIf="currentPrinting as p">
-          <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
-          <span class="modal-set-code">{{ p.setCode.toUpperCase() }}</span>
-          <span class="modal-set-name">{{ p.setName }}</span>
-          <ng-container *ngIf="p.collectorNumber">
-            <span class="modal-set-sep">·</span>
-            <span class="modal-set-num">#{{ p.collectorNumber }}</span>
-          </ng-container>
-        </div>
-        <div class="modal-set-line" *ngIf="!currentPrinting && effectiveCard?.setCode">
-          <app-set-icon [setCode]="effectiveCard!.setCode"></app-set-icon>
-          <span class="modal-set-code">{{ effectiveCard!.setCode!.toUpperCase() }}</span>
-        </div>
-
-        <div
-          class="modal-oracle"
-          *ngIf="displayOracleText"
-          [innerHTML]="displayOracleText | oracleSymbols"
-        ></div>
-
-        <div class="modal-flavor" *ngIf="effectiveCard?.flavorText">
-          {{ effectiveCard!.flavorText }}
-        </div>
-
-        <div class="modal-keywords" *ngIf="effectiveCard?.keywords?.length">
-          <span class="modal-kw-chip" *ngFor="let kw of effectiveCard!.keywords">{{ kw }}</span>
-        </div>
-
-        <div class="modal-stats-row">
-          <span class="modal-pt" *ngIf="effectiveCard?.power != null">
-            {{ effectiveCard!.power }}/{{ effectiveCard!.toughness }}
-          </span>
-          <span class="modal-loyalty" *ngIf="effectiveCard?.startingLoyalty != null">
-            {{ effectiveCard!.startingLoyalty }}
-          </span>
-          <span
-            class="modal-artist"
-            *ngIf="currentPrinting?.artist ?? effectiveCard?.artist as artist"
-          >
-            Illus. {{ artist }}
-          </span>
-        </div>
-
-        <!-- Legalities -->
-        <div class="modal-legalities" *ngIf="hasLegalities">
-          <div class="modal-legalities-header">Format Legality</div>
-          <div class="modal-legalities-grid">
-            <div
-              class="legal-chip"
-              *ngFor="let f of legalFormats"
-              [class.is-legal]="f.status === 'legal'"
-              [class.is-restricted]="f.status === 'restricted'"
-            >
-              <span class="legal-chip-status"
-                >{{ f.status === 'restricted' ? 'R' : ''
-                }}<i *ngIf="f.status !== 'restricted'" class="bi bi-check-lg"></i
-              ></span>
-              <span class="legal-chip-label">{{ f.label }}</span>
-            </div>
-            <div class="legal-chip is-not-legal" *ngFor="let f of illegalFormats">
-              <span class="legal-chip-status"><i class="bi bi-x-lg"></i></span>
-              <span class="legal-chip-label">{{ f.label }}</span>
+          <!-- Legalities -->
+          <div class="modal-legalities" *ngIf="hasLegalities">
+            <div class="modal-legalities-header">Format legality</div>
+            <div class="modal-legalities-grid">
+              <div
+                class="legal-chip"
+                *ngFor="let f of legalFormats"
+                [class.is-legal]="f.status === 'legal'"
+                [class.is-restricted]="f.status === 'restricted'"
+              >
+                <span class="legal-chip-status"
+                  >{{ f.status === 'restricted' ? 'R' : ''
+                  }}<i *ngIf="f.status !== 'restricted'" class="bi bi-check-lg"></i
+                ></span>
+                <span class="legal-chip-label">{{ f.label }}</span>
+              </div>
+              <div class="legal-chip is-not-legal" *ngFor="let f of illegalFormats">
+                <span class="legal-chip-status"><i class="bi bi-x-lg"></i></span>
+                <span class="legal-chip-label">{{ f.label }}</span>
+              </div>
             </div>
           </div>
-        </div>
-        <app-card-community
-          *ngIf="card"
-          [oracleId]="card.oracleId"
-          [commanderOracleId]="commanderOracleId"
-        /> </ng-container
-      ><!-- /details tab -->
+          <app-card-community
+            *ngIf="card"
+            [oracleId]="card.oracleId"
+            [commanderOracleId]="commanderOracleId"
+          /> </ng-container
+        ><!-- /details tab -->
+      </div>
     </div>
+    <!-- On the full-screen sheet the printings scroll with the panel, so the tab the user
+         opened gets the height (MtgEngine#417). -->
+    <ng-container *ngIf="breakpoints.isNavCollapsed()">
+      <ng-container *ngTemplateOutlet="printingsSection"></ng-container>
+    </ng-container>
   </div>
 
-  <!-- Printings carousel -->
+  <ng-container *ngIf="!breakpoints.isNavCollapsed()">
+    <ng-container *ngTemplateOutlet="printingsSection"></ng-container>
+  </ng-container>
+
+  <!-- Resize handle -->
+  <div class="modal-resize-handle" (mousedown)="onResizeStart($event)"></div>
+</div>
+
+<!-- Printings carousel -->
+<ng-template #printingsSection>
   <div class="modal-printings-section">
     <div class="modal-printings-header">
       Printings
@@ -326,13 +328,18 @@
     </div>
 
     <div class="carousel-row">
+      <!-- Paging only exists when the printings run past one page: a lone printing gets no
+           arrows rather than two disabled ones (MtgEngine#417). -->
       <button
+        type="button"
         class="carousel-btn"
+        *ngIf="carouselPages"
         [disabled]="!carouselCanPrev"
         (click)="carouselPrev()"
-        title="Previous"
+        aria-label="Previous printings"
+        [title]="carouselCanPrev ? 'Previous printings' : 'Showing the first printings'"
       >
-        ‹
+        <span aria-hidden="true">‹</span>
       </button>
 
       <div class="modal-printings-grid">
@@ -388,16 +395,16 @@
       </div>
 
       <button
+        type="button"
         class="carousel-btn"
+        *ngIf="carouselPages"
         [disabled]="!carouselCanNext"
         (click)="carouselNext()"
-        title="Next"
+        aria-label="Next printings"
+        [title]="carouselCanNext ? 'Next printings' : 'Showing the last printings'"
       >
-        ›
+        <span aria-hidden="true">›</span>
       </button>
     </div>
   </div>
-
-  <!-- Resize handle -->
-  <div class="modal-resize-handle" (mousedown)="onResizeStart($event)"></div>
-</div>
+</ng-template>

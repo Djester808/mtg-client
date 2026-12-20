@@ -1,38 +1,10 @@
-@use '../../../styles/breakpoints' as *;
-@use '../../../styles/dialog' as *;
 @use '../../../styles/add-controls' as *;
+@use '../../../styles/controls' as *;
 
-// Projected into the card modal's title bar, beside the close button.
-// The type, radius and cursor are the shared action button's; this one is a compact title-bar
-// control, so with a mouse it drops the 44 px height and sets a smaller type size and padding of
-// its own. On touch it keeps the 44 px target.
+// Projected into the card modal's title bar, beside the close button. The shared button:
+// sentence case at the control label type, --ctl-h tall (36 px, 44 px on a phone or touch).
 .modal-title-btn {
-  @include dialog-action-btn;
-  min-height: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  font-size: calc(10px * var(--text-scale, 1));
-  padding: 4px 10px;
-  white-space: nowrap;
-  transition:
-    color 0.15s,
-    border-color 0.15s,
-    background 0.15s;
-
-  &:hover {
-    color: var(--accent-text);
-    border-color: var(--gold-dim);
-    background: var(--gold-glow);
-  }
-
-  // Compact with a mouse; a finger needs the full target (#374).
-  @include touch {
-    min-height: $tap-min;
-  }
+  @include ctl-button;
 }
 
 // ============================================================
