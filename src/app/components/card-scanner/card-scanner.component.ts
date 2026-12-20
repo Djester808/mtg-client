@@ -26,15 +26,10 @@ import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { LocationSelectComponent } from '../location-select/location-select.component';
 import { ScanTarget, ScannerSession } from './scanner-session';
+import { CardRegion, drawScanFrame, readAccent } from './scan-overlay';
+import { PrintingLabelPipe } from './printing-label.pipe';
 
 type ScanState = 'idle' | 'previewing' | 'result' | 'error';
-
-interface CardRegion {
-  x: number;
-  y: number;
-  w: number;
-  h: number; // video-pixel coords
-}
 
 /**
  * What the scanner hands back when the user adds the card: the card, the printing to
@@ -67,6 +62,7 @@ const ALPHA = 0.25; // smoothing factor for bounding box
     SetIconComponent,
     DialogFocusDirective,
     LocationSelectComponent,
+    PrintingLabelPipe,
   ],
   providers: [ScannerSession],
   templateUrl: './card-scanner.component.html',
@@ -116,6 +112,8 @@ export class CardScannerComponent implements OnDestroy {
   private detectCanvas: HTMLCanvasElement | null = null;
   private detectCtx: CanvasRenderingContext2D | null = null;
   private smoothed: CardRegion | null = null;
+  /** The frame's colour: the stylesheet's `--accent`, read when the camera starts. */
+  private accent = '';
   private stableCount = 0;
   private scanInFlight = false;
 
@@ -187,6 +185,7 @@ export class CardScannerComponent implements OnDestroy {
     this.detectCanvas.width = DW;
     this.detectCanvas.height = DH;
     this.detectCtx = this.detectCanvas.getContext('2d', { willReadFrequently: true })!;
+    this.accent = readAccent(this.overlayEl.nativeElement);
   }
 
   private runDetectionLoop(): void {
@@ -346,54 +345,7 @@ export class CardScannerComponent implements OnDestroy {
   }
 
   private drawOverlay(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    ctx.clearRect(0, 0, w, h);
-    if (!this.smoothed) return;
-
-    const { x, y, w: bw, h: bh } = this.smoothed;
-    const pad = 10; // padding around detected region
-    const rx = Math.max(0, x - pad);
-    const ry = Math.max(0, y - pad);
-    const rw = Math.min(w - rx, bw + pad * 2);
-    const rh = Math.min(h - ry, bh + pad * 2);
-
-    const color = this.analyzing ? 'rgba(200,160,80,1)' : 'rgba(200,160,80,0.85)';
-    const glow = this.analyzing ? 'rgba(200,160,80,0.4)' : 'rgba(200,160,80,0.2)';
-
-    // Glow
-    ctx.strokeStyle = glow;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(rx, ry, rw, rh);
-
-    // Main border
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.5;
-    if (this.analyzing) {
-      ctx.setLineDash([10, 6]);
-      ctx.lineDashOffset = (-Date.now() / 40) % 16;
-    } else {
-      ctx.setLineDash([]);
-    }
-    ctx.strokeRect(rx, ry, rw, rh);
-    ctx.setLineDash([]);
-
-    // Corner accents
-    const cs = 18;
-    ctx.strokeStyle = '#c8a050';
-    ctx.lineWidth = 3;
-    const corners: [number, number, number, number][] = [
-      [rx, ry, cs, 0], // TL
-      [rx + rw, ry, -cs, 0], // TR
-      [rx, ry + rh, cs, 0], // BL
-      [rx + rw, ry + rh, -cs, 0], // BR
-    ];
-    for (const [cx, cy, dx] of corners) {
-      const dy = cy === ry ? cs : -cs;
-      ctx.beginPath();
-      ctx.moveTo(cx + dx, cy);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx, cy + dy);
-      ctx.stroke();
-    }
+    drawScanFrame(ctx, w, h, this.smoothed, this.analyzing, this.accent, Date.now());
   }
 
   // ---- scan ------------------------------------------------
