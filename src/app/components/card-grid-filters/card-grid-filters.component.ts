@@ -83,6 +83,11 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Input() suggestions: string[] = [];
   @Input() binderCards: CollectionCardDto[] = [];
   @Input() placeholder = 'Filter cards…';
+  /**
+   * The field's accessible name, for a host whose placeholder is shorter than what the box
+   * does: the placeholder has to fit a phone's room, the name does not.
+   */
+  @Input() searchLabel = '';
 
   /**
    * Colour / type / CMC chips, the Set picker and the sort chips. A grid that only

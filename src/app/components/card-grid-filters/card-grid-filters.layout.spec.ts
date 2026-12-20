@@ -303,6 +303,44 @@ describe('Refused-query notice', () => {
 });
 
 /**
+ * MtgEngine#525: the narrow bar's name box kept a 52px gutter on its right, mirrored from the
+ * one the controls button needs on its left, so on a phone 52px of the row sat empty and the
+ * placeholder had 74px of room at 320px. The gutter now mirrors only once the box is at its
+ * 460px cap.
+ */
+describe('Narrow bar name box', () => {
+  beforeEach(() => TestBed.configureTestingModule({ imports: [HostComponent] }));
+
+  function narrowBar(width: number) {
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.componentInstance.width = width;
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const bar = fixture.nativeElement.querySelector('app-card-grid-filters') as HTMLElement;
+    const box = bar.querySelector('.filter-wrap')!.getBoundingClientRect();
+    const center = bar.querySelector('.cgf-center')!.getBoundingClientRect();
+    const button = bar.querySelector('.cgf-menu-btn')!.getBoundingClientRect();
+    fixture.nativeElement.remove();
+    fixture.destroy();
+    return { box, center, button };
+  }
+
+  for (const width of [320, 375, 414, 500]) {
+    it('fills the row beside the controls button at ' + width + 'px', () => {
+      const { box, center, button } = narrowBar(width);
+      expect(Math.round(center.right - box.right)).toBe(0);
+      expect(Math.round(box.left - button.right)).toBeLessThanOrEqual(8);
+    });
+  }
+
+  it('sits centred on the bar once it is at its 460px cap', () => {
+    const { box, center } = narrowBar(900);
+    expect(Math.round(box.width)).toBe(460);
+    expect(Math.abs(box.left - center.left - (center.right - box.right))).toBeLessThanOrEqual(1);
+  });
+});
+
+/**
  * The collection's bar (MtgEngine#309): Sort chips, the owned-copy filters and the
  * collection's wider right cluster. At 1520px on master its right cluster ran 215px past
  * the bar, the chips sat in a centred band away from the name box, and the owned-copy
