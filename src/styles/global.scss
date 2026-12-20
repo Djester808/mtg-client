@@ -730,8 +730,8 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
 }
 
 // The card modal's close, in its title bar beside Move to… (MtgEngine#424): the same control,
-// square, quiet inside the window. Global for the reason above: card-modal.component.scss is
-// over its budget.
+// square, quiet inside the window. Global because card-modal.component.scss is over its 16 kB
+// budget, and budgets count the CSS a component emits, mixins included.
 .modal-close-btn {
   @include ctl-button(quiet);
   @include ctl-square;
