@@ -20,10 +20,14 @@ export interface Viewport {
   height: number;
 }
 
-/** What the user has done to the window since it opened. */
+/**
+ * Where the user last put the window and the size they last gave it, if they did either.
+ * Kept apart from the box on screen, so a narrow browser window that pulls the box in does
+ * not move the user's own choice: widen the browser again and the window goes back to it.
+ */
 export interface UserGeometry {
-  moved: boolean;
-  sized: boolean;
+  place?: { x: number; y: number };
+  size?: { width: number; height: number };
 }
 
 /** The browser window, read when it is needed: a resize changes it under the modal. */
@@ -61,17 +65,18 @@ export function clampSize(width: number, height: number, v: Viewport): [number, 
  * The window after the viewport changed. One the user left alone opens again at the new
  * size. A size the user chose is kept within the limits; so is a place the user chose, pulled
  * back far enough that the right and bottom edges are on the glass. Otherwise it is centred.
+ * Both are read from the user's choice, never from the last box, so a squeeze is undone.
  */
-export function refitBox(box: ModalBox, v: Viewport, user: UserGeometry): ModalBox {
+export function refitBox(v: Viewport, user: UserGeometry): ModalBox {
   const opening = openingBox(v);
-  const [width, height] = user.sized
-    ? clampSize(box.width, box.height, v)
+  const [width, height] = user.size
+    ? clampSize(user.size.width, user.size.height, v)
     : [opening.width, opening.height];
-  if (!user.moved) return centred(width, height, v);
+  if (!user.place) return centred(width, height, v);
   return {
     width,
     height,
-    x: Math.max(0, Math.min(box.x, v.width - width)),
-    y: Math.max(0, Math.min(box.y, v.height - height)),
+    x: Math.max(0, Math.min(user.place.x, v.width - width)),
+    y: Math.max(0, Math.min(user.place.y, v.height - height)),
   };
 }

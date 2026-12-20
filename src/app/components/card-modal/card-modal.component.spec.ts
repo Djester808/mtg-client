@@ -152,6 +152,16 @@ describe('CardModalComponent', () => {
         .toEqual(['100px', '40px', '900px', '560px']);
     });
 
+    it('returns a dragged window to where the user put it once the window is wide again', () => {
+      drag(100, 40);
+      resizeTo(1000, 800);
+      expect(box()).toEqual(['100px', '100px', '900px', '680px']);
+      resizeTo(1280, 800);
+      expect(box())
+        .withContext('back at the place the user chose')
+        .toEqual(['290px', '100px', '900px', '680px']);
+    });
+
     it('stays centred after a press on the title bar that does not move it', () => {
       drag(0, 0);
       resizeTo(900, 800);
@@ -170,6 +180,10 @@ describe('CardModalComponent', () => {
       expect(box())
         .withContext('96% x 94% of the window')
         .toEqual(['20px', '21px', '960px', '658px']);
+      resizeTo(1280, 800);
+      expect(box())
+        .withContext('the size the user chose, not the squeezed one')
+        .toEqual(['140px', '24px', '1000px', '752px']);
     });
   });
 

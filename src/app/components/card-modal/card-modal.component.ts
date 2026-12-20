@@ -171,8 +171,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   isDragging = false;
   isResizing = false;
   /** Set by the first real move of a drag or a corner resize; a browser resize keeps them. */
-  // mutation-gate equivalent `{}`: undefined flags read as false, exactly like these.
-  private readonly userGeometry: UserGeometry = { moved: false, sized: false };
+  private readonly userGeometry: UserGeometry = {};
   private dragOffsetX = 0;
   private dragOffsetY = 0;
   private resizeStartX = 0;
@@ -271,7 +270,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    */
   @HostListener('window:resize')
   onWindowResize(): void {
-    this.box = refitBox(this.box, currentViewport(), this.userGeometry);
+    this.box = refitBox(currentViewport(), this.userGeometry);
   }
 
   // ---- Carousel -------------------------------------------------------
@@ -610,16 +609,16 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   // every pointer movement while the modal was open.
   private readonly onDocMouseMove = (e: MouseEvent): void => {
     if (this.isDragging) {
-      this.userGeometry.moved = true;
       const [x, y] = [e.clientX - this.dragOffsetX, e.clientY - this.dragOffsetY];
-      this.box = { ...this.box, x: Math.max(0, x), y: Math.max(0, y) };
+      this.userGeometry.place = { x: Math.max(0, x), y: Math.max(0, y) };
+      this.box = { ...this.box, ...this.userGeometry.place };
     }
     if (this.isResizing) {
-      this.userGeometry.sized = true;
       const d = (e.clientX - this.resizeStartX + (e.clientY - this.resizeStartY)) / 2;
       const v = currentViewport();
       const [width, height] = clampSize(this.resizeStartW + d, this.resizeStartH + d, v);
-      this.box = { ...this.box, width, height };
+      this.userGeometry.size = { width, height };
+      this.box = { ...this.box, ...this.userGeometry.size };
     }
     this.cdr.markForCheck();
   };
