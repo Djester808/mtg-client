@@ -503,6 +503,49 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
     expect(dispatch).toHaveBeenCalledWith(ForumActions.loadPosts());
     expect(navigate).toHaveBeenCalledWith(['/community/forum']);
   });
+
+  // A comment is gone for good once deleted, so one tap on Delete must not do it: it asks
+  // first, in the shared dialog (MtgEngine#539). Only the confirmation dispatches.
+  describe('Delete comment', () => {
+    const deleteAction = ForumActions.deleteComment({ postId: 'post-1', commentId: 'c1' });
+
+    async function tapDelete() {
+      const ctx = await render('player1');
+      const dispatch = spyOn(ctx.store, 'dispatch');
+      const el = ctx.fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLButtonElement>('.comment-actions .danger')!.click();
+      ctx.fixture.detectChanges();
+      // The dialog re-parents itself to <body>.
+      const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
+      return { ...ctx, dispatch, dialog };
+    }
+
+    it('sends nothing on the first tap and asks, with Cancel focused', async () => {
+      const { dispatch, dialog } = await tapDelete();
+      expect(dispatch).not.toHaveBeenCalledWith(deleteAction);
+      expect(dialog()!.getAttribute('role')).toBe('alertdialog');
+      expect(dialog()!.textContent).toContain('Delete comment?');
+      expect(document.activeElement).toBe(
+        document.querySelector('app-confirm-dialog .confirm-cancel'),
+      );
+    });
+
+    it('deletes that comment once confirmed, and closes the question', async () => {
+      const { fixture, dispatch, dialog } = await tapDelete();
+      document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-ok')!.click();
+      fixture.detectChanges();
+      expect(dispatch).toHaveBeenCalledOnceWith(deleteAction);
+      expect(dialog()).toBeNull();
+    });
+
+    it('keeps the comment when the question is cancelled', async () => {
+      const { fixture, dispatch, dialog } = await tapDelete();
+      document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-cancel')!.click();
+      fixture.detectChanges();
+      expect(dispatch).not.toHaveBeenCalledWith(deleteAction);
+      expect(dialog()).toBeNull();
+    });
+  });
 });
 
 describe('Forum detail public rows', () => {
