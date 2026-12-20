@@ -335,41 +335,45 @@
             </section>
 
             <!-- Nothing matches. Says which filters left nothing, and clears them with the
-                 token row's own Clear all (MtgEngine#404). -->
-            <div
-              class="empty-state no-results"
-              role="status"
-              *ngIf="filteredCards(col).length === 0 && filters.hasAny"
-            >
-              <ng-container *ngIf="filters.hasFacets; else searchOnly">
-                <p class="empty-title" *ngIf="filters.query.trim(); else facetsOnly">
-                  No cards match
-                  <ng-container *ngTemplateOutlet="quotedSearch"></ng-container> with these filters
-                </p>
-                <ng-template #facetsOnly>
-                  <p class="empty-title">No cards match these filters</p>
+                 token row's own Clear all (MtgEngine#404). The status region stays on the
+                 page and only its contents change: a region added already filled is often
+                 not announced. -->
+            <div class="no-results-live" role="status">
+              <div
+                class="empty-state no-results"
+                *ngIf="filteredCards(col).length === 0 && filters.hasAny"
+              >
+                <ng-container *ngIf="filters.hasFacets; else searchOnly">
+                  <p class="empty-title" *ngIf="filters.query.trim(); else facetsOnly">
+                    No cards match
+                    <ng-container *ngTemplateOutlet="quotedSearch"></ng-container> with these
+                    filters
+                  </p>
+                  <ng-template #facetsOnly>
+                    <p class="empty-title">No cards match these filters</p>
+                  </ng-template>
+                  <p class="empty-sub">Remove a filter above, or clear them all.</p>
+                  <button type="button" class="no-results-clear" (click)="clearFilters()">
+                    Clear all filters
+                  </button>
+                </ng-container>
+                <ng-template #searchOnly>
+                  <p class="empty-title">
+                    No cards match <ng-container *ngTemplateOutlet="quotedSearch"></ng-container>
+                  </p>
+                  <p class="empty-sub">Check the spelling, or clear the search.</p>
+                  <button type="button" class="no-results-clear" (click)="clearFilters()">
+                    Clear search
+                  </button>
                 </ng-template>
-                <p class="empty-sub">Remove a filter above, or clear them all.</p>
-                <button type="button" class="no-results-clear" (click)="clearFilters()">
-                  Clear all filters
-                </button>
-              </ng-container>
-              <ng-template #searchOnly>
-                <p class="empty-title">
-                  No cards match <ng-container *ngTemplateOutlet="quotedSearch"></ng-container>
-                </p>
-                <p class="empty-sub">Check the spelling, or clear the search.</p>
-                <button type="button" class="no-results-clear" (click)="clearFilters()">
-                  Clear search
-                </button>
-              </ng-template>
-              <!-- The quotes stay on the search's line; only the search itself ellipsizes. -->
-              <ng-template #quotedSearch>
-                <span class="no-results-query" [title]="filters.query"
-                  >"<span>{{ filters.query }}</span
-                  >"</span
-                >
-              </ng-template>
+                <!-- One line. A search too long for it ellipsizes in place of the closing quote,
+                   so no clipped space is left between the ellipsis and a quote. -->
+                <ng-template #quotedSearch>
+                  <span class="no-results-query" [title]="filters.query"
+                    >"{{ filters.query }}"</span
+                  >
+                </ng-template>
+              </div>
             </div>
           </div>
 

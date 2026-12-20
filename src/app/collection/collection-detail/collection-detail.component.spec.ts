@@ -645,6 +645,20 @@ describe('CollectionDetailComponent — no matching cards', () => {
     expect(button?.textContent?.trim()).toBe('Clear search');
   });
 
+  it('announces the result through a status region that was on the page before it filled', () => {
+    // A live region added already filled is often not read out; it must exist, empty, first.
+    const before = render('', ['Instant']);
+    const regions = Array.from(before.el.querySelectorAll<HTMLElement>('[role="status"]'));
+    const emptyText = new Map(regions.map((r) => [r, r.textContent!.trim()]));
+    // The bar marks the OnPush page when a filter changes; this spec sets the filters itself.
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    const after = render('', [], ['G']);
+    const live = after.empty!.closest<HTMLElement>('[role="status"]');
+    expect(live).not.toBeNull();
+    expect(emptyText.get(live!)).toBe('');
+    expect(live!.textContent).toContain('No cards match these filters');
+  });
+
   it('shows no empty message while the filters still match a card', () => {
     expect(render('', ['Instant']).empty).toBeNull();
   });
