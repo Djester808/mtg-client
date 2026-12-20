@@ -23,10 +23,12 @@ export class FocusFollowsMove {
     private readonly zone: NgZone,
   ) {}
 
-  /** Focus came to `el`. Remembered only when it is one of the moving controls. */
+  /**
+   * Focus came to `el`. Anything else on the page is remembered too, at index -1, which names
+   * no twin: focus that moved off the group is never pulled back to it.
+   */
   note(el: HTMLElement): void {
-    const index = this.controls().indexOf(el);
-    this.focused = index < 0 ? null : { el, index };
+    this.focused = { el, index: this.controls().indexOf(el) };
   }
 
   /**
