@@ -229,3 +229,73 @@ for (const host of HOSTS) {
     });
   }
 }
+
+// MtgEngine#523: with the Add Cards panel open, the bar's last control (Select) ended exactly on
+// the panel's left edge, because the open panel took the bar's right padding to 0 to match the
+// cards. The gap is the shared 8 px space step (--space-2), read here through a probe element so
+// the spec follows the token, and it must hold wherever the panel sits beside the bar.
+
+const PANEL_SWEEP = Array.from({ length: 65 }, (_, i) => 640 + i * 20); // 640 .. 1920
+
+/** The bar's right-most control against the open panel's left edge, and the --space-2 step. */
+function gapToPanel(page: Page) {
+  return page.evaluate(() => {
+    const bar = document.querySelector('app-card-grid-filters')!;
+    const panelEl = document.querySelector('app-card-search-panel.is-open')!;
+    const panel = panelEl.getBoundingClientRect();
+    const controls = Array.from(
+      bar.querySelectorAll<HTMLElement>('button, input, select, [role="button"]'),
+    )
+      .map((c) => c.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0);
+    const probe = document.createElement('div');
+    probe.style.paddingLeft = 'var(--space-2)';
+    document.body.append(probe);
+    const space = parseFloat(getComputedStyle(probe).paddingLeft) || 0;
+    probe.remove();
+    return {
+      // Below the nav breakpoint the panel is a fixed drawer over the page, not a neighbour.
+      beside: getComputedStyle(panelEl).position !== 'fixed',
+      gap: panel.left - Math.max(...controls.map((r) => r.right)),
+      panelLeft: panel.left,
+      space,
+    };
+  });
+}
+
+for (const [label, font, scale] of [
+  ['DejaVu Sans at 200% text', DEJAVU, '2'],
+  ['the system font at 200% text', null, '2'],
+  ['DejaVu Sans at 100% text', DEJAVU, '1'],
+  ['the system font at 100% text', null, '1'],
+] as const) {
+  test(`the collection bar ends a --space-2 step before the open Add Cards panel from 640 to 1920 px (${label})`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'one project sweeps the widths itself');
+    await openAddCardsPanel(page, context, { font, scale });
+    let beside = 0;
+    for (const width of PANEL_SWEEP) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(() =>
+        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+      );
+      const m = await gapToPanel(page);
+      if (m.beside) {
+        beside++;
+        expect.soft(m.space, `--space-2 resolves to a step at ${width}`).toBeGreaterThan(0);
+        expect
+          .soft(
+            m.gap,
+            `bar to panel edge (${m.panelLeft}) is ${m.gap}px, needs ${m.space} at ${width}`,
+          )
+          .toBeGreaterThanOrEqual(m.space);
+      }
+      // The #514 / #522 claim still holds with the room the gap takes.
+      expectRead(await measure(page), `with the panel open at ${width}`);
+    }
+    // 900 .. 1920 in 20 px steps: the sweep must reach the layout it is about.
+    expect(beside, 'widths at which the panel sits beside the bar').toBe(52);
+  });
+}

@@ -116,30 +116,16 @@
            what made the toolbar read as a black box. -->
       <div
         class="list-toolbar"
-        appScrollEdges
         *ngIf="totalCards(post, 'side') > 0 || totalCards(post, 'maybe') > 0"
       >
-        <!-- One board of N: the app's segmented control (ctl-segmented), the accent thumb
-             under the board on show. -->
-        <div
-          class="board-tabs"
-          role="group"
-          aria-label="Board"
-          [style.--seg-count]="boards(post).length"
-          [style.--seg-index]="boardIndex(post)"
-        >
-          <span class="ctl-seg-thumb" aria-hidden="true"></span>
-          <button
-            *ngFor="let board of boards(post)"
-            type="button"
-            class="board-tab"
-            [attr.aria-pressed]="activeTab === board.key"
-            [title]="board.title"
-            (click)="activeTab = board.key"
-          >
-            {{ board.label }} ({{ totalCards(post, board.key) }})
-          </button>
-        </div>
+        <!-- One board of N: the shared board switch, as on the deck page. Empty boards are
+             not offered here: a published list has nothing to add to them. -->
+        <app-board-switch
+          [boards]="boards(post)"
+          [counts]="boardCounts(post)"
+          [active]="activeTab"
+          (activeChange)="activeTab = $event"
+        ></app-board-switch>
       </div>
 
       <!-- The same bar the collection and deck grids use. Sort and the view toggle move

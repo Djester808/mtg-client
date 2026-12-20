@@ -1,0 +1,91 @@
+<div class="modal-printings-header">
+  <span class="modal-printings-title">
+    Printings
+    <span class="modal-printings-count" *ngIf="printings.length">({{ printings.length }})</span>
+    <span class="modal-printings-loading" *ngIf="!printings.length">loading…</span>
+  </span>
+  <!-- Paging only exists when the printings run past one page: a lone printing gets no
+       arrows rather than two disabled ones (MtgEngine#417). An arrow at the end stays
+       focusable (aria-disabled, not disabled), or a key press there would drop focus out of
+       the dialog; its title says why it does nothing. -->
+  <span class="carousel-nav" *ngIf="paged">
+    <span class="carousel-page-label"
+      >{{ start + 1 }}–{{ start + slice.length }} of {{ printings.length }}</span
+    >
+    <button
+      type="button"
+      class="carousel-btn"
+      [attr.aria-disabled]="canPrev ? null : 'true'"
+      (click)="prev()"
+      aria-label="Previous printings"
+      [title]="canPrev ? 'Previous printings' : 'Showing the first printings'"
+    >
+      <i class="bi bi-chevron-left" aria-hidden="true"></i>
+    </button>
+    <button
+      type="button"
+      class="carousel-btn"
+      [attr.aria-disabled]="canNext ? null : 'true'"
+      (click)="next()"
+      aria-label="Next printings"
+      [title]="canNext ? 'Next printings' : 'Showing the last printings'"
+    >
+      <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    </button>
+  </span>
+</div>
+
+<ul #row class="modal-printings-grid" role="list" aria-label="Printings">
+  <li
+    class="modal-printing-chip"
+    *ngFor="let p of slice; trackBy: byId"
+    [class.is-viewed]="p.scryfallId === viewedScryfallId"
+    [class.is-owned]="p.scryfallId === primaryScryfallId && ownsPrinting(p.scryfallId)"
+    [class.is-also-owned]="p.scryfallId !== primaryScryfallId && ownsPrinting(p.scryfallId)"
+  >
+    <button
+      type="button"
+      class="chip-select"
+      [attr.aria-current]="p.scryfallId === viewedScryfallId ? 'true' : null"
+      [attr.aria-label]="label(p)"
+      [title]="p.setName + (p.collectorNumber ? ' #' + p.collectorNumber : '')"
+      (click)="printingSelect.emit(p)"
+    >
+      <span
+        class="chip-thumb"
+        [style.backgroundImage]="
+          flipped && p.scryfallId === viewedScryfallId && p.imageUriNormalBack
+            ? 'url(' + p.imageUriNormalBack + ')'
+            : p.imageUriSmall
+              ? 'url(' + p.imageUriSmall + ')'
+              : 'none'
+        "
+      >
+        <span class="chip-placeholder" *ngIf="!p.imageUriSmall">◈</span>
+        <span class="chip-viewing-banner" *ngIf="p.scryfallId === viewedScryfallId">Viewing</span>
+        <span class="chip-owned-banner" *ngIf="ownsPrinting(p.scryfallId)">
+          <i class="bi bi-check-lg"></i> Owned
+        </span>
+      </span>
+      <span class="chip-code">
+        <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
+        {{ p.setCode.toUpperCase() }}
+      </span>
+      <span class="chip-num" *ngIf="p.collectorNumber">#{{ p.collectorNumber }}</span>
+    </button>
+    <!-- Beside the chip, not in it: a button cannot hold another. Over the thumb's corner. -->
+    <button
+      type="button"
+      class="chip-dfc-badge"
+      *ngIf="p.imageUriNormalBack"
+      [attr.aria-label]="
+        'Flip ' + p.setCode.toUpperCase() + (p.collectorNumber ? ' #' + p.collectorNumber : '')
+      "
+      [attr.aria-pressed]="flipped && p.scryfallId === viewedScryfallId"
+      title="Flip card"
+      (click)="printingFlip.emit(p)"
+    >
+      <span class="chip-dfc-glyph" aria-hidden="true">⟲</span>
+    </button>
+  </li>
+</ul>

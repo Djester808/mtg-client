@@ -1,7 +1,6 @@
 import { CardCommunityComponent } from '../card-community/card-community.component';
 import { inject } from '@angular/core';
 import { Subscription } from 'rxjs';
-import { CollectionOwnershipService } from '../../services/collection-ownership.service';
 import { OwnedCardBadgeComponent } from '../owned-card-badge/owned-card-badge.component';
 import {
   Component,
@@ -27,6 +26,7 @@ import {
 } from '../../models/card.models';
 import { CardHistoryPanelComponent } from '../card-history-panel/card-history-panel.component';
 import { CardPricesPanelComponent } from '../card-prices-panel/card-prices-panel.component';
+import { CardPrintingsComponent } from '../card-printings/card-printings.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { buildTypeLine } from '../../utils/card.utils';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
@@ -73,6 +73,7 @@ export interface PriceDelta {
     OracleSymbolsPipe,
     CardHistoryPanelComponent,
     CardPricesPanelComponent,
+    CardPrintingsComponent,
     SetIconComponent,
     DialogFocusDirective,
     TabKeysDirective,
@@ -85,15 +86,10 @@ export interface PriceDelta {
   hostDirectives: [ToBodyDirective],
 })
 export class CardModalComponent implements OnChanges, OnDestroy {
-  readonly ownership = inject(CollectionOwnershipService);
   /** The title bar's card name labels the dialog. */
   readonly titleId = `card-modal-title-${nextTitleId++}`;
   /** `$bp-nav`: below it the title pans, so it takes focus (see the template). */
   readonly breakpoints = inject(BreakpointsService);
-  ownsPrinting(id: string): boolean {
-    const count = this.ownership.count(this.card?.oracleId ?? '', id);
-    return !!count && count.normal + count.foil + count.etched > 0;
-  }
   @Input() commanderOracleId: string | null = null;
   @Input() card: CardDto | null = null;
   @Input() printings: PrintingDto[] = [];
@@ -195,9 +191,6 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   private readonly LENS_SIZE = 220;
   private readonly ZOOM = 3;
 
-  readonly CAROUSEL_PAGE = 5;
-  carouselStart = 0;
-
   /**
    * True once a close has been requested: the template adds `.is-closing`, which plays the
    * exit animation, and only after it finishes do we emit `closed` so the parent unmounts us.
@@ -235,7 +228,6 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     if (changes['card']) {
       this.rulingsRequest?.unsubscribe();
       this.rulingsLoading = false;
-      this.carouselStart = 0;
       this.infoTab = 'details';
       const oracleId = this.card?.oracleId;
       if (!oracleId) {
@@ -271,38 +263,6 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   @HostListener('window:resize')
   onWindowResize(): void {
     this.box = refitBox(currentViewport(), this.userGeometry);
-  }
-
-  // ---- Carousel -------------------------------------------------------
-
-  private carouselMemo: { printings: PrintingDto[]; start: number; value: PrintingDto[] } | null =
-    null;
-
-  get carouselSlice(): PrintingDto[] {
-    const m = this.carouselMemo;
-    if (m && m.printings === this.printings && m.start === this.carouselStart) return m.value;
-    const value = this.printings.slice(this.carouselStart, this.carouselStart + this.CAROUSEL_PAGE);
-    this.carouselMemo = { printings: this.printings, start: this.carouselStart, value };
-    return value;
-  }
-  /** More printings than one page holds, so the carousel has arrows. */
-  get carouselPages(): boolean {
-    return this.printings.length > this.CAROUSEL_PAGE;
-  }
-  get carouselCanPrev(): boolean {
-    return this.carouselStart > 0;
-  }
-  get carouselCanNext(): boolean {
-    return this.carouselStart + this.CAROUSEL_PAGE < this.printings.length;
-  }
-  carouselPrev(): void {
-    this.carouselStart = Math.max(0, this.carouselStart - this.CAROUSEL_PAGE);
-  }
-  carouselNext(): void {
-    this.carouselStart = Math.min(
-      Math.max(0, this.printings.length - this.CAROUSEL_PAGE),
-      this.carouselStart + this.CAROUSEL_PAGE,
-    );
   }
 
   // ---- Derived card data ----------------------------------------------
@@ -543,8 +503,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     this.flippedChange.emit(false);
   }
 
-  flipToPrintingBack(p: PrintingDto, e: MouseEvent): void {
-    e.stopPropagation();
+  /** A printing's own flip: view that printing's back, or turn the viewed one over. */
+  flipToPrintingBack(p: PrintingDto): void {
     if (this.viewedScryfallId === p.scryfallId) {
       this.flipped = !this.flipped;
       this.flippedChange.emit(this.flipped);
