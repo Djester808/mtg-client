@@ -1,9 +1,11 @@
-@use '../../../styles/breakpoints' as bp;
+@use '../../../styles/controls' as *;
 :host {
   display: grid;
   gap: 8px;
   min-width: 0;
-  margin: 16px 0;
+  // Inset like the panel's Notes block beside it; flush, the bordered controls touched the
+  // screen edge on a phone.
+  margin: 16px;
 }
 .label {
   font-size: 12px;
@@ -17,10 +19,8 @@ p {
     color: #f87171;
   }
 }
+// The shared button (36 px with a mouse, 44 px on touch). This hand-rolled copy only showed
+// its edge once its undefined --border-color became --ctl-border (MtgEngine#509).
 button {
-  min-height: bp.$tap-min;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: inherit;
+  @include ctl-button;
 }
