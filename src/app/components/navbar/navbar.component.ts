@@ -1,21 +1,22 @@
 import {
+  AfterViewInit,
   Component,
   ChangeDetectionStrategy,
   ElementRef,
   HostListener,
+  NgZone,
+  OnDestroy,
   inject,
   computed,
-  effect,
   signal,
   viewChild,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, DOCUMENT } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { BreakpointsService } from '../../shared/breakpoints.service';
 import { UserAvatarComponent } from '../user-avatar/user-avatar.component';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { ProfileApiService } from '../../services/profile-api.service';
@@ -38,7 +39,7 @@ interface NavLink {
   styleUrls: ['./navbar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class NavbarComponent {
+export class NavbarComponent implements AfterViewInit, OnDestroy {
   readonly preferences = inject(UiPreferencesService);
   private readonly verification = inject(EmailVerificationService);
   /**
@@ -87,7 +88,7 @@ export class NavbarComponent {
   );
 
   /**
-   * Below $bp-nav the bar collapses into a drawer, which renders this same list. One
+   * Where the bar folds, a drawer renders this same list. One
    * array rather than two blocks of markup: the links were about to exist twice, and a
    * destination added to only one of them is a bug that is invisible on whichever width
    * you happen to be developing at.
@@ -106,10 +107,17 @@ export class NavbarComponent {
 
   menuOpen = signal(false);
 
+  private readonly menuToggle = viewChild<ElementRef<HTMLButtonElement>>('menuToggle');
+  private readonly zone = inject(NgZone);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly document = inject(DOCUMENT);
+  private foldWatch?: ResizeObserver;
+  /** A control in the bar that lost focus by being hidden, until the fold watch places it. */
+  private hiddenFocus: HTMLElement | null = null;
+
   constructor(
     private store: Store,
     private profiles: ProfileApiService,
-    breakpoints: BreakpointsService,
   ) {
     // Load the profile once signed in, and drop it on the way out so the next account
     // does not briefly wear the last one's face. Failure is silent on purpose: the bar
@@ -123,25 +131,57 @@ export class NavbarComponent {
         this.profiles.getMyProfile().subscribe({ error: () => undefined });
       }
     });
+  }
 
-    // Above $bp-nav the drawer is `display: none` and the toggle is gone with it, so an
-    // open menu up there is a state nothing renders and nothing can close — and it does
-    // not stay invisible. Open the menu on a narrow window, widen it, narrow it again, and
-    // the drawer came back on its own with the toggle still showing its X. Dragging a
-    // window across the breakpoint crosses it several times, which flicked the drawer open
-    // and shut on each crossing.
-    //
-    // Closing it on the way up is the fix: the state cannot go stale if it cannot survive
-    // the trip.
-    effect(
-      () => {
-        if (!breakpoints.isNavCollapsed()) {
-          this.menuOpen.set(false);
-          this.accountOpen.set(false);
-        }
-      },
-      { allowSignalWrites: true },
+  /**
+   * Once the bar unfolds the drawer is `display: none` and the toggle is gone with it, so an
+   * open menu is a state nothing renders and nothing can close — and it does not stay
+   * invisible. Open the menu on a narrow window, widen it, narrow it again, and the drawer
+   * came back on its own with the toggle still showing its X; meanwhile the open drawer
+   * kept the page inert. Folding hides the account button the same way, with its menu.
+   *
+   * The bar folds on its words, not on a window width (MtgEngine#536): the text size and
+   * the font move the point, so no media query can say when. The toggle can — it is drawn
+   * exactly while the bar is folded — so its box is what is watched.
+   */
+  ngAfterViewInit(): void {
+    this.foldWatch = new ResizeObserver(([entry]) =>
+      this.zone.run(() => {
+        const folded = entry.contentRect.width > 0;
+        if (folded) this.accountOpen.set(false);
+        else this.menuOpen.set(false);
+        this.keepFocusInSight(folded);
+      }),
     );
+    this.foldWatch.observe(this.menuToggle()!.nativeElement);
+  }
+
+  /**
+   * A change of shape hides the half of the bar that had focus (a link, the account menu, the
+   * drawer), and the browser drops focus to the page, so the next Tab starts again from the
+   * top. Focus moves to what now stands for it: the menu button once the bar folds, and the
+   * same destination in the bar (or its first link) once it unfolds.
+   */
+  private keepFocusInSight(folded: boolean): void {
+    // Folding fades the links and the account cluster out over 160ms, so focus is still on
+    // them here; unfolding hides the drawer at once and the toggle only after its fade, so the
+    // browser has already dropped focus to the page and focusout kept where it was.
+    const gone = folded ? '.nav-links, .nav-settings, .account-menu' : '.mobile-nav, .nav-toggle';
+    const active = this.document.activeElement as HTMLElement | null;
+    const lost = active === this.document.body ? this.hiddenFocus : active;
+    this.hiddenFocus = null;
+    if (!lost?.closest(gone) || !this.host.nativeElement.contains(lost)) return;
+    const bar = this.host.nativeElement.querySelector<HTMLElement>('.top-bar')!;
+    const href = lost.getAttribute('href');
+    const twin = href && bar.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`);
+    const target = folded
+      ? this.menuToggle()!.nativeElement
+      : twin || bar.querySelector<HTMLElement>('.nav-links a')!;
+    target.focus();
+  }
+
+  ngOnDestroy(): void {
+    this.foldWatch?.disconnect();
   }
 
   toggleAccount(): void {
@@ -167,8 +207,16 @@ export class NavbarComponent {
     this.menuOpen.set(false);
   }
 
+  /** Remembers a control in the bar that focus left for nowhere, as a hidden one does. */
+  @HostListener('focusout', ['$event'])
+  onFocusOut(event: FocusEvent): void {
+    this.hiddenFocus = event.relatedTarget === null ? (event.target as HTMLElement) : null;
+  }
+
   @HostListener('document:click', ['$event'])
   onDocumentClick(e: MouseEvent): void {
+    // A click on the page also leaves focus nowhere; that was the user, not the bar's shape.
+    this.hiddenFocus = null;
     const target = e.target as HTMLElement;
     if (!target.closest('.account-menu')) {
       this.accountOpen.set(false);
