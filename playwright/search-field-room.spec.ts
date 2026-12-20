@@ -21,12 +21,23 @@ interface Host {
   route: string;
   /** The field this page must draw, so a selector that finds none cannot pass. */
   field: string;
+  /**
+   * The request every typed value sends once its debounce runs out, on a page that takes the
+   * field away until the answer lands (the commanders list hides its filter row while it
+   * reloads). The field is measured after that answer, not in the gap (MtgEngine#624).
+   */
+  reloads?: string;
 }
 
 const HOSTS: Host[] = [
   { name: 'home', route: 'home', field: 'app-home .search-input' },
   { name: 'community decks', route: 'forum', field: 'app-forum-list .si-input' },
-  { name: 'commanders', route: 'commanders', field: 'app-commander-list .si-input' },
+  {
+    name: 'commanders',
+    route: 'commanders',
+    field: 'app-commander-list .si-input',
+    reloads: '**/api/commanders**',
+  },
   { name: 'players', route: 'players', field: 'app-players-list .si-input' },
   { name: 'knowledge base', route: 'kb', field: 'app-kb .si-input' },
 ];
@@ -89,12 +100,19 @@ for (const host of HOSTS) {
     await open(page, context, host);
     const input = page.locator(host.field);
     await expect(input).toBeVisible();
+    /** Types a value and, on a page that reloads for a new one, waits for the answer. */
+    const type = async (value: string) => {
+      const changes = (await input.inputValue()) !== value;
+      const answered = host.reloads && changes ? page.waitForResponse(host.reloads) : undefined;
+      await input.fill(value);
+      await answered;
+    };
     for (const scale of [1, 2]) {
       await setLook(page, { font: DEJAVU, scale });
       await settle(page);
       const at = `${host.name} at ${scale * 100}%`;
 
-      await input.fill('');
+      await type('');
       const empty = await read(input);
       if (scale === 1) {
         expect(
@@ -109,7 +127,7 @@ for (const host of HOSTS) {
       }
 
       // With a value typed the clear button joins the buttons the text must stay clear of.
-      await input.fill(LONG_VALUE);
+      await type(LONG_VALUE);
       await settle(page);
       const typed = await read(input);
       expect(typed.covers.length, `buttons drawn over the field at ${at}`).toBeGreaterThan(0);
