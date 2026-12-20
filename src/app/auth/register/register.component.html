@@ -13,15 +13,10 @@
     </p>
 
     <form [formGroup]="form" (ngSubmit)="submit()" class="auth-form flex flex-col gap-5">
-      <div class="flex flex-col gap-1.5">
-        <label
-          class="font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.12em] uppercase text-parchment-muted"
-          for="username"
-        >
+      <div class="field-group">
+        <label class="field-label" for="username">
           Username
-          <span class="font-body font-normal normal-case tracking-normal text-parchment-faint"
-            >(3–32 letters, numbers or underscores)</span
-          >
+          <span class="field-label-hint">(3–32 letters, numbers or underscores)</span>
         </label>
         <input
           id="username"
@@ -33,12 +28,8 @@
         />
       </div>
 
-      <div class="flex flex-col gap-1.5">
-        <label
-          class="font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.12em] uppercase text-parchment-muted"
-          for="email"
-          >Email</label
-        >
+      <div class="field-group">
+        <label class="field-label" for="email">Email</label>
         <input
           id="email"
           class="field-input"
@@ -49,15 +40,10 @@
         />
       </div>
 
-      <div class="flex flex-col gap-1.5">
-        <label
-          class="font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.12em] uppercase text-parchment-muted"
-          for="password"
-        >
+      <div class="field-group">
+        <label class="field-label" for="password">
           Password
-          <span class="font-body font-normal normal-case tracking-normal text-parchment-faint"
-            >(8–128 characters)</span
-          >
+          <span class="field-label-hint">(8–128 characters)</span>
         </label>
         <input
           id="password"
@@ -67,23 +53,24 @@
           autocomplete="new-password"
           placeholder="••••••••"
         />
+        <p class="field-hint" aria-live="polite">Password strength: {{ passwordStrength }}</p>
       </div>
 
-      <p class="auth-strength" aria-live="polite">Password strength: {{ passwordStrength }}</p>
-      <label class="confirm-label" for="confirmPassword">Confirm password</label>
-      <input
-        id="confirmPassword"
-        class="field-input"
-        type="password"
-        formControlName="confirmPassword"
-        autocomplete="new-password"
-      />
-      <p
-        class="auth-error"
-        *ngIf="form.controls.confirmPassword.touched && form.hasError('passwordMismatch')"
-      >
-        Passwords must match.
-      </p>
+      <div class="field-group">
+        <label class="field-label" for="confirmPassword">Confirm password</label>
+        <input
+          id="confirmPassword"
+          class="field-input"
+          type="password"
+          formControlName="confirmPassword"
+          autocomplete="new-password"
+          [attr.aria-invalid]="showMismatch ? 'true' : null"
+          [attr.aria-describedby]="showMismatch ? 'confirmPassword-error' : null"
+        />
+        <p class="auth-error field-error" id="confirmPassword-error" *ngIf="showMismatch">
+          Passwords must match.
+        </p>
+      </div>
       <details class="auth-terms">
         <summary>Read the terms of use</summary>
         <pre>{{ termsText }}</pre>
@@ -91,10 +78,7 @@
       <label class="terms-choice"
         ><input type="checkbox" formControlName="acceptedTerms" /> I accept the terms of use</label
       >
-      <p
-        class="auth-error text-[length:calc(13px*var(--text-scale,1))] text-[#e74c3c] text-center m-0"
-        *ngIf="error$ | async as error"
-      >
+      <p class="auth-error field-error text-center" *ngIf="error$ | async as error">
         {{ error }}
       </p>
 
