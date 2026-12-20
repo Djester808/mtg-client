@@ -16,6 +16,11 @@
 //   $bp-phone (640)  Below this there is no room for two of anything: side-by-side
 //                    panels become sheets, and multi-column grids become one column.
 //   $bp-wide (1200)  The two-pane grid+panel layout only really works above this.
+//   $bp-short (540)  A height, not a width: a phone held sideways (375-430px) or a laptop
+//                    window at large text. Below it, chrome that pins or fills the screen
+//                    scrolls away instead, so the cards keep the height (MtgEngine#510,
+//                    #534). One line for every page, through `short()`; on its side
+//                    the page also spends its spare width, through `short-landscape()`.
 //
 // Use the mixins rather than raw queries — `upto()` subtracts a hair so a rule and its
 // `from()` counterpart can never both match at exactly the boundary width.
@@ -23,11 +28,6 @@
 $bp-phone: 640px;
 $bp-nav: 900px;
 $bp-wide: 1200px;
-
-// The one height line. A phone on its side is 320-430px tall: under the 52px navbar that
-// leaves 268-378px, less than a detail page's header alone, so a page laid out for a
-// portrait phone showed its header and no card at all (MtgEngine#534). Below this height,
-// in landscape, a page spends its spare width instead of its missing height.
 $bp-short: 540px;
 
 // The smallest comfortable touch target. 44px is Apple's HIG floor and near enough to
@@ -97,10 +97,21 @@ $ctl-pointer: 36px;
   }
 }
 
-/// A short landscape screen: a phone on its side, or a window as short. See $bp-short.
-@mixin short-landscape {
-  @media (max-height: #{$bp-short - 0.02px}) and (orientation: landscape) {
+/// Styles for a short window: at or below $bp-short of height.
+@mixin short {
+  @media (max-height: $bp-short) {
     @content;
+  }
+}
+
+/// `short()` on its side: a phone held sideways, or a window as short and wider than tall.
+/// A 667 x 375 phone leaves 323px under the navbar, less than a detail page's header alone,
+/// so the page spends its spare width instead (MtgEngine#534).
+@mixin short-landscape {
+  @include short {
+    @media (orientation: landscape) {
+      @content;
+    }
   }
 }
 
