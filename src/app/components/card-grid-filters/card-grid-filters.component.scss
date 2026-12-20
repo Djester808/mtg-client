@@ -626,5 +626,15 @@
       grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 6px;
     }
+    // A phone fills the second row; with a pointer the row keeps each control at its own
+    // width, packed from the search box's left edge (MtgEngine#406: View stretched to 260 px
+    // and left a 150 px hole before Select).
+    @include from($bp-phone) {
+      .cgf-row {
+        grid-template-areas: 'center center center center' 'facets view select .';
+        grid-template-columns: auto auto auto minmax(0, 1fr);
+        gap: 8px;
+      }
+    }
   }
 }

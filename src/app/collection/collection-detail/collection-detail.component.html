@@ -16,7 +16,7 @@
       <button
         type="button"
         class="header-cover"
-        [disabled]="offline()"
+        appNeedsConnection
         (click)="openDetailCoverPicker()"
         [attr.aria-label]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
         [title]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
@@ -49,7 +49,7 @@
         <button
           type="button"
           class="scan-btn-header"
-          [disabled]="offline()"
+          appNeedsConnection
           toolsActions
           (click)="showScanner = true"
           title="Scan a card with your camera"
@@ -60,7 +60,8 @@
         <button
           type="button"
           class="add-btn"
-          [disabled]="offline() && !showSearchPanel"
+          appNeedsConnection
+          [keepOnOffline]="showSearchPanel"
           toolsActions
           *ngIf="!swapMode"
           [class.is-active]="showSearchPanel"
@@ -162,7 +163,8 @@
             type="button"
             [attr.aria-pressed]="moves.selectMode"
             (click)="moves.toggleSelectMode()"
-            [disabled]="offline() && !moves.selectMode"
+            appNeedsConnection
+            [keepOnOffline]="moves.selectMode"
             title="Select several cards to move at once"
           >
             <i class="bi bi-check2-square" aria-hidden="true"></i> Select
@@ -205,7 +207,7 @@
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         <p class="empty-title">No cards yet</p>
         <p class="empty-sub">Click "Add cards" to search and add cards to your collection.</p>
-        <button class="add-btn-primary" [disabled]="offline()" (click)="toggleSearchPanel()">
+        <button class="add-btn-primary" appNeedsConnection (click)="toggleSearchPanel()">
           + Add cards
         </button>
       </div>
@@ -437,14 +439,7 @@
         <div side-list-header class="side-list-header">
           <div class="side-list-title-row">
             <span class="side-list-title">Collection</span>
-            <button
-              class="swap-exit-btn"
-              (click)="toggleSwapMode()"
-              [title]="layout === 'list' ? 'Back to list view' : 'Back to grid view'"
-            >
-              <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
-              {{ layout === 'list' ? 'List' : 'Grid' }}
-            </button>
+            <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
           </div>
           <span class="side-list-count"
             >{{ col.pageData?.totalRows ?? col.cards.length }} card{{
@@ -542,7 +537,7 @@
 <ng-template #tileControls let-card>
   <!-- A dropdown that can only ever pick what is already selected is noise; one printing
        renders as a plain label instead. -->
-  <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only">
+  <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only" [title]="only">
     <app-set-icon [setCode]="card.cardDetails?.setCode"></app-set-icon>
     {{ only }}
   </span>
@@ -562,19 +557,19 @@
       <button
         class="ctrl-btn ctrl-dec"
         (click)="decrementNormal(card)"
-        [disabled]="offline()"
+        appNeedsConnection
         title="Remove regular"
         [attr.aria-label]="'Remove regular ' + (card.cardDetails?.name ?? '')"
       >
         −
       </button>
       <span class="ctrl-label"
-        ><i class="bi bi-layers" aria-hidden="true"></i> {{ card.quantity }}</span
+        ><i class="bi bi-layers ctrl-glyph" aria-hidden="true"></i> {{ card.quantity }}</span
       >
       <button
         class="ctrl-btn ctrl-inc"
         (click)="incrementNormal(card)"
-        [disabled]="offline()"
+        appNeedsConnection
         title="Add regular"
         [attr.aria-label]="'Add regular ' + (card.cardDetails?.name ?? '')"
       >
@@ -586,17 +581,19 @@
       <button
         class="ctrl-btn ctrl-dec"
         (click)="decrementFoil(card)"
-        [disabled]="offline()"
+        appNeedsConnection
         title="Remove foil"
         [attr.aria-label]="'Remove foil ' + (card.cardDetails?.name ?? '')"
       >
         −
       </button>
-      <span class="ctrl-label ctrl-label-foil">✦ {{ card.quantityFoil }}</span>
+      <span class="ctrl-label ctrl-label-foil"
+        ><span class="ctrl-glyph" aria-hidden="true">✦</span> {{ card.quantityFoil }}</span
+      >
       <button
         class="ctrl-btn ctrl-inc"
         (click)="incrementFoil(card)"
-        [disabled]="offline()"
+        appNeedsConnection
         title="Add foil"
         [attr.aria-label]="'Add foil ' + (card.cardDetails?.name ?? '')"
       >

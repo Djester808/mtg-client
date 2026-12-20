@@ -87,7 +87,7 @@ export const CollectionActions = createActionGroup({
       card: CollectionCardDto;
       summary: CollectionSummary | null;
     }>(),
-    'Update Card Failure': props<{ collectionId: string; error: string }>(),
+    'Update Card Failure': props<{ collectionId: string; cardId: string; error: string }>(),
 
     // Remove card
     'Remove Card': props<{ collectionId: string; cardId: string }>(),

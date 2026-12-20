@@ -77,10 +77,9 @@ describe('OfflineNoticeService', () => {
 
   it('says when the lists on screen were saved, and that the device is offline', () => {
     const savedAt = new Date(2026, 11, 14, 9, 30).getTime();
-    const time = new Date(savedAt).toLocaleString(undefined, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
+    const time = new Date(savedAt)
+      .toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+      .replace(/\s/g, ' ');
     onLine.and.returnValue(false);
     start().showingSaved(savedAt);
 
@@ -92,7 +91,42 @@ describe('OfflineNoticeService', () => {
   it('says the server cannot be reached, not "offline", when the device is online', () => {
     start().showingSaved(new Date(2026, 5, 1).getTime());
 
-    expect(toasts.status()).toMatch(/^Can’t reach the server\. Showing lists saved Jun 1, 2026/);
+    expect(toasts.status()).toMatch(/^Can’t reach the server\. Showing lists saved Jun 1, 2026/);
+  });
+
+  it('keeps the saved date and time on one line: no space in them a line could break at', () => {
+    start().showingSaved(new Date(2026, 11, 16, 10, 8).getTime());
+
+    const time = /saved (.+)\. Changes/.exec(toasts.status()!)![1];
+    expect(time).toContain('2026');
+    expect(time).not.toMatch(/[    \t]/);
+  });
+
+  it('says the server cannot be reached when a request never got there', () => {
+    const notice = start();
+
+    notice.serverUnreachable();
+
+    expect(notice.offline()).toBeTrue();
+    expect(toasts.status()).toBe('Can’t reach the server. Changes won’t save until it’s back.');
+  });
+
+  it('says the device is offline, not that the server is down, when a request fails with no connection', () => {
+    const notice = start();
+    onLine.and.returnValue(false);
+
+    notice.serverUnreachable();
+
+    expect(toasts.status()).toBe(OFFLINE);
+  });
+
+  it('leaves a notice already up in place when a request then fails to reach the server', () => {
+    onLine.and.returnValue(false);
+    const notice = start();
+
+    notice.serverUnreachable();
+
+    expect(toasts.status()).toBe(OFFLINE);
   });
 
   it('keeps the saved-copy notice when the browser then reports the drop', () => {

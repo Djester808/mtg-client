@@ -13,18 +13,18 @@
       <h1>My Decks</h1>
     </div>
     <div class="header-actions">
-      <button class="import-btn" [disabled]="offline()" (click)="openImportModal()">
+      <button class="import-btn" appNeedsConnection (click)="openImportModal()">
         <i class="bi bi-download" aria-hidden="true"></i> Import
       </button>
       <a
         class="import-btn"
         role="link"
-        [attr.aria-disabled]="offline()"
+        appNeedsConnection
         [routerLink]="offline() ? null : '/deck/build'"
       >
         <i class="bi bi-stars" aria-hidden="true"></i> Build with AI
       </a>
-      <button class="create-btn" [disabled]="offline()" (click)="openCreateForm()">
+      <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
         <i class="bi bi-plus" aria-hidden="true"></i> New Deck
       </button>
     </div>
@@ -32,117 +32,129 @@
 
   <!-- Content -->
   <div class="list-content">
-    <div class="loading-state" *ngIf="loading$ | async">Loading decks…</div>
+    <!-- Did not load: not the same as having none, so it must not say "No decks yet" (#447).
+         A retry keeps the panel up, busy, until the load settles. -->
+    <app-load-error
+      *ngIf="listLoadFailed(); else listStates"
+      heading="Your decks didn't load"
+      message="Check your connection and try again. Your decks are safe."
+      [busy]="(loading$ | async) === true"
+      (action)="retry()"
+    />
 
-    <ng-container *ngIf="(loading$ | async) === false">
-      <!-- Empty state -->
-      <div class="empty-state" *ngIf="sortedDecks.length === 0">
-        <div class="empty-icon"><i class="bi bi-collection"></i></div>
-        <p class="empty-title">No decks yet</p>
-        <p class="empty-sub">Build your first deck to start playing.</p>
-        <button class="create-btn" [disabled]="offline()" (click)="openCreateForm()">
-          + New Deck
-        </button>
-        <a
-          class="import-btn"
-          role="link"
-          [attr.aria-disabled]="offline()"
-          [routerLink]="offline() ? null : '/deck/build'"
-          >Or build one with AI</a
-        >
-      </div>
+    <ng-template #listStates>
+      <div class="loading-state" *ngIf="loading$ | async">Loading decks…</div>
 
-      <!-- Grid -->
-      <div class="deck-grid" *ngIf="sortedDecks.length > 0">
-        <div
-          class="deck-card"
-          appNameClamp=".deck-name"
-          #nameClamp="appNameClamp"
-          *ngFor="let deck of sortedDecks; trackBy: trackById"
-          [attr.data-deck-id]="deck.id"
-          draggable="true"
-          [class.is-dragging]="dragDeckId === deck.id"
-          [class.is-drag-over]="dragOverDeckId === deck.id"
-          [class.is-pending]="deleting().has(deck.id)"
-          [attr.aria-busy]="deleting().has(deck.id) || null"
-          (dragstart)="onDeckDragStart(deck, $event)"
-          (dragover)="onDeckDragOver(deck, $event)"
-          (drop)="onDeckDrop(deck, $event)"
-          (dragend)="onDeckDragEnd()"
-        >
-          <!-- Cover art -->
-          <app-tile-art class="deck-cover" [src]="coverUri(deck)">
-            <i class="no-cover-icon bi bi-image"></i>
-          </app-tile-art>
+      <ng-container *ngIf="(loading$ | async) === false">
+        <!-- Empty state -->
+        <div class="empty-state" *ngIf="sortedDecks.length === 0">
+          <div class="empty-icon"><i class="bi bi-collection"></i></div>
+          <p class="empty-title">No decks yet</p>
+          <p class="empty-sub">Build your first deck to start playing.</p>
+          <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
+            + New Deck
+          </button>
+          <a
+            class="import-btn"
+            role="link"
+            appNeedsConnection
+            [routerLink]="offline() ? null : '/deck/build'"
+            >Or build one with AI</a
+          >
+        </div>
 
-          <div class="deck-info">
-            <!-- Name or rename input. The name is the tile's link, stretched over the tile
+        <!-- Grid -->
+        <div class="deck-grid" *ngIf="sortedDecks.length > 0">
+          <div
+            class="deck-card"
+            appNameClamp=".deck-name"
+            #nameClamp="appNameClamp"
+            *ngFor="let deck of sortedDecks; trackBy: trackById"
+            [attr.data-deck-id]="deck.id"
+            draggable="true"
+            [class.is-dragging]="dragDeckId === deck.id"
+            [class.is-drag-over]="dragOverDeckId === deck.id"
+            [class.is-pending]="deleting().has(deck.id)"
+            [attr.aria-busy]="deleting().has(deck.id) || null"
+            (dragstart)="onDeckDragStart(deck, $event)"
+            (dragover)="onDeckDragOver(deck, $event)"
+            (drop)="onDeckDrop(deck, $event)"
+            (dragend)="onDeckDragEnd()"
+          >
+            <!-- Cover art -->
+            <app-tile-art class="deck-cover" [src]="coverUri(deck)">
+              <i class="no-cover-icon bi bi-image"></i>
+            </app-tile-art>
+
+            <div class="deck-info">
+              <!-- Name or rename input. The name is the tile's link, stretched over the tile
                  (the collection list's pattern), so Tab, Enter, middle-click and open-in-new-tab
                  all work. -->
-            <h2 class="deck-name" *ngIf="renamingDeckId !== deck.id">
-              <a
-                class="deck-link"
-                [routerLink]="['/deck', deck.id]"
-                [attr.aria-disabled]="deleting().has(deck.id) || null"
-                [attr.tabindex]="deleting().has(deck.id) ? -1 : null"
-                >{{ deck.name }}</a
-              >
-            </h2>
-            <app-name-clamp-toggle *ngIf="nameClamp.clamped()" [clamp]="nameClamp" />
-            <input
-              *ngIf="renamingDeckId === deck.id"
-              class="rename-input"
-              aria-label="Deck name"
-              [(ngModel)]="renameDraft"
-              (click)="$event.stopPropagation()"
-              (keydown.enter)="$event.preventDefault(); commitRename(deck)"
-              (keydown.escape)="cancelRename()"
-              (blur)="commitRename(deck, $event.relatedTarget === null)"
-              autofocus
-            />
-
-            <div class="deck-meta">
-              <span class="card-count" *ngIf="!deleting().has(deck.id); else deletingNote"
-                >{{ deck.cardCount }} card{{ deck.cardCount !== 1 ? 's' : '' }}</span
-              >
-              <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
-              <span class="format-badge" *ngIf="deck.format">{{
-                deck.format === 'commander' ? 'CMDR' : deck.format
-              }}</span>
-
-              <div class="deck-actions" (click)="$event.stopPropagation()">
-                <!-- 3-dot menu button -->
-                <button
-                  #menuBtn
-                  type="button"
-                  class="menu-btn"
-                  [disabled]="deleting().has(deck.id)"
-                  (click)="toggleMenu($event, deck.id)"
-                  [attr.aria-label]="'Options for ' + deck.name"
-                  aria-haspopup="menu"
-                  [attr.aria-expanded]="menuDeckId === deck.id"
-                  [attr.aria-controls]="menuDeckId === deck.id ? 'deck-menu-' + deck.id : null"
+              <h2 class="deck-name" *ngIf="renamingDeckId !== deck.id">
+                <a
+                  class="deck-link"
+                  [routerLink]="['/deck', deck.id]"
+                  [attr.aria-disabled]="deleting().has(deck.id) || null"
+                  [attr.tabindex]="deleting().has(deck.id) ? -1 : null"
+                  >{{ deck.name }}</a
                 >
-                  <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
-                </button>
+              </h2>
+              <app-name-clamp-toggle *ngIf="nameClamp.clamped()" [clamp]="nameClamp" />
+              <input
+                *ngIf="renamingDeckId === deck.id"
+                class="rename-input"
+                aria-label="Deck name"
+                [(ngModel)]="renameDraft"
+                (click)="$event.stopPropagation()"
+                (keydown.enter)="$event.preventDefault(); commitRename(deck)"
+                (keydown.escape)="cancelRename()"
+                (blur)="commitRename(deck, $event.relatedTarget === null)"
+                autofocus
+              />
 
-                <!-- The shared tile menu (MtgEngine#181): lifted to <body>, placed by
+              <div class="deck-meta">
+                <span class="card-count" *ngIf="!deleting().has(deck.id); else deletingNote"
+                  >{{ deck.cardCount }} card{{ deck.cardCount !== 1 ? 's' : '' }}</span
+                >
+                <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
+                <span class="format-badge" *ngIf="deck.format">{{
+                  deck.format === 'commander' ? 'CMDR' : deck.format
+                }}</span>
+
+                <div class="deck-actions" (click)="$event.stopPropagation()">
+                  <!-- 3-dot menu button -->
+                  <button
+                    #menuBtn
+                    type="button"
+                    class="menu-btn"
+                    [disabled]="deleting().has(deck.id)"
+                    (click)="toggleMenu($event, deck.id)"
+                    [attr.aria-label]="'Options for ' + deck.name"
+                    aria-haspopup="menu"
+                    [attr.aria-expanded]="menuDeckId === deck.id"
+                    [attr.aria-controls]="menuDeckId === deck.id ? 'deck-menu-' + deck.id : null"
+                  >
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                  </button>
+
+                  <!-- The shared tile menu (MtgEngine#181): lifted to <body>, placed by
                      placeMenu, the shared keyboard model (MtgEngine#91). -->
-                <app-tile-menu
-                  *ngIf="menuDeckId === deck.id"
-                  [anchor]="menuBtn"
-                  [menuId]="'deck-menu-' + deck.id"
-                  [label]="'Options for ' + deck.name"
-                  [items]="menuItems"
-                  (pick)="onMenuPick($event, deck)"
-                  (closed)="closeMenu()"
-                ></app-tile-menu>
+                  <app-tile-menu
+                    *ngIf="menuDeckId === deck.id"
+                    [anchor]="menuBtn"
+                    [menuId]="'deck-menu-' + deck.id"
+                    [label]="'Options for ' + deck.name"
+                    [items]="menuItems"
+                    (pick)="onMenuPick($event, deck)"
+                    (closed)="closeMenu()"
+                  ></app-tile-menu>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
-    </ng-container>
+      </ng-container>
+    </ng-template>
   </div>
 
   <!-- Delete confirmation: the server hides the deck and any forum discussion, and offers a short Undo. -->

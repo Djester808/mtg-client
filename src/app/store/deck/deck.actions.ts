@@ -22,7 +22,7 @@ export const DeckActions = createActionGroup({
     // Load one
     'Load Deck': props<{ id: string }>(),
     'Load Deck Success': props<{ deck: DeckDetailDto }>(),
-    'Load Deck Failure': props<{ error: string }>(),
+    'Load Deck Failure': props<{ id: string; error: string }>(),
 
     // Create
     'Create Deck': props<{ name: string; coverUri: string | null; format: string | null }>(),

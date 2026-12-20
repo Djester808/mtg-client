@@ -20,6 +20,7 @@
         <button
           type="button"
           class="rename-btn"
+          appNeedsConnection
           (click)="startRename(deck)"
           title="Rename deck"
           aria-label="Rename deck"
@@ -48,6 +49,7 @@
             }}<button
               type="button"
               class="deck-tag-remove"
+              appNeedsConnection
               (click)="removeTag(deck, t)"
               title="Remove tag"
               [attr.aria-label]="'Remove tag ' + t"
@@ -58,6 +60,8 @@
           <span class="tag-input-wrap">
             <input
               class="deck-tag-input"
+              appNeedsConnection
+              aria-label="Add a tag"
               [(ngModel)]="tagDraft"
               placeholder="+ tag"
               autocomplete="off"
@@ -95,6 +99,7 @@
             #formatBtn
             type="button"
             class="format-btn"
+            appNeedsConnection
             [class.has-format]="deck.format"
             [class.has-violations]="hasFormatViolations(deck)"
             [attr.aria-label]="formatButtonName(deck.format)"
@@ -160,6 +165,7 @@
         <button
           type="button"
           class="export-btn"
+          appNeedsConnection
           aria-haspopup="dialog"
           (click)="openExport(deck)"
           title="Copy or download this deck as a list"
@@ -169,6 +175,7 @@
         <button
           type="button"
           class="publish-btn"
+          appNeedsConnection
           *ngIf="!deck.isPublished"
           (click)="openPublishModal()"
           title="Share this deck on the community forum"
@@ -187,9 +194,21 @@
     </ng-container>
 
     <ng-template #loadingHeader>
-      <div class="header-center"><h1 class="header-name is-loading">Loading…</h1></div>
+      <div class="header-center" *ngIf="!deckLoadFailed()">
+        <h1 class="header-name is-loading">Loading…</h1>
+      </div>
     </ng-template>
   </header>
+
+  <!-- No deck and no saved copy: say it did not load, never "Loading…" for ever (#447). A
+       retry keeps the panel up, busy, until it settles. -->
+  <app-load-error
+    *ngIf="deckLoadFailed()"
+    heading="This deck didn't load"
+    message="Check your connection and try again. Your deck is safe."
+    [busy]="(loading$ | async) === true"
+    (action)="retryLoad()"
+  />
 
   <app-export-dialog
     *ngIf="exportDeck as exporting"
@@ -251,6 +270,7 @@
         <button
           type="button"
           class="vbar-cover"
+          appNeedsConnection
           (click)="openDetailCoverPicker(deck)"
           title="Change cover image"
           [attr.aria-label]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
@@ -349,6 +369,7 @@
 
           <button
             class="add-btn vbar-add-btn"
+            appNeedsConnection
             [class.is-active]="showSearchPanel"
             (click)="onAddCardsClick()"
           >
@@ -442,6 +463,7 @@
             <button
               type="button"
               class="vp-remove-btn"
+              appNeedsConnection
               (click)="removeViolatingCard(c)"
               title="Remove from deck"
               [attr.aria-label]="'Remove ' + (c.cardDetails?.name ?? c.oracleId) + ' from deck'"
@@ -541,6 +563,7 @@
           </button>
           <button
             class="tool-btn tool-btn--suggest"
+            appNeedsConnection
             [class.is-active]="showSuggestionsPanel"
             (click)="toggleSuggestionsPanel()"
             title="Card suggestions"
@@ -549,6 +572,7 @@
           </button>
           <button
             class="tool-btn tool-btn--refine"
+            appNeedsConnection
             [class.is-active]="showRefinePanel"
             (click)="toggleRefinePanel()"
             title="Refine deck"
@@ -666,39 +690,34 @@
             </div>
             <div class="cgf-group">
               <span class="cgf-label">Layout</span>
-              <div class="sort-group view-toggle">
-                <button
-                  class="sort-btn"
-                  [class.is-active]="viewMode === 'list'"
-                  (click)="setViewMode('list', deck)"
-                  title="List view"
-                >
-                  <i class="bi bi-list"></i>
-                </button>
-                <button
-                  class="sort-btn"
-                  [class.is-active]="viewMode === 'visual'"
-                  (click)="setViewMode('visual', deck)"
-                  title="Visual view"
-                >
-                  <i class="bi bi-grid"></i>
-                </button>
-                <button
-                  class="sort-btn"
-                  [class.is-active]="viewMode === 'free'"
-                  (click)="setViewMode('free', deck)"
-                  title="Free arrange"
-                >
-                  <i class="bi bi-columns-gap"></i>
-                </button>
-                <button
-                  class="sort-btn"
-                  [class.is-active]="swapMode"
-                  (click)="toggleSwapMode()"
-                  title="Build mode — search fills the board, deck as a side list"
-                >
-                  <i class="bi bi-layout-sidebar-reverse"></i>
-                </button>
+              <div class="layout-line">
+                <div class="sort-group view-toggle">
+                  <button
+                    class="sort-btn"
+                    [class.is-active]="viewMode === 'list'"
+                    (click)="setViewMode('list', deck)"
+                    title="List view"
+                  >
+                    <i class="bi bi-list"></i>
+                  </button>
+                  <button
+                    class="sort-btn"
+                    [class.is-active]="viewMode === 'visual'"
+                    (click)="setViewMode('visual', deck)"
+                    title="Visual view"
+                  >
+                    <i class="bi bi-grid"></i>
+                  </button>
+                  <button
+                    class="sort-btn"
+                    [class.is-active]="viewMode === 'free'"
+                    (click)="setViewMode('free', deck)"
+                    title="Free arrange"
+                  >
+                    <i class="bi bi-columns-gap"></i>
+                  </button>
+                </div>
+                <app-build-toggle #buildEntry [active]="swapMode" (toggled)="toggleSwapMode()" />
               </div>
             </div>
           </ng-container>
@@ -804,7 +823,9 @@
         <p class="empty-sub" *ngIf="activeBoard === 'maybe'">
           Switch to the Maybeboard tab in the search panel to add cards here.
         </p>
-        <button class="add-btn-primary" (click)="toggleSearchPanel()">+ Add Cards</button>
+        <button class="add-btn-primary" appNeedsConnection (click)="toggleSearchPanel()">
+          + Add Cards
+        </button>
       </div>
 
       <!-- CMC / Type / Name groups (list + visual + stack) -->
@@ -898,6 +919,7 @@
                       <button
                         type="button"
                         class="qty-btn qty-dec"
+                        appNeedsConnection
                         [attr.aria-label]="
                           'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
                         "
@@ -909,6 +931,7 @@
                       <button
                         type="button"
                         class="qty-btn qty-inc"
+                        appNeedsConnection
                         [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
                         (click)="increment(card)"
                       >
@@ -971,6 +994,7 @@
                     <button
                       type="button"
                       class="list-btn list-dec"
+                      appNeedsConnection
                       [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
                       (click)="decrement(card)"
                     >
@@ -979,6 +1003,7 @@
                     <button
                       type="button"
                       class="list-btn list-inc"
+                      appNeedsConnection
                       [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
                       (click)="increment(card)"
                     >
@@ -1214,6 +1239,7 @@
                     <button
                       type="button"
                       class="list-btn list-dec"
+                      appNeedsConnection
                       [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
                       (click)="freeDecrement(card, col.id)"
                     >
@@ -1222,6 +1248,7 @@
                     <button
                       type="button"
                       class="list-btn list-inc"
+                      appNeedsConnection
                       [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
                       (click)="freeIncrement(card, col.id)"
                     >
@@ -1326,6 +1353,7 @@
                     </button>
                     <button
                       class="cp-search-btn"
+                      appNeedsConnection
                       (click)="openCommanderSearch(); $event.stopPropagation()"
                       title="Search for new commander"
                     >
@@ -1333,6 +1361,7 @@
                     </button>
                     <button
                       class="cp-clear-btn-overlay"
+                      appNeedsConnection
                       (click)="setCommander(null); $event.stopPropagation()"
                       title="Remove commander"
                     >
@@ -1344,6 +1373,7 @@
                   <button
                     type="button"
                     class="cp-portrait no-art"
+                    appNeedsConnection
                     (click)="openCommanderSearch(); $event.stopPropagation()"
                     title="Search for commander"
                     aria-label="Choose a commander"
@@ -1745,9 +1775,7 @@
         <div side-list-header class="side-list-header">
           <div class="side-list-title-row">
             <span class="side-list-title">Deck</span>
-            <button class="swap-exit-btn" (click)="toggleSwapMode()" title="Back to board view">
-              <i class="bi bi-arrow-left-right"></i> Board
-            </button>
+            <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
           </div>
           <div class="swap-tabs">
             <button
@@ -1875,14 +1903,14 @@
         (closed)="closeCard()"
       >
         <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
-          <button class="modal-action-btn" (click)="increment(card)">
+          <button class="modal-action-btn" appNeedsConnection (click)="increment(card)">
             <i class="bi bi-plus-lg"></i><span class="modal-btn-label"> Add Another</span>
           </button>
         </div>
         <div extra class="modal-extra-wrap">
           <button
             class="modal-action-btn modal-action-btn--remove"
-            [disabled]="cardCount(card) <= 0"
+            [appNeedsConnection]="cardCount(card) <= 0"
             (click)="decrement(card)"
             title="Remove one from deck"
           >
@@ -1958,6 +1986,7 @@
     <button
       type="button"
       class="ctrl-btn ctrl-dec"
+      appNeedsConnection
       [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
       (click)="colId ? freeDecrement(card, colId) : decrement(card)"
     >
@@ -1970,6 +1999,7 @@
     <button
       type="button"
       class="ctrl-btn ctrl-inc"
+      appNeedsConnection
       [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
       (click)="colId ? freeIncrement(card, colId) : increment(card)"
     >

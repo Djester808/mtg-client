@@ -1,13 +1,18 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
+import { provideMockStore } from '@ngrx/store/testing';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
-import { Observable, of, Subject } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { tap } from 'rxjs/operators';
-import { CardSearchPanelComponent, setMenuPlacement } from './card-search-panel.component';
+import {
+  CardSearchPanelComponent,
+  searchFailure,
+  setMenuPlacement,
+} from './card-search-panel.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
@@ -1129,4 +1134,209 @@ describe('CardSearchPanelComponent — deck copies after a card change', () => {
     TestBed.inject(HttpTestingController).expectNone(() => true);
     TestBed.resetTestingModule();
   });
+});
+
+// ── A search that failed is not an empty result (MtgEngine#443) ───────────────
+
+describe('CardSearchPanelComponent — a search that failed', () => {
+  let fixture: ComponentFixture<CardSearchPanelComponent>;
+  let gameApi: jasmine.SpyObj<CardApiService>;
+  const text = () =>
+    (fixture.nativeElement as HTMLElement).querySelector('.panel-body')!.textContent!;
+
+  beforeEach(async () => {
+    const spies = makeSpies();
+    gameApi = spies.gameApi;
+    await buildModule(gameApi, spies.printings);
+    fixture = TestBed.createComponent(CardSearchPanelComponent);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  function search(query: string): void {
+    fixture.componentInstance.searchText.setValue(query);
+    tick(400);
+    fixture.detectChanges();
+  }
+
+  it('says search needs a connection, never "No cards found", when it could not reach the server', fakeAsync(() => {
+    gameApi.searchCards.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    initComponent(fixture);
+
+    search('Lightning');
+
+    expect(text()).toContain('Search needs a connection');
+    expect(text()).toContain('Check your connection and try again.');
+    expect(text()).not.toContain('No cards found');
+  }));
+
+  it('says the search failed, with the server’s reason, for any other failure', fakeAsync(() => {
+    gameApi.searchCards.and.returnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 503,
+            error: { detail: 'Card data is updating.' },
+            headers: new HttpHeaders({ 'content-type': 'application/problem+json' }),
+          }),
+      ),
+    );
+    initComponent(fixture);
+
+    search('Lightning');
+
+    expect(text()).toContain('Search didn’t work');
+    expect(text()).toContain('Card data is updating.');
+    expect(text()).not.toContain('No cards found');
+  }));
+
+  it('asks the user to try again when the failure carries no reason of its own', () => {
+    expect(searchFailure(new Error('boom'))).toEqual({
+      heading: 'Search didn’t work',
+      message: 'Try again in a moment.',
+    });
+  });
+
+  it('says search needs a connection when a proxy answers for a stopped API', () => {
+    const proxy = new HttpErrorResponse({
+      status: 500,
+      error: '',
+      headers: new HttpHeaders({ 'content-type': 'text/plain' }),
+    });
+
+    expect(searchFailure(proxy).heading).toBe('Search needs a connection');
+  });
+
+  it('still says "No cards found" when the search worked and matched nothing', fakeAsync(() => {
+    initComponent(fixture);
+
+    search('Zzyzx');
+
+    expect(text()).toContain('No cards found');
+    expect(text()).not.toContain('Search needs a connection');
+  }));
+
+  it('sends the same search again from Try again, and shows what it finds', fakeAsync(() => {
+    gameApi.searchCards.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    initComponent(fixture);
+    search('Lightning');
+    gameApi.searchCards.calls.reset();
+    gameApi.searchCards.and.returnValue(
+      of([makeCard({ oracleId: 'bolt', name: 'Lightning Bolt' })]),
+    );
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.le-action')!.click();
+    tick(400);
+    fixture.detectChanges();
+
+    expect(gameApi.searchCards).toHaveBeenCalledTimes(1);
+    expect(gameApi.searchCards.calls.mostRecent().args[0]).toContain('Lightning');
+    expect(text()).not.toContain('Search needs a connection');
+    expect(text()).toContain('1 result');
+  }));
+
+  it('drops the failure when the query is cleared', fakeAsync(() => {
+    gameApi.searchCards.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    initComponent(fixture);
+    search('Lightning');
+
+    search('');
+
+    expect(text()).not.toContain('Search needs a connection');
+  }));
+});
+
+// ── The search box and its toggles at the control height (MtgEngine#457) ─────
+
+@Component({
+  standalone: true,
+  imports: [CardSearchPanelComponent],
+  template: `<app-card-search-panel
+    class="is-open"
+    [isOpen]="true"
+    [boardMode]="true"
+    collectionId="col"
+  />`,
+})
+class PanelHostComponent {}
+
+describe('Card search box at the control height', () => {
+  let fixture: ComponentFixture<PanelHostComponent>;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const ctlH = () =>
+    parseFloat(getComputedStyle(el().querySelector('.search-input')!).getPropertyValue('--ctl-h'));
+
+  beforeEach(fakeAsync(() => {
+    const { gameApi, printings } = makeSpies();
+    // A collection panel: its undo and owned-copy badges read the store.
+    TestBed.configureTestingModule({ providers: [provideMockStore()] });
+    buildModule(gameApi, printings);
+    fixture = TestBed.createComponent(PanelHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.nativeElement.style.cssText = 'display:block;width:375px;height:640px';
+    fixture.detectChanges();
+    tick(400);
+    fixture.detectChanges();
+  }));
+
+  afterEach(() => {
+    fixture.nativeElement.remove();
+    TestBed.resetTestingModule();
+  });
+
+  it('is as tall as every other control', () => {
+    expect(ctlH()).toBeGreaterThan(0);
+    expect(el().querySelector('.search-input')!.getBoundingClientRect().height).toBe(ctlH());
+  });
+
+  it('gives each match toggle a square target the height of the box, with its name and state', () => {
+    const flags = Array.from(el().querySelectorAll<HTMLButtonElement>('.search-flag-btn'));
+    expect(flags.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Match case',
+      'Match whole word',
+      'Use regular expression',
+    ]);
+    for (const b of flags) {
+      const r = b.getBoundingClientRect();
+      expect([r.width, r.height]).toEqual([ctlH(), ctlH()]);
+      expect(parseFloat(getComputedStyle(b).fontSize)).toBeGreaterThanOrEqual(12);
+      expect(b.getAttribute('aria-pressed')).toBe('false');
+    }
+    flags[0].click();
+    fixture.detectChanges();
+    expect(flags[0].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps typed text clear of the toggles', () => {
+    const input = el().querySelector<HTMLInputElement>('.search-input')!;
+    const flags = el().querySelector('.search-flags')!.getBoundingClientRect();
+    const textRight =
+      input.getBoundingClientRect().right - parseFloat(getComputedStyle(input).paddingRight);
+    expect(textRight).toBeLessThanOrEqual(flags.left);
+  });
+
+  it('puts the copy-language row on the search box left edge', () => {
+    const label = el().querySelector('.copy-language-label')!.getBoundingClientRect();
+    const box = el().querySelector('.search-input')!.getBoundingClientRect();
+    expect(label.left).toBe(box.left);
+  });
+
+  it('offers clear as a named button the height of the box once there is text', fakeAsync(() => {
+    const panel = fixture.debugElement.children[0].componentInstance as CardSearchPanelComponent;
+    panel.searchText.setValue('bolt');
+    fixture.detectChanges();
+    tick(400);
+    fixture.detectChanges();
+    const clear = el().querySelector<HTMLButtonElement>('button.search-clear')!;
+    expect(clear.getAttribute('aria-label')).toBe('Clear search');
+    expect(clear.getBoundingClientRect().height).toBe(ctlH());
+    const input = el().querySelector<HTMLInputElement>('.search-input')!;
+    const textRight =
+      input.getBoundingClientRect().right - parseFloat(getComputedStyle(input).paddingRight);
+    expect(textRight).toBeLessThanOrEqual(clear.getBoundingClientRect().left);
+    clear.click();
+    fixture.detectChanges();
+    tick(400);
+    expect(panel.searchText.value).toBe('');
+  }));
 });

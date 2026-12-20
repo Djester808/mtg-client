@@ -225,7 +225,11 @@ export class CollectionEffects {
           ),
           catchError((err) =>
             of(
-              CollectionActions.updateCardFailure({ collectionId, error: describeHttpError(err) }),
+              CollectionActions.updateCardFailure({
+                collectionId,
+                cardId,
+                error: describeHttpError(err),
+              }),
             ),
           ),
         ),

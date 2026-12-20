@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, ErrorHandler, NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -19,6 +19,8 @@ import { PreferencesApiService } from '../../services/preferences-api.service';
 import { StorageLocationsService } from '../../services/storage-locations.service';
 import { BinderLocations } from '../../services/binder-locations';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { ToastService } from '../../services/toast.service';
+import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
@@ -2166,6 +2168,30 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
       'Add foil Lightning Bolt',
     ]);
   });
+
+  it('offline, the header writes and every quantity button say why they are off (MtgEngine#475)', async () => {
+    const { fixture, el } = await render([makeCollectionCard()]);
+    TestBed.inject(ToastService).setStatus('You’re offline.');
+    fixture.detectChanges();
+    const off = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '.header-cover, .scan-btn-header, .add-btn, .ctrl-btn',
+      ),
+    );
+    expect(off.length).toBe(7);
+    for (const b of off) {
+      expect(b.disabled).withContext(b.className).toBeTrue();
+      expect(b.title).withContext(b.className).toBe(NEEDS_CONNECTION);
+      expect(b.getAttribute('aria-describedby')).withContext(b.className).toBe(NEEDS_CONNECTION_ID);
+    }
+    // Select only leaves select mode once it is on, which needs no server.
+    const select = el.querySelector<HTMLButtonElement>('.collection-select')!;
+    expect(select.disabled).toBeTrue();
+    fixture.componentInstance.moves.toggleSelectMode();
+    fixture.detectChanges();
+    expect(select.disabled).toBeFalse();
+    expect(select.getAttribute('aria-describedby')).toBeNull();
+  });
 });
 
 describe('CollectionDetailComponent — touch quantity sheet', () => {
@@ -2821,5 +2847,70 @@ describe('CollectionDetailComponent — one control system', () => {
     render();
     expect(component.groupSameCard).toBeFalse();
     expect(sw().getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+// ── Leaving Build (MtgEngine#446) ────────────────────────────────────────────
+
+describe('CollectionDetailComponent — leaving Build', () => {
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+
+  beforeEach(async () => {
+    await setupTestBed();
+    // A binder with cards: its bar, and the View control in it, show only then.
+    show(TestBed.inject(MockStore), pagedCollection([makeCollectionCard()]));
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+    // On the page, so focus and layout are real.
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleSwapMode();
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.nativeElement.remove();
+    TestBed.resetTestingModule();
+  });
+
+  const exit = () =>
+    fixture.nativeElement.querySelector('.side-list-header button') as HTMLButtonElement;
+
+  it('leaves through the shared Build toggle, pressed and at the control height', () => {
+    expect(exit().textContent!.trim()).toBe('Build');
+    expect(exit().getAttribute('aria-pressed')).toBe('true');
+    const ctlH = parseFloat(getComputedStyle(exit()).getPropertyValue('--ctl-h'));
+    expect(exit().getBoundingClientRect().height).toBe(ctlH);
+  });
+
+  it('returns focus to the View trigger that opened Build', () => {
+    exit().focus();
+    // Render the way the app does: the grid is drawn again first, then the after-render
+    // work runs, where focus moves. (A DOM click would tick the application before this
+    // fixture, which is not attached to it, had redrawn.)
+    fixture.debugElement
+      .query(By.css('.side-list-header app-build-toggle'))
+      .triggerEventHandler('toggled');
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(fixture.componentInstance.swapMode).toBeFalse();
+    const trigger = fixture.nativeElement.querySelector('app-collection-view .view-trigger');
+    expect(trigger).not.toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('leaves Build quietly when the binder has emptied and its View control is gone', () => {
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    show(TestBed.inject(MockStore), pagedCollection([]));
+    fixture.detectChanges();
+    fixture.debugElement
+      .query(By.css('.side-list-header app-build-toggle'))
+      .triggerEventHandler('toggled');
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(fixture.componentInstance.swapMode).toBeFalse();
+    expect(fixture.nativeElement.querySelector('app-collection-view')).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
   });
 });

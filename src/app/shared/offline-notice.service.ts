@@ -30,10 +30,11 @@ export class OfflineNoticeService {
    * "offline" only when the device is; otherwise the server is what could not be reached.
    */
   showingSaved(savedAt: number): void {
-    const time = new Date(savedAt).toLocaleString(undefined, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
+    // No-break spaces keep the date and time on one line: "Dec 16, 2026," wrapped away from
+    // "10:08 AM" on a phone (MtgEngine#448).
+    const time = new Date(savedAt)
+      .toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+      .replace(/\s/g, ' ');
     // mutation-gate equivalent `this.window.navigator`: a browser always has its window
     const why =
       this.window?.navigator.onLine === false ? 'You’re offline.' : 'Can’t reach the server.';
@@ -46,6 +47,20 @@ export class OfflineNoticeService {
    */
   reachedServer(): void {
     this.cameBack();
+  }
+
+  /**
+   * A request never reached the server (status 0) while the device may still say it is
+   * online: Wi-Fi with no internet, or the API down. That is offline for every control that
+   * needs the server, so the status line goes up and they turn off (MtgEngine#444). A notice
+   * already up, the saved copy's with its time, stays.
+   */
+  serverUnreachable(): void {
+    // A device with no connection is told so, not that the server is down.
+    // mutation-gate equivalent `this.window.navigator`: a browser always has its window
+    if (this.window?.navigator.onLine === false) return this.wentOffline();
+    if (this.toasts.status() !== null) return;
+    this.toasts.setStatus('Can’t reach the server. Changes won’t save until it’s back.');
   }
 
   private wentOffline(): void {

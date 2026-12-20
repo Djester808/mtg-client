@@ -4,6 +4,8 @@ import { NgIf } from '@angular/common';
 import { By } from '@angular/platform-browser';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { TileMenuComponent, TileMenuItem } from './tile-menu.component';
+import { ToastService } from '../../services/toast.service';
+import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 
 const ITEMS: TileMenuItem[] = [
   { id: 'rename', label: 'Rename', icon: 'bi-pencil' },
@@ -270,6 +272,47 @@ describe('TileMenuComponent', () => {
     const safe = safeAreaBox(document);
     expect(r.left).toBe(safe.left + 8);
     expect(r.right).toBe(safe.right - 8);
+  });
+
+  describe('offline (MtgEngine#445)', () => {
+    beforeEach(() => TestBed.inject(ToastService).setStatus('You’re offline.'));
+
+    it('turns every item off and gives the reason to each one', () => {
+      const items = rows(openAt(300, 40));
+
+      expect(items.map((r) => r.getAttribute('aria-disabled'))).toEqual(['true', 'true', 'true']);
+      expect(items.map((r) => r.getAttribute('aria-describedby'))).toEqual(
+        Array(3).fill(NEEDS_CONNECTION_ID),
+      );
+      expect(items.map((r) => r.title)).toEqual(Array(3).fill(NEEDS_CONNECTION));
+    });
+
+    it('shows the reason in the menu, for a touch screen with no tooltip', () => {
+      const note = openAt(300, 40).querySelector('.menu-note');
+
+      expect(note?.textContent?.trim()).toBe(NEEDS_CONNECTION);
+    });
+
+    it('does nothing when an item is pressed, and stays open on the reason', () => {
+      const menu = openAt(300, 40);
+
+      rows(menu)[2].click();
+      fixture.detectChanges();
+
+      expect(host.picked).toEqual([]);
+      expect(document.querySelector('.tile-menu')).not.toBeNull();
+    });
+
+    it('works again once the status line comes down', () => {
+      const menu = openAt(300, 40);
+      TestBed.inject(ToastService).setStatus(null);
+      fixture.detectChanges();
+
+      expect(rows(menu)[0].getAttribute('aria-disabled')).toBeNull();
+      expect(menu.querySelector('.menu-note')).toBeNull();
+      rows(menu)[0].click();
+      expect(host.picked).toEqual(['rename']);
+    });
   });
 
   it('follows its trigger when the window resizes', () => {

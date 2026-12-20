@@ -1,11 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
+import { ApplicationRef, ChangeDetectorRef, ErrorHandler, NO_ERRORS_SCHEMA } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { DeckActions } from '../../store/deck/deck.actions';
+import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
 import { CardApiService } from '../../services/card-api.service';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
@@ -13,6 +15,8 @@ import { CollectionCardDto, CardType, ManaColor } from '../../models/card.models
 import { makeCard } from '../../testing/test-factories';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
+import { ToastService } from '../../services/toast.service';
+import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 
 function makeDeckCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -727,6 +731,111 @@ describe('DeckDetailComponent — rename', () => {
     component.isRenaming = true;
     component.cancelRename();
     expect(component.isRenaming).toBeFalse();
+  });
+});
+
+// ── Offline: read-only, and a deck that did not load (MtgEngine#445, #443, #447) ──
+
+describe('DeckDetailComponent — offline', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** The page with one card on it and the status line up. */
+  async function offline() {
+    const ctx = await setup();
+    ctx.store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([makeDeckCard()], 'commander') },
+    });
+    TestBed.inject(ToastService).setStatus('You’re offline.');
+    ctx.fixture.detectChanges();
+    return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
+  }
+
+  const control = (el: HTMLElement, selector: string) => el.querySelector<HTMLElement>(selector)!;
+
+  it('turns off every server write in the header, each saying why', async () => {
+    const { el } = await offline();
+    const writes = [
+      '.rename-btn',
+      '.deck-tag-input',
+      '.format-btn',
+      '.export-btn',
+      '.publish-btn',
+      '.vbar-cover',
+      '.vbar-add-btn',
+      '.tool-btn--suggest',
+      '.tool-btn--refine',
+    ];
+
+    for (const selector of writes) {
+      const c = control(el, selector);
+      expect(c).withContext(selector).not.toBeNull();
+      expect(c.getAttribute('aria-disabled')).withContext(selector).toBe('true');
+      expect(c.title).withContext(selector).toBe(NEEDS_CONNECTION);
+    }
+  });
+
+  it('turns off the card steppers', async () => {
+    const { el } = await offline();
+    const steppers = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[aria-label^="Add one"], [aria-label^="Remove one"]'),
+    );
+
+    expect(steppers.length).toBeGreaterThan(0);
+    expect(steppers.every((b) => b.disabled)).toBeTrue();
+  });
+
+  it('keeps the views that need no server: the board tabs and Stats', async () => {
+    const { el } = await offline();
+
+    expect((control(el, '.board-tab') as HTMLButtonElement).disabled).toBeFalse();
+    expect((control(el, '.tool-btn') as HTMLButtonElement).disabled).toBeFalse();
+  });
+
+  it('does not start a rename from a double-click on the name', async () => {
+    const { component } = await offline();
+
+    component.startRename(makeDeck());
+
+    expect(component.isRenaming).toBeFalse();
+  });
+
+  it('gives the controls back when the status line comes down', async () => {
+    const { el, fixture } = await offline();
+    TestBed.inject(ToastService).setStatus(null);
+    fixture.detectChanges();
+
+    expect(control(el, '.rename-btn').getAttribute('aria-disabled')).toBeNull();
+    expect(control(el, '.rename-btn').title).toBe('Rename deck');
+  });
+
+  it('says the deck did not load, with Try again, instead of "Loading…" for ever', async () => {
+    const { store, fixture } = await setup();
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: null, failedDeckId: 'deck-1' },
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.textContent).toContain("This deck didn't load");
+    expect(el.textContent).not.toContain('Loading…');
+
+    el.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    expect(store.dispatch).toHaveBeenCalledWith(DeckActions.loadDeck({ id: 'deck-1' }));
+  });
+
+  it('keeps "Loading…" for a deck that is on its way, and another deck’s failure is not this one’s', async () => {
+    const { store, fixture } = await setup();
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: null, loading: true, failedDeckId: 'deck-9' },
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.textContent).toContain('Loading…');
+    expect(el.querySelector('app-load-error')).toBeNull();
   });
 });
 
@@ -4006,5 +4115,122 @@ describe('DeckDetailComponent — tiles by touch and by keyboard', () => {
     const now = el.querySelector('.free-card .card-open');
     expect(now).not.toBeNull();
     expect(document.activeElement).toBe(now);
+  });
+});
+
+// ── Build: one toggle in, the same toggle out (MtgEngine#446) ────────────────
+
+describe('DeckDetailComponent — Build toggle', () => {
+  let fixture: ComponentFixture<DeckDetailComponent>;
+  let component: DeckDetailComponent;
+  let store: MockStore;
+
+  beforeEach(async () => {
+    // Build is remembered per device; every case starts on the board.
+    localStorage.removeItem('deck-swap-mode');
+    ({ fixture, component, store } = await setup());
+    // On the page, so focus and layout are real.
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    // An overridden selector is memoised module-wide; later suites need the real one.
+    store.resetSelectors();
+    fixture.nativeElement.remove();
+    localStorage.removeItem('deck-swap-mode');
+    TestBed.resetTestingModule();
+  });
+
+  /**
+   * Presses the header toggle, then renders the way the app does: the board is drawn first
+   * and the after-render work (where focus moves) runs after it. (A DOM click here would
+   * tick the application before the fixture, which is not attached to it, had redrawn.)
+   */
+  const leave = () => {
+    fixture.debugElement
+      .query(By.css('.side-list-header app-build-toggle'))
+      .triggerEventHandler('toggled');
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+  };
+
+  const toggles = (): HTMLButtonElement[] =>
+    Array.from(fixture.nativeElement.querySelectorAll('app-build-toggle button'));
+  const entry = () => toggles()[0];
+  const exit = () =>
+    fixture.nativeElement.querySelector('.side-list-header button') as HTMLButtonElement;
+  const enter = () => {
+    entry().click();
+    fixture.detectChanges();
+  };
+
+  it('enters from a labelled toggle that is not pressed', () => {
+    expect(entry().textContent!.trim()).toBe('Build');
+    expect(entry().getAttribute('aria-pressed')).toBe('false');
+    enter();
+    expect(component.swapMode).toBeTrue();
+  });
+
+  it('leaves through the same toggle, pressed and at the control height', () => {
+    enter();
+    expect(exit().textContent!.trim()).toBe('Build');
+    expect(exit().getAttribute('aria-pressed')).toBe('true');
+    const ctlH = parseFloat(getComputedStyle(exit()).getPropertyValue('--ctl-h'));
+    expect(exit().getBoundingClientRect().height).toBe(ctlH);
+  });
+
+  /** The bar at a given width, whatever the test window's own width is. */
+  const withBar = (css: string, run: () => void) => {
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      run();
+    } finally {
+      style.remove();
+    }
+  };
+  const WIDE = '.cgf-clusters { display: contents !important; }';
+  // A phone folds the bar's controls into a closed menu, where nothing can take focus.
+  const FOLDED =
+    '.cgf-clusters { display: none !important; } .cgf-menu-btn { display: flex !important; }';
+
+  it('returns focus to the toolbar toggle that opened Build', () => {
+    withBar(WIDE, () => {
+      enter();
+      exit().focus();
+      leave();
+
+      expect(component.swapMode).toBeFalse();
+      expect(toggles().length).toBe(1);
+      expect(document.activeElement).toBe(entry());
+    });
+  });
+
+  it('returns focus to the bar menu when the toggle is folded into it', () => {
+    withBar(FOLDED, () => {
+      enter();
+      leave();
+      expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.cgf-menu-btn'));
+    });
+  });
+
+  it('leaves Build quietly when neither the toggle nor the bar menu is on the page', () => {
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    enter();
+    // The deck has gone (deleted elsewhere), taking the bar's projected toggle with it.
+    store.overrideSelector(selectActiveDeck, null);
+    store.refreshState();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.cgf-menu-btn')?.remove();
+
+    component.toggleSwapMode();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(component.swapMode).toBeFalse();
+    expect(toggles().length).toBe(0);
+    expect(errors).not.toHaveBeenCalled();
   });
 });

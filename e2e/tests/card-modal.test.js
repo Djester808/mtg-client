@@ -166,7 +166,6 @@ describe('Card Modal — Content, Carousel, Legalities, Flip, Resize', () => {
   test('history tab is present in the tab bar', async () => {
     const tabs = await driver.findElements(By.css('.modal-info-tab'));
     const labels = await Promise.all(tabs.map((t) => t.getText()));
-    // The bar is text-transform: uppercase, so getText reports "HISTORY".
     expect(labels.map((l) => l.trim().toLowerCase())).toContain('history');
   });
 
