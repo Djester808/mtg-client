@@ -115,10 +115,17 @@
   align-items: center;
   gap: var(--search-flag-gap);
 
+  // On a phone the flags are their own row of tap targets: each one is at least $tap-min
+  // square (MtgEngine#601), so the row needs only a small margin to clear the field.
   @include upto($bp-phone) {
+    --search-flag: max(#{$tap-min}, calc(28px * var(--text-scale, 1)));
     position: static;
     justify-content: flex-end;
-    margin-top: 8px;
+    margin-top: 4px;
+
+    .search-flag-btn {
+      height: var(--search-flag);
+    }
   }
 }
 
