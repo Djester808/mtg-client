@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { openFirstCard } from './support/open-card-modal';
+import { settle } from './support/settle';
 
 // The card modal's window geometry: it re-fits when the browser window changes size
 // (MtgEngine#423), its title-bar buttons meet the control height (#424), and a desktop
@@ -30,9 +31,7 @@ async function resizeTo(page: Page, width: number, height: number) {
  * entrance plays again when a drag ends) and the next frame has laid out.
  */
 async function titleBar(page: Page) {
-  await page
-    .locator('.card-modal')
-    .evaluate((modal) => Promise.all(modal.getAnimations().map((a) => a.finished)));
+  await settle(page.locator('.card-modal'));
   return page.evaluate(
     () =>
       new Promise<{ modal: Box; move: Box; close: Box; vw: number }>((resolve) =>

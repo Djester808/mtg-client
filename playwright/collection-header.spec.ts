@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 
 // The collection header (MtgEngine#366): one row of labelled actions, Insights, Import,
 // Export ▾, Scan and Add cards, every one in the shared control (--ctl-h, the 600 13 px control
@@ -27,9 +28,6 @@ async function answerDetail(page: Page): Promise<void> {
   await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
   await page.route('**/api/cards/sets', (r) => r.fulfill(json('[]')));
 }
-
-const settle = (page: Page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 
 /** Each header control on screen: its label, box and type, top to bottom, left to right. */
 function headerControls(page: Page) {
