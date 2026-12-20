@@ -186,6 +186,25 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     expect(found.map((s) => s.scryfallId)).toEqual(['scry-a25']);
   }));
 
+  it('announces which printing is chosen, and moves it when another is picked', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    scan();
+    const pressed = () =>
+      Array.from(el.querySelectorAll('.printing-thumb')).map((b) => b.getAttribute('aria-pressed'));
+    expect(pressed()).toEqual(['false', 'true', 'false']);
+    const group = el.querySelector('.printing-strip');
+    expect(group?.getAttribute('role')).toBe('group');
+    expect(el.querySelector(`#${group?.getAttribute('aria-labelledby')}`)?.textContent).toContain(
+      'Select your printing',
+    );
+
+    el.querySelectorAll<HTMLButtonElement>('.printing-thumb')[2].click();
+    tick(60);
+    fixture.detectChanges();
+
+    expect(pressed()).toEqual(['false', 'false', 'true']);
+  }));
+
   it('keeps the identified printing when the printing list fails to load', fakeAsync(() => {
     setup(() => throwError(() => new Error('offline')));
     scan();
