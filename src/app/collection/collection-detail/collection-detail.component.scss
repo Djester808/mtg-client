@@ -33,7 +33,13 @@
 // One row (MtgEngine#366): back, cover, the title column, then the labelled actions.
 .detail-header {
   @include detail-header;
-  gap: 12px;
+  // The gap between the back button, the cover and the title column, and the binder name's
+  // type: its size and its line box. From $bp-nav the header sizes the title column and lines
+  // its controls up on the name's first line from these (styles/_workspace-responsive).
+  --header-gap: 12px;
+  --title-size: calc(22px * var(--text-scale, 1));
+  --title-line: calc(1.28 * var(--title-size));
+  gap: var(--header-gap);
   padding: 16px 32px;
 }
 
@@ -47,9 +53,9 @@
 
 .header-name {
   @include name-clamp(3);
-  font-size: calc(22px * var(--text-scale, 1));
+  font-size: var(--title-size);
   letter-spacing: normal;
-  line-height: 1.28;
+  line-height: var(--title-line);
   // A Japanese name never starts a line with a small kana or a prolonged sound mark.
   line-break: strict;
   // No last line of one short fragment ("…-big-box-" then "xyz").
