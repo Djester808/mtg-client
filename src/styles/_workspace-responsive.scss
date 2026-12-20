@@ -572,6 +572,12 @@
     app-deck-detail > .detail-shell > .detail-body .groups-area {
       --page-x: var(--space-2);
     }
+    // The rail is phone-wide too, at a fixed --detail-rail-w, and holds the board switch
+    // (#555): it takes a phone's gutter. At the desktop's 32 px the Maybeboard option spilt
+    // at 640 x 375, 200% text.
+    app-deck-detail > .detail-shell > .detail-header {
+      --page-x: var(--page-x-phone);
+    }
     // In the rail Export and Publish stacked at the right edge beside a lone "+ tag". They
     // take a row of their own under the tags, sharing it, one over the other only when
     // large text will not fit both.
