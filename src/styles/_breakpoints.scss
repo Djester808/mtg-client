@@ -28,6 +28,55 @@ $bp-wide: 1200px;
 // Android's 48dp to serve as one number for both.
 $tap-min: 44px;
 
+// Card tile widths, for container queries on a grid cell (`container-type: inline-size`).
+// The collection's quick-quantity strip changes shape at these, measured on the tile with
+// 36 px controls, Scryfall's 488 x 680 art and a four-digit count, the most a card can
+// hold, at 12 px bold in the widest system face (DejaVu Sans on Linux: "9999" is 33 px,
+// "✦ 9999" 48 px) (MtgEngine#411):
+//
+//   $tile-strip-pair (84px)   Two 36 px columns side by side: 2 x 36 + 4 between, 4 each side.
+//   $tile-strip-min (112px)   The printing row and two `− n +` rows fit inside the art under
+//                             the name line, with 38 px between − and + for 9999.
+//                             This is the default Half grid at 100 % zoom.
+//   $tile-strip-set (140px)   A count has room for its finish glyph as well (✦ 9999).
+//   $tile-strip-wide (272px)  Both count rows fit side by side, glyphs included.
+// The printed title bar's lower edge: 70 px of the art's 680, as a share of the art height.
+$tile-name-line: 10.3%;
+$tile-strip-pair: 84px;
+$tile-strip-min: 112px;
+$tile-strip-set: 140px;
+$tile-strip-wide: 272px;
+
+/// Styles for a container narrower than a tile width (the `upto` of container queries).
+@mixin tile-upto($w) {
+  @container (max-width: #{$w - 0.02px}) {
+    @content;
+  }
+}
+
+// The strip's controls: --ctl-h with a mouse on a wide screen (global.scss).
+$ctl-pointer: 36px;
+
+/// A strip shape's tile width. The widths above are measured with 36 px controls; at phone
+/// widths and on touch the controls are $tap-min, so a width that holds $buttons of them
+/// across moves out by the difference there.
+@mixin tile-strip-upto($w, $buttons: 2) {
+  $tap-w: $w + $buttons * ($tap-min - $ctl-pointer);
+  @include tile-upto($w) {
+    @content;
+  }
+  @include upto($bp-phone) {
+    @include tile-upto($tap-w) {
+      @content;
+    }
+  }
+  @include touch {
+    @include tile-upto($tap-w) {
+      @content;
+    }
+  }
+}
+
 /// Styles that apply at or below a breakpoint (mobile-down).
 @mixin upto($bp) {
   @media (max-width: #{$bp - 0.02px}) {
