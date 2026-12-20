@@ -5983,7 +5983,7 @@ app-deck-detail {
     font-family: var(--font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--text-dim);
     margin-bottom: 6px;
   }
 
@@ -6008,7 +6008,7 @@ app-deck-detail {
     }
 
     &::placeholder {
-      color: var(--text-muted);
+      color: var(--text-dim);
       opacity: 0.6;
     }
   }
