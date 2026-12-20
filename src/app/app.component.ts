@@ -11,6 +11,7 @@ import { ToastContainerComponent } from './components/toast/toast-container.comp
 import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.component';
 import { RouteFocusService } from './shared/route-focus.service';
 import { OfflineNoticeService } from './shared/offline-notice.service';
+import { ServerReachProbe } from './shared/server-reach-probe.service';
 
 @Component({
   selector: 'app-root',
@@ -130,6 +131,7 @@ export class AppComponent implements OnInit {
 
   constructor() {
     inject(OfflineNoticeService).watch();
+    inject(ServerReachProbe).start();
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),

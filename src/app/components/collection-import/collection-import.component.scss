@@ -403,9 +403,13 @@ app-select-menu {
   .import-actions {
     @include safe-area-padding(right bottom left, $gap: 16px);
 
+    // Two equal halves while both labels fit. A half never shrinks below its label, so at
+    // 320 px in a wider face (DejaVu Sans) "Preview import" takes the room it needs instead of
+    // breaking onto two lines, and at large text the row wraps a whole button, not a word.
     .import-secondary,
     .import-primary {
       flex: 1;
+      min-width: fit-content;
     }
   }
 }

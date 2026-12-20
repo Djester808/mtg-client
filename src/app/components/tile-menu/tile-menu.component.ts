@@ -6,6 +6,7 @@ import {
   ElementRef,
   EventEmitter,
   HostListener,
+  inject,
   Input,
   OnDestroy,
   Output,
@@ -15,6 +16,8 @@ import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { placeMenu } from '../../shared/menu-placement';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { ToBodyDirective } from '../../shared/to-body.directive';
+import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 
 /** One row of a list tile's menu. A danger row (Delete) sits under a divider, in red. */
 export interface TileMenuItem {
@@ -50,6 +53,12 @@ export interface TileMenuItem {
     (menuClose)="closeToTrigger()"
     (click)="$event.stopPropagation()"
   >
+    <!-- Every item writes to the server (MtgEngine#445). Offline they stay in place, off, with
+         the reason in sight for a touch screen; screen readers get it as each item's
+         description, so this line is hidden from them. -->
+    <p *ngIf="offline()" class="menu-note" aria-hidden="true">
+      <i class="bi bi-wifi-off" aria-hidden="true"></i>{{ needsConnection }}
+    </p>
     <ng-container *ngFor="let item of items; let i = index; trackBy: byId">
       <div
         *ngIf="item.danger && i > 0 && !items[i - 1].danger"
@@ -61,6 +70,9 @@ export interface TileMenuItem {
         role="menuitem"
         class="menu-item"
         [class.menu-item-danger]="item.danger"
+        [attr.aria-disabled]="offline() || null"
+        [attr.aria-describedby]="offline() ? needsConnectionId : null"
+        [attr.title]="offline() ? needsConnection : null"
         (click)="choose(item)"
       >
         <i class="bi" [class]="item.icon" aria-hidden="true"></i>{{ item.label }}
@@ -85,6 +97,14 @@ export class TileMenuComponent implements AfterViewInit, OnDestroy {
   @ViewChild('menu', { static: true }) private menu!: ElementRef<HTMLElement>;
 
   readonly byId = (_: number, item: TileMenuItem): string => item.id;
+
+  /**
+   * Off while the server cannot be reached. The items keep focus (aria-disabled, as a menu's
+   * disabled items do), so arrow keys still walk them and a reader hears why each is off.
+   */
+  readonly offline = inject(OfflineNoticeService).offline;
+  readonly needsConnection = NEEDS_CONNECTION;
+  readonly needsConnectionId = NEEDS_CONNECTION_ID;
 
   ngAfterViewInit(): void {
     this.place();
@@ -119,6 +139,8 @@ export class TileMenuComponent implements AfterViewInit, OnDestroy {
   }
 
   choose(item: TileMenuItem): void {
+    // An item that cannot work does nothing: the menu stays open on the reason.
+    if (this.offline()) return;
     this.focusTrigger();
     this.pick.emit(item.id);
   }

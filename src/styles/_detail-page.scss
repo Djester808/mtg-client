@@ -62,7 +62,7 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 18px 32px;
+  padding: 18px var(--page-x);
   border-bottom: 1px solid var(--border-dim);
   backdrop-filter: blur(8px);
   background: rgba(8, 8, 8, 0.65);
@@ -75,7 +75,7 @@
   @include upto($bp-phone) {
     flex-wrap: wrap;
     gap: 10px 12px;
-    padding: 12px 16px;
+    padding: 12px var(--page-x);
   }
 }
 

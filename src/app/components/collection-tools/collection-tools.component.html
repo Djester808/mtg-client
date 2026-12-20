@@ -54,19 +54,14 @@
     >
       <i class="bi bi-bar-chart" aria-hidden="true"></i> Insights
     </button>
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      [disabled]="offline()"
-      (click)="showImport.set(true)"
-    >
+    <button type="button" aria-haspopup="dialog" appNeedsConnection (click)="showImport.set(true)">
       <i class="bi bi-upload" aria-hidden="true"></i> Import
     </button>
     <button
       #exportTrigger
       type="button"
       class="export-btn"
-      [disabled]="offline()"
+      appNeedsConnection
       [class.is-loading]="downloading() !== null"
       aria-haspopup="menu"
       [attr.aria-expanded]="menuOpen()"
@@ -98,7 +93,7 @@
 >
   <button
     *ngFor="let item of quickExports"
-    [disabled]="offline()"
+    appNeedsConnection
     type="button"
     role="menuitem"
     class="menu-item"
@@ -112,7 +107,7 @@
     type="button"
     role="menuitem"
     class="menu-item"
-    [disabled]="offline()"
+    appNeedsConnection
     (click)="moreFormats()"
   >
     <span class="menu-label">More formats…</span>
