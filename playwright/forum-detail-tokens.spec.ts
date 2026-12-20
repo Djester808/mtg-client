@@ -63,7 +63,7 @@ const EDGES = [
   '.back-btn',
   '.copy-deck-btn',
   '.header-title',
-  '.board-tab',
+  '.board-tabs',
   'app-card-grid-filters',
   '.card-list-section',
 ];
@@ -153,24 +153,49 @@ const token = (page: Page, name: string): Promise<string> =>
     return c;
   }, name);
 
-test.describe('selected board tab', () => {
+test.describe('board switch', () => {
   test.beforeEach(async ({}, info) => {
     test.skip(info.project.name !== 'desktop-1280', 'one width');
   });
 
-  test('the active tab wears the shared on state, the accent fill', async ({ page, context }) => {
+  /** The thumb's box and fill, and the pressed option's box and ink. */
+  const switchState = (page: Page) =>
+    page.locator('.board-tabs').evaluate((group) => {
+      const box = (n: Element) => {
+        const r = n.getBoundingClientRect();
+        return [r.left, r.top, r.width, r.height].map(Math.round);
+      };
+      const thumb = group.querySelector('.ctl-seg-thumb')!;
+      const on = group.querySelector('[aria-pressed="true"]')!;
+      return {
+        thumb: box(thumb),
+        thumbFill: getComputedStyle(thumb).backgroundColor,
+        on: box(on),
+        onLabel: on.textContent!.trim(),
+        ink: getComputedStyle(on).color,
+      };
+    });
+
+  test('is the shared segmented control: the accent thumb sits under the board on show', async ({
+    page,
+    context,
+  }) => {
     await openPost(page, context);
-    const tab = page.locator('.board-tab.active');
-    const painted = await tab.evaluate((n) => {
-      const s = getComputedStyle(n);
-      return { fill: s.backgroundColor, edge: s.borderTopColor, ink: s.color };
-    });
     const accent = await token(page, '--accent');
-    expect(painted).toEqual({
-      fill: accent,
-      edge: accent,
-      ink: await token(page, '--on-accent'),
-    });
+    const onAccent = await token(page, '--on-accent');
+    const first = await switchState(page);
+    expect(first.onLabel).toMatch(/^Mainboard/);
+    expect(first).toMatchObject({ thumbFill: accent, ink: onAccent, thumb: first.on });
+
+    await page.getByRole('button', { name: /^Sideboard/ }).click();
+    await expect(page.getByRole('button', { name: /^Mainboard/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await page.waitForTimeout(400); // the thumb's 220 ms slide
+    const second = await switchState(page);
+    expect(second.onLabel).toMatch(/^Sideboard/);
+    expect(second).toMatchObject({ thumbFill: accent, ink: onAccent, thumb: second.on });
   });
 });
 

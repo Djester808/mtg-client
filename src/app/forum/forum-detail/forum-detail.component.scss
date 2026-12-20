@@ -1,5 +1,5 @@
 @use '../../../styles/detail-page' as *;
-@use '../../../styles/dialog' as *;
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 
 // The page's own buttons wear the control system (MtgEngine#500): the back link, Copy to My
@@ -364,37 +364,26 @@ $fd-page-width: 1300px;
 // Shared zoom control (this page's copy had drifted onto raw hex colors).
 @include zoom-control;
 
+// The board switch picks one board of N for the list below, so it is the app's segmented
+// control, as the collection View panel's Layout and the Deck Stats chart switch are: one
+// frame, a --ctl-h option per board, the accent thumb under the board on show (MtgEngine#512).
+// The options are equal width and a label never wraps ("Maybeboard" over "(16)"); where three
+// long labels outgrow a phone, the switch pans rather than squeezing them.
 .board-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  flex: 1;
-}
+  @include ctl-segmented;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 
-// The app's small action button, so a board tab is a full tap target on a phone; its
-// hand-written copy here was 24px tall. The tight side padding keeps "Mainboard (16)" and
-// "Sideboard (4)" on one row at 320 px in DejaVu Sans; a tab never shrinks below its label,
-// so a third tab or large text moves a whole tab to the next row instead of orphaning "(16)".
-.board-tab {
-  background: transparent;
-  border: 1px solid var(--ctl-border);
-  color: var(--text-dim);
-  @include dialog-action-btn;
-  padding-inline: var(--ctl-pad-x-tight);
-  // The control height (36 px with a mouse), not the dialog action's flat 44, so the tabs
-  // match the buttons above them.
-  min-height: var(--ctl-h);
-  min-width: fit-content;
+  > .board-tab {
+    padding-inline: var(--ctl-pad-x-tight);
+    white-space: nowrap;
 
-  // The selected tab is the shared on state, the accent fill the filter chips wear when on,
-  // not a tint of its own (MtgEngine#512).
-  &.active {
-    @include ctl-on;
-  }
-
-  &:hover:not(.active) {
-    color: var(--text-primary);
-    border-color: var(--ctl-border-hover);
+    @include can-hover {
+      &:hover:not([aria-pressed='true']) {
+        color: var(--text-primary);
+      }
+    }
   }
 }
 
