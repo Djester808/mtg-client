@@ -100,3 +100,14 @@ export function flyCardGhost(opts: {
     };
   });
 }
+
+/**
+ * A landing target must actually be laid out on screen. Elements inside a collapsed
+ * panel stay in the DOM with a degenerate rect — flying a ghost "there" strands it
+ * mid-screen.
+ */
+export function visibleRect(el: Element | null): DOMRect | null {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 4 && r.height > 4 ? r : null;
+}
