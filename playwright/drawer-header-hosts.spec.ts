@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 
 // The four sheets that wear the shared drawer header and had no spec of their own: the keyword
 // sheet, the tile quantity sheet, the seat sheet and its backdrop picker (MtgEngine#566).
@@ -10,6 +11,7 @@ import { noUnansweredApi, openRoute } from './support/open-route';
 // squeeze the title and the close button. Measured in the real page at the narrowest phone and
 // at desktop, with the text setting at 100 % and 200 % and the wider face CI draws.
 
+const DECK = 'd0000000-0000-4000-8000-000000000103';
 const BINDER = 'c0000000-0000-4000-8000-000000000001';
 const LONG_NAME = 'Kodama of the East Tree, Sacred Grove Warden of the Moonlit Hollow';
 const json = (body: unknown) => ({ contentType: 'application/json', body: JSON.stringify(body) });
@@ -123,7 +125,55 @@ const HOSTS: Host[] = [
       return api;
     },
   },
+  // The deck page's drawers (MtgEngine#584): all wear drawer-title, so all owe it the floor.
+  deckDrawer('stats drawer', '.tool-btn[title="Stats"]', 'side-panel'),
+  deckDrawer('commander drawer', '.tool-btn--cmdr', 'side-panel'),
+  deckDrawer('mana drawer', '.tool-btn--mana', 'mana'),
+  deckDrawer('suggestions drawer', '.tool-btn--suggest', 'sugg'),
+  deckDrawer('refine drawer', '.tool-btn--refine', 'rf'),
+  deckDrawer('add cards drawer', '.vbar-add-btn', 'panel'),
 ];
+
+/**
+ * A drawer opened from the deck page's toolbar. `prefix` names its header, title and close
+ * (`.<prefix>-header`, `-title`, `-close`).
+ */
+function deckDrawer(name: string, button: string, prefix: string): Host {
+  return {
+    name,
+    header: `.${prefix}-header`,
+    title: `.${prefix}-title`,
+    close: `.${prefix}-close`,
+    open: async (page, context) => {
+      await page.route(`**/api/decks/${DECK}`, (r) => r.fulfill(json(commanderDeck())));
+      await page.route('**/api/collections/owned-oracle-ids', (r) => r.fulfill(json([])));
+      await page.route('**/api/preferences', (r) => r.fulfill(json({})));
+      await page.route('**/api/cards/by-name*', (r) => r.fulfill({ status: 404, body: '' }));
+      const api = await openRoute(page, context, {
+        id: 'deck-drawer',
+        path: `/deck/${DECK}`,
+        ready: '.tool-btn--cmdr',
+        signedIn: true,
+      });
+      await page.locator(button).first().click();
+      await expect(page.locator(`.${prefix}-title:visible`).first()).toBeVisible();
+      return api;
+    },
+  };
+}
+
+/** A commander deck, so the commander drawer has a tab to open on. */
+function commanderDeck() {
+  const base = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'deck-detail.json'), 'utf8'));
+  const [first] = base.cards;
+  return {
+    ...base,
+    id: DECK,
+    format: 'commander',
+    commanderOracleId: first.oracleId,
+    cards: [first],
+  };
+}
 
 /** The header against the box it sits in, its title against the header, its close button against the screen. */
 async function measure(page: Page, host: Host) {
@@ -135,6 +185,21 @@ async function measure(page: Page, host: Host) {
     const h = header.getBoundingClientRect();
     const t = title.getBoundingClientRect();
     const c = close.getBoundingClientRect();
+    /** Words of the title drawn on more than one line: a break inside a word, not between words. */
+    function brokenWords(el: HTMLElement): string[] {
+      const broken: string[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (const m of node.textContent!.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, m.index!);
+          range.setEnd(node, m.index! + m[0].length);
+          const tops = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)));
+          if (tops.size > 1) broken.push(m[0]);
+        }
+      }
+      return broken;
+    }
     const hit = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
     return {
       parentWidth: header.parentElement!.clientWidth,
@@ -150,50 +215,82 @@ async function measure(page: Page, host: Host) {
       closeOnScreen: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight,
       closeReachable: hit !== null && close.contains(hit),
       closeSize: { width: c.width, height: c.height },
+      fontSize: parseFloat(getComputedStyle(title).fontSize),
+      // The title's box and the close button's box share no area.
+      overlapsClose:
+        t.left < c.right - 0.5 &&
+        t.right > c.left + 0.5 &&
+        t.top < c.bottom - 0.5 &&
+        t.bottom > c.top + 0.5,
+      brokenWords: brokenWords(title),
     };
   }, sel);
 }
 
+/** Body text at 100 % (`$text-body` in _detail-page.scss); a drawer title is never drawn below it. */
+const BODY_PX = 15;
+const WIDTHS = { 'se-375': [320, 375], 'desktop-1280': [1280] } as const;
+
 for (const host of HOSTS) {
-  test(`${host.name}: the header keeps its width, its title and its close button`, async ({
-    page,
-    context,
-  }, info) => {
-    const phone = info.project.name === 'se-375';
-    test.skip(!phone && info.project.name !== 'desktop-1280', 'the phone floor and desktop');
-    await page.setViewportSize({ width: phone ? 320 : 1280, height: 800 });
-    const api = await host.open(page, context);
-    await page.evaluate(() => {
-      const root = document.documentElement.style;
-      root.setProperty('--font-body', "'DejaVu Sans'");
-      root.setProperty('--font-display', "'DejaVu Sans'");
+  for (const width of [320, 375, 1280]) {
+    test(`${host.name} at ${width} px: the header keeps its width, its title and its close button`, async ({
+      page,
+      context,
+    }, info) => {
+      const project = info.project.name as keyof typeof WIDTHS;
+      test.skip(!WIDTHS[project]?.includes(width as never), 'the phone floor and desktop');
+      await page.setViewportSize({ width, height: 800 });
+      await checkHeader(page, context, host);
     });
-    for (const scale of ['1', '2']) {
-      await page.evaluate(
-        (s) => document.documentElement.style.setProperty('--text-scale', s),
-        scale,
-      );
-      const at = `${host.name}, text ${scale}`;
-      const seen = await measure(page, host);
-      expect(seen.width, `${at}: header fills the sheet`).toBeGreaterThanOrEqual(
-        seen.parentWidth - 2,
-      );
-      expect(seen.width, `${at}: header is not collapsed`).toBeGreaterThanOrEqual(240);
-      expect(seen.title.insideHeader, `${at}: title sits inside the header`).toBe(true);
-      expect(seen.title.clipped, `${at}: title is not cut off`).toBe(false);
-      expect(seen.closeOnScreen, `${at}: close button is on screen`).toBe(true);
-      expect(seen.closeReachable, `${at}: a tap on close lands on close`).toBe(true);
-      // Layout is sub-pixel: the tile sheet's close measured 43.99997 px tall in one run, which
-      // is 44 px to the eye. Round to whole pixels so that noise does not fail a 44 px target.
-      expect(
-        Math.round(seen.closeSize.width),
-        `${at}: close button is 44 px wide`,
-      ).toBeGreaterThanOrEqual(44);
-      expect(
-        Math.round(seen.closeSize.height),
-        `${at}: close button is 44 px tall`,
-      ).toBeGreaterThanOrEqual(44);
-    }
-    noUnansweredApi(api);
+  }
+}
+
+async function checkHeader(page: Page, context: BrowserContext, host: Host) {
+  const api = await host.open(page, context);
+  // A drawer slides in: measure it at rest, not on its way.
+  await settle(page);
+  await page.evaluate(() => {
+    const root = document.documentElement.style;
+    root.setProperty('--font-body', "'DejaVu Sans'");
+    root.setProperty('--font-display', "'DejaVu Sans'");
   });
+  for (const scale of ['1', '2']) {
+    await page.evaluate(
+      (s) => document.documentElement.style.setProperty('--text-scale', s),
+      scale,
+    );
+    const at = `${host.name}, text ${scale}`;
+    const seen = await measure(page, host);
+    // CAPTURE_DIR, when set, also saves what the run looked at.
+    const dir = process.env['CAPTURE_DIR'];
+    if (dir) {
+      const file = `${host.name.replace(/ /g, '-')}-${page.viewportSize()!.width}-x${scale}.png`;
+      await page.screenshot({ path: `${dir}/${file}` });
+    }
+    expect(seen.width, `${at}: header fills the sheet`).toBeGreaterThanOrEqual(
+      seen.parentWidth - 2,
+    );
+    expect(seen.width, `${at}: header is not collapsed`).toBeGreaterThanOrEqual(240);
+    expect(seen.title.insideHeader, `${at}: title sits inside the header`).toBe(true);
+    expect(seen.title.clipped, `${at}: title is not cut off`).toBe(false);
+    // MtgEngine#584: a larger text setting never gives a smaller heading than body text.
+    expect(seen.fontSize, `${at}: title is at least body text`).toBeGreaterThanOrEqual(
+      BODY_PX * Number(scale) - 0.01,
+    );
+    expect(seen.brokenWords, `${at}: no word of the title breaks inside`).toEqual([]);
+    expect(seen.overlapsClose, `${at}: title does not overlap close`).toBe(false);
+    expect(seen.closeOnScreen, `${at}: close button is on screen`).toBe(true);
+    expect(seen.closeReachable, `${at}: a tap on close lands on close`).toBe(true);
+    // Layout is sub-pixel: the tile sheet's close measured 43.99997 px tall in one run, which
+    // is 44 px to the eye. Round to whole pixels so that noise does not fail a 44 px target.
+    expect(
+      Math.round(seen.closeSize.width),
+      `${at}: close button is 44 px wide`,
+    ).toBeGreaterThanOrEqual(44);
+    expect(
+      Math.round(seen.closeSize.height),
+      `${at}: close button is 44 px tall`,
+    ).toBeGreaterThanOrEqual(44);
+  }
+  noUnansweredApi(api);
 }

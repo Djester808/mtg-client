@@ -181,18 +181,13 @@
   padding: 14px 16px 12px;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
-  // The title sizes itself against this box (drawer-title), so it can never need more room than
-  // the header has: a 300 px drawer at 200% text left "Commander" 216 px and it needed more.
+  // The title measures itself against this box (drawer-title, through title-fit), so it can never
+  // need more room than the header has: a 300 px drawer at 200% text left "Commander" 216 px and
+  // it needed more.
   container-type: inline-size;
 }
 
-/// A size the text setting scales, capped at a share of the container it sits in (`cqi`), so the
-/// longest word of a title still fits that container however large the text is set.
-@function fit-size($size, $share) {
-  @return min(calc(#{$size} * var(--text-scale, 1)), $share);
-}
-
-/// The box a title sizes itself against: `fit-size` reads its width, so it can never need more
+/// The box a title sizes itself against: `title-fit` reads its width, so it can never need more
 /// room than the box has.
 @mixin title-box {
   container-type: inline-size;
@@ -227,17 +222,21 @@ $text-body: 15px;
   display: flex;
   align-items: center;
   gap: 7px;
+  // A title whose longest word does not fit beside the glyph puts the glyph on a line of its own
+  // above the title, so the word keeps the whole width instead of breaking inside.
+  flex-wrap: wrap;
   min-width: 0;
   font-family: var(--font-display);
-  // The text setting sets the size, capped at a share of the header so the longest word of any
-  // title ("Suggestions") still fits beside the glyph and the close button. A title that needs
-  // two lines wraps between words; it is never cut with an ellipsis (MtgEngine#560).
-  font-size: fit-size(15px, 9cqi);
+  // Body text at the reader's text setting, the same floor a page title has (title-fit): a drawer
+  // title never shrinks below it, so a larger setting always gives a larger heading (WCAG 1.4.4,
+  // MtgEngine#584). A title that needs more room wraps between words, and a word wider than the
+  // line even then breaks hyphenated; it is never cut with an ellipsis (MtgEngine#560) and the
+  // header grows to hold it.
+  @include title-fit($text-body);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   color: var(--text-primary);
-  overflow-wrap: normal;
 
   > i {
     flex-shrink: 0;
