@@ -1,7 +1,10 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
+import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { Store, provideStore } from '@ngrx/store';
 import { provideEffects } from '@ngrx/effects';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
@@ -189,5 +192,55 @@ describe('LocationSelectComponent at the 200-location cap', () => {
     refuseCreate(full.slice(1));
     expect(alert()?.textContent).toContain('You can keep up to 200 storage locations.');
     expect(manageButton()).toBeUndefined();
+  });
+});
+
+// MtgEngine#438: the trigger names the field its host gives it, and it follows the app's one
+// offline rule, since opening it reads the list live.
+describe('LocationSelectComponent trigger', () => {
+  let fixture: ComponentFixture<LocationSelectComponent>;
+  const offline = signal(false);
+  const trigger = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.place')!;
+
+  beforeEach(() => {
+    offline.set(false);
+    TestBed.configureTestingModule({
+      imports: [LocationSelectComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideStore({ auth: authReducer }),
+        { provide: OfflineNoticeService, useValue: { offline } },
+      ],
+    });
+    fixture = TestBed.createComponent(LocationSelectComponent);
+    fixture.detectChanges();
+  });
+  afterEach(() => fixture.destroy());
+
+  it('is named by the field its host names', () => {
+    expect(trigger().getAttribute('aria-label')).toBe('Location: No location');
+    fixture.componentRef.setInput('name', 'Filing into');
+    fixture.detectChanges();
+    expect(trigger().getAttribute('aria-label')).toBe('Filing into: No location');
+  });
+
+  it('is off while offline and says why, and on again once back', () => {
+    offline.set(true);
+    fixture.detectChanges();
+    expect(trigger().disabled).toBeTrue();
+    expect(trigger().title).toBe(NEEDS_CONNECTION);
+    offline.set(false);
+    fixture.detectChanges();
+    expect(trigger().disabled).toBeFalse();
+    expect(trigger().title).toBe('No location');
+  });
+
+  it('stays off for its host while online', () => {
+    fixture.componentRef.setInput('disabled', true);
+    fixture.detectChanges();
+    expect(trigger().disabled).toBeTrue();
+    expect(trigger().title).toBe('No location');
   });
 });

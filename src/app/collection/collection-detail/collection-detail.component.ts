@@ -835,9 +835,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   // ---- Card scanner ----------------------------------------
 
-  /** Adds one copy of the scanned printing, counted under the finish chosen in review. */
+  /**
+   * Adds one copy of the scanned printing, counted under the finish chosen in review, in the
+   * session's location when it has one. The scanner stays open for the next card.
+   */
   onCardScanned(scan: ScannedCard): void {
-    this.showScanner = false;
     this.store.dispatch(
       CollectionActions.addCard({
         collectionId: this.collectionId,
@@ -847,10 +849,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
           quantity: scan.finish === 'nonfoil' ? 1 : 0,
           quantityFoil: scan.finish === 'foil' ? 1 : 0,
           quantityEtched: scan.finish === 'etched' ? 1 : 0,
+          ...(scan.storageLocationId ? { storageLocationId: scan.storageLocationId } : {}),
         },
       }),
     );
-    this.cdr.markForCheck();
   }
 
   // ---- Detail cover picker ----------------------------------

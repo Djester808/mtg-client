@@ -69,7 +69,7 @@
 
   @include can-hover {
     &:hover:not(:disabled):not([aria-disabled='true']) {
-      background: color-mix(in srgb, var(--red-accent) 80%, black);
+      background: var(--red-accent-pressed);
     }
   }
 }

@@ -44,10 +44,12 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
     }
     const first = controls[0],
       last = controls[controls.length - 1];
-    if (event.shiftKey && this.document.activeElement === first) {
+    const active = this.document.activeElement;
+    // Focus on the dialog itself (tabindex -1, after the step it was on went) is before first.
+    if (event.shiftKey && (active === first || active === this.host.nativeElement)) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && this.document.activeElement === last) {
+    } else if (!event.shiftKey && active === last) {
       event.preventDefault();
       first.focus();
     }
