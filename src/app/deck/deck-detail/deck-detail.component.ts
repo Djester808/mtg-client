@@ -319,6 +319,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   /**
+   * On a short landscape screen the board switch and the drawer buttons (Stats, Commander,
+   * Mana, Suggest, Refine) render in the header rail, under Export and Publish, instead of
+   * above the cards. There, at large text, the switch stacked three rows high and the buttons
+   * took a row each: they filled the column beside the rail and the deck opened on no card
+   * (MtgEngine#555). CSS cannot reparent them.
+   */
+  get toolsInRail(): boolean {
+    return this.breakpoints.isShortLandscape();
+  }
+
+  /**
    * Visual view's group arrangement. Horizontal is the deck-building idiom — one column
    * per CMC, read as a curve — and it is right on a desktop board.
    *
