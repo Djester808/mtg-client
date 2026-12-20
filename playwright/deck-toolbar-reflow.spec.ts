@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DEJAVU_200, setLook, type Look } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 
@@ -21,7 +22,6 @@ const BP_NAV = 900;
 const SCALES = [1, 2];
 /** '' leaves the app's own system stack in place. */
 const FONTS = ['', "'DejaVu Sans'"];
-const DEJAVU_200 = { font: "'DejaVu Sans'", scale: 2 };
 
 /** All three boards with three-digit counts: the widest the switch's labels get. */
 function threeBoards(): unknown[] {
@@ -73,24 +73,6 @@ async function openPost(page: Page, context: Parameters<typeof openRoute>[1]): P
     ready: '.board-tab',
     signedIn: true,
   });
-}
-
-interface Look {
-  font: string;
-  scale: number;
-}
-
-/** Puts the font and text size on the root, as a user's settings would. */
-function setLook(page: Page, look: Look): Promise<void> {
-  return page.evaluate(async ({ font, scale }) => {
-    const root = document.documentElement.style;
-    for (const prop of ['--font-body', '--font-display']) {
-      if (font) root.setProperty(prop, font);
-      else root.removeProperty(prop);
-    }
-    root.setProperty('--text-scale', String(scale));
-    await document.fonts.ready;
-  }, look);
 }
 
 /**
@@ -252,6 +234,135 @@ test('forum post: the three boards stay readable and apart, 320-1920 px, 100% an
   test.setTimeout(180_000);
   await openPost(page, context);
   await sweep(page, info, '.board-tab', 3);
+});
+
+/**
+ * Sweeps 320-1920 px in 20 px steps, every look at each, and expects every board option to
+ * hold its name and its count on one line (MtgEngine#562: "Maybeboard" stayed whole and "(100)"
+ * fell alone onto the next line at 320 px, 200% text, DejaVu Sans), to be clipped by nothing,
+ * and to be as tall as its siblings. A step down may show the short name or stack the options;
+ * what it may not do is cut an option's text in two.
+ */
+async function sweepFit(
+  page: Page,
+  info: TestInfo,
+  selector: string,
+  count?: string,
+): Promise<void> {
+  await expect(page.locator(selector)).toHaveCount(3);
+  // A count the fixture would need thousands of tiles to reach: written into the label, which
+  // is all the switch reads. The widest a count plausibly gets is four digits.
+  if (count)
+    await page
+      .locator(`${selector} .board-tab-count`)
+      .evaluateAll((els, text) => els.forEach((el) => (el.textContent = text)), `(${count})`);
+  await setLook(page, DEJAVU_200);
+  const looks = FONTS.flatMap((font) => SCALES.map((scale) => ({ font, scale })));
+  const height = info.project.use.viewport?.height ?? 800;
+  const failures: string[] = [];
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height });
+    failures.push(
+      ...(await page.evaluate(
+        async ({ looks, selector }) => {
+          await new Promise((r) => requestAnimationFrame(r));
+          const root = document.documentElement.style;
+          const found: string[] = [];
+          for (const { font, scale } of looks) {
+            for (const prop of ['--font-body', '--font-display']) {
+              if (font) root.setProperty(prop, font);
+              else root.removeProperty(prop);
+            }
+            root.setProperty('--text-scale', String(scale));
+            const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
+            const tabs = Array.from(document.querySelectorAll<HTMLElement>(selector));
+            const heights = new Set<number>();
+            for (const tab of tabs) {
+              const name = tab.title || tab.textContent!.trim();
+              // The lines the drawn text sits on: a text node the step hides (font size 0) has
+              // no width, so it draws nothing and cannot make a line.
+              const tops: number[] = [];
+              const walk = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
+              for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                if (!n.textContent!.trim()) continue;
+                const range = document.createRange();
+                range.selectNodeContents(n);
+                for (const r of Array.from(range.getClientRects()))
+                  if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < r.height / 2))
+                    tops.push(r.top);
+              }
+              if (tops.length > 1) found.push(`${at}: ${name} is split over ${tops.length} lines`);
+              if (tab.scrollWidth > tab.clientWidth + 1 || tab.scrollHeight > tab.clientHeight + 1)
+                found.push(`${at}: ${name} is clipped`);
+              const box = tab.getBoundingClientRect();
+              const frame = tab.parentElement!.getBoundingClientRect();
+              if (
+                box.left < frame.left - 0.5 ||
+                box.right > frame.right + 0.5 ||
+                box.top < frame.top - 0.5 ||
+                box.bottom > frame.bottom + 0.5
+              )
+                found.push(`${at}: ${name} spills out of the switch`);
+              heights.add(Math.round(box.height));
+            }
+            if (heights.size > 1)
+              found.push(`${at}: the options are ${Array.from(heights).join(' and ')} px tall`);
+          }
+          return found;
+        },
+        { looks, selector },
+      )),
+    );
+  }
+  expect(failures).toEqual([]);
+}
+
+test('deck page: no board option splits its name from its count, 320-1920 px, 100% and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(180_000);
+  await openDeck(page, context);
+  await sweepFit(page, info, '.board-row .board-tab');
+});
+
+test('deck page: four-digit counts still keep each option whole, 320-1920 px, 100% and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(180_000);
+  await openDeck(page, context);
+  await sweepFit(page, info, '.board-row .board-tab', '9999');
+});
+
+test('forum post: four-digit counts still keep each option whole, 320-1920 px, 100% and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(180_000);
+  await openPost(page, context);
+  await sweepFit(page, info, '.board-tab', '9999');
+});
+
+test('forum post: no board option splits its name from its count, 320-1920 px, 100% and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(180_000);
+  await openPost(page, context);
+  await sweepFit(page, info, '.board-tab');
+
+  // CAPTURE_DIR, when set, also saves the switch at 320, 375 and 1280 in DejaVu Sans.
+  const dir = process.env['CAPTURE_DIR'];
+  if (dir)
+    for (const width of [320, 375, 1280])
+      for (const scale of SCALES) {
+        await page.setViewportSize({ width, height: info.project.use.viewport?.height ?? 800 });
+        await setLook(page, { font: DEJAVU_200.font, scale });
+        await page
+          .locator('.board-tabs')
+          .screenshot({ path: `${dir}/${info.project.name}-forum-${width}-${scale * 100}pct.png` });
+      }
 });
 
 // The switch's three steps, each at a width that lands in it in DejaVu Sans at 100% text: full
