@@ -19,13 +19,6 @@ const twelve = (own: Record<string, unknown>) =>
         },
   );
 
-// At a 375 px tall touch phone the collection page has no card to open (MtgEngine#534), so
-// the keyboard tests cannot reach a modal there. The edge test covers the phone widths.
-test.skip(
-  ({ hasTouch, viewport }) => hasTouch && (viewport?.height ?? 0) < 400,
-  'MtgEngine#534: no card on the collection page at a landscape phone',
-);
-
 const strip = (page: Page) => page.locator('app-card-printings');
 /** The printings themselves ("PLST #101, Fixture Set 1"), not their flips ("Flip MH3 #103"). */
 const chips = (page: Page) =>
