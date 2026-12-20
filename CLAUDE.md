@@ -131,13 +131,13 @@ instead of hand-building a harness. `support/capture-kit.spec.ts` is the kit's o
 | helper | what it does |
 |---|---|
 | `test` | Playwright's `test` with an `api` fixture: the context is isolated from the start, and any `/api` call nobody answered **fails the test at the end**, named. No `noUnansweredApi` to remember. |
-| `fonts(page, 'dejavu')` | CI's face for **both** `--font-body` and `--font-display`, through an init script (it holds across `goto`), checked by computed style and that the face is installed |
+| `fonts(page, 'dejavu' \| 'system')` | CI's face for **both** `--font-body` and `--font-display`, through an init script (it holds across `goto`), checked by computed style and that the face is installed. `'system'` takes the override off again; the last call wins |
 | `textScale(page, 1 \| 1.6 \| 2)` | the reader's text size, written as `UiPreferencesService` writes it (`--text-scale` and `data-large-text`), checked and settled. Call it once the page is open |
 | `sweep(page, { widths, scales, height, each })` | every width inside every text size, settled (`settleLayout`) before `each({ width, height, scale, where })` measures. A width may be a whole size: `{ width: 667, height: 375 }` |
 | `capture(page, name, locator?)` | a PNG at `$CAPTURE_DIR/<project>/<name>.png`, only when `CAPTURE_DIR` is set (never on CI) |
 | `tokenDump(locator, name?)` | computed font, line height, letter spacing, case, colour, background, padding, border, radius and box of every match; with a name, also `<name>.json` beside the captures, for the token-deep audit table |
 | `noHorizontalScroll(page, where, soft?)` | neither the document nor the shell's `main.app-content` (what actually scrolls a page here) scrolls sideways, each measured against its own `clientWidth` (on a touch project `innerWidth` grows with the content and hides the overflow) |
-| `noClippedControls(page, scope, { skip })` | no button, link, combobox or select in `scope` is cut (content wider than a clipping box) or leaves the screen |
+| `noClippedControls(page, scope, { skip })` | no button, link, combobox or select in `scope` is cut (content wider than a clipping box) or leaves the screen. `header-controls-clipping.spec.ts` (MtgEngine#575) runs it on the binder and forum headers |
 | `routeFixtures(page, { worstCase })` | answers what a screen calls once in use (preferences, printings, rulings, owned counts, rows, metadata, filter choices, export limits). `worstCase` swaps in long and non-Latin binder and deck names, counts of 0, 1 and 1234, 22 tags and a real double-faced card (Kuja, with Scryfall's image URLs) — the names are in `WORST_CASE` |
 | `openScreen(page, context, 'binder' \| 'binders' \| 'decks')` | `routeFixtures` + `openRoute` for the signed-in screens the dialogs live on |
 | `openDialog(page, name)`, `openEveryDialog(page, context, each)` | the main dialogs and sheets (Import cards, Export collection, Filters, View, Card modal, Delete binder, New Deck, Import Deck), opened the way a reader opens them, visible and settled; `openEveryDialog` closes each with Escape and checks it went |

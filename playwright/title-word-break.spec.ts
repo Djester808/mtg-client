@@ -135,11 +135,7 @@ for (const host of HOSTS) {
           const cut = name === LONG_WORD ? m.broken : [...m.broken, ...m.tooWide];
           expect.soft(cut, `words cut across lines at ${at}`).toEqual([]);
           expect.soft(m.stickOut, `title past its box at ${at}`).toBe(0);
-          // MtgEngine#575: the forum post's "← Community Decks" and "Copy to My Decks" run up to
-          // 46 px past the screen at 200% text below 414 px, so the shell pans sideways. The fix
-          // is mtg-client#193; drop this exception when it lands.
-          if (host.name !== 'forum post' || scale === 1 || width >= 414)
-            await noHorizontalScroll(page, at, true);
+          await noHorizontalScroll(page, at, true);
         },
       });
     });
