@@ -67,7 +67,6 @@ async function openPanel(page: Page, context: Parameters<typeof openRoute>[1]) {
 
 // Every text the panel draws as a label or a button caption.
 const LABELS = [
-  '.cp-cmdr-label',
   '.cp-portrait-actions button',
   'app-secondary-commander .label',
   '.cp-notes-label',
@@ -76,7 +75,6 @@ const LABELS = [
 
 // The first element of each block, which is what draws that block's left edge.
 const BLOCKS = [
-  '.cp-cmdr-label',
   '.cp-portrait-actions button:first-child',
   'app-secondary-commander .label',
   'app-secondary-commander app-select-menu',
@@ -130,6 +128,91 @@ test('every block in the Commander panel starts at one left edge', async ({ page
   const first = edges.lefts[0].left;
   expect(first, 'the one left edge is the 16 px inset').toBe(16);
   for (const { sel, left } of edges.lefts) expect(left, `${sel} left edge`).toBe(first);
+  noUnansweredApi(api);
+});
+
+// MtgEngine#533: the drawer title and the first caption both said "Commander". A screen reader
+// heard the word twice, and the title was a bare span, so it heard no heading at all.
+test('the panel is one heading named Commander, then the labelled fields', async ({
+  page,
+  context,
+}) => {
+  const api = await openPanel(page, context);
+  const panel = page.locator('.side-panel.is-open');
+
+  const heading = panel.getByRole('heading', { name: 'Commander', exact: true });
+  await expect(heading, 'one heading names the panel').toHaveCount(1);
+  expect(await heading.evaluate((el) => el.tagName), 'a real h2, level under the deck h1').toBe(
+    'H2',
+  );
+
+  // The word "Commander" is drawn once as a title. No second element repeats it as a caption.
+  const repeats = await panel.getByText('Commander', { exact: true }).count();
+  expect(repeats, 'elements whose whole text is "Commander"').toBe(1);
+
+  // The first slot is the commander itself: the heading names its group of actions.
+  const group = panel.getByRole('group', { name: 'Commander', exact: true });
+  await expect(group.getByRole('button', { name: 'Change' })).toBeVisible();
+  await expect(group.getByRole('button', { name: 'Remove' })).toBeVisible();
+
+  // With the caption gone the card sits one 8 px gap under the drawer header, not against it.
+  const gap = await page.evaluate(
+    () =>
+      document.querySelector('.cp-portrait-wrap')!.getBoundingClientRect().top -
+      document.querySelector('.side-panel.is-open .side-panel-header')!.getBoundingClientRect()
+        .bottom,
+  );
+  expect(gap, 'header to card').toBe(8);
+
+  // The fields below carry their own names.
+  await expect(panel.getByText('Second commander', { exact: true })).toHaveCount(1);
+  await expect(panel.getByText('Notes', { exact: true })).toHaveCount(1);
+
+  // Outline: the page's h1, then this h2, and no level skipped on the way down.
+  const levels = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+      .filter((el) => (el as HTMLElement).offsetParent !== null || el.closest('.side-panel'))
+      .map((el) => Number(el.tagName[1])),
+  );
+  for (let i = 1; i < levels.length; i++)
+    expect(levels[i] - levels[i - 1], `heading ${i} follows ${levels[i - 1]}`).toBeLessThanOrEqual(
+      1,
+    );
+  expect(levels[0], 'the outline opens on the deck h1').toBe(1);
+  noUnansweredApi(api);
+});
+
+// The drawer is always in the DOM, so a closed one would put its h2 in the outline and its
+// fields in the tab order. One tab's title shows at a time, and a closed drawer shows none.
+test('the outline holds the drawer heading only while the drawer shows that tab', async ({
+  page,
+  context,
+}) => {
+  const api = await openPanel(page, context);
+  const headings = page.getByRole('heading', { level: 2 });
+
+  await expect(headings, 'Commander tab: one h2').toHaveText(['Commander']);
+
+  // Close it (a phone sheet covers the toolbar), then open Stats from the toolbar.
+  await page.locator('.side-panel.is-open .side-panel-close').click();
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
+  await expect(headings, 'closed drawer: no h2, no Stats heading').toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Close stats' }),
+    'closed: out of the tab order',
+  ).toHaveCount(0);
+
+  await page.locator('.tool-btn:has-text("Stats")').click();
+  await expect(headings, 'Stats tab: one h2').toHaveText(['Stats']);
+  const levels = await page.evaluate(() =>
+    Array.from(
+      document.querySelectorAll(
+        '.side-panel.is-open h1, .side-panel.is-open h2, .side-panel.is-open h3',
+      ),
+    ).map((el) => Number(el.tagName[1])),
+  );
+  expect(levels[0], 'the Stats drawer opens on its h2').toBe(2);
+  for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1]).toBeLessThanOrEqual(1);
   noUnansweredApi(api);
 });
 

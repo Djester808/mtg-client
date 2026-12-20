@@ -108,6 +108,21 @@ const STATES = [
   { id: 'deck-view-visual', label: 'Deck — visual view', run: (d) => setView(d, 1) },
   { id: 'deck-view-free', label: 'Deck — free view', run: (d) => setView(d, 2) },
   {
+    id: 'deck-board-side',
+    label: 'Deck — Sideboard picked on the board switch',
+    // `app-board-switch` is what registers the switch with tools/check-ui-states.js; the
+    // capture is of the thumb moved off the first board.
+    run: async (d) => {
+      const side = await d.findElement(By.css('app-board-switch .board-tab:nth-of-type(2)'));
+      await tap(d, side);
+      await d.wait(
+        until.elementLocated(By.css('app-board-switch .board-tab[aria-pressed="true"]:nth-of-type(2)')),
+        5000,
+      );
+      await sleep(400);
+    },
+  },
+  {
     id: 'deck-stats',
     label: 'Deck — Stats panel',
     // Waits on the drawn charts and their chart-type switch by name: `app-stats-chart` and
