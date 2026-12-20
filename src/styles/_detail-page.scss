@@ -145,6 +145,9 @@
   padding: 14px 16px 12px;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
+  // The title sizes itself against this box (drawer-title), so it can never need more room than
+  // the header has: a 300 px drawer at 200% text left "Commander" 216 px and it needed more.
+  container-type: inline-size;
 }
 
 @mixin drawer-title($icon: var(--gold)) {
@@ -153,14 +156,15 @@
   gap: 7px;
   min-width: 0;
   font-family: var(--font-display);
-  font-size: calc(15px * var(--text-scale, 1));
+  // The text setting sets the size, capped at a share of the header so the longest word of any
+  // title ("Suggestions") still fits beside the glyph and the close button. A title that needs
+  // two lines wraps between words; it is never cut with an ellipsis (MtgEngine#560).
+  font-size: min(calc(15px * var(--text-scale, 1)), 9cqi);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: normal;
 
   > i {
     flex-shrink: 0;
