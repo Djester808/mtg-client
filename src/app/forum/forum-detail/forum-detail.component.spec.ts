@@ -18,10 +18,6 @@ import { CollectionCardDto } from '../../models/card.models';
 import { CardType } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 
-// A signed-out visitor's choices persist on the device. A root-level hook runs after every spec in
-// the run, so no spec's layout or sort reaches the next.
-afterEach(() => localStorage.removeItem('pref.guest.display'));
-
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
     id: 'cc-1',
@@ -239,7 +235,11 @@ describe('ForumDetailComponent — getGroups', () => {
 // ── viewMode ──────────────────────────────────────────────────────────────────
 
 describe('ForumDetailComponent — viewMode', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  // Signed out, a layout or sort choice is kept on the device. Only these specs choose one.
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.removeItem('pref.guest.display');
+  });
 
   it('defaults to list view', async () => {
     const { component } = await setup();
@@ -263,6 +263,16 @@ describe('ForumDetailComponent — viewMode', () => {
     component.setViewMode('visual');
     component.setViewMode('list');
     expect(component.viewMode).toBe('list');
+  });
+
+  it('restores a signed-out layout and sort on the next visit', async () => {
+    const first = await setup();
+    first.component.setViewMode('text');
+    first.component.setSortMode('cmc');
+    TestBed.resetTestingModule();
+    const { component } = await setup();
+    expect(component.viewMode).toBe('text');
+    expect(component.sortMode).toBe('cmc');
   });
 });
 

@@ -269,6 +269,20 @@ describe('Account display preferences', () => {
       });
     });
 
+    it('never hands an account choice to the visitor or to the next account', () => {
+      saveAuth('token-a', 'Alice', true);
+      read({});
+      service.save({ forumLayout: 'text', forumSort: 'cmc' });
+      put({ forumLayout: 'text', forumSort: 'cmc' });
+      clearAuth();
+      let value: object | undefined;
+      service.load().subscribe((p) => (value = p));
+      expect(value).toEqual({});
+      expect(localStorage.getItem(guest)).toBeNull();
+      saveAuth('token-b', 'Bob', true);
+      expect(read({})).toEqual({});
+    });
+
     it('returns to the device choice after sign-out without the account values', () => {
       service.save({ forumLayout: 'visual' });
       saveAuth('token-a', 'Alice', true);
