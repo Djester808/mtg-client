@@ -1,6 +1,7 @@
 @use '../../../styles/preferences' as *;
 // Three levels to src/ — this component sits at app/deck/ai-deck-builder/.
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/filter-bar' as *;
 
@@ -836,6 +837,8 @@
     color: var(--accent-text);
     border-color: rgba(184, 0, 224, 0.5);
     background: rgba(184, 0, 224, 0.12);
+
+    @include ctl-chosen-forced;
   }
 }
 
