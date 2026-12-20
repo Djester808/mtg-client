@@ -43,7 +43,7 @@
       <label class="remember-choice"
         ><input type="checkbox" formControlName="rememberMe" /> Remember me</label
       >
-      <p class="auth-error field-error text-center" *ngIf="error$ | async as error">
+      <p class="auth-error field-error text-center" role="alert" *ngIf="error$ | async as error">
         {{ error }}
       </p>
 

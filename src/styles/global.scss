@@ -371,12 +371,10 @@ body.is-dragging-card * {
     gap: 8px;
   }
 
+  // The caption over a field: the controls' one label rule at the 12 px type floor
+  // (`ctl-caption`), not a label definition of its own.
   .field-label {
-    font-family: var(--font-display);
-    font-size: calc(11px * var(--text-scale, 1));
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    @include ctl-caption;
     color: var(--text-secondary);
   }
 
@@ -385,10 +383,7 @@ body.is-dragging-card * {
   // breaking at its en dash ("(8-" / "128 characters)").
   .field-label-hint {
     display: inline-block;
-    font-family: var(--font-body);
     font-weight: 400;
-    letter-spacing: normal;
-    text-transform: none;
     color: var(--text-dim);
   }
 

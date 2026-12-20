@@ -67,7 +67,12 @@
           [attr.aria-invalid]="showMismatch ? 'true' : null"
           [attr.aria-describedby]="showMismatch ? 'confirmPassword-error' : null"
         />
-        <p class="auth-error field-error" id="confirmPassword-error" *ngIf="showMismatch">
+        <p
+          class="auth-error field-error"
+          id="confirmPassword-error"
+          role="alert"
+          *ngIf="showMismatch"
+        >
           Passwords must match.
         </p>
       </div>
@@ -78,7 +83,7 @@
       <label class="terms-choice"
         ><input type="checkbox" formControlName="acceptedTerms" /> I accept the terms of use</label
       >
-      <p class="auth-error field-error text-center" *ngIf="error$ | async as error">
+      <p class="auth-error field-error text-center" role="alert" *ngIf="error$ | async as error">
         {{ error }}
       </p>
 

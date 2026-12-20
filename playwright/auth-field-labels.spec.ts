@@ -78,7 +78,8 @@ async function expectOneLabelRole(page: Page, scope: string) {
   expect(first.color, 'label colour is --text-secondary').toBe(
     await colourOf(page, '--text-secondary'),
   );
-  expect(first.transform).toBe('uppercase');
+  expect(first.transform, 'sentence case, as the controls label').toBe('none');
+  expect(parseFloat(first.size), 'label is at the 12 px type floor').toBeGreaterThanOrEqual(12);
 }
 
 test('login: every field label is one role, one 8 px above its field', async ({
@@ -110,6 +111,8 @@ test('register: the mismatch error sits under Confirm password on its left edge'
 
   const error = page.locator('app-register #confirmPassword ~ .field-error');
   await expect(error).toHaveText('Passwords must match.');
+  // A screen reader hears the error when it appears, not only when the field is revisited.
+  await expect(page.getByRole('alert')).toHaveText('Passwords must match.');
   const { label: e, field: f } = await boxes(error, page.locator('#confirmPassword'));
   expect(e.y - (f.y + f.height), 'error sits one 8 px step under its field').toBe(8);
   expect(e.x, 'error shares the field left edge').toBe(f.x);
