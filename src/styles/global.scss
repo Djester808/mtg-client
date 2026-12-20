@@ -3383,6 +3383,15 @@ app-deck-detail {
     gap: calc(6px * var(--card-zoom, 1));
     min-height: calc(24px * var(--card-zoom, 1));
 
+    // The row is a tap target, 24 px tall by touch before (MtgEngine#551). A mouse on a wide
+    // window keeps the compact row; the zoom still raises it past the floor.
+    @include touch {
+      min-height: max(#{$tap-min}, calc(24px * var(--card-zoom, 1)));
+    }
+    @include upto($bp-phone) {
+      min-height: max(#{$tap-min}, calc(24px * var(--card-zoom, 1)));
+    }
+
     &:hover .list-actions {
       opacity: 1;
     }
