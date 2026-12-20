@@ -364,6 +364,71 @@ for (const size of SIZES.slice(0, 3)) {
   }
 }
 
+// MtgEngine#559: the type floor is 12 px (--type-min), and no step of the scanner goes under it:
+// the review's "Select your printing" and "Finish" captions were 11 px and each printing's set
+// code 9 px, the scan counter 10 px. Every element in the dialog that holds text of its own is
+// measured, at 100% text, on every project, in each step the dialog shows.
+const textUnderFloor = (page: Page) =>
+  page.getByRole('dialog', { name: 'Scan Card' }).evaluate((dialog) => {
+    const found: string[] = [];
+    for (const el of [dialog, ...Array.from(dialog.querySelectorAll('*'))]) {
+      const own = Array.from(el.childNodes).some(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+      );
+      const px = Number.parseFloat(getComputedStyle(el).fontSize);
+      if (own && px < 12) found.push(`${el.className || el.tagName}: ${px}px`);
+    }
+    return found;
+  });
+
+test('no text in the scanner is under the 12 px floor in the idle, camera and review steps', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(fakeCamera);
+  const shutter = new Shutter();
+  await answer(page, [], shutter);
+  const api = await openRoute(page, context, route);
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+  await scanner.getByRole('button', { name: 'Open Camera' }).waitFor();
+  expect(await textUnderFloor(page), 'idle').toEqual([]);
+
+  await scanner.getByRole('button', { name: 'Open Camera' }).click();
+  // The scan is held at the shutter: the counter and the "Analyzing" badge are both up.
+  await expect(scanner.getByText('Scan #1')).toBeVisible({ timeout: 15000 });
+  await expect(scanner.getByText('Analyzing…')).toBeVisible();
+  expect(await textUnderFloor(page), 'camera').toEqual([]);
+
+  shutter.release();
+  await expect(scanner.getByRole('button', { name: 'Add to Collection' })).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(scanner.getByText('Select your printing:')).toBeVisible();
+  await expect(scanner.getByRole('button', { name: 'M11' })).toBeVisible();
+  expect(await textUnderFloor(page), 'review').toEqual([]);
+  noUnansweredApi(api);
+});
+
+test('no text in the scanner is under the 12 px floor when the camera is refused', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: () => Promise.reject(new Error('denied')) },
+    }),
+  );
+  await answer(page, []);
+  const api = await openRoute(page, context, route);
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+  await scanner.getByRole('button', { name: 'Open Camera' }).click();
+  await expect(scanner.getByText('Camera access denied.', { exact: false })).toBeVisible();
+  expect(await textUnderFloor(page), 'error').toEqual([]);
+  noUnansweredApi(api);
+});
+
 test('the Filing into field is off while offline, and says why', async ({
   page,
   context,
