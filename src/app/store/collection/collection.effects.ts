@@ -266,8 +266,9 @@ export class CollectionEffects {
   moveCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCard),
-      concatMap(({ collectionId, cardId, request, targetName }) =>
-        this.api.moveCard(collectionId, cardId, request).pipe(
+      concatMap(({ collectionId, cardId, request, targetName, cardName }) =>
+        // The undo banner is the move's one confirmation, with Undo on it (MtgEngine#441).
+        this.api.moveCard(collectionId, cardId, request, `Moved ${cardName} to ${targetName}`).pipe(
           map((result) =>
             CollectionActions.moveCardSuccess({
               collectionId,
@@ -290,19 +291,27 @@ export class CollectionEffects {
     this.actions$.pipe(
       ofType(CollectionActions.moveCards),
       concatMap(({ collectionId, cardIds, targetCollectionId, targetName }) =>
-        this.api.moveCards(collectionId, { targetCollectionId, cardIds }).pipe(
-          map((result) =>
-            CollectionActions.moveCardsSuccess({
-              collectionId,
-              result,
-              targetCollectionId,
-              targetName,
-            }),
+        this.api
+          .moveCards(
+            collectionId,
+            { targetCollectionId, cardIds },
+            `Moved ${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'} to ${targetName}`,
+          )
+          .pipe(
+            map((result) =>
+              CollectionActions.moveCardsSuccess({
+                collectionId,
+                result,
+                targetCollectionId,
+                targetName,
+              }),
+            ),
+            catchError((err) =>
+              of(
+                CollectionActions.moveCardsFailure({ collectionId, error: describeHttpError(err) }),
+              ),
+            ),
           ),
-          catchError((err) =>
-            of(CollectionActions.moveCardsFailure({ collectionId, error: describeHttpError(err) })),
-          ),
-        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
@@ -415,7 +424,6 @@ export class CollectionEffects {
           CollectionActions.updateCardFailure,
           CollectionActions.removeCardFailure,
           CollectionActions.moveCardFailure,
-          CollectionActions.moveCardsFailure,
           CollectionActions.mergeCollectionsFailure,
         ),
         tap(({ error }) => this.toast.error(error)),
@@ -448,36 +456,21 @@ export class CollectionEffects {
     { dispatch: false },
   );
 
-  // Moves and merges are the two actions whose result isn't visible on the page you are
-  // on (the copies land somewhere else), so they confirm in words as well as motion.
+  // A merge's result isn't visible on the page you are on (the copies land somewhere else),
+  // so it confirms in words. A move says so in the undo banner instead, one message with
+  // Undo on it rather than a toast beside it (MtgEngine#441).
   notifyTransferSuccess$ = createEffect(
     () =>
       this.actions$.pipe(
-        ofType(
-          CollectionActions.moveCardSuccess,
-          CollectionActions.moveCardsSuccess,
-          CollectionActions.mergeCollectionsSuccess,
-        ),
-        tap((action) => {
-          if (action.type === CollectionActions.moveCardSuccess.type) {
-            const moved = action.result.target;
-            const name = moved.cardDetails?.name ?? 'Card';
-            this.toast.show(`Moved ${name} to ${action.targetName}`, 'success');
-          } else if (action.type === CollectionActions.moveCardsSuccess.type) {
-            const n = action.result.removedCardIds.length;
-            this.toast.show(
-              `Moved ${n} ${n === 1 ? 'card' : 'cards'} to ${action.targetName}`,
-              'success',
-            );
-          } else {
-            const { cardsMoved, cardsFolded, copiesTransferred } = action.result;
-            const rows = cardsMoved + cardsFolded;
-            this.toast.show(
-              `Merged ${copiesTransferred} ${copiesTransferred === 1 ? 'copy' : 'copies'} ` +
-                `(${rows} ${rows === 1 ? 'card' : 'cards'}) into ${action.targetName}`,
-              'success',
-            );
-          }
+        ofType(CollectionActions.mergeCollectionsSuccess),
+        tap(({ result, targetName }) => {
+          const { cardsMoved, cardsFolded, copiesTransferred } = result;
+          const rows = cardsMoved + cardsFolded;
+          this.toast.show(
+            `Merged ${copiesTransferred} ${copiesTransferred === 1 ? 'copy' : 'copies'} ` +
+              `(${rows} ${rows === 1 ? 'card' : 'cards'}) into ${targetName}`,
+            'success',
+          );
         }),
       ),
     { dispatch: false },

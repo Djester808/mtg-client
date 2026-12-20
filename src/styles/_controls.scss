@@ -99,6 +99,48 @@
   position: relative;
   white-space: nowrap;
 
+  @include ctl-button-variant($variant);
+
+  &[aria-pressed='true'] {
+    @include ctl-on;
+
+    // On stays on under the mouse. The frame's hover surface would hide the state the click
+    // just set (the collection's Select, MtgEngine#367). The darker accent marks the hover,
+    // with the edge kept at --accent for 3:1, as in the primary variant.
+    @include can-hover {
+      &:hover:not(:disabled):not([aria-disabled='true']) {
+        background: var(--accent-hover);
+        border-color: var(--accent);
+      }
+    }
+  }
+
+  &.is-loading {
+    pointer-events: none;
+
+    > * {
+      visibility: hidden;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 14px;
+      height: 14px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: ctl-spin 0.7s linear infinite;
+    }
+  }
+}
+
+/// Only a variant's colours. A page whose buttons share one default `ctl-button` rule adds
+/// this to the primary ones instead of a second full `ctl-button(primary)`, which repeats the
+/// whole frame in the compiled sheet (~1.7 kB each).
+@mixin ctl-button-variant($variant) {
   @if $variant == primary {
     background: var(--accent);
     border-color: var(--accent);
@@ -133,31 +175,6 @@
         background: var(--ctl-hover);
         border-color: transparent;
       }
-    }
-  }
-
-  &[aria-pressed='true'] {
-    @include ctl-on;
-  }
-
-  &.is-loading {
-    pointer-events: none;
-
-    > * {
-      visibility: hidden;
-    }
-
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      margin: auto;
-      width: 14px;
-      height: 14px;
-      border: 2px solid currentColor;
-      border-right-color: transparent;
-      border-radius: 50%;
-      animation: ctl-spin 0.7s linear infinite;
     }
   }
 }

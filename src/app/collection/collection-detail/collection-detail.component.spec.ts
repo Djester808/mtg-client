@@ -8,6 +8,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { Actions } from '@ngrx/effects';
+import { Action } from '@ngrx/store';
 import { NEVER, of, Subject, throwError } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
@@ -85,7 +87,7 @@ function pagedCollection(cards: CollectionCardDto[] = []): CollectionDetailDto {
   };
 }
 
-async function setupTestBed() {
+async function setupTestBed(actions: Actions = new Actions(NEVER)) {
   const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
     'searchCards',
     'getSets',
@@ -119,6 +121,7 @@ async function setupTestBed() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideMockStore({ initialState: INITIAL_STATE }),
+      { provide: Actions, useValue: actions },
       { provide: CollectionApiService, useValue: collectionApi },
       {
         provide: CollectionMetadataApiService,
@@ -350,6 +353,263 @@ describe('CollectionDetailComponent — onPanelCardAdd', () => {
 
 // ── bulk edit answer (MtgEngine#115) ─────────────────────────────────────────
 
+describe('Collection selection on the visible page', () => {
+  const bolt = makeCollectionCard({
+    cardDetails: { name: 'Lightning Bolt' } as CollectionCardDto['cardDetails'],
+  });
+  const other = makeCollectionCard({
+    id: 'second',
+    oracleId: 'other',
+    cardDetails: { name: 'Counterspell' } as CollectionCardDto['cardDetails'],
+  });
+  async function selecting(col = pagedCollection([bolt, other])) {
+    await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    const store = TestBed.inject(MockStore);
+    show(store, col);
+    const host: HTMLElement = fixture.nativeElement;
+    const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
+    const click = (selector: string) => {
+      button(selector).click();
+      fixture.detectChanges();
+    };
+    fixture.detectChanges();
+    click('.collection-select');
+    return { host, button, click, fixture, store, page: fixture.componentInstance };
+  }
+
+  it('offers page actions, toggles all and clears without leaving Select', async () => {
+    const { host, button, click, page } = await selecting();
+    expect(host.querySelector('.select-count')?.textContent?.trim()).toBe('Click cards to select');
+    for (const selector of ['.select-move-btn', '.select-edit-btn']) {
+      expect(button(selector).disabled).toBeTrue();
+      expect(button(selector).title).toBe('Select cards first');
+    }
+    expect(button('.select-all').textContent?.trim()).toBe('Select all 2 on this page');
+    click('.select-all');
+    expect(button('.select-all').textContent?.trim()).toBe('Deselect all');
+    expect(button('.select-edit-btn').disabled).toBeFalse();
+    expect(button('.select-move-btn').disabled).toBeFalse();
+    click('.select-all');
+    expect(page.moves.selectedIds.size).toBe(0);
+    click('.tile-select');
+    click('.select-clear');
+    expect(page.moves.selectedIds.size).toBe(0);
+    click('.tile-select');
+    click('.select-done');
+    expect(page.moves.selectMode).toBeFalse();
+    expect(page.moves.selectedIds.size).toBe(0);
+    expect(document.activeElement).toBe(button('.collection-select'));
+  });
+
+  it('drops hidden selections immediately on local filters, including after clearing a filter', async () => {
+    const { page } = await selecting(makeCollection([bolt, other]));
+    page.moves.selectAll([bolt, other]);
+    page.filters.query = 'bolt';
+    page.onFiltersChanged();
+    expect([...page.moves.selectedIds]).toEqual([bolt.id]);
+    page.filters.query = '';
+    page.onFiltersChanged();
+    expect([...page.moves.selectedIds]).toEqual([bolt.id]);
+    page.filters.query = 'absent';
+    page.onFiltersChanged();
+    expect(page.moves.selectedIds.size).toBe(0);
+  });
+
+  // mtg-client#125 review blocker: with one of two selected cards filtered away, Edit offered
+  // "Remove 2 cards" and would have deleted the card nobody could see.
+  it('counts, edits and removes only the selected cards the filter still shows', async () => {
+    const { host, click, page, fixture } = await selecting(makeCollection([bolt, other]));
+    const tiles = host.querySelectorAll<HTMLButtonElement>('.tile-select');
+    tiles[0].click();
+    tiles[1].click();
+    fixture.detectChanges();
+    expect(host.querySelector('.select-count')?.textContent?.trim()).toBe('2 selected');
+    page.filters.query = 'bolt';
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(host.querySelectorAll('.tile-select').length).toBe(1);
+    expect(host.querySelector('.select-count')?.textContent?.trim()).toBe('1 selected');
+    click('.select-edit-btn');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(document.querySelector('#bulk-title')?.textContent?.trim()).toBe('Edit 1 selected card');
+    (document.querySelector('#bulk-remove') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const remove = document.querySelector('.bulk-panel button[type=submit]') as HTMLButtonElement;
+    expect(remove.textContent?.trim()).toBe('Remove 1 card');
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    remove.click();
+    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null);
+  });
+
+  // MtgEngine#367 AC3, read from the rendered page: the motion table's values and the ring.
+  it('draws the checkbox, tick, ring and bar with the select-mode motion and sizes', async () => {
+    const { host, click } = await selecting();
+    click('.tile-select');
+    const bar = getComputedStyle(host.querySelector('.select-bar')!);
+    expect(bar.animationDuration).toBe('0.28s');
+    expect(bar.animationTimingFunction).toBe('cubic-bezier(0.23, 1, 0.32, 1)');
+    const box = host.querySelector('.tile-select i') as HTMLElement;
+    const check = getComputedStyle(box);
+    expect(check.animationDuration).toBe('0.15s');
+    expect(check.animationTimingFunction).toBe('cubic-bezier(0.23, 1, 0.32, 1)');
+    expect(check.borderTopWidth).toBe('2px');
+    expect(check.borderTopLeftRadius).toBe('6px');
+    // Layout size, not the rect: the check-in scale is still running here.
+    expect(box.offsetWidth).toBe(22);
+    expect(box.offsetHeight).toBe(22);
+    expect(getComputedStyle(box, '::before').animationDuration).toBe('0.18s');
+    const target = host.querySelector('.tile-select')!.getBoundingClientRect();
+    expect(target.width).toBeGreaterThanOrEqual(36);
+    expect(target.height).toBeGreaterThanOrEqual(36);
+    const ring = getComputedStyle(host.querySelector('.card-tile.is-selected')!, '::after');
+    expect(ring.borderTopWidth).toBe('3px');
+    expect(ring.borderTopColor).toBe('rgb(184, 0, 224)');
+  });
+
+  it('marks Done as where focus goes after an undo empties the selection', async () => {
+    const { button } = await selecting();
+    expect(button('.select-done').hasAttribute('data-undo-focus')).toBeTrue();
+  });
+
+  // MtgEngine#441: the fixed undo banner stands on the dock's measured height.
+  it('publishes the dock height for the undo banner and takes it back on Done', async () => {
+    const { host, click } = await selecting();
+    const root = document.documentElement.style;
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    const bar = host.querySelector('app-collection-select-bar') as HTMLElement;
+    expect(bar.offsetHeight).toBeGreaterThan(0);
+    expect(root.getPropertyValue('--selection-dock')).toBe(bar.offsetHeight + 'px');
+    click('.select-done');
+    expect(root.getPropertyValue('--selection-dock')).toBe('');
+  });
+
+  it('retains only visible row IDs after reloading or changing the server page', async () => {
+    const { store, page } = await selecting();
+    page.moves.selectAll([bolt, other]);
+    show(store, pagedCollection([other]));
+    expect([...page.moves.selectedIds]).toEqual([other.id]);
+    show(store, pagedCollection([bolt]));
+    expect(page.moves.selectedIds.size).toBe(0);
+    expect(page.moves.selectMode).toBeTrue();
+  });
+
+  it('drops any printing hidden when a group folds', async () => {
+    const { page } = await selecting(
+      makeCollection([bolt, { ...bolt, id: 'alt', scryfallId: 'alt' }]),
+    );
+    page.moves.selectAll(page.collection()!.cards);
+    page.groupSameCard = true;
+    page.onFiltersChanged();
+    expect([...page.moves.selectedIds]).toEqual(
+      page.filteredCards(page.collection()!).map((row) => row.id),
+    );
+  });
+
+  it('reserves the dock height and releases it on Done', async () => {
+    const { host, click } = await selecting();
+    const shell = host.querySelector<HTMLElement>('.detail-shell')!;
+    const bar = host.querySelector<HTMLElement>('.select-bar')!;
+    await new Promise<void>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(bar);
+    });
+    expect(shell.style.getPropertyValue('--selection-height')).toBe(bar.offsetHeight + 'px');
+    click('.select-done');
+    expect(shell.style.getPropertyValue('--selection-height')).toBe('');
+  });
+
+  it('reveals a focused selection above the dock and just below sticky filters', async () => {
+    const { host, button } = await selecting();
+    const shell = host.querySelector<HTMLElement>('.detail-shell')!;
+    const grid = host.querySelector<HTMLElement>('.grid-area')!;
+    const filters = host.querySelector<HTMLElement>('.grid-filters')!;
+    const tile = button('.tile-select');
+    Object.defineProperty(shell, 'scrollTop', { value: 0, writable: true });
+    Object.defineProperty(shell, 'scrollHeight', { value: 600 });
+    Object.defineProperty(grid, 'scrollTop', { value: 100, writable: true });
+    spyOn(filters, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 100, 320, 120));
+    const position = spyOn(tile, 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, 200, 44, 44),
+    );
+    const focus = () => tile.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    button('.collection-select').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(shell.scrollTop).toBe(0);
+    focus();
+    expect(grid.scrollTop).toBe(76);
+    expect(shell.scrollTop).toBe(600);
+    position.and.returnValue(new DOMRect(0, 240, 44, 44));
+    focus();
+    expect(grid.scrollTop).toBe(76);
+  });
+
+  it('does not exit selection when Escape dismisses Edit', async () => {
+    const { click, page, fixture } = await selecting();
+    click('.tile-select');
+    click('.select-edit-btn');
+    expect(page.bulkDetailsOpen).toBeTrue();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    fixture.detectChanges();
+    expect(page.bulkDetailsOpen).toBeFalse();
+    expect(page.moves.selectMode).toBeTrue();
+    expect(page.moves.selectedIds.size).toBe(1);
+  });
+
+  it('closes Filters on the first Escape without dropping the selection', async () => {
+    const { click, page, fixture } = await selecting();
+    click('.tile-select');
+    click('.filters-trigger');
+    const dismiss = () =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    dismiss();
+    fixture.detectChanges();
+    expect(page.moves.selectMode).toBeTrue();
+    expect(page.moves.selectedIds.size).toBe(1);
+    dismiss();
+    expect(page.moves.selectMode).toBeFalse();
+  });
+
+  it('lets dialogs and handled keys consume Escape before it exits Select', async () => {
+    const { page, click, button } = await selecting();
+    const escape = (handled = false) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      if (handled) event.preventDefault();
+      document.dispatchEvent(event);
+    };
+    click('.tile-select');
+    page.bulkDetailsOpen = true;
+    escape();
+    page.bulkDetailsOpen = false;
+    page.moves.bulkMoveOpen = true;
+    escape();
+    page.moves.bulkMoveOpen = false;
+    escape(true);
+    expect(page.moves.selectedIds.size).toBe(1);
+    escape();
+    expect(page.moves.selectMode).toBeFalse();
+    expect(page.moves.selectedIds.size).toBe(0);
+    expect(document.activeElement).toBe(button('.collection-select'));
+    escape();
+    expect(page.moves.selectMode).toBeFalse();
+  });
+});
+
 describe('CollectionDetailComponent — a bulk edit answer', () => {
   let component: CollectionDetailComponent;
   let store: MockStore;
@@ -386,7 +646,8 @@ describe('CollectionDetailComponent — a bulk edit answer', () => {
 // does not read the list first: that read could land before the move and show it empty.
 describe('CollectionDetailComponent — move into a new collection', () => {
   it('moves only the selected binder row and excludes the current destination', async () => {
-    await setupTestBed();
+    const actions = new Subject<Action>();
+    await setupTestBed(new Actions(actions));
     const fixture = TestBed.createComponent(CollectionDetailComponent);
     const store = TestBed.inject(MockStore);
     const activeCollection = pagedCollection([
@@ -429,7 +690,19 @@ describe('CollectionDetailComponent — move into a new collection', () => {
         cardIds: ['card-1'],
       }),
     );
-    expect(el.querySelector('.select-bar')).toBeNull();
+    expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('1 selected');
+    expect(el.querySelector('.picker-confirm')!.textContent?.trim()).toBe('Moving…');
+    actions.next(
+      CollectionActions.moveCardsSuccess({
+        collectionId: 'col-1',
+        targetCollectionId: 'col-2',
+        targetName: 'Trades',
+        result: { removedCardIds: ['card-1'] } as never,
+      }),
+    );
+    fixture.detectChanges();
+    // Select mode stays on after a move (MtgEngine#367), ready for the next batch.
+    expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('Click cards to select');
     expect(el.querySelector('.picker-confirm')).toBeNull();
     TestBed.resetTestingModule();
   });
@@ -460,6 +733,7 @@ describe('CollectionDetailComponent — move into a new collection', () => {
           cardId: 'c1',
           request: { targetCollectionId: 'col-new' },
           targetName: 'Trades',
+          cardName: 'Card',
         }),
       ],
     ]);
@@ -1553,6 +1827,7 @@ describe('CollectionDetailComponent — display options', () => {
   });
 
   it('keeps a new selection visible if a delayed preference read returns Build', () => {
+    show(TestBed.inject(MockStore), makeCollection([makeCollectionCard({ id: 'active' })]));
     const delayed = new Subject<{ collectionSwapMode: boolean }>();
     preferencesApi.load.and.returnValue(delayed);
     component.ngOnInit();
@@ -2420,7 +2695,8 @@ describe('CollectionDetailComponent — one control system', () => {
   it('fills primary actions with the accent and keeps the rest on the raised surface', () => {
     const bg = (sel: string): string =>
       getComputedStyle(fixture.nativeElement.querySelector(sel)).backgroundColor;
-    expect(bg('.select-move-btn')).toBe('rgb(184, 0, 224)');
+    expect(bg('.select-done')).toBe('rgb(184, 0, 224)');
+    expect(bg('.select-move-btn')).toBe('rgb(27, 27, 31)');
     expect(bg('.add-btn')).toBe('rgb(184, 0, 224)');
     expect(bg('.select-link')).toBe('rgb(27, 27, 31)');
   });

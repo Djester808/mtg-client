@@ -3,7 +3,8 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 import { CollectionMetadataApiService } from './collection-metadata-api.service';
 describe('CollectionMetadataApiService', () => {
   beforeEach(() => TestBed.configureTestingModule({ imports: [HttpClientTestingModule] }));
-  it('keeps purchase metadata on owner routes and scopes Undo to its token', () => {
+  // Undo of a bulk edit goes through CollectionUndoService, the page's one undo banner.
+  it('keeps purchase metadata on owner routes', () => {
     const api = TestBed.inject(CollectionMetadataApiService),
       http = TestBed.inject(HttpTestingController);
     const metadata = {
@@ -23,8 +24,6 @@ describe('CollectionMetadataApiService', () => {
     const bulk = http.expectOne('/api/collections/collection/cards/bulk');
     expect(bulk.request.body.cardIds).toEqual(['row']);
     bulk.flush({ undoToken: 'token', expiresAt: '', affected: 1 });
-    api.undo('token').subscribe();
-    http.expectOne('/api/collections/undo/token').flush(null);
     http.verify();
   });
 });

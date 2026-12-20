@@ -1,20 +1,21 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, throwError } from 'rxjs';
 import { CollectionMetadataComponent } from './collection-metadata.component';
 import { CollectionBulkToolsComponent } from '../collection-bulk-tools/collection-bulk-tools.component';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
+import { CollectionUndoService } from '../../services/collection-undo.service';
+import { clearAuth, saveAuth } from '../../services/auth-storage';
 
 describe('Owned metadata and bulk editing', () => {
   let api: jasmine.SpyObj<CollectionMetadataApiService>;
   beforeEach(() => {
-    api = jasmine.createSpyObj('CollectionMetadataApiService', ['get', 'update', 'bulk', 'undo']);
+    api = jasmine.createSpyObj('CollectionMetadataApiService', ['get', 'update', 'bulk']);
     api.get.and.returnValue(
       of({ language: 'en', condition: 'LP', purchasePrice: 12, currency: 'USD', tags: ['Trade'] }),
     );
     api.update.and.returnValue(of(undefined));
-    api.undo.and.returnValue(of(undefined));
     TestBed.configureTestingModule({
       imports: [CollectionMetadataComponent, CollectionBulkToolsComponent],
       providers: [
@@ -82,31 +83,39 @@ describe('Owned metadata and bulk editing', () => {
     page.tag = 'Trade';
     page.apply();
     expect(api.bulk).toHaveBeenCalledWith('collection', ['one', 'two'], 'tag', 'Trade', null);
-    expect(page.undoToken()).toBe('token');
-    page.undo();
-    expect(api.undo).toHaveBeenCalledWith('token');
-    expect(page.notice()).toContain('undone');
-    page.apply();
-    tick(5001);
-    expect(page.undoToken()).toBeNull();
+    // The page's one undo banner carries the offer (MtgEngine#441), and drops it at expiry.
+    const undo = TestBed.inject(CollectionUndoService);
+    expect(undo.offer()?.token).toBe('token');
+    // Signed out, the offer has no owner, so no banner shows it to anyone.
+    expect(undo.offer()?.owner).toBe('');
+    tick(4999);
+    expect(undo.offer()?.token).toBe('token');
+    tick(2);
+    expect(undo.offer()).toBeNull();
     fixture.destroy();
+    clearAuth();
   }));
   it('keeps newer-work conflicts visible instead of claiming Undo succeeded', () => {
-    api.undo.and.returnValue(
-      throwError(
-        () =>
-          new HttpErrorResponse({
-            status: 409,
-            error: { detail: 'These cards changed after the bulk edit.' },
-          }),
-      ),
-    );
-    const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
-    const page = fixture.componentInstance;
-    page.undoToken.set('token');
-    page.undo();
-    expect(page.error()).toContain('changed');
-    expect(page.undoToken()).toBeNull();
-    fixture.destroy();
+    saveAuth('jwt', 'Owner');
+    const undo = TestBed.inject(CollectionUndoService);
+    undo.show({
+      token: 'token',
+      expires: Date.now() + 60000,
+      collections: ['collection'],
+      kind: 'edit',
+      owner: 'Owner',
+      undoneLabel: 'Bulk edit undone.',
+    });
+    undo.undo(undo.offer()!);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/collections/undo/token')
+      .flush(
+        { detail: 'These cards changed after the bulk edit.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    expect(undo.error()).toContain('changed');
+    expect(undo.notice()).toBe('');
+    expect(undo.offer()).toBeNull();
+    clearAuth();
   });
 });
