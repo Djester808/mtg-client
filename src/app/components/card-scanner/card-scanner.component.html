@@ -136,12 +136,13 @@
             [class.selected]="selectedPrinting === p"
             [attr.aria-pressed]="selectedPrinting === p"
             (click)="selectPrinting(p)"
-            [title]="(p.setName || p.setCode) + (p.collectorNumber ? ' #' + p.collectorNumber : '')"
+            [attr.aria-label]="p | printingLabel"
+            [title]="p | printingLabel"
           >
-            <img *ngIf="p.imageUriSmall" [src]="p.imageUriSmall" [alt]="p.setCode" />
+            <img *ngIf="p.imageUriSmall" [src]="p.imageUriSmall" alt="" />
             <span class="printing-set">
               <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
-              {{ p.setCode | uppercase }}
+              {{ p | printingCode }}
             </span>
           </button>
         </div>
