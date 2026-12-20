@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { sweep } from './support/sweep';
 
 // The deck page's Commander panel (MtgEngine#521). Its labels were 10 px, uppercase and tracked,
 // and its blocks started at three different x positions: the commander's buttons flush with the
@@ -290,65 +291,68 @@ test('Change and Remove keep their labels inside their buttons, 320-1920 px', as
   test.setTimeout(180_000);
   const api = await openPanel(page, context);
   await setLook(page, DEJAVU, 2);
-  const height = info.project.use.viewport?.height ?? 800;
   const failures: string[] = [];
   let stacked = 0;
-  for (let width = 320; width <= 1920; width += 20) {
-    await page.setViewportSize({ width, height });
-    const found = await page.evaluate(
-      async (fonts) => {
-        await new Promise((r) => requestAnimationFrame(r));
-        const root = document.documentElement.style;
-        const out: { lines: string[]; stacked: number } = { lines: [], stacked: 0 };
-        for (const font of fonts)
-          for (const scale of [1, 2]) {
-            for (const prop of ['--font-body', '--font-display'])
-              if (font) root.setProperty(prop, font);
-              else root.removeProperty(prop);
-            root.setProperty('--text-scale', String(scale));
-            const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
-            const row = document.querySelector('.cp-portrait-actions')!.getBoundingClientRect();
-            const pair = ['.cp-search-btn', '.cp-clear-btn-overlay'].map(
-              (sel) => document.querySelector<HTMLElement>(sel)!,
-            );
-            const boxes = pair.map((el) => el.getBoundingClientRect());
-            for (const el of pair) {
-              const name = el.textContent!.trim();
-              const b = el.getBoundingClientRect();
-              if (el.scrollWidth > el.clientWidth + 1)
-                out.lines.push(`${at}: ${name} label spills`);
-              // The icon and the words each sit inside the button, and apart.
-              const range = document.createRange();
-              range.selectNodeContents(el);
-              const parts = [el.querySelector('i')!.getBoundingClientRect()].concat(
-                Array.from(range.getClientRects()).filter((r) => r.width > 0),
+  // Each width through the kit's bounded resize, settled (MtgEngine#611).
+  const widths = Array.from({ length: 81 }, (_, i) => 320 + i * 20);
+  await sweep(page, {
+    widths,
+    height: info.project.use.viewport?.height ?? 800,
+    each: async () => {
+      const found = await page.evaluate(
+        (fonts) => {
+          const root = document.documentElement.style;
+          const out: { lines: string[]; stacked: number } = { lines: [], stacked: 0 };
+          for (const font of fonts)
+            for (const scale of [1, 2]) {
+              for (const prop of ['--font-body', '--font-display'])
+                if (font) root.setProperty(prop, font);
+                else root.removeProperty(prop);
+              root.setProperty('--text-scale', String(scale));
+              const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
+              const row = document.querySelector('.cp-portrait-actions')!.getBoundingClientRect();
+              const pair = ['.cp-search-btn', '.cp-clear-btn-overlay'].map(
+                (sel) => document.querySelector<HTMLElement>(sel)!,
               );
-              for (const p of parts)
-                if (p.left < b.left - 0.5 || p.right > b.right + 0.5)
-                  out.lines.push(`${at}: ${name} content outside its button`);
+              const boxes = pair.map((el) => el.getBoundingClientRect());
+              for (const el of pair) {
+                const name = el.textContent!.trim();
+                const b = el.getBoundingClientRect();
+                if (el.scrollWidth > el.clientWidth + 1)
+                  out.lines.push(`${at}: ${name} label spills`);
+                // The icon and the words each sit inside the button, and apart.
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const parts = [el.querySelector('i')!.getBoundingClientRect()].concat(
+                  Array.from(range.getClientRects()).filter((r) => r.width > 0),
+                );
+                for (const p of parts)
+                  if (p.left < b.left - 0.5 || p.right > b.right + 0.5)
+                    out.lines.push(`${at}: ${name} content outside its button`);
+              }
+              const [a, b] = boxes;
+              const overlapW = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+              const overlapH = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+              if (overlapW > 0.5 && overlapH > 0.5) out.lines.push(`${at}: Change overlaps Remove`);
+              if (Math.abs(a.top - b.top) > 0.5) {
+                // Stacked whole: each takes the row's full width, never one short button alone.
+                out.stacked++;
+                for (const [i, box] of boxes.entries())
+                  if (Math.abs(box.width - row.width) > 0.5)
+                    out.lines.push(`${at}: stacked ${i ? 'Remove' : 'Change'} is not full width`);
+              } else if (Math.abs(a.left - row.left) > 0.5 || Math.abs(b.right - row.right) > 0.5)
+                // Side by side the pair fills the row between them: equal halves while both
+                // labels fit in one, the wider label's own width just before they stack.
+                out.lines.push(`${at}: side by side but not across the row`);
             }
-            const [a, b] = boxes;
-            const overlapW = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-            const overlapH = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-            if (overlapW > 0.5 && overlapH > 0.5) out.lines.push(`${at}: Change overlaps Remove`);
-            if (Math.abs(a.top - b.top) > 0.5) {
-              // Stacked whole: each takes the row's full width, never one short button alone.
-              out.stacked++;
-              for (const [i, box] of boxes.entries())
-                if (Math.abs(box.width - row.width) > 0.5)
-                  out.lines.push(`${at}: stacked ${i ? 'Remove' : 'Change'} is not full width`);
-            } else if (Math.abs(a.left - row.left) > 0.5 || Math.abs(b.right - row.right) > 0.5)
-              // Side by side the pair fills the row between them: equal halves while both
-              // labels fit in one, the wider label's own width just before they stack.
-              out.lines.push(`${at}: side by side but not across the row`);
-          }
-        return out;
-      },
-      ['', DEJAVU],
-    );
-    failures.push(...found.lines);
-    stacked += found.stacked;
-  }
+          return out;
+        },
+        ['', DEJAVU],
+      );
+      failures.push(...found.lines);
+      stacked += found.stacked;
+    },
+  });
   expect(failures).toEqual([]);
   // The large-text cases that used to spill are the ones that now stack.
   expect(stacked, 'looks where the pair stacked').toBeGreaterThan(0);
