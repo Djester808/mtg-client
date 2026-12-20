@@ -334,37 +334,40 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   /**
-   * The board or drawer button that holds focus. When the screen turns, `toolsInRail`
-   * destroys that button and renders its twin in the other place; focus fell to the page with
-   * it, and a keyboard or switch user lost their place. After the render that moved it, focus
-   * goes to the twin: the button with the same title (each is unique). Through `afterRender`
-   * (constructor), not `ngAfterViewChecked`: from that hook, focus came back on some turns of
-   * the screen and not on others.
+   * What holds focus in the page. When the screen turns, `toolsInRail` destroys the focused
+   * board or drawer button and renders its twin in the other place; focus fell to the page
+   * with it, and a keyboard or switch user lost their place. After the render that removed
+   * it, focus goes to the twin: the board or drawer button with the same title (each is
+   * unique). Through `afterRender` (constructor), not `ngAfterViewChecked`: from that hook,
+   * focus came back on some turns of the screen and not on others.
    */
-  private focusedTool: HTMLElement | null = null;
+  private focused: HTMLElement | null = null;
 
   @HostListener('focusin', ['$event.target'])
-  noteToolFocus(el: EventTarget | null): void {
-    this.focusedTool = el instanceof HTMLElement && el.matches(BOARD_TOOLS) ? el : null;
+  noteFocus(el: HTMLElement): void {
+    this.focused = el;
   }
 
-  /** A button leaving the page blurs while still on it; any other blur forgets it. */
+  /**
+   * Focus that left by itself is forgotten a frame later. A button removed from the page
+   * blurs as it goes, but the render that removed it hands focus on before that frame.
+   */
   @HostListener('focusout', ['$event.target'])
-  forgetToolFocus(el: Node): void {
+  forgetFocus(el: HTMLElement): void {
     this.zone.runOutsideAngular(() =>
       requestAnimationFrame(() => {
-        if (this.focusedTool === el && el.isConnected) this.focusedTool = null;
+        if (this.focused === el) this.focused = null;
       }),
     );
   }
 
   private refocusMovedTool(): void {
-    const moved = this.focusedTool;
-    if (!moved || moved.isConnected) return;
-    this.focusedTool = null;
+    const removed = this.focused;
+    if (!removed || removed.isConnected) return;
+    this.focused = null;
     if (document.activeElement !== document.body) return;
     this.host.nativeElement
-      .querySelector<HTMLElement>(`${BOARD_TOOLS}[title="${moved.title}"]`)
+      .querySelector<HTMLElement>(`${BOARD_TOOLS}[title="${removed.title}"]`)
       ?.focus();
   }
 

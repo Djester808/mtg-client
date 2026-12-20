@@ -4454,7 +4454,9 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     expect(document.activeElement).toBe(
       el.querySelector('.detail-header .board-tab[title="View sideboard cards"]'),
     );
+    // From one button to another, and a frame later: the move is remembered, not forgotten.
     el.querySelector<HTMLElement>('.detail-header .tool-btn[title="Mana analysis"]')!.focus();
+    await frame();
     turn(fixture, isShortLandscape, false);
     expect(document.activeElement).toBe(
       el.querySelector('.board-row .tool-btn[title="Mana analysis"]'),
@@ -4483,6 +4485,18 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     } finally {
       dialog.remove();
     }
+  });
+
+  it('lets focus go quietly when the focused button leaves with no twin (swap mode)', async () => {
+    const { fixture, el } = await render(true);
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    el.querySelector<HTMLElement>('.detail-header .tool-btn[title="Stats"]')!.focus();
+    fixture.componentInstance.swapMode = true;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(el.querySelector('.tool-btn[title="Stats"]')).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
   });
 
   it('a drawer button in the rail still opens its drawer', async () => {
