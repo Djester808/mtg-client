@@ -15,7 +15,8 @@
 
 .detail-shell {
   min-height: 100vh;
-  padding-top: 52px;
+  // No top padding: .app-content already starts under the navbar. A 52px pad here, from when
+  // it did not, put an empty band over the banner at every width (MtgEngine#534).
   position: relative;
   // The shared token, not a hand-picked near-black. This page was #0a0a0c while every
   // other detail page took `--bg-void` (#080808) through the `detail-shell` mixin, so a
@@ -813,4 +814,34 @@ $fd-page-width: 1300px;
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
+}
+
+// ---- Short landscape ----
+
+// A phone on its side: the post's header is a rail beside the cards rather than a 260px
+// banner over them (MtgEngine#534, styles/_detail-page `detail-rail`). Last in the sheet so
+// it outranks the banner's own rules. The page scrolls as one, so the cards are not pinned.
+// At any width: the largest phones are 932px wide on their side, past $bp-nav, and the post
+// opened on its banner there too.
+@include short-landscape {
+  .detail-content {
+    @include detail-rail-grid;
+  }
+  .detail-header {
+    @include detail-rail;
+    grid-row: 1 / span 2;
+    min-height: 0;
+    align-items: flex-start;
+  }
+  // Their `margin: 0 auto` centres a grid item and shrinks it to its content.
+  .deck-toolbar,
+  .detail-body {
+    grid-column: 2;
+    min-width: 0;
+    margin-inline: 0;
+  }
+  // The stats column goes under the cards, as below $bp-nav: beside a rail there is no room.
+  .detail-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
