@@ -148,6 +148,8 @@
   background-color: var(--bg-deep);
   position: relative;
   overflow: hidden;
+  // The banners' caption is capped at a share of this width.
+  container-type: inline-size;
 }
 
 .chip-placeholder {
@@ -166,11 +168,11 @@
   position: absolute;
   left: 0;
   right: 0;
-  font-family: var(--font-display);
-  font-size: calc(8px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  // The card modal's caption, in sentence case like its other labels (MtgEngine#464). The
+  // thumb does not grow with the text, so past what its width holds the caption stops
+  // growing rather than losing its last letters (Viewing, ✓ Owned).
+  @include ctl-caption;
+  font-size: min(calc(var(--type-min) * var(--text-scale, 1)), 18cqi);
   text-align: center;
   padding: 3px 2px;
   line-height: 1;
@@ -189,8 +191,9 @@
   color: #ffffff;
 }
 
+// White on it is 4.5:1 or more over any art; the old rgb(91 141 217) gave 3.5:1.
 .is-also-owned .chip-owned-banner {
-  background: rgba(91, 141, 217, 0.92);
+  background: rgba(47, 94, 168, 0.92);
 }
 
 // The flip sits over the thumb's lower right corner: the thumb is centred in the chip, 7 px

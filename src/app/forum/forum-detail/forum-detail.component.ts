@@ -550,8 +550,20 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(ForumActions.commentAuthorBlocked({ postId, username }));
   }
 
-  deletePost(postId: string): void {
-    if (!confirm('Delete this forum post? This cannot be undone.')) return;
+  /** The post waiting on the Delete confirmation, or null when it is closed. */
+  deletePostTarget: string | null = null;
+
+  /** Delete asks first, in the shared dialog: a deleted post cannot be brought back (MtgEngine#542). */
+  askDeletePost(postId: string): void {
+    this.deletePostTarget = postId;
+  }
+
+  confirmDeletePost(postId: string): void {
+    this.deletePostTarget = null;
     this.store.dispatch(ForumActions.deletePost({ id: postId }));
+  }
+
+  cancelDeletePost(): void {
+    this.deletePostTarget = null;
   }
 }

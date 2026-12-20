@@ -1,5 +1,6 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/safe-area' as *;
 
 :host {
@@ -184,14 +185,19 @@
   flex-shrink: 0;
 }
 
+// The modal's labels and chips are one role, the caption, in sentence case (MtgEngine#464).
+// One rule, so the role is written once.
+.modal-drag-name,
+.modal-mv,
+.modal-kw-chip,
+.legal-chip,
+.owned-label {
+  @include ctl-caption;
+}
+
 .modal-drag-name {
   flex: 1 1 0;
   min-width: 0;
-  font-family: var(--font-display);
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -600,21 +606,10 @@
 }
 
 .modal-mv {
-  font-family: var(--font-body);
-  font-size: calc(10px * var(--text-scale, 1));
   color: var(--text-dim);
-  letter-spacing: 0.06em;
   display: flex;
   align-items: baseline;
   gap: 4px;
-}
-
-.modal-mv-label {
-  font-size: calc(9px * var(--text-scale, 1));
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  opacity: 0.7;
 }
 
 // Wrap the row before a focused tab can pan the sheet and its notes sideways. A wrapped tab
@@ -757,11 +752,6 @@
 }
 
 .modal-kw-chip {
-  font-family: var(--font-display);
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   background: rgba(184, 0, 224, 0.1);
   border: 1px solid rgba(184, 0, 224, 0.25);
   color: var(--accent-text);
@@ -828,10 +818,6 @@
   gap: 5px;
   padding: 3px 8px;
   border-radius: 5px;
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
   border: 1px solid transparent;
 
   &.is-legal {
@@ -858,12 +844,7 @@
 }
 
 .legal-chip-status {
-  font-size: calc(9px * var(--text-scale, 1));
   flex-shrink: 0;
-}
-
-.legal-chip-label {
-  text-transform: uppercase;
 }
 
 // ---- Rulings -----------------------------------------------
@@ -927,24 +908,16 @@
   border-left: 2px solid var(--border-subtle);
 }
 
+// A label stays whole; with larger text its value moves under it rather than splitting it.
 .owned-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
 }
 
-// Small caps key for the ownership and price rows.
-.owned-label,
-.price-cell-label {
-  font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
 .owned-label {
+  color: var(--text-dim);
   min-width: 68px;
 }
 

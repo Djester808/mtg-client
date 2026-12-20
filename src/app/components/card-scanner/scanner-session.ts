@@ -3,6 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Actions, ofType } from '@ngrx/effects';
 import { CollectionActions } from '../../store/collection/collection.actions';
 
+/** What a scan is added to: a binder or trade list reads "collection". */
+export type ScanTarget = 'collection' | 'wishlist';
+
 /**
  * One opening of the scanner (MtgEngine#438): where its scans are filed, and its last word on
  * them. Provided by the scanner itself, so closing the scanner ends the session and the next
@@ -24,7 +27,7 @@ export class ScannerSession {
    */
   readonly reason = signal('');
   /** Names of the cards sent this session whose add has not answered yet, oldest first. */
-  private readonly adding: string[] = [];
+  private readonly adding: { name: string; target: ScanTarget }[] = [];
 
   constructor() {
     // The scanner stays open after an add, over the page's toasts, so the session reports
@@ -35,16 +38,20 @@ export class ScannerSession {
         takeUntilDestroyed(),
       )
       .subscribe((outcome) => {
-        const name = this.adding.shift();
-        if (name === undefined) return;
+        const sent = this.adding.shift();
+        if (sent === undefined) return;
+        const { name, target } = sent;
         const failed = 'error' in outcome;
-        this.say(failed ? `${name} was not added.` : `${name} added.`, failed ? outcome.error : '');
+        this.say(
+          failed ? `${name} was not added.` : `${name} added to ${target}.`,
+          failed ? outcome.error : '',
+        );
       });
   }
 
-  /** A card was sent to the collection. */
-  sent(name: string): void {
-    this.adding.push(name);
+  /** A card was sent to the collection or the wishlist the page shows. */
+  sent(name: string, target: ScanTarget): void {
+    this.adding.push({ name, target });
     this.say(`Adding ${name}…`);
   }
 
