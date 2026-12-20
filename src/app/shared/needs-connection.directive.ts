@@ -1,0 +1,53 @@
+import { Directive, HostBinding, inject, Input } from '@angular/core';
+import { OfflineNoticeService } from './offline-notice.service';
+
+/** Why a control that needs the server is off: its tooltip and its accessible description. */
+export const NEEDS_CONNECTION = 'Needs a connection';
+/** The id of the hidden node that carries {@link NEEDS_CONNECTION}, in the toast container. */
+export const NEEDS_CONNECTION_ID = 'needs-connection-reason';
+
+/**
+ * The one offline rule for a control that writes to, or reads live from, the server
+ * (MtgEngine#445, #449): while the status line is up it is disabled, its tooltip says why,
+ * and so does its accessible description. Back online, its own tooltip returns.
+ *
+ * `[appNeedsConnection]="busy"` also disables it for a reason of its own; use it in place of
+ * `[disabled]`, which would race this binding. Plain `appNeedsConnection` has none.
+ */
+@Directive({ selector: '[appNeedsConnection]', standalone: true })
+export class NeedsConnectionDirective {
+  private readonly offline = inject(OfflineNoticeService).offline;
+
+  /** True when the control is off for a reason of its own as well. */
+  // mutation-gate equivalent `"Stryker was here!"`: only `true` disables; any other value is the bare attribute
+  @Input() appNeedsConnection: boolean | '' = '';
+  /**
+   * True while the control only closes or leaves what it opened (the search panel, select
+   * mode), which works offline: it stays on so the user is never shut in (MtgEngine#475).
+   */
+  @Input() keepOnOffline = false;
+  /** The control's own tooltip, shown whenever the connection is not the reason. */
+  @Input() title: string | null = null;
+
+  private get cut(): boolean {
+    return this.offline() && !this.keepOnOffline;
+  }
+
+  @HostBinding('attr.disabled') get disabled(): '' | null {
+    // mutation-gate equivalent `"Stryker was here!"`: a present disabled attribute disables, whatever its value
+    return this.cut || this.appNeedsConnection === true ? '' : null;
+  }
+
+  /** Also for a link, which has no disabled state of its own. */
+  @HostBinding('attr.aria-disabled') get ariaDisabled(): 'true' | null {
+    return this.disabled === null ? null : 'true';
+  }
+
+  @HostBinding('attr.title') get tooltip(): string | null {
+    return this.cut ? NEEDS_CONNECTION : this.title;
+  }
+
+  @HostBinding('attr.aria-describedby') get describedBy(): string | null {
+    return this.cut ? NEEDS_CONNECTION_ID : null;
+  }
+}

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 
 // The shared dialog action buttons (`styles/_dialog.scss`, MtgEngine#410). Every dialog that
 // includes `dialog-confirm` drew dark text on the accent at 3.43:1, and every button that
@@ -37,9 +38,6 @@ test.beforeEach(async ({ page }, info) => {
   await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
   await page.route('**/api/cards/sets', (r) => r.fulfill(json('[]')));
 });
-
-const settle = (page: Page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 
 /**
  * The red, green and blue of an opaque computed colour, 0 to 255. A `color-mix()` fill computes

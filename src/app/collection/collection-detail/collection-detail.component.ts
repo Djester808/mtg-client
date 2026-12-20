@@ -1,5 +1,6 @@
 import { CollectionQueryState } from '../../services/collection-query-state';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { CollectionPageService } from '../../services/collection-page.service';
 import { VirtualContentDirective } from '../../shared/virtual-content.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -128,6 +129,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     CardTileComponent,
     LoadErrorComponent,
     TileQtySheetComponent,
+    NeedsConnectionDirective,
     NameClampDirective,
     NameClampToggleComponent,
   ],

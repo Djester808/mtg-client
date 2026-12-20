@@ -25,10 +25,13 @@ import { takeUntil } from 'rxjs/operators';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
+  selectDeckListLoadFailed,
   selectDecks,
   selectDeckLoading,
   selectDeletingDeckIds,
 } from '../../store/deck/deck.selectors';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
@@ -58,6 +61,8 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
     TabKeysDirective,
     NameClampDirective,
     NameClampToggleComponent,
+    LoadErrorComponent,
+    NeedsConnectionDirective,
   ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],
@@ -71,6 +76,8 @@ export class DeckListComponent implements OnInit, OnDestroy {
   sortedDecks: DeckDto[] = [];
   /** Decks whose delete is in flight: their tiles are pending and cannot be opened. */
   readonly deleting: Signal<ReadonlySet<string>>;
+  /** The list did not load and none is on screen: the error panel, not "No decks yet". */
+  readonly listLoadFailed: Signal<boolean>;
 
   showCreateForm = false;
   createForm: FormGroup;
@@ -117,10 +124,16 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.decks$ = this.store.select(selectDecks);
     this.loading$ = this.store.select(selectDeckLoading);
     this.deleting = this.store.selectSignal(selectDeletingDeckIds);
+    this.listLoadFailed = this.store.selectSignal(selectDeckListLoadFailed);
     this.createForm = this.fb.group({
       name: ['', [Validators.required, Validators.maxLength(256)]],
       format: [null as string | null],
     });
+  }
+
+  /** The error panel's Try again. The panel stays up, busy, until the load settles. */
+  retry(): void {
+    this.store.dispatch(DeckActions.loadDecks());
   }
 
   ngOnInit(): void {

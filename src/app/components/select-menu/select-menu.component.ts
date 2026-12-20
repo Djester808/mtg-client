@@ -348,8 +348,13 @@ export class SelectMenuComponent implements OnDestroy {
     // Scrolling the option list itself must not dismiss the menu.
     if (e.target instanceof Node && this.ownsNode(e.target)) return;
     // The browser can deliver the scroll that revealed this button *after* it opens.
-    // A fixed menu is still anchored if the trigger hasn't moved since measurement.
-    if (e.target instanceof Element && e.target.contains(this.host.nativeElement)) {
+    // A fixed menu is still anchored if the trigger hasn't moved since measurement. The page's
+    // own scroll event targets the Document, not an Element, and arrives late the same way.
+    const target = e.target;
+    if (
+      target instanceof Document ||
+      (target instanceof Element && target.contains(this.host.nativeElement))
+    ) {
       const now = this.host.nativeElement.querySelector('.asm-btn')?.getBoundingClientRect();
       if (now?.top === this.openedAt.top && now.left === this.openedAt.left) return;
     }
@@ -436,8 +441,21 @@ export class SelectMenuComponent implements OnDestroy {
 
   private highlight(i: number): void {
     this.activeIdx = i;
-    // The menu sits on <body> while open, so it is looked up there, not under the host.
-    this.movedMenu?.querySelectorAll('.app-menu-item')[i]?.scrollIntoView({ block: 'nearest' });
+    // While open the menu is parked on <body> (or its popover), not under the host.
+    const menu = this.movedMenu;
+    // mutation-gate equivalent `menu.querySelectorAll`: highlight runs only while open, when the menu is parked
+    const item = menu?.querySelectorAll<HTMLElement>('.app-menu-item')[i];
+    if (!menu || !item) return;
+    // Scroll the option list alone. scrollIntoView also scrolls every scrolling ancestor, and a
+    // menu parked in a popover (the View panel) scrolled that panel too while its opening
+    // transform made it the menu's containing block. The trigger moved and the menu closed
+    // under the next key (MtgEngine#470). Layout offsets, not client rects: the menu's own
+    // opening motion scales it, and a scaled rect is not a scrollTop.
+    const bottom = item.offsetTop + item.offsetHeight - menu.clientHeight;
+    // mutation-gate equivalent `item.offsetTop <= menu.scrollTop`: at equality it sets the same scrollTop
+    if (item.offsetTop < menu.scrollTop) menu.scrollTop = item.offsetTop;
+    // mutation-gate equivalent `bottom >= menu.scrollTop`: at equality it sets the same scrollTop
+    else if (bottom > menu.scrollTop) menu.scrollTop = bottom;
   }
 
   /**

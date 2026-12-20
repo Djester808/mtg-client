@@ -13,6 +13,7 @@ import {
 import { ToastService } from '../services/toast.service';
 import { selectUsername } from '../store/auth/auth.selectors';
 import { offlineReadInterceptor } from './offline-read.interceptor';
+import { serverReachInterceptor } from './server-reach.interceptor';
 
 /** Waits for the cache's IndexedDB work, which runs outside the HTTP stream. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
@@ -106,7 +107,8 @@ describe('offlineReadInterceptor', () => {
   async function setUp(): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(withInterceptors([offlineReadInterceptor])),
+        // In the shipped order: the reach interceptor is what takes the notice down.
+        provideHttpClient(withInterceptors([offlineReadInterceptor, serverReachInterceptor])),
         provideHttpClientTesting(),
         provideMockStore(),
       ],
@@ -277,8 +279,28 @@ describe('offlineReadInterceptor', () => {
     await loadOnline('/api/collections/c1', { id: 'c1' });
 
     const result = firstValueFrom(http.get('/api/collections/c1')).catch((e) => e.status);
-    backend.expectOne('/api/collections/c1').flush(null, { status: 500, statusText: 'Error' });
+    backend.expectOne('/api/collections/c1').flush(
+      { title: 'An error occurred', status: 500 },
+      {
+        status: 500,
+        statusText: 'Error',
+        headers: { 'content-type': 'application/problem+json' },
+      },
+    );
     expect(await result).toBe(500);
+  });
+
+  it('serves the saved copy when a proxy answers for a stopped API (500, no JSON)', async () => {
+    await loadOnline('/api/collections/c1', { id: 'c1' });
+
+    const result = firstValueFrom(http.get('/api/collections/c1'));
+    backend.expectOne('/api/collections/c1').flush('', {
+      status: 500,
+      statusText: 'Internal Server Error',
+      headers: { 'content-type': 'text/plain' },
+    });
+    expect(await result).toEqual({ id: 'c1' });
+    expect(status()).toContain('Showing lists saved');
   });
 
   it('forgets every saved copy on clear', async () => {

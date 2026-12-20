@@ -12,16 +12,16 @@
 @tailwind components;
 @tailwind utilities;
 
-// Keep online-only actions in place while the status line explains the interruption.
-body:has(.status-line.is-up)
-  :is(app-collection-detail, app-collection-list, app-deck-list, .export-menu)
-  :is(button:disabled, a[aria-disabled='true']) {
+// One disabled look on every screen, online and offline (mtg-client#92 "Every control draws
+// every state": 40 % opacity). Offline had a second, dashed one of its own (MtgEngine#449).
+// :where() keeps the element part weightless, so a control's own rule still decides anything
+// else about it; the reason goes in its tooltip (NeedsConnectionDirective). A busy control
+// (aria-busy, a retry in flight) is held, not off, and keeps its full colour.
+:where(button, a, input, [role='menuitem']):is(:disabled, [aria-disabled='true']):not(
+    [aria-busy='true']
+  ) {
+  opacity: 0.4;
   cursor: not-allowed;
-  opacity: 1;
-  background: var(--bg-raised);
-  color: var(--text-secondary);
-  border: 1px dashed var(--border-subtle);
-  box-shadow: none;
 }
 
 // ---- Design Tokens ----------------------------------------
@@ -58,6 +58,10 @@ body:has(.status-line.is-up)
   --gold-glow: rgba(184, 0, 224, 0.15);
   --red-accent: #c0392b;
   --red-glow: rgba(192, 57, 43, 0.2);
+  // Warning: the status line and warning toasts. Edge and tint sit over --bg-raised.
+  --warn: #e67e22;
+  --warn-edge: rgba(230, 126, 34, 0.4);
+  --warn-tint: rgba(230, 126, 34, 0.06);
   // Error text, icons and the invalid-field edge: 6.8:1 on --bg-surface, 6.1:1 on --bg-raised.
   // --red-accent is a fill (the danger button) and reads at 3.2:1 as text, so it is not used here.
   --danger-text: #f87171;
@@ -98,6 +102,8 @@ body:has(.status-line.is-up)
   // The fixed top bar's own row. Its box is taller by --safe-top on a notched phone; the
   // row of logo, links and toggle keeps this height under the notch.
   --nav-h: 52px;
+  // The page column's side inset: page headers and the status line start at this x.
+  --page-x: 32px;
   // The height of the status line pinned under the bar (the offline notice, MtgEngine#152);
   // 0 while it is empty. The toast container writes it, so the page moves down, not under.
   --status-h: 0px;
@@ -160,6 +166,7 @@ body:has(.status-line.is-up)
   @include upto($bp-phone) {
     --ctl-h: #{$tap-min};
     --ctl-font-size: 14px;
+    --page-x: 16px;
   }
 
   // A finger needs the tap target at any width; 36 px is for a mouse.
@@ -303,11 +310,7 @@ body.is-dragging-card * {
       box-shadow: 0 4px 24px rgba(184, 0, 224, 0.35);
       transform: translateY(-1px);
     }
-
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
+    // Disabled: the one global rule at the top of this file (40 %, not-allowed).
   }
 
   .field-input {
@@ -1143,8 +1146,6 @@ app-card-grid-filters.ctl-panel {
     @include ctl-button;
     min-width: var(--ctl-h);
     padding: 0 var(--ctl-pad-x-tight);
-    letter-spacing: normal;
-    text-transform: none;
 
     &.is-active {
       @include ctl-on;

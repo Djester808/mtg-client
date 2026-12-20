@@ -407,17 +407,22 @@ $fd-page-width: 1300px;
 
 .board-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   flex: 1;
 }
 
 // The app's small action button, so a board tab is a full tap target on a phone; its
-// hand-written copy here was 24px tall.
+// hand-written copy here was 24px tall. The tight side padding keeps "Mainboard (16)" and
+// "Sideboard (4)" on one row at 320 px in DejaVu Sans; a tab never shrinks below its label,
+// so a third tab or large text moves a whole tab to the next row instead of orphaning "(16)".
 .board-tab {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--text-dim);
   @include dialog-action-btn;
+  padding-inline: var(--ctl-pad-x-tight);
+  min-width: fit-content;
 
   &.active {
     background: rgba(184, 0, 224, 0.12);
