@@ -3,20 +3,18 @@
   display: grid;
   gap: 8px;
   min-width: 0;
-  // Inset like the panel's Notes block beside it; flush, the bordered controls touched the
-  // screen edge on a phone.
-  margin: 16px;
+  // Vertical rhythm only: the panel supplies the one 16 px left edge.
+  margin: 16px 0;
 }
 .label {
-  font-size: 12px;
-  font-weight: 600;
+  @include ctl-caption;
 }
 p {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-secondary);
   &.problem {
-    color: #f87171;
+    color: var(--danger-text);
   }
 }
 // The shared button (36 px with a mouse, 44 px on touch). This hand-rolled copy only showed
