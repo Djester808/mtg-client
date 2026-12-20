@@ -110,7 +110,9 @@ body:has(.status-line.is-up)
   --ctl-border: #34343c;
   --ctl-border-hover: #4a4a54;
   --ctl-hover: #26262c;
-  --accent-hover: #c71ff0;
+  // The primary fill under a mouse. --on-accent must read on it at 4.5:1: #c71ff0 gave
+  // 4.30:1; #9800ba gives 6.90:1 and still steps 1.35:1 from --accent (MtgEngine#410).
+  --accent-hover: #9800ba;
   --ctl-font-size: 13px;
   --ctl-font-weight: 600;
   --ctl-pad-x: 12px;

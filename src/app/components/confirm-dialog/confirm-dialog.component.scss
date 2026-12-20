@@ -1,3 +1,4 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/dialog' as *;
 
 :host {
@@ -51,9 +52,19 @@
   @include dialog-cancel;
 }
 
+// The destructive action: dialog-confirm's geometry and states on the red fill. Under the
+// mouse it darkens the red as the primary darkens the accent (MtgEngine#410). Without this
+// rule it took dialog-confirm's --accent-hover, so Delete and Block turned purple. The border
+// stays --red-accent, the 3:1 edge on the dark surfaces.
 .confirm-ok {
   @include dialog-confirm;
   background: var(--red-accent);
   border-color: var(--red-accent);
-  color: #fff;
+  color: var(--on-accent);
+
+  @include can-hover {
+    &:hover:not(:disabled):not([aria-disabled='true']) {
+      background: color-mix(in srgb, var(--red-accent) 80%, black);
+    }
+  }
 }
