@@ -36,8 +36,9 @@ test('every toggle is a named, pressed-state button of the control height', asyn
 }, info) => {
   await openRoute(page, context, route);
   await openStats(page);
-  const touch = info.project.name === 'se-375';
-  const want = touch ? 44 : 36;
+  // 44 px on touch or at phone width (below $bp-phone, 640 px), 36 px with a mouse.
+  const { hasTouch, viewport } = info.project.use;
+  const want = hasTouch || (viewport?.width ?? 1280) < 640 ? 44 : 36;
 
   const count = await sections(page).count();
   expect(count, 'sections with a chart switch').toBeGreaterThan(0);
