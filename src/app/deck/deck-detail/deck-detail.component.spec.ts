@@ -1070,6 +1070,48 @@ describe('DeckDetailComponent — side panel', () => {
     expect(btn).toBeTruthy();
     expect(btn.classList.contains('is-active')).toBeFalse();
   });
+
+  // MtgEngine#494: the chart-type toggles were 22 px, named by a title alone, with no state.
+  it('Stats chart-type toggles are named buttons in groups, with the chart drawn pressed', async () => {
+    const { component, fixture, store } = await setup();
+    const cards = [makeDeckCard({ cardDetails: makeCard({ cardTypes: [CardType.Creature] }) })];
+    store.setState({
+      deck: { decks: [], activeDeck: makeDeck(cards, 'commander'), loading: false, error: null },
+      forum: {
+        posts: [],
+        activePost: null,
+        loading: false,
+        postLoading: false,
+        publishLoading: false,
+        error: null,
+      },
+    });
+    component.showSidePanel = true;
+    component.sideTab = 'stats';
+    fixture.detectChanges();
+
+    const groups: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('.side-panel [role="group"]'),
+    );
+    const card = groups.find((g) => g.getAttribute('aria-label') === 'Card Types chart type')!;
+    expect(card).toBeTruthy();
+    const buttons = Array.from(card.querySelectorAll('button'));
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Horizontal bars',
+      'Vertical bars',
+      'Pie chart',
+    ]);
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+
+    buttons[2].click();
+    fixture.detectChanges();
+    expect(component.getChartType('cardTypes')).toBe('pie');
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+
+    const frame = getComputedStyle(buttons[0]);
+    expect(parseFloat(frame.height)).toBeGreaterThanOrEqual(36);
+    expect(parseFloat(frame.width)).toBeGreaterThanOrEqual(36);
+  });
 });
 
 // ── Free mode columns ─────────────────────────────────────────────────────────

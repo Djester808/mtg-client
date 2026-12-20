@@ -1,0 +1,32 @@
+@use '../../../styles/controls' as *;
+
+// Three shared control buttons side by side: `--ctl-h` square (36 px with a mouse, 44 px on
+// touch or a phone), the control border, focus ring and states. Pressed is the accent fill
+// every on-state wears. The gap keeps the 4 px step between neighbours.
+:host {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.chart-type-group {
+  display: flex;
+  gap: 4px;
+}
+
+.chart-type-btn {
+  @include ctl-button;
+  width: var(--ctl-h);
+  min-width: var(--ctl-h);
+  height: var(--ctl-h);
+  padding: 0;
+  // The glyph is a picture, not text: it keeps its size when the text scales, so the button
+  // never fills with it.
+  font-size: var(--ctl-glyph-size);
+}
+
+// The horizontal-bars glyph is the vertical one turned a quarter.
+.bar-sideways {
+  display: inline-block;
+  transform: rotate(90deg);
+}
