@@ -193,6 +193,26 @@ test('Delete Post wears the shared danger variant', async ({ page, context }) =>
   expect({ background: del.background, color: del.color }).toEqual(want);
 });
 
+// Hover is a mouse state: it fills with the darker danger token and keeps the label.
+test('Delete Post darkens on hover with a mouse', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'hover needs a mouse');
+  await openPost(page, context, 'fixture-planeswalker');
+  const hoverFill = await page.evaluate(() => {
+    const probe = document.createElement('button');
+    probe.style.cssText = 'background: var(--red-accent-hover);';
+    document.body.append(probe);
+    const fill = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return fill;
+  });
+  const del = page.getByRole('button', { name: /Delete Post/ });
+  const rest = await lookOf(del);
+  await del.hover();
+  await expect.poll(async () => (await lookOf(del)).background).toBe(hoverFill);
+  expect(hoverFill, 'hover differs from rest').not.toBe(rest.background);
+  expect((await lookOf(del)).color, 'label stays on-accent').toBe(rest.color);
+});
+
 test('every button on the page shares one label style, tabs included', async ({
   page,
   context,
