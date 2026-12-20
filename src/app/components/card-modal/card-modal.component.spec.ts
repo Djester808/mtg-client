@@ -1079,29 +1079,6 @@ describe('CardModalComponent info tabs', () => {
       .withContext('one carousel at a time')
       .toBe(1);
   });
-
-  it('shows no carousel arrows while every printing fits on one page', () => {
-    const five = Array.from({ length: 5 }, (_, i) => makePrinting({ scryfallId: `p${i}` }));
-    const { root } = render({ printings: five });
-    expect(root.querySelectorAll('.carousel-btn').length).toBe(0);
-    expect(root.querySelectorAll('.modal-printing-chip').length).toBe(5);
-  });
-
-  it('names the carousel arrows and says why one is disabled', () => {
-    const six = Array.from({ length: 6 }, (_, i) => makePrinting({ scryfallId: `p${i}` }));
-    const { fixture, root } = render({ printings: six });
-    const arrows = () => Array.from(root.querySelectorAll<HTMLButtonElement>('.carousel-btn'));
-    expect(arrows().map((b) => [b.getAttribute('aria-label'), b.disabled, b.title])).toEqual([
-      ['Previous printings', true, 'Showing the first printings'],
-      ['Next printings', false, 'Next printings'],
-    ]);
-    arrows()[1].click();
-    fixture.detectChanges();
-    expect(arrows().map((b) => [b.disabled, b.title])).toEqual([
-      [false, 'Previous printings'],
-      [true, 'Showing the last printings'],
-    ]);
-  });
 });
 
 /**

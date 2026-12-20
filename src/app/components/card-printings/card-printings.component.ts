@@ -1,22 +1,35 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
+  ElementRef,
   EventEmitter,
+  HostBinding,
   Input,
   OnChanges,
+  OnDestroy,
   Output,
   SimpleChanges,
+  ViewChild,
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PrintingDto } from '../../models/card.models';
 import { CollectionOwnershipService } from '../../services/collection-ownership.service';
 import { SetIconComponent } from '../set-icon/set-icon.component';
+import { chipsPerRow, clampStart, MAX_PER_PAGE, printingLabel } from './printing-chips';
 
 /**
  * The card modal's Printings strip: every printing of the card, a page at a time, the one
  * being viewed marked and the ones the reader owns badged. Choosing one is the host's job
  * (`printingSelect`), as is flipping a double-faced printing (`printingFlip`).
+ *
+ * Each printing is a button in a list (MtgEngine#463): Tab reaches it, Enter or Space views
+ * it, and the viewed one is `aria-current`. Not a radiogroup: a printing carries a second
+ * control (its flip), which a radio cannot contain, and the strip pages, so the group's one
+ * Tab stop would usually be off the page. A page holds as many chips as the row fits, so
+ * none is cut off at a phone's width or at large text.
  *
  * Split out of CardModalComponent, which was near the 500-line limit and over its style
  * budget.
@@ -28,10 +41,13 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
   templateUrl: './card-printings.component.html',
   styleUrls: ['./card-printings.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'modal-printings-section' },
 })
-export class CardPrintingsComponent implements OnChanges {
+export class CardPrintingsComponent implements OnChanges, AfterViewInit, OnDestroy {
+  /** The modal places the strip by this class (the foot of its info column, or its sheet). */
+  @HostBinding('class.modal-printings-section') readonly section = true;
+
   private readonly ownership = inject(CollectionOwnershipService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   @Input() printings: PrintingDto[] = [];
   /** The card the printings belong to; the strip starts again at its first page on a new one. */
@@ -45,11 +61,58 @@ export class CardPrintingsComponent implements OnChanges {
   @Output() printingSelect = new EventEmitter<PrintingDto>();
   @Output() printingFlip = new EventEmitter<PrintingDto>();
 
-  readonly CAROUSEL_PAGE = 5;
-  carouselStart = 0;
+  @ViewChild('row') private row?: ElementRef<HTMLElement>;
+
+  /** How many printings a page shows: as many as the row fits, measured. */
+  perPage = MAX_PER_PAGE;
+  start = 0;
+
+  private resize?: ResizeObserver;
+  /** The widest chip seen at the row's current size; a narrower page cannot widen the page. */
+  private widest = 0;
+  private rowSize = '';
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['oracleId']) this.carouselStart = 0;
+    if (changes['oracleId']) this.start = 0;
+  }
+
+  /**
+   * Only the row is observed. A new text size changes its height (the chips' labels grow), a
+   * new window its width. Watching the chips too reported the page this method had just drawn
+   * back to it in the same frame ("ResizeObserver loop completed with undelivered
+   * notifications").
+   */
+  ngAfterViewInit(): void {
+    this.resize = new ResizeObserver(() => this.fit());
+    this.resize.observe(this.row!.nativeElement);
+  }
+
+  ngOnDestroy(): void {
+    this.resize?.disconnect();
+  }
+
+  /**
+   * Sizes the page to the row. The widest chip is kept until the row itself changes size:
+   * recounting from the chips on screen alone would flip between two sizes when one page
+   * holds a wider set code than the next.
+   */
+  private fit(): void {
+    const row = this.row!.nativeElement;
+    const style = getComputedStyle(row);
+    const width = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const size = `${width}x${row.clientHeight}`;
+    if (size !== this.rowSize) {
+      this.rowSize = size;
+      this.widest = 0;
+    }
+    for (const chip of Array.from(row.children))
+      this.widest = Math.max(this.widest, chip.getBoundingClientRect().width);
+    const fit = chipsPerRow(width, this.widest, parseFloat(style.columnGap));
+    if (fit === this.perPage) return;
+    this.perPage = fit;
+    this.start = clampStart(this.start, fit, this.printings.length);
+    // Before the frame paints, so a page too wide for the row is never drawn.
+    this.cdr.detectChanges();
   }
 
   ownsPrinting(id: string): boolean {
@@ -57,38 +120,42 @@ export class CardPrintingsComponent implements OnChanges {
     return !!count && count.normal + count.foil + count.etched > 0;
   }
 
-  private carouselMemo: { printings: PrintingDto[]; start: number; value: PrintingDto[] } | null =
-    null;
+  label(p: PrintingDto): string {
+    return printingLabel(p, this.ownsPrinting(p.scryfallId));
+  }
 
-  get carouselSlice(): PrintingDto[] {
-    const m = this.carouselMemo;
-    if (m && m.printings === this.printings && m.start === this.carouselStart) return m.value;
-    const value = this.printings.slice(this.carouselStart, this.carouselStart + this.CAROUSEL_PAGE);
-    this.carouselMemo = { printings: this.printings, start: this.carouselStart, value };
+  readonly byId = (_: number, p: PrintingDto) => p.scryfallId;
+
+  private sliceMemo: {
+    printings: PrintingDto[];
+    start: number;
+    size: number;
+    value: PrintingDto[];
+  } | null = null;
+
+  get slice(): PrintingDto[] {
+    const m = this.sliceMemo;
+    if (m && m.printings === this.printings && m.start === this.start && m.size === this.perPage)
+      return m.value;
+    const value = this.printings.slice(this.start, this.start + this.perPage);
+    this.sliceMemo = { printings: this.printings, start: this.start, size: this.perPage, value };
     return value;
   }
-  /** More printings than one page holds, so the carousel has arrows. */
-  get carouselPages(): boolean {
-    return this.printings.length > this.CAROUSEL_PAGE;
+  /** More printings than one page holds, so the strip has arrows. */
+  get paged(): boolean {
+    return this.printings.length > this.perPage;
   }
-  get carouselCanPrev(): boolean {
-    return this.carouselStart > 0;
+  get canPrev(): boolean {
+    return this.start > 0;
   }
-  get carouselCanNext(): boolean {
-    return this.carouselStart + this.CAROUSEL_PAGE < this.printings.length;
+  get canNext(): boolean {
+    return this.start + this.perPage < this.printings.length;
   }
-  carouselPrev(): void {
-    this.carouselStart = Math.max(0, this.carouselStart - this.CAROUSEL_PAGE);
+  /** An arrow at the end stays focusable (aria-disabled), so a press there must do nothing. */
+  prev(): void {
+    this.start = Math.max(0, this.start - this.perPage);
   }
-  carouselNext(): void {
-    this.carouselStart = Math.min(
-      Math.max(0, this.printings.length - this.CAROUSEL_PAGE),
-      this.carouselStart + this.CAROUSEL_PAGE,
-    );
-  }
-
-  flipToPrintingBack(p: PrintingDto, e: MouseEvent): void {
-    e.stopPropagation();
-    this.printingFlip.emit(p);
+  next(): void {
+    this.start = clampStart(this.start + this.perPage, this.perPage, this.printings.length);
   }
 }

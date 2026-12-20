@@ -24,72 +24,215 @@ function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
 }
 
 const many = (n: number) =>
-  Array.from({ length: n }, (_, i) => makePrinting({ scryfallId: `s${i}` }));
+  Array.from({ length: n }, (_, i) =>
+    makePrinting({ scryfallId: `s${i}`, collectorNumber: String(i) }),
+  );
+
+/** Two frames: the ResizeObserver reports, and the page it sized is drawn. */
+const frames = () =>
+  new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
 describe('CardPrintingsComponent', () => {
   let fixture: ComponentFixture<CardPrintingsComponent>;
   let component: CardPrintingsComponent;
+  let owned: Set<string>;
+  const root = () => fixture.nativeElement as HTMLElement;
+  const chips = () => Array.from(root().querySelectorAll<HTMLButtonElement>('.chip-select'));
+  const arrows = () => Array.from(root().querySelectorAll<HTMLButtonElement>('.carousel-btn'));
+  const pageLabel = () => root().querySelector('.carousel-page-label')?.textContent?.trim();
+
+  /** Renders the strip `width` px wide with these printings, and lets it size its page. */
+  async function show(printings: PrintingDto[], width = 640, viewed: string | null = 's0') {
+    root().style.width = `${width}px`;
+    fixture.componentRef.setInput('printings', printings);
+    fixture.componentRef.setInput('oracleId', 'card');
+    fixture.componentRef.setInput('viewedScryfallId', viewed);
+    fixture.detectChanges();
+    await frames();
+    fixture.detectChanges();
+  }
 
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [CardPrintingsComponent],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
+    owned = new Set();
+    spyOn(TestBed.inject(CollectionOwnershipService), 'count').and.callFake((_, id) =>
+      owned.has(id!) ? { normal: 0, foil: 0, etched: 1 } : null,
+    );
     fixture = TestBed.createComponent(CardPrintingsComponent);
     component = fixture.componentInstance;
   });
 
-  it('carouselCanPrev is false when at start', () => {
-    component.printings = many(3);
-    expect(component.carouselCanPrev).toBeFalse();
-  });
+  afterEach(() => fixture.destroy());
 
-  it('carouselCanNext is false when all fit on one page', () => {
-    component.printings = many(2);
-    expect(component.carouselCanNext).toBeFalse();
-  });
-
-  it('carouselCanNext is true when more printings exist beyond page', () => {
-    component.printings = many(6);
-    expect(component.carouselCanNext).toBeTrue();
-  });
-
-  it('carouselNext advances by CAROUSEL_PAGE and carouselPrev retreats', () => {
-    component.printings = many(10);
-    component.carouselNext();
-    expect(component.carouselStart).toBe(component.CAROUSEL_PAGE);
-    component.carouselPrev();
-    expect(component.carouselStart).toBe(0);
-  });
-
-  it('starts again at the first page for another card', () => {
-    fixture.componentRef.setInput('printings', many(10));
-    fixture.componentRef.setInput('oracleId', 'first');
+  it('shows as many printings as the row fits: five wide, two on a 320 px phone', async () => {
+    await show(many(12), 640);
+    expect(chips().length).toBe(5);
+    expect(pageLabel()).toBe('1–5 of 12');
+    root().style.width = '320px';
+    await frames();
     fixture.detectChanges();
-    component.carouselNext();
-    fixture.componentRef.setInput('oracleId', 'second');
-    fixture.detectChanges();
-    expect(component.carouselStart).toBe(0);
+    expect(chips().length).toBe(2);
+    expect(pageLabel()).toBe('1–2 of 12');
+    const row = root().querySelector('ul')!.getBoundingClientRect();
+    for (const chip of Array.from(root().querySelectorAll('.modal-printing-chip'))) {
+      const box = chip.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(row.left);
+      expect(box.right).toBeLessThanOrEqual(row.right);
+    }
   });
 
-  it('recognizes etched-only ownership of a printing', () => {
-    const ownership = TestBed.inject(CollectionOwnershipService);
-    spyOn(ownership, 'count').and.returnValue({ normal: 0, foil: 0, etched: 1 });
-    expect(component.ownsPrinting('etched-printing')).toBeTrue();
+  it('fits fewer, wider chips at large text, and as many as before back at normal text', async () => {
+    await show(
+      many(12).map((p) => ({ ...p, setCode: 'plist' })),
+      414,
+    );
+    const atOne = chips().length;
+    expect(atOne).toBe(3);
+    root().style.setProperty('--text-scale', '3');
+    await frames();
+    fixture.detectChanges();
+    expect(chips().length).toBeLessThan(atOne);
+    root().style.setProperty('--text-scale', '1');
+    await frames();
+    fixture.detectChanges();
+    expect(chips().length).toBe(atOne);
   });
 
-  it('flips a printing without also choosing it', () => {
-    const p = makePrinting({ imageUriNormalBack: 'back.jpg' });
-    fixture.componentRef.setInput('printings', [p]);
+  it('pulls the page back when fewer fit at the end of the list', async () => {
+    await show(many(12), 640);
+    arrows()[1].click();
+    arrows()[1].click();
     fixture.detectChanges();
+    expect(pageLabel()).toBe('8–12 of 12');
+    root().style.width = '320px';
+    await frames();
+    fixture.detectChanges();
+    expect(pageLabel()).toBe('8–9 of 12');
+  });
+
+  it('has no arrows while every printing fits on one page', async () => {
+    await show(many(5), 640);
+    expect(arrows().length).toBe(0);
+    expect(chips().length).toBe(5);
+  });
+
+  it('names the arrows, keeps a spent one focusable and says why it does nothing', async () => {
+    await show(many(12), 640);
+    const state = () => arrows().map((b) => [b.getAttribute('aria-disabled'), b.title]);
+    expect(arrows().map((b) => [b.getAttribute('aria-label'), b.disabled])).toEqual([
+      ['Previous printings', false],
+      ['Next printings', false],
+    ]);
+    expect(state()).toEqual([
+      ['true', 'Showing the first printings'],
+      [null, 'Next printings'],
+    ]);
+    arrows()[1].click();
+    fixture.detectChanges();
+    expect(pageLabel()).toBe('6–10 of 12');
+    expect(state()).toEqual([
+      [null, 'Previous printings'],
+      [null, 'Next printings'],
+    ]);
+    arrows()[1].click();
+    fixture.detectChanges();
+    expect(pageLabel()).toBe('8–12 of 12');
+    expect(state()).toEqual([
+      [null, 'Previous printings'],
+      ['true', 'Showing the last printings'],
+    ]);
+    arrows()[1].click();
+    fixture.detectChanges();
+    expect(pageLabel()).withContext('a spent arrow does nothing').toBe('8–12 of 12');
+    arrows()[0].click();
+    fixture.detectChanges();
+    expect(pageLabel()).toBe('3–7 of 12');
+    arrows()[0].click();
+    arrows()[0].click();
+    fixture.detectChanges();
+    expect(pageLabel()).toBe('1–5 of 12');
+  });
+
+  it('makes each printing a button named by what it shows, the viewed one current', async () => {
+    owned.add('s1');
+    await show(many(3), 640, 's2');
+    expect(
+      chips().map((c) => [c.type, c.getAttribute('aria-label'), c.getAttribute('aria-current')]),
+    ).toEqual([
+      ['button', 'M21 #0, Core Set 2021', null],
+      ['button', 'M21 #1, Core Set 2021, owned', null],
+      ['button', 'M21 #2, Core Set 2021', 'true'],
+    ]);
+    expect(root().querySelector('ul')!.getAttribute('role')).toBe('list');
+    expect(root().querySelector('ul')!.getAttribute('aria-label')).toBe('Printings');
+  });
+
+  it('views a printing when its chip is pressed', async () => {
+    const printings = many(3);
+    await show(printings, 640);
+    const picked: PrintingDto[] = [];
+    component.printingSelect.subscribe((p) => picked.push(p));
+    chips()[1].click();
+    expect(picked).toEqual([printings[1]]);
+  });
+
+  it('badges owned printings, the opened entry in the accent and the others apart', async () => {
+    owned.add('s0').add('s1');
+    fixture.componentRef.setInput('primaryScryfallId', 's0');
+    await show(many(3), 640);
+    const items = Array.from(root().querySelectorAll('.modal-printing-chip'));
+    expect(
+      items.map((li) => [
+        li.classList.contains('is-owned'),
+        li.classList.contains('is-also-owned'),
+        !!li.querySelector('.chip-owned-banner'),
+      ]),
+    ).toEqual([
+      [true, false, true],
+      [false, true, true],
+      [false, false, false],
+    ]);
+  });
+
+  it('flips a double-faced printing from its own button, beside the chip and not in it', async () => {
+    const dfc = makePrinting({ scryfallId: 's0', imageUriNormalBack: 'back.jpg' });
+    await show([dfc, makePrinting({ scryfallId: 's1' })], 640);
     const flips: PrintingDto[] = [];
     const picks: PrintingDto[] = [];
     component.printingFlip.subscribe((x) => flips.push(x));
     component.printingSelect.subscribe((x) => picks.push(x));
-    (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('.chip-dfc-badge')!
-      .click();
-    expect(flips).toEqual([p]);
+    const flip = root().querySelectorAll<HTMLButtonElement>('.chip-dfc-badge');
+    expect(flip.length).withContext('only the double-faced printing').toBe(1);
+    expect(flip[0].type).toBe('button');
+    expect(flip[0].getAttribute('aria-label')).toBe('Flip M21 #123');
+    expect(flip[0].getAttribute('aria-pressed')).toBe('false');
+    expect(flip[0].parentElement!.closest('button')).toBeNull();
+    flip[0].click();
+    expect(flips).toEqual([dfc]);
     expect(picks).toEqual([]);
+    fixture.componentRef.setInput('flipped', true);
+    fixture.detectChanges();
+    expect(flip[0].getAttribute('aria-pressed')).toBe('true');
+    expect(chips()[0].querySelector('.chip-thumb')!.getAttribute('style')).toContain('back.jpg');
+  });
+
+  it('starts again at the first page for another card, and not for the same one', async () => {
+    await show(many(12), 640);
+    component.next();
+    fixture.componentRef.setInput('viewedScryfallId', 's6');
+    fixture.detectChanges();
+    expect(component.start).toBe(5);
+    fixture.componentRef.setInput('oracleId', 'other');
+    fixture.detectChanges();
+    expect(component.start).toBe(0);
+  });
+
+  it('recognizes etched-only ownership of a printing', () => {
+    owned.add('etched-printing');
+    expect(component.ownsPrinting('etched-printing')).toBeTrue();
+    expect(component.ownsPrinting('another')).toBeFalse();
   });
 });

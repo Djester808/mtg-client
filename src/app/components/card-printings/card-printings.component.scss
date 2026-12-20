@@ -13,13 +13,16 @@
 }
 
 // The modal's section titles (Format legality, Printings) share the control label type.
+// The paging sits on the title's row, so the printings have the row's whole width
+// (MtgEngine#463: the arrows beside a 320 px row left room for one chip).
 .modal-printings-header {
   @include ctl-label;
   color: var(--text-secondary);
-  margin-bottom: 8px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 4px 8px;
 }
 
 .modal-printings-count {
@@ -33,108 +36,110 @@
   animation: pulse-text 1.2s ease-in-out infinite;
 }
 
-.carousel-row {
-  display: flex;
+// The count and its arrows wrap as one, never apart.
+.carousel-nav {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
 }
 
 .carousel-page-label {
-  margin-left: auto;
-  font-family: var(--font-body);
   font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 400;
   color: var(--text-dim);
-  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .carousel-btn {
-  background: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(32px * var(--text-scale, 1));
-  line-height: 1;
-  padding: 4px 14px;
-  flex-shrink: 0;
-  transition:
-    color 0.15s,
-    border-color 0.15s;
-
-  &:hover:not(:disabled) {
-    color: var(--text-primary);
-    border-color: var(--gold);
-  }
-  &:disabled {
-    opacity: 0.25;
-    cursor: default;
-  }
+  @include ctl-button;
+  @include ctl-square;
 }
 
+// The focus ring sits 4 px out, past the viewed chip's 3 px ring; the row pads for it so
+// nothing clips it.
 .modal-printings-grid {
   display: flex;
-  flex: 1;
-  gap: 8px;
   justify-content: center;
-  overflow: hidden;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 6px;
+  list-style: none;
 }
 
 .modal-printing-chip {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.chip-select {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   cursor: pointer;
-  flex-shrink: 0;
   border-radius: 6px;
   padding: 5px;
   border: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
   transition:
-    border-color 0.15s,
-    background 0.15s,
-    box-shadow 0.15s;
+    border-color var(--dur-hover) var(--ease-out),
+    background-color var(--dur-hover) var(--ease-out);
 
-  &:hover {
-    background: var(--bg-surface);
-    border-color: var(--border-subtle);
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
   }
 
-  &.is-viewed {
-    border-color: rgba(255, 255, 255, 0.55);
-    background: var(--bg-surface);
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.18),
-      0 4px 14px rgba(0, 0, 0, 0.45);
+  @include can-hover {
+    &:hover {
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
+    }
   }
 
-  &.is-owned {
-    border-color: var(--gold);
-    background: rgba(184, 0, 224, 0.08);
-    box-shadow: 0 0 0 1px rgba(184, 0, 224, 0.3);
-  }
-
-  &.is-also-owned {
-    border-color: #5b8dd9;
-    background: rgba(91, 141, 217, 0.1);
-    box-shadow: 0 0 0 1px rgba(91, 141, 217, 0.3);
-  }
-
-  &.is-viewed.is-owned {
-    border-color: var(--gold);
-    box-shadow:
-      0 0 0 2px rgba(255, 255, 255, 0.4),
-      0 0 0 3px var(--gold);
-  }
-
-  &.is-viewed.is-also-owned {
-    border-color: #5b8dd9;
-    box-shadow:
-      0 0 0 2px rgba(255, 255, 255, 0.4),
-      0 0 0 3px #5b8dd9;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
+.is-viewed .chip-select {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: var(--bg-surface);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.is-owned .chip-select {
+  border-color: var(--gold);
+  background: rgba(184, 0, 224, 0.08);
+  box-shadow: 0 0 0 1px rgba(184, 0, 224, 0.3);
+}
+
+.is-also-owned .chip-select {
+  border-color: #5b8dd9;
+  background: rgba(91, 141, 217, 0.1);
+  box-shadow: 0 0 0 1px rgba(91, 141, 217, 0.3);
+}
+
+.is-viewed.is-owned .chip-select {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.4),
+    0 0 0 3px var(--gold);
+}
+
+.is-viewed.is-also-owned .chip-select {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.4),
+    0 0 0 3px #5b8dd9;
+}
+
 .chip-thumb {
+  display: block;
   width: 80px;
   height: 112px;
   border-radius: 5px;
@@ -157,8 +162,7 @@
 }
 
 .chip-viewing-banner,
-.chip-owned-banner,
-.chip-also-owned-banner {
+.chip-owned-banner {
   position: absolute;
   left: 0;
   right: 0;
@@ -185,36 +189,65 @@
   color: #ffffff;
 }
 
-.chip-also-owned-banner {
-  bottom: 0;
+.is-also-owned .chip-owned-banner {
   background: rgba(91, 141, 217, 0.92);
-  color: #fff;
 }
 
+// The flip sits over the thumb's lower right corner: the thumb is centred in the chip, 7 px
+// (border and padding) below its top. Drawn 24 px (WCAG 2.5.8's floor); on touch its box is
+// the 44 px floor, with the badge in that box's corner.
 .chip-dfc-badge {
+  --flip-box: 24px;
   position: absolute;
-  bottom: 4px;
-  right: 4px;
+  top: calc(7px + 112px - 4px - var(--flip-box));
+  left: calc(50% + 40px - 4px - var(--flip-box));
+  width: var(--flip-box);
+  height: var(--flip-box);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  z-index: 1;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @include touch {
+    --flip-box: #{$tap-min};
+  }
+}
+
+.chip-dfc-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   background: rgba(0, 0, 0, 0.78);
   border: 1px solid var(--border-lit);
   border-radius: 4px;
-  color: var(--text-primary);
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(12px * var(--text-scale, 1));
   line-height: 1;
-  padding: 2px 3px;
-  cursor: pointer;
-  z-index: 5;
   transition:
-    color 0.15s,
-    border-color 0.15s;
+    color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out);
 
-  &.is-flipped {
+  [aria-pressed='true'] > & {
     color: var(--accent-text);
     border-color: var(--gold);
   }
-  &:hover {
-    border-color: var(--gold);
-    color: var(--accent-text);
+
+  @include can-hover {
+    .chip-dfc-badge:hover > & {
+      border-color: var(--gold);
+      color: var(--accent-text);
+    }
   }
 }
 
@@ -225,6 +258,7 @@
   letter-spacing: 0.06em;
   color: var(--text-secondary);
   text-align: center;
+  white-space: nowrap;
 }
 
 .chip-num {
@@ -232,14 +266,4 @@
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-dim);
   text-align: center;
-}
-
-@include touch {
-  // 41x42 measured — short by two or three pixels, which is the most annoying way to miss
-  // a floor, and these step through a card's printings one tap at a time.
-  .carousel-btn {
-    padding: 5px 14px;
-    min-width: $tap-min;
-    min-height: $tap-min;
-  }
 }
