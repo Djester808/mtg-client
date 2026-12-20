@@ -427,9 +427,17 @@
     display: block;
   }
 
+  // The chosen printing: a 2 px edge (the box stays the same size) as well as the accent, so
+  // the choice shows without colour, and in forced-colors where the accent is replaced.
   &.selected {
+    border-width: 2px;
+    padding: 2px;
     border-color: var(--accent);
     background: var(--accent-12);
+
+    @media (forced-colors: active) {
+      border-color: Highlight;
+    }
   }
 
   @include can-hover {

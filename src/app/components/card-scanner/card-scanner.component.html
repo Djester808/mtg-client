@@ -118,11 +118,18 @@
 
       <!-- Printing picker -->
       <div class="printing-section">
-        <p class="printing-label"><i class="bi bi-layers"></i> Select your printing:</p>
+        <p class="printing-label" id="scan-printing-label">
+          <i class="bi bi-layers" aria-hidden="true"></i> Select your printing:
+        </p>
         <div class="printing-loading" *ngIf="printingsLoading">
           <i class="bi bi-hourglass-split"></i> Loading printings…
         </div>
-        <div class="printing-strip" *ngIf="!printingsLoading && printings.length > 0">
+        <div
+          class="printing-strip"
+          role="group"
+          aria-labelledby="scan-printing-label"
+          *ngIf="!printingsLoading && printings.length > 0"
+        >
           <button
             *ngFor="let p of printings"
             class="printing-thumb"

@@ -192,6 +192,11 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     const pressed = () =>
       Array.from(el.querySelectorAll('.printing-thumb')).map((b) => b.getAttribute('aria-pressed'));
     expect(pressed()).toEqual(['false', 'true', 'false']);
+    const group = el.querySelector('.printing-strip');
+    expect(group?.getAttribute('role')).toBe('group');
+    expect(el.querySelector(`#${group?.getAttribute('aria-labelledby')}`)?.textContent).toContain(
+      'Select your printing',
+    );
 
     el.querySelectorAll<HTMLButtonElement>('.printing-thumb')[2].click();
     tick(60);
