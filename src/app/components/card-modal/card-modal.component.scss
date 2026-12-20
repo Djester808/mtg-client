@@ -393,10 +393,12 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   line-height: 1.25;
   white-space: nowrap;
   // As in the title bar on the sheet: a name too long for the room pans rather than losing its
-  // tail.
+  // tail, and the edge with more name past it fades so it reads as more, not as cut. 16 px:
+  // at 320 px and 200 % text the name has under 80 px.
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
+  @include scroll-edge-fade(16px);
 
   &::-webkit-scrollbar {
     display: none;

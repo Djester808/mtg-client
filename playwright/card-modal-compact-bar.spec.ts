@@ -292,6 +292,33 @@ test.describe('card modal at 320 × 568 with large text (MtgEngine#490)', () => 
     );
     expect(overflow, 'sideways page scroll').toBe(0);
   });
+
+  test('at 200 % a name too long for the bar pans, and fades only on the side with more name', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page, context, 2);
+    await scrollArtTo(page, -1);
+    await barIn(page);
+    const name = page.locator('.modal-compact-name');
+    const fade = () => name.evaluate((e) => getComputedStyle(e).maskImage);
+    expect(
+      await name.evaluate((e) => e.scrollWidth - e.clientWidth),
+      'the name is wider than its room',
+    ).toBeGreaterThan(0);
+    await expect(name, 'at the start').toHaveClass(/can-scroll-right/);
+    expect(await fade(), 'faded at the right').toMatch(
+      /^linear-gradient\(to right, rgb\(0, 0, 0\)/,
+    );
+
+    await name.evaluate((e) => (e.scrollLeft = e.scrollWidth));
+    await expect(name, 'at the end').toHaveClass(/can-scroll-left/);
+    await expect(name).not.toHaveClass(/can-scroll-right/);
+    expect(await fade(), 'faded at the left').toMatch(
+      /^linear-gradient\(to right, rgba\(0, 0, 0, 0\)/,
+    );
+  });
 });
 
 test.describe('card modal compact title bar in the desktop window', () => {

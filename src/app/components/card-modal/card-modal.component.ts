@@ -35,6 +35,7 @@ import { CardApiService } from '../../services/card-api.service';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
@@ -83,6 +84,7 @@ export interface PriceDelta {
     DialogFocusDirective,
     TabKeysDirective,
     InViewDirective,
+    ScrollEdgesDirective,
   ],
   templateUrl: './card-modal.component.html',
   styleUrls: ['./card-modal.component.scss'],

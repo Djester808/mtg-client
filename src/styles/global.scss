@@ -6975,21 +6975,7 @@ app-collection-detail .card-tile {
   // edge that HAS more past it fades, so at either end nothing is dimmed for no reason.
   // Classes come from appScrollEdges.
   app-deck-detail .groups-area {
-    &.can-scroll-right {
-      mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-    }
-    &.can-scroll-left {
-      mask-image: linear-gradient(to right, transparent 0, #000 28px);
-    }
-    &.can-scroll-left.can-scroll-right {
-      mask-image: linear-gradient(
-        to right,
-        transparent 0,
-        #000 28px,
-        #000 calc(100% - 28px),
-        transparent 100%
-      );
-    }
+    @include scroll-edge-fade;
   }
 
   // List rows: one line per card. Applies to every .card-row, not just the text-mode

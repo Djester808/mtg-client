@@ -46,25 +46,8 @@
 
     // The fade is the affordance. Without it the strip is sliced flat at the screen edge
     // and reads as a clipped layout bug — which is exactly how it looked before, even
-    // though it scrolled. Masked rather than overlaid with a gradient block so it works
-    // over the sticky blurred background without having to restate that background.
-    // Only the edge that HAS more content past it fades, so at either end the last tab
-    // is fully legible.
-    &.can-scroll-right {
-      mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-    }
-    &.can-scroll-left {
-      mask-image: linear-gradient(to right, transparent 0, #000 28px);
-    }
-    &.can-scroll-left.can-scroll-right {
-      mask-image: linear-gradient(
-        to right,
-        transparent 0,
-        #000 28px,
-        #000 calc(100% - 28px),
-        transparent 100%
-      );
-    }
+    // though it scrolled. Masked, so it works over the sticky blurred background.
+    @include scroll-edge-fade;
   }
 }
 

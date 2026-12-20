@@ -27,7 +27,10 @@
        Tab order is the title bar's, unchanged. -->
   <div class="modal-compact" aria-hidden="true">
     <div class="modal-compact-bar">
-      <span class="modal-compact-name">{{ displayName }}</span>
+      <!-- The inner span is what appScrollEdges watches for the name's own width. -->
+      <span class="modal-compact-name" appScrollEdges
+        ><span>{{ displayName }}</span></span
+      >
       <span class="modal-added-chip modal-added-chip--compact" *ngIf="ownedEntry?.addedAt as added">
         <i class="bi bi-calendar3"></i>
         {{ added | date: 'MMM d, y' }}
