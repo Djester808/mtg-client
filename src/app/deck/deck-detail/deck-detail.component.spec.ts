@@ -3662,7 +3662,7 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     const labels = Array.from(el.querySelectorAll('.cp-portrait-actions > button')).map((b) =>
       b.textContent!.trim(),
     );
-    expect(labels).toEqual(['View Details', 'Change', 'Remove']);
+    expect(labels).toEqual(['View details', 'Change', 'Remove']);
   });
 
   // Removing the stale-clear button took the only spec that dispatched a null commander

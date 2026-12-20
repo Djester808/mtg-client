@@ -5363,6 +5363,9 @@ app-deck-detail {
     display: flex;
     flex-direction: column;
     gap: 0;
+    // One left edge for every block in the panel: the inset lives here, so a block inside
+    // adds none of its own (the buttons were flush, the second commander and notes 16 px in).
+    padding: 0 16px;
     border-bottom: 1px solid var(--border-dim);
     flex-shrink: 0;
   }
@@ -5383,9 +5386,12 @@ app-deck-detail {
     // At full sheet width the card is 371 × 517 and fills a phone screen on its own, which
     // pushed the controls to y=662 of a 667px viewport. Capped, the label, the card, its
     // buttons and the notes all land above the fold.
+    // The card is capped and centred; the buttons under it keep the panel's one left edge.
     @include upto($bp-phone) {
-      max-width: 240px;
-      margin-inline: auto;
+      .cp-portrait {
+        max-width: 240px;
+        margin-inline: auto;
+      }
     }
   }
 
@@ -5440,14 +5446,18 @@ app-deck-detail {
   // lower was "Remove". Hence commanders coming off when you meant to look at the card.
   // A control you cannot see is not a control, so these stopped being a hover affordance.
   .cp-portrait-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
+    // View details on its own row, Change and Remove as a pair under it: no control alone
+    // on a row with room beside it, and the destructive one next to its own opposite.
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    padding: 10px 0 0;
+    padding: 8px 0 0;
+
+    > :first-child {
+      grid-column: 1 / -1;
+    }
 
     > * {
-      flex: 1 1 100px;
       min-width: 0;
 
       @include touch {
@@ -5457,103 +5467,25 @@ app-deck-detail {
   }
 
   .cp-cmdr-label {
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.25em;
-    text-transform: uppercase;
+    @include ctl-caption;
     color: var(--accent-text);
-    text-align: center;
-    padding: 10px 14px 6px;
-    width: 100%;
-    box-sizing: border-box;
+    padding: 8px 0;
   }
 
-  .cp-search-btn {
-    background: rgba(0, 0, 0, 0.75);
-    border: 1px solid rgba(167, 139, 250, 0.5);
-    border-radius: 6px;
-    color: #a78bfa;
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 7px 14px;
-    transition:
-      background 0.15s,
-      border-color 0.15s;
-    backdrop-filter: blur(6px);
-    width: 100%;
-    text-align: center;
-
-    &:hover {
-      background: rgba(124, 58, 237, 0.4);
-      border-color: rgba(167, 139, 250, 0.8);
-    }
-  }
-
-  .cp-detail-btn-overlay {
-    background: rgba(0, 0, 0, 0.75);
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 7px 14px;
-    transition:
-      background 0.15s,
-      border-color 0.15s,
-      color 0.15s;
-    backdrop-filter: blur(6px);
-    width: 100%;
-    text-align: center;
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.1);
-      border-color: var(--border-lit);
-      color: var(--text-primary);
-    }
+  // The commander's three actions are the shared button: the control label at --ctl-h, one
+  // frame with the second commander's button under it (MtgEngine#521).
+  .cp-search-btn,
+  .cp-detail-btn-overlay,
+  .cp-clear-btn-overlay {
+    @include ctl-button;
   }
 
   .cp-clear-btn-overlay {
-    background: rgba(185, 28, 28, 0.3);
-    border: 1px solid rgba(248, 113, 113, 0.45);
-    border-radius: 6px;
-    color: #fca5a5;
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 7px 14px;
-    transition:
-      background 0.15s,
-      border-color 0.15s,
-      color 0.15s;
-    backdrop-filter: blur(6px);
-    width: 100%;
-    text-align: center;
-
-    &:hover {
-      background: rgba(220, 38, 38, 0.5);
-      border-color: #f87171;
-      color: #fff;
-    }
+    @include ctl-button-variant(danger);
   }
 
   .cp-no-cmdr {
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    @include ctl-caption;
     color: var(--text-dim);
     text-align: center;
     line-height: 1.8;
@@ -5591,51 +5523,6 @@ app-deck-detail {
     display: flex;
     gap: 5px;
     align-items: center;
-  }
-
-  .cp-detail-btn {
-    background: none;
-    border: 1px solid var(--border-subtle);
-    border-radius: 5px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 3px 8px;
-    white-space: nowrap;
-    transition: all 0.15s;
-    flex-shrink: 0;
-
-    &:hover {
-      border-color: rgba(167, 139, 250, 0.5);
-      color: #a78bfa;
-    }
-  }
-
-  .cp-clear-btn {
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 3px 8px;
-    align-self: flex-start;
-    transition: all 0.15s;
-    opacity: 0.6;
-
-    &:hover {
-      border-color: rgba(248, 113, 113, 0.4);
-      color: #f87171;
-      opacity: 1;
-    }
   }
 
   .cp-color {
@@ -5883,173 +5770,17 @@ app-deck-detail {
     font-size: calc(9px * var(--text-scale, 1));
   }
 
-  .cp-ai-build {
-    padding: 10px 16px 12px;
-    border-top: 1px solid var(--border-dim);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .cp-ai-options {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .cp-ai-option-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .cp-ai-label {
-    font-size: calc(10px * var(--text-scale, 1));
-    font-family: var(--font-display);
-    color: var(--text-dim);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    width: 46px;
-    flex-shrink: 0;
-  }
-
-  .cp-ai-select {
-    flex: 1;
-    font-size: calc(11px * var(--text-scale, 1));
-    font-family: var(--font-display);
-    background: var(--bg-raised);
-    color: var(--text-primary);
-    border: 1px solid var(--border-subtle);
-    border-radius: 4px;
-    padding: 3px 6px;
-    cursor: pointer;
-
-    option {
-      background: var(--bg-raised);
-      color: var(--text-primary);
-    }
-
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    &:focus {
-      outline: none;
-      border-color: var(--gold);
-    }
-  }
-
-  .cp-ai-checks {
-    gap: 8px;
-  }
-
-  .cp-ai-toggle {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: calc(11px * var(--text-scale, 1));
-    font-family: var(--font-display);
-    color: var(--text-dim);
-    background: none;
-    border: 1px solid var(--border-dim);
-    border-radius: 4px;
-    padding: 3px 8px;
-    cursor: pointer;
-    transition: all 0.15s;
-
-    i {
-      font-size: calc(14px * var(--text-scale, 1));
-    }
-
-    &.is-active {
-      color: var(--accent-text);
-      border-color: rgba(184, 0, 224, 0.4);
-      background: rgba(184, 0, 224, 0.08);
-    }
-
-    &:hover:not(:disabled):not(.is-active) {
-      color: var(--text-secondary);
-      border-color: var(--border-subtle);
-    }
-
-    &:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-  }
-
-  .cp-ai-build-btn {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 9px 14px;
-    border-radius: 6px;
-    border: 1px solid rgba(184, 0, 224, 0.4);
-    background: linear-gradient(135deg, rgba(184, 0, 224, 0.12) 0%, rgba(184, 0, 224, 0.06) 100%);
-    color: var(--accent-text);
-    font-family: var(--font-display);
-    font-size: calc(12px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    cursor: pointer;
-    transition: all 0.15s;
-
-    &:hover:not(:disabled) {
-      background: linear-gradient(135deg, rgba(184, 0, 224, 0.22) 0%, rgba(184, 0, 224, 0.12) 100%);
-      border-color: rgba(184, 0, 224, 0.7);
-    }
-
-    &:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-  }
-
-  .cp-ai-build-loading {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .cp-ai-spin {
-    display: inline-block;
-    animation: cp-spin 0.9s linear infinite;
-  }
-
-  .cp-ai-result {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: calc(11px * var(--text-scale, 1));
-    color: #4ade80;
-    font-family: var(--font-display);
-    letter-spacing: 0.05em;
-  }
-
-  .cp-ai-error {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: calc(11px * var(--text-scale, 1));
-    color: #f87171;
-    font-family: var(--font-display);
-  }
-
+  // The panel's own 16 px inset is on .cp-panel; the divider and the label sit on it.
   .cp-notes {
-    padding: 10px 16px 12px;
+    padding: 8px 0 16px;
     border-top: 1px solid var(--border-dim);
   }
 
   .cp-notes-label {
+    @include ctl-caption;
     display: block;
-    font-size: calc(10px * var(--text-scale, 1));
-    font-family: var(--font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--text-dim);
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   .cp-notes-textarea {
@@ -6081,7 +5812,7 @@ app-deck-detail {
 
   .cp-bracket-wrapper {
     position: relative;
-    padding: 8px 16px 12px;
+    padding: 8px 16px;
     border-bottom: 1px solid var(--border-dim);
   }
 
@@ -6089,13 +5820,9 @@ app-deck-detail {
     display: flex;
     align-items: center;
     gap: 4px;
-    font-family: var(--font-display);
-    font-size: calc(11px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 4px 10px;
-    border-radius: 5px;
+    @include ctl-caption;
+    padding: 4px 12px;
+    border-radius: var(--ctl-radius);
     border: 1px solid transparent;
     white-space: nowrap;
     cursor: pointer;
@@ -6106,6 +5833,10 @@ app-deck-detail {
     width: 100%;
     margin: 0;
     line-height: inherit;
+
+    @include touch {
+      min-height: $tap-min;
+    }
 
     &:hover,
     &.is-open {
@@ -6694,12 +6425,6 @@ app-deck-detail {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes cp-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 
