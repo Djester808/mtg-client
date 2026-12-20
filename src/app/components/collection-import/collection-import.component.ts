@@ -25,7 +25,7 @@ import {
   takeUntil,
   timeout,
 } from 'rxjs';
-import { addOwnedCounts, copyComparisons } from '../../utils/import-counts';
+import { addOwnedCounts, copyComparisons, copyTotals } from '../../utils/import-counts';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -136,6 +136,8 @@ export class CollectionImportComponent {
   readonly tally = computed(() => importTally(this.rows(), this.choices()));
   readonly comparisons = computed(() => copyComparisons(this.rows(), this.choices()));
   readonly overLimit = computed(() => this.comparisons().some((group) => group.exceeded));
+  /** The done step's before and after: the rows and choices stay as they were committed. */
+  readonly totals = computed(() => copyTotals(this.comparisons()));
   readonly countPage = signal(0);
   readonly pageOptions = computed(() => {
     const length = this.comparisons().length;

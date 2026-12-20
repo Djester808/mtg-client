@@ -1,5 +1,6 @@
 import { CollectionCardDto } from '../models/collection.models';
 import {
+  CollectionImportBoard,
   CollectionImportCounts,
   CollectionImportPrintingDto,
   CollectionImportRowDto,
@@ -40,13 +41,22 @@ interface Group {
   incoming: Partial<CollectionImportCounts>;
 }
 
+/** The boards by the names the deck page's tabs give them, not their codes (MtgEngine#414). */
+const BOARD_NAMES: Record<CollectionImportBoard, string> = {
+  main: 'Main deck',
+  side: 'Sideboard',
+  maybe: 'Maybeboard',
+};
+
+const total = (counts: CollectionImportCounts) => counts.nonfoil + counts.foil + counts.etched;
+
 function describe(counts: CollectionImportCounts) {
-  const total = counts.nonfoil + counts.foil + counts.etched;
-  if (!total) return '0 copies';
+  const copies = total(counts);
+  if (!copies) return '0 copies';
   const finishes = Object.entries(counts)
     .filter(([, value]) => value)
     .map(([finish, value]) => value + '\u00a0' + finish);
-  return total + (total === 1 ? ' copy' : ' copies') + ' (' + finishes.join(', ') + ')';
+  return copies + (copies === 1 ? ' copy' : ' copies') + ' (' + finishes.join(', ') + ')';
 }
 
 /** Match commit semantics. Repeated file lines add together before replacing a finish. */
@@ -63,7 +73,7 @@ export function copyComparisons(rows: readonly CollectionImportRowDto[], choices
         (printing.collectorNumber ? ' #' + printing.collectorNumber : '');
       group = {
         name: printing.name,
-        meta: [set, row.language.toUpperCase(), row.board].join(' · '),
+        meta: [set, row.language.toUpperCase(), BOARD_NAMES[row.board]].join(' · '),
         incoming: {},
       };
       groups.set(key, group);
@@ -74,12 +84,29 @@ export function copyComparisons(rows: readonly CollectionImportRowDto[], choices
   }
   return Array.from(groups.values(), ({ name, meta, current, incoming }) => {
     const exceeded = Object.values(incoming).some((n) => n > 9999);
+    const after = current && !exceeded ? { ...current, ...incoming } : null;
     return {
       name,
       meta,
       exceeded,
       now: current && describe(current),
-      after: current && !exceeded && describe({ ...current, ...incoming }),
+      after: after && describe(after),
+      totals: current && after ? { before: total(current), after: total(after) } : null,
     };
   });
+}
+
+/**
+ * The copies of every compared printing before and after the import, summed, for the done step
+ * (MtgEngine#416). Null when any printing's current count is unknown: a partial sum would be wrong.
+ */
+export function copyTotals(groups: ReturnType<typeof copyComparisons>) {
+  let before = 0,
+    after = 0;
+  for (const { totals } of groups) {
+    if (!totals) return null;
+    before += totals.before;
+    after += totals.after;
+  }
+  return { before, after };
 }
