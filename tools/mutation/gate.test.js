@@ -89,6 +89,8 @@ test('pass 1 ignores static mutants, limits Karma to the one spec glob and write
   });
   assert.equal(config.ignoreStatic, true);
   assert.equal(config.karma.ngConfig.testArguments.include, 'src/**/*.spec.ts');
+  assert.equal(config.karma.projectType, 'angular-cli');
+  assert.deepEqual(config.karma.config.client, { jasmine: { timeoutInterval: 20_000 } });
   assert.deepEqual(config.mutate, ['src/a.ts:3-9']);
   assert.equal(config.coverageAnalysis, 'perTest');
   assert.ok(config.reporters.includes('json'));
@@ -111,26 +113,64 @@ test('pass 2 sets no ignoreStatic, which StrykerJS rejects outside perTest, and 
   assert.deepEqual(config.karma.config.browsers, ['ChromeHeadless']);
 });
 
+test('a base config with no karma section still gets the browser and the spec glob', () => {
+  const config = strykerConfig({
+    base: { testRunner: 'karma' },
+    files: { 'src/a.ts': [[1, 1]] },
+    coverageAnalysis: 'perTest',
+    reportFile: 'r.json',
+    specs: 'src/**/*.spec.ts',
+  });
+  assert.deepEqual(config.karma.config.browsers, ['ChromeHeadless']);
+  assert.deepEqual(config.karma.ngConfig, { testArguments: { include: 'src/**/*.spec.ts' } });
+});
+
+// Stands in for StrykerJS, the boundary the gate does not own: it records the config it was
+// given and writes a report in which pass 1 leaves line 3 without coverage and pass 2 kills it.
+const FAKE_STRYKER = `
+const fs = require('node:fs');
+const config = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+fs.appendFileSync('stryker-calls.json', JSON.stringify(config) + '\\n');
+const lines = config.mutate.flatMap((span) => {
+  const [first, last] = span.split(':')[1].split('-').map(Number);
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+});
+const mutants = lines.map((line) => {
+  const status = line === 3 && config.coverageAnalysis === 'perTest' ? 'NoCoverage' : 'Killed';
+  return { id: String(line), mutatorName: 'ArithmeticOperator', replacement: line + ' * 2',
+    location: { start: { line, column: 1 }, end: { line, column: 5 } }, status };
+});
+fs.writeFileSync(config.jsonReporter.fileName, JSON.stringify({ schemaVersion: '1',
+  thresholds: { high: 80, low: 60 }, files: { 'src/app/a/x.ts': { language: 'typescript', source: '', mutants } } }));
+`;
+
 /** A throwaway repository with the gate in it, one committed source file, then an edit to it. */
 function fixtureRepo(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-plan-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const git = (...a) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root });
-  fs.mkdirSync(path.join(root, 'tools', 'mutation'), { recursive: true });
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  };
   for (const file of ['gate.js', 'changed-lines.js', 'mutation-report.js'])
-    fs.copyFileSync(path.join(__dirname, file), path.join(root, 'tools', 'mutation', file));
-  fs.writeFileSync(path.join(root, 'stryker.config.json'), JSON.stringify(BASE));
-  fs.mkdirSync(path.join(root, 'src', 'app', 'a'), { recursive: true });
-  const source = path.join(root, 'src', 'app', 'a', 'x.ts');
-  fs.writeFileSync(source, 'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n');
+    write(`tools/mutation/${file}`, fs.readFileSync(path.join(__dirname, file), 'utf8'));
+  write('stryker.config.json', JSON.stringify(BASE));
+  write('src/app/a/x.ts', 'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n');
   git('init', '-q');
   git('add', '.');
   git('commit', '-qm', 'base');
-  fs.writeFileSync(source, 'export const a = 1;\nexport const b = 20;\nexport const c = 30;\n');
-  const gate = (...a) =>
-    spawnSync(process.execPath, ['tools/mutation/gate.js', ...a], { cwd: root, encoding: 'utf8' });
-  return { root, gate };
+  write('src/app/a/x.ts', 'export const a = 1;\nexport const b = 20;\nexport const c = 30;\n');
+  write('node_modules/@stryker-mutator/core/bin/stryker.js', FAKE_STRYKER);
+  const gate = (args, env = {}) =>
+    spawnSync(process.execPath, ['tools/mutation/gate.js', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_ACTIONS: '', GITHUB_STEP_SUMMARY: '', ...env },
+    });
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+  return { root, gate, git, read };
 }
 
 const mutant = (line, status) => ({
@@ -147,57 +187,85 @@ const report = (...mutants) => ({
 });
 
 test('--plan prints the spans CI mutates and the command, and writes the pass 1 config', (t) => {
-  const { root, gate } = fixtureRepo(t);
-  const run = gate('--plan', '--base', 'HEAD');
+  const { gate, git, read } = fixtureRepo(t);
+  const run = gate(['--plan', '--base', 'HEAD']);
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /^ {2}src\/app\/a\/x\.ts:2-3$/m);
+  const head = git('rev-parse', '--short=7', 'HEAD').toString().trim();
+  assert.match(
+    run.stdout,
+    new RegExp(`^mutation plan: 2 changed source line\\(s\\) against ${head}$`, 'm'),
+  );
+  assert.match(run.stdout, /^Spans CI mutates:\n {2}src\/app\/a\/x\.ts:2-3$/m);
+  assert.match(run.stdout, /^Specs: src\/app\/a\/\*\*\/\*\.spec\.ts$/m);
   assert.match(
     run.stdout,
     /^ {2}node node_modules\/@stryker-mutator\/core\/bin\/stryker\.js run \.mutation-gate\/pass1-per-test\.config\.json$/m,
   );
-  const config = JSON.parse(
-    fs.readFileSync(path.join(root, '.mutation-gate', 'pass1-per-test.config.json'), 'utf8'),
-  );
+  assert.match(run.stdout, /^Then:\n {2}node tools\/mutation\/gate\.js --score$/m);
+  assert.doesNotMatch(run.stdout, /CI refuses/);
+  const config = read('.mutation-gate/pass1-per-test.config.json');
   assert.deepEqual(config.mutate, ['src/app/a/x.ts:2-3']);
   assert.equal(config.karma.ngConfig.testArguments.include, 'src/app/a/**/*.spec.ts');
   assert.equal(config.ignoreStatic, true);
+});
+
+test('--plan says when CI will refuse a change over MUTATION_MAX_LINES', (t) => {
+  const { gate } = fixtureRepo(t);
+  const run = gate(['--plan', '--base', 'HEAD'], { MUTATION_MAX_LINES: '1' });
+  assert.match(run.stdout, /CI refuses this change: 2 lines is over MUTATION_MAX_LINES \(1\)/);
+  assert.doesNotMatch(
+    gate(['--plan', '--base', 'HEAD'], { MUTATION_MAX_LINES: '2' }).stdout,
+    /CI refuses/,
+  );
+});
+
+test('--plan with no changed source writes no config and says so', (t) => {
+  const { root, gate, git } = fixtureRepo(t);
+  git('checkout', '--', 'src/app/a/x.ts');
+  const run = gate(['--plan', '--base', 'HEAD']);
+  assert.equal(run.status, 0);
+  assert.match(run.stdout, /Nothing to mutate/);
+  assert.equal(
+    fs.existsSync(path.join(root, '.mutation-gate', 'pass1-per-test.config.json')),
+    false,
+  );
 });
 
 test('--plan names an --out folder outside the repository by its absolute path', (t) => {
   const { gate } = fixtureRepo(t);
   const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-out-'));
   t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
-  const run = gate('--plan', '--base', 'HEAD', '--out', elsewhere);
+  const run = gate(['--plan', '--base', 'HEAD', '--out', elsewhere]);
   const slashed = elsewhere.split(path.sep).join('/');
   assert.ok(
     run.stdout.includes(`stryker.js run ${slashed}/pass1-per-test.config.json\n`),
     run.stdout,
   );
+  assert.ok(run.stdout.includes(`gate.js --score --out ${elsewhere}\n`), run.stdout);
 });
 
 test('--plan takes a spec glob from --specs', (t) => {
-  const { root, gate } = fixtureRepo(t);
-  gate('--plan', '--base', 'HEAD', '--specs', 'src/**/*.spec.ts');
-  const config = JSON.parse(
-    fs.readFileSync(path.join(root, '.mutation-gate', 'pass1-per-test.config.json'), 'utf8'),
-  );
+  const { gate, read } = fixtureRepo(t);
+  gate(['--plan', '--base', 'HEAD', '--specs', 'src/**/*.spec.ts']);
+  const config = read('.mutation-gate/pass1-per-test.config.json');
   assert.equal(config.karma.ngConfig.testArguments.include, 'src/**/*.spec.ts');
 });
 
 test('--score writes pass 2 for the lines pass 1 left alive, then scores both passes as CI does', (t) => {
-  const { root, gate } = fixtureRepo(t);
+  const { root, gate, read } = fixtureRepo(t);
   const out = path.join(root, '.mutation-gate');
-  gate('--plan', '--base', 'HEAD');
+  gate(['--plan', '--base', 'HEAD']);
   fs.writeFileSync(
     path.join(out, 'pass1-per-test.json'),
     JSON.stringify(report(mutant(2, 'Killed'), mutant(3, 'NoCoverage'))),
   );
 
-  const first = gate('--score');
+  const first = gate(['--score']);
   assert.equal(first.status, 1);
+  assert.match(first.stdout, /^Pass 1 left mutants alive\./m);
   assert.match(first.stdout, /stryker\.js run \.mutation-gate\/pass2-all-tests\.config\.json/);
   assert.match(first.stdout, /Mutation score: 50%/);
-  const pass2 = JSON.parse(fs.readFileSync(path.join(out, 'pass2-all-tests.config.json'), 'utf8'));
+  const pass2 = read('.mutation-gate/pass2-all-tests.config.json');
   assert.deepEqual(pass2.mutate, ['src/app/a/x.ts:3-3']);
   assert.equal(pass2.coverageAnalysis, 'all');
   assert.equal(pass2.karma.ngConfig.testArguments.include, 'src/app/a/**/*.spec.ts');
@@ -206,15 +274,52 @@ test('--score writes pass 2 for the lines pass 1 left alive, then scores both pa
     path.join(out, 'pass2-all-tests.json'),
     JSON.stringify(report(mutant(3, 'Killed'))),
   );
-  const second = gate('--score');
+  const second = gate(['--score']);
   assert.equal(second.status, 0, second.stdout);
   assert.match(second.stdout, /Mutation score: 100%/);
   assert.doesNotMatch(second.stdout, /pass2-all-tests\.config\.json/);
 });
 
-test('--score without a plan report says to run the plan', (t) => {
+test('--score plans no pass 2 when pass 1 killed everything', (t) => {
+  const { root, gate } = fixtureRepo(t);
+  const out = path.join(root, '.mutation-gate');
+  gate(['--plan', '--base', 'HEAD']);
+  fs.writeFileSync(
+    path.join(out, 'pass1-per-test.json'),
+    JSON.stringify(report(mutant(2, 'Killed'), mutant(3, 'Killed'))),
+  );
+  const run = gate(['--score']);
+  assert.equal(run.status, 0);
+  assert.doesNotMatch(run.stdout, /Pass 1 left/);
+  assert.equal(fs.existsSync(path.join(out, 'pass2-all-tests.config.json')), false);
+});
+
+test('--score without a plan, or with a plan but no pass 1 report, says to run the plan', (t) => {
   const { gate } = fixtureRepo(t);
-  const run = gate('--score');
+  assert.match(gate(['--score']).stdout, /No plan report in .*\. Run --plan/);
+  gate(['--plan', '--base', 'HEAD']);
+  const run = gate(['--score']);
   assert.equal(run.status, 1);
-  assert.match(run.stdout, /Run --plan/);
+  assert.match(run.stdout, /No plan report in .*\. Run --plan, then the command it prints\./);
+});
+
+test('the gate runs pass 1 with ignoreStatic on every changed line, then pass 2 on the survivors', (t) => {
+  const { root, gate } = fixtureRepo(t);
+  const run = gate(['--base', 'HEAD']);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const calls = fs
+    .readFileSync(path.join(root, 'stryker-calls.json'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].mutate, ['src/app/a/x.ts:2-3']);
+  assert.equal(calls[0].coverageAnalysis, 'perTest');
+  assert.equal(calls[0].ignoreStatic, true);
+  assert.equal(calls[0].karma.ngConfig, undefined);
+  assert.deepEqual(calls[1].mutate, ['src/app/a/x.ts:3-3']);
+  assert.equal(calls[1].coverageAnalysis, 'all');
+  assert.equal('ignoreStatic' in calls[1], false);
+  const summary = fs.readFileSync(path.join(root, '.mutation-gate', 'summary.md'), 'utf8');
+  assert.match(summary, /Mutation score: 100%/);
 });

@@ -244,7 +244,7 @@ function score() {
     const again = survivorLines(reports[0], changed.files);
     if (Object.keys(again).length) {
       const pass1Config = readJson(path.join(out, `${PASS1}.config.json`));
-      const specs = pass1Config.karma?.ngConfig?.testArguments?.include;
+      const specs = pass1Config.karma.ngConfig.testArguments.include;
       const { configFile } = writeConfig(PASS2, again, 'all', specs);
       console.log(
         `Pass 1 left mutants alive. CI reruns their lines with coverageAnalysis "all". Run from ${ROOT}:\n` +
