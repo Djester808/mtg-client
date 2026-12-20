@@ -13,6 +13,8 @@
   // Only the label is small: the select takes the page's type, as the Owned details selects do.
   .copy-language-label {
     font-size: calc(12px * var(--text-scale, 1));
+    // When it wraps, break it evenly, so "in" never sits alone on the second line (#508).
+    text-wrap: balance;
   }
   app-select-menu {
     @include form-select;
