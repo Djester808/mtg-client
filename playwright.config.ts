@@ -1,6 +1,4 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 // Visual regression suite (MtgEngine#98). Every /api call is answered from
 // playwright/fixtures, so the dev server's proxy target never matters and no account is
@@ -11,20 +9,20 @@ const baseURL = `http://localhost:${port}`;
 
 /**
  * Reuse a running server only when you asked for it: PW_PORT is set, this is not CI, and
- * `node tools/pw-serve.js start` left a PID file for that port naming a live process.
- * Anything else starts a fresh `ng serve`, and Playwright then fails if the port is already
- * taken, so a stranger's server on 4280 is never photographed by accident.
+ * `npm run serve:pw` left a PID file for that port that names THIS worktree's `ng serve`,
+ * alive and listening on the port (tools/pw-serve.js checks all three, live). With no PID
+ * file a fresh `ng serve` starts, and Playwright fails with "already used" if anything else
+ * holds the port. A PID file that fails a check throws with the reason. Either way a
+ * stranger's server is never photographed. Test workers load this file too but never start a
+ * server, so they skip the check.
  */
 function reuseServer(): boolean {
-  if (process.env['CI'] || !process.env['PW_PORT']) return false;
-  const pidFile = join(__dirname, 'node_modules', '.cache', 'pw-serve', `${port}.pid`);
-  if (!existsSync(pidFile)) return false;
-  try {
-    process.kill(Number(readFileSync(pidFile, 'utf8')), 0);
-    return true;
-  } catch {
-    return false;
-  }
+  if (process.env['TEST_WORKER_INDEX'] !== undefined) return false;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const pwServe = require('./tools/pw-serve.js') as {
+    reuseServer(env: NodeJS.ProcessEnv, port: number): boolean;
+  };
+  return pwServe.reuseServer(process.env, port);
 }
 
 type Project = NonNullable<PlaywrightTestConfig['projects']>[number];

@@ -14,30 +14,49 @@ surrounding code disagree, the rule wins — fix the code, don't copy it.
 - **One compile per test phase** (process audit P3, MtgEngine#595). A cold `ng test --include`
   or a cold Playwright `ng serve` costs a full compile every run. Pay it once per phase and
   reuse it. Phase = red, then green, for one change.
-  - **Karma:** start ONE watch-mode run for your specs and leave it running while you edit:
-    `node node_modules/@angular/cli/bin/ng.js test --include <spec> [--include <spec>] > <log> 2>&1`
-    (`ng test` watches by default; `--watch=false` is the cold single run). Record the PID when
-    you start it (`Start-Process -PassThru`, or find it by its command line) and stop it with
-    `taskkill /PID <pid> /T /F` from PowerShell when the phase ends. Each save of a `.ts`,
-    `.html` or `.scss` file rebuilds incrementally and reruns every spec in `--include`: measured
-    4 s for an SCSS edit and 8 s for a template edit, against 40-80 s cold. Read the result of
-    each rebuild from the log: strip the ANSI codes and split on `\r`, then take the last line
-    that starts with `TOTAL:` (`TOTAL: 146 SUCCESS` or `TOTAL: 6 FAILED, 140 SUCCESS`; failed
-    specs are listed above it). Count the `TOTAL:` lines before you save and wait for one more,
-    or you will read the previous run. **Never pass `--reporters`**: dropping `kjhtml` moved a
-    title-bar layout 2 px and made six card-modal specs fail that pass with the default reporters.
-  - **Playwright:** start ONE server per phase and run specs against it many times.
-    `PW_PORT=<port> npm run serve:pw` starts `ng serve` on that port, waits until it answers,
-    writes the PID to `node_modules/.cache/pw-serve/<port>.pid` and prints the PID (the log is
-    next to it). Then `PW_PORT=<port> npx playwright test <specs>` as often as you like, and
-    `PW_PORT=<port> npm run serve:pw:stop` at the end of the phase: it kills that PID and its
-    children only. Check that the PID listening on your port is the one the script printed before
-    you trust a run. `playwright.config.ts` reuses a server only when `PW_PORT` is set, `CI` is
-    not, and that PID file names a live process. Without that it starts a fresh `ng serve`, and
-    Playwright fails with "already used" if anything else holds the port, so a stranger's server
-    is never photographed. CI never reuses. A source edit shows in the running server on its own
-    (live rebuild); wait for the rebuild before the next run, and do not revert styles under a
-    server while a capture run is going.
+  - **Karma:** ONE watch-mode run for your specs, left running while you edit (`ng test`
+    watches by default; `--watch=false` is the cold single run). Start it from PowerShell, so
+    you hold the real Windows PID (Git Bash's `$!` is not one):
+    ```powershell
+    $k = Start-Process node -PassThru -WindowStyle Hidden -WorkingDirectory <worktree> `
+      -ArgumentList 'node_modules/@angular/cli/bin/ng.js','test','--include','<spec>','--include','<spec>' `
+      -RedirectStandardOutput <log> -RedirectStandardError <log>.err
+    $k.Id   # record it
+    ```
+    Each save of a `.ts`, `.html` or `.scss` file rebuilds incrementally and reruns every spec
+    in `--include`: measured 4 s for an SCSS edit and 8 s for a template edit, against 40-80 s
+    cold. Read a result from the log, never from the screen:
+    `node -e "const t=require('fs').readFileSync(process.argv[1],'utf8').replace(/\x1b\[[0-9;]*[A-Za-z]/g,'').split(/[\r\n]+/).filter(l=>l.startsWith('TOTAL:'));console.log(t.length,t.at(-1))" <log>`
+    prints how many runs have finished and the last one's `TOTAL:` line (`TOTAL: 146 SUCCESS`
+    or `TOTAL: 6 FAILED, 140 SUCCESS`; each failed spec and its `Expected …` line are above it
+    in the log). Note the count before you save and wait until it goes up by one, or you read
+    the previous run. Stop it when the phase ends with `taskkill /PID <pid> /T /F` from
+    PowerShell (`/T` takes its Chrome), the PID you recorded and no other.
+    Reporters do not change results: `styledFrame` leaves the HTML reporter's jasmine.css out
+    of its frames (its `body { overflow-y: scroll }` took 4 px off every frame, MtgEngine#595).
+  - **Playwright:** ONE server per phase, many runs against it. All three steps need the same
+    `PW_PORT` (your assigned port, never the 4280 default):
+    1. `PW_PORT=<port> npm run serve:pw` starts `ng serve` on the port, waits until it answers
+       and prints its PID (on stdout; the log path goes to stderr). It refuses a port anything
+       else holds. The PID file is `node_modules/.cache/pw-serve/<port>.json`.
+    2. `PW_PORT=<port> npx playwright test <specs>`, as often as you like. A source edit
+       rebuilds the running server on its own: wait for the rebuild before the next run, and
+       never revert styles under it while a run is going.
+    3. `PW_PORT=<port> npm run serve:pw:stop` at the end of the phase. It kills that PID's tree
+       only, and only after the same check as below; otherwise it kills nothing, clears the
+       stale PID file and exits 1. `PW_PORT=<port> node tools/pw-serve.js status` says whether
+       the file still names your server.
+
+    `playwright.config.ts` reuses a server only when `PW_PORT` is set, `CI` is not, and the PID
+    file passes three live checks: it was written by this worktree (wt-new.sh hands
+    `node_modules` on between worktrees), the PID's command line is this worktree's
+    `ng.js serve --port <port>`, and that PID is the one listening on the port. With no PID
+    file it starts its own `ng serve`, and Playwright fails with "already used" if anything
+    else holds the port. A PID file that fails a check stops the run with the reason. So a
+    stranger's server, a stale PID that Windows gave to another process, and another
+    worktree's server are never photographed. CI never reuses: each visual shard starts its
+    own server.
+
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm PRs but never
   an Angular major: those go through `ng update`. TypeScript and zone.js stay inside
   the ranges Angular 17 accepts (`>=5.2 <5.5`, `~0.14`); move them with the upgrade.
