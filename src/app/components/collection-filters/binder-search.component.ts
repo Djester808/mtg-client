@@ -67,6 +67,12 @@ export class BinderSearchComponent implements OnDestroy {
     this.edited.emit(value);
   }
 
+  /** Focus without opening the list: a box someone was sent to is not one they opened. */
+  focus(): void {
+    this.box.nativeElement.focus();
+    this.open.set(false);
+  }
+
   close(): void {
     cancelAnimationFrame(this.frame);
     this.open.set(false);
