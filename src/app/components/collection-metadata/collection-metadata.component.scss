@@ -3,13 +3,10 @@
 @use '../../../styles/form-controls' as *;
 
 .collection-metadata {
-  // Every control here takes the shared control tokens. The edge is the one exception: the
-  // shared --ctl-border (#34343c) measures about 1.4:1 on --bg-raised, under the 3:1 WCAG
-  // 1.4.11 asks of a control edge, and the token is MtgEngine#369's to fix. Until then this
-  // form draws its edges with --border-subtle (3.2:1) and lifts to --border-lit on hover.
-  // Custom properties inherit, so the selects and the Location picker take the same edge.
-  --ctl-border: var(--border-subtle);
-  --ctl-border-hover: var(--border-lit);
+  // Every control here takes the shared control tokens and the shared form edge (see
+  // form-edge: the shared --ctl-border is under 3:1 until MtgEngine#454). Set on the root, so
+  // the fields, the tag chips and the Location picker take the same edge as the selects.
+  @include form-edge;
 
   margin-top: 16px;
   border-top: 1px solid var(--border-subtle);
@@ -43,8 +40,11 @@
         margin: 0;
       }
     }
+    // The danger edge holds under the mouse too: ctl-field's hover rule outranks this one and
+    // draws --ctl-border-hover, so an invalid field sets both edge tokens to the danger colour.
     &[aria-invalid='true'] {
-      border-color: var(--danger-text);
+      --ctl-border: var(--danger-text);
+      --ctl-border-hover: var(--danger-text);
     }
     &:disabled {
       opacity: 0.4;

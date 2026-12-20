@@ -710,6 +710,20 @@ describe('Owned card details form', () => {
         expect(sent().purchasePrice).toBe(12.34);
       });
 
+    // ctl-field's hover rule outranks the invalid rule and draws --ctl-border-hover, so the
+    // invalid field has to point that token at the danger colour too, or the mouse hides it.
+    it('keeps the danger edge on an invalid field under the mouse', async () => {
+      open();
+      await fixture.whenStable();
+      enter(price(), '-1');
+      const edge = getComputedStyle(price());
+      expect(edge.getPropertyValue('--ctl-border-hover').trim()).toBe('#f87171');
+      enter(price(), '12.34');
+      expect(getComputedStyle(price()).getPropertyValue('--ctl-border-hover').trim()).not.toBe(
+        '#f87171',
+      );
+    });
+
     it('marks a currency code that is not 3 letters, and Save names it', async () => {
       open({ purchasePrice: 5, currency: 'USD' });
       await fixture.whenStable();
