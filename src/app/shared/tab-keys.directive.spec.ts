@@ -2,6 +2,10 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TabKeysDirective } from './tab-keys.directive';
 
+/** Two frames: the layout has run, and the resize observer has reported it. */
+const laidOut = (): Promise<void> =>
+  new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
 @Component({
   standalone: true,
   imports: [TabKeysDirective],
@@ -101,6 +105,29 @@ describe('TabKeysDirective', () => {
     expect(fixture.componentInstance.selected).toBe('Spells');
   });
 
+  // A screen reader names the arrows that move a tablist from its aria-orientation, so the
+  // attribute follows the layout both ways.
+  it('says aria-orientation vertical while its tabs sit one a line, horizontal in a row', async () => {
+    const list: HTMLElement = fixture.nativeElement.querySelector('[role="tablist"]');
+    await laidOut();
+    expect(list.getAttribute('aria-orientation')).toBe('horizontal');
+    tabs.forEach((tab) => (tab.style.display = 'block'));
+    await laidOut();
+    expect(list.getAttribute('aria-orientation')).toBe('vertical');
+    tabs.forEach((tab) => (tab.style.display = ''));
+    await laidOut();
+    expect(list.getAttribute('aria-orientation')).toBe('horizontal');
+  });
+
+  it('stops following the layout once destroyed', async () => {
+    const list: HTMLElement = fixture.nativeElement.querySelector('[role="tablist"]');
+    await laidOut();
+    fixture.destroy();
+    tabs.forEach((tab) => (tab.style.display = 'block'));
+    await laidOut();
+    expect(list.getAttribute('aria-orientation')).toBe('horizontal');
+  });
+
   it('ignores other keys, and keys pressed on something that is not a tab', () => {
     // Tabs run in a line, so Up and Down are not theirs (a radio group answers them).
     expect(press('ArrowDown').defaultPrevented).toBeFalse();
@@ -175,6 +202,12 @@ describe('TabKeysDirective on a radio group', () => {
     expect(fixture.componentInstance.chosen).toBe(5);
     press('ArrowLeft');
     expect(fixture.componentInstance.chosen).toBe(4);
+  });
+
+  it('leaves aria-orientation off a radio group, whose arrows run both ways', async () => {
+    await laidOut();
+    const group: HTMLElement = fixture.nativeElement.querySelector('[role="radiogroup"]');
+    expect(group.hasAttribute('aria-orientation')).toBeFalse();
   });
 
   it('keeps one radio in the Tab order and checks the one it moved to', () => {

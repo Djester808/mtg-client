@@ -77,6 +77,25 @@ test('seat sheet tabs: every tab is whole and inside the sheet, at 100%, 160% an
             `${name} tab spans ${box.x}..${box.x + box.width}, sheet ${sheet.x}..${sheet.x + sheet.width}, ${where}`,
           );
       }
+      // In a row or stacked, the tablist says which way it runs, so a screen reader names the
+      // arrows that move it (WAI-ARIA tabs pattern).
+      const [first, second] = [
+        (await tabs.nth(0).boundingBox())!,
+        (await tabs.nth(1).boundingBox())!,
+      ];
+      const runs = second.y >= first.y + first.height ? 'vertical' : 'horizontal';
+      const says = await page
+        .getByRole('tablist', { name: 'Seat options' })
+        .getAttribute('aria-orientation');
+      if (says !== runs) failures.push(`tablist says ${says}, its tabs run ${runs}, ${where}`);
+      // Down moves along a column and leaves a row alone (Up and Down may scroll the page).
+      await tabs.nth(0).focus();
+      await page.keyboard.press('ArrowDown');
+      const chosen = await page.getByRole('tab', { selected: true }).textContent();
+      const expected = runs === 'vertical' ? 'Commander' : 'Counters';
+      if (chosen!.trim() !== expected)
+        failures.push(`ArrowDown chose ${chosen!.trim()}, tabs run ${runs}, ${where}`);
+      await tabs.nth(0).click();
     },
   });
   expect(failures.join('\n\n')).toBe('');
