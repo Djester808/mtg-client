@@ -672,13 +672,9 @@ app-collection-insights {
 .back-btn {
   @include ctl-button;
   min-width: var(--ctl-h);
-  letter-spacing: normal;
-  text-transform: none;
 }
 
 .add-btn,
 .add-btn-primary {
   @include ctl-button(primary);
-  letter-spacing: normal;
-  text-transform: none;
 }

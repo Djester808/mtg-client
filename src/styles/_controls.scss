@@ -205,8 +205,6 @@
   @include ctl-press;
   padding: 0 10px 0 12px;
   cursor: pointer;
-  text-transform: none;
-  letter-spacing: normal;
   // The label clips its overflow to an ellipsis, so at the frame's line-height of 1 it cut
   // the descenders off "No grouping". A taller line box keeps them inside the clip.
   line-height: 1.25;

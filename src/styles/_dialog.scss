@@ -102,8 +102,8 @@
 @mixin dialog-action-btn {
   min-height: $tap-min;
   @include ctl-label;
-  // The controls' side padding, so a two-up action row at 320 px keeps "Preview import" on
-  // one line.
+  // The controls' side padding. Padding alone does not keep a two-up row's labels whole at
+  // 320 px in a wide face: the import sheet's row also stops a half shrinking below its label.
   padding: 7px var(--ctl-pad-x);
   border-radius: 6px;
   cursor: pointer;

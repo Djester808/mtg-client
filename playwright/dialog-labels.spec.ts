@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 
 // The dialog action buttons wear the control label (MtgEngine#469). `dialog-action-btn` drew
 // its own label: the display face, 12 px, uppercase, tracked. Every other button in the app
@@ -77,9 +78,6 @@ async function expectControlLabel(page: Page, within: Locator, names: (string | 
     expect(await labelOf(button.first()), `${name}`).toEqual(want);
   }
 }
-
-const settle = (page: Page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 
 const binder = {
   id: 'collection-detail',
@@ -216,4 +214,59 @@ test('the forum board tabs and the report dialog draw the control label', async 
   await settle(page);
   await expectControlLabel(page, report, ['Cancel', /^Send/]);
   noUnansweredApi(api);
+});
+
+// The sentence-case label is 14 px on a phone, and CI draws it in DejaVu Sans, about 18% wider
+// than Segoe UI. Both two-up rows are checked at the 320 px floor in that face, so the test
+// means the same on Windows and on the Linux runner.
+test.describe('at 320 px in DejaVu Sans', () => {
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== 'se-375', 'a phone width');
+    await page.setViewportSize({ width: 320, height: 568 });
+  });
+
+  const useDejaVu = (page: Page) =>
+    page.evaluate(async () => {
+      document.documentElement.style.setProperty('--font-body', "'DejaVu Sans'");
+      await document.fonts.ready;
+    });
+
+  /** How many lines the button's label takes. */
+  const labelLines = (button: Locator): Promise<number> =>
+    button.evaluate((n) => {
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const rows = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+      return new Set(rows.map((r) => Math.round(r.top))).size;
+    });
+
+  test('the import sheet keeps Cancel and Preview import on one line each', async ({
+    page,
+    context,
+  }) => {
+    await openRoute(page, context, binder);
+    await useDejaVu(page);
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Import cards' });
+    await expect(sheet).toBeVisible();
+    await settle(page);
+    for (const name of ['Cancel', 'Preview import']) {
+      expect(await labelLines(sheet.getByRole('button', { name })), name).toBe(1);
+    }
+  });
+
+  test('the forum board tabs keep their counts on the label line', async ({ page, context }) => {
+    await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill(json(forumPost())));
+    await openRoute(page, context, {
+      id: 'forum-post',
+      path: `/forum/${FORUM_POST}`,
+      ready: '.board-tab',
+      signedIn: true,
+    });
+    await useDejaVu(page);
+    const tabs = page.locator('.board-tab');
+    for (let i = 0; i < (await tabs.count()); i++) {
+      expect(await labelLines(tabs.nth(i)), await tabs.nth(i).innerText()).toBe(1);
+    }
+  });
 });
