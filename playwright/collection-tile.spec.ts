@@ -26,8 +26,11 @@ const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'
  * lower edge at 70 px, so a band of 10.3 % from the top of the art is the card's name line.
  */
 const NAME_LINE = 70 / 680;
-/** The narrowest tile whose strip fits inside its art (`$tile-strip-min`). */
-const STRIP_FITS = 112;
+/**
+ * Whether the strip fits inside the art: from 112 px (`$tile-strip-min`) with 36 px controls,
+ * and 16 px wider when its two buttons per row are 44 px.
+ */
+const stripFits = (g: { tileWidth: number }, min: number) => g.tileWidth >= 112 + 2 * (min - 36);
 /** The most copies of one finish a card can hold (the API's `[Range(0, 9999)]`). */
 const MOST = { quantity: 9999, quantityFoil: 9999, quantityEtched: 12 };
 const ZOOMS = [0.5, 0.75, 1, 1.5, 2];
@@ -39,6 +42,8 @@ test('quick controls never cover the name line or a tile beside them, and no cou
   const touch = !!info.project.use.hasTouch;
   test.skip(!touch && info.project.name !== 'desktop-1280', 'one pointer and one touch size');
   test.skip(touch && info.project.name !== 'se-375', 'one pointer and one touch size');
+  // Five zooms, two text sizes and three states each.
+  test.setTimeout(150_000);
   const api = await openTiles(page, context, MOST);
   const tile = flipTile(page);
   const min = touch ? 44 : 36;
@@ -68,41 +73,62 @@ test('quick controls never cover the name line or a tile beside them, and no cou
       await setZoom(page, tile, zoom);
       const at = `zoom ${zoom}, text ${scale}`;
       // At rest: Flip alone, low on the art, where the strip fits; a thumbnail shows none.
-      const rest = await geometry(tile);
-      expectClear(rest, min, `${at}, at rest`);
-      expect(rest.controls.length, `${at}, at rest: Flip`).toBe(
-        rest.tileWidth >= STRIP_FITS ? 1 : 0,
-      );
-
-      // Hovered and keyboard-focused: Flip, the printing (where the strip fits) and both counts.
-      for (const state of ['hovered', 'focused'] as const) {
-        if (state === 'hovered') {
-          const box = (await tile.boundingBox())!;
-          await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
-        } else {
-          await page.mouse.move(0, 0);
-          await tile.locator('.card-open').focus();
-        }
-        await settle(page);
-        const g = await geometry(tile);
-        expectClear(g, min, `${at}, ${state}`);
-        expect(g.controls.map((c) => c.name)).toEqual([
-          'Flip card',
-          'Remove regular Acorn Stash',
-          'Add regular Acorn Stash',
-          'Remove foil Acorn Stash',
-          'Add foil Acorn Stash',
-        ]);
-        expect(g.counts, `${at}, ${state}: the strip shows both counts`).toEqual(['9999', '9999']);
-        expect(!!g.printing, `${at}, ${state}: the printing row`).toBe(g.tileWidth >= STRIP_FITS);
-        if (g.printing)
-          expect(inside(g.printing, g.strip!), `${at}: printing in the strip`).toBe(true);
-      }
-      await tile.locator('.card-open').blur();
+      await expectAllStates(page, tile, min, at);
     }
   }
   noUnansweredApi(api);
 });
+
+test('a mouse at phone width gets 44 px controls and a strip shape that holds them', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'pointer controls');
+  // 320 px leaves a 123 px tile, which holds the 36 px strip but not the 44 px one. The page
+  // header takes most of a 568 px screen (all of it at 200 % text), and the grid's sticky
+  // filter bar would sit over the tile, so the window is taller to show the strip whole.
+  await page.setViewportSize({ width: 320, height: 1600 });
+  const api = await openTiles(page, context, MOST);
+  const tile = flipTile(page);
+  for (const scale of ['1', '2']) {
+    await setTextScale(page, scale);
+    await expectAllStates(page, tile, 44, `320 px with a mouse, text ${scale}`);
+  }
+  noUnansweredApi(api);
+});
+
+/** At rest, hovered and keyboard-focused, the tile's controls keep every rule. */
+async function expectAllStates(page: Page, tile: Locator, min: number, at: string) {
+  // At rest: Flip alone, low on the art, where the strip fits; a thumbnail shows none.
+  const rest = await geometry(tile);
+  expectClear(rest, min, `${at}, at rest`);
+  expect(rest.controls.length, `${at}, at rest: Flip`).toBe(stripFits(rest, min) ? 1 : 0);
+
+  // Hovered and keyboard-focused: Flip, the printing (where the strip fits) and both counts.
+  for (const state of ['hovered', 'focused'] as const) {
+    if (state === 'hovered') {
+      const box = (await tile.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+    } else {
+      await page.mouse.move(0, 0);
+      await tile.locator('.card-open').focus();
+    }
+    await settle(page);
+    const g = await geometry(tile);
+    expectClear(g, min, `${at}, ${state}`);
+    expect(g.controls.map((c) => c.name)).toEqual([
+      'Flip card',
+      'Remove regular Acorn Stash',
+      'Add regular Acorn Stash',
+      'Remove foil Acorn Stash',
+      'Add foil Acorn Stash',
+    ]);
+    expect(g.counts, `${at}, ${state}: the strip shows both counts`).toEqual(['9999', '9999']);
+    expect(!!g.printing, `${at}, ${state}: the printing row`).toBe(stripFits(g, min));
+    if (g.printing) expect(inside(g.printing, g.strip!), `${at}: printing in the strip`).toBe(true);
+  }
+  await tile.locator('.card-open').blur();
+}
 
 test('real clicks write the count they were clicked for at every zoom, and select mode puts the strip away', async ({
   page,
@@ -122,7 +148,7 @@ test('real clicks write the count they were clicked for at every zoom, and selec
 
   for (const [i, zoom] of ZOOMS.entries()) {
     // A fresh tile per zoom, so each starts at 2 regular and 1 foil.
-    const tile = page.locator('.card-tile').nth(i);
+    const tile = nthTile(page, i);
     await setZoom(page, tile, zoom);
     const id = (await tile.evaluate((el) =>
       el.closest('.card-wrap')!.getAttribute('data-card-id'),
@@ -291,8 +317,8 @@ const inside = (a: Box, b: Box) =>
 
 function expectClear(g: Geometry, min: number, at: string): void {
   expect(g.clipped, `${at}: counts cut off`).toEqual([]);
-  // A tile under STRIP_FITS may run down over the row below; nothing ever goes sideways.
-  const fits = g.tileWidth >= STRIP_FITS;
+  // A tile too narrow for the strip may have it run down over the row below; never sideways.
+  const fits = stripFits(g, min);
   const beside = (n: Box) => n.top < g.tile.bottom - 0.5 && n.bottom > g.tile.top + 0.5;
   for (const p of g.pills) {
     expect(inside(p, g.tile), `${at}: pill ${p.name} stays on its tile`).toBe(true);
@@ -342,8 +368,23 @@ async function openTiles(
   return openRoute(page, context, route);
 }
 
+/**
+ * The tile in the grid's nth cell. A cell renders its tile only while it is near the viewport,
+ * so the cell, which is always there, is what finds it.
+ */
+const nthTile = (page: Page, n: number) => page.locator('.card-wrap').nth(n).locator('.card-tile');
+
 /** The second tile of the first row: a neighbour on each side and one below. */
-const flipTile = (page: Page) => page.locator('.card-tile').nth(1);
+const flipTile = (page: Page) => nthTile(page, 1);
+
+/** Scrolls the measured tile's cell to the middle of the viewport, so the tile renders. */
+async function revealFlipTile(page: Page): Promise<void> {
+  await page
+    .locator('.card-wrap')
+    .nth(1)
+    .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await settle(page);
+}
 
 /** A real pointer press on the visible centre of a control. */
 async function click(page: Page, control: Locator): Promise<void> {
@@ -363,7 +404,8 @@ async function setZoom(page: Page, tile: Locator, zoom: number): Promise<void> {
 
 async function setTextScale(page: Page, scale: string): Promise<void> {
   await page.evaluate((s) => document.documentElement.style.setProperty('--text-scale', s), scale);
-  await settle(page);
+  // Larger text pushes the grid down, and a cell off screen drops its tile.
+  await revealFlipTile(page);
 }
 
 /** Waits out the strip's slide and Flip's ride, so boxes are measured where they come to rest. */
