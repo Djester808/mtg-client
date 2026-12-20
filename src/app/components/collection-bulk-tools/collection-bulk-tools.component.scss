@@ -77,7 +77,13 @@
   display: grid;
   margin-bottom: 16px;
   grid-auto-flow: row;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
+  // Four tabs in one row when each gets 8em, else two by two, else one per row: never three
+  // and one, which left Remove alone on a row at 200% text. Each clamp picks its narrow value
+  // once the row is too tight, as (limit - 100%) turns positive.
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(clamp(25% - 3px, (32em - 100%) * 999, clamp(50% - 2px, (16em - 100%) * 999, 100%)), 1fr)
+  );
 
   > button {
     min-height: var(--ctl-h);
