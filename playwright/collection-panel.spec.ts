@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 // The collection's filter panel on a phone (MtgEngine#369, mtg-client#95). Its controls are
 // 44 px boxes, so the shared facet block's 302 px pin (kept by the deck and the search panel)
@@ -24,7 +25,7 @@ test('bulk picker keeps keyboard focus through Cancel, confirmation and named Un
 }, info) => {
   const phone = info.project.name === 'se-375';
   test.skip(!phone && info.project.name !== 'desktop-1280', 'narrow phone and desktop');
-  if (phone) await page.setViewportSize({ width: 320, height: 568 });
+  if (phone) await resize(page, { width: 320, height: 568 });
   await answerDetail(page);
   await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
   const destinations = Array.from({ length: 9 }, (_, i) => ({
@@ -204,7 +205,7 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   await answerDetail(page);
   const data = JSON.parse(detail);
   const template = data.cards[1];
-  if (info.project.name === 'se-375') await page.setViewportSize({ width: 320, height: 568 });
+  if (info.project.name === 'se-375') await resize(page, { width: 320, height: 568 });
   data.cards = Array.from({ length: 8 }, (_, i) => ({
     ...template,
     id: template.id.slice(0, -1) + i,
@@ -356,7 +357,7 @@ test('keeps View and Build reachable while selecting at 320px and 160% text', as
   context,
 }, info) => {
   test.skip(info.project.name !== 'se-375', 'narrow phone');
-  await page.setViewportSize({ width: 320, height: 667 });
+  await resize(page, { width: 320, height: 667 });
   await answerDetail(page);
   await openRoute(page, context, route);
   await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
@@ -390,7 +391,7 @@ for (const [width, height] of [
       context,
     }, info) => {
       test.skip(info.project.name !== 'se-375', 'touch phone');
-      await page.setViewportSize({ width, height });
+      await resize(page, { width, height });
       await answerDetail(page);
       await openRoute(page, context, route);
       await page.evaluate(
@@ -435,7 +436,7 @@ test('keeps Set and its focus ring inside the panel after a keyboard selection',
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
   await openRoute(page, context, route);
   for (const width of [320, 375]) {
-    await page.setViewportSize({ width, height: 667 });
+    await resize(page, { width, height: 667 });
     await openPanel(page);
     const menu = page.getByRole('combobox', { name: /^Set:/ });
     await menu.scrollIntoViewIfNeeded();
@@ -581,7 +582,7 @@ test.describe('collection filter panel on a phone', () => {
         page,
         context,
       }) => {
-        await page.setViewportSize({ width, height });
+        await resize(page, { width, height });
         const api = await openRoute(page, context, route);
         await page.evaluate(
           (s) => document.documentElement.style.setProperty('--text-scale', s),
@@ -647,11 +648,11 @@ test.describe('collection filter panel on a phone', () => {
     page,
     context,
   }) => {
-    await page.setViewportSize({ width: 320, height: 568 });
+    await resize(page, { width: 320, height: 568 });
     const api = await openRoute(page, context, route);
     await openPanel(page);
     await expectSelectedColourMarked(page);
-    await page.setViewportSize({ width: 375, height: 667 });
+    await resize(page, { width: 375, height: 667 });
     await expectSelectedColourMarked(page);
     noUnansweredApi(api);
   });
@@ -742,7 +743,7 @@ test('packs desktop Filters into 670 px with two rows of three fields in reading
     [1280, 800],
     [1551, 844],
   ] as const) {
-    await page.setViewportSize({ width, height });
+    await resize(page, { width, height });
     await openPanel(page);
     const g = await page.evaluate(() => {
       const panel = document.querySelector<HTMLElement>('app-collection-detail .binder-panel')!;
@@ -831,7 +832,7 @@ test('tabs through the bar in the order it is drawn, tokens last (MtgEngine#405)
   ];
   const box = page.getByRole('combobox', { name: 'Search this collection by name' });
   for (const width of phone ? [320, 375] : [1280]) {
-    await page.setViewportSize({ width, height: phone ? 667 : 800 });
+    await resize(page, { width, height: phone ? 667 : 800 });
     await box.focus();
     const order: string[] = [];
     for (let i = 0; i < bar.length; i++) {
@@ -872,7 +873,7 @@ test('keeps the bar packed, View on one line and Filters unscrolled from 320 to 
   const trigger = page.getByRole('button', { name: /^Filters/ }).first();
   const panel = page.getByRole('dialog', { name: 'Filters' });
   for (let width = 320; width <= 1280; width += 20) {
-    await page.setViewportSize({ width, height: 800 });
+    await resize(page, { width, height: 800 });
     const bar = await page.evaluate(() => {
       const q = (s: string) => document.querySelector<HTMLElement>('app-card-grid-filters ' + s)!;
       const controls = ['.filters-trigger', '.view-trigger', '.collection-select'].map((s) =>

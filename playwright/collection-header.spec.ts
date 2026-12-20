@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { capture, fonts, noClippedControls, noHorizontalScroll, sweep } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { resize } from './support/sweep';
 
 // The collection header (MtgEngine#366): one row of labelled actions, Insights, Import,
 // Export ▾, Scan and Add cards, every one in the shared control (--ctl-h, the 600 13 px control
@@ -284,7 +285,7 @@ test.describe('collection header on a phone', () => {
         context,
       }) => {
         const height = width === 320 ? 568 : 667;
-        await page.setViewportSize({ width, height });
+        await resize(page, { width, height });
         const binder = {
           ...JSON.parse(detail),
           name,
@@ -318,7 +319,7 @@ test.describe('collection header on a phone', () => {
       page,
       context,
     }, info) => {
-      await page.setViewportSize({ width, height: 667 });
+      await resize(page, { width, height: 667 });
       const api = await openRoute(page, context, route);
       const all = await headerControls(page);
       const back = all.find((c) => c.label.includes('Collections'))!;
@@ -399,7 +400,7 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
     test.skip(info.project.name !== 'desktop-1280', 'a mouse: 36 px controls');
     await openRoute(page, context, route);
     for (const width of [...WIDTHS(640, 1280), 660, 960]) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       const g = await headerGeometry(page);
       const at = `${width}px`;
       expect(g.docOverflow, at).toBe(0);
@@ -430,11 +431,11 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
         expect.soft(back.left).toBeLessThan(g.title.left);
       }
     }
-    await page.setViewportSize({ width: 660, height: 800 });
+    await resize(page, { width: 660, height: 800 });
     await page
       .locator('.detail-header')
       .screenshot({ path: info.outputPath('header-660-mouse.png') });
-    await page.setViewportSize({ width: 960, height: 800 });
+    await resize(page, { width: 960, height: 800 });
     await page
       .locator('.detail-header')
       .screenshot({ path: info.outputPath('header-960-mouse.png') });
@@ -447,7 +448,7 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
     test.skip(test.info().project.name !== 'se-375', 'a finger: 44 px controls');
     await openRoute(page, context, route);
     for (const width of WIDTHS(320, 880)) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       const g = await headerGeometry(page);
       const at = `${width}px`;
       expect(g.docOverflow, at).toBe(0);
@@ -483,7 +484,7 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
     await openRoute(page, context, route);
     await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
     for (const width of WIDTHS(320, 880)) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       const g = await headerGeometry(page);
       expect(g.docOverflow).toBe(0);
       const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
@@ -551,7 +552,7 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
     context,
   }) => {
     await openRoute(page, context, route);
-    await page.setViewportSize({ width: 1000, height: 800 });
+    await resize(page, { width: 1000, height: 800 });
     for (const scale of [1, 1.6, 2]) {
       const remPx = await dejaVu(page, scale);
       const at = `${scale * 100}% text`;
@@ -600,7 +601,7 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
         const remPx = await dejaVu(page, scale);
         let previous = 0;
         for (const width of WIDTHS(900, 1280)) {
-          await page.setViewportSize({ width, height: 800 });
+          await resize(page, { width, height: 800 });
           const g = await headerGeometry(page);
           const row = await titleRow(page);
           const at = `${width}px at ${scale * 100}% text`;
@@ -737,7 +738,7 @@ test.describe('binder title (MtgEngine#431)', () => {
         context,
       }, info) => {
         test.skip(info.project.name !== project, project);
-        await page.setViewportSize({ width, height });
+        await resize(page, { width, height });
         const binder = { ...JSON.parse(detail), name: LONG };
         await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
         await openRoute(page, context, route);
@@ -837,7 +838,7 @@ test.describe('binder title (MtgEngine#431)', () => {
     await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
     await openRoute(page, context, route);
     for (const width of WIDTHS(320, 1280)) {
-      await page.setViewportSize({ width, height: 800 });
+      await resize(page, { width, height: 800 });
       const lastLine = await page.locator('.header-desc').evaluate((el) => {
         const text = el.firstChild!;
         const words: { top: number }[] = [];

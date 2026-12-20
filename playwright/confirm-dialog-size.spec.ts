@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
+import { resize } from './support/sweep';
 
 // The shared confirm dialog's buttons are controls like any other (MtgEngine#541): `--ctl-h`
 // tall, 44 px on touch or at phone width and 36 px with a mouse. They were a fixed 44 px, so
@@ -105,7 +106,7 @@ test('Confirm buttons keep each label on one line at 200% text in DejaVu Sans', 
   const widths = info.project.name === 'se-375' ? SWEEP : [page.viewportSize()!.width];
 
   for (const width of widths) {
-    await page.setViewportSize({ width, height: page.viewportSize()!.height });
+    await resize(page, { width, height: page.viewportSize()!.height });
     for (const label of LABELS) {
       await dialog.locator('.confirm-ok').evaluate((el, text) => (el.textContent = text), label);
       await settle(page);

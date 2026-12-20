@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { noUnansweredApi } from './support/open-route';
 import { openAddCardsPanel } from './support/add-cards-panel';
+import { resize } from './support/sweep';
 
 // The Add Cards panel's search field and language row, measured at the widths and text sizes
 // where they gave way.
@@ -43,7 +44,7 @@ for (const [label, font, scale, offline] of [
     }
 
     for (const width of WIDTHS) {
-      await page.setViewportSize({ width, height: 667 });
+      await resize(page, { width, height: 667 });
       await page.evaluate(() =>
         Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
       );

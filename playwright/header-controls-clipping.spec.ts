@@ -5,6 +5,7 @@ import { FORUM_POST, forumPost } from './support/forum-post';
 import { noClippedControls } from './support/layout-checks';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
+import { resize } from './support/sweep';
 
 // MtgEngine#575: at 320 px with 200% text in DejaVu Sans (CI's system font) the binder's
 // Insights button started left of x=0, the forum post's back button read "Community Dec", "Copy
@@ -124,7 +125,7 @@ for (const surface of SURFACES) {
         context,
       }) => {
         await surface.open(page, context);
-        await page.setViewportSize({ width, height: HEIGHT });
+        await resize(page, { width, height: HEIGHT });
         await setType(page, scale);
         await settle(page);
         await page.screenshot({
@@ -147,7 +148,7 @@ for (const surface of SURFACES) {
     await surface.open(page, context);
     await setType(page, 2);
     for (let width = 320; width <= 480; width += 20) {
-      await page.setViewportSize({ width, height: HEIGHT });
+      await resize(page, { width, height: HEIGHT });
       await settle(page);
       await noClippedControls(page, surface.scope, { where: `${width} px`, skip: SKIP });
     }
