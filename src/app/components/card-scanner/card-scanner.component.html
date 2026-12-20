@@ -127,6 +127,7 @@
             *ngFor="let p of printings"
             class="printing-thumb"
             [class.selected]="selectedPrinting === p"
+            [attr.aria-pressed]="selectedPrinting === p"
             (click)="selectPrinting(p)"
             [title]="(p.setName || p.setCode) + (p.collectorNumber ? ' #' + p.collectorNumber : '')"
           >
