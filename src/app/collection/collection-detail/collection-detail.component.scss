@@ -2,6 +2,7 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/tile-name' as *;
 
 :host {
   display: block;
@@ -21,20 +22,34 @@
 .detail-header {
   @include detail-header;
   gap: 12px;
-  padding: 14px 32px;
+  padding: 16px 32px;
 }
 
+// The binder name wraps to three lines at most, then ends in an ellipsis and offers the whole
+// name through the shared "Show full name" toggle (MtgEngine#431). It is never a scroll box,
+// so it is never a Tab stop of its own.
 .header-name {
+  @include name-clamp(3);
   font-size: calc(22px * var(--text-scale, 1));
   letter-spacing: normal;
   line-height: 1.28;
+  // A Japanese name never starts a line with a small kana or a prolonged sound mark.
+  line-break: strict;
+  // No last line of one short fragment ("…-big-box-" then "xyz").
+  text-wrap: pretty;
+}
+
+.header-title.is-name-expanded .header-name {
+  @include name-clamp-expanded;
 }
 
 .header-desc {
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--text-secondary);
   font-size: calc(13px * var(--text-scale, 1));
   line-height: 1.4;
+  // No last line of one word.
+  text-wrap: pretty;
 }
 
 // The insights panel opens under the header; it keeps its own height, the grid takes the rest.
@@ -651,11 +666,11 @@ app-collection-insights {
     align-self: stretch;
   }
 }
+// The header's own buttons: the shared control, its --ctl-pad-x included (MtgEngine#429).
 .scan-btn-header,
 .back-btn {
   @include ctl-button;
   min-width: var(--ctl-h);
-  padding: 0 10px;
   letter-spacing: normal;
   text-transform: none;
 }
@@ -665,13 +680,4 @@ app-collection-insights {
   @include ctl-button(primary);
   letter-spacing: normal;
   text-transform: none;
-}
-
-// Scan and Add cards sit in app-collection-tools' action row: on a phone they share it
-// the same way its own buttons do.
-@include upto($bp-phone) {
-  .scan-btn-header,
-  .add-btn {
-    flex: 1 1 auto;
-  }
 }

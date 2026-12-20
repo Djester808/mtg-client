@@ -1,36 +1,42 @@
 <div class="header-center">
   <ng-content select="[toolsTitle]" />
   <div class="tools-meta">
-    <span>{{ cardCount | number }} {{ cardCount === 1 ? 'card' : 'cards' }}</span>
-    <span class="meta-sep" aria-hidden="true">·</span>
-    <strong *ngIf="!preferences.state().hideCollectionValue; else hidden">{{
-      valuation.value | currency: 'USD'
-    }}</strong>
-    <ng-template #hidden><strong>Value hidden</strong></ng-template>
-    <span class="meta-sep" aria-hidden="true">·</span>
-    <button
-      type="button"
-      class="value-toggle"
-      (click)="toggleValue()"
-      [attr.aria-pressed]="preferences.state().hideCollectionValue"
-      [attr.aria-label]="
-        preferences.state().hideCollectionValue ? 'Show collection value' : 'Hide collection value'
-      "
-      [title]="
-        preferences.state().hideCollectionValue ? 'Show collection value' : 'Hide collection value'
-      "
+    <span class="meta-part"
+      >{{ valuation.copies | number }} {{ valuation.copies === 1 ? 'card' : 'cards' }}</span
     >
-      <i
-        class="bi"
-        [class.bi-eye]="preferences.state().hideCollectionValue"
-        [class.bi-eye-slash]="!preferences.state().hideCollectionValue"
-        aria-hidden="true"
-      ></i>
-    </button>
-    <ng-container *ngIf="!preferences.state().hideCollectionValue">
-      <span class="meta-sep" aria-hidden="true">·</span>
-      <span>{{ valuation.priced | number }} of {{ valuation.copies | number }} copies priced</span>
-    </ng-container>
+    <span class="meta-part">
+      <strong *ngIf="!preferences.state().hideCollectionValue; else hidden">{{
+        valuation.value | currency: 'USD'
+      }}</strong>
+      <ng-template #hidden><strong>Value hidden</strong></ng-template>
+      <button
+        type="button"
+        class="value-toggle"
+        (click)="toggleValue()"
+        [attr.aria-pressed]="preferences.state().hideCollectionValue"
+        [attr.aria-label]="
+          preferences.state().hideCollectionValue
+            ? 'Show collection value'
+            : 'Hide collection value'
+        "
+        [title]="
+          preferences.state().hideCollectionValue
+            ? 'Show collection value'
+            : 'Hide collection value'
+        "
+      >
+        <i
+          class="bi"
+          [class.bi-eye]="preferences.state().hideCollectionValue"
+          [class.bi-eye-slash]="!preferences.state().hideCollectionValue"
+          aria-hidden="true"
+        ></i>
+      </button>
+    </span>
+    <span class="meta-part" *ngIf="!preferences.state().hideCollectionValue && valuation.copies"
+      >{{ valuation.priced | number }} of {{ valuation.copies | number }}
+      {{ valuation.copies === 1 ? 'copy' : 'copies' }} priced</span
+    >
   </div>
   <p class="tools-status" role="status" *ngIf="!preferences.saved()">
     Value visibility could not be saved on this device.
@@ -39,38 +45,40 @@
 </div>
 
 <div class="header-right">
-  <button
-    #insightsTrigger
-    type="button"
-    (click)="toggleInsights()"
-    [attr.aria-expanded]="insightsOpen"
-  >
-    <i class="bi bi-bar-chart" aria-hidden="true"></i> Insights
-  </button>
-  <button
-    type="button"
-    aria-haspopup="dialog"
-    [disabled]="offline()"
-    (click)="showImport.set(true)"
-  >
-    <i class="bi bi-upload" aria-hidden="true"></i> Import
-  </button>
-  <button
-    #exportTrigger
-    type="button"
-    class="export-btn"
-    [disabled]="offline()"
-    [class.is-loading]="downloading() !== null"
-    aria-haspopup="menu"
-    [attr.aria-expanded]="menuOpen()"
-    [attr.aria-controls]="menuOpen() ? menuId : null"
-    [attr.aria-busy]="downloading() !== null || null"
-    (click)="toggleExportMenu()"
-  >
-    <i class="bi bi-download" aria-hidden="true"></i> Export
-    <i class="bi bi-chevron-down export-caret" aria-hidden="true"></i>
-  </button>
-  <ng-content select="[toolsActions]" />
+  <div class="header-actions">
+    <button
+      #insightsTrigger
+      type="button"
+      (click)="toggleInsights()"
+      [attr.aria-expanded]="insightsOpen"
+    >
+      <i class="bi bi-bar-chart" aria-hidden="true"></i> Insights
+    </button>
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      [disabled]="offline()"
+      (click)="showImport.set(true)"
+    >
+      <i class="bi bi-upload" aria-hidden="true"></i> Import
+    </button>
+    <button
+      #exportTrigger
+      type="button"
+      class="export-btn"
+      [disabled]="offline()"
+      [class.is-loading]="downloading() !== null"
+      aria-haspopup="menu"
+      [attr.aria-expanded]="menuOpen()"
+      [attr.aria-controls]="menuOpen() ? menuId : null"
+      [attr.aria-busy]="downloading() !== null || null"
+      (click)="toggleExportMenu()"
+    >
+      <i class="bi bi-download" aria-hidden="true"></i> Export
+      <i class="bi bi-chevron-down export-caret" aria-hidden="true"></i>
+    </button>
+    <ng-content select="[toolsActions]" />
+  </div>
 </div>
 
 <div
