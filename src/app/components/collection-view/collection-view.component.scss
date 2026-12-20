@@ -62,18 +62,32 @@ footer,
 header {
   font-size: 1.25em;
 }
+// The note sits beside Reset view while it has room for a few words a line, and drops under
+// it at large text instead of standing one word per line.
 footer {
+  flex-wrap: wrap;
+  justify-content: flex-start;
   padding-top: 12px;
   border-top: 1px solid var(--ctl-border);
   gap: 12px;
+  small {
+    flex: 1 1 14em;
+  }
 }
 // The Layout segment and the shared Build toggle on one line (`.layout-line`, global.scss),
-// the same height: the toggle stretches to the segment's box.
+// the same height: the toggle stretches to the segment's box. The segment takes the spare
+// width; when it cannot keep 12em beside Build (large text on a narrow phone, where "Grid"
+// broke inside the word), Build moves to its own row and fills it.
 .layout-line {
+  flex-wrap: wrap;
   align-items: stretch;
   .display-toggle {
-    flex: 1;
+    flex: 999 1 12em;
     margin-top: 0;
+  }
+  app-build-toggle {
+    display: grid;
+    flex: 1 1 auto;
   }
 }
 small {
@@ -182,12 +196,17 @@ app-select-menu.sort-select-menu {
   @include ctl-segmented;
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
-  container-type: inline-size;
   > button {
     min-height: var(--ctl-h);
     padding: 2px;
-    font-size: max(var(--type-min), min(calc(var(--ctl-font-size) * var(--text-scale, 1)), 7cqi));
     overflow-wrap: break-word;
+  }
+}
+// Only Show needs it: Layout's two short words fit at every size.
+.show-toggle {
+  container-type: inline-size;
+  > button {
+    font-size: max(var(--type-min), min(calc(var(--ctl-font-size) * var(--text-scale, 1)), 7cqi));
   }
 }
 .ctl-switch {

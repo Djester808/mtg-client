@@ -159,6 +159,46 @@ describe('Collection View controls', () => {
     }
   });
 
+  it('re-places itself while open as its height changes, and stops once closed or gone', async () => {
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    spyOn(trigger(), 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, innerHeight / 2 - 36, 100, 36),
+    );
+    // A known height, not the test window's: the sections are hidden and a block grows.
+    for (const section of Array.from(panel().children) as HTMLElement[])
+      if (section.tagName !== 'HEADER') section.style.display = 'none';
+    const growth = document.createElement('div');
+    panel().append(growth);
+    const grow = async (px: number) => {
+      growth.style.height = px + 'px';
+      await frames();
+    };
+    const top = () => panel().style.getPropertyValue('--top');
+    click('.view-trigger');
+    await frames();
+    expect(top()).toBe(innerHeight / 2 + 8 + 'px');
+    // Grown past the room under the trigger: lifted so its foot stays on screen.
+    await grow(innerHeight / 2);
+    expect(top()).toBe(innerHeight - panel().offsetHeight - 8 + 'px');
+    const placed = top();
+    expect(placed).not.toBe(innerHeight / 2 + 8 + 'px');
+    // Closed: nothing keeps measuring a hidden panel.
+    click('.view-trigger');
+    await grow(0);
+    expect(top()).toBe(placed);
+    // Open and lifted, then the page holding it is destroyed: it stops too (removed, the
+    // panel measures 0 high, which would put it back under the trigger).
+    await grow(innerHeight / 2);
+    click('.view-trigger');
+    await frames();
+    const reopened = top();
+    expect(reopened).not.toBe(innerHeight / 2 + 8 + 'px');
+    const held = panel();
+    fixture.destroy();
+    await frames();
+    expect(held.style.getPropertyValue('--top')).toBe(reopened);
+  });
+
   it('opens under its trigger and lifts only as far as keeps Reset view on screen', () => {
     const rect = spyOn(trigger(), 'getBoundingClientRect');
     const height = spyOnProperty(panel(), 'offsetHeight');

@@ -193,6 +193,19 @@ test('no segment option breaks inside a word at 320 px and 200% text', async ({
     );
   // Grid: four Show options; List: Thumbnail and Text.
   expect(await brokenWords()).toEqual([]);
+  const sizes = await page.evaluate(() => {
+    const px = (s: string) =>
+      getComputedStyle(document.querySelector(`app-collection-view ${s}`)!).fontSize;
+    const note = document.querySelector('app-collection-view footer small')!;
+    return {
+      layout: px('[aria-label="Layout"] button'),
+      build: px('app-build-toggle button'),
+      // The note under Reset view, not a one-word column beside it.
+      noteWidth: note.getBoundingClientRect().width,
+    };
+  });
+  expect(sizes.layout).toBe(sizes.build);
+  expect(sizes.noteWidth).toBeGreaterThan(200);
   await page
     .getByRole('dialog', { name: 'View', exact: true })
     .getByRole('button', { name: 'List', exact: true })
