@@ -182,9 +182,26 @@
   --scrim-60: rgb(10 10 11 / 60%);
   --scrim-80: rgb(10 10 11 / 80%);
   --scrim-85: rgb(10 10 11 / 85%);
+  --accent-12: rgb(184 0 224 / 12%);
+  --accent-16: rgb(184 0 224 / 16%);
+  --accent-18: rgb(184 0 224 / 18%);
   --accent-20: rgb(184 0 224 / 20%);
   --accent-30: rgb(184 0 224 / 30%);
   --accent-40: rgb(184 0 224 / 40%);
+  // --bg-deep (#111113) at 30%; --danger-text (#f87171) at 10%, a hover wash.
+  --bg-deep-30: rgb(17 17 19 / 30%);
+  --danger-10: rgb(248 113 113 / 10%);
+  // --text-dim (#9a8f7c) at 10% and 15%: a chip fill or a shimmer sweep on the dark surface.
+  // `html.high-contrast` re-states these over its own --text-dim.
+  --text-dim-10: rgb(154 143 124 / 10%);
+  --text-dim-15: rgb(154 143 124 / 15%);
+  // --text-dim at 12% laid over --bg-deep, opaque: the bright band of a loading shimmer.
+  --shimmer-peak: rgb(33 32 32);
+  // --red-accent (#c0392b) darkened 20% toward black: the confirm button's hover fill.
+  --red-accent-pressed: rgb(154 46 34);
+  // The suggestion score chips: amber for a middling score, green for a high one, at 15%.
+  --score-mid-tint: rgb(250 204 21 / 15%);
+  --score-high-tint: rgb(74 222 128 / 15%);
   // --text-primary (#f0e8d8) at 85%: a glyph laid over art. At 1.5%: a page's faint ruling.
   --text-on-art: rgb(240 232 216 / 85%);
   --grid-line: rgb(240 232 216 / 1.5%);
@@ -2690,8 +2707,8 @@ app-deck-detail {
     gap: 3px;
     padding: 2px 8px 2px 10px;
     border-radius: 12px;
-    background: color-mix(in srgb, var(--gold) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+    background: var(--accent-12);
+    border: 1px solid var(--accent-30);
     color: var(--accent-text);
     font-size: calc(11px * var(--text-scale, 1));
     font-weight: 600;
@@ -7148,6 +7165,9 @@ html.high-contrast {
   --text-primary: #fff;
   --text-secondary: #fff;
   --text-dim: #eee;
+  --text-dim-10: rgb(238 238 238 / 10%);
+  --text-dim-15: rgb(238 238 238 / 15%);
+  --shimmer-peak: rgb(44 44 45);
   --border-dim: #777;
   --border-subtle: #fff;
   --border-lit: #fff;
