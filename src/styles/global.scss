@@ -310,34 +310,6 @@ a.kw-link {
   }
 }
 
-.loyalty-cost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 20px;
-  border-radius: 4px;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 700;
-  padding: 0 4px;
-  margin-right: 4px;
-  vertical-align: middle;
-
-  &.loyalty-up {
-    background: var(--gold);
-    color: #ffffff;
-  }
-  &.loyalty-down {
-    background: #5b8dd9;
-    color: #fff;
-  }
-  &.loyalty-zero {
-    background: #555;
-    color: #fff;
-  }
-}
-
 // ---- Card drag cursor (set via class during HTML5 dragstart/dragend) ----------
 body.is-dragging-card,
 body.is-dragging-card * {
