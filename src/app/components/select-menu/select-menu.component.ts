@@ -347,8 +347,13 @@ export class SelectMenuComponent implements OnDestroy {
     // Scrolling the option list itself must not dismiss the menu.
     if (e.target instanceof Node && this.ownsNode(e.target)) return;
     // The browser can deliver the scroll that revealed this button *after* it opens.
-    // A fixed menu is still anchored if the trigger hasn't moved since measurement.
-    if (e.target instanceof Element && e.target.contains(this.host.nativeElement)) {
+    // A fixed menu is still anchored if the trigger hasn't moved since measurement. The page's
+    // own scroll event targets the Document, not an Element, and arrives late the same way.
+    const target = e.target;
+    if (
+      target instanceof Document ||
+      (target instanceof Element && target.contains(this.host.nativeElement))
+    ) {
       const now = this.host.nativeElement.querySelector('.asm-btn')?.getBoundingClientRect();
       if (now?.top === this.openedAt.top && now.left === this.openedAt.left) return;
     }

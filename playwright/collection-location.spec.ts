@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 test('Owned details lets a keyboard user file the card at the end of a full location list', async ({
@@ -64,7 +65,8 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
     await expect(last).toBeInViewport({ ratio: 0.99 });
     const list = page.getByRole('listbox', { name: 'Locations' });
     expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-    expect(await last.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
+    expectAtLeastPx(
+      await last.evaluate((el) => el.getBoundingClientRect().height),
       desktop ? 36 : 44,
     );
     await search.press('Escape');

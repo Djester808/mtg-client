@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator } from '@playwright/test';
+import { expectAtLeastPx } from './support/min-size';
 import { openRoute } from './support/open-route';
 
 // A document overflow check misses a horizontally scrolled modal (#387).
@@ -74,7 +75,7 @@ for (const host of ['collection', 'deck']) {
         await expect(body.locator('.modal-info-col')).toHaveJSProperty('scrollLeft', 0);
         for (const button of await buttons.all()) {
           await expectInColumn(button, row);
-          expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(phone ? 44 : 36);
+          expectAtLeastPx((await button.boundingBox())!.height, phone ? 44 : 36);
         }
         if (owned) {
           const notes = body.locator('.modal-notes-input');

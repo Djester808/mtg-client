@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 // MtgEngine#384. A third finish can push both Etched buttons over the adjacent form.
@@ -64,7 +65,7 @@ test('finish actions stay in the art column and leave Save reachable at large te
       );
       for (const { spill, height } of edges) {
         expect.soft(spill, `width ${width} scale ${scale}`).toBeLessThanOrEqual(0.5);
-        expect.soft(height).toBeGreaterThanOrEqual(44);
+        expectAtLeastPx(height, 44, undefined, true);
       }
       if (desktop) {
         const art = page.locator('.modal-art');

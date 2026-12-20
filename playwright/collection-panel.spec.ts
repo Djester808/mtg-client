@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 // The collection's filter panel on a phone (MtgEngine#369, mtg-client#95). Its controls are
@@ -45,7 +46,7 @@ test('double-faced tiles keep Flip and both quantity pairs reachable', async ({
   await expect(flip).toBeVisible();
   if (phone) {
     const rect = (await flip.boundingBox())!;
-    expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+    expectAtLeastPx(Math.min(rect.width, rect.height), 44);
     await flip.tap();
     await expect(flip).toHaveClass(/is-flipped/);
     await expect(page.locator('.qty-sheet-details')).toBeHidden();
@@ -74,7 +75,7 @@ test('double-faced tiles keep Flip and both quantity pairs reachable', async ({
         return Math.min(width, height);
       }),
     );
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(36);
+    expectAtLeastPx(Math.min(...sizes), 36);
     await expect
       .poll(
         () =>

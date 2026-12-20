@@ -540,15 +540,27 @@ describe('SelectMenuComponent', () => {
     }
   });
 
-  it('closes when the document scrolls while open', () => {
-    button().click();
-    fixture.detectChanges();
-    expect(component.open).toBeTrue();
+  it('stays open for a late page scroll that left the trigger where it was, and closes once it moves', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const spacer = document.createElement('div');
+    spacer.style.height = '10px';
+    host.before(spacer);
+    try {
+      button().click();
+      fixture.detectChanges();
+      expect(component.open).toBeTrue();
 
-    document.dispatchEvent(new Event('scroll'));
-    fixture.detectChanges();
+      document.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+      expect(component.open).toBeTrue();
 
-    expect(component.open).toBeFalse();
+      spacer.style.height = '40px';
+      document.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+      expect(component.open).toBeFalse();
+    } finally {
+      spacer.remove();
+    }
   });
 
   it('shows the empty label when there are no options yet', () => {
