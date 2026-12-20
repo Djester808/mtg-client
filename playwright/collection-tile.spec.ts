@@ -140,7 +140,8 @@ test('real clicks write the count they were clicked for at every zoom, and selec
   context,
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'pointer controls');
-  const api = await openTiles(page, context, { quantity: 2, quantityFoil: 1, quantityEtched: 0 });
+  const counts = { quantity: 2, quantityFoil: 1, quantityEtched: 0 };
+  const api = await openTiles(page, context, counts);
   const writes: { id: string; body: Record<string, unknown> }[] = [];
   // A write refreshes the owned-copies index the card search reads.
   await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
@@ -148,7 +149,19 @@ test('real clicks write the count they were clicked for at every zoom, and selec
     const body = JSON.parse(r.request().postData() ?? '{}');
     const id = r.request().url().split('/').pop()!;
     writes.push({ id, body });
-    return r.fulfill({ json: { ...JSON.parse(detail).cards[0], id, ...body } });
+    // Like the API, answer with the row and the collection's totals. Without totals the page
+    // re-reads its rows after a write, and a click that lands before that read does is
+    // computed from the written count, not the re-read one (MtgEngine#498).
+    const { cards, pageData } = tileData(counts);
+    const { totalRows, valuation, insights } = pageData;
+    return r.fulfill({
+      json: {
+        ...cards[0],
+        id,
+        ...body,
+        summary: { totalRows, valuation, insights, setOptions: [] },
+      },
+    });
   });
 
   for (const [i, zoom] of ZOOMS.entries()) {
@@ -167,12 +180,12 @@ test('real clicks write the count they were clicked for at every zoom, and selec
       id,
       body: expect.objectContaining({ quantity: 3, quantityFoil: 1 }),
     });
-    // The page re-reads its rows after a write, and this fixture answers with the first counts.
+    // The answer to the first write holds 3 regular, and the page keeps it.
     await click(page, tile.getByRole('button', { name: /^Remove foil/ }));
     await expect.poll(() => writes.length, `zoom ${zoom}: Remove foil`).toBe(2 * i + 2);
     expect(writes[2 * i + 1]).toEqual({
       id,
-      body: expect.objectContaining({ quantity: 2, quantityFoil: 0 }),
+      body: expect.objectContaining({ quantity: 3, quantityFoil: 0 }),
     });
     await page.mouse.move(0, 0);
   }
@@ -347,12 +360,10 @@ function expectClear(g: Geometry, min: number, at: string): void {
   }
 }
 
+type TileCounts = { quantity: number; quantityFoil: number; quantityEtched: number };
+
 /** Twenty copies of a double-faced card, so the measured tile has neighbours on every side. */
-async function openTiles(
-  page: Page,
-  context: Parameters<typeof openRoute>[1],
-  counts: { quantity: number; quantityFoil: number; quantityEtched: number },
-) {
+function tileData(counts: TileCounts) {
   const data = JSON.parse(detail);
   data.cards[0].cardDetails.imageUriNormalBack = data.cards[1].cardDetails.imageUriNormal;
   data.cards = Array.from({ length: 20 }, (_, i) => ({
@@ -361,6 +372,11 @@ async function openTiles(
     ...counts,
   }));
   data.pageData.totalRows = data.pageData.total = data.cards.length;
+  return data;
+}
+
+async function openTiles(page: Page, context: Parameters<typeof openRoute>[1], counts: TileCounts) {
+  const data = tileData(counts);
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
   await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
   await page.route('**/api/collections/*/filter-choices', (r) =>
