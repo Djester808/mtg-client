@@ -213,6 +213,13 @@
 
 .copy-deck-btn {
   @include ctl-button-variant(primary);
+
+  // "Copying…" and "Copied! Redirecting…" are status text, and the frame's 0.4 dim left them
+  // at about 2.3:1. The spinner and the check carry the state, so the fill stays whole.
+  &:disabled {
+    opacity: 1;
+    cursor: progress;
+  }
 }
 
 .copy-spinner {

@@ -133,6 +133,25 @@ test('Copy to My Decks is the primary control: its label, accent fill and height
   noUnansweredApi(api);
 });
 
+// The frame dims a disabled control to 0.4. While a copy runs the button is disabled and its
+// label is the only status, so it must stay whole: dimmed, the white label on the accent fill
+// measured about 2.3:1.
+test('Copy to My Decks keeps its fill and label undimmed while the copy runs', async ({
+  page,
+  context,
+}) => {
+  await page.route('**/api/decks', (r) =>
+    r.request().method() === 'POST' ? undefined : r.fallback(),
+  );
+  const api = await openPost(page, context, 'stax-enjoyer');
+  const copy = page.locator('.copy-deck-btn');
+  await copy.click();
+  await expect(copy).toBeDisabled();
+  await expect(copy).toContainText('Copying');
+  expect(await copy.evaluate((n) => getComputedStyle(n).opacity)).toBe('1');
+  noUnansweredApi(api);
+});
+
 test('the back link draws the control label at the control height', async ({
   page,
   context,
