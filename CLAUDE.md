@@ -11,6 +11,52 @@ surrounding code disagree, the rule wins — fix the code, don't copy it.
 - Unit tests: `ng test --watch=false --browsers=ChromeHeadless` (701+ specs).
 - **Stale Karma/node processes** cause "Found 1 load error" / port 9876 conflicts.
   Kill node processes older than ~2 min under this repo before re-running.
+- **One compile per test phase** (process audit P3, MtgEngine#595). A cold `ng test --include`
+  or a cold Playwright `ng serve` costs a full compile every run. Pay it once per phase and
+  reuse it. Phase = red, then green, for one change.
+  - **Karma:** ONE watch-mode run for your specs, left running while you edit (`ng test`
+    watches by default; `--watch=false` is the cold single run). Start it from PowerShell, so
+    you hold the real Windows PID (Git Bash's `$!` is not one):
+    ```powershell
+    $k = Start-Process node -PassThru -WindowStyle Hidden -WorkingDirectory <worktree> `
+      -ArgumentList 'node_modules/@angular/cli/bin/ng.js','test','--include','<spec>','--include','<spec>' `
+      -RedirectStandardOutput <log> -RedirectStandardError <log>.err
+    $k.Id   # record it
+    ```
+    Each save of a `.ts`, `.html` or `.scss` file rebuilds incrementally and reruns every spec
+    in `--include`: measured 4 s for an SCSS edit and 8 s for a template edit, against 40-80 s
+    cold. Read a result from the log, never from the screen:
+    `node -e "const t=require('fs').readFileSync(process.argv[1],'utf8').replace(/\x1b\[[0-9;]*[A-Za-z]/g,'').split(/[\r\n]+/).filter(l=>l.startsWith('TOTAL:'));console.log(t.length,t.at(-1))" <log>`
+    prints how many runs have finished and the last one's `TOTAL:` line (`TOTAL: 146 SUCCESS`
+    or `TOTAL: 6 FAILED, 140 SUCCESS`; each failed spec and its `Expected …` line are above it
+    in the log). Note the count before you save and wait until it goes up by one, or you read
+    the previous run. Stop it when the phase ends with `taskkill /PID <pid> /T /F` from
+    PowerShell (`/T` takes its Chrome), the PID you recorded and no other.
+    Reporters do not change results: `styledFrame` leaves the HTML reporter's jasmine.css out
+    of its frames (its `body { overflow-y: scroll }` took 4 px off every frame, MtgEngine#595).
+  - **Playwright:** ONE server per phase, many runs against it. All three steps need the same
+    `PW_PORT` (your assigned port, never the 4280 default):
+    1. `PW_PORT=<port> npm run serve:pw` starts `ng serve` on the port, waits until it answers
+       and prints its PID (on stdout; the log path goes to stderr). It refuses a port anything
+       else holds. The PID file is `node_modules/.cache/pw-serve/<port>.json`.
+    2. `PW_PORT=<port> npx playwright test <specs>`, as often as you like. A source edit
+       rebuilds the running server on its own: wait for the rebuild before the next run, and
+       never revert styles under it while a run is going.
+    3. `PW_PORT=<port> npm run serve:pw:stop` at the end of the phase. It kills that PID's tree
+       only, and only after the same check as below; otherwise it kills nothing, clears the
+       stale PID file and exits 1. `PW_PORT=<port> node tools/pw-serve.js status` says whether
+       the file still names your server.
+
+    `playwright.config.ts` reuses a server only when `PW_PORT` is set, `CI` is not, and the PID
+    file passes three live checks: it was written by this worktree (wt-new.sh hands
+    `node_modules` on between worktrees), the PID's command line is this worktree's
+    `ng.js serve --port <port>`, and that PID is the one listening on the port. With no PID
+    file it starts its own `ng serve`, and Playwright fails with "already used" if anything
+    else holds the port. A PID file that fails a check stops the run with the reason. So a
+    stranger's server, a stale PID that Windows gave to another process, and another
+    worktree's server are never photographed. CI never reuses: each visual shard starts its
+    own server.
+
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm PRs but never
   an Angular major: those go through `ng update`. TypeScript and zone.js stay inside
   the ranges Angular 17 accepts (`>=5.2 <5.5`, `~0.14`); move them with the upgrade.
@@ -469,21 +515,33 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
   sees, the action dispatched, the request that must not be sent).
 - **Mutation-resistant.** Changing the code under test must break a test: a flipped condition, a moved boundary,
   a dropped statement, a swapped return value. Run StrykerJS, which is installed and configured here
-  (`stryker.config.json`: Karma runner, Angular CLI project, ChromeHeadless). Scope it to the changed lines:
-  `npx stryker run --mutate "src/app/x.ts:120-135"`. The range is in lines, one file per range, and cannot be
-  combined with a glob; pass several with commas. A bare file path mutates the whole file.
+  (`stryker.config.json`: Karma runner, Angular CLI project, ChromeHeadless), on the lines CI mutates.
   Report the mutation score of the changed code; kill every surviving mutant with an assertion or explain it.
   This matches the coverage gate above: neither asks you to pay down a whole file for a two-line change.
+  Do not run `node tools/mutation/gate.js` itself locally: it runs every spec, for hours on a laptop. Do not
+  write the config by hand either; let the gate plan it:
+  1. `node tools/mutation/gate.js --plan --base origin/master` prints the spans CI will mutate, writes CI's
+     pass 1 config with the specs limited to one glob string (every spec in the changed files' folders;
+     `--specs "<glob>"` to change it), and prints the command that runs it.
+  2. Run that command (`node node_modules/@stryker-mutator/core/bin/stryker.js run .mutation-gate/…`).
+  3. `node tools/mutation/gate.js --score` scores the report with CI's arithmetic. If pass 1 left a mutant
+     alive, or skipped a static one, it also prints CI's pass 2 command for those lines; run it, then
+     `--score` again.
   - **CI measures it on every pull request.** The `mutation` workflow runs `node tools/mutation/gate.js`
     over the lines the PR adds or edits in `src/**/*.ts` (specs excluded). It fails when that code scores below
     `MUTATION_THRESHOLD` (80%), when the change edits more than `MUTATION_MAX_LINES` source lines, or when
     StrykerJS does not finish in `MUTATION_TIMEOUT_MIN`, and it posts the score and every surviving mutant
-    on the PR. Run the same command before you push: `node tools/mutation/gate.js --base origin/master`.
+    on the PR. The plan uses the same spans, config and arithmetic; only the spec set is smaller, so a local
+    score can be below CI's but not above it.
   - **It runs twice, because per-test coverage under-counts here.** With `perTest` coverage StrykerJS runs
     only the specs it saw cover a mutant, and specs that reach the code through async work or a store
     subscription are missed, so mutants they kill come back Survived. The gate reruns the lines of every
-    mutant the first pass left alive with `coverageAnalysis: all`. Do the same by hand
-    (`--coverageAnalysis all`) before you call a survivor real.
+    mutant the first pass left alive with `coverageAnalysis: all`, and `--score` plans that pass for you.
+  - **Static mutants are measured in pass 2.** Pass 1 sets `ignoreStatic`: a mutant only module loading
+    runs (a top-level constant) has no covering spec, so StrykerJS would reload Karma and rerun every spec
+    for it in the middle of pass 1. Pass 1 skips it instead, and pass 2 reruns its line with every spec,
+    like a survivor's. It is never excused: a top-level constant a function reads is as killable as the
+    function.
   - **Explain a mutant no test can kill in the code, not in a lower threshold.** For an equivalent mutant
     (it behaves exactly like the original, such as `value < min` → `value <= min` in a clamp), put
     ``// mutation-gate equivalent `value <= min`: <reason>`` on its line or up to three lines above it. Each

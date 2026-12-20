@@ -74,6 +74,17 @@ describe('styledFrame', () => {
     expect(f.win.getComputedStyle(f.doc.querySelector('.sf-media')!).width).not.toBe('33px');
   });
 
+  it('lays out at the width asked for, whichever Karma reporter styled the page', async () => {
+    // With the default reporters the page carries jasmine.css; a copy of it in the frame drew
+    // a scrollbar and took 4 px off the layout width (MtgEngine#595).
+    const f = await styledFrame(375, 667);
+    frames.push(f.frame);
+    f.doc.body.style.margin = '0';
+    f.doc.body.innerHTML = '<div class="sf-full" style="height: 10px"></div>';
+
+    expect(f.doc.querySelector('.sf-full')!.getBoundingClientRect().width).toBe(375);
+  });
+
   it('does not wait on a stylesheet link that never loaded', async () => {
     await addLink('/base/styled-frame-spec-missing.css');
 

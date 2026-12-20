@@ -17,6 +17,11 @@ export async function styledFrame(width: number, height: number): Promise<Styled
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
   document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
+    // Karma's HTML reporter (kjhtml) puts jasmine.css on the page, and its `body { overflow-y:
+    // scroll }` copied into the frame drew a 4 px scrollbar (global.scss's width), so every
+    // frame laid out 4 px narrower than asked, and only under that reporter (MtgEngine#595).
+    // It styles the test runner, never the app: leave it out.
+    if (node instanceof HTMLLinkElement && node.href.includes('/jasmine-core/')) return;
     if (node instanceof HTMLLinkElement) {
       // The page has already loaded this sheet. Copying the <link> would fetch it again from
       // the Karma server, which is busy bundling under load, and wait on a `load` event that

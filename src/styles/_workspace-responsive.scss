@@ -99,25 +99,54 @@
         minmax(min(100%, calc(78px * var(--card-zoom, 1))), 1fr)
       );
     }
-    // From $bp-nav, one row (MtgEngine#366, #429): back, cover, the title column, the five
-    // actions. The title column takes the room the actions leave, down to 10rem, and its name
-    // wraps (three lines, then "Show full name") before the row does. When even that does not
-    // fit (the largest text), the actions move to a row of their own under the back button,
-    // all five together, and stretch to its width.
+    // From $bp-nav (MtgEngine#366, #429, #487): back, cover, the title column, the five
+    // actions. The actions share the title's row only while the title column keeps 20rem at
+    // the current text size; a narrower column split the meta line over three lines and
+    // clamped a long name to three. Until then they take a row of their own under the back
+    // button, all five together, stretched to its width, as below $bp-nav. The root font
+    // follows the text setting, so 20rem moves the switch with it instead of fixing it at one
+    // width. The row is top-aligned: back, cover and actions sit on the title's first line,
+    // not beside the middle of a tall column.
     .detail-header {
       flex-wrap: wrap;
-      gap: 12px;
+      align-items: flex-start;
+      gap: var(--header-gap);
     }
+    // The 20rem is capped at the room the back button and the cover leave on the row, so the
+    // title itself never drops under them; wherever the cap applies the column is under 20rem
+    // and the actions wrap anyway. That room, --title-lead, is built from what draws them:
+    // - the back button: its label, "← Collections" in the control label
+    //   (--ctl-font-size × the text size, 0.8125rem), is 6rem wide in DejaVu Sans Bold, the
+    //   widest system face (CI's); 6.5rem holds it with 8% to spare. Then 2 × --ctl-pad-x
+    //   and its 1px border;
+    // - the cover: a --ctl-h square (`ctl-square`);
+    // - a --header-gap after each.
+    // collection-header.spec.ts measures the two against --title-lead at every text size, so a
+    // change to either control's size fails there instead of dropping the title.
     .header-center {
-      flex: 1000 1 10rem;
+      --title-lead: calc(
+        6.5rem + 2 * var(--ctl-pad-x) + 2px + var(--ctl-h) + 2 * var(--header-gap)
+      );
+      flex: 1000 1 min(20rem, 100% - var(--title-lead));
       min-width: 0;
     }
-    // At large text (125% and up) a 10rem column holds two or three words a line: the name
-    // clamps, the meta line and description stack, and the header doubles in height. There
-    // the actions take their own row until the title column keeps 24rem beside them (about
-    // 1300 px at 160%), and the title stays beside the back button and cover.
-    html[data-large-text] & .header-center {
-      flex-basis: 24rem;
+    // One line through the controls and the name's first line: a --ctl-h control and the
+    // --title-line box share their middle. At small text the control is taller, so the title
+    // column steps down; at large text the line is, so the controls step down. On a row of
+    // their own the actions keep the --header-gap above them: the row gap gives back what
+    // their step adds.
+    @include from($bp-nav) {
+      .detail-header {
+        --title-step: max(0px, (var(--title-line) - var(--ctl-h)) / 2);
+        row-gap: calc(var(--header-gap) - var(--title-step));
+      }
+      .detail-header > :is(.back-btn, .header-cover),
+      .header-right {
+        margin-top: var(--title-step);
+      }
+      .header-center {
+        margin-top: max(0px, (var(--ctl-h) - var(--title-line)) / 2);
+      }
     }
     .header-name,
     .header-desc {
