@@ -466,6 +466,7 @@
   <app-card-scanner
     *ngIf="showScanner"
     [canFile]="collection()?.kind !== 'wishlist'"
+    [target]="collection()?.kind === 'wishlist' ? 'wishlist' : 'collection'"
     (closed)="showScanner = false"
     (cardFound)="onCardScanned($event)"
   ></app-card-scanner>

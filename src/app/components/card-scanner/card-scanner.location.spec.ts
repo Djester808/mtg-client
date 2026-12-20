@@ -189,7 +189,7 @@ describe('CardScannerComponent session location', () => {
       }),
     );
     render();
-    expect(note()).toBe('Lightning Bolt added.');
+    expect(note()).toBe('Lightning Bolt added to collection.');
     expect(noteLine().classList).not.toContain('is-error');
     actions.next(CollectionActions.addCardFailure({ collectionId: 'col', error: 'Server error.' }));
     render();
@@ -199,6 +199,26 @@ describe('CardScannerComponent session location', () => {
     render();
     expect(note()).toBe('Lightning Bolt was not added. Server error.');
   }));
+
+  // mtg-client#165 left "Add to Collection" and "added." on a wishlist (MtgEngine#543).
+  for (const [target, noun] of [
+    ['wishlist', 'Wishlist'],
+    ['collection', 'Collection'],
+  ] as const)
+    it(`names the ${target} on the add button and in the session line`, fakeAsync(() => {
+      openScanner(false);
+      fixture.componentRef.setInput('target', target);
+      scanAndAdd('Add to ' + noun);
+      actions.next(
+        CollectionActions.addCardSuccess({
+          collectionId: 'col',
+          card: {} as CollectionCardDto,
+          summary: null,
+        }),
+      );
+      render();
+      expect(note()).toBe(`Lightning Bolt added to ${target}.`);
+    }));
 
   // The reason is the page's error toast's text, and that toast stack is a live region still in
   // the accessibility tree under the scanner: the line shows it but does not read it twice.

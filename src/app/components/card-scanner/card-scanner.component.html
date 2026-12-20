@@ -118,15 +118,23 @@
 
       <!-- Printing picker -->
       <div class="printing-section">
-        <p class="printing-label"><i class="bi bi-layers"></i> Select your printing:</p>
+        <p class="printing-label" id="scan-printing-label">
+          <i class="bi bi-layers" aria-hidden="true"></i> Select your printing:
+        </p>
         <div class="printing-loading" *ngIf="printingsLoading">
           <i class="bi bi-hourglass-split"></i> Loading printings…
         </div>
-        <div class="printing-strip" *ngIf="!printingsLoading && printings.length > 0">
+        <div
+          class="printing-strip"
+          role="group"
+          aria-labelledby="scan-printing-label"
+          *ngIf="!printingsLoading && printings.length > 0"
+        >
           <button
             *ngFor="let p of printings"
             class="printing-thumb"
             [class.selected]="selectedPrinting === p"
+            [attr.aria-pressed]="selectedPrinting === p"
             (click)="selectPrinting(p)"
             [title]="(p.setName || p.setCode) + (p.collectorNumber ? ' #' + p.collectorNumber : '')"
           >
@@ -139,32 +147,33 @@
         </div>
       </div>
 
-      <fieldset class="finish-section">
-        <legend class="printing-label">Finish</legend>
-        <div class="finish-options">
-          <label
-            class="finish-option"
+      <div class="finish-section">
+        <p class="printing-label" id="scan-finish-label">Finish</p>
+        <div
+          class="finish-options"
+          role="group"
+          aria-labelledby="scan-finish-label"
+          [style.--seg-index]="finishIndex[finish]"
+        >
+          <span class="ctl-seg-thumb" aria-hidden="true"></span>
+          <button
             *ngFor="let f of finishes"
-            [class.selected]="finish === f.value"
+            type="button"
+            [attr.aria-pressed]="finish === f.value"
+            (click)="selectFinish(f.value)"
           >
-            <input
-              type="radio"
-              name="scan-finish"
-              [value]="f.value"
-              [checked]="finish === f.value"
-              (change)="selectFinish(f.value)"
-            />
             {{ f.label }}
-          </label>
+          </button>
         </div>
-      </fieldset>
+      </div>
 
       <div class="result-actions">
         <button class="scan-btn secondary" (click)="retry()">
           <i class="bi bi-arrow-repeat"></i> Scan Again
         </button>
         <button class="scan-btn primary" (click)="confirm()">
-          <i class="bi bi-plus-circle"></i> Add to Collection
+          <i class="bi bi-plus-circle"></i> Add to
+          {{ target === 'wishlist' ? 'Wishlist' : 'Collection' }}
         </button>
       </div>
     </div>

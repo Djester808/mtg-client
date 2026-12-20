@@ -2773,7 +2773,13 @@ app-deck-detail {
     display: flex;
     align-items: center;
     gap: 5px;
-    padding: 5px 11px;
+    // The control height, centred by align-items: 36 px with a mouse, 44 px on touch (--ctl-h).
+    // No block padding and a line-height of 1, so larger text does not grow the button past it
+    // and push the pinned bands over the cards (MtgEngine#545).
+    box-sizing: border-box;
+    min-height: var(--ctl-h);
+    padding: 0 11px;
+    line-height: 1;
     background: none;
     border: 1px solid transparent;
     border-radius: 7px;
@@ -4650,17 +4656,23 @@ app-deck-detail {
     background: var(--bg-deep);
     display: flex;
     flex-direction: column;
+    // Closed, the drawer is out of the accessibility tree and the tab order, so its h2 and
+    // its fields are not announced or tabbed to from behind the board (MtgEngine#533). The
+    // visibility step waits out the width transition, so the slide still plays on close.
+    visibility: hidden;
     transition:
       width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.3s;
+      border-color 0.3s,
+      visibility 0s 0.3s;
     // Zero-width when closed: a transparent 1px border still occupies a column, and
     // three closed drawers side by side read as a broken seam beside the board.
     border-left: 0 solid transparent;
 
     &.is-open {
+      visibility: visible;
+      transition-delay: 0s;
       width: 300px;
       border-left: 1px solid var(--border-dim);
-      overflow-y: auto;
 
       // Same reasoning as the card search panel: at 375px a 300-380px drawer leaves the
       // board a sliver, clips its own header (and the close button in it), and reads as
@@ -4678,6 +4690,20 @@ app-deck-detail {
         @include safe-area-padding((bottom));
       }
     }
+  }
+
+  .side-panel-header {
+    @include drawer-header;
+  }
+
+  // Only the body scrolls (MtgEngine#547). The whole drawer used to, so once the content ran
+  // past the fold the title and the close button scrolled away with it. Same split as the
+  // other drawers (mana, suggest): a fixed header over a body that takes the rest. A scroll
+  // container's automatic minimum height is 0, so the body shrinks to the drawer unasked.
+  .side-panel-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    scrollbar-color: var(--border-subtle) transparent;
 
     &::-webkit-scrollbar {
       width: 4px;
@@ -4691,13 +4717,11 @@ app-deck-detail {
     }
   }
 
-  .side-panel-header {
-    @include drawer-header;
-  }
-
   .side-panel-title {
     // #a78bfa is the deck page's accent throughout — its active tab, its links, its bars.
     @include drawer-title(#a78bfa);
+    // An h2 now (MtgEngine#533): the user-agent margin would push the title off the header's rhythm.
+    margin: 0;
   }
 
   .side-panel-close {
@@ -5327,7 +5351,8 @@ app-deck-detail {
     gap: 0;
     // One left edge for every block in the panel: the inset lives here, so a block inside
     // adds none of its own (the buttons were flush, the second commander and notes 16 px in).
-    padding: 0 16px;
+    // The 8 px on top is the gap the removed "Commander" caption used to leave under the header.
+    padding: 8px 16px 0;
     border-bottom: 1px solid var(--border-dim);
     flex-shrink: 0;
   }
@@ -5410,28 +5435,28 @@ app-deck-detail {
   .cp-portrait-actions {
     // View details on its own row, Change and Remove as a pair under it: no control alone
     // on a row with room beside it, and the destructive one next to its own opposite.
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    // The pair shares the row in equal halves while both labels fit; when they do not (large
+    // text, a wide face, a narrow phone) the row wraps and each takes the full width, so a
+    // label never runs past its button (MtgEngine#547). A button grows from 0 but never
+    // shrinks below its own label, which is what makes the row wrap instead of clip. Just
+    // before they stack, the wider label keeps its own width and the other takes the rest.
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     padding: 8px 0 0;
 
-    > :first-child {
-      grid-column: 1 / -1;
-    }
-
     > * {
-      min-width: 0;
+      flex: 1 1 0;
+      min-width: max-content;
 
       @include touch {
         min-height: $tap-min;
       }
     }
-  }
 
-  .cp-cmdr-label {
-    @include ctl-caption;
-    color: var(--accent-text);
-    padding: 8px 0;
+    > :first-child {
+      flex-basis: 100%;
+    }
   }
 
   // The commander's three actions are the shared button: the control label at --ctl-h, one

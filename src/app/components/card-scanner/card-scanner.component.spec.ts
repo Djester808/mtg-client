@@ -186,6 +186,25 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     expect(found.map((s) => s.scryfallId)).toEqual(['scry-a25']);
   }));
 
+  it('announces which printing is chosen, and moves it when another is picked', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    scan();
+    const pressed = () =>
+      Array.from(el.querySelectorAll('.printing-thumb')).map((b) => b.getAttribute('aria-pressed'));
+    expect(pressed()).toEqual(['false', 'true', 'false']);
+    const group = el.querySelector('.printing-strip');
+    expect(group?.getAttribute('role')).toBe('group');
+    expect(el.querySelector(`#${group?.getAttribute('aria-labelledby')}`)?.textContent).toContain(
+      'Select your printing',
+    );
+
+    el.querySelectorAll<HTMLButtonElement>('.printing-thumb')[2].click();
+    tick(60);
+    fixture.detectChanges();
+
+    expect(pressed()).toEqual(['false', 'false', 'true']);
+  }));
+
   it('keeps the identified printing when the printing list fails to load', fakeAsync(() => {
     setup(() => throwError(() => new Error('offline')));
     scan();
@@ -195,16 +214,27 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     expect(found.map((s) => s.scryfallId)).toEqual(['scry-m11']);
   }));
 
-  for (const finish of ['foil', 'etched'] as const) {
+  const finishButtons = () =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.finish-options > button'));
+  const pressed = () =>
+    finishButtons()
+      .filter((b) => b.getAttribute('aria-pressed') === 'true')
+      .map((b) => b.textContent!.trim());
+
+  for (const [index, finish, label] of [
+    [1, 'foil', 'Foil'],
+    [2, 'etched', 'Etched'],
+  ] as const) {
     it(`adds the ${finish} finish chosen in review`, fakeAsync(() => {
       setup(() => of(PRINTINGS));
       scan();
 
-      el.querySelector<HTMLInputElement>(`.finish-option input[value="${finish}"]`)!.click();
+      finishButtons()[index].click();
       fixture.detectChanges();
-      expect(el.querySelector('.finish-option.selected')!.textContent!.trim()).toBe(
-        finish === 'foil' ? 'Foil' : 'Etched',
-      );
+      expect(pressed()).toEqual([label]);
+      expect(
+        el.querySelector<HTMLElement>('.finish-options')!.style.getPropertyValue('--seg-index'),
+      ).toBe(String(index));
       add();
 
       expect(found.map((s) => [s.scryfallId, s.finish])).toEqual([['scry-m11', finish]]);
@@ -215,11 +245,17 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     setup(() => of(PRINTINGS));
     scan();
 
-    const group = el.querySelector('fieldset.finish-section')!;
-    expect(group.querySelector('legend')!.textContent!.trim()).toBe('Finish');
-    const checked = group.querySelector<HTMLInputElement>('input:checked')!;
-    expect(checked.value).toBe('nonfoil');
-    expect(checked.closest('label')!.textContent!.trim()).toBe('Nonfoil');
+    const group = el.querySelector('.finish-options')!;
+    expect(group.getAttribute('role')).toBe('group');
+    expect(el.querySelector(`#${group.getAttribute('aria-labelledby')}`)!.textContent!.trim()).toBe(
+      'Finish',
+    );
+    expect(finishButtons().map((b) => b.textContent!.trim())).toEqual([
+      'Nonfoil',
+      'Foil',
+      'Etched',
+    ]);
+    expect(pressed()).toEqual(['Nonfoil']);
   }));
 
   it('uploads the shrunk frame, not the camera image', fakeAsync(() => {

@@ -3,25 +3,30 @@ import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { openRoute } from './open-route';
 
+type Row = Record<string, unknown> & { scryfallId: string; cardDetails: Record<string, unknown> };
+
 /**
  * Opens the first card of the host's fixture page in the card modal. One printing, the
  * card's own, unless `printings` makes the list from it (the owned printing first).
+ * `first` replaces that card's row, for a spec that needs data the fixture lacks.
  */
 export async function openFirstCard(
   page: Page,
   context: BrowserContext,
   host: string,
   printings: (own: Record<string, unknown>) => Record<string, unknown>[] = (own) => [own],
+  first: (row: Row) => Row = (row) => row,
 ) {
   const detail = JSON.parse(
     readFileSync(join(__dirname, '..', 'fixtures', host + '-detail.json'), 'utf8'),
   );
-  const card = detail.cards[0];
+  const card = (detail.cards[0] = first(detail.cards[0]));
   const own = { ...card.cardDetails, scryfallId: card.scryfallId };
   await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printings(own) }));
   await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
   await page.route('**/api/cards/sets', (r) => r.fulfill({ json: [] }));
   await page.route('**/api/collections/*/rows', (r) => r.fulfill({ json: detail.cards }));
+  await page.route('**/api/collections/*/query', (r) => r.fulfill({ json: detail }));
   await page.route('**/api/collections/*/cards/*/metadata*', (r) =>
     r.fulfill({ json: { tags: ['Binder'], language: 'en', condition: 'NM' } }),
   );
