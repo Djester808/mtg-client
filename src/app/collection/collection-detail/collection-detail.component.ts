@@ -284,6 +284,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   @ViewChild(CardSideListComponent) sideList?: CardSideListComponent;
+  /** Present whenever a filter can be on: the bar is how filters are set. */
+  @ViewChild(CardGridFiltersComponent) private gridFilters!: CardGridFiltersComponent;
+
+  /** The empty result's way back: the bar's own Clear all, so both stay one behaviour. */
+  clearFilters(): void {
+    this.gridFilters.clearToSearch();
+  }
 
   constructor(
     private store: Store<AppState>,
@@ -341,7 +348,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
     );
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
-    // The list is needed for the move dialog's destinations; it also keeps the counts
     this.moves.bind(this.collectionId, () => this.closeCard());
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());

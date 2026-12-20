@@ -1,4 +1,4 @@
-<section class="collection-insights" aria-label="Collection insights" tabindex="0">
+<section class="collection-insights" aria-label="Collection insights">
   <article class="value-over-time" *ngIf="collectionId">
     <h3>Value over time</h3>
     <app-collection-value-chart [collectionId]="collectionId" />
@@ -9,20 +9,32 @@
       <p *ngIf="!section.points.length">No recorded data available.</p>
       <div class="insight-row" *ngFor="let point of section.points">
         <div class="insight-label">
-          <span>
-            <app-mana-cost
-              *ngIf="section.title === 'Colors' && point.label.length === 1"
-              [cost]="point.label"
+          <span
+            *ngIf="
+              (section.title === 'Colors' || section.title === 'Color identity') &&
+                (point.label | manaLabel) as mana;
+              else plain
+            "
+          >
+            <i
+              *ngFor="let s of mana.symbols"
+              class="ms ms-{{ s }} ms-cost ms-shadow"
               aria-hidden="true"
-            />
-            <app-set-icon
-              *ngIf="
-                section.title === 'Sets' && point.label !== 'Other' && point.label !== 'Unknown'
-              "
-              [setCode]="point.label"
-            />
-            {{ point.label }}</span
-          ><strong>{{
+            ></i>
+            {{ mana.name }}</span
+          >
+          <ng-template #plain>
+            <span>
+              <app-set-icon
+                *ngIf="
+                  section.title === 'Sets' && point.label !== 'Other' && point.label !== 'Unknown'
+                "
+                [setCode]="point.label"
+              />
+              {{ point.label }}</span
+            >
+          </ng-template>
+          <strong>{{
             section.money ? (point.value | currency: 'USD') : (point.value | number)
           }}</strong>
         </div>

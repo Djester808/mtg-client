@@ -59,6 +59,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
   @ViewChild('done', { static: true }) private done!: ElementRef<HTMLButtonElement>;
   @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
+  @ViewChild(BinderSearchComponent) private search?: BinderSearchComponent;
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly choices = inject(BinderChoices);
@@ -188,10 +189,16 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     (rest[Math.min(index, rest.length - 1)] ?? this.trigger.nativeElement).focus();
   }
 
-  clear(): void {
+  /**
+   * Every filter off, then focus where the person goes next. From the page's empty result
+   * (`toSearch`) that is the search box; it falls back to the Filters button when the box
+   * is not shown.
+   */
+  clear(toSearch = false): void {
     this.filters.clearFilters();
     this.choices.prefix('');
     this.apply();
-    (this.expanded ? this.done : this.trigger).nativeElement.focus();
+    if (toSearch && this.search) this.search.focus();
+    else (this.expanded ? this.done : this.trigger).nativeElement.focus();
   }
 }

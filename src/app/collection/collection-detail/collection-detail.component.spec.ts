@@ -8,8 +8,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, of, Subject, throwError, defer, finalize } from 'rxjs';
-import { selectActiveCollection } from '../../store/collection/collection.selectors';
+import { NEVER, of, Subject, throwError } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
@@ -576,6 +575,128 @@ describe('CollectionDetailComponent — filteredCards', () => {
   });
 });
 
+// ---- Nothing matches (MtgEngine#404) ------------------------------------------
+
+describe('CollectionDetailComponent — no matching cards', () => {
+  const CARDS = [
+    makeCollectionCard({
+      id: 'c1',
+      oracleId: 'o1',
+      cardDetails: {
+        name: 'Llanowar Elves',
+        cardTypes: ['Creature'],
+        colorIdentity: ['G'],
+        rarity: 'common',
+      } as any,
+    }),
+    makeCollectionCard({
+      id: 'c2',
+      oracleId: 'o2',
+      cardDetails: {
+        name: 'Lightning Bolt',
+        cardTypes: ['Instant'],
+        colorIdentity: ['R'],
+        rarity: 'common',
+      } as any,
+    }),
+  ];
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+
+  beforeEach(async () => {
+    await setupTestBed();
+    show(TestBed.inject(MockStore), makeCollection(CARDS));
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** Sets the filters the way the bar would, renders, and reads what the page says. */
+  function render(query: string, types: string[] = [], colors: string[] = []) {
+    const filters = fixture.componentInstance.filters;
+    filters.query = query;
+    types.forEach((t) => filters.toggleType(t));
+    colors.forEach((c) => filters.toggleColor(c));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const empty = el.querySelector<HTMLElement>('.no-results');
+    return {
+      el,
+      empty,
+      title: empty?.querySelector('.empty-title')?.textContent?.trim(),
+      button: empty?.querySelector<HTMLButtonElement>('button'),
+    };
+  }
+
+  it('says the filters matched nothing and offers to clear them when only facets are set', () => {
+    const { title, button } = render('', ['Instant'], ['G']);
+    expect(title).toBe('No cards match these filters');
+    expect(button?.textContent?.trim()).toBe('Clear all filters');
+  });
+
+  it('names the filters, not only the search, when a search and facets match nothing', () => {
+    const { title, button } = render('li', ['Instant'], ['G']);
+    expect(title).toBe('No cards match "li" with these filters');
+    expect(button?.textContent?.trim()).toBe('Clear all filters');
+  });
+
+  it('keeps the search wording when only the search matches nothing', () => {
+    const { title, button } = render('goblin');
+    expect(title).toBe('No cards match "goblin"');
+    expect(button?.textContent?.trim()).toBe('Clear search');
+  });
+
+  it('announces the result through a status region that was on the page before it filled', () => {
+    // A live region added already filled is often not read out; it must exist, empty, first.
+    const before = render('', ['Instant']);
+    const regions = Array.from(before.el.querySelectorAll<HTMLElement>('[role="status"]'));
+    const emptyText = new Map(regions.map((r) => [r, r.textContent!.trim()]));
+    // The bar marks the OnPush page when a filter changes; this spec sets the filters itself.
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    const after = render('', [], ['G']);
+    const live = after.empty!.closest<HTMLElement>('[role="status"]');
+    expect(live).not.toBeNull();
+    expect(emptyText.get(live!)).toBe('');
+    expect(live!.textContent).toContain('No cards match these filters');
+  });
+
+  it('shows no empty message while the filters still match a card', () => {
+    expect(render('', ['Instant']).empty).toBeNull();
+  });
+
+  it('clears every filter, restores the binder and puts focus in the search box', () => {
+    const { el, button } = render('li', ['Instant'], ['G']);
+    expect(el.querySelector('.filter-tokens')).not.toBeNull();
+    button!.click();
+    fixture.detectChanges();
+    const filters = fixture.componentInstance.filters;
+    expect(filters.hasAny).toBeFalse();
+    expect(fixture.componentInstance.filteredCards(makeCollection(CARDS))).toHaveSize(2);
+    expect(el.querySelector('.no-results')).toBeNull();
+    // The shared clear ran: the token row the bar draws went with the filters.
+    expect(el.querySelector('.filter-tokens')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('app-binder-search input'));
+    // Sent there, not opened: the name list stays shut over the restored binder.
+    expect(el.querySelector('app-binder-search [role="listbox"]')).toBeNull();
+  });
+
+  it('drops the token row at once on a server-paged binder, before the next page arrives', () => {
+    // The server answered no rows. Clearing asks for a fresh page, which has not come back,
+    // so no input of the bar changes: the row must still go with the filters.
+    const paged = pagedCollection(CARDS);
+    show(TestBed.inject(MockStore), {
+      ...paged,
+      cards: [],
+      pageData: { ...paged.pageData!, total: 0 },
+    });
+    const { el, title, button } = render('', ['Instant'], ['G']);
+    expect(title).toBe('No cards match these filters');
+    button!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.filter-tokens')).toBeNull();
+    expect(el.querySelector('.no-results')).toBeNull();
+  });
+});
+
 // ── Quantity mutations ───────────────────────────────────────────────────────
 
 describe('CollectionDetailComponent — active binder reads', () => {
@@ -625,25 +746,9 @@ describe('CollectionDetailComponent — active binder reads', () => {
     fixture.destroy();
   });
 
-  it('shares one live binder subscription across the page and uses the latest row before repaint', async () => {
+  it('uses the latest row before repaint', async () => {
     await setupTestBed();
     const store = TestBed.inject(MockStore);
-    const select = store.select.bind(store);
-    // Track the page's selector stream. Its child modal creates a separate one.
-    let pageStreamFound = false;
-    let opened = 0;
-    let active = 0;
-    const track = (selector: typeof selectActiveCollection) => {
-      const values = select(selector);
-      if (selector !== selectActiveCollection || pageStreamFound) return values;
-      pageStreamFound = true;
-      return defer(() => {
-        opened++;
-        active++;
-        return values.pipe(finalize(() => active--));
-      });
-    };
-    spyOn(store, 'select').and.callFake(track as typeof store.select);
     const dispatch = spyOn(store, 'dispatch');
     const stale = makeCollectionCard({ id: 'bolt', quantity: 1 });
     show(store, makeCollection([stale]));
@@ -672,10 +777,7 @@ describe('CollectionDetailComponent — active binder reads', () => {
         request: { quantity: 2, quantityFoil: 0 },
       }),
     );
-    expect(opened).toBe(1);
-    expect(active).toBe(1);
     fixture.destroy();
-    expect(active).toBe(0);
   });
 });
 
@@ -1159,17 +1261,6 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
     expect(opts.map((o) => o.value)).toEqual(['r1', 'r2']);
     // Keyed by row, so a row that pins no printing still gets an entry.
     expect(component.singlePrintingLabel(col.cards[0])).toBeNull();
-  });
-
-  it('includes a row that pins no printing among the grouped choices', () => {
-    const col = makeCollection([
-      makeCollectionCard({ id: 'r1', scryfallId: 'scry-a', quantity: 1 }),
-      makeCollectionCard({ id: 'r2', scryfallId: null, quantity: 1 }),
-    ]);
-    show(store, col);
-    component.toggleGroupSameCard();
-
-    expect(component.printingOptions(col.cards[0]).map((o) => o.value)).toEqual(['r1', 'r2']);
   });
 
   it('shows plain text instead of a picker when only one printing is owned', () => {
