@@ -1,11 +1,13 @@
 import {
+  AfterViewInit,
   Component,
   ChangeDetectionStrategy,
   ElementRef,
   HostListener,
+  NgZone,
+  OnDestroy,
   inject,
   computed,
-  effect,
   signal,
   viewChild,
 } from '@angular/core';
@@ -15,7 +17,6 @@ import { Store } from '@ngrx/store';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { BreakpointsService } from '../../shared/breakpoints.service';
 import { UserAvatarComponent } from '../user-avatar/user-avatar.component';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { ProfileApiService } from '../../services/profile-api.service';
@@ -38,7 +39,7 @@ interface NavLink {
   styleUrls: ['./navbar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class NavbarComponent {
+export class NavbarComponent implements AfterViewInit, OnDestroy {
   readonly preferences = inject(UiPreferencesService);
   private readonly verification = inject(EmailVerificationService);
   /**
@@ -87,7 +88,7 @@ export class NavbarComponent {
   );
 
   /**
-   * Below $bp-nav the bar collapses into a drawer, which renders this same list. One
+   * Where the bar folds, a drawer renders this same list. One
    * array rather than two blocks of markup: the links were about to exist twice, and a
    * destination added to only one of them is a bug that is invisible on whichever width
    * you happen to be developing at.
@@ -106,10 +107,13 @@ export class NavbarComponent {
 
   menuOpen = signal(false);
 
+  private readonly menuToggle = viewChild<ElementRef<HTMLButtonElement>>('menuToggle');
+  private readonly zone = inject(NgZone);
+  private foldWatch?: ResizeObserver;
+
   constructor(
     private store: Store,
     private profiles: ProfileApiService,
-    breakpoints: BreakpointsService,
   ) {
     // Load the profile once signed in, and drop it on the way out so the next account
     // does not briefly wear the last one's face. Failure is silent on purpose: the bar
@@ -123,25 +127,31 @@ export class NavbarComponent {
         this.profiles.getMyProfile().subscribe({ error: () => undefined });
       }
     });
+  }
 
-    // Above $bp-nav the drawer is `display: none` and the toggle is gone with it, so an
-    // open menu up there is a state nothing renders and nothing can close — and it does
-    // not stay invisible. Open the menu on a narrow window, widen it, narrow it again, and
-    // the drawer came back on its own with the toggle still showing its X. Dragging a
-    // window across the breakpoint crosses it several times, which flicked the drawer open
-    // and shut on each crossing.
-    //
-    // Closing it on the way up is the fix: the state cannot go stale if it cannot survive
-    // the trip.
-    effect(
-      () => {
-        if (!breakpoints.isNavCollapsed()) {
-          this.menuOpen.set(false);
-          this.accountOpen.set(false);
-        }
-      },
-      { allowSignalWrites: true },
+  /**
+   * Once the bar unfolds the drawer is `display: none` and the toggle is gone with it, so an
+   * open menu is a state nothing renders and nothing can close — and it does not stay
+   * invisible. Open the menu on a narrow window, widen it, narrow it again, and the drawer
+   * came back on its own with the toggle still showing its X; meanwhile the open drawer
+   * kept the page inert. Folding hides the account button the same way, with its menu.
+   *
+   * The bar folds on its words, not on a window width (MtgEngine#536): the text size and
+   * the font move the point, so no media query can say when. The toggle can — it is drawn
+   * exactly while the bar is folded — so its box is what is watched.
+   */
+  ngAfterViewInit(): void {
+    this.foldWatch = new ResizeObserver(([entry]) =>
+      this.zone.run(() => {
+        if (entry.contentRect.width > 0) this.accountOpen.set(false);
+        else this.menuOpen.set(false);
+      }),
     );
+    this.foldWatch.observe(this.menuToggle()!.nativeElement);
+  }
+
+  ngOnDestroy(): void {
+    this.foldWatch?.disconnect();
   }
 
   toggleAccount(): void {

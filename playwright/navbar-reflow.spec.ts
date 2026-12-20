@@ -1,0 +1,142 @@
+import { expect, test, type Page } from '@playwright/test';
+import { openRoute } from './support/open-route';
+
+// MtgEngine#536: at 1280 px and 200% text the bar's Rules link ran 12 px under the settings
+// gear, and the account name was cut to "Fixtur…" with no way to read the rest. The bar folds
+// into its menu button by a media query on the window, which knows nothing of the text size,
+// so a larger text size or a wider font overran it. These sweeps set the text size and the
+// font, then measure every control the bar draws at each width: CI's Linux runner draws the
+// system font as DejaVu Sans, about 18% wider than Segoe UI.
+
+const DEJAVU = '"DejaVu Sans", sans-serif';
+const WIDTHS = Array.from({ length: 81 }, (_, i) => 320 + i * 20); // 320 .. 1920
+const SCALES = ['1', '1.5', '2'];
+
+async function setType(page: Page, font: string | null, scale: string) {
+  await page.evaluate(
+    ([f, s]) => {
+      const root = document.documentElement.style;
+      if (f) {
+        root.setProperty('--font-body', f);
+        root.setProperty('--font-display', f);
+      }
+      root.setProperty('--text-scale', s);
+    },
+    [font, scale] as const,
+  );
+}
+
+/**
+ * Every control the bar draws, checked against the others and against the bar. Returns one
+ * line per defect: two controls that overlap, a control outside the bar or the window, text
+ * cut off with no title to read it by, a control whose centre lands on something else, and a
+ * page wider than the window.
+ */
+function audit(page: Page, where: string): Promise<string[]> {
+  return page.evaluate((at) => {
+    const defects: string[] = [];
+    const bar = document.querySelector<HTMLElement>('.top-bar')!;
+    const edge = bar.getBoundingClientRect();
+    const name = (el: Element) =>
+      el.getAttribute('aria-label') || el.textContent?.trim() || el.className;
+    const controls = Array.from(bar.querySelectorAll<HTMLElement>('a, button'))
+      .map((el) => ({ el, box: el.getBoundingClientRect(), label: name(el) }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+
+    controls.forEach((a, i) => {
+      for (const b of controls.slice(i + 1)) {
+        const w = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const h = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (w > 0.5 && h > 0.5) {
+          defects.push(`${at}: "${a.label}" and "${b.label}" overlap by ${w.toFixed(1)} px`);
+        }
+      }
+      const { box } = a;
+      if (
+        box.left < -0.5 ||
+        box.right > innerWidth + 0.5 ||
+        box.top < edge.top - 0.5 ||
+        box.bottom > edge.bottom + 0.5
+      ) {
+        defects.push(
+          `${at}: "${a.label}" runs outside the bar (${box.left.toFixed(1)}–${box.right.toFixed(1)})`,
+        );
+      }
+      for (const node of [a.el, ...Array.from(a.el.querySelectorAll<HTMLElement>('*'))]) {
+        const text = node.textContent?.trim() ?? '';
+        if (!text || node.clientWidth === 0 || node.scrollWidth <= node.clientWidth + 1) continue;
+        if (node.closest('[title]')?.getAttribute('title') === text) continue;
+        defects.push(
+          `${at}: "${text}" is cut to ${node.clientWidth} of ${node.scrollWidth} px with no title`,
+        );
+      }
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!hit || !a.el.contains(hit)) {
+        defects.push(`${at}: the centre of "${a.label}" lands on ${hit ? name(hit) : 'nothing'}`);
+      }
+    });
+    const overflow = document.documentElement.scrollWidth - innerWidth;
+    if (overflow > 0) defects.push(`${at}: the page is ${overflow} px wider than the window`);
+    return defects;
+  }, where);
+}
+
+for (const signedIn of [false, true]) {
+  for (const [fontLabel, font] of [
+    ['the system font', null],
+    ['DejaVu Sans', DEJAVU],
+  ] as const) {
+    const who = signedIn ? 'signed in' : 'signed out';
+    test(`navbar: no control overlaps, clips or hides another from 320 to 1920 px at 100%, 150% and 200% text (${who}, ${fontLabel})`, async ({
+      page,
+      context,
+    }) => {
+      test.setTimeout(180_000);
+      await openRoute(page, context, {
+        id: 'tools',
+        path: '/tools',
+        ready: '.tool-card',
+        signedIn,
+      });
+      // The bar cross-fades between its two shapes over 160 ms; the sweep measures where
+      // each shape settles, not the frames in between.
+      await page.addStyleTag({
+        content:
+          '*, *::before, *::after { transition: none !important; animation: none !important; }',
+      });
+      const height = page.viewportSize()!.height;
+      const defects: string[] = [];
+      for (const scale of SCALES) {
+        await setType(page, font, scale);
+        for (const width of WIDTHS) {
+          await page.setViewportSize({ width, height });
+          defects.push(...(await audit(page, `${width} px, ${Number(scale) * 100}% text`)));
+        }
+      }
+      expect(defects).toEqual([]);
+    });
+  }
+}
+
+test('navbar: folded at 1280 px by 200% text, the menu button opens every destination', async ({
+  page,
+  context,
+}) => {
+  await openRoute(page, context, {
+    id: 'tools',
+    path: '/tools',
+    ready: '.tool-card',
+    signedIn: true,
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await setType(page, DEJAVU, '2');
+  const toggle = page.getByRole('button', { name: 'Menu', exact: true });
+  await expect(toggle).toBeVisible();
+  await expect(page.locator('.top-bar .nav-links')).toBeHidden();
+  await toggle.click();
+  const drawer = page.getByRole('navigation', { name: 'Menu' });
+  for (const label of ['Home', 'Collection', 'Decks', 'Community', 'Tools', 'Rules', 'Settings']) {
+    await expect(drawer.getByRole('link', { name: label, exact: true })).toBeInViewport();
+  }
+  await expect(drawer.getByText('Fixture Planeswalker', { exact: true })).toBeVisible();
+});

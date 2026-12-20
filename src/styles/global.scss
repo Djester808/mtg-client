@@ -7203,23 +7203,5 @@ html.reduce-motion *::before,
 html.reduce-motion *::after {
   transition-property: opacity !important;
 }
-@include from($bp-nav) {
-  html[data-large-text] app-navbar .nav-links {
-    display: none;
-  }
-  html[data-large-text] app-navbar .nav-toggle {
-    display: flex;
-    opacity: 1;
-    transform: none;
-  }
-  html[data-large-text] app-navbar .account-menu {
-    margin-right: 52px;
-  }
-  html[data-large-text] app-navbar .mobile-nav {
-    display: flex;
-    opacity: 1;
-    transform: none;
-  }
-}
 
 @include workspace-layouts;

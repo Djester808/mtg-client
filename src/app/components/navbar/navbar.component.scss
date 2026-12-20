@@ -2,8 +2,46 @@
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/popup-menu' as *;
 
+// ---- Folded or unfolded ---------------------------------------------------
+//
+// The bar folds its links, the settings gear and the account controls into the menu button
+// and its drawer when they do not fit beside the logo (MtgEngine#536). A window query on
+// $bp-nav could not tell: the words are what need the room, and they grow with the text size
+// and the font, so at 1280 px and 200% text Rules ran 12 px under the gear. The host is the
+// window's width (the shell has no padding), and `ch` in a container query is read from the
+// container's own font, the body's at 15px * --text-scale, so the room is stated in ch for
+// the words plus px for what does not scale (logo, gear, paddings, gaps).
+//
+// Measured signed out, the wide case (Sign In and Create Account against avatar and name), in
+// DejaVu Sans (CI's system font, ~18% wider than Segoe UI) and Segoe UI at 100, 150 and 200%:
+// the bar needs 418px + ~57ch with the spacing below $bp-wide, and 154px more with the
+// spacing above it. Rounded up, 58ch keeps it folded a few px early rather than late. At 100%
+// in Segoe UI that is 889px and 1043px, so the shapes at $bp-nav and above are unchanged
+// where the bar already fitted. Do not lower these without re-running
+// playwright/navbar-reflow.spec.ts in both fonts.
+$nav-fit-tight: calc(58ch + 420px);
+$nav-fit-wide: calc(58ch + 574px);
+$nav-folded: unquote(
+  '(width < #{$bp-nav}) or ((width < #{$bp-wide}) and (width < #{$nav-fit-tight})) or ((width >= #{$bp-wide}) and (width < #{$nav-fit-wide}))'
+);
+
+/// The bar's links and account controls do not fit: only the logo and the menu button show.
+@mixin nav-folded {
+  @container navbar #{$nav-folded} {
+    @content;
+  }
+}
+
+/// Everything fits in the bar, so the drawer has nothing to hold.
+@mixin nav-unfolded {
+  @container navbar not (#{$nav-folded}) {
+    @content;
+  }
+}
+
 :host {
   display: block;
+  container: navbar / inline-size;
 }
 
 .top-bar {
@@ -38,9 +76,10 @@
   //
   // It repays an older debt on the way: even with six links the signed-out bar wanted 980px,
   // so it did not fit between 900 and 979 either. Measured at the exact collapse point it now
-  // needs 876, and there is no width above $bp-nav where the links do not fit. Do not loosen
-  // these back without re-measuring — the gap between what the bar collapses at and what the
-  // bar needs is the whole defect.
+  // needs 880 in Segoe UI at 100% text. That held only for one font at one text size: DejaVu
+  // Sans needs 954 and 200% text 1490, which is why the fold is now measured from the words
+  // (see $nav-folded at the top). Do not loosen these back without moving $nav-fit-* with
+  // them — the gap between what the bar folds at and what the bar needs is the whole defect.
   padding: var(--safe-top) calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
   gap: 8px;
   background: rgba(8, 8, 8, 0.85);
@@ -58,12 +97,11 @@
     padding 160ms ease,
     gap 160ms ease;
 
-  @include upto($bp-nav) {
-    // The bar needs ~850px to seat the logo, four links and the account cluster. Below
-    // that they did not wrap or scroll — the shell clips at overflow:hidden, so they
-    // rendered at x=555 and x=826 on a 375px screen and were simply unreachable. The
-    // links and account actions move into the drawer; the bar keeps the logo and the
-    // toggle only, which fits at any width we support.
+  @include nav-folded {
+    // Where the links and the account cluster do not fit they did not wrap or scroll — the
+    // shell clips at overflow:hidden, so they rendered at x=555 and x=826 on a 375px screen
+    // and were simply unreachable. The links and account actions move into the drawer; the
+    // bar keeps the logo and the toggle only, which fits at any width we support.
     gap: 12px;
     padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(16px + var(--safe-left));
     justify-content: space-between;
@@ -118,7 +156,7 @@ $nav-morph: 160ms;
     transform $nav-morph cubic-bezier(0.22, 1, 0.36, 1),
     display $nav-morph allow-discrete;
 
-  @include upto($bp-nav) {
+  @include nav-folded {
     display: flex;
     opacity: 1;
     transform: none;
@@ -184,7 +222,7 @@ $nav-morph: 160ms;
   // the drawer an exit means holding it in the DOM and driving it from a class instead.
   animation: nav-scrim-in 180ms ease both;
 
-  @include from($bp-nav) {
+  @include nav-unfolded {
     display: none;
   }
 }
@@ -229,7 +267,7 @@ $nav-morph: 160ms;
   // Drops from under the bar rather than appearing whole.
   animation: nav-drawer-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 
-  @include from($bp-nav) {
+  @include nav-unfolded {
     display: none;
   }
 }
@@ -337,10 +375,10 @@ $nav-morph: 160ms;
     transform: translateY(-6px);
   }
 
-  // The drawer renders this same list below $bp-nav. It still ENDS at `display:none`
-  // rather than visibility or opacity: these are focusable links, and a hidden-but-present
-  // link is a tab stop that leads somewhere the user cannot see.
-  @include upto($bp-nav) {
+  // The drawer renders this same list while the bar is folded. It still ENDS at
+  // `display:none` rather than visibility or opacity: these are focusable links, and a
+  // hidden-but-present link is a tab stop that leads somewhere the user cannot see.
+  @include nav-folded {
     display: none;
     opacity: 0;
     transform: translateY(-6px);
@@ -394,11 +432,11 @@ $nav-morph: 160ms;
     transform: scale(0.94);
   }
 
-  // Its contents move into the drawer below $bp-nav. This is the cluster that was
+  // Its contents move into the drawer while the bar is folded. This is the cluster that was
   // rendering at x=587–826 on a 375px screen: the sign-in and create-account buttons
   // existed, off the edge of the glass, so a logged-out phone had no way in at all.
   // It hands the right-hand end of the bar to the toggle, so it fades toward it.
-  @include upto($bp-nav) {
+  @include nav-folded {
     display: none;
     opacity: 0;
     transform: scale(0.94);
@@ -430,7 +468,10 @@ $nav-morph: 160ms;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--text-primary);
-  max-width: 120px;
+  // In ch, so the room grows with the text it holds: a flat 120px cut "Fixture Planeswalker"
+  // to "Fixtur…" at 200% text (MtgEngine#536). 22ch holds that name in DejaVu Sans at any
+  // size; a longer one is still cut, and its title reads it in full.
+  max-width: 22ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -478,7 +519,7 @@ $nav-morph: 160ms;
 
 // ---- Email not verified ------------------------------------
 // The account still owes its email code. A dot on the control that opens the account
-// actions (the account button, or the menu toggle below $bp-nav) and an entry at the top
+// actions (the account button, or the menu toggle while the bar is folded) and an entry at the top
 // of those actions. Both live in the bar, so nothing on the page moves; the colour is the
 // "Not verified" status colour of the form the entry opens. The control's accessible name
 // carries the same fact, so the dot is never the only signal.
@@ -533,6 +574,9 @@ $unverified: #ff8a5b;
   color: var(--text-primary);
   text-decoration: none;
   font-size: calc(20px * var(--text-scale, 1));
+  // The glyph's own line, not the body's 1.6: at 200% text that made the box 64px tall in a
+  // 52px bar (MtgEngine#536). The 44px floor above is the box.
+  line-height: 1;
   flex-shrink: 0;
 }
 .desktop-rail {
@@ -588,7 +632,7 @@ $unverified: #ff8a5b;
     overflow-wrap: anywhere;
   }
 }
-@include upto($bp-nav) {
+@include nav-folded {
   .nav-settings {
     display: none;
   }
