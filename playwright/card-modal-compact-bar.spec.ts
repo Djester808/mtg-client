@@ -55,6 +55,14 @@ async function barIn(page: Page) {
   await settle(page);
 }
 
+/** Scrolls to the end whichever of the sheet and its body is the one that scrolls. */
+async function scrollToEnd(page: Page) {
+  await sheet(page).evaluate((modal) => {
+    for (const el of [modal, modal.querySelector('.modal-body')!]) el.scrollTop = el.scrollHeight;
+  });
+  await settle(page);
+}
+
 /** Scrolls the sheet so that `shown` px of the art column's bottom stay in view (negative: past it). */
 async function scrollArtTo(page: Page, shown: number) {
   await sheet(page).evaluate((modal, keep) => {
@@ -121,8 +129,7 @@ test.describe('card modal compact title bar on the sheet', () => {
     context,
   }) => {
     await open(page, context, 1);
-    await page.locator('.modal-body').evaluate((b) => (b.scrollTop = b.scrollHeight));
-    await settle(page);
+    await scrollToEnd(page);
     await expect(bar(page)).toBeHidden();
     const [title, modal] = [await box(page.locator('.modal-drag')), await box(sheet(page))];
     expect(Math.abs(title.top - modal.top), 'title bar still at the top').toBeLessThan(1);
@@ -164,7 +171,7 @@ test.describe('card modal compact title bar on the sheet', () => {
     expect(hidden.filter((stop) => stop.startsWith('COMPACT BAR'))).toEqual([]);
   });
 
-  test('the bar slides in, and with reduced motion it appears without the slide', async ({
+  test('the bar slides in and out, and with reduced motion it comes and goes without the slide', async ({
     page,
     context,
   }) => {
@@ -172,20 +179,37 @@ test.describe('card modal compact title bar on the sheet', () => {
     const reduce = await page.evaluate(
       () => matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
-    // Watch for the transition from the moment the class changes.
+    // Every transition the bar starts, by property, from here on.
     await bar(page).evaluate((el) => {
       (window as unknown as { slid: string[] }).slid = [];
       el.addEventListener('transitionrun', (e) =>
         (window as unknown as { slid: string[] }).slid.push((e as TransitionEvent).propertyName),
       );
     });
+    const slides = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { slid: string[] }).slid.filter((p) => p === 'transform').length,
+      );
+
     await scrollArtTo(page, -1);
-    await expect(bar(page)).toBeVisible();
     await expect(bar(page)).toHaveCSS('transform', 'none');
-    const slid = await page.evaluate(() => (window as unknown as { slid: string[] }).slid);
-    if (reduce)
-      expect(slid, 'no transform transition under reduced motion').not.toContain('transform');
-    else expect(slid, 'the bar slides').toContain('transform');
+    expect(await slides(), 'transform transitions on the way in').toBe(reduce ? 0 : 1);
+
+    await sheet(page).evaluate((m) => (m.scrollTop = 0));
+    await expect(bar(page)).toBeHidden();
+    expect(await slides(), 'transform transitions in and out').toBe(reduce ? 0 : 2);
+  });
+
+  test('a scroll the user makes brings the bar in', async ({ page, context }) => {
+    await open(page, context, 2);
+    const modal = await box(sheet(page));
+    await page.mouse.move(modal.left + 40, modal.top + 200);
+    for (let i = 0; i < 12 && !(await bar(page).isVisible()); i++) {
+      await page.mouse.wheel(0, 300);
+      await settle(page);
+    }
+    await expect(bar(page)).toBeVisible();
   });
 
   test('in forced colours the bar is opaque Canvas with an edge toward the content', async ({
@@ -239,8 +263,7 @@ test.describe('card modal at 320 × 568 with large text (MtgEngine#490)', () => 
   }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await open(page, context, 1);
-    await page.locator('.modal-body').evaluate((b) => (b.scrollTop = b.scrollHeight));
-    await settle(page);
+    await scrollToEnd(page);
     await expect(bar(page)).toBeHidden();
     await expect(page.locator('.modal-drag')).toBeInViewport();
   });

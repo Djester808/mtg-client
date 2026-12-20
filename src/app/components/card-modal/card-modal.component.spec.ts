@@ -11,6 +11,8 @@ import { CardApiService } from '../../services/card-api.service';
 import { makeCard } from '../../testing/test-factories';
 import { mountStyled, setPointer, StyledFrame, styledFrame } from '../../testing/styled-frame';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
+import { By } from '@angular/platform-browser';
+import { InViewDirective } from '../../shared/in-view.directive';
 
 function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
   return {
@@ -669,6 +671,23 @@ describe('CardModalComponent', () => {
     component.foilCountBadge = 1;
     // Must be value-equal across reads, or the child would refetch every change detection.
     expect(component.historyReloadKey).toBe(component.historyReloadKey);
+  });
+
+  // MtgEngine#490: the art column's in-view report (an IntersectionObserver, the boundary)
+  // drives the class the stylesheet shows the compact title bar under.
+  it('marks the sheet hero-out while its art column is out of view, and clears it on return', () => {
+    const artCol = fixture.debugElement.query(By.directive(InViewDirective));
+    expect(artCol.nativeElement.classList).toContain('modal-art-col');
+    const inView = artCol.injector.get(InViewDirective).inViewChange;
+    const sheet: HTMLElement = fixture.nativeElement.querySelector('.card-modal');
+
+    inView.emit(false);
+    fixture.detectChanges();
+    expect(sheet.classList).toContain('is-hero-out');
+
+    inView.emit(true);
+    fixture.detectChanges();
+    expect(sheet.classList).not.toContain('is-hero-out');
   });
 });
 
