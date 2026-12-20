@@ -50,6 +50,10 @@ test('quick controls never cover the name line or a tile beside them, and no cou
 
   if (touch) {
     for (const width of [375, 320]) {
+      // At 320 px and 200 % text the grid's sticky filter bar can be taller than the phone
+      // and sits over every tile (MtgEngine#489). This test is about the tile's own
+      // controls, so the bar scrolls away with the page here.
+      await page.addStyleTag({ content: 'app-card-grid-filters { position: static !important; }' });
       await page.setViewportSize({ width, height: 667 });
       for (const scale of ['1', '2']) {
         await setTextScale(page, scale);

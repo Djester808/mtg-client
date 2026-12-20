@@ -326,17 +326,20 @@ app-collection-insights {
   --flip-rise: calc((var(--strip-rows) - 1) * (var(--ctl-h) + var(--tile-gap)));
   // Each side row: half the strip, less both buttons and the gaps around the count.
   --count-room: calc(50cqi - 2 * var(--ctl-h) - 7 * var(--tile-gap) / 2 - 1px);
-  // "✦ 9999": the glyph and its space, then four tabular digits.
-  --count-em: 3.6;
+  // "✦ 9999": the glyph and its space, then four tabular digits. Sized for the widest system
+  // face it meets: bold digits are 0.55 em in Segoe UI but 0.71 em in DejaVu Sans (Linux).
+  --count-em: 4.4;
 
   @include tile-strip-upto($tile-strip-wide, 4) {
     --strip-rows: 3;
     --count-room: calc(100cqi - 2 * var(--ctl-h) - 4 * var(--tile-gap) - 2px);
   }
   @include tile-strip-upto($tile-strip-set) {
-    // "9999": the glyph goes, and the count meets its buttons with no gap.
-    --count-room: calc(100cqi - 2 * var(--ctl-h) - 2 * var(--tile-gap) - 2px);
-    --count-em: 2.4;
+    // "9999": the glyph goes, the count meets its buttons with no gap, and the rows reach the
+    // strip's edges (the tile less its two border pixels).
+    --count-room: calc(100cqi - 2 * var(--ctl-h) - 2px);
+    --count-em: 3;
+    --flip-shift: calc(-1 * var(--tile-gap));
   }
   @include tile-strip-upto($tile-strip-min) {
     --count-room: calc(50cqi - 3 * var(--tile-gap) / 2);
@@ -416,6 +419,10 @@ app-collection-insights {
     .ctrl-row {
       gap: 0;
     }
+    // The rows reach the strip's sides, so four digits fit between 36 px buttons on a 112 px
+    // tile in the widest system face (33 px at 12 px bold in DejaVu Sans, in 38 px). Flip
+    // moves the same step left as it rises (--flip-shift), so the block keeps one left edge.
+    padding-inline: 0;
   }
 
   @include tile-strip-upto($tile-strip-min) {
@@ -433,6 +440,8 @@ app-collection-insights {
     > :is(.set-single-label, .set-select-menu) {
       display: none;
     }
+
+    padding-inline: var(--tile-gap);
 
     .ctrl-strip-row {
       flex-direction: row;
@@ -487,10 +496,19 @@ app-collection-insights {
     text-align: center;
   }
 
-  // Three pills of four digits fill a 56 px tile's 80 px art: they start on the name line's
-  // edge, so the last one ends inside the art (8 + 18 + 2 + 18 + 2 + 30 = 78 px).
+  // Three pills fill a 56 px tile's 80 px art: they start on the name line's edge, so the
+  // last one ends inside the art (8 + 22 + 2 + 22 + 2 + 22 = 78 px).
+  // There each pill is a full-width bar with its text centred, so "etched" and "×9999" fit in
+  // the widest system face too (46 px at 12 px bold in DejaVu Sans, on Linux, in 56 px).
   @include tile-upto($tile-strip-pair) {
     top: $tile-name-line;
+    left: 0;
+    right: 0;
+
+    .qty-pill {
+      flex: 1 1 100%;
+      padding-inline: 0;
+    }
   }
 }
 

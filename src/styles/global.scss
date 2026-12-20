@@ -6760,7 +6760,7 @@ app-collection-detail .card-tile {
 
   @include can-hover {
     &:is(:hover, :focus-within) .ct-flip {
-      translate: 0 calc(-1 * var(--flip-rise));
+      translate: var(--flip-shift, 0) calc(-1 * var(--flip-rise));
     }
 
     @include tile-strip-upto($tile-strip-min) {
@@ -6789,7 +6789,7 @@ app-collection-detail .card-tile {
   }
 
   &:has(.card-bottom :focus-visible) .ct-flip {
-    translate: 0 calc(-1 * var(--flip-rise));
+    translate: var(--flip-shift, 0) calc(-1 * var(--flip-rise));
 
     @include tile-strip-upto($tile-strip-min) {
       inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
