@@ -316,6 +316,11 @@
   transition:
     transform var(--dur-strip) var(--ease-out),
     opacity var(--dur-hover) ease;
+
+  // Reduced motion: the strip arrives in place; only the short fade stays.
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--dur-hover) ease;
+  }
 }
 
 @mixin tile-hover-strip-visible {

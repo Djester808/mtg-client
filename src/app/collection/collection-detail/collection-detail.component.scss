@@ -240,12 +240,23 @@ app-collection-insights {
   overflow: hidden;
   @include card-corners;
   transition:
-    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.18s;
+    transform var(--dur-strip) var(--ease-out),
+    box-shadow var(--dur-strip);
 
-  &:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  // A pointer lifts the tile. A tap does not, so a touched tile never keeps a stuck lift.
+  @include can-hover {
+    &:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: box-shadow var(--dur-strip);
+
+    &:hover {
+      transform: none;
+    }
   }
 
   &.is-foil {

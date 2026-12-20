@@ -140,7 +140,7 @@ body:has(.status-line.is-up)
   --dur-backdrop: 200ms;
   --dur-thumb: 220ms;
   --dur-knob: 200ms;
-  // A card tile's quick-control strip rising over the art, and Flip riding with it.
+  // A card tile answering the pointer: its lift, its quick-control strip rising, Flip riding.
   --dur-strip: 180ms;
   --press-scale: 0.97;
 
@@ -512,6 +512,12 @@ body.is-dragging-card * {
 // Unavailable art has no printed mana cost. Keep the pills above the fallback label.
 .card-face.no-cover ~ .tile-badges {
   top: 4px;
+}
+
+// The collection sets its pills below the printed name line; without art there is none,
+// so they go back to the top, above the fallback name and its icon.
+app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
+  top: var(--tile-gap);
 }
 
 .qty-pill {
@@ -6729,6 +6735,13 @@ app-collection-detail .card-tile {
       visibility var(--dur-hover),
       color var(--dur-hover),
       border-color var(--dur-hover);
+
+    // Reduced motion: Flip arrives at its row at once; only the fades stay.
+    @media (prefers-reduced-motion: reduce) {
+      transition:
+        opacity var(--dur-hover) ease,
+        visibility var(--dur-hover);
+    }
   }
 
   &.is-selectable .ct-flip {
