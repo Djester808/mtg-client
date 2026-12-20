@@ -59,22 +59,25 @@
 
   button {
     flex: 1 1 auto;
-    white-space: normal;
-    // "Set location for 2 / cards" left a word alone at 200% text.
-    text-wrap: balance;
   }
 }
 
+// ctl-wrap: a label that outgrows its box wraps balanced ("Set location for 2 / cards" left a
+// word alone at 200% text) and the box grows a line, instead of the text spilling out of it.
 .bulk-cancel {
   @include ctl-button;
+  @include ctl-wrap;
 }
 
 .bulk-apply {
   @include ctl-button(primary);
+  @include ctl-wrap;
+}
 
-  &.remove {
-    @include ctl-button(danger);
-  }
+// Not a mode of the tabs: the destructive action is its own button, last in the row.
+.bulk-remove {
+  @include ctl-button(danger);
+  @include ctl-wrap;
 }
 
 .actions {
@@ -97,17 +100,6 @@
 
   > button[aria-selected='true'] {
     @include ctl-on;
-  }
-
-  // Five tabs in a binder (a wishlist has no Set location): five in a row when each gets
-  // 15ch, else one per row. Five never splits evenly, and a split leaves one tab stretched
-  // alone on the last row. ch, not px: CI draws DejaVu Sans, wider than Segoe UI.
-  &:has(> :nth-child(5)) {
-    grid-template-columns: 1fr;
-
-    @container bulk-body (min-width: 75ch) {
-      grid-template-columns: repeat(5, 1fr);
-    }
   }
 }
 
