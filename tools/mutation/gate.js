@@ -80,13 +80,20 @@ function mutateSpecs(files) {
 
 /**
  * One glob string for every spec in the changed files' folders and below. Karma's `include`
- * takes a single string (a list is rejected), so several folders become one brace set.
+ * takes a single string (a list is rejected), so several folders become one brace set after
+ * their common parent. The parent must lead: the Angular builder strips a leading `src/` and
+ * globs from inside src/, so a pattern that opens with a brace matches no spec at all.
  */
 function specGlob(files) {
   const dirs = [...new Set(Object.keys(files).map((file) => path.posix.dirname(file)))].sort();
   const kept = dirs.filter((dir) => !dirs.some((other) => dir.startsWith(other + '/')));
-  const folder = kept.length === 1 ? kept[0] : `{${kept.join(',')}}`;
-  return `${folder}/**/*.spec.ts`;
+  if (kept.length === 1) return `${kept[0]}/**/*.spec.ts`;
+  const split = kept.map((dir) => dir.split('/'));
+  let common = 0;
+  while (split.every((parts) => parts[common] === split[0][common])) common++;
+  const parent = split[0].slice(0, common).join('/');
+  const rest = split.map((parts) => parts.slice(common).join('/'));
+  return `${parent}/{${rest.join(',')}}/**/*.spec.ts`;
 }
 
 /**
@@ -163,10 +170,11 @@ function survivorLines(report, changedFiles) {
   return files;
 }
 
-/** The command that runs one config, from the repository root. */
+/** The command that runs one config, from the repository root; an outside --out stays absolute. */
 function strykerCommand(configFile) {
-  const rel = path.relative(ROOT, configFile).split(path.sep).join('/');
-  return `node ${STRYKER_BIN} run ${rel}`;
+  const rel = path.relative(ROOT, configFile);
+  const shown = (rel.startsWith('..') ? configFile : rel).split(path.sep).join('/');
+  return `node ${STRYKER_BIN} run ${shown}`;
 }
 
 const readSource = (file) => {

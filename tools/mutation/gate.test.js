@@ -56,13 +56,19 @@ test('limits the specs to one glob over the changed folders, a nested folder ins
   assert.equal(specGlob({ 'src/app/a/x.ts': [], 'src/app/a/y.ts': [] }), 'src/app/a/**/*.spec.ts');
   assert.equal(
     specGlob({ 'src/app/b/x.ts': [], 'src/app/a/deep/y.ts': [], 'src/app/a/z.ts': [] }),
-    '{src/app/a,src/app/b}/**/*.spec.ts',
+    'src/app/{a,b}/**/*.spec.ts',
   );
   // A sibling whose name only starts like another folder is its own folder.
   assert.equal(
     specGlob({ 'src/app/deck/x.ts': [], 'src/app/deck-detail/y.ts': [] }),
-    '{src/app/deck,src/app/deck-detail}/**/*.spec.ts',
+    'src/app/{deck,deck-detail}/**/*.spec.ts',
   );
+  // The common parent leads, however deep the folders below it differ.
+  assert.equal(
+    specGlob({ 'src/app/deck/deck-detail/x.ts': [], 'src/app/shared/y.ts': [] }),
+    'src/app/{deck/deck-detail,shared}/**/*.spec.ts',
+  );
+  assert.equal(specGlob({ 'src/app/shared/y.ts': [], 'src/z.ts': [] }), 'src/**/*.spec.ts');
 });
 
 const BASE = {
@@ -155,6 +161,18 @@ test('--plan prints the spans CI mutates and the command, and writes the pass 1 
   assert.deepEqual(config.mutate, ['src/app/a/x.ts:2-3']);
   assert.equal(config.karma.ngConfig.testArguments.include, 'src/app/a/**/*.spec.ts');
   assert.equal(config.ignoreStatic, true);
+});
+
+test('--plan names an --out folder outside the repository by its absolute path', (t) => {
+  const { gate } = fixtureRepo(t);
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-out-'));
+  t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
+  const run = gate('--plan', '--base', 'HEAD', '--out', elsewhere);
+  const slashed = elsewhere.split(path.sep).join('/');
+  assert.ok(
+    run.stdout.includes(`stryker.js run ${slashed}/pass1-per-test.config.json\n`),
+    run.stdout,
+  );
 });
 
 test('--plan takes a spec glob from --specs', (t) => {
