@@ -288,6 +288,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   @ViewChild(CardSideListComponent) sideList?: CardSideListComponent;
+  /** Present whenever a filter can be on: the bar is how filters are set. */
+  @ViewChild(CardGridFiltersComponent) private gridFilters!: CardGridFiltersComponent;
+
+  /** The empty result's way back: the bar's own Clear all, so both stay one behaviour. */
+  clearFilters(): void {
+    this.gridFilters.clearToSearch();
+  }
 
   constructor(
     private store: Store<AppState>,

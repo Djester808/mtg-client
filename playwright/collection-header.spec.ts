@@ -57,10 +57,9 @@ function headerControls(page: Page) {
   );
 }
 
-test('keeps insights in a keyboard-scrollable row without widening the page', async ({
-  page,
-  context,
-}) => {
+// MtgEngine#427: the charts reflow into a grid the page scrolls past. Nothing in the panel
+// scrolls on either axis, and every chart sits inside the screen, on every project.
+test('lays insights out as a grid with no scroller of its own', async ({ page, context }) => {
   const binder = JSON.parse(detail);
   binder.pageData.insights = ['Mana curve', 'Colors', 'Types', 'Rarity', 'Sets', 'Finish'].map(
     (title, i) => ({
@@ -77,17 +76,46 @@ test('keeps insights in a keyboard-scrollable row without widening the page', as
   const panel = page.getByRole('region', { name: 'Collection insights' });
   const cards = panel.getByRole('article');
   await expect(cards).toHaveCount(7);
-  expect(
-    await cards.evaluateAll(
-      (nodes) => new Set(nodes.map((n) => n.getBoundingClientRect().top)).size,
-    ),
-  ).toBe(1);
-  await expect(panel.locator('app-mana-cost .ms-g')).toBeVisible();
+  const layout = await panel.evaluate((el) => {
+    const arts = Array.from(el.querySelectorAll('article'));
+    const scrolls = (e: Element) => {
+      const s = getComputedStyle(e);
+      return (
+        (/auto|scroll/.test(s.overflowY) && e.scrollHeight > e.clientHeight) ||
+        (/auto|scroll/.test(s.overflowX) && e.scrollWidth > e.clientWidth)
+      );
+    };
+    return {
+      width: el.clientWidth,
+      wide: el.scrollWidth - el.clientWidth,
+      tall: el.scrollHeight - el.clientHeight,
+      scrollers: [el, ...Array.from(el.querySelectorAll('*'))].filter(scrolls).length,
+      outside: arts.filter((a) => a.getBoundingClientRect().right > innerWidth).length,
+      columns: new Set(arts.map((a) => Math.round(a.getBoundingClientRect().left))).size,
+      titles: arts.map((a) => a.querySelector('h3')!.textContent!.trim()),
+    };
+  });
+  expect(layout.wide, 'no horizontal scroll').toBeLessThanOrEqual(0);
+  expect(layout.tall, 'no vertical scroll').toBeLessThanOrEqual(0);
+  expect(layout.scrollers, 'nothing inside scrolls').toBe(0);
+  expect(layout.outside, 'every chart inside the screen').toBe(0);
+  // Two 280 px tracks fit from a 608 px panel; below that the charts stack.
+  expect(layout.columns > 1, `${layout.width} px panel`).toBe(layout.width >= 608);
+  expect(layout.titles).toEqual([
+    'Value over time',
+    'Mana curve',
+    'Colors',
+    'Types',
+    'Rarity',
+    'Sets',
+    'Finish',
+  ]);
+  // A colour row is its symbol and its name, once.
+  await expect(panel.locator('.ms-g')).toBeVisible();
+  await expect(
+    panel.locator('.insight-label span').filter({ has: page.locator('.ms-g') }),
+  ).toHaveText('Green');
   await expect(panel.locator('app-set-icon img')).toHaveAttribute('src', /\/und\.svg$/);
-  await panel.focus();
-  await expect(panel).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(() => panel.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 

@@ -2,6 +2,23 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CopyLanguagePickerComponent } from './copy-language-picker.component';
+import { styledFrame } from '../../testing/styled-frame';
+
+/** WCAG contrast ratio of two computed `rgb()` colours. */
+function contrast(a: string, b: string): number {
+  const lum = (c: string) => {
+    const [r, g, bl] = c
+      .match(/\d+/g)!
+      .slice(0, 3)
+      .map((v) => {
+        const x = Number(v) / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
 
 describe('Card language picker', () => {
   beforeEach(() =>
@@ -73,6 +90,22 @@ describe('Card language picker', () => {
     );
     expect(trigger(f).getAttribute('aria-label')).toBe('Add or remove copies in: Japanese');
     f.destroy();
+  });
+
+  // The picker sits in the card modal header and the card search panel, outside any form root,
+  // so the select itself has to carry the 3:1 form edge (WCAG 1.4.11), not inherit it.
+  it('draws a 3:1 edge on its own, outside any form', async () => {
+    const f = TestBed.createComponent(CopyLanguagePickerComponent);
+    f.detectChanges();
+    const frame = await styledFrame(375, 300);
+    try {
+      frame.doc.body.innerHTML = f.nativeElement.outerHTML;
+      const s = frame.win.getComputedStyle(frame.doc.querySelector('.asm-btn')!);
+      expect(contrast(s.borderTopColor, s.backgroundColor)).toBeGreaterThanOrEqual(3);
+    } finally {
+      frame.frame.remove();
+      f.destroy();
+    }
   });
 
   it('still offers the current language when the list cannot load', () => {

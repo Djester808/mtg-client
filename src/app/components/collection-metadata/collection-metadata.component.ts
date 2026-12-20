@@ -3,10 +3,12 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  Injector,
   Input,
   OnChanges,
   Output,
   ViewChild,
+  afterNextRender,
   inject,
   signal,
 } from '@angular/core';
@@ -83,7 +85,11 @@ export class CollectionMetadataComponent implements OnChanges {
   }
   @Output() readonly saved = new EventEmitter<void>();
   readonly busy = signal(false);
+  /** A failed load: shown above the form, with Try again to reload. */
   readonly error = signal('');
+  /** A failed save: shown under Save. The edits stay; Save sends them again. */
+  // mutation-gate equivalent `"Stryker was here!"`: load() clears it before the form renders.
+  readonly saveError = signal('');
   readonly notice = signal('');
   readonly loaded = signal(false);
   /** Why the last tag typed was not added; cleared by the next one that is. */
@@ -109,6 +115,16 @@ export class CollectionMetadataComponent implements OnChanges {
   /** The limit message's id: Save names it as the reason it is disabled. */
   readonly limitId = `cm-tag-limit-${++CollectionMetadataComponent.count}`;
   private static count = 0;
+  /** Ids that tie each label and error message to its field in this form. */
+  readonly ids = {
+    price: `${this.limitId}-price`,
+    priceError: `${this.limitId}-price-error`,
+    currency: `${this.limitId}-currency`,
+    currencyError: `${this.limitId}-currency-error`,
+  };
+  /** The price field's own range and cent-step check failed (or it holds no number). */
+  // mutation-gate equivalent `true`: load() resets it before the form renders.
+  readonly priceInvalid = signal(false);
   /** The API's list; until it arrives (or if it fails) the select offers the stored code. */
   readonly languages$ = inject(CardLanguagesService)
     .languages()
@@ -136,6 +152,7 @@ export class CollectionMetadataComponent implements OnChanges {
     const generation = ++this.generation;
     this.busy.set(true);
     this.error.set('');
+    this.saveError.set('');
     this.loaded.set(false);
     this.api.get(this.collectionId, this.rowId, this.finish).subscribe({
       next: (value) => {
@@ -149,6 +166,7 @@ export class CollectionMetadataComponent implements OnChanges {
         this.tags = value.tags;
         this.tagDraft = '';
         this.tagMessage.set('');
+        this.priceInvalid.set(false);
         this.loaded.set(true);
         this.busy.set(false);
       },
@@ -158,6 +176,10 @@ export class CollectionMetadataComponent implements OnChanges {
         this.busy.set(false);
       },
     });
+  }
+  /** The browser checks min, max, step and unparseable text; the form shows its own message. */
+  checkPrice(input: HTMLInputElement) {
+    this.priceInvalid.set(!input.validity.valid);
   }
   selectFinish(finish: string) {
     this.finish = finish;
@@ -171,6 +193,13 @@ export class CollectionMetadataComponent implements OnChanges {
   }
   /** Adds each comma-separated part of the draft, in order, refusing duplicates and overflow. */
   addTags() {
+    const { tags, message } = this.mergeDraft();
+    this.tags = tags;
+    this.tagDraft = '';
+    this.tagMessage.set(message);
+  }
+  /** The tags with the draft's parts added, and why any part was refused ('' if none was). */
+  private mergeDraft(): { tags: string[]; message: string } {
     const tags = [...this.tags];
     let message = '';
     for (const tag of this.tagDraft.split(',').map((t) => t.trim())) {
@@ -185,13 +214,29 @@ export class CollectionMetadataComponent implements OnChanges {
         message = `“${tag}” is already a tag.`;
       else tags.push(tag);
     }
+    return { tags, message };
+  }
+  /**
+   * Save adds a typed tag that was not added yet. If any part of it cannot be added, nothing
+   * is sent: the field keeps the text, the message says why, and focus goes back to the field.
+   */
+  private takeDraft(): boolean {
+    const { tags, message } = this.mergeDraft();
+    if (message) {
+      this.tagMessage.set(message);
+      // mutation-gate equivalent `this.host.nativeElement.querySelector<HTMLInputElement>('[name="tagDraft"]').focus`: a refused draft was typed into this field, so it is rendered
+      this.host.nativeElement.querySelector<HTMLInputElement>('[name="tagDraft"]')?.focus();
+      return false;
+    }
     this.tags = tags;
     this.tagDraft = '';
-    this.tagMessage.set(message);
+    this.tagMessage.set('');
+    return true;
   }
   /** Keyed on the text: a removal keeps every other chip (and its focus) in place. */
   trackTag = (_: number, tag: string): string => tag;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   removeTag(index: number) {
     // trackTag preserves the neighbouring controls. Move focus before Angular removes the chip.
     const root = this.host.nativeElement;
@@ -205,7 +250,7 @@ export class CollectionMetadataComponent implements OnChanges {
     this.tagMessage.set('');
   }
   save() {
-    if (this.busy() || !this.loaded()) return;
+    if (this.busy() || !this.loaded() || this.priceInvalid() || !this.takeDraft()) return;
     const metadata: CollectionMetadata = {
       finish: this.finish,
       language: this.language,
@@ -215,7 +260,7 @@ export class CollectionMetadataComponent implements OnChanges {
       tags: this.tags,
     };
     this.busy.set(true);
-    this.error.set('');
+    this.saveError.set('');
     this.notice.set('');
     if (this.canFile && this.locationDraft !== undefined) {
       metadata.storageLocationId = this.locationDraft;
@@ -232,6 +277,7 @@ export class CollectionMetadataComponent implements OnChanges {
         }
         this.busy.set(false);
         this.notice.set('Card details saved.');
+        this.reveal('.cm-save-notice');
         this.languageChanged.emit(metadata.language);
         this.saved.emit();
       },
@@ -239,8 +285,23 @@ export class CollectionMetadataComponent implements OnChanges {
         if (generation !== this.generation) return;
         this.busy.set(false);
         if (e.status === 404 && metadata.storageLocationId) this.picker?.locations.load(true);
-        this.error.set(describeHttpError(e, 'Card details could not be saved.'));
+        // The edits stay in the form, so Save retries them.
+        this.saveError.set(describeHttpError(e, 'Something went wrong.'));
+        this.reveal('.cm-save-error');
       },
     });
+  }
+
+  /** The save outcome sits under Save; bring it into view in case Save was at the bottom
+   *  edge of the scroll area (where the printings band covers what is below it). */
+  private reveal(selector: string): void {
+    afterNextRender(
+      () => {
+        const message = this.host.nativeElement.querySelector(selector);
+        // mutation-gate equivalent `message.scrollIntoView`: both outcomes render before this runs
+        message?.scrollIntoView({ block: 'nearest' });
+      },
+      { injector: this.injector },
+    );
   }
 }
