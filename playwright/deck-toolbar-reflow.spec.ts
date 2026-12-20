@@ -16,6 +16,8 @@ const DECK = '/deck/d0000000-0000-4000-8000-000000000103';
 const FORUM_POST = 'f0000000-0000-4000-8000-000000000001';
 
 const WIDTHS = Array.from({ length: (1920 - 320) / 20 + 1 }, (_, i) => 320 + i * 20);
+/** `$bp-nav` in src/styles/_breakpoints.scss: below it the workspace is tap-sized (`$tap-min`). */
+const BP_NAV = 900;
 const SCALES = [1, 2];
 /** '' leaves the app's own system stack in place. */
 const FONTS = ['', "'DejaVu Sans'"];
@@ -195,7 +197,7 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
 });
 
 // The drawer buttons are one control height (MtgEngine#545): 36 px with a mouse, 44 px on a
-// touch screen or below the nav breakpoint (900 px, where the workspace is tap-sized). They
+// touch screen or below the nav breakpoint (BP_NAV, where the workspace is tap-sized). They
 // were 27-29 px with a mouse.
 // Larger text must not grow them past it, or the pinned bands would take more of the screen.
 test('deck page: every drawer button is one control height, 320-1920 px, both faces and sizes', async ({
@@ -211,7 +213,7 @@ test('deck page: every drawer button is one control height, 320-1920 px, both fa
   const failures: string[] = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height });
-    const expected = touch || width < 900 ? 44 : 36;
+    const expected = touch || width < BP_NAV ? 44 : 36;
     const found = await page.evaluate(
       async ({ looks, expected }) => {
         await new Promise((r) => requestAnimationFrame(r));
