@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 
 // The collection's View popover and phone sheet on the control system (MtgEngine#451). Swept
 // 320-1280 px in 20 px steps with a mouse (desktop-1280) and with touch (se-375): every option
@@ -41,19 +42,10 @@ async function answerDetail(page: Page): Promise<void> {
     }, face);
 }
 
-// The panel enters with `scale(0.96) translateY(10px)` -> `scale(1)`, and boundingBox() reads the
-// transformed box. Two reads taken while it runs land on different frames, so equal heights
-// differ by a fraction of a pixel (50 vs 49.9998 on CI, MtgEngine#553). Measure once it is at rest.
-async function settleAnimations(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-  );
-}
-
 async function openView(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^View:/ }).click();
   await expect(page.getByRole('dialog', { name: 'View', exact: true })).toBeVisible();
-  await settleAnimations(page);
+  await settle(page);
 }
 
 /** What the sweep checks, measured in the open panel. */
@@ -238,7 +230,9 @@ test('Build is its own toggle, not a third layout, and Layout has two options', 
   const view = page.getByRole('dialog', { name: 'View', exact: true });
   const layout = view.getByRole('group', { name: 'Layout' });
   await expect(layout.getByRole('button')).toHaveText(['List', 'Grid']);
-  await settleAnimations(page);
+  // The panel grows .98 -> 1 (ctl-popover-in) and boundingBox() reads the transformed box, so two
+  // reads on different frames differ by a fraction of a pixel (MtgEngine#553). Measure at rest.
+  await settle(page);
   const thumb = await layout.evaluate((g) => {
     const t = g.querySelector('.ctl-seg-thumb')!.getBoundingClientRect();
     const grid = g.querySelectorAll('button')[1].getBoundingClientRect();
