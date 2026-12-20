@@ -6,9 +6,9 @@ import {
   fonts,
   noClippedControls,
   openRoute,
-  settle,
   sweep,
   test,
+  textScale,
   type TextScale,
 } from './support/kit';
 
@@ -35,10 +35,15 @@ const SCALES: TextScale[] = [1, 1.6, 2];
 function overlaps(page: Page, toScale?: TextScale): Promise<string[]> {
   return page.evaluate((scale) => {
     if (scale !== undefined) {
+      // Written as `textScale` writes it, but here in the same task as the freeze: the kit's
+      // `textScale` settles, which would play the change to its end before anything is seen.
       document.documentElement.style.setProperty('--text-scale', String(scale));
       document.documentElement.toggleAttribute('data-large-text', scale >= 1.25);
+      // `getAnimations` brings style up to date first, so it lists what the change started.
+      // An endless animation has no half-way, and `settle` does not wait on one either.
       for (const a of document.getAnimations()) {
         const end = Number(a.effect?.getComputedTiming().endTime);
+        if (!Number.isFinite(end)) continue;
         a.pause();
         a.currentTime = end / 2;
       }
@@ -79,14 +84,14 @@ function overlaps(page: Page, toScale?: TextScale): Promise<string[]> {
   }, toScale);
 }
 
-/** Ends every animation the frozen change left, and puts the text size back. */
+/** Ends every animation the frozen change left, and puts the text size back, settled. */
 async function restore(page: Page, scale: TextScale) {
-  await page.evaluate((s) => {
-    for (const a of document.getAnimations()) a.finish();
-    document.documentElement.style.setProperty('--text-scale', String(s));
-    document.documentElement.toggleAttribute('data-large-text', s >= 1.25);
-  }, scale);
-  await settle(page);
+  await page.evaluate(() => {
+    for (const a of document.getAnimations())
+      if (a.playState === 'paused' && Number.isFinite(a.effect?.getComputedTiming().endTime))
+        a.finish();
+  });
+  await textScale(page, scale);
 }
 
 /** The bar's shape at rest: whether the menu button is drawn, and how many links are. */

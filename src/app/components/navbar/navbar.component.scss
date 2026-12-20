@@ -144,7 +144,7 @@ $nav-roomy: unquote('(width >= #{$bp-wide}) and (width >= #{$nav-fit-roomy})');
     gap: $nav-gap-roomy;
   }
   // The bar's own gutter tightens below the breakpoint, which moved the logo 8px left in
-  // a single frame — a visible hop next to the cross-fade the rest of the bar is doing.
+  // a single frame — a visible hop next to the fade the rest of the bar is doing.
   // Both are animatable, so the logo glides to its new gutter instead.
   transition:
     padding 160ms ease,
@@ -183,7 +183,9 @@ $nav-roomy: unquote('(width >= #{$bp-wide}) and (width >= #{$nav-fit-roomy})');
 //    leading somewhere the user cannot see (see .nav-links below).
 //
 // Where the browser lacks @starting-style the shape coming in appears at once as well.
-$nav-morph: 160ms;
+// The fade in is the motion table's entrance: `--dur-popover-in` on `--ease-out`. The exit is
+// instant, which is as fast as an exit gets.
+$nav-morph: var(--dur-popover-in) var(--ease-out);
 
 .nav-toggle {
   display: none;
@@ -212,8 +214,8 @@ $nav-morph: 160ms;
   @include nav-folded {
     display: flex;
     transition:
-      opacity $nav-morph ease,
-      transform $nav-morph cubic-bezier(0.22, 1, 0.36, 1);
+      opacity $nav-morph,
+      transform $nav-morph;
 
     @starting-style {
       opacity: 0;
@@ -414,13 +416,12 @@ $nav-morph: 160ms;
   }
   // Fades and drops in when the bar unfolds — see .nav-toggle for why only the way in.
   transition:
-    opacity $nav-morph ease,
-    transform $nav-morph ease;
+    opacity $nav-morph,
+    transform $nav-morph;
 
   // Unfolding, the links are leaving `display: none`, and a box that was not being rendered
   // has no previous style to animate from, so without this they would appear at once. It
-  // also gives them a 160ms fade on first paint, which matches the drawer and the account
-  // menu.
+  // also gives them the same short fade on first paint as the account menu.
   @starting-style {
     opacity: 0;
     transform: translateY(-6px);
@@ -472,8 +473,8 @@ $nav-morph: 160ms;
   position: relative;
   flex-shrink: 0;
   transition:
-    opacity $nav-morph ease,
-    transform $nav-morph ease;
+    opacity $nav-morph,
+    transform $nav-morph;
 
   // Same reason as .nav-links: the state to animate from when it stops being `none`.
   @starting-style {
