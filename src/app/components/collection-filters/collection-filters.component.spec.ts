@@ -246,9 +246,6 @@ describe('Collection filters in the binder', () => {
     expand();
     const panel = query('.binder-panel');
     expect(panel.matches(':popover-open')).toBeTrue();
-    expect(panel.style.getPropertyValue('--room')).toBe(
-      window.innerHeight - rect.bottom - 20 + 'px',
-    );
     expect(panel.style.getPropertyValue('--anchor')).toBe(window.innerWidth - rect.right + 'px');
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     escape.preventDefault();
@@ -273,5 +270,58 @@ describe('Collection filters in the binder', () => {
     } finally {
       outside.remove();
     }
+  });
+
+  it('opens 8 px under Filters, and lifts only as far as keeps the whole panel on screen', async () => {
+    // The popover grows in from scale(.98); measure the box it settles on.
+    const frames = async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    };
+    const panel = () => query('.binder-panel');
+    const box = () => panel().getBoundingClientRect();
+    expand();
+    const trigger = query('.filters-trigger').getBoundingClientRect();
+    // The panel's height is set here, not left to the test window: its sections are hidden
+    // and a block of known height stands in for content arriving after it opened.
+    for (const section of all('.facets, .owned-filters')) section.style.display = 'none';
+    const growth = document.createElement('div');
+    query('.binder-panel header').after(growth);
+    const grow = async (px: number) => {
+      growth.style.height = px + 'px';
+      await frames();
+    };
+    await grow(0);
+    const base = box().height;
+    expect(base).toBeLessThan(innerHeight - trigger.bottom - 16);
+    expect(box().top).toBeCloseTo(trigger.bottom + 8, 0);
+
+    // Too tall for the room under Filters but not for the screen: slides up, no inner scroll.
+    await grow(innerHeight - 26 - base);
+    expect(box().bottom).toBeCloseTo(innerHeight - 8, 0);
+    expect(box().top).toBeLessThan(trigger.bottom);
+    expect(panel().scrollHeight).toBe(panel().clientHeight);
+
+    // Taller than the screen: 8 px from both edges, and only then does it scroll.
+    await grow(innerHeight);
+    expect(box().top).toBeCloseTo(8, 0);
+    expect(box().bottom).toBeCloseTo(innerHeight - 8, 0);
+    expect(panel().scrollHeight).toBeGreaterThan(panel().clientHeight);
+
+    // Closed, it is left where it was: nothing keeps measuring a hidden panel.
+    const placed = panel().style.getPropertyValue('--top');
+    click('header button');
+    await frames();
+    expect(panel().style.getPropertyValue('--top')).toBe(placed);
+
+    // Nor once the page that held it is gone with the panel still open.
+    expand();
+    await frames();
+    const open = panel();
+    const left = open.style.getPropertyValue('--top');
+    expect(left).toBe(placed);
+    fixture.destroy();
+    await frames();
+    expect(open.style.getPropertyValue('--top')).toBe(left);
   });
 });
