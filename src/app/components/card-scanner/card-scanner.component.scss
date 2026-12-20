@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 
 @include dialog-keyframes;
@@ -249,13 +250,6 @@
 .scan-now-btn {
   flex-shrink: 0;
   white-space: nowrap;
-  padding: 7px 14px;
-  font-size: calc(12px * var(--text-scale, 1));
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
 }
 
 .scan-counter {
@@ -271,43 +265,17 @@
 
 // ── Buttons ───────────────────────────────────────────────────────────────────
 
+// The shared button (primary or default). A label wraps at a space before it is cut off: at
+// 320 px and 200% text "Add to Collection" is wider than the dialog (MtgEngine#546).
 .scan-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: $tap-min;
-  padding: 9px 20px;
-  border-radius: 6px;
-  font-size: calc(13px * var(--text-scale, 1));
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    opacity 0.15s,
-    box-shadow 0.15s;
+  @include ctl-button;
+  padding-block: 8px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
 
   &.primary {
-    background: linear-gradient(135deg, #b800e0, #a8862e);
-    color: #1a1208;
-    border: none;
-
-    &:hover:not(:disabled) {
-      box-shadow: 0 4px 16px rgba(184, 0, 224, 0.4);
-    }
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-  }
-
-  &.secondary {
-    background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    color: var(--text-secondary);
-
-    &:hover {
-      border-color: rgba(255, 255, 255, 0.3);
-      color: var(--text-primary);
-    }
+    @include ctl-button-variant(primary);
   }
 }
 
@@ -481,68 +449,49 @@
   letter-spacing: 0.05em;
 }
 
-// The finish of the copy being added. Native radios give the group its name, the arrow-key
-// path and the checked state; the selected treatment matches the printing thumbs above.
+// The finish of the copy being added: the app's one-of-three segmented control (MtgEngine#546).
+// The three columns share the dialog's width, so a name that does not fit shrinks (down to the
+// 12 px floor) rather than leave the dialog: at 320 px and 200% text "Etched" read "Etc". The
+// size follows the control's own width (6.5cqi: "Nonfoil", the longest, fits in its column in
+// DejaVu Sans, the widest system face) and never exceeds the control size.
 .finish-section {
   width: 100%;
   margin: 4px 0 8px;
-  padding: 0;
-  border: none;
   min-width: 0;
 }
 
 .finish-options {
+  @include ctl-segmented;
+  --seg-count: 3;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+  container-type: inline-size;
 
-.finish-option {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: $tap-min;
-  padding: 0 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 4px;
-  color: var(--text-secondary);
-  font-size: calc(13px * var(--text-scale, 1));
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-
-  input {
-    margin: 0;
-    accent-color: #c8a050;
-  }
-
-  &.selected {
-    border-color: #c8a050;
-    background: rgba(200, 160, 80, 0.12);
-    color: var(--text-primary);
-  }
-
-  &:has(input:focus-visible) {
-    outline: 2px solid #c8a050;
-    outline-offset: 2px;
-  }
-
-  @include can-hover {
-    &:hover:not(.selected) {
-      border-color: rgba(200, 160, 80, 0.5);
-      background: rgba(255, 255, 255, 0.07);
-    }
+  > button {
+    padding: 0 4px;
+    font-size: max(var(--type-min), min(calc(var(--ctl-font-size) * var(--text-scale, 1)), 6.5cqi));
   }
 }
 
+// Wraps rather than clips: below the width of both labels the buttons stack, each the width of
+// the dialog (MtgEngine#546). Wide, they keep their own widths at the right.
 .result-actions {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-end;
   width: 100%;
   padding-top: 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
+
+  > .scan-btn {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+
+    @include upto($bp-phone) {
+      flex-grow: 1;
+    }
+  }
 }

@@ -825,6 +825,16 @@ describe('CollectionDetailComponent — adding a scanned card', () => {
       expect(openScanner().componentInstance.canFile).toBe(!wishlist);
     });
 
+  for (const kind of ['wishlist', 'collection', 'trade'] as const)
+    it(`names the scanner's target after the page's list kind, ${kind}`, () => {
+      const col = makeCollection([]);
+      col.kind = kind;
+      show(store, col);
+      expect(openScanner().componentInstance.target).toBe(
+        kind === 'wishlist' ? 'wishlist' : 'collection',
+      );
+    });
+
   it('adds a foil copy when Foil was chosen in review', () => {
     scan('scry-m11', 'foil');
     expect(store.dispatch).toHaveBeenCalledOnceWith(added('scry-m11', 0, 1, 0));
