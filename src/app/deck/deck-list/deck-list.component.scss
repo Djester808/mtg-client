@@ -66,17 +66,13 @@
   // Back button + icon + title on the left, action cluster on the right — together they
   // need ~520px. Below that the actions ran past the edge of a shell that clips instead
   // of scrolling, so the page's primary button (New Deck / New Collection) was
-  // unreachable. Wrapping puts them on their own line rather than off the screen.
+  // unreachable. Wrapping puts them on their own line rather than off the screen. It wraps at
+  // every width, not only on a phone: at 200% text the row needs the room at 800 px too, and
+  // a control button keeps its label whole, so a button that does not fit moves down (#450).
+  flex-wrap: wrap;
+  gap: 12px 16px;
   @include upto($bp-phone) {
-    flex-wrap: wrap;
-    gap: 12px;
     padding: 12px 16px;
-  }
-  @include upto($bp-phone) {
-    .header-actions,
-    .create-btn {
-      flex-wrap: wrap;
-    }
   }
 
   // A page header bar, not a settings row (`preferences-row`): the two share a flex
@@ -134,27 +130,6 @@
   text-transform: uppercase;
   color: var(--text-primary);
   margin: 0;
-}
-
-.create-btn {
-  padding: 10px 22px;
-  background: #b800e0;
-  border: none;
-  border-radius: 8px;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #fff;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    background: #9800ba;
-    box-shadow: 0 4px 20px rgba(124, 58, 237, 0.4);
-    transform: translateY(-1px);
-  }
 }
 
 // ---- Content ---------------------------------------------
@@ -454,13 +429,21 @@
   @include dialog-actions-pair;
 }
 
+// The page's own Import, Build with AI and New Deck (#450) wear the same buttons as the dialogs'.
 .cancel-btn,
-.submit-btn {
+.submit-btn,
+.import-btn,
+.create-btn {
   @include ctl-button;
 }
 
-.submit-btn {
+.submit-btn,
+.create-btn {
   @include ctl-button-variant(primary);
+}
+
+a.import-btn {
+  text-decoration: none;
 }
 
 // ---- Format picker (create & edit modals) ----------------
@@ -496,30 +479,12 @@
 
 // ---- Header actions (import + new deck) ------------------
 
+// Whole buttons wrap onto a line of their own; none is ever cut (#450).
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-}
-
-.import-btn {
-  padding: 10px 18px;
-  background: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    border-color: var(--gold);
-    color: var(--accent-text);
-  }
+  gap: 8px;
 }
 
 // ---- Format badge on deck cards --------------------------
@@ -708,8 +673,6 @@
 }
 
 .back-btn,
-.import-btn,
-.create-btn,
 .menu-btn {
   min-height: 44px;
   min-width: 44px;
