@@ -130,6 +130,14 @@ describe('CardScannerComponent session location', () => {
     expect(found.map((s) => s.storageLocationId)).toEqual([null]);
   }));
 
+  it('leaves focus where it is when it is still in the dialog after an add', fakeAsync(() => {
+    openScanner();
+    const close = el().querySelector<HTMLButtonElement>('.scanner-close')!;
+    close.focus(); // a pointer click on Add does not move focus off it
+    scanAndAdd();
+    expect(document.activeElement).toBe(close);
+  }));
+
   it('starts every new session at No location', fakeAsync(() => {
     openScanner();
     fileInto('Box A');

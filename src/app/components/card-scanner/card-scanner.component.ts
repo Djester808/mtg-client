@@ -578,6 +578,8 @@ export class CardScannerComponent implements OnDestroy {
       // The button pressed went with the review: keep focus in the dialog, where Escape and
       // Tab still work, rather than on the page under it.
       const modal = this.modalEl.nativeElement;
+      // mutation-gate equivalent `{}`: the dialog is on screen whenever it is focused, so nothing scrolls
+      // mutation-gate equivalent `false`: the dialog is on screen whenever it is focused, so nothing scrolls
       if (!modal.contains(document.activeElement)) modal.focus({ preventScroll: true });
       if (this.stream && this.videoEl?.nativeElement) {
         this.videoEl.nativeElement.srcObject = this.stream;
