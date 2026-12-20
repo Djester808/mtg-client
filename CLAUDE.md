@@ -444,16 +444,17 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
 - **Mutation-resistant.** Changing the code under test must break a test: a flipped condition, a moved boundary,
   a dropped statement, a swapped return value. Run StrykerJS, which is installed and configured here
   (`stryker.config.json`: Karma runner, Angular CLI project, ChromeHeadless), on the lines CI mutates.
-  Do not write the config by hand; let the gate plan it:
+  Report the mutation score of the changed code; kill every surviving mutant with an assertion or explain it.
+  This matches the coverage gate above: neither asks you to pay down a whole file for a two-line change.
+  Do not run `node tools/mutation/gate.js` itself locally: it runs every spec, for hours on a laptop. Do not
+  write the config by hand either; let the gate plan it:
   1. `node tools/mutation/gate.js --plan --base origin/master` prints the spans CI will mutate, writes CI's
      pass 1 config with the specs limited to one glob string (every spec in the changed files' folders;
      `--specs "<glob>"` to change it), and prints the command that runs it.
   2. Run that command (`node node_modules/@stryker-mutator/core/bin/stryker.js run .mutation-gate/…`).
   3. `node tools/mutation/gate.js --score` scores the report with CI's arithmetic. If pass 1 left a mutant
-     alive it also prints CI's pass 2 command for those lines; run it, then `--score` again.
-  Do not run `node tools/mutation/gate.js` itself locally: it runs every spec, for hours on a laptop.
-  Report the mutation score of the changed code; kill every surviving mutant with an assertion or explain it.
-  This matches the coverage gate above: neither asks you to pay down a whole file for a two-line change.
+     alive, or skipped a static one, it also prints CI's pass 2 command for those lines; run it, then
+     `--score` again.
   - **CI measures it on every pull request.** The `mutation` workflow runs `node tools/mutation/gate.js`
     over the lines the PR adds or edits in `src/**/*.ts` (specs excluded). It fails when that code scores below
     `MUTATION_THRESHOLD` (80%), when the change edits more than `MUTATION_MAX_LINES` source lines, or when
@@ -464,10 +465,11 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
     only the specs it saw cover a mutant, and specs that reach the code through async work or a store
     subscription are missed, so mutants they kill come back Survived. The gate reruns the lines of every
     mutant the first pass left alive with `coverageAnalysis: all`, and `--score` plans that pass for you.
-  - **Static mutants are not measured.** Pass 1 sets `ignoreStatic`: a mutant only module loading runs (a
-    top-level constant) has no covering spec, so StrykerJS would reload Karma and rerun every spec for it.
-    It is reported Ignored and listed as excused with the reason "Static mutant". Keep decisions out of
-    module scope if you want them measured.
+  - **Static mutants are measured in pass 2.** Pass 1 sets `ignoreStatic`: a mutant only module loading
+    runs (a top-level constant) has no covering spec, so StrykerJS would reload Karma and rerun every spec
+    for it in the middle of pass 1. Pass 1 skips it instead, and pass 2 reruns its line with every spec,
+    like a survivor's. It is never excused: a top-level constant a function reads is as killable as the
+    function.
   - **Explain a mutant no test can kill in the code, not in a lower threshold.** For an equivalent mutant
     (it behaves exactly like the original, such as `value < min` → `value <= min` in a clamp), put
     ``// mutation-gate equivalent `value <= min`: <reason>`` on its line or up to three lines above it. Each

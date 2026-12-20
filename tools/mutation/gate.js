@@ -29,10 +29,11 @@
 // A mutant either pass kills counts as killed.
 //
 // Pass 1 sets `ignoreStatic`. A static mutant is one only module loading runs (a top-level
-// constant, say): no spec covers it, so StrykerJS reloads Karma and reruns every spec for it,
-// about 2,700 of them. StrykerJS marks it Ignored instead, and the summary lists it as excused
-// with the reason "Static mutant". StrykerJS accepts the option only with perTest coverage, so
-// pass 2 (coverageAnalysis "all") runs without it.
+// constant, say): no spec covers it, so StrykerJS would reload Karma and rerun every spec for it
+// in the middle of pass 1. With the option, pass 1 marks it Ignored and moves on, and pass 2
+// reruns its line with every spec, as it does a survivor's. It is measured, never excused: a
+// top-level constant a function reads is as killable as the function. StrykerJS accepts the
+// option only with perTest coverage, so pass 2 (coverageAnalysis "all") runs without it.
 //
 // Settings (environment, so the workflow states them where a reviewer sees them):
 //   MUTATION_THRESHOLD    lowest passing score of the changed code, in percent (80)
@@ -55,6 +56,8 @@ const NOT_SOURCE = /\.spec\.ts$|\.d\.ts$|^src\/environments\/|^src\/main\.ts$|^s
 const STRYKER_BIN = 'node_modules/@stryker-mutator/core/bin/stryker.js';
 const PASS1 = 'pass1-per-test';
 const PASS2 = 'pass2-all-tests';
+// StrykerJS's reason for a static mutant it skipped because `ignoreStatic` was on.
+const STATIC_SKIPPED = /^Static mutant\b/;
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -159,10 +162,17 @@ function runStryker(name, files, coverageAnalysis) {
   return run.status === 0 && fs.existsSync(reportFile) ? 'ok' : 'failed';
 }
 
-/** The lines of every mutant pass 1 left alive, as { path: ranges }. */
+/**
+ * The lines pass 2 reruns, as { path: ranges }: every mutant pass 1 left alive, and every static
+ * mutant pass 1 skipped under `ignoreStatic`. A static mutant can still change what a spec sees
+ * (a top-level constant a function reads), so it is measured, never excused.
+ */
 function survivorLines(report, changedFiles) {
   const alive = collectMutants([report], changedFiles).filter(
-    (m) => m.status === 'Survived' || m.status === 'NoCoverage',
+    (m) =>
+      m.status === 'Survived' ||
+      m.status === 'NoCoverage' ||
+      (m.status === 'Ignored' && STATIC_SKIPPED.test(m.reason)),
   );
   const files = {};
   for (const m of alive) (files[m.path] ||= []).push([m.line, m.endLine]);
@@ -239,17 +249,19 @@ function score() {
   const changed = readJson(changedFile);
   const reports = [readJson(pass1)];
   const pass2 = path.join(out, `${PASS2}.json`);
+  let pending = false;
   if (fs.existsSync(pass2)) reports.push(readJson(pass2));
   else {
     const again = survivorLines(reports[0], changed.files);
-    if (Object.keys(again).length) {
+    pending = Object.keys(again).length > 0;
+    if (pending) {
       const pass1Config = readJson(path.join(out, `${PASS1}.config.json`));
       const specs = pass1Config.karma.ngConfig.testArguments.include;
       const { configFile } = writeConfig(PASS2, again, 'all', specs);
       console.log(
-        `Pass 1 left mutants alive. CI reruns their lines with coverageAnalysis "all". Run from ${ROOT}:\n` +
+        `Pass 1 left mutants alive or skipped static ones. CI reruns their lines with coverageAnalysis "all". Run from ${ROOT}:\n` +
           `  ${strykerCommand(configFile)}\n` +
-          `Then --score again. Pass 1 alone scores:\n`,
+          `Then --score again. Pass 1 alone scores (not CI's verdict until pass 2 has run):\n`,
       );
     }
   }
@@ -263,7 +275,8 @@ function score() {
     readSource,
   });
   console.log(result.markdown);
-  return result.pass ? 0 : 1;
+  // Until pass 2 has run, a pass here is not CI's: a skipped static mutant is still unmeasured.
+  return result.pass && !pending ? 0 : 1;
 }
 
 const outArg = () => (opt('out') ? ` --out ${opt('out')}` : '');

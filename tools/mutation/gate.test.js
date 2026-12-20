@@ -52,6 +52,30 @@ test('reruns the full lines of every mutant pass 1 left alive, and nothing it ki
   });
 });
 
+test('reruns the line of a static mutant pass 1 skipped, but not of one a comment excused', () => {
+  const ignored = (line, statusReason) => ({
+    mutatorName: 'StringLiteral',
+    replacement: '""',
+    location: { start: { line, column: 1 }, end: { line, column: 9 } },
+    status: 'Ignored',
+    statusReason,
+  });
+  const report = {
+    files: {
+      'src/a.ts': {
+        source: '',
+        mutants: [
+          // StrykerJS 10.1.1's own wording for a mutant ignoreStatic skipped.
+          ignored(2, 'Static mutant (and "ignoreStatic" was enabled)'),
+          ignored(5, 'the label text is not a decision'),
+          ignored(8, undefined),
+        ],
+      },
+    },
+  };
+  assert.deepEqual(survivorLines(report, { 'src/a.ts': [[1, 20]] }), { 'src/a.ts': [[2, 2]] });
+});
+
 test('limits the specs to one glob over the changed folders, a nested folder inside its parent', () => {
   assert.equal(specGlob({ 'src/app/a/x.ts': [], 'src/app/a/y.ts': [] }), 'src/app/a/**/*.spec.ts');
   assert.equal(
@@ -126,7 +150,8 @@ test('a base config with no karma section still gets the browser and the spec gl
 });
 
 // Stands in for StrykerJS, the boundary the gate does not own: it records the config it was
-// given and writes a report in which pass 1 leaves line 3 without coverage and pass 2 kills it.
+// given and writes a report in which pass 1 leaves line 3 without coverage, skips line 2 as a
+// static mutant when ignoreStatic is on (as StrykerJS does), and pass 2 kills both.
 const FAKE_STRYKER = `
 const fs = require('node:fs');
 if (process.argv[2] !== 'run') process.exit(1);
@@ -137,9 +162,12 @@ const lines = config.mutate.flatMap((span) => {
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 });
 const mutants = lines.map((line) => {
-  const status = line === 3 && config.coverageAnalysis === 'perTest' ? 'NoCoverage' : 'Killed';
+  const pass1 = config.coverageAnalysis === 'perTest';
+  const skipped = pass1 && line === 2 && config.ignoreStatic === true;
+  const status = pass1 && line === 3 ? 'NoCoverage' : skipped ? 'Ignored' : 'Killed';
+  const statusReason = skipped ? 'Static mutant (and "ignoreStatic" was enabled)' : undefined;
   return { id: String(line), mutatorName: 'ArithmeticOperator', replacement: line + ' * 2',
-    location: { start: { line, column: 1 }, end: { line, column: 5 } }, status };
+    location: { start: { line, column: 1 }, end: { line, column: 5 } }, status, statusReason };
 });
 fs.writeFileSync(config.jsonReporter.fileName, JSON.stringify({ schemaVersion: '1',
   thresholds: { high: 80, low: 60 }, files: { 'src/app/a/x.ts': { language: 'typescript', source: '', mutants } } }));
@@ -263,7 +291,7 @@ test('--score writes pass 2 for the lines pass 1 left alive, then scores both pa
 
   const first = gate(['--score']);
   assert.equal(first.status, 1);
-  assert.match(first.stdout, /^Pass 1 left mutants alive\./m);
+  assert.match(first.stdout, /^Pass 1 left mutants alive or skipped static ones\./m);
   assert.match(first.stdout, /stryker\.js run \.mutation-gate\/pass2-all-tests\.config\.json/);
   assert.match(first.stdout, /Mutation score: 50%/);
   const pass2 = read('.mutation-gate/pass2-all-tests.config.json');
@@ -279,6 +307,38 @@ test('--score writes pass 2 for the lines pass 1 left alive, then scores both pa
   assert.equal(second.status, 0, second.stdout);
   assert.match(second.stdout, /Mutation score: 100%/);
   assert.doesNotMatch(second.stdout, /pass2-all-tests\.config\.json/);
+});
+
+test('--score measures a static mutant in pass 2, so one no spec kills fails the gate', (t) => {
+  const { root, gate, read } = fixtureRepo(t);
+  const out = path.join(root, '.mutation-gate');
+  gate(['--plan', '--base', 'HEAD']);
+  const skipped = {
+    ...mutant(3, 'Ignored'),
+    statusReason: 'Static mutant (and "ignoreStatic" was enabled)',
+  };
+  fs.writeFileSync(
+    path.join(out, 'pass1-per-test.json'),
+    JSON.stringify(report(mutant(2, 'Killed'), skipped)),
+  );
+  const first = gate(['--score']);
+  // Pass 1 alone scores 100% (the static mutant is not scored yet), but that is not a verdict.
+  assert.match(first.stdout, /Mutation score: 100%/);
+  assert.equal(first.status, 1, first.stdout);
+  assert.match(first.stdout, /not CI's verdict until pass 2 has run/);
+  assert.match(first.stdout, /stryker\.js run \.mutation-gate\/pass2-all-tests\.config\.json/);
+  assert.deepEqual(read('.mutation-gate/pass2-all-tests.config.json').mutate, [
+    'src/app/a/x.ts:3-3',
+  ]);
+
+  fs.writeFileSync(
+    path.join(out, 'pass2-all-tests.json'),
+    JSON.stringify(report(mutant(3, 'Survived'))),
+  );
+  const second = gate(['--score']);
+  assert.equal(second.status, 1, second.stdout);
+  assert.match(second.stdout, /Mutation score: 50%/);
+  assert.match(second.stdout, /0 excused/);
 });
 
 test('--score plans no pass 2 when pass 1 killed everything', (t) => {
@@ -304,7 +364,7 @@ test('--score without a plan, or with a plan but no pass 1 report, says to run t
   assert.match(run.stdout, /No plan report in .*\. Run --plan, then the command it prints\./);
 });
 
-test('the gate runs pass 1 with ignoreStatic on every changed line, then pass 2 on the survivors', (t) => {
+test('the gate runs pass 1 with ignoreStatic, then pass 2 on the survivors and skipped statics', (t) => {
   const { root, gate } = fixtureRepo(t);
   const run = gate(['--base', 'HEAD']);
   assert.equal(run.status, 0, run.stdout + run.stderr);
@@ -318,9 +378,10 @@ test('the gate runs pass 1 with ignoreStatic on every changed line, then pass 2 
   assert.equal(calls[0].coverageAnalysis, 'perTest');
   assert.equal(calls[0].ignoreStatic, true);
   assert.equal(calls[0].karma.ngConfig, undefined);
-  assert.deepEqual(calls[1].mutate, ['src/app/a/x.ts:3-3']);
+  assert.deepEqual(calls[1].mutate, ['src/app/a/x.ts:2-3']);
   assert.equal(calls[1].coverageAnalysis, 'all');
   assert.equal('ignoreStatic' in calls[1], false);
   const summary = fs.readFileSync(path.join(root, '.mutation-gate', 'summary.md'), 'utf8');
-  assert.match(summary, /Mutation score: 100%/);
+  assert.match(summary, /Mutation score: 100%\*\* \(threshold 80%\)\. 2 killed/);
+  assert.match(summary, /0 excused/);
 });
