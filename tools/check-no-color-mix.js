@@ -14,16 +14,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const SRC = path.join(__dirname, '..', 'src');
+const { stripComments } = require('./strip-comments');
 
-/** Comments become blanks of the same shape, so line numbers survive. */
-function stripComments(text) {
-  const blank = (c) => c.replace(/[^\n]/g, ' ');
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, blank)
-    .replace(/<!--[\s\S]*?-->/g, blank)
-    .replace(/(?<!\S)\/\/[^\n]*/g, blank);
-}
+const SRC = path.join(__dirname, '..', 'src');
 
 /** Every `color-mix(` use in a set of { file, text }: { file, line }. */
 function findColorMix(sources) {

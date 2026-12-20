@@ -117,6 +117,10 @@
   // Where the page starts: the bottom edge of the bar and its status line. Everything pinned
   // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
+  // A detail page's header rail on a short landscape screen (styles/_detail-page
+  // `detail-rail-grid`, MtgEngine#534): a back button and a two-word title on one row, and
+  // two actions side by side under them.
+  --detail-rail-w: clamp(240px, 40vw, 340px);
 
   // The shared spacing step between a control and the edge of what it sits beside. One step
   // so far: the rest of the --space-* scale arrives with the token layer (MtgEngine#80).
@@ -228,6 +232,13 @@
   @include touch {
     --ctl-h: #{$tap-min};
   }
+}
+
+// At large text the rail's labels outgrow a third of the screen: "← Community Decks" ran
+// into the cards' column and the binder's two-up actions spilled past the rail's left edge.
+// Half the width holds them as a 320px phone's column does.
+:root[data-large-text] {
+  --detail-rail-w: clamp(280px, 50vw, 420px);
 }
 
 // ---- Reset ------------------------------------------------
@@ -4667,7 +4678,6 @@ app-deck-detail {
       transition-delay: 0s;
       width: 300px;
       border-left: 1px solid var(--border-dim);
-      overflow-y: auto;
 
       // Same reasoning as the card search panel: at 375px a 300-380px drawer leaves the
       // board a sliver, clips its own header (and the close button in it), and reads as
@@ -4685,6 +4695,20 @@ app-deck-detail {
         @include safe-area-padding((bottom));
       }
     }
+  }
+
+  .side-panel-header {
+    @include drawer-header;
+  }
+
+  // Only the body scrolls (MtgEngine#547). The whole drawer used to, so once the content ran
+  // past the fold the title and the close button scrolled away with it. Same split as the
+  // other drawers (mana, suggest): a fixed header over a body that takes the rest. A scroll
+  // container's automatic minimum height is 0, so the body shrinks to the drawer unasked.
+  .side-panel-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    scrollbar-color: var(--border-subtle) transparent;
 
     &::-webkit-scrollbar {
       width: 4px;
@@ -4696,10 +4720,6 @@ app-deck-detail {
       background: var(--border-subtle);
       border-radius: 2px;
     }
-  }
-
-  .side-panel-header {
-    @include drawer-header;
   }
 
   .side-panel-title {
@@ -5420,21 +5440,27 @@ app-deck-detail {
   .cp-portrait-actions {
     // View details on its own row, Change and Remove as a pair under it: no control alone
     // on a row with room beside it, and the destructive one next to its own opposite.
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    // The pair shares the row in equal halves while both labels fit; when they do not (large
+    // text, a wide face, a narrow phone) the row wraps and each takes the full width, so a
+    // label never runs past its button (MtgEngine#547). A button grows from 0 but never
+    // shrinks below its own label, which is what makes the row wrap instead of clip. Just
+    // before they stack, the wider label keeps its own width and the other takes the rest.
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     padding: 8px 0 0;
 
-    > :first-child {
-      grid-column: 1 / -1;
-    }
-
     > * {
-      min-width: 0;
+      flex: 1 1 0;
+      min-width: max-content;
 
       @include touch {
         min-height: $tap-min;
       }
+    }
+
+    > :first-child {
+      flex-basis: 100%;
     }
   }
 

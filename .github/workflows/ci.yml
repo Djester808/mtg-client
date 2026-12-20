@@ -80,6 +80,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node tools/check-no-color-mix.js
 
+      - name: No literal colours in tokenised stylesheets
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/check-literal-colours.js
+
       - name: Shared treatments
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
         run: node tools/check-shared-treatments.js --base "$DIFF_BASE"
