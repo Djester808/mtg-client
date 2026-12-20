@@ -1152,8 +1152,6 @@ app-card-grid-filters.ctl-panel {
     @include ctl-button;
     min-width: var(--ctl-h);
     padding: 0 var(--ctl-pad-x-tight);
-    letter-spacing: normal;
-    text-transform: none;
 
     &.is-active {
       @include ctl-on;
