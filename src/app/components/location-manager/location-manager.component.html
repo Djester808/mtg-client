@@ -1,0 +1,114 @@
+<div class="lm-overlay" (click)="close()">
+  <section
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lm-title"
+    appDialogFocus
+    [returnFocusTo]="returnFocusTo"
+    (click)="$event.stopPropagation()"
+    (keydown.escape)="escape(); $event.stopPropagation()"
+  >
+    <header>
+      <h2 id="lm-title">Manage locations</h2>
+      <button type="button" aria-label="Close manage locations" (click)="close()">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </header>
+    <ng-container *ngIf="locations.list() as list">
+      <p class="lm-lead" *ngIf="list.length">
+        {{ list.length }} of {{ cap }} locations.<ng-container *ngIf="list.length >= cap">
+          Delete one to make room for a new location.</ng-container
+        >
+      </p>
+      <input
+        #find
+        class="lm-find"
+        type="search"
+        placeholder="Find a location"
+        aria-label="Find a location"
+        autocomplete="off"
+        maxlength="64"
+        *ngIf="list.length"
+        [value]="query()"
+        (input)="query.set(find.value)"
+      />
+    </ng-container>
+    <p role="status" *ngIf="locations.loading()">Loading locations…</p>
+    <p role="alert" *ngIf="locations.error() as problem">
+      {{ problem }}
+      <button type="button" appNeedsConnection (click)="locations.load()">Try again</button>
+    </p>
+    <p *ngIf="locations.list()?.length === 0">
+      No locations yet. Create one from a card’s Location field.
+    </p>
+    <p *ngIf="locations.list()?.length && !shown().length">No location matches “{{ query() }}”.</p>
+    <p class="lm-status" role="status">{{ status() }}</p>
+    <p role="alert" *ngIf="failure()">{{ failure() }}</p>
+    <ul class="lm-rows" *ngIf="shown().length" aria-label="Locations">
+      <li
+        *ngFor="let item of shown(); trackBy: trackId"
+        [class.is-editing]="editing()?.id === item.id"
+      >
+        <form
+          class="lm-rename"
+          *ngIf="editing()?.id === item.id; else view"
+          (submit)="$event.preventDefault(); rename(name.value)"
+        >
+          <input
+            #name
+            type="text"
+            maxlength="64"
+            autocomplete="off"
+            [value]="item.name"
+            [attr.aria-label]="'New name for ' + item.name"
+            [attr.aria-invalid]="problem() ? 'true' : null"
+            [attr.aria-describedby]="problem() ? 'lm-problem' : null"
+            [readOnly]="busy() === item.id"
+          />
+          <p id="lm-problem" class="lm-problem" role="alert" *ngIf="problem()">{{ problem() }}</p>
+          <div class="lm-actions">
+            <button type="button" class="lm-cancel" (click)="stopEdit()">Cancel</button>
+            <button type="submit" class="lm-save" [appNeedsConnection]="busy() === item.id">
+              {{ busy() === item.id ? 'Saving…' : 'Save name' }}
+            </button>
+          </div>
+        </form>
+        <ng-template #view>
+          <span class="lm-name" dir="auto">{{ item.name }}</span>
+          <button
+            type="button"
+            class="lm-icon"
+            [attr.data-rename]="item.id"
+            [attr.aria-label]="'Rename ' + item.name"
+            title="Rename"
+            [appNeedsConnection]="!!busy()"
+            (click)="startEdit(item)"
+          >
+            <i class="bi bi-pencil" aria-hidden="true"></i>
+          </button>
+          <button
+            type="button"
+            class="lm-icon lm-delete"
+            [class.is-loading]="busy() === item.id"
+            [attr.aria-label]="'Delete ' + item.name"
+            title="Delete"
+            [appNeedsConnection]="!!busy()"
+            (click)="askDelete(item)"
+          >
+            <i class="bi bi-trash3" aria-hidden="true"></i>
+          </button>
+        </ng-template>
+      </li>
+    </ul>
+  </section>
+</div>
+<app-confirm-dialog
+  *ngIf="pending() as item"
+  [raised]="true"
+  heading="Delete location?"
+  [subject]="item.name"
+  [message]="message()"
+  confirmLabel="Delete location"
+  (confirmed)="confirmDelete()"
+  (cancelled)="cancelDelete()"
+></app-confirm-dialog>

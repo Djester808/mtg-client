@@ -1,6 +1,6 @@
-@use '../../../styles/breakpoints' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/controls' as *;
+@use 'location-sheet' as *;
 
 @include dialog-keyframes;
 // The trigger matches the app-select-menu triggers it sits under in Owned details: the shared
@@ -12,44 +12,23 @@
   gap: 6px;
   align-items: center;
   text-align: left;
-  .bi-chevron-down {
+  // A 64-character name wraps instead of ending in "…": a touch screen never shows the title
+  // tooltip (MtgEngine#513). One line still fits --ctl-h; more lines grow the trigger.
+  padding-block: 6px;
+  .bi {
     flex: none;
+  }
+  .bi-chevron-down {
     font-size: calc(9px * var(--text-scale, 1));
   }
   span {
     flex: 1;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 .place-overlay {
-  @include dialog-overlay;
-  z-index: 1500;
-  section {
-    @include dialog-panel;
-    height: min(460px, 88dvh);
-  }
-  header {
-    @include dialog-header;
-  }
-  header button,
-  p button {
-    @include ctl-button;
-  }
-  header button {
-    width: var(--ctl-h);
-  }
-  p {
-    margin: 6px 16px;
-    color: var(--text-secondary);
-    overflow-wrap: anywhere;
-  }
-  input {
-    @include ctl-field;
-    flex: none;
-    margin: 14px 16px 8px;
-  }
+  @include location-sheet;
   .choices {
     overflow: auto;
     min-height: 0;
@@ -84,17 +63,5 @@
   .is-key-active {
     box-shadow: inset 3px 0 var(--accent);
     background: var(--bg-hover);
-  }
-  @include upto($bp-phone) {
-    align-items: flex-end;
-    padding-bottom: 0;
-    section {
-      width: 100%;
-      border-radius: 16px 16px 0 0;
-      padding-bottom: env(safe-area-inset-bottom);
-    }
-    input {
-      font-size: max(16px, calc(var(--ctl-font-size) * var(--text-scale, 1)));
-    }
   }
 }

@@ -50,6 +50,8 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
   const trigger = page.getByRole('button', { name: 'Location: Box 0' });
   const search = page.getByRole('combobox', { name: 'Find or create a location' });
   const last = page.getByRole('option', { name: locations[199].name });
+  // A one-line name keeps the trigger at exactly --ctl-h (MtgEngine#513).
+  expect(await trigger.evaluate((el) => el.getBoundingClientRect().height)).toBe(desktop ? 36 : 44);
   for (const width of desktop ? [1280] : [375, 320]) {
     await page.setViewportSize({ width, height: desktop ? 800 : width === 320 ? 568 : 667 });
     await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
@@ -78,6 +80,20 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
   await expect(
     page.getByRole('button', { name: 'Location: ' + locations[199].name }),
   ).toBeFocused();
+  // MtgEngine#513: the 64-character name wraps on the trigger instead of ending in "…", and
+  // the chevron stays inside. A touch screen never shows the title tooltip.
+  const chosen = page.getByRole('button', { name: 'Location: ' + locations[199].name });
+  const fit = await chosen.evaluate((button) => {
+    const label = button.querySelector('span')!;
+    const chevron = button.querySelector('.bi-chevron-down')!.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    return {
+      clipped: label.scrollWidth - label.clientWidth,
+      ellipsis: getComputedStyle(label).textOverflow,
+      chevronInside: chevron.right <= box.right && chevron.left >= box.left,
+    };
+  });
+  expect(fit).toEqual({ clipped: 0, ellipsis: 'clip', chevronInside: true });
   expect(writes).toHaveLength(0);
   await page.getByRole('button', { name: 'Save card details' }).click();
   await expect.poll(() => writes.length).toBe(1);

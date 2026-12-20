@@ -24,6 +24,7 @@ import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-men
 import { CollectionCardDto } from '../../models/collection.models';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { LocationSelectComponent } from '../location-select/location-select.component';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 
 @Component({
   selector: 'app-collection-metadata',
@@ -34,6 +35,7 @@ import { LocationSelectComponent } from '../location-select/location-select.comp
     SelectMenuComponent,
     LanguageOptionsPipe,
     LocationSelectComponent,
+    NeedsConnectionDirective,
   ],
   templateUrl: './collection-metadata.component.html',
   styleUrls: ['./collection-metadata.component.scss'],
@@ -54,6 +56,7 @@ export class CollectionMetadataComponent implements OnChanges {
     return this.language === this.originalLanguage ? this.originalLocation : undefined;
   }
   @Output() readonly languageChanged = new EventEmitter<string>();
+  @Output() readonly locationRemoved = new EventEmitter<string>();
   finish = 'nonfoil';
   private finishMemo: {
     row: CollectionCardDto | null;
@@ -139,6 +142,15 @@ export class CollectionMetadataComponent implements OnChanges {
   tagDraft = '';
   private generation = 0;
   constructor(private api: CollectionMetadataApiService) {}
+  /**
+   * The server cleared a deleted location from its cards: this row has none now, and a pending
+   * choice of it would only be refused on Save. The page learns of it to refetch its rows.
+   */
+  removedLocation(id: string) {
+    if (this.originalLocation === id) this.originalLocation = null;
+    if (this.locationDraft === id) this.locationDraft = undefined;
+    this.locationRemoved.emit(id);
+  }
   /** A merged finish can keep extra tags. Only adding another requires space. */
   get tagsOver(): number {
     return this.tags.length - this.maxTags;

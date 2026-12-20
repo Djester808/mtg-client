@@ -120,6 +120,28 @@ describe('CollectionBulkToolsComponent Set location', () => {
     http.expectNone('/api/collections/col/cards/bulk');
   });
 
+  it('asks again when the chosen location is deleted, and keeps it when another one is', async () => {
+    await open(['r1', 'r2']);
+    await chooseTab('location');
+    await pick('Trade box');
+    const locations = TestBed.inject(StorageLocationsService);
+    const remove = async (id: string) => {
+      locations.remove(id).subscribe();
+      http.expectOne({ method: 'DELETE', url: `/api/storage-locations/${id}` }).flush(null);
+      await settle();
+    };
+
+    await remove('box-1');
+    expect(trigger().getAttribute('aria-label')).toBe('Location: Trade box');
+    expect(submit().disabled).toBeFalse();
+
+    await remove('box-2');
+    expect(trigger().getAttribute('aria-label')).toBe('Location: Choose one');
+    expect(submit().disabled).toBeTrue();
+    fixture.componentInstance.apply();
+    http.expectNone('/api/collections/col/cards/bulk');
+  });
+
   it('clears the location with a null id once No location is chosen, and says so', async () => {
     await open(['r1']);
     await chooseTab('location');

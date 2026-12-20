@@ -347,6 +347,15 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     );
   }
 
+  /**
+   * A location deleted from the card modal left its cards with none (MtgEngine#440): a filter
+   * on it would match nothing, and the rows on screen still name it, so the page is fetched again.
+   */
+  locationRemoved(id: string): void {
+    if (this.filters.location === id) this.filters.location = '';
+    this.refreshDetails(this.collectionId);
+  }
+
   /** Stable tile identity so a moved card's tile leaves without re-rendering the rest. */
   trackByCardId = (_: number, card: CollectionCardDto): string => card.id;
   /** Sections are re-cut on every filter change; the key keeps a surviving one in place. */
