@@ -193,10 +193,10 @@ describe('price-chart', () => {
         anchor: 'start',
         text: '$0.22',
       });
-      // "$0.22" at 1.302x text is just under the 50px between the dot's gap and the edge.
-      expect(buildPriceChart(rising, 'Non-foil', 276, 1.302).series[0].endLabel!.anchor).toBe(
-        'start',
-      );
+      // At 1.30208…x text "$0.22" is exactly the 50px between the dot's gap and the edge.
+      const edge = buildPriceChart(rising, 'Non-foil', 276, 1.3020833333333333).series[0];
+      expect(edge.end!.x + 8 + 5 * 0.64 * 12 * 1.3020833333333333).toBe(276);
+      expect(edge.endLabel!.anchor).toBe('start');
     });
 
     it('goes inside, ending at the dot above a rising line, when it would pass the edge', () => {
@@ -224,6 +224,32 @@ describe('price-chart', () => {
       ).series[0];
       expect(s.end!.y).toBe(14);
       expect(s.endLabel!.y).toBe(14 + 8 + 24);
+    });
+
+    it('goes above the dot when the gap and one line of text fit exactly, and not 3px less', () => {
+      const at = (end: number) =>
+        buildPriceChart(
+          [point('2026-11-01', 100), point('2026-11-15', 0), point('2026-11-30', end)],
+          'Non-foil',
+          276,
+          2,
+        ).series[0];
+      const fits = at(88);
+      expect(fits.end!.y).toBe(8 + 24);
+      expect(fits.endLabel!.y).toBe(fits.end!.y - 8);
+      const short = at(90);
+      expect(short.end!.y).toBe(29);
+      expect(short.endLabel!.y).toBe(29 + 8 + 24);
+    });
+
+    it('goes above the dot when the line runs flat into it', () => {
+      const s = buildPriceChart(
+        [point('2026-11-01', 0.25), point('2026-11-15', 0.22), point('2026-11-30', 0.22)],
+        'Non-foil',
+        276,
+        2,
+      ).series[0];
+      expect(s.endLabel!.y).toBe(s.end!.y - 8);
     });
   });
 
