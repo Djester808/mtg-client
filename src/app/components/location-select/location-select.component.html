@@ -3,8 +3,8 @@
   class="place"
   aria-haspopup="dialog"
   [title]="label"
-  [disabled]="disabled"
-  [attr.aria-label]="'Location: ' + label"
+  [appNeedsConnection]="disabled"
+  [attr.aria-label]="name + ': ' + label"
   (click)="open()"
 >
   <i class="bi bi-box-seam" aria-hidden="true"></i>
