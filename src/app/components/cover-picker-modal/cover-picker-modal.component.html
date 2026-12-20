@@ -25,12 +25,11 @@
     </div>
 
     <div class="cp-search-wrap relative flex items-center px-6 pt-3.5 pb-2.5">
-      <span
-        class="cp-search-icon absolute left-[38px] text-parchment-faint text-[length:calc(18px*var(--text-scale,1))] pointer-events-none"
+      <span class="cp-search-icon absolute text-parchment-faint pointer-events-none"
         ><i class="bi bi-search" aria-hidden="true"></i
       ></span>
       <input
-        class="cp-search-input w-full bg-raised border border-solid border-subtle rounded-lg text-parchment font-body text-[length:calc(14px*var(--text-scale,1))] py-[9px] pl-9 pr-3.5 outline-none transition-[border-color] duration-200"
+        class="cp-search-input w-full bg-raised border border-solid border-subtle rounded-lg text-parchment font-body text-[length:calc(14px*var(--text-scale,1))] py-[9px] pr-3.5 outline-none transition-[border-color] duration-200"
         type="text"
         aria-label="Search any card by name"
         [(ngModel)]="searchText"

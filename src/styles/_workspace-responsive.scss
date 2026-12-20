@@ -40,6 +40,12 @@
   }
 }
 
+/// A header's title on a row of its own under the back button.
+@mixin title-own-row {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
 @mixin workspace-layouts {
   // When a large title and Insights fill the viewport, scroll the shell to
   // keep all controls reachable and reserve a usable area for the cards.
@@ -102,6 +108,8 @@
     .header-name,
     .header-desc {
       white-space: normal;
+    }
+    .header-desc {
       overflow-wrap: anywhere;
     }
     .header-right {
@@ -159,7 +167,7 @@
     }
     .header-name {
       white-space: normal;
-      overflow-wrap: anywhere;
+      @include title-fit(19px, $rename-reserve);
     }
     .rename-btn {
       opacity: 1;
@@ -238,8 +246,17 @@
         grid-row: 1;
       }
       .header-name {
-        font-size: calc(17px * var(--text-scale, 1));
+        // Below $bp-nav the title's box is narrow: wraps between words, shrinks before it cuts.
+        @include title-fit(17px);
         line-height: 1.25;
+      }
+      // At large text on a phone the back button leaves the name a column of about 70px: it
+      // takes the full row under the button instead, as it does in the landscape rail, so a
+      // word breaks only when it is wider than the row (MtgEngine#550).
+      @include upto($bp-phone) {
+        html[data-large-text] & .header-title {
+          @include title-own-row;
+        }
       }
       .header-center > :not(.header-title),
       .header-right {
@@ -336,7 +353,7 @@
           grid-row: 2;
         }
         .header-name {
-          font-size: calc(16px * var(--text-scale, 1));
+          @include title-fit(16px, $rename-reserve);
           line-height: 1.25;
         }
         .header-labeled-group:has(.format-caret) {
@@ -540,8 +557,7 @@
       // At large text the back button alone is most of the rail, and the name beside it broke
       // a letter a line. It takes the full row under the button instead.
       html[data-large-text] app-collection-detail > .detail-shell > .detail-header .header-title {
-        grid-column: 1 / -1;
-        grid-row: 2;
+        @include title-own-row;
       }
       // Insights opens over the cards' column top, so the cards take the row under it.
       app-collection-detail > .detail-shell.detail-shell:has(> app-collection-insights) {

@@ -316,17 +316,16 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     width: 100%;
     max-width: 460px;
     margin: 0 auto;
+    // An 18px glyph, 8px clear of the text; the shared field draws and pads from these.
+    @include search-glyph(18px, 8px);
   }
 
   .filter-input {
     font-size: calc(15px * var(--text-scale, 1));
-    padding: 11px 16px 11px 38px;
+    padding-block: 11px;
+    padding-right: 16px;
     // Ellipsis rather than a hard cut once the box is narrower than its placeholder.
     text-overflow: ellipsis;
-  }
-
-  .filter-icon {
-    font-size: calc(18px * var(--text-scale, 1));
   }
 }
 

@@ -1,4 +1,7 @@
 @use '../../../styles/detail-page' as *;
+
+// The search row's side padding: the glyph is placed from it.
+$cp-pad-x: 24px;
 .cp-overlay {
   position: fixed;
   inset: 0;
@@ -77,17 +80,19 @@
 }
 
 .cp-search-wrap {
+  // A 16px glyph 14px in from the text column's edge, 6px clear of the text.
+  @include search-glyph(16px, 6px, 14px);
   position: relative;
   display: flex;
   align-items: center;
-  padding: 14px 24px 10px;
+  padding: 14px $cp-pad-x 10px;
 }
 
 .cp-search-icon {
   position: absolute;
-  left: 38px;
+  left: calc(#{$cp-pad-x} + var(--search-glyph-inset));
   pointer-events: none;
-  font-size: calc(16px * var(--text-scale, 1));
+  font-size: var(--search-glyph);
   color: var(--text-dim);
 }
 
@@ -97,7 +102,7 @@
   background: var(--bg-raised);
   color: var(--text-primary);
   font-size: calc(14px * var(--text-scale, 1));
-  padding: 9px 14px 9px 36px;
+  padding: 9px 14px 9px var(--search-glyph-room);
   transition: border-color 0.2s;
 }
 

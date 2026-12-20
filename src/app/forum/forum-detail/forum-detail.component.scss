@@ -150,8 +150,8 @@ $fd-page-width: 1300px;
 }
 
 .header-text {
+  @include title-box;
   flex: 1;
-  min-width: 0;
 }
 
 .fd-commander-name {
@@ -200,7 +200,7 @@ $fd-page-width: 1300px;
 
 .header-title {
   font-family: var(--font-display);
-  font-size: calc(28px * var(--text-scale, 1));
+  @include title-fit(28px);
   font-weight: 700;
   letter-spacing: 0.05em;
   color: var(--text-primary);
