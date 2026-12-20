@@ -226,7 +226,7 @@ describe('HomeComponent — search flags', () => {
   const flagButtons = (): HTMLButtonElement[] =>
     Array.from(fixture.nativeElement.querySelectorAll('.search-flag-btn'));
   const clearButton = (): HTMLButtonElement | null =>
-    fixture.nativeElement.querySelector('.search-clear');
+    fixture.nativeElement.querySelector('button.search-clear');
 
   it('draws the clear control only while the field has text, as a button named "Clear search"', () => {
     expect(clearButton()).toBeNull();

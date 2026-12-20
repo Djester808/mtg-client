@@ -12,11 +12,15 @@ import { ROUTES } from './routes';
 
 // MtgEngine#601: the controls on home's search field. The clear control was a `<span>` with no
 // role, name or key; the three flags (Aa, \b, .*) announced nothing about being on; and above
-// the phone breakpoint a touch screen drew all four at 28 x 20 inside the field. Everything is
-// measured in DejaVu Sans (the face CI draws) and at every text size.
+// the phone breakpoint a touch screen drew all four at 28 x 20 inside the field (a mouse too,
+// MtgEngine#615). They are the shared `app-search-clear` and `app-search-toggles` now, the same
+// pieces the card search panel draws. Everything is measured in DejaVu Sans (the face CI draws)
+// and at every text size.
 
 const home = ROUTES.find((r) => r.id === 'home')!;
 const TAP = 44;
+/** `--ctl-h` with a mouse. */
+const MOUSE = 36;
 const FLAGS = ['Match case', 'Match whole word', 'Use regular expression'];
 
 /** Widths either side of $bp-phone (640), a tablet, and a desktop pane held by a touch screen. */
@@ -73,10 +77,12 @@ test('a screen reader hears each flag as a button that is on or off', async ({ p
   expect(off.map((f) => f.line.includes('[pressed]'))).toEqual([false, false, true]);
 });
 
-test('on a touch screen the clear control and every flag are a 44 x 44 target, in the field once there is room', async ({
+test('the clear control and every flag are a 44 x 44 target on touch or a phone and 36 x 36 with a mouse, in the field once there is room', async ({
   page,
 }, info) => {
-  test.skip(!info.project.use.hasTouch, 'a mouse screen keeps its small flags');
+  // MtgEngine#615: a mouse drew them at 28 x 20 and 14 x 14. They are the shared `--ctl-h`
+  // squares now: 36 px with a mouse from $bp-phone, 44 px on touch or below it.
+  const target = (width: number) => (info.project.use.hasTouch || width < 640 ? TAP : MOUSE);
   await field(page).fill('Kodama of the West Tree');
 
   await sweep(page, {
@@ -104,8 +110,12 @@ test('on a touch screen the clear control and every flag are a 44 x 44 target, i
       ).toEqual(['Clear search', ...FLAGS]);
 
       for (const c of read.controls) {
-        expect(c.right - c.left, `${c.name} width at ${where}`).toBeGreaterThanOrEqual(TAP);
-        expect(c.bottom - c.top, `${c.name} height at ${where}`).toBeGreaterThanOrEqual(TAP);
+        expect(c.right - c.left, `${c.name} width at ${where}`).toBeGreaterThanOrEqual(
+          target(width),
+        );
+        expect(c.bottom - c.top, `${c.name} height at ${where}`).toBeGreaterThanOrEqual(
+          target(width),
+        );
         expect(c.right, `${c.name} on screen at ${where}`).toBeLessThanOrEqual(width);
         if (width >= 640) {
           expect(c.left, `${c.name} inside the field at ${where}`).toBeGreaterThanOrEqual(

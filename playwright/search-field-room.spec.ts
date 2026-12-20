@@ -82,7 +82,7 @@ for (const host of HOSTS) {
   test(`${host.name}: the placeholder fits or ends in an ellipsis, and typed text stays clear of every button`, async ({
     page,
     context,
-  }) => {
+  }, info) => {
     await open(page, context, host);
     const input = page.locator(host.field);
     await expect(input).toBeVisible();
@@ -106,6 +106,12 @@ for (const host of HOSTS) {
       }
 
       // With a value typed the clear button joins the buttons the text must stay clear of.
+      // The Commander Hub searches as you type and redraws its search field when the search
+      // lands (MtgEngine#630), so the clear button is measured after that.
+      const searched =
+        host.route === 'commanders'
+          ? page.waitForResponse((r) => r.url().includes('/api/commanders/search'))
+          : Promise.resolve(null);
       await input.fill(LONG_VALUE);
       await settle(page);
       const typed = await read(page, host.field);
@@ -117,6 +123,27 @@ for (const host of HOSTS) {
         ).toBeGreaterThanOrEqual(typed.contentRight - 0.5);
       }
       expect(typed.overflow, `horizontal overflow at ${at}`).toBeLessThanOrEqual(0);
+
+      // #616: the clear button is the shared `--ctl-h` square on every host: 44 px on touch
+      // or a phone, 36 px with a mouse, inside its field, with a ring when the keyboard reaches it.
+      await searched;
+      await settle(page);
+      await expect(input).toHaveValue(LONG_VALUE);
+      const clear = input.locator('xpath=..').getByRole('button', { name: 'Clear search' });
+      const side = info.project.use.hasTouch || page.viewportSize()!.width < 640 ? 44 : 36;
+      const [btn, box] = await Promise.all([clear.boundingBox(), input.boundingBox()]);
+      expect([btn!.width, btn!.height], `clear button size at ${at}`).toEqual([side, side]);
+      expect(btn!.y, `clear button inside the field at ${at}`).toBeGreaterThanOrEqual(box!.y - 0.5);
+      expect(btn!.y + btn!.height, `clear button inside the field at ${at}`).toBeLessThanOrEqual(
+        box!.y + box!.height + 0.5,
+      );
+      await input.focus();
+      await page.keyboard.press('Tab');
+      await expect(clear, `Tab from the field reaches the clear button at ${at}`).toBeFocused();
+      expect(
+        await clear.evaluate((el) => getComputedStyle(el).outlineStyle),
+        `focus ring at ${at}`,
+      ).toBe('solid');
     }
   });
 }

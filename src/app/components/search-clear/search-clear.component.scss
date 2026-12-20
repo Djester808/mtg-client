@@ -1,0 +1,13 @@
+@use '../../../styles/controls' as *;
+
+// The host is the square its button fills; the field that draws it places the host.
+:host {
+  display: block;
+  flex-shrink: 0;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+}
+
+.search-clear {
+  @include ctl-in-field;
+}

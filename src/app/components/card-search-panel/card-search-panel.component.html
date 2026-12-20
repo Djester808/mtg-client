@@ -38,6 +38,7 @@
       />
     </svg>
     <input
+      #searchField
       class="search-input"
       type="text"
       [formControl]="searchText"
@@ -60,47 +61,21 @@
         {{ h }}
       </button>
     </div>
+    <!-- The flags, then the clear button at the field's edge: the order Home draws them in. -->
     <div class="search-flags">
-      <button
-        type="button"
-        class="search-clear"
+      <app-search-toggles
+        [matchCase]="matchCase"
+        [matchWord]="matchWord"
+        [useRegex]="useRegex"
+        (matchCaseToggled)="toggleMatchCase()"
+        (matchWordToggled)="toggleMatchWord()"
+        (useRegexToggled)="toggleUseRegex()"
+      ></app-search-toggles>
+      <app-search-clear
         *ngIf="searchText.value"
-        aria-label="Clear search"
-        title="Clear search"
-        (click)="searchText.setValue('')"
-      >
-        <i class="bi bi-x-lg" aria-hidden="true"></i>
-      </button>
-      <button
-        type="button"
-        class="search-flag-btn"
-        [attr.aria-pressed]="matchCase"
-        (click)="toggleMatchCase()"
-        aria-label="Match case"
-        title="Match case"
-      >
-        Aa
-      </button>
-      <button
-        type="button"
-        class="search-flag-btn"
-        [attr.aria-pressed]="matchWord"
-        (click)="toggleMatchWord()"
-        aria-label="Match whole word"
-        title="Match whole word"
-      >
-        \b
-      </button>
-      <button
-        type="button"
-        class="search-flag-btn"
-        [attr.aria-pressed]="useRegex"
-        (click)="toggleUseRegex()"
-        aria-label="Use regular expression"
-        title="Use regular expression"
-      >
-        .*
-      </button>
+        [field]="searchField"
+        (cleared)="searchText.setValue('')"
+      ></app-search-clear>
     </div>
   </div>
 </div>
