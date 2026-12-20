@@ -1,3 +1,4 @@
+import { ErrorHandler } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { SelectMenuComponent, SelectMenuOption } from './select-menu.component';
@@ -264,14 +265,73 @@ describe('SelectMenuComponent', () => {
     expect(highlighted()).toBe('Beta');
   });
 
-  it('scrolls the option it reaches into view', () => {
+  // The View panel is a scrolling popover, and its opening transform makes it the containing
+  // block of the fixed menu parked inside it. scrollIntoView scrolled that panel as well,
+  // which moved the trigger and closed the menu (MtgEngine#470).
+  it('scrolls only its option list to the option it reaches, never a panel around it', () => {
+    component.options = Array.from({ length: 20 }, (_, i) => ({
+      value: 'v' + i,
+      label: 'Option ' + i,
+    }));
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const panel = document.createElement('div');
+    panel.setAttribute('popover', 'manual');
+    panel.style.cssText =
+      'transform: translateZ(0); overflow: auto; inset: 0 auto auto 0; margin: 0; width: 300px; height: 120px;';
+    host.before(panel);
+    panel.append(host);
+    panel.showPopover();
+    try {
+      button().click();
+      fixture.detectChanges();
+      const list = panel.querySelector('.asm-menu') as HTMLElement;
+      const shown = (i: number) => {
+        const l = list.getBoundingClientRect();
+        const r = menuItems()[i].getBoundingClientRect();
+        return r.top >= l.top && r.bottom <= l.bottom;
+      };
+      expect(shown(19)).toBeFalse();
+      const items = menuItems();
+
+      key('ArrowDown');
+      key('ArrowDown');
+      expect(list.scrollTop).withContext('an option already in view').toBe(0);
+      // The first option past the bottom edge comes in flush with it, not further.
+      const next = items.findIndex((o) => o.offsetTop + o.offsetHeight > list.clientHeight);
+      while (component.activeIdx < next) key('ArrowDown');
+      expect(list.scrollTop).toBe(
+        items[next].offsetTop + items[next].offsetHeight - list.clientHeight,
+      );
+
+      key('End');
+      expect(shown(19)).toBeTrue();
+      expect(panel.scrollTop).toBe(0);
+      const end = list.scrollTop;
+      key('ArrowUp');
+      expect(list.scrollTop).withContext('an option already in view').toBe(end);
+
+      key('Home');
+      expect(shown(0)).toBeTrue();
+      expect(list.scrollTop).toBe(0);
+      expect(panel.scrollTop).toBe(0);
+    } finally {
+      panel.hidePopover();
+      panel.replaceWith(host);
+    }
+  });
+
+  it('takes Home and End quietly in an open menu that has no options yet', () => {
+    component.options = [];
+    fixture.detectChanges();
     button().click();
     fixture.detectChanges();
-    const spies = menuItems().map((o) => spyOn(o, 'scrollIntoView'));
+    // A throw inside a key listener reaches Angular's ErrorHandler, not the dispatcher.
+    const reported = spyOn(TestBed.inject(ErrorHandler), 'handleError');
     key('End');
-    expect(spies[2]).toHaveBeenCalledWith({ block: 'nearest' });
     key('Home');
-    expect(spies[0]).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(reported).not.toHaveBeenCalled();
+    expect(component.open).toBeTrue();
   });
 
   it('leaves Home and End alone while closed', () => {
@@ -540,15 +600,50 @@ describe('SelectMenuComponent', () => {
     }
   });
 
-  it('closes when the document scrolls while open', () => {
-    button().click();
-    fixture.detectChanges();
-    expect(component.open).toBeTrue();
+  it('stays open for a late page scroll that left the trigger where it was, and closes once it moves', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const spacer = document.createElement('div');
+    spacer.style.height = '10px';
+    host.before(spacer);
+    try {
+      button().click();
+      fixture.detectChanges();
+      expect(component.open).toBeTrue();
 
-    document.dispatchEvent(new Event('scroll'));
-    fixture.detectChanges();
+      document.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+      expect(component.open).toBeTrue();
 
-    expect(component.open).toBeFalse();
+      spacer.style.height = '40px';
+      document.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+      expect(component.open).toBeFalse();
+    } finally {
+      spacer.remove();
+    }
+  });
+
+  // Only a scroll of something that holds the trigger can be the late scroll that revealed it.
+  // Any other list scrolling while the menu is open is the user moving on, so the menu closes
+  // even though its trigger stayed put.
+  it('closes when a scroll container that does not hold the trigger scrolls', () => {
+    const other = document.createElement('div');
+    other.style.cssText = 'width:120px;height:40px;overflow:auto;';
+    other.innerHTML = '<div style="height:400px"></div>';
+    document.body.append(other);
+    try {
+      button().click();
+      fixture.detectChanges();
+      expect(component.open).toBeTrue();
+
+      other.scrollTop = 100;
+      other.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(component.open).toBeFalse();
+    } finally {
+      other.remove();
+    }
   });
 
   it('shows the empty label when there are no options yet', () => {

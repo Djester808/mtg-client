@@ -86,8 +86,13 @@ test('filters by a saved location or No location and groups without merging boxe
       .evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBe(0);
   await page.locator('.view-trigger').click();
-  await page.getByRole('combobox', { name: 'Group by: Location' }).click();
+  const groupBy = page.getByRole('combobox', { name: 'Group by: Location' });
+  await groupBy.click();
+  // Keys go to a menu that is open with the chosen option highlighted, never to a closed
+  // trigger (Enter there would reopen it and the group would not change; MtgEngine#470).
+  await expect(groupBy).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Home');
+  await expect(page.locator('.app-menu-item.is-key-active')).toHaveText('No grouping');
   await page.keyboard.press('Enter');
   await expect(merge).toBeEnabled();
   await expect(merge).toBeChecked();
