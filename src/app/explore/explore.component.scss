@@ -124,6 +124,14 @@
       outline: 2px solid var(--focus);
       outline-offset: -2px;
     }
+    // Forced colours repaint a transparent border, which would mark both links: hide the idle
+    // bar in the page colour and draw the current one in the highlight colour.
+    @media (forced-colors: active) {
+      border-bottom-color: Canvas;
+      &.selected {
+        border-bottom-color: Highlight;
+      }
+    }
   }
 }
 .variant-label {

@@ -32,11 +32,7 @@ const pageFor = (kind: 'commander' | 'average') => ({
 test('the current explore view is announced and marked by a bar, not colour alone', async ({
   page,
   context,
-}, info) => {
-  test.skip(
-    info.project.name !== 'se-375' && info.project.name !== 'desktop-1280',
-    'One phone and one desktop cover the widths',
-  );
+}) => {
   await page.route('**/api/explore/commanders/*/average*', (r) =>
     r.fulfill({ json: pageFor('average') }),
   );
@@ -53,19 +49,20 @@ test('the current explore view is announced and marked by a bar, not colour alon
   await expect(recommendations).toHaveAttribute('aria-current', 'page');
   await expect(average).not.toHaveAttribute('aria-current', /.+/);
 
-  // The mark is a 2 px bar painted under the current link only: a shape a reader who cannot
-  // tell the two backgrounds apart still sees.
+  // The mark is a 2 px bar whose colour differs from the other link's bar: a shape a reader who
+  // cannot tell the two backgrounds apart still sees. Compared, not tested against transparent,
+  // because forced colours repaint a transparent border and both links would look marked.
   const bar = (link: typeof average) =>
     link.evaluate((el) => {
       const style = getComputedStyle(el);
-      return {
-        width: parseFloat(style.borderBottomWidth),
-        painted: style.borderBottomColor !== 'rgba(0, 0, 0, 0)',
-        decoration: style.textDecorationLine,
-      };
+      return { width: parseFloat(style.borderBottomWidth), color: style.borderBottomColor };
     });
-  expect(await bar(recommendations)).toMatchObject({ width: 2, painted: true });
-  expect((await bar(average)).painted).toBe(false);
+  const marked = async (current: typeof average, other: typeof average) => {
+    const [on, off] = [await bar(current), await bar(other)];
+    expect(on.width).toBe(2);
+    expect(on.color).not.toBe(off.color);
+  };
+  await marked(recommendations, average);
 
   for (const link of [recommendations, average]) {
     expectAtLeastPx((await link.boundingBox())!.height, 44, 'a view link is a 44 px target');
@@ -74,7 +71,6 @@ test('the current explore view is announced and marked by a bar, not colour alon
   await average.click();
   await expect(average).toHaveAttribute('aria-current', 'page');
   await expect(recommendations).not.toHaveAttribute('aria-current', /.+/);
-  expect(await bar(average)).toMatchObject({ width: 2, painted: true });
-  expect((await bar(recommendations)).painted).toBe(false);
+  await marked(average, recommendations);
   noUnansweredApi(api);
 });
