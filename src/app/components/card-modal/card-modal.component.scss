@@ -959,11 +959,11 @@
 }
 
 .owned-row--delta.is-up .owned-change {
-  color: #4ec27a;
+  color: var(--value-up);
 }
 
 .owned-row--delta.is-down .owned-change {
-  color: #e2565a;
+  color: var(--value-down);
 }
 
 .owned-row--delta:not(.is-up):not(.is-down) .owned-change {

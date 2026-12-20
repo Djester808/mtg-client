@@ -68,13 +68,12 @@
   text-align: center;
   color: var(--text-dim);
 
-  // Same greens/reds the modal's price-delta row uses, so gain/loss reads consistently
-  // across the two tabs.
+  // The tokens the modal's price-delta row uses, so gain/loss reads the same on both tabs.
   .tone-gain & {
-    color: #4ec27a;
+    color: var(--value-up);
   }
   .tone-loss & {
-    color: #e2565a;
+    color: var(--value-down);
   }
 }
 

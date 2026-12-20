@@ -58,7 +58,10 @@ body:has(.status-line.is-up)
   --gold-glow: rgba(184, 0, 224, 0.15);
   --red-accent: #c0392b;
   --red-glow: rgba(192, 57, 43, 0.2);
-  // A value that fell (Insights' movers). 4.6:1 on --bg-raised, so a bar still reads at 3:1.
+  // A price or value that rose or fell: the card modal's price change, the card history's
+  // gain and loss, Insights' movers. Down is 4.6:1 on --bg-raised and 5.1:1 on --bg-surface;
+  // up is 7.6:1 and 8.4:1. Never colour alone: the amount keeps its sign.
+  --value-up: #4ec27a;
   --value-down: #e2565a;
 
   // Mana colors
