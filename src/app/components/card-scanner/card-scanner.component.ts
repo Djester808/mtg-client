@@ -7,6 +7,8 @@ import {
   OnDestroy,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  Input,
+  inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
@@ -21,6 +23,8 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { buildTypeLine, normalizeCollectorNumber } from '../../utils/card.utils';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { LocationSelectComponent } from '../location-select/location-select.component';
+import { ScannerSession } from './scanner-session';
 
 type ScanState = 'idle' | 'previewing' | 'result' | 'error';
 
@@ -40,6 +44,8 @@ export interface ScannedCard {
   oracleId: string;
   scryfallId: string | null;
   finish: CardFinish;
+  /** The session's "Filing into" location, or null to leave the row's location as it is. */
+  storageLocationId: string | null;
 }
 
 // Downsample resolution for edge detection
@@ -59,7 +65,9 @@ const ALPHA = 0.25; // smoothing factor for bounding box
     OracleSymbolsPipe,
     SetIconComponent,
     DialogFocusDirective,
+    LocationSelectComponent,
   ],
+  providers: [ScannerSession],
   templateUrl: './card-scanner.component.html',
   styleUrls: ['./card-scanner.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +75,9 @@ const ALPHA = 0.25; // smoothing factor for bounding box
 export class CardScannerComponent implements OnDestroy {
   @Output() closed = new EventEmitter<void>();
   @Output() cardFound = new EventEmitter<ScannedCard>();
+  /** The target can hold a location (not a wishlist): the session offers "Filing into". */
+  @Input() canFile = false;
+  readonly session = inject(ScannerSession);
 
   readonly finishes: readonly { value: CardFinish; label: string }[] = [
     { value: 'nonfoil', label: 'Nonfoil' },
@@ -78,6 +89,7 @@ export class CardScannerComponent implements OnDestroy {
 
   @ViewChild('videoEl') videoEl!: ElementRef<HTMLVideoElement>;
   @ViewChild('overlayEl') overlayEl!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('modal') modalEl!: ElementRef<HTMLElement>;
 
   state: ScanState = 'idle';
   detectedName = '';
@@ -538,7 +550,12 @@ export class CardScannerComponent implements OnDestroy {
     if (!this.matchedCard) return;
     // The picked printing wins; without a printing list, the one the API identified.
     const scryfallId = this.selectedPrinting?.scryfallId ?? this.detectedScryfallId;
-    this.cardFound.emit({ oracleId: this.matchedCard.oracleId, scryfallId, finish: this.finish });
+    const { oracleId, name } = this.matchedCard;
+    const storageLocationId = this.session.location();
+    this.cardFound.emit({ oracleId, scryfallId, finish: this.finish, storageLocationId });
+    // The session goes on: back to the camera for the next card, into the same location.
+    this.session.sent(name);
+    this.retry();
   }
 
   retry(): void {
@@ -558,6 +575,12 @@ export class CardScannerComponent implements OnDestroy {
     this.state = 'previewing';
     this.cdr.markForCheck();
     setTimeout(() => {
+      // The button pressed went with the review: keep focus in the dialog, where Escape and
+      // Tab still work, rather than on the page under it.
+      const modal = this.modalEl.nativeElement;
+      // mutation-gate equivalent `{}`: the dialog is on screen whenever it is focused, so nothing scrolls
+      // mutation-gate equivalent `false`: the dialog is on screen whenever it is focused, so nothing scrolls
+      if (!modal.contains(document.activeElement)) modal.focus({ preventScroll: true });
       if (this.stream && this.videoEl?.nativeElement) {
         this.videoEl.nativeElement.srcObject = this.stream;
         this.videoEl.nativeElement.play().then(() => {
