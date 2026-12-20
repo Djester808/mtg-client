@@ -21,7 +21,10 @@ import {
   OnDestroy,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  ElementRef,
+  Injector,
   ViewChild,
+  afterNextRender,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -66,6 +69,7 @@ import { CollectionBulkToolsComponent } from '../../components/collection-bulk-t
 import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { CardSideListComponent } from '../../components/card-side-list/card-side-list.component';
+import { BuildToggleComponent } from '../../components/build-toggle/build-toggle.component';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { CollectionSelectBarComponent } from './collection-select-bar.component';
 import { CollectionMoveFlow } from './collection-move-flow.service';
@@ -114,6 +118,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     CollectionSelectBarComponent,
     CardSearchPanelComponent,
     CardSideListComponent,
+    BuildToggleComponent,
     CoverPickerModalComponent,
     CardScannerComponent,
     SelectMenuComponent,
@@ -290,6 +295,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   @ViewChild(CardSideListComponent) sideList?: CardSideListComponent;
+  /** The View control, which opens Build; focus returns to its trigger when Build closes. */
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly injector = inject(Injector);
+
   /** Present whenever a filter can be on: the bar is how filters are set. */
   @ViewChild(CardGridFiltersComponent) private gridFilters!: CardGridFiltersComponent;
 
@@ -409,6 +418,17 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.prefs.save({ collectionSwapMode: this.swapMode });
     this.syncPaging(this.collection());
     this.cdr.markForCheck();
+    // Leaving Build removes the control that was pressed. Focus goes back to the one that
+    // opened Build, the View trigger, once the grid and its bar are drawn again (#446).
+    // mutation-gate equivalent `true`: in Build the grid, its bar and the View trigger are not drawn (the bar needs a loaded binder), so on entering the query finds nothing.
+    if (!this.swapMode)
+      afterNextRender(
+        () =>
+          this.host.nativeElement
+            .querySelector<HTMLElement>('app-collection-view .view-trigger')
+            ?.focus(),
+        { injector: this.injector },
+      );
   }
 
   onSearchPanelClose(): void {
