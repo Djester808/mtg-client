@@ -8,7 +8,8 @@
 }
 
 // The card modal's caption, in sentence case like its other labels (MtgEngine#464).
-.prices-header {
+.prices-header,
+.price-cell-label {
   @include ctl-caption;
   color: var(--text-dim);
 }
@@ -43,8 +44,6 @@
 }
 
 .price-cell-label {
-  @include ctl-caption;
-  color: var(--text-dim);
   white-space: nowrap;
 
   i {

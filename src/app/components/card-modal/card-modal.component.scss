@@ -186,10 +186,18 @@
 }
 
 // The modal's labels and chips are one role, the caption, in sentence case (MtgEngine#464).
+// One rule, so the role is written once.
+.modal-drag-name,
+.modal-mv,
+.modal-kw-chip,
+.legal-chip,
+.owned-label {
+  @include ctl-caption;
+}
+
 .modal-drag-name {
   flex: 1 1 0;
   min-width: 0;
-  @include ctl-caption;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -598,7 +606,6 @@
 }
 
 .modal-mv {
-  @include ctl-caption;
   color: var(--text-dim);
   display: flex;
   align-items: baseline;
@@ -745,7 +752,6 @@
 }
 
 .modal-kw-chip {
-  @include ctl-caption;
   background: rgba(184, 0, 224, 0.1);
   border: 1px solid rgba(184, 0, 224, 0.25);
   color: var(--accent-text);
@@ -812,7 +818,6 @@
   gap: 5px;
   padding: 3px 8px;
   border-radius: 5px;
-  @include ctl-caption;
   border: 1px solid transparent;
 
   &.is-legal {
@@ -912,7 +917,6 @@
 }
 
 .owned-label {
-  @include ctl-caption;
   color: var(--text-dim);
   min-width: 68px;
 }
