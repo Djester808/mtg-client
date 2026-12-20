@@ -288,12 +288,55 @@ test('keeps View and Build reachable while selecting at 320px and 160% text', as
   await page.getByRole('dialog', { name: 'View' }).getByRole('button', { name: 'Build' }).click();
   await expect(select).toHaveCount(0);
   await expect(page.locator('.select-bar')).toHaveCount(0);
-  const back = page.locator('.swap-exit-btn');
-  await expect(back).toHaveText('Grid');
-  await expect(back).toHaveCSS('min-height', '44px');
+  const back = page.locator('.side-list-header').getByRole('button', { name: 'Build' });
+  await expect(back).toHaveAttribute('aria-pressed', 'true');
   await back.click();
   await expect(select).toHaveAttribute('aria-pressed', 'false');
 });
+
+// MtgEngine#457: a phone restored into Build opens on the search pane. Its field and match
+// toggles are touch targets, Filters is on screen without scrolling the pane, and the
+// copy-language row shares the search box's left edge.
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+] as const) {
+  for (const scale of ['1', '1.6']) {
+    test(`opens the Build search pane usable at ${width}x${height} and ${Number(scale) * 100}% text`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'se-375', 'touch phone');
+      await page.setViewportSize({ width, height });
+      await answerDetail(page);
+      await openRoute(page, context, route);
+      await page.evaluate(
+        (s) => document.documentElement.style.setProperty('--text-scale', s),
+        scale,
+      );
+      await page.getByRole('button', { name: /^View:/ }).click();
+      await page
+        .getByRole('dialog', { name: 'View' })
+        .getByRole('button', { name: 'Build' })
+        .click();
+      const pane = page.locator('app-card-search-panel.is-open');
+      await expect(pane.locator('.search-input')).toBeVisible();
+      const box = (await pane.locator('.search-input').boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      for (const name of ['Match case', 'Match whole word', 'Use regular expression']) {
+        const r = (await pane.getByRole('button', { name, exact: true }).boundingBox())!;
+        expect(Math.min(r.width, r.height), name).toBeGreaterThanOrEqual(44);
+      }
+      const clip = (await pane.boundingBox())!;
+      // The phone disclosure pill (app-filter-facets): the icon font's glyph opens its name.
+      const filters = (await pane.locator('.fx-toggle').boundingBox())!;
+      expect(filters.y).toBeGreaterThanOrEqual(clip.y);
+      expect(filters.y + filters.height).toBeLessThanOrEqual(clip.y + clip.height);
+      const label = (await pane.locator('.copy-language-label').boundingBox())!;
+      expect(label.x).toBe(box.x);
+    });
+  }
+}
 
 test('keeps Set and its focus ring inside the panel after a keyboard selection', async ({
   page,
