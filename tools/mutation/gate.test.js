@@ -6,7 +6,14 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// Requiring the gate must not run a mode. If it did, the mode's process.exit would end this file
+// with 0 before any test ran, and node --test would report the file green.
+const realExit = process.exit;
+process.exit = (code) => {
+  throw new Error(`gate.js ran a mode when it was required (exit ${code})`);
+};
 const { mutateSpecs, specGlob, strykerConfig, survivorLines } = require('./gate');
+process.exit = realExit;
 
 test('names each changed range as one StrykerJS file:first-last line range', () => {
   assert.deepEqual(
@@ -69,6 +76,10 @@ test('reruns the line of a static mutant pass 1 skipped, but not of one a commen
           ignored(2, 'Static mutant (and "ignoreStatic" was enabled)'),
           ignored(5, 'the label text is not a decision'),
           ignored(8, undefined),
+          // A reviewer's reason that only mentions the words is not StrykerJS's skip.
+          ignored(11, 'not a Static mutant: the label is not a decision'),
+          // Only a skip is rerun: a mutant some spec killed stays killed, whatever its reason.
+          { ...ignored(14, 'Static mutant (and "ignoreStatic" was enabled)'), status: 'Killed' },
         ],
       },
     },
@@ -157,6 +168,7 @@ const fs = require('node:fs');
 if (process.argv[2] !== 'run') process.exit(1);
 const config = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 fs.appendFileSync('stryker-calls.json', JSON.stringify(config) + '\\n');
+if (process.env.FAKE_PASS2_FAILS && config.coverageAnalysis === 'all') process.exit(1);
 const lines = config.mutate.flatMap((span) => {
   const [first, last] = span.split(':')[1].split('-').map(Number);
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
@@ -216,9 +228,11 @@ const report = (...mutants) => ({
 });
 
 test('--plan prints the spans CI mutates and the command, and writes the pass 1 config', (t) => {
-  const { gate, git, read } = fixtureRepo(t);
+  const { root, gate, git, read } = fixtureRepo(t);
   const run = gate(['--plan', '--base', 'HEAD']);
   assert.equal(run.status, 0, run.stderr);
+  const configFile = path.join(root, '.mutation-gate', 'pass1-per-test.config.json');
+  assert.ok(run.stdout.includes(`\nConfig: ${configFile}\n`), run.stdout);
   const head = git('rev-parse', '--short=7', 'HEAD').toString().trim();
   assert.match(
     run.stdout,
@@ -241,7 +255,10 @@ test('--plan prints the spans CI mutates and the command, and writes the pass 1 
 test('--plan says when CI will refuse a change over MUTATION_MAX_LINES', (t) => {
   const { gate } = fixtureRepo(t);
   const run = gate(['--plan', '--base', 'HEAD'], { MUTATION_MAX_LINES: '1' });
-  assert.match(run.stdout, /CI refuses this change: 2 lines is over MUTATION_MAX_LINES \(1\)/);
+  assert.match(
+    run.stdout,
+    /CI refuses this change: 2 lines is over MUTATION_MAX_LINES \(1\)\. Split the pull request, or raise the cap in the workflow and say why\./,
+  );
   assert.doesNotMatch(
     gate(['--plan', '--base', 'HEAD'], { MUTATION_MAX_LINES: '2' }).stdout,
     /CI refuses/,
@@ -384,4 +401,32 @@ test('the gate runs pass 1 with ignoreStatic, then pass 2 on the survivors and s
   const summary = fs.readFileSync(path.join(root, '.mutation-gate', 'summary.md'), 'utf8');
   assert.match(summary, /Mutation score: 100%\*\* \(threshold 80%\)\. 2 killed/);
   assert.match(summary, /0 excused/);
+});
+
+test('the gate reports a pass 2 that leaves no report as a failed run', (t) => {
+  const { root, gate } = fixtureRepo(t);
+  const run = gate(['--base', 'HEAD'], { FAKE_PASS2_FAILS: '1' });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  const summary = fs.readFileSync(path.join(root, '.mutation-gate', 'summary.md'), 'utf8');
+  assert.match(summary, /Stryker failed before it produced a report/);
+});
+
+test('--score reads the source, so a Stryker disable with no reason on a changed line fails', (t) => {
+  const { root, gate } = fixtureRepo(t);
+  fs.writeFileSync(
+    path.join(root, 'src/app/a/x.ts'),
+    'export const a = 1;\nexport const b = 20; // Stryker disable next-line all\nexport const c = 30;\n',
+  );
+  gate(['--plan', '--base', 'HEAD']);
+  fs.writeFileSync(
+    path.join(root, '.mutation-gate', 'pass1-per-test.json'),
+    JSON.stringify(report(mutant(2, 'Killed'), mutant(3, 'Killed'))),
+  );
+  const run = gate(['--score']);
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stdout, /Mutation score: 100%/);
+  assert.match(
+    run.stdout,
+    /x\.ts:2.* has a `Stryker disable` comment with no reason after a colon/,
+  );
 });
