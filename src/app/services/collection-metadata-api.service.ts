@@ -20,7 +20,7 @@ export interface BulkEditResult {
   /** What the edit changed (MtgEngine#115); absent from an API that predates it. */
   changes?: CollectionCardsChangedDto;
 }
-export type BulkEditAction = 'tag' | 'untag' | 'condition' | 'remove';
+export type BulkEditAction = 'tag' | 'untag' | 'condition' | 'location' | 'remove';
 @Injectable({ providedIn: 'root' })
 export class CollectionMetadataApiService {
   private readonly ownership = inject(CollectionOwnershipService);
@@ -43,6 +43,7 @@ export class CollectionMetadataApiService {
     action: BulkEditAction,
     tag: string | null,
     condition: string | null,
+    locationId: string | null,
   ) {
     return this.http
       .post<BulkEditResult>(`/api/collections/${collectionId}/cards/bulk`, {
@@ -50,6 +51,8 @@ export class CollectionMetadataApiService {
         action,
         tag,
         condition,
+        // Read only by the location action, where null clears it (MtgEngine#439).
+        locationId,
       })
       .pipe(tap((result) => this.ownership.applyChanges(result.changes ?? null)));
   }

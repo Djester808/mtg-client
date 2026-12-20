@@ -194,6 +194,7 @@ describe('CollectionBulkToolsComponent form', () => {
       action: 'untag',
       tag: chips[0].textContent?.trim(),
       condition: null,
+      locationId: null,
     });
   });
 

@@ -17,17 +17,18 @@
   <button
     type="button"
     class="select-move-btn"
-    [disabled]="!count"
+    [appNeedsConnection]="!count"
     [title]="count ? 'Move to another collection' : 'Select cards first'"
     (click)="move.emit()"
   >
     <i class="bi bi-folder-symlink" aria-hidden="true"></i> Move to…
   </button>
+  <!-- Both write: offline they are off with the reason; Select stays on to leave (MtgEngine#475). -->
   <button
     type="button"
     class="select-edit-btn"
-    [disabled]="!count"
-    [title]="count ? 'Edit tags, condition or remove cards' : 'Select cards first'"
+    [appNeedsConnection]="!count"
+    [title]="count ? 'Edit or remove the selected cards' : 'Select cards first'"
     (click)="edit.emit()"
   >
     <i class="bi bi-pencil" aria-hidden="true"></i> Edit…

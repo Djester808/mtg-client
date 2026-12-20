@@ -95,6 +95,98 @@ describe('CardModalComponent', () => {
     }
   });
 
+  // MtgEngine#423: the window re-fits when the browser window changes size, so its close
+  // button never ends up past the edge of the glass.
+  describe('when the browser window is resized', () => {
+    let viewport = { width: 1280, height: 800 };
+    const box = () => {
+      const s = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        '.card-modal',
+      )!.style;
+      return [s.left, s.top, s.width, s.height];
+    };
+    const resizeTo = (width: number, height: number) => {
+      viewport = { width, height };
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+    };
+    const mouse = (type: string, clientX: number, clientY: number) =>
+      new MouseEvent(type, { clientX, clientY });
+    const drag = (dx: number, dy: number) => {
+      component.onDragStart(mouse('mousedown', 300, 100));
+      if (dx || dy) document.dispatchEvent(mouse('mousemove', 300 + dx, 100 + dy));
+      document.dispatchEvent(mouse('mouseup', 300 + dx, 100 + dy));
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => {
+      spyOnProperty(window, 'innerWidth').and.callFake(() => viewport.width);
+      spyOnProperty(window, 'innerHeight').and.callFake(() => viewport.height);
+      resizeTo(1280, 800);
+    });
+
+    it('takes the opening size for the new window and centres itself again', () => {
+      expect(box()).toEqual(['190px', '60px', '900px', '680px']);
+      resizeTo(900, 800);
+      expect(box()).toEqual(['36px', '60px', '828px', '680px']);
+      resizeTo(1000, 500);
+      expect(box())
+        .withContext('never above the top edge')
+        .toEqual(['50px', '0px', '900px', '560px']);
+    });
+
+    it('keeps a dragged window where the user put it while it still fits', () => {
+      drag(-100, 40);
+      expect(box()).toEqual(['90px', '100px', '900px', '680px']);
+      resizeTo(1200, 800);
+      expect(box()).toEqual(['90px', '100px', '900px', '680px']);
+    });
+
+    it('pulls a dragged window back inside a narrower or shorter window', () => {
+      drag(200, 0);
+      resizeTo(1000, 800);
+      expect(box()).toEqual(['100px', '60px', '900px', '680px']);
+      resizeTo(1000, 600);
+      expect(box())
+        .withContext('bottom edge on the glass')
+        .toEqual(['100px', '40px', '900px', '560px']);
+    });
+
+    it('returns a dragged window to where the user put it once the window is wide again', () => {
+      drag(100, 40);
+      resizeTo(1000, 800);
+      expect(box()).toEqual(['100px', '100px', '900px', '680px']);
+      resizeTo(1280, 800);
+      expect(box())
+        .withContext('back at the place the user chose')
+        .toEqual(['290px', '100px', '900px', '680px']);
+    });
+
+    it('stays centred after a press on the title bar that does not move it', () => {
+      drag(0, 0);
+      resizeTo(900, 800);
+      expect(box()).toEqual(['36px', '60px', '828px', '680px']);
+    });
+
+    it('keeps the size the user dragged it to, within the window, and centres it', () => {
+      component.onResizeStart(mouse('mousedown', 1000, 700));
+      document.dispatchEvent(mouse('mousemove', 1100, 800));
+      document.dispatchEvent(mouse('mouseup', 1100, 800));
+      fixture.detectChanges();
+      expect(box()).toEqual(['190px', '60px', '1000px', '752px']);
+      resizeTo(1100, 900);
+      expect(box()).toEqual(['50px', '74px', '1000px', '752px']);
+      resizeTo(1000, 700);
+      expect(box())
+        .withContext('96% x 94% of the window')
+        .toEqual(['20px', '21px', '960px', '658px']);
+      resizeTo(1280, 800);
+      expect(box())
+        .withContext('the size the user chose, not the squeezed one')
+        .toEqual(['140px', '24px', '1000px', '752px']);
+    });
+  });
+
   it('recognizes etched-only ownership of a printing', () => {
     spyOn(component.ownership, 'count').and.returnValue({ normal: 0, foil: 0, etched: 1 });
     expect(component.ownsPrinting('etched-printing')).toBeTrue();
@@ -1027,8 +1119,9 @@ describe('CardModalComponent info tabs', () => {
   });
 
   // MtgEngine#417: on the full-screen sheet the printings scroll with the selected panel
-  // instead of holding a fixed block under it; the window keeps them in its own footer.
-  it('puts the printings in the sheet scroll below $bp-nav and under the body above it', () => {
+  // instead of holding a fixed block under it. #462: the window does the same at the foot of
+  // its information column, so a lone printing does not take a third of it.
+  it('puts the printings in the sheet scroll below $bp-nav and the info column above it', () => {
     navCollapsed.set(true);
     let section = render().root.querySelector('.modal-printings-section')!;
     expect(section.parentElement!.classList).toContain('modal-body');
@@ -1037,8 +1130,8 @@ describe('CardModalComponent info tabs', () => {
     TestBed.resetTestingModule();
     navCollapsed.set(false);
     section = render().root.querySelector('.modal-printings-section')!;
-    expect(section.parentElement!.classList).toContain('card-modal');
-    expect(section.previousElementSibling!.classList).toContain('modal-body');
+    expect(section.parentElement!.classList).toContain('modal-info-col');
+    expect(section.previousElementSibling!.classList).toContain('modal-info-panel');
     expect(document.querySelectorAll('.modal-printings-section').length)
       .withContext('one carousel at a time')
       .toBe(1);

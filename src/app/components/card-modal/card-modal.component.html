@@ -13,10 +13,10 @@
   [class.is-closing]="closing"
   [class.is-dragging]="isDragging"
   [class.is-resizing]="isResizing"
-  [style.left.px]="modalX"
-  [style.top.px]="modalY"
-  [style.width.px]="modalWidth"
-  [style.height.px]="modalHeight"
+  [style.left.px]="box.x"
+  [style.top.px]="box.y"
+  [style.width.px]="box.width"
+  [style.height.px]="box.height"
   (click)="$event.stopPropagation()"
 >
   <!-- Drag handle / title bar -->
@@ -299,17 +299,17 @@
           /> </ng-container
         ><!-- /details tab -->
       </div>
+      <!-- The printings scroll with the panel rather than holding a fixed footer, so the tab
+           the user opened gets the height: at the foot of this column in the window
+           (MtgEngine#462), under it on the full-screen sheet (#417). -->
+      <ng-container *ngIf="!breakpoints.isNavCollapsed()">
+        <ng-container *ngTemplateOutlet="printingsSection"></ng-container>
+      </ng-container>
     </div>
-    <!-- On the full-screen sheet the printings scroll with the panel, so the tab the user
-         opened gets the height (MtgEngine#417). -->
     <ng-container *ngIf="breakpoints.isNavCollapsed()">
       <ng-container *ngTemplateOutlet="printingsSection"></ng-container>
     </ng-container>
   </div>
-
-  <ng-container *ngIf="!breakpoints.isNavCollapsed()">
-    <ng-container *ngTemplateOutlet="printingsSection"></ng-container>
-  </ng-container>
 
   <!-- Resize handle -->
   <div class="modal-resize-handle" (mousedown)="onResizeStart($event)"></div>
