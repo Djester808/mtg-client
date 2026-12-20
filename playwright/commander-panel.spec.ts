@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 import { resize, sweep } from './support/sweep';
 
 // The deck page's Commander panel (MtgEngine#521). Its labels were 10 px, uppercase and tracked,
@@ -250,6 +251,11 @@ for (const tab of ['Commander', 'Stats'] as const)
       await expect(page.locator('.side-panel.is-open .stats-section').first()).toBeVisible();
     }
     await setLook(page, DEJAVU, 2);
+    // The drawer opens by growing its width over 0.3 s, and the text-size change runs font-size
+    // transitions. Until both end, the header is laid out in a drawer only a few px wide, so the
+    // close button sits past the screen's right edge and no point of it can be hit. On CI the
+    // width transition had barely started 250 ms after the click (MtgEngine#612).
+    await settle(page);
     const last = page.locator('.side-panel.is-open .side-panel-body > *').last();
     await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
 
