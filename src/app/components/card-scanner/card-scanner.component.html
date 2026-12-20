@@ -139,32 +139,33 @@
         </div>
       </div>
 
-      <fieldset class="finish-section">
-        <legend class="printing-label">Finish</legend>
-        <div class="finish-options">
-          <label
-            class="finish-option"
+      <div class="finish-section">
+        <p class="printing-label" id="scan-finish-label">Finish</p>
+        <div
+          class="finish-options"
+          role="group"
+          aria-labelledby="scan-finish-label"
+          [style.--seg-index]="finishIndex[finish]"
+        >
+          <span class="ctl-seg-thumb" aria-hidden="true"></span>
+          <button
             *ngFor="let f of finishes"
-            [class.selected]="finish === f.value"
+            type="button"
+            [attr.aria-pressed]="finish === f.value"
+            (click)="selectFinish(f.value)"
           >
-            <input
-              type="radio"
-              name="scan-finish"
-              [value]="f.value"
-              [checked]="finish === f.value"
-              (change)="selectFinish(f.value)"
-            />
             {{ f.label }}
-          </label>
+          </button>
         </div>
-      </fieldset>
+      </div>
 
       <div class="result-actions">
         <button class="scan-btn secondary" (click)="retry()">
           <i class="bi bi-arrow-repeat"></i> Scan Again
         </button>
         <button class="scan-btn primary" (click)="confirm()">
-          <i class="bi bi-plus-circle"></i> Add to Collection
+          <i class="bi bi-plus-circle"></i> Add to
+          {{ target === 'wishlist' ? 'Wishlist' : 'Collection' }}
         </button>
       </div>
     </div>
