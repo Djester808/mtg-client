@@ -2,11 +2,14 @@ import { CommonModule } from '@angular/common';
 import { HttpResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
+  ElementRef,
   EventEmitter,
   HostListener,
   Input,
   Output,
+  inject,
   signal,
 } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
@@ -64,6 +67,8 @@ export class ExportDialogComponent {
   readonly pending = signal<string | null>(null);
   readonly status = signal('');
   readonly failed = signal(false);
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly cdr = inject(ChangeDetectorRef);
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
@@ -120,5 +125,18 @@ export class ExportDialogComponent {
     this.pending.set(null);
     this.status.set(message);
     this.failed.set(failed);
+    this.keepInView();
+  }
+
+  /**
+   * The result line draws nothing until it has text (MtgEngine#419), so when it appears it takes
+   * its height from the scrolling list. Draw it now, then scroll the pressed button back into
+   * view if that pushed it off the foot of the list. Focus outside the dialog is left alone.
+   */
+  private keepInView(): void {
+    this.cdr.detectChanges();
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && this.host.contains(focused))
+      focused.scrollIntoView({ block: 'nearest' });
   }
 }

@@ -558,9 +558,9 @@ describe('Collection value and exports', () => {
       'Keeps everything: printings, finishes, prices, tags and notes.',
     );
     // Plain text is what the export writes: a line per card and finish, *F* foil, *E* etched,
-    // then a details suffix. It is not a paste list.
+    // then a details suffix. The import reads it back (MtgEngine#412), so the row says so.
     expect(exportRow('Plain text').querySelector('.export-desc')!.textContent!.trim()).toBe(
-      'One line per card and finish: the count, the name (*F* foil, *E* etched), then its details. For reading, not for importing.',
+      'One line per card and finish: the count, the name (*F* foil, *E* etched), then its details. Imports back here with its finish, language, board and notes.',
     );
     for (const app of ['ManaBox', 'Moxfield', 'Archidekt', 'TCGplayer']) {
       expect(exportRow(app).querySelector('.export-desc')!.textContent)
@@ -574,7 +574,7 @@ describe('Collection value and exports', () => {
     const f = setup();
     openExport(f, 'pending');
     const warning =
-      '2 foil and etched cards will be written without their finish. Imported back here, they count as nonfoil.';
+      '2 foil cards will be written without their finish. Imported back here, they count as nonfoil.';
     const note = 'Language, condition and board are not included.';
     http.expectOne('/api/collections/collection/export/limits').flush({
       presets: [

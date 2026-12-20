@@ -57,6 +57,15 @@ describe('CollectionValueChartComponent', () => {
     expect(rangeButton('30D').getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('labels the range buttons at the 13 px control size, above the 12 px floor (MtgEngine#435)', () => {
+    expectDays(90).flush(rows);
+    fixture.detectChanges();
+    for (const label of ['30D', '90D', '1Y'])
+      expect(getComputedStyle(rangeButton(label)).fontSize)
+        .withContext(label)
+        .toBe('13px');
+  });
+
   it('switches to 30 days and back without refetching a range it already has', () => {
     expectDays(90).flush(rows);
     rangeButton('30D').click();

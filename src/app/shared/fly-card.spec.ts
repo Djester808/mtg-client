@@ -1,4 +1,49 @@
-import { flyCardGhost } from './fly-card';
+import { flyCardGhost, visibleRect } from './fly-card';
+
+describe('visibleRect', () => {
+  let host: HTMLElement;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => host.remove());
+
+  function sized(width: number, height: number): HTMLElement {
+    const el = document.createElement('div');
+    el.style.cssText = `width: ${width}px; height: ${height}px`;
+    host.appendChild(el);
+    return el;
+  }
+
+  it('returns the rect of an element that is laid out on screen', () => {
+    const rect = visibleRect(sized(120, 40));
+
+    expect(rect?.width).toBe(120);
+    expect(rect?.height).toBe(40);
+  });
+
+  it('returns null when there is no element', () => {
+    expect(visibleRect(null)).toBeNull();
+  });
+
+  it('returns null for an element hidden by a collapsed panel', () => {
+    const hidden = sized(120, 40);
+    host.style.display = 'none';
+
+    expect(visibleRect(hidden)).toBeNull();
+  });
+
+  it('returns null for a rect no larger than four pixels in either direction', () => {
+    expect(visibleRect(sized(4, 40))).toBeNull();
+    expect(visibleRect(sized(120, 4))).toBeNull();
+  });
+
+  it('accepts a rect just over four pixels in both directions', () => {
+    expect(visibleRect(sized(5, 5))).not.toBeNull();
+  });
+});
 
 describe('flyCardGhost', () => {
   const to = new DOMRect(500, 50, 100, 30);
