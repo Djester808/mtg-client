@@ -68,17 +68,25 @@ export class CollectionViewComponent implements OnChanges {
   readonly sorts = Object.entries(SORTS);
   readonly densities = ['full', 'half', 'name'] as const;
   summary = '';
+  /** The two halves of the summary: a narrow bar drops the word and keeps its icon. */
+  // mutation-gate equivalent `"Stryker was here!"`: ngOnChanges sets it before the first render (the one host binds every input).
+  layoutWord = '';
+  // mutation-gate equivalent `"Stryker was here!"`: ngOnChanges sets it before the first render (the one host binds every input).
+  order = '';
   displayIndex = 0;
   expanded = false;
 
   ngOnChanges(): void {
-    const layout = this.layout === 'list' ? 'List' : 'Grid';
-    const group = this.groups.find((option) => option.value === this.group);
-    const order =
+    this.layoutWord = this.layout === 'list' ? 'List' : 'Grid';
+    // Named from every binder grouping, not only those the picker offers now, so a saved
+    // location grouping never reads "by undefined" while locations are off.
+    const group = this.binderGroups.find((option) => option.value === this.group);
+    this.order =
       this.group === 'none'
         ? SORTS[this.sort] + (this.direction === 'desc' ? ' ↓' : ' ↑')
-        : 'by ' + group?.label;
-    this.summary = layout + ' · ' + order;
+        : // mutation-gate equivalent `group.label`: binderGroups names every BinderGroup value.
+          'by ' + group?.label;
+    this.summary = this.layoutWord + ' · ' + this.order;
     this.displayIndex =
       this.layout === 'list'
         ? Number(this.text)
