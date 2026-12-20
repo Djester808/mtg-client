@@ -407,7 +407,9 @@ $fd-page-width: 1300px;
   color: var(--text-dim);
 }
 
+// Each row holds its card's keyboard stop (`.card-open`, MtgEngine#587), stretched over the row.
 .card-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -547,6 +549,7 @@ $fd-page-width: 1300px;
 }
 
 .text-row {
+  position: relative;
   display: flex;
   align-items: baseline;
   gap: 6px;

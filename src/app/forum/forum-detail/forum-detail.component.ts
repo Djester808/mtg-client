@@ -35,6 +35,7 @@ import { DeckApiService } from '../../services/deck-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
+import { CardOpenDirective } from '../../shared/card-open.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { timeAgo as relativeTime } from '../../utils/time';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -71,6 +72,7 @@ import {
     ContentMenuComponent,
     BoardSwitchComponent,
     ConfirmDialogComponent,
+    CardOpenDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
