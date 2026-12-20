@@ -40,6 +40,20 @@
   }
 }
 
+/// The deck's drawer buttons as full rows: whole buttons wrap, each row's buttons share its
+/// width, and a label never breaks. On a portrait phone and in the short-landscape rail.
+@mixin drawer-buttons-rows {
+  flex: 1 1 100%;
+  justify-content: stretch;
+  margin-left: 0;
+  > .tool-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: $tap-min;
+    padding: 0 8px;
+  }
+}
+
 /// A header's title on a row of its own under the back button.
 @mixin title-own-row {
   grid-column: 1 / -1;
@@ -433,15 +447,7 @@
         flex-basis: 100%;
       }
       .vbar-panel-btns {
-        flex: 1 1 100%;
-        justify-content: stretch;
-        margin-left: 0;
-      }
-      .tool-btn {
-        flex: 1 1 auto;
-        justify-content: center;
-        min-height: $tap-min;
-        padding: 0 8px;
+        @include drawer-buttons-rows;
       }
       app-card-grid-filters.filter-bar {
         --cgf-sticky-top: 0px;
@@ -550,6 +556,27 @@
       > * {
         flex: 1 1 auto;
         justify-content: center;
+      }
+    }
+    // The board switch and the drawer buttons join the rail under them (deck-detail
+    // `toolsInRail`, MtgEngine#555). Over the cards at 200% text the switch stacked three rows
+    // high and the five buttons took one row each, and the deck opened on no card. In the rail
+    // they take full rows, the buttons sharing theirs as on a portrait phone; a rail taller
+    // than the screen scrolls the page while the cards stay pinned beside it.
+    app-deck-detail > .detail-shell > .detail-header {
+      > app-board-switch,
+      > .vbar-panel-btns {
+        grid-column: 1 / -1;
+        flex: 1 1 100%;
+        order: 6;
+        min-width: 0;
+      }
+      > app-board-switch {
+        grid-row: 5;
+      }
+      > .vbar-panel-btns {
+        @include drawer-buttons-rows;
+        grid-row: 6;
       }
     }
     @include upto($bp-nav) {

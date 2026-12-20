@@ -155,7 +155,10 @@ async function sweep(page: Page, info: TestInfo, selector: string, count: number
   expect(failures).toEqual([]);
 }
 
-const DECK_CONTROLS = '.board-row .board-tab, .board-row .tool-btn';
+/** Where the deck puts its board switch and drawer buttons: the board row above the cards, or
+ * the header rail on a short landscape screen (MtgEngine#555). */
+const DECK_HOME = 'app-deck-detail :is(.board-row, .detail-header)';
+const DECK_CONTROLS = `${DECK_HOME} :is(.board-tab, .tool-btn)`;
 
 test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% and 200% text', async ({
   page,
@@ -172,7 +175,7 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
         await page.setViewportSize({ width, height: info.project.use.viewport?.height ?? 800 });
         await setLook(page, { font: DEJAVU_200.font, scale });
         const name = `${dir}/${info.project.name}-${width}-${scale * 100}pct-dejavu`;
-        await page.locator('.board-row').screenshot({ path: `${name}-row.png` });
+        await page.locator(DECK_HOME).screenshot({ path: `${name}-row.png` });
         // The whole screen too: the taller buttons must not push the pinned bands over the cards.
         await page.screenshot({ path: `${name}-page.png` });
       }
@@ -197,7 +200,7 @@ test('deck page: every drawer button is one control height, 320-1920 px, both fa
     await page.setViewportSize({ width, height });
     const expected = touch || width < BP_NAV ? 44 : 36;
     const found = await page.evaluate(
-      async ({ looks, expected }) => {
+      async ({ looks, expected, home }) => {
         await new Promise((r) => requestAnimationFrame(r));
         const root = document.documentElement.style;
         const out: string[] = [];
@@ -207,9 +210,7 @@ test('deck page: every drawer button is one control height, 320-1920 px, both fa
             else root.removeProperty(prop);
           }
           root.setProperty('--text-scale', String(scale));
-          const buttons = Array.from(
-            document.querySelectorAll<HTMLElement>('.board-row .tool-btn'),
-          );
+          const buttons = Array.from(document.querySelectorAll<HTMLElement>(`${home} .tool-btn`));
           for (const el of buttons) {
             const h = el.getBoundingClientRect().height;
             if (Math.abs(h - expected) > 0.5)
@@ -220,7 +221,7 @@ test('deck page: every drawer button is one control height, 320-1920 px, both fa
         }
         return out;
       },
-      { looks, expected },
+      { looks, expected, home: DECK_HOME },
     );
     failures.push(...found);
   }
@@ -323,7 +324,7 @@ test('deck page: no board option splits its name from its count, 320-1920 px, 10
 }, info) => {
   test.setTimeout(180_000);
   await openDeck(page, context);
-  await sweepFit(page, info, '.board-row .board-tab');
+  await sweepFit(page, info, `${DECK_HOME} .board-tab`);
 });
 
 test('deck page: four-digit counts still keep each option whole, 320-1920 px, 100% and 200% text', async ({
@@ -332,7 +333,7 @@ test('deck page: four-digit counts still keep each option whole, 320-1920 px, 10
 }, info) => {
   test.setTimeout(180_000);
   await openDeck(page, context);
-  await sweepFit(page, info, '.board-row .board-tab', '9999');
+  await sweepFit(page, info, `${DECK_HOME} .board-tab`, '9999');
 });
 
 test('forum post: four-digit counts still keep each option whole, 320-1920 px, 100% and 200% text', async ({
