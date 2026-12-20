@@ -87,7 +87,7 @@ export const CollectionActions = createActionGroup({
       card: CollectionCardDto;
       summary: CollectionSummary | null;
     }>(),
-    'Update Card Failure': props<{ collectionId: string; error: string }>(),
+    'Update Card Failure': props<{ collectionId: string; cardId: string; error: string }>(),
 
     // Remove card
     'Remove Card': props<{ collectionId: string; cardId: string }>(),
@@ -101,13 +101,14 @@ export const CollectionActions = createActionGroup({
     // A bulk edit's answer (MtgEngine#115): the rows it changed, the ids that left, the totals.
     'Bulk Edit Success': props<{ collectionId: string; result: CollectionCardsChangedDto }>(),
 
-    // Move a card to another collection. `targetName` rides along only so the success
-    // toast can name the destination without re-reading the store.
+    // Move a card to another collection. `targetName` and `cardName` ride along only so the
+    // undo banner can say what moved where without re-reading the store.
     'Move Card': props<{
       collectionId: string;
       cardId: string;
       request: MoveCardRequest;
       targetName: string;
+      cardName: string;
     }>(),
     'Move Card Success': props<{
       collectionId: string;

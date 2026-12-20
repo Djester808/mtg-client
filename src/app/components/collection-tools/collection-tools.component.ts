@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { placeMenu } from '../../shared/menu-placement';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { ToBodyDirective } from '../../shared/to-body.directive';
@@ -126,6 +127,7 @@ let nextId = 0;
     ExportDialogComponent,
     MenuKeysDirective,
     ToBodyDirective,
+    NeedsConnectionDirective,
   ],
   templateUrl: './collection-tools.component.html',
   styleUrls: ['./collection-tools.component.scss'],

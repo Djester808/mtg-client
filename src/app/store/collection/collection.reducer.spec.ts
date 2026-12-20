@@ -410,6 +410,189 @@ describe('collectionReducer', () => {
     expect(state.activeCollection!.cards[0].notes).toBe('server');
   });
 
+  // ---- a failed update rolls back (MtgEngine#444) ----------------
+
+  describe('an update the server never took', () => {
+    const plus = (quantity: number, quantityFoil = 0) =>
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'cc-1',
+        request: { quantity, quantityFoil },
+      });
+    const failed = (cardId = 'cc-1', collectionId = 'col-1') =>
+      CollectionActions.updateCardFailure({
+        collectionId,
+        cardId,
+        error: 'Cannot reach the server',
+      });
+    const tile = (s: CollectionState) => s.activeCollection!.cards[0];
+    const start = (): CollectionState => ({
+      ...initialState(),
+      activeCollection: makeCollectionDetail({
+        cards: [
+          makeCollectionCard({ id: 'cc-1', quantity: 2, quantityFoil: 1, quantityEtched: 1 }),
+        ],
+      }),
+    });
+
+    it('puts the tile back to what the server holds, not the ×3 it never saved', () => {
+      let state = collectionReducer(start(), plus(3));
+
+      state = collectionReducer(state, failed());
+
+      expect([tile(state).quantity, tile(state).quantityFoil, tile(state).quantityEtched]).toEqual([
+        2, 1, 1,
+      ]);
+      expect(state.pendingCardUpdates).toEqual({});
+      expect(state.confirmedCounts).toEqual({});
+    });
+
+    it('keeps the newer optimistic count while another update is still in flight', () => {
+      let state = collectionReducer(start(), plus(3));
+      state = collectionReducer(state, plus(4));
+
+      state = collectionReducer(state, failed());
+
+      expect(tile(state).quantity).toBe(4);
+      expect(state.pendingCardUpdates).toEqual({ 'cc-1': 1 });
+    });
+
+    it('rolls back to the count the server last confirmed, when the last of two fails', () => {
+      let state = collectionReducer(start(), plus(3));
+      state = collectionReducer(state, plus(4));
+      state = collectionReducer(
+        state,
+        CollectionActions.updateCardSuccess({
+          collectionId: 'col-1',
+          card: makeCollectionCard({ id: 'cc-1', quantity: 3, quantityFoil: 1, quantityEtched: 1 }),
+          summary: null,
+        }),
+      );
+
+      state = collectionReducer(state, failed());
+
+      expect(tile(state).quantity).toBe(3);
+    });
+
+    it('rolls back to where the first update in flight started, not to a later optimistic count', () => {
+      let state = collectionReducer(start(), plus(3));
+      state = collectionReducer(state, plus(4));
+      state = collectionReducer(state, failed());
+
+      state = collectionReducer(state, failed());
+
+      expect(tile(state).quantity).toBe(2);
+    });
+
+    it('rolls back only the card whose update failed, not the others on the page', () => {
+      const two: CollectionState = {
+        ...start(),
+        activeCollection: makeCollectionDetail({
+          cards: [
+            makeCollectionCard({ id: 'cc-0', quantity: 7 }),
+            makeCollectionCard({ id: 'cc-1', quantity: 2, quantityFoil: 1, quantityEtched: 1 }),
+          ],
+        }),
+      };
+      let state = collectionReducer(two, plus(3));
+
+      state = collectionReducer(state, failed());
+
+      expect(state.activeCollection!.cards.map((c) => c.quantity)).toEqual([7, 2]);
+    });
+
+    it('keeps another card’s baseline when this card’s earlier update is saved', () => {
+      const two: CollectionState = {
+        ...start(),
+        activeCollection: makeCollectionDetail({
+          cards: [
+            makeCollectionCard({ id: 'cc-0', quantity: 7 }),
+            makeCollectionCard({ id: 'cc-1', quantity: 2 }),
+          ],
+        }),
+      };
+      let state = collectionReducer(
+        two,
+        CollectionActions.updateCard({
+          collectionId: 'col-1',
+          cardId: 'cc-0',
+          request: { quantity: 8, quantityFoil: 0 },
+        }),
+      );
+      state = collectionReducer(state, plus(3));
+      state = collectionReducer(state, plus(4));
+      state = collectionReducer(
+        state,
+        CollectionActions.updateCardSuccess({
+          collectionId: 'col-1',
+          card: makeCollectionCard({ id: 'cc-1', quantity: 3 }),
+          summary: null,
+        }),
+      );
+
+      state = collectionReducer(state, failed('cc-0'));
+
+      expect(state.activeCollection!.cards[0].quantity).toBe(7);
+    });
+
+    it('ignores a failure when no collection is on screen', () => {
+      const empty: CollectionState = { ...initialState(), pendingCardUpdates: { 'cc-1': 1 } };
+
+      expect(collectionReducer(empty, failed())).toEqual(empty);
+    });
+
+    it('holds no baseline once the last update in flight is saved', () => {
+      let state = collectionReducer(start(), plus(3));
+
+      state = collectionReducer(
+        state,
+        CollectionActions.updateCardSuccess({
+          collectionId: 'col-1',
+          card: makeCollectionCard({ id: 'cc-1', quantity: 3, quantityFoil: 1, quantityEtched: 1 }),
+          summary: null,
+        }),
+      );
+
+      expect(state.confirmedCounts).toEqual({});
+      expect(state.pendingCardUpdates).toEqual({});
+    });
+
+    it('records nothing for an update to a collection that is not on screen', () => {
+      const state = collectionReducer(
+        start(),
+        CollectionActions.updateCard({
+          collectionId: 'col-2',
+          cardId: 'cc-1',
+          request: { quantity: 9, quantityFoil: 0 },
+        }),
+      );
+
+      expect(state).toEqual(start());
+    });
+
+    it('leaves another collection’s page alone', () => {
+      const state = collectionReducer(collectionReducer(start(), plus(3)), failed('cc-1', 'col-2'));
+
+      expect(tile(state).quantity).toBe(3);
+    });
+
+    it('starts again from the server’s counts once the page reloads', () => {
+      let state = collectionReducer(start(), plus(3));
+      state = collectionReducer(
+        state,
+        CollectionActions.loadCollectionSuccess({
+          collection: makeCollectionDetail({
+            cards: [makeCollectionCard({ id: 'cc-1', quantity: 5 })],
+          }),
+        }),
+      );
+
+      state = collectionReducer(state, failed());
+
+      expect(tile(state).quantity).toBe(5);
+    });
+  });
+
   it('applies quantities optimistically on updateCard dispatch', () => {
     const original = makeCollectionCard({ id: 'cc-1', quantity: 1, quantityFoil: 0 });
     const base: CollectionState = {
@@ -532,7 +715,7 @@ describe('collectionReducer', () => {
     ['addCardFailure', CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'x' })],
     [
       'updateCardFailure',
-      CollectionActions.updateCardFailure({ collectionId: 'col-1', error: 'x' }),
+      CollectionActions.updateCardFailure({ collectionId: 'col-1', cardId: 'cc-1', error: 'x' }),
     ],
     [
       'removeCardFailure',

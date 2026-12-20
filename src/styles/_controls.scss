@@ -11,6 +11,17 @@
 // Only `transform` and `opacity` animate (plus the hover colour). Under
 // `prefers-reduced-motion: reduce` every transform is instant and only short fades stay.
 
+/// The label every button wears: the body face at the control size, sentence case, no
+/// tracking. One definition, so a dialog's actions and a bar's buttons cannot drift apart
+/// again (MtgEngine#469). Case and tracking are set, not left to inherit.
+@mixin ctl-label {
+  font-family: var(--font-body);
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-weight: var(--ctl-font-weight);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 /// The frame every control shares: height, border, surface, radius, label, motion.
 @mixin ctl-frame {
   box-sizing: border-box;
@@ -19,9 +30,7 @@
   border-radius: var(--ctl-radius);
   background: var(--bg-raised);
   color: var(--text-primary);
-  font-family: var(--font-body);
-  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-  font-weight: var(--ctl-font-weight);
+  @include ctl-label;
   line-height: 1;
   transition:
     background-color var(--dur-hover) var(--ease-out),
@@ -90,6 +99,48 @@
   position: relative;
   white-space: nowrap;
 
+  @include ctl-button-variant($variant);
+
+  &[aria-pressed='true'] {
+    @include ctl-on;
+
+    // On stays on under the mouse. The frame's hover surface would hide the state the click
+    // just set (the collection's Select, MtgEngine#367). The darker accent marks the hover,
+    // with the edge kept at --accent for 3:1, as in the primary variant.
+    @include can-hover {
+      &:hover:not(:disabled):not([aria-disabled='true']) {
+        background: var(--accent-hover);
+        border-color: var(--accent);
+      }
+    }
+  }
+
+  &.is-loading {
+    pointer-events: none;
+
+    > * {
+      visibility: hidden;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 14px;
+      height: 14px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: ctl-spin 0.7s linear infinite;
+    }
+  }
+}
+
+/// Only a variant's colours. A page whose buttons share one default `ctl-button` rule adds
+/// this to the primary ones instead of a second full `ctl-button(primary)`, which repeats the
+/// whole frame in the compiled sheet (~1.7 kB each).
+@mixin ctl-button-variant($variant) {
   @if $variant == primary {
     background: var(--accent);
     border-color: var(--accent);
@@ -124,31 +175,6 @@
         background: var(--ctl-hover);
         border-color: transparent;
       }
-    }
-  }
-
-  &[aria-pressed='true'] {
-    @include ctl-on;
-  }
-
-  &.is-loading {
-    pointer-events: none;
-
-    > * {
-      visibility: hidden;
-    }
-
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      margin: auto;
-      width: 14px;
-      height: 14px;
-      border: 2px solid currentColor;
-      border-right-color: transparent;
-      border-radius: 50%;
-      animation: ctl-spin 0.7s linear infinite;
     }
   }
 }
@@ -196,8 +222,6 @@
   @include ctl-press;
   padding: 0 10px 0 12px;
   cursor: pointer;
-  text-transform: none;
-  letter-spacing: normal;
   // The label clips its overflow to an ellipsis, so at the frame's line-height of 1 it cut
   // the descenders off "No grouping". A taller line box keeps them inside the clip.
   line-height: 1.25;

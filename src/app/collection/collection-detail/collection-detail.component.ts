@@ -1,5 +1,6 @@
 import { CollectionQueryState } from '../../services/collection-query-state';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { CollectionPageService } from '../../services/collection-page.service';
 import { VirtualContentDirective } from '../../shared/virtual-content.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -21,6 +22,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   ElementRef,
+  HostListener,
   Injector,
   ViewChild,
   afterNextRender,
@@ -128,6 +130,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     CardTileComponent,
     LoadErrorComponent,
     TileQtySheetComponent,
+    NeedsConnectionDirective,
     NameClampDirective,
     NameClampToggleComponent,
   ],
@@ -137,6 +140,24 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
 })
 export class CollectionDetailComponent implements OnInit, OnDestroy {
   bulkDetailsOpen = false;
+  @ViewChild('selectToggle') private selectToggle?: ElementRef<HTMLButtonElement>;
+
+  // Check overlays before their document listeners close them and restore focus.
+  @HostListener('document:keydown.escape', ['$event'])
+  leaveSelection(event?: KeyboardEvent): void {
+    if (
+      !this.moves.selectMode ||
+      event?.defaultPrevented ||
+      this.bulkDetailsOpen ||
+      this.moves.bulkMoveOpen ||
+      this.gridFilters?.menuOpen ||
+      document.querySelector(':popover-open') ||
+      SelectMenuComponent.isAnyOpen()
+    )
+      return;
+    this.moves.toggleSelectMode();
+    this.selectToggle?.nativeElement.focus();
+  }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
     this.cdr.markForCheck();
@@ -243,6 +264,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       col,
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
     );
+    if (this.moves.selectedIds.size) this.moves.retainVisible(this.filteredCards(col));
   }
 
   setZoom(value: number): void {
@@ -297,12 +319,16 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
 
-  /** Present whenever a filter can be on: the bar is how filters are set. */
-  @ViewChild(CardGridFiltersComponent) private gridFilters!: CardGridFiltersComponent;
+  /**
+   * Present whenever a filter can be on: the bar is how filters are set. Absent in swap mode,
+   * where Escape still reads it to leave Select.
+   */
+  @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
 
   /** The empty result's way back: the bar's own Clear all, so both stay one behaviour. */
   clearFilters(): void {
-    this.gridFilters.clearToSearch();
+    // mutation-gate equivalent `this.gridFilters.clearToSearch`: the empty result and its Clear filters render only with the bar.
+    this.gridFilters?.clearToSearch();
   }
 
   constructor(
@@ -639,14 +665,26 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     .languages()
     .pipe(catchError(() => of(null)));
 
+  /** Tab can land just under the sticky filters after a card flip. */
+  revealSelection(event: FocusEvent): void {
+    const control = event.target as HTMLElement;
+    if (
+      !this.moves.selectMode ||
+      !control.matches('.tile-select, .col-text-row, .collection-paging button')
+    )
+      return;
+    const grid = event.currentTarget as HTMLElement;
+    const shell = grid.closest<HTMLElement>('.detail-shell');
+    if (shell) shell.scrollTop = shell.scrollHeight;
+    const filters = grid.querySelector('.grid-filters');
+    if (!filters) return;
+    const inset = filters.getBoundingClientRect().bottom + 4 - control.getBoundingClientRect().top;
+    if (inset > 0) grid.scrollTop -= inset;
+  }
+
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
-    const col = this.collection();
-    if (col)
-      this.paging.rows(
-        col,
-        this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
-      );
+    this.syncPaging(this.collection());
     this.cdr.markForCheck();
   }
 

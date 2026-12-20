@@ -16,7 +16,7 @@
       <button
         type="button"
         class="header-cover"
-        [disabled]="offline()"
+        appNeedsConnection
         (click)="openDetailCoverPicker()"
         [attr.aria-label]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
         [title]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
@@ -49,7 +49,7 @@
         <button
           type="button"
           class="scan-btn-header"
-          [disabled]="offline()"
+          appNeedsConnection
           toolsActions
           (click)="showScanner = true"
           title="Scan a card with your camera"
@@ -60,7 +60,8 @@
         <button
           type="button"
           class="add-btn"
-          [disabled]="offline() && !showSearchPanel"
+          appNeedsConnection
+          [keepOnOffline]="showSearchPanel"
           toolsActions
           *ngIf="!swapMode"
           [class.is-active]="showSearchPanel"
@@ -101,6 +102,7 @@
     <!-- Card grid area -->
     <div
       class="grid-area"
+      (focusin)="revealSelection($event)"
       [class.is-panel-open]="showSearchPanel"
       *ngIf="!swapMode || (load$ | async)?.failure"
       [style.--card-zoom]="zoomLevel"
@@ -156,11 +158,13 @@
           ></app-collection-view>
           <button
             cgfView
+            #selectToggle
             class="collection-select"
             type="button"
             [attr.aria-pressed]="moves.selectMode"
             (click)="moves.toggleSelectMode()"
-            [disabled]="offline() && !moves.selectMode"
+            appNeedsConnection
+            [keepOnOffline]="moves.selectMode"
             title="Select several cards to move at once"
           >
             <i class="bi bi-check2-square" aria-hidden="true"></i> Select
@@ -203,7 +207,7 @@
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         <p class="empty-title">No cards yet</p>
         <p class="empty-sub">Click "Add cards" to search and add cards to your collection.</p>
-        <button class="add-btn-primary" [disabled]="offline()" (click)="toggleSearchPanel()">
+        <button class="add-btn-primary" appNeedsConnection (click)="toggleSearchPanel()">
           + Add cards
         </button>
       </div>
@@ -254,6 +258,7 @@
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [class.is-selectable]="moves.selectMode"
                   [class.is-selected]="moves.selectMode && moves.isSelected(card)"
+                  [attr.aria-pressed]="moves.selectMode ? moves.isSelected(card) : null"
                   (click)="moves.selectMode ? moves.toggleSelected(card, $event) : openCard(card)"
                   (mouseenter)="onCardHover(card)"
                   (mouseleave)="onCardLeave()"
@@ -476,18 +481,22 @@
     class="select-bar"
     *ngIf="moves.selectMode && collection() as selCol"
     [count]="moves.selectedIds.size"
+    [total]="filteredCards(selCol).length"
     (selectAll)="moves.selectAll(filteredCards(selCol))"
     (clear)="moves.clearSelection()"
     (move)="moves.openBulkMove()"
     (edit)="bulkDetailsOpen = true"
-    (done)="moves.toggleSelectMode()"
+    (done)="leaveSelection()"
   />
 
   <!-- Bulk move dialog — same picker as the single-card move. -->
   <app-collection-picker-dialog
     *ngIf="moves.bulkMoveOpen"
-    heading="Move Cards"
-    [lead]="moves.bulkMoveLead"
+    [bulk]="true"
+    [heading]="moves.bulkMoveHeading"
+    [busy]="moves.moveBusy"
+    [error]="moves.moveError"
+    lead="Choose where these copies go."
     [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"
     emptyText="You need another collection to move these cards to."
@@ -517,6 +526,8 @@
   [open]="bulkDetailsOpen"
   [collectionId]="toolsCollection.id"
   [selectedIds]="moves.selectedIds"
+  [cards]="toolsCollection.cards"
+  (applied)="moves.clearSelection()"
   (closed)="bulkDetailsOpen = false"
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />
@@ -546,7 +557,7 @@
       <button
         class="ctrl-btn ctrl-dec"
         (click)="decrementNormal(card)"
-        [disabled]="offline()"
+        appNeedsConnection
         title="Remove regular"
         [attr.aria-label]="'Remove regular ' + (card.cardDetails?.name ?? '')"
       >
@@ -558,7 +569,7 @@
       <button
         class="ctrl-btn ctrl-inc"
         (click)="incrementNormal(card)"
-        [disabled]="offline()"
+        appNeedsConnection
         title="Add regular"
         [attr.aria-label]="'Add regular ' + (card.cardDetails?.name ?? '')"
       >
@@ -570,7 +581,7 @@
       <button
         class="ctrl-btn ctrl-dec"
         (click)="decrementFoil(card)"
-        [disabled]="offline()"
+        appNeedsConnection
         title="Remove foil"
         [attr.aria-label]="'Remove foil ' + (card.cardDetails?.name ?? '')"
       >
@@ -582,7 +593,7 @@
       <button
         class="ctrl-btn ctrl-inc"
         (click)="incrementFoil(card)"
-        [disabled]="offline()"
+        appNeedsConnection
         title="Add foil"
         [attr.aria-label]="'Add foil ' + (card.cardDetails?.name ?? '')"
       >

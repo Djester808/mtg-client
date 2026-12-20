@@ -16,7 +16,19 @@
   @include detail-shell;
 }
 
+@include upto($bp-phone) {
+  // Park the header above the grid while selecting. Scrolling back still exposes it.
+  .detail-shell:has(.select-bar) > .detail-body {
+    min-height: calc(100% - var(--selection-height, 0px));
+  }
+}
+
 @include detail-bg(rgba(184, 0, 224, 0.08));
+
+// Keep the decorative glow out of the shell's scrollable area on focus changes.
+.detail-bg {
+  overflow: clip;
+}
 
 // One row (MtgEngine#366): back, cover, the title column, then the labelled actions.
 .detail-header {
@@ -177,12 +189,12 @@ app-collection-insights {
 
   // Select mode adds the checkbox, and with it a fifth track at the front.
   &.is-selectable {
-    grid-template-columns: 15px 34px 1fr max-content 22px;
+    grid-template-columns: 18px 34px 1fr max-content 22px;
   }
 
   &.is-selected {
-    background: rgba(167, 139, 250, 0.14);
-    box-shadow: inset 2px 0 0 #a78bfa;
+    background: var(--accent-tint);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 }
 
@@ -191,22 +203,6 @@ app-collection-insights {
 .col-text-cost {
   justify-self: end;
   opacity: 0.9;
-}
-
-.col-text-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  font-size: calc(11px * var(--text-scale, 1));
-  color: #a78bfa;
-
-  .is-selected & {
-    border-color: #a78bfa;
-  }
 }
 
 .col-text-qty {
@@ -258,10 +254,6 @@ app-collection-insights {
 // to .col-groups; it stays in the accessibility tree, which is what makes it announce.
 .no-results-live:empty {
   position: absolute;
-}
-
-.no-results-clear {
-  @include ctl-button;
 }
 
 // ---- Card wrapper (positioning context for hover panel) --
@@ -587,30 +579,48 @@ app-collection-insights {
 
 .tile-select {
   position: absolute;
-  top: 6px;
-  left: 6px;
+  inset: 0 auto auto 0;
   z-index: 4;
+  // A 22 px box inside a control-height target: 36 px with a mouse, 44 px by touch.
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+  padding: 7px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -3px;
+  }
+}
+
+.tile-select i,
+.col-text-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
   width: 22px;
   height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(8, 8, 8, 0.8);
-  border: 1px solid var(--border-lit);
-  border-radius: 5px;
-  color: transparent;
-  cursor: pointer;
-  font-size: calc(12px * var(--text-scale, 1));
-  transition:
-    background 0.12s,
-    border-color 0.12s,
-    color 0.12s;
+  color: var(--on-accent);
+  background: var(--check-scrim);
+  border: 2px solid var(--on-accent);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1;
+}
 
-  &.is-checked {
-    background: var(--gold);
-    border-color: var(--gold);
-    color: #12100a;
-  }
+.col-text-check {
+  width: 18px;
+  height: 18px;
+  font-size: 12px;
+}
+
+.is-checked i,
+.is-selected .col-text-check {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .card-wrap:has(.tile-select) {
@@ -618,37 +628,41 @@ app-collection-insights {
 }
 
 .card-tile.is-selected {
-  outline: 2px solid var(--gold);
-  outline-offset: -2px;
-  box-shadow: 0 0 18px rgba(184, 0, 224, 0.35);
+  border-color: var(--accent);
+  // Paint over the image edge. An inset outline beneath the art leaves just 1px.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 3px solid var(--accent);
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 3;
+  }
 }
 
-.select-bar {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  min-width: 420px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-lit);
-  border-radius: 10px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7);
-  animation: cd-select-bar-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+@media (prefers-reduced-motion: no-preference) {
+  .tile-select i,
+  .col-text-check {
+    animation: check-in var(--dur-check) var(--ease-out);
+  }
+  .is-checked i::before,
+  .is-selected .col-text-check i::before {
+    animation: tick-in var(--dur-tick) var(--ease-out);
+  }
 }
 
-@keyframes cd-select-bar-in {
+@keyframes check-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 14px);
+    transform: scale(0.8);
   }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
+}
+
+@keyframes tick-in {
+  from {
+    transform: translateX(-110%);
+    opacity: 0;
   }
 }
 
@@ -764,34 +778,6 @@ app-collection-insights {
   --cgf-sticky-top: 0;
 }
 
-.select-bar {
-  flex-wrap: wrap;
-  max-height: 50vh;
-  overflow-y: auto;
-  min-width: 0;
-  width: min(760px, calc(100% - 32px));
-}
-
-// At large text sizes the selection actions wrap to six lines. Keep the command
-// bar reachable and reserve scroll space for cards behind the dock.
-@include upto($bp-phone) {
-  .detail-shell:has(.select-bar) {
-    --select-height: min(20dvh, calc(2 * var(--ctl-h) + 30px));
-    scroll-padding-bottom: var(--select-height);
-  }
-  .select-bar {
-    position: sticky;
-    inset: auto;
-    bottom: 0;
-    align-self: center;
-    transform: none;
-    animation: none;
-    max-height: var(--select-height);
-    flex-shrink: 0;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-  }
-}
-
 .collection-paging {
   display: flex;
   align-items: center;
@@ -801,8 +787,14 @@ app-collection-insights {
   padding: 12px;
   color: var(--text-secondary);
   font-size: calc(12px * var(--text-scale, 1));
-  button {
-    @include ctl-button;
+  @include upto($bp-phone) {
+    gap: 8px;
+    padding: 8px 0;
+    span {
+      order: -1;
+      flex-basis: 100%;
+      text-align: center;
+    }
   }
 }
 
@@ -811,15 +803,23 @@ app-collection-insights {
 // same states. The values are the tokens in global.scss; the treatments are styles/controls.
 @include ctl-keyframes;
 
-.collection-select {
+// The page's buttons share one rule: each `ctl-button` include compiles to ~1.5 kB, and one
+// per selector put this sheet over its 16 kB budget. Variants and overrides follow below.
+.no-results-clear,
+.collection-paging button,
+.collection-select,
+.scan-btn-header,
+.back-btn,
+.add-btn,
+.add-btn-primary {
   @include ctl-button;
+}
+
+.collection-select {
   grid-area: select;
   gap: 6px;
   @include upto($bp-phone) {
     padding-inline: 6px;
-  }
-  &[aria-pressed='true'] {
-    @include ctl-on;
   }
 }
 // The narrow bar, in ch so it follows the system font's width (see collection-view).
@@ -834,15 +834,10 @@ app-collection-insights {
 // The header's own buttons: the shared control, its --ctl-pad-x included (MtgEngine#429).
 .scan-btn-header,
 .back-btn {
-  @include ctl-button;
   min-width: var(--ctl-h);
-  letter-spacing: normal;
-  text-transform: none;
 }
 
 .add-btn,
 .add-btn-primary {
-  @include ctl-button(primary);
-  letter-spacing: normal;
-  text-transform: none;
+  @include ctl-button-variant(primary);
 }

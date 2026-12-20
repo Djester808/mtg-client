@@ -544,7 +544,6 @@
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   color: var(--text-secondary);
-  letter-spacing: 0.12em;
 
   &:hover {
     border-color: var(--border-lit);
@@ -624,7 +623,6 @@
   background: none;
   border: none;
   color: var(--text-dim);
-  letter-spacing: 0.1em;
 
   &:hover:not(:disabled) {
     color: var(--text-secondary);

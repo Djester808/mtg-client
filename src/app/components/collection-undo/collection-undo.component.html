@@ -9,7 +9,7 @@
   </button></ng-container
 >
 <ng-template #global>
-  <ng-container *ngIf="undo.offer() as change"
+  <ng-container *ngIf="undo.offer() as change; else undone"
     ><div class="collection-undo-banner" role="status" *ngIf="change.owner === username()">
       <span *ngIf="change.label; else generic">{{ change.label }}</span
       ><ng-template #generic
@@ -18,9 +18,21 @@
           {{ change.kind === 'move' ? 'move' : change.kind === 'remove' ? 'removal' : 'update' }}
           completed.</span
         ></ng-template
-      ><button (click)="undo.undo(change)" [disabled]="undo.busy()">Undo</button>
+      ><button #undoButton (click)="revert(change, undoButton)" [disabled]="undo.busy()">
+        Undo
+      </button>
     </div></ng-container
   >
+  <ng-template #undone>
+    <div
+      class="collection-undo-banner is-notice"
+      role="status"
+      tabindex="-1"
+      *ngIf="undo.notice() as said"
+    >
+      {{ said }}
+    </div>
+  </ng-template>
   <div class="collection-undo-error" role="alert" *ngIf="undo.error()">
     {{ undo.error() }}
     <button (click)="undo.error.set('')" aria-label="Dismiss undo message">Close</button>
