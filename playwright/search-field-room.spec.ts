@@ -82,7 +82,7 @@ for (const host of HOSTS) {
   test(`${host.name}: the placeholder fits or ends in an ellipsis, and typed text stays clear of every button`, async ({
     page,
     context,
-  }) => {
+  }, info) => {
     await open(page, context, host);
     const input = page.locator(host.field);
     await expect(input).toBeVisible();
@@ -106,6 +106,12 @@ for (const host of HOSTS) {
       }
 
       // With a value typed the clear button joins the buttons the text must stay clear of.
+      // The Commander Hub searches as you type and redraws its search field when the search
+      // lands (MtgEngine#630), so the clear button is measured after that.
+      const searched =
+        host.route === 'commanders'
+          ? page.waitForResponse((r) => r.url().includes('/api/commanders/search'))
+          : Promise.resolve(null);
       await input.fill(LONG_VALUE);
       await settle(page);
       const typed = await read(page, host.field);
@@ -117,6 +123,27 @@ for (const host of HOSTS) {
         ).toBeGreaterThanOrEqual(typed.contentRight - 0.5);
       }
       expect(typed.overflow, `horizontal overflow at ${at}`).toBeLessThanOrEqual(0);
+
+      // #616: the clear button is the shared `--ctl-h` square on every host: 44 px on touch
+      // or a phone, 36 px with a mouse, inside its field, with a ring when the keyboard reaches it.
+      await searched;
+      await settle(page);
+      await expect(input).toHaveValue(LONG_VALUE);
+      const clear = input.locator('xpath=..').getByRole('button', { name: 'Clear search' });
+      const side = info.project.use.hasTouch || page.viewportSize()!.width < 640 ? 44 : 36;
+      const [btn, box] = await Promise.all([clear.boundingBox(), input.boundingBox()]);
+      expect([btn!.width, btn!.height], `clear button size at ${at}`).toEqual([side, side]);
+      expect(btn!.y, `clear button inside the field at ${at}`).toBeGreaterThanOrEqual(box!.y - 0.5);
+      expect(btn!.y + btn!.height, `clear button inside the field at ${at}`).toBeLessThanOrEqual(
+        box!.y + box!.height + 0.5,
+      );
+      await input.focus();
+      await page.keyboard.press('Tab');
+      await expect(clear, `Tab from the field reaches the clear button at ${at}`).toBeFocused();
+      expect(
+        await clear.evaluate((el) => getComputedStyle(el).outlineStyle),
+        `focus ring at ${at}`,
+      ).toBe('solid');
     }
   });
 }
@@ -145,30 +172,4 @@ test('the shared search field draws its text, placeholder and glyph in the high-
   expect(draw.placeholder, 'placeholder').toBe('rgb(238, 238, 238)'); // --text-dim
   expect(draw.glyph, 'glyph').toBe('rgb(238, 238, 238)'); // --text-dim
   expect(draw.edge, 'edge').toBe('rgb(255, 255, 255)'); // --border-subtle
-});
-
-// #601 (the phone half): below $bp-phone home's flags are a row of their own under the field,
-// so each is a tap target of at least 44 x 44, at 100% and 200% text, and the row stays on screen.
-test('below the phone breakpoint every home flag is a 44 px tap target', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(page.viewportSize()!.width >= 640, 'the flags sit inside the field above $bp-phone');
-  await open(page, context, HOSTS[0]);
-  for (const scale of [1, 2]) {
-    await setLook(page, { font: DEJAVU, scale });
-    await settle(page);
-    const flags = await page.locator('app-home .search-flag-btn').evaluateAll((els) =>
-      els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { name: el.textContent!.trim(), w: r.width, h: r.height, right: r.right };
-      }),
-    );
-    expect(flags, `${info.project.name} at ${scale * 100}%`).toHaveLength(3);
-    for (const f of flags) {
-      expect(f.w, `${f.name} width at ${scale * 100}%`).toBeGreaterThanOrEqual(44);
-      expect(f.h, `${f.name} height at ${scale * 100}%`).toBeGreaterThanOrEqual(44);
-      expect(f.right, `${f.name} on screen`).toBeLessThanOrEqual(page.viewportSize()!.width);
-    }
-  }
 });

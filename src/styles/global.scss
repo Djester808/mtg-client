@@ -1781,59 +1781,16 @@ app-card-search-panel {
     font-weight: 400;
   }
 
-  .search-input-row:has(.search-clear) {
+  .search-input-row:has(app-search-clear) {
     --search-trailing: 4;
   }
 
+  // The shared `app-search-toggles` and `app-search-clear` (MtgEngine#601), each a `--ctl-h`
+  // square, sit inside the field's right edge.
   .search-flags {
     position: absolute;
     inset: 0 0 0 auto;
     display: flex;
-  }
-
-  // A toggle inside the field: the whole square is the target, the glyph stays small. Its
-  // ring is drawn inside so it never collides with the field's own edge.
-  .search-flag-btn,
-  .search-clear {
-    display: grid;
-    place-items: center;
-    width: var(--ctl-h);
-    height: var(--ctl-h);
-    padding: 0;
-    background: none;
-    border: 0;
-    border-radius: var(--ctl-radius);
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-    font-weight: var(--ctl-font-weight);
-    line-height: 1;
-    transition: background-color var(--dur-hover) var(--ease-out);
-
-    &:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: -4px;
-    }
-
-    @include can-hover {
-      &:hover {
-        background: var(--ctl-hover);
-        color: var(--text-primary);
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
-  }
-
-  .search-flag-btn {
-    font-family: var(--font-mono, monospace);
-
-    // On is the accent fill every pressed control wears.
-    &[aria-pressed='true'] {
-      @include ctl-on;
-    }
   }
 
   // ---- Filter section -----------------------------------------
