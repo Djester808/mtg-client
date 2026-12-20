@@ -632,6 +632,22 @@ describe('Owned card details form', () => {
       expect(status.textContent?.trim()).toBe('Card details saved.');
     });
 
+    it('brings the saved notice into view under Save', async () => {
+      open();
+      const seen: Element[] = [];
+      spyOn(Element.prototype, 'scrollIntoView').and.callFake(function (
+        this: Element,
+        arg?: boolean | ScrollIntoViewOptions,
+      ) {
+        expect(arg).toEqual({ block: 'nearest' });
+        seen.push(this);
+      });
+      submit();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(seen).toEqual([el.querySelector('.cm-save-notice')!]);
+    });
+
     it('still offers Try again for a failed load, which reloads', () => {
       api.get.and.returnValue(unavailable());
       fixture = TestBed.createComponent(CollectionMetadataComponent);

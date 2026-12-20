@@ -277,6 +277,7 @@ export class CollectionMetadataComponent implements OnChanges {
         }
         this.busy.set(false);
         this.notice.set('Card details saved.');
+        this.reveal('.cm-save-notice');
         this.languageChanged.emit(metadata.language);
         this.saved.emit();
       },
@@ -284,18 +285,23 @@ export class CollectionMetadataComponent implements OnChanges {
         if (generation !== this.generation) return;
         this.busy.set(false);
         if (e.status === 404 && metadata.storageLocationId) this.picker?.locations.load(true);
-        // The edits stay in the form, so Save retries them. The message sits under Save; bring
-        // it into view in case Save was at the bottom edge of the scroll area.
+        // The edits stay in the form, so Save retries them.
         this.saveError.set(describeHttpError(e, 'Something went wrong.'));
-        afterNextRender(
-          () => {
-            const alert = this.host.nativeElement.querySelector('.cm-save-error');
-            // mutation-gate equivalent `alert.scrollIntoView`: saveError is set, so the alert has rendered
-            alert?.scrollIntoView({ block: 'nearest' });
-          },
-          { injector: this.injector },
-        );
+        this.reveal('.cm-save-error');
       },
     });
+  }
+
+  /** The save outcome sits under Save; bring it into view in case Save was at the bottom
+   *  edge of the scroll area (where the printings band covers what is below it). */
+  private reveal(selector: string): void {
+    afterNextRender(
+      () => {
+        const message = this.host.nativeElement.querySelector(selector);
+        // mutation-gate equivalent `message.scrollIntoView`: both outcomes render before this runs
+        message?.scrollIntoView({ block: 'nearest' });
+      },
+      { injector: this.injector },
+    );
   }
 }
