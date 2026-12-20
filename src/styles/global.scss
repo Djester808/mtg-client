@@ -57,6 +57,8 @@
   --gold-dim: #df80f5;
   --gold-glow: rgba(184, 0, 224, 0.15);
   --red-accent: #c0392b;
+  // The danger button's hover fill: darker, so white on it stays above 4.5:1 (about 7:1).
+  --red-accent-hover: #a02c20;
   --red-glow: rgba(192, 57, 43, 0.2);
   // Warning: the status line and warning toasts. Edge and tint sit over --bg-raised.
   --warn: #e67e22;
@@ -6046,7 +6048,7 @@ app-deck-detail {
     font-family: var(--font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--text-dim);
     margin-bottom: 6px;
   }
 
@@ -6070,9 +6072,10 @@ app-deck-detail {
       border-color: var(--gold);
     }
 
+    // As the shared field's placeholder (_controls.scss): --text-dim is 5.4:1 on --bg-raised.
+    // The 0.6 opacity this rule carried made it 2.8:1 once --text-muted became --text-dim.
     &::placeholder {
-      color: var(--text-muted);
-      opacity: 0.6;
+      color: var(--text-dim);
     }
   }
 

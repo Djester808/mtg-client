@@ -162,8 +162,10 @@
 
     @include can-hover {
       &:hover:not(:disabled):not([aria-disabled='true']) {
-        background: var(--red-accent);
-        border-color: var(--ctl-border-hover);
+        // A darker fill marks the hover: the fill used to stay --red-accent and only the
+        // edge moved to a grey that cannot be seen on it. The edge stays --red-accent.
+        background: var(--red-accent-hover);
+        border-color: var(--red-accent);
       }
     }
   } @else if $variant == quiet {
