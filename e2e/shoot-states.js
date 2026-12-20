@@ -212,6 +212,10 @@ async function toOwnedCollection(d,needsCards=false){
  const id=await ownedCollectionId(d,needsCards);
  await d.get(baseUrl+'/collection/'+id);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('app-collection-tools')),15000);
 }
+// The Build toggle's box and state, measured beside every Build capture (MtgEngine#446).
+const BUILD_TOGGLE_EXTRA=`const b=document.querySelector('.side-list-header app-build-toggle button');if(!b)return {buildToggle:null};const r=b.getBoundingClientRect();return {buildToggle:{w:Math.round(r.width),h:Math.round(r.height),pressed:b.getAttribute('aria-pressed')}};`;
+// Leaves Build after its capture, so the states after it open on the grid or the board.
+async function leaveBuild(d){const exit=await d.findElements(By.css('.side-list-header app-build-toggle button'));if(exit.length){await d.executeScript('arguments[0].click()',exit[0]);await sleep(400);}}
 // Load-error states: fail the request in Chrome itself (status 0, as offline does), wait for the
 // panel, then unblock at once — the panel stays, since nothing refetches, and no later state
 // inherits a blocked API.
@@ -326,6 +330,15 @@ const STATES = [
   { id:'deck-tile-name-open',label:'Deck tile with its whole name open',root:'.deck-card',async drive(d){await toCutTileName(d,'/deck','.deck-card','.deck-name',true);} },
   { id:'settings-accessibility',label:'Settings — accessibility',root:'.settings-page',async drive(d){await d.get(baseUrl+'/settings');await d.wait(until.elementLocated(By.css('.settings-page')),15000);} },
   { id:'deck-type-pie',label:'Deck type breakdown',root:'app-pie-chart',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/deck/'+process.env.E2E_DECK_ID);const stats=await d.wait(until.elementLocated(By.css('button[title="Stats"]')),15000);await skipFeatureIntro(d);await d.executeScript('arguments[0].scrollIntoView({block:"center"})',stats);await stats.click();const pie=await d.wait(until.elementLocated(By.css('.stats-section button[title="Pie chart"]')),5000);await d.executeScript('arguments[0].scrollIntoView({block:"center"})',pie);await pie.click();await d.wait(until.elementLocated(By.css('app-pie-chart')),5000);} },
+  // MtgEngine#446/#457: the Build split. The search pane is the main area there, and the
+  // side list leaves Build through the shared app-build-toggle. Build follows the account
+  // (collection) or the device (deck), so each state leaves Build again in `after`.
+  { id:'collection-build',label:'Collection Build — search pane and the Build toggle',root:'app-card-search-panel',
+    extra:BUILD_TOGGLE_EXTRA,after:leaveBuild,
+    async drive(d){await toOwnedCollection(d,true);await d.findElement(By.css('app-collection-view .view-trigger')).click();await d.wait(until.elementLocated(By.xpath("//*[@role='dialog'][@aria-label='View']//button[normalize-space(.)='Build']")),5000).click();await d.wait(until.elementLocated(By.css('.side-list-header app-build-toggle button')),10000);await sleep(400);} },
+  { id:'deck-build',label:'Deck Build — side list and the Build toggle',root:'.side-list-header',
+    extra:BUILD_TOGGLE_EXTRA,after:leaveBuild,
+    async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/deck/'+process.env.E2E_DECK_ID);await skipFeatureIntro(d);const entry=await d.wait(until.elementLocated(By.css('app-build-toggle button')),15000);if(await entry.getAttribute('aria-pressed')!=='true')await d.executeScript('arguments[0].click()',entry);await d.wait(until.elementLocated(By.css('.side-list-header app-build-toggle button')),10000);await sleep(400);} },
   { id:'profile-format-menu',label:'Profile format menu',root:'app-select-menu',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/account');await d.wait(until.elementLocated(By.css('app-select-menu')),15000);} },
   {
     id: 'nav-drawer',
@@ -1103,6 +1116,9 @@ async function freshStateDriver(device,dpr) {
             label: state.label,
             error: e.message,
           });
+        } finally {
+          // A state that changes a remembered setting puts it back for the states after it.
+          if (state.after) await state.after(d).catch((e) => console.log(`  ${state.id} after: ${e.message.split('\n')[0]}`));
         }
       }
     } finally {

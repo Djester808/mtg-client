@@ -666,39 +666,34 @@
             </div>
             <div class="cgf-group">
               <span class="cgf-label">Layout</span>
-              <div class="sort-group view-toggle">
-                <button
-                  class="sort-btn"
-                  [class.is-active]="viewMode === 'list'"
-                  (click)="setViewMode('list', deck)"
-                  title="List view"
-                >
-                  <i class="bi bi-list"></i>
-                </button>
-                <button
-                  class="sort-btn"
-                  [class.is-active]="viewMode === 'visual'"
-                  (click)="setViewMode('visual', deck)"
-                  title="Visual view"
-                >
-                  <i class="bi bi-grid"></i>
-                </button>
-                <button
-                  class="sort-btn"
-                  [class.is-active]="viewMode === 'free'"
-                  (click)="setViewMode('free', deck)"
-                  title="Free arrange"
-                >
-                  <i class="bi bi-columns-gap"></i>
-                </button>
-                <button
-                  class="sort-btn"
-                  [class.is-active]="swapMode"
-                  (click)="toggleSwapMode()"
-                  title="Build mode — search fills the board, deck as a side list"
-                >
-                  <i class="bi bi-layout-sidebar-reverse"></i>
-                </button>
+              <div class="layout-line">
+                <div class="sort-group view-toggle">
+                  <button
+                    class="sort-btn"
+                    [class.is-active]="viewMode === 'list'"
+                    (click)="setViewMode('list', deck)"
+                    title="List view"
+                  >
+                    <i class="bi bi-list"></i>
+                  </button>
+                  <button
+                    class="sort-btn"
+                    [class.is-active]="viewMode === 'visual'"
+                    (click)="setViewMode('visual', deck)"
+                    title="Visual view"
+                  >
+                    <i class="bi bi-grid"></i>
+                  </button>
+                  <button
+                    class="sort-btn"
+                    [class.is-active]="viewMode === 'free'"
+                    (click)="setViewMode('free', deck)"
+                    title="Free arrange"
+                  >
+                    <i class="bi bi-columns-gap"></i>
+                  </button>
+                </div>
+                <app-build-toggle #buildEntry [active]="swapMode" (toggled)="toggleSwapMode()" />
               </div>
             </div>
           </ng-container>
@@ -1745,9 +1740,7 @@
         <div side-list-header class="side-list-header">
           <div class="side-list-title-row">
             <span class="side-list-title">Deck</span>
-            <button class="swap-exit-btn" (click)="toggleSwapMode()" title="Back to board view">
-              <i class="bi bi-arrow-left-right"></i> Board
-            </button>
+            <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
           </div>
           <div class="swap-tabs">
             <button
