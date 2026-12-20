@@ -113,6 +113,10 @@
   // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
 
+  // The shared spacing step between a control and the edge of what it sits beside. One step
+  // so far: the rest of the --space-* scale arrives with the token layer (MtgEngine#80).
+  --space-2: 8px;
+
   // Controls — one system (MtgEngine#369, mtg-client CLAUDE.md "Controls, motion and card
   // assets"). Every button, select, segmented control, switch, input and stepper that
   // includes `styles/controls` reads these; nothing there carries a literal value.
@@ -917,10 +921,11 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
       height: 0;
     }
 
-    // The cards give up the right gutter, so the bar above them drops its inset on that
-    // side too rather than stopping short of the panel.
+    // The cards give up the right gutter, so the bar above them gives up most of its inset on
+    // that side too rather than stopping short of the panel. It keeps one --space-2 step: at 0
+    // the last control (Select) ended on the panel's border (MtgEngine#523).
     .grid-filters {
-      padding-right: 0;
+      padding-right: var(--space-2);
     }
   }
 
