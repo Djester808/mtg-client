@@ -99,25 +99,25 @@
         minmax(min(100%, calc(78px * var(--card-zoom, 1))), 1fr)
       );
     }
-    // From $bp-nav, one row (MtgEngine#366, #429): back, cover, the title column, the five
-    // actions. The title column takes the room the actions leave, down to 10rem, and its name
-    // wraps (three lines, then "Show full name") before the row does. When even that does not
-    // fit (the largest text), the actions move to a row of their own under the back button,
-    // all five together, and stretch to its width.
+    // From $bp-nav (MtgEngine#366, #429, #487): back, cover, the title column, the five
+    // actions. The actions share the title's row only while the title column keeps 20rem at
+    // the current text size; a narrower column split the meta line over three lines and
+    // clamped a long name to three. Until then they take a row of their own under the back
+    // button, all five together, stretched to its width, as below $bp-nav. The root font
+    // follows the text setting, so 20rem moves the switch with it instead of fixing it at one
+    // width. The row is top-aligned: back, cover and actions start on the title's first line,
+    // not beside the middle of a tall column.
     .detail-header {
       flex-wrap: wrap;
+      align-items: flex-start;
       gap: 12px;
     }
+    // Capped at the room the back button and cover leave (their labels scale with rem; the
+    // cover and two gaps are 60 px, plus slack), so the title itself never drops under them:
+    // whenever the cap applies the column has less than 20rem, and the actions wrap anyway.
     .header-center {
-      flex: 1000 1 10rem;
+      flex: 1000 1 min(20rem, 100% - 8rem - 72px);
       min-width: 0;
-    }
-    // At large text (125% and up) a 10rem column holds two or three words a line: the name
-    // clamps, the meta line and description stack, and the header doubles in height. There
-    // the actions take their own row until the title column keeps 24rem beside them (about
-    // 1300 px at 160%), and the title stays beside the back button and cover.
-    html[data-large-text] & .header-center {
-      flex-basis: 24rem;
     }
     .header-name,
     .header-desc {

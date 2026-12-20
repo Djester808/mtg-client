@@ -500,6 +500,80 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
   });
 });
 
+// MtgEngine#487: from 900 px the actions share the title's row only while the title column
+// keeps 20rem at the current text size; until then they take a row of their own, as below
+// 900. The row is top-aligned, so the way back sits on the title's first line, not beside the
+// middle of a tall column. Swept in DejaVu Sans, the face CI draws, at 100, 160 and 200% text.
+test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
+  test.beforeEach(({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'widths are set per step');
+    return answerDetail(page);
+  });
+
+  const NAMES = {
+    short: 'Travel binder',
+    '60-character': 'Trade-night-rares-and-foils-from-the-blue-box-second-shelf-x',
+  };
+  for (const [kind, name] of Object.entries(NAMES)) {
+    test(`gives the title column 20rem before the actions join its row, ${kind} name`, async ({
+      page,
+      context,
+    }) => {
+      const binder = {
+        ...JSON.parse(detail),
+        name,
+        description: 'Trade night • rare and foil cards only',
+        pageData: {
+          ...JSON.parse(detail).pageData,
+          valuation: { value: 245.84, priced: 9998, copies: 9999 },
+        },
+      };
+      await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
+      await openRoute(page, context, route);
+      for (const scale of [1, 1.6, 2]) {
+        await page.evaluate((s) => {
+          const root = document.documentElement;
+          root.style.setProperty('--font-body', '"DejaVu Sans"');
+          root.style.setProperty('--font-display', '"DejaVu Sans"');
+          root.style.setProperty('--text-scale', String(s));
+          root.toggleAttribute('data-large-text', s >= 1.25);
+        }, scale);
+        const remPx = await page.evaluate(() =>
+          parseFloat(getComputedStyle(document.documentElement).fontSize),
+        );
+        let previous = 0;
+        for (const width of WIDTHS(900, 1280)) {
+          await page.setViewportSize({ width, height: 800 });
+          const g = await headerGeometry(page);
+          const column = await page
+            .locator('app-collection-detail .header-center')
+            .evaluate((el) => el.getBoundingClientRect().width);
+          const at = `${width}px at ${scale * 100}% text`;
+          expect.soft(g.docOverflow, at).toBe(0);
+          const back = g.buttons.find((b) => b.label === '← Collections')!;
+          const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
+          expect.soft(rowsOf(actions).length, `actions in one row at ${at}`).toBe(1);
+          if (actions[0].top < back.bottom)
+            expect
+              .soft(column, `title column beside the actions at ${at}`)
+              .toBeGreaterThanOrEqual(20 * remPx - 1);
+          else expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+          // The title stays beside the back button and cover (never under them, leaving the
+          // two alone on a row), and the row starts on its first line.
+          expect
+            .soft(Math.abs(back.top - g.title.top), `back on the title's first line at ${at}`)
+            .toBeLessThanOrEqual(6);
+          if (previous)
+            expect
+              .soft(g.header.height / previous, `header height step at ${at}`)
+              .toBeLessThanOrEqual(2);
+          previous = g.header.height;
+        }
+      }
+    });
+  }
+});
+
 test.describe('binder title (MtgEngine#431)', () => {
   test.beforeEach(({ page }) => answerDetail(page));
   // The longest name the API accepts (CreateCollectionRequest: 200 characters).
