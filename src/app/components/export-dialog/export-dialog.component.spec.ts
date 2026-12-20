@@ -350,6 +350,73 @@ describe('ExportDialogComponent', () => {
     expect(button('Plain text', 'Download')!.getAttribute('aria-disabled')).toBe('false');
   });
 
+  // MtgEngine#419: the result line had a 42.5 px bordered strip reserved before any download.
+  it('draws no status band until there is a result to show', async () => {
+    open();
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    expect(status().getBoundingClientRect().height).toBe(0);
+    expect(getComputedStyle(status()).borderTopWidth).toBe('0px');
+
+    button('CSV', 'Download')!.click();
+    http.expectOne((r) => r.url === '/api/decks/deck-1/export').flush(new Blob(['x']));
+    await settle();
+
+    expect(status().textContent!.trim()).toBe('deck.csv downloaded.');
+    expect(status().getBoundingClientRect().height).toBeGreaterThan(20);
+    expect(getComputedStyle(status()).borderTopWidth).toBe('1px');
+  });
+
+  it('keeps the pressed button in view when the result line takes room from the list', async () => {
+    open();
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    // A short panel, so the list scrolls; the pressed button sits exactly at the foot of the view.
+    dialog()!.style.maxHeight = '220px';
+    const body = dialog()!.querySelector<HTMLElement>('.export-body')!;
+    const pressed = rows()
+      .at(-2)!
+      .querySelector<HTMLButtonElement>('button[aria-label^="Download "]')!;
+    body.scrollTop += pressed.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
+    pressed.focus();
+
+    pressed.click();
+    http.expectOne((r) => r.url === '/api/decks/deck-1/export').flush(new Blob(['x']));
+    await settle();
+
+    const view = body.getBoundingClientRect();
+    const box = pressed.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(view.top - 0.5);
+    // Scrolled only as far as it needs: the button is back at the foot, not moved to the top.
+    expect(view.bottom - box.bottom).toBeLessThan(1);
+    expect(view.bottom - box.bottom).toBeGreaterThan(-1);
+  });
+
+  it('leaves the page alone when focus has moved out of the dialog by the time it finishes', async () => {
+    open();
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    button('CSV', 'Download')!.click();
+    (fixture.nativeElement.querySelector('.trigger') as HTMLButtonElement).focus();
+
+    http.expectOne((r) => r.url === '/api/decks/deck-1/export').flush(new Blob(['x']));
+    await settle();
+
+    expect(status().textContent!.trim()).toBe('deck.csv downloaded.');
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('finishes quietly when the dialog was closed while its download ran', async () => {
+    open();
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    button('CSV', 'Download')!.click();
+    const request = http.expectOne((r) => r.url === '/api/decks/deck-1/export');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(dialog()).toBeNull();
+
+    request.flush(new Blob(['x']));
+    await expectAsync(Promise.all(runs.splice(0))).toBeResolved();
+  });
+
   it('keeps focus on the pressed button while it runs and after it finishes', async () => {
     open();
     spyOn(HTMLAnchorElement.prototype, 'click');

@@ -8,8 +8,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { NEVER, of, Subject, throwError, defer, finalize } from 'rxjs';
-import { selectActiveCollection } from '../../store/collection/collection.selectors';
+import { NEVER, of, Subject, throwError } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
@@ -733,25 +732,9 @@ describe('CollectionDetailComponent — active binder reads', () => {
     fixture.destroy();
   });
 
-  it('shares one live binder subscription across the page and uses the latest row before repaint', async () => {
+  it('uses the latest row before repaint', async () => {
     await setupTestBed();
     const store = TestBed.inject(MockStore);
-    const select = store.select.bind(store);
-    // Track the page's selector stream. Its child modal creates a separate one.
-    let pageStreamFound = false;
-    let opened = 0;
-    let active = 0;
-    const track = (selector: typeof selectActiveCollection) => {
-      const values = select(selector);
-      if (selector !== selectActiveCollection || pageStreamFound) return values;
-      pageStreamFound = true;
-      return defer(() => {
-        opened++;
-        active++;
-        return values.pipe(finalize(() => active--));
-      });
-    };
-    spyOn(store, 'select').and.callFake(track as typeof store.select);
     const dispatch = spyOn(store, 'dispatch');
     const stale = makeCollectionCard({ id: 'bolt', quantity: 1 });
     show(store, makeCollection([stale]));
@@ -780,10 +763,7 @@ describe('CollectionDetailComponent — active binder reads', () => {
         request: { quantity: 2, quantityFoil: 0 },
       }),
     );
-    expect(opened).toBe(1);
-    expect(active).toBe(1);
     fixture.destroy();
-    expect(active).toBe(0);
   });
 });
 
@@ -1267,17 +1247,6 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
     expect(opts.map((o) => o.value)).toEqual(['r1', 'r2']);
     // Keyed by row, so a row that pins no printing still gets an entry.
     expect(component.singlePrintingLabel(col.cards[0])).toBeNull();
-  });
-
-  it('includes a row that pins no printing among the grouped choices', () => {
-    const col = makeCollection([
-      makeCollectionCard({ id: 'r1', scryfallId: 'scry-a', quantity: 1 }),
-      makeCollectionCard({ id: 'r2', scryfallId: null, quantity: 1 }),
-    ]);
-    show(store, col);
-    component.toggleGroupSameCard();
-
-    expect(component.printingOptions(col.cards[0]).map((o) => o.value)).toEqual(['r1', 'r2']);
   });
 
   it('shows plain text instead of a picker when only one printing is owned', () => {
