@@ -278,6 +278,15 @@
         grid-column: 1 / -1;
       }
     }
+    // Two columns need each to hold the widest label, Insights or Export with its caret (about
+    // 0.9em + 5.9ch + 34px a button): 1.8em + 11.8ch + 76px for the pair and the gap. Below that
+    // (the largest text on a 320 px phone) the actions stack one to a row, each whole
+    // (MtgEngine#575): in two columns Insights overflowed its cell on both sides and read "nsights".
+    @container header-actions (width < calc(1.8em + 11.8ch + 76px)) {
+      app-collection-detail .detail-shell > .detail-header .header-actions {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
     @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
       // Five buttons go three over two. Six columns with every button spanning three draw
       // the same two equal columns as the base grid, so only a first child with four
