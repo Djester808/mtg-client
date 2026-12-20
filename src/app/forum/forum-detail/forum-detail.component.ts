@@ -42,6 +42,7 @@ import {
   SelectMenuOption,
 } from '../../components/select-menu/select-menu.component';
 import { CardFilters } from '../../models/card-filters';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import {
   AvailableFacets,
   CARD_GROUP_OPTIONS,
@@ -49,6 +50,19 @@ import {
   CardGroupMode,
   CardSection,
 } from '../../services/card-grid-filter.service';
+
+/** One option of the board switch: the board, its label and the action its tooltip names. */
+export interface ForumBoard {
+  readonly key: 'main' | 'side' | 'maybe';
+  readonly label: string;
+  readonly title: string;
+}
+
+const FORUM_BOARDS: readonly ForumBoard[] = [
+  { key: 'main', label: 'Mainboard', title: 'View main deck cards' },
+  { key: 'side', label: 'Sideboard', title: 'View sideboard cards' },
+  { key: 'maybe', label: 'Maybeboard', title: 'View maybeboard cards' },
+];
 
 @Component({
   selector: 'app-forum-detail',
@@ -64,6 +78,7 @@ import {
     CardGridFiltersComponent,
     SelectMenuComponent,
     ContentMenuComponent,
+    ScrollEdgesDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
@@ -299,6 +314,16 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
       { label: 'Planeswalkers', value: count(CardType.Planeswalker), color: '#f59e0b' },
       { label: 'Lands', value: count(CardType.Land), color: '#84502a' },
     ].filter((e) => e.value > 0);
+  }
+
+  /** The board switch's options, in its order: Mainboard always, the others once they hold a card. */
+  boards(post: ForumPostDetail): ForumBoard[] {
+    return FORUM_BOARDS.filter((b) => b.key === 'main' || this.totalCards(post, b.key) > 0);
+  }
+
+  /** Where the switch's thumb sits: the chosen board's place among the options shown. */
+  boardIndex(post: ForumPostDetail): number {
+    return this.boards(post).findIndex((b) => b.key === this.activeTab);
   }
 
   totalCards(post: ForumPostDetail, board = 'main'): number {
