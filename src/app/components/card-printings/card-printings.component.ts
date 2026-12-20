@@ -68,17 +68,18 @@ export class CardPrintingsComponent implements OnChanges, AfterViewInit, OnDestr
   start = 0;
 
   private resize?: ResizeObserver;
-  /** The widest chip seen at the row's current size; a narrower page cannot widen the page. */
+  /** The widest chip seen at the row's current measure; a narrower page cannot widen the page. */
   private widest = 0;
-  private rowSize = '';
+  /** Row width, text size and font: what a chip's width depends on. */
+  private measure = '';
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['oracleId']) this.start = 0;
   }
 
   /**
-   * Only the row is observed. A new text size changes its height (the chips' labels grow), a
-   * new window its width. Watching the chips too reported the page this method had just drawn
+   * Only the row is observed. A new text size or font changes its height (the chips' labels
+   * grow), a new window its width. Watching the chips too reported the page this method had just drawn
    * back to it in the same frame ("ResizeObserver loop completed with undelivered
    * notifications").
    */
@@ -92,17 +93,18 @@ export class CardPrintingsComponent implements OnChanges, AfterViewInit, OnDestr
   }
 
   /**
-   * Sizes the page to the row. The widest chip is kept until the row itself changes size:
-   * recounting from the chips on screen alone would flip between two sizes when one page
-   * holds a wider set code than the next.
+   * Sizes the page to the row. The widest chip is kept until the row's width, the text size
+   * or the font changes: recounting from the chips on screen alone would flip between two
+   * sizes when one page holds a wider set code than the next (the row's height changes with
+   * the page, so it is not part of the measure).
    */
   private fit(): void {
     const row = this.row!.nativeElement;
     const style = getComputedStyle(row);
     const width = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const size = `${width}x${row.clientHeight}`;
-    if (size !== this.rowSize) {
-      this.rowSize = size;
+    const measure = `${width}|${style.getPropertyValue('--text-scale')}|${style.fontFamily}`;
+    if (measure !== this.measure) {
+      this.measure = measure;
       this.widest = 0;
     }
     for (const chip of Array.from(row.children))
@@ -153,9 +155,19 @@ export class CardPrintingsComponent implements OnChanges, AfterViewInit, OnDestr
   }
   /** An arrow at the end stays focusable (aria-disabled), so a press there must do nothing. */
   prev(): void {
-    this.start = Math.max(0, this.start - this.perPage);
+    this.turnTo(Math.max(0, this.start - this.perPage));
   }
   next(): void {
-    this.start = clampStart(this.start + this.perPage, this.perPage, this.printings.length);
+    this.turnTo(clampStart(this.start + this.perPage, this.perPage, this.printings.length));
+  }
+
+  /**
+   * Draws the new page, then measures it: a page with a wider set code does not resize the
+   * row, so the observer would not report it, and its last chip would run past the edge.
+   */
+  private turnTo(start: number): void {
+    this.start = start;
+    this.cdr.detectChanges();
+    this.fit();
   }
 }

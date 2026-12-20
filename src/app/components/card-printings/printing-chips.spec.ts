@@ -27,6 +27,8 @@ describe('printing chips', () => {
     it('shows a full page until a chip has been measured', () => {
       expect(chipsPerRow(292, 0, 8)).toBe(5);
       expect(chipsPerRow(292, NaN, 8)).toBe(5);
+      // Before layout the row and the gap read 0 too: still a full page, never NaN.
+      expect(chipsPerRow(0, 0, 0)).toBe(5);
     });
   });
 

@@ -84,6 +84,83 @@ describe('CardPrintingsComponent', () => {
     }
   });
 
+  it("fits the row's content box: a row one pixel short of three chips plus its padding shows two", async () => {
+    await show(many(12), 640);
+    const ul = root().querySelector('ul')!;
+    const style = getComputedStyle(ul);
+    const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    expect(pad).toBeGreaterThan(0);
+    const chip = root().querySelector('.modal-printing-chip')!.getBoundingClientRect().width;
+    const three = 3 * chip + 2 * parseFloat(style.columnGap);
+    // The host is wider than the row by whatever surrounds it; set the row's own width.
+    const extra = root().getBoundingClientRect().width - ul.clientWidth;
+    root().style.width = `${three + pad + extra}px`;
+    await frames();
+    fixture.detectChanges();
+    expect(chips().length).toBe(3);
+    root().style.width = `${three + pad + extra - 1}px`;
+    await frames();
+    fixture.detectChanges();
+    expect(chips().length).toBe(2);
+  });
+
+  it('keeps the page size when the next page holds only narrower chips', async () => {
+    // Page one carries a long code that widens its chips; the rest are short.
+    const printings = many(12).map((p, i) => (i < 2 ? { ...p, setCode: 'plistxx' } : p));
+    await show(printings, 414);
+    root().style.setProperty('--text-scale', '2.5');
+    await frames();
+    fixture.detectChanges();
+    const wide = chips().length;
+    arrows()[1].click();
+    fixture.detectChanges();
+    await frames();
+    fixture.detectChanges();
+    expect(chips().length).toBe(wide);
+    expect(pageLabel()).toBe(`${wide + 1}–${2 * wide} of 12`);
+  });
+
+  it('fits fewer on a page whose set codes are wider, with no chip past the edge', async () => {
+    const printings = many(12).map((p, i) => (i >= 3 ? { ...p, setCode: 'plistxx' } : p));
+    await show(printings, 414);
+    root().style.setProperty('--text-scale', '2.5');
+    await frames();
+    fixture.detectChanges();
+    const narrow = chips().length;
+    arrows()[1].click();
+    fixture.detectChanges();
+    expect(chips().length).toBeLessThan(narrow);
+    const row = root().querySelector('ul')!.getBoundingClientRect();
+    for (const chip of Array.from(root().querySelectorAll('.modal-printing-chip')))
+      expect(chip.getBoundingClientRect().right).toBeLessThanOrEqual(row.right);
+  });
+
+  it('draws one page from one slice until the printings, the start or the page size change', async () => {
+    const printings = many(12);
+    await show(printings, 640);
+    const first = component.slice;
+    expect(component.slice).toBe(first);
+    expect(first.map((p) => p.scryfallId)).toEqual(['s0', 's1', 's2', 's3', 's4']);
+    arrows()[1].click();
+    expect(component.slice.map((p) => p.scryfallId)).toEqual(['s5', 's6', 's7', 's8', 's9']);
+    const other = many(12).map((p) => ({ ...p, scryfallId: 'x' + p.scryfallId }));
+    fixture.componentRef.setInput('printings', other);
+    expect(component.slice[0].scryfallId).toBe('xs5');
+    component.perPage = 2;
+    expect(component.slice.map((p) => p.scryfallId)).toEqual(['xs5', 'xs6']);
+  });
+
+  it('keeps each chip element when the printings arrive again as a new list', async () => {
+    await show(many(12), 640);
+    const before = root().querySelector('.modal-printing-chip');
+    fixture.componentRef.setInput(
+      'printings',
+      many(12).map((p) => ({ ...p })),
+    );
+    fixture.detectChanges();
+    expect(root().querySelector('.modal-printing-chip')).toBe(before);
+  });
+
   it('fits fewer, wider chips at large text, and as many as before back at normal text', async () => {
     await show(
       many(12).map((p) => ({ ...p, setCode: 'plist' })),
@@ -234,5 +311,33 @@ describe('CardPrintingsComponent', () => {
     owned.add('etched-printing');
     expect(component.ownsPrinting('etched-printing')).toBeTrue();
     expect(component.ownsPrinting('another')).toBeFalse();
+  });
+
+  it('counts any finish as owning a printing: one foil alone is enough', () => {
+    (TestBed.inject(CollectionOwnershipService).count as jasmine.Spy).and.returnValue({
+      normal: 0,
+      foil: 1,
+      etched: 0,
+    });
+    expect(component.ownsPrinting('foil-printing')).toBeTrue();
+  });
+
+  it('does not count a row whose every finish is at zero as owned', () => {
+    (TestBed.inject(CollectionOwnershipService).count as jasmine.Spy).and.returnValue({
+      normal: 0,
+      foil: 0,
+      etched: 0,
+    });
+    expect(component.ownsPrinting('emptied')).toBeFalse();
+  });
+
+  it("asks about the card's own oracle id, or none before the card is known", () => {
+    const count = TestBed.inject(CollectionOwnershipService).count as jasmine.Spy;
+    component.oracleId = 'oracle-1';
+    component.ownsPrinting('p1');
+    expect(count).toHaveBeenCalledWith('oracle-1', 'p1');
+    component.oracleId = null;
+    component.ownsPrinting('p2');
+    expect(count).toHaveBeenCalledWith('', 'p2');
   });
 });
