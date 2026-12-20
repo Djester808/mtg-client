@@ -1,3 +1,4 @@
+@use '../../styles/breakpoints' as *;
 @use '../../styles/detail-page' as *;
 :host {
   display: block;
@@ -36,9 +37,32 @@
 
 // ---- Search bar ------------------------------------------
 
+// The field's text may not run under the glyph, the clear button or the three flag buttons
+// (MtgEngine#580). Each is sized from the text setting, and the field's padding on that side is
+// derived from them, so the padding and the things it clears are one set of numbers and scale
+// together. The flags sit inside the field's right edge; below $bp-phone there is no room for
+// them beside any text, so they drop to a row under it and only the clear button is cleared.
 .search-bar-wrap {
+  @include search-glyph(17px, 11px, 14px);
+  --search-edge: 14px;
+  --search-clear: calc(14px * var(--text-scale, 1));
+  --search-clear-room: calc(var(--search-edge) + var(--search-clear) + 8px);
+  --search-flag: calc(28px * var(--text-scale, 1));
+  --search-flag-count: 3;
+  --search-flag-gap: 3px;
+  --search-flags-width: calc(
+    var(--search-flag-count) * var(--search-flag) + (var(--search-flag-count) - 1) *
+      var(--search-flag-gap)
+  );
+  --search-flags-room: calc(var(--search-clear-room) + var(--search-flags-width) + 8px);
   width: 100%;
   max-width: 600px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.search-field {
   position: relative;
   display: flex;
   align-items: center;
@@ -46,9 +70,9 @@
 
 .search-icon {
   position: absolute;
-  left: 14px;
-  width: 17px;
-  height: 17px;
+  left: var(--search-glyph-inset);
+  width: var(--search-glyph);
+  height: var(--search-glyph);
   color: var(--text-dim);
   pointer-events: none;
   flex-shrink: 0;
@@ -57,7 +81,12 @@
 .search-input {
   @include filter-input;
 
-  padding: 12px 42px 12px 42px;
+  padding: 12px var(--search-flags-room) 12px var(--search-glyph-room);
+  text-overflow: ellipsis;
+
+  @include upto($bp-phone) {
+    padding-right: var(--search-clear-room);
+  }
 
   border-radius: 10px;
 
@@ -79,9 +108,18 @@
 
 .search-flags {
   position: absolute;
-  right: 36px;
+  top: 0;
+  bottom: 0;
+  right: var(--search-clear-room);
   display: flex;
-  gap: 3px;
+  align-items: center;
+  gap: var(--search-flag-gap);
+
+  @include upto($bp-phone) {
+    position: static;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
 }
 
 .search-flag-btn {
@@ -94,7 +132,10 @@
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 600;
   line-height: 1;
-  padding: 3px 6px;
+  box-sizing: border-box;
+  width: var(--search-flag);
+  padding: 3px 0;
+  text-align: center;
   transition:
     color 0.15s,
     border-color 0.15s,
@@ -114,7 +155,9 @@
 
 .search-clear {
   position: absolute;
-  right: 14px;
+  right: var(--search-edge);
+  width: var(--search-clear);
+  text-align: center;
   color: var(--text-dim);
   cursor: pointer;
   font-size: calc(13px * var(--text-scale, 1));
