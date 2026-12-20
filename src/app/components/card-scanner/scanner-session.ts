@@ -17,6 +17,12 @@ export class ScannerSession {
    * scans until it changes, unlike the per-scan hint the camera rewrites.
    */
   readonly note = signal('');
+  /**
+   * Why the last add failed, or '' when it did not. Shown after the note but not announced
+   * from it: the page's error toast reads the same text out, and it is in the accessibility
+   * tree while the scanner is open, only out of sight under it.
+   */
+  readonly reason = signal('');
   /** Names of the cards sent this session whose add has not answered yet, oldest first. */
   private readonly adding: string[] = [];
 
@@ -31,22 +37,26 @@ export class ScannerSession {
       .subscribe((outcome) => {
         const name = this.adding.shift();
         if (name === undefined) return;
-        this.note.set(
-          'error' in outcome ? `${name} was not added. ${outcome.error}` : `${name} added.`,
-        );
+        const failed = 'error' in outcome;
+        this.say(failed ? `${name} was not added.` : `${name} added.`, failed ? outcome.error : '');
       });
   }
 
   /** A card was sent to the collection. */
   sent(name: string): void {
     this.adding.push(name);
-    this.note.set(`Adding ${name}…`);
+    this.say(`Adding ${name}…`);
   }
 
   /** A location was deleted: if it was the session's, later scans file nowhere, not into it. */
   removed(id: string): void {
     if (id !== this.location()) return;
     this.location.set(null);
-    this.note.set('That location was deleted. New scans are filed in no location.');
+    this.say('That location was deleted. New scans are filed in no location.');
+  }
+
+  private say(note: string, reason = ''): void {
+    this.note.set(note);
+    this.reason.set(reason);
   }
 }

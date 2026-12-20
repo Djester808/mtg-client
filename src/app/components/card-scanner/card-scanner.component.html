@@ -1,6 +1,9 @@
 <div class="scanner-overlay" (click)="close()">
+  <!-- tabindex -1: where focus goes when the step it was on goes (an add, Scan Again). -->
   <div
+    #modal
     class="scanner-modal"
+    tabindex="-1"
     role="dialog"
     aria-modal="true"
     aria-labelledby="scanner-title"
@@ -30,7 +33,15 @@
     </div>
     <!-- Always in the page, so each change is announced: the last add's answer stays here
          through the next scans (the page's own toasts are under this dialog). -->
-    <p class="session-note" role="status" [class.is-on]="session.note()">{{ session.note() }}</p>
+    <p
+      class="session-note"
+      role="status"
+      [class.is-on]="session.note()"
+      [class.is-error]="session.reason()"
+    >
+      {{ session.note()
+      }}<span *ngIf="session.reason() as reason" aria-hidden="true"> {{ reason }}</span>
+    </p>
 
     <!-- ── Idle ── -->
     <div class="scanner-body" *ngIf="state === 'idle'">

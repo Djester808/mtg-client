@@ -89,6 +89,7 @@ export class CardScannerComponent implements OnDestroy {
 
   @ViewChild('videoEl') videoEl!: ElementRef<HTMLVideoElement>;
   @ViewChild('overlayEl') overlayEl!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('modal') modalEl!: ElementRef<HTMLElement>;
 
   state: ScanState = 'idle';
   detectedName = '';
@@ -574,6 +575,10 @@ export class CardScannerComponent implements OnDestroy {
     this.state = 'previewing';
     this.cdr.markForCheck();
     setTimeout(() => {
+      // The button pressed went with the review: keep focus in the dialog, where Escape and
+      // Tab still work, rather than on the page under it.
+      const modal = this.modalEl.nativeElement;
+      if (!modal.contains(document.activeElement)) modal.focus({ preventScroll: true });
       if (this.stream && this.videoEl?.nativeElement) {
         this.videoEl.nativeElement.srcObject = this.stream;
         this.videoEl.nativeElement.play().then(() => {

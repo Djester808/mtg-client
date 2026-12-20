@@ -33,6 +33,12 @@
   > * {
     flex: none;
   }
+
+  // Focused only to hold focus in the dialog between steps; it is not a control, and the
+  // next Tab lands on the first one.
+  &:focus {
+    outline: none;
+  }
 }
 
 .scanner-header {
@@ -107,6 +113,11 @@
   &.is-on {
     padding: 8px 20px;
     border-bottom: 1px solid var(--border-dim);
+  }
+
+  // A failed add reads as one, not in the colour of "added."
+  &.is-error {
+    color: var(--danger-text);
   }
 }
 

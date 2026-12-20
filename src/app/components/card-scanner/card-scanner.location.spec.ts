@@ -32,7 +32,8 @@ describe('CardScannerComponent session location', () => {
 
   const el = () => fixture.nativeElement as HTMLElement;
   const trigger = () => el().querySelector<HTMLButtonElement>('.scanner-session button.place');
-  const note = () => el().querySelector('.session-note[role=status]')!.textContent!.trim();
+  const noteLine = () => el().querySelector('.session-note[role=status]')!;
+  const note = () => noteLine().textContent!.trim();
   const render = () => {
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck(); // OnPush
     fixture.detectChanges();
@@ -88,7 +89,7 @@ describe('CardScannerComponent session location', () => {
   }
 
   /** A card framed by the camera: Scan Now, then Add to Collection in the review. */
-  function scanAndAdd() {
+  function scanAndAdd(step = 'Add to Collection', fromKeyboard = false) {
     const c = fixture.componentInstance;
     c.state = 'previewing';
     (c as unknown as { active: boolean }).active = true; // set by the camera starting
@@ -98,9 +99,12 @@ describe('CardScannerComponent session location', () => {
     flushMicrotasks();
     tick(60);
     render();
-    Array.from(el().querySelectorAll<HTMLButtonElement>('.result-actions button'))
-      .find((b) => b.textContent!.includes('Add to Collection'))!
-      .click();
+    const button = Array.from(
+      el().querySelectorAll<HTMLButtonElement>('.result-actions button'),
+    ).find((b) => b.textContent!.includes(step))!;
+    if (fromKeyboard) button.focus();
+    button.click();
+    render(); // as the click's own change detection does, before the scanner's next timer
     tick(60);
     render();
   }
@@ -178,6 +182,7 @@ describe('CardScannerComponent session location', () => {
     );
     render();
     expect(note()).toBe('Lightning Bolt added.');
+    expect(noteLine().classList).not.toContain('is-error');
     actions.next(CollectionActions.addCardFailure({ collectionId: 'col', error: 'Server error.' }));
     render();
     expect(note()).toBe('Lightning Bolt was not added. Server error.');
@@ -186,4 +191,36 @@ describe('CardScannerComponent session location', () => {
     render();
     expect(note()).toBe('Lightning Bolt was not added. Server error.');
   }));
+
+  // The reason is the page's error toast's text, and that toast stack is a live region still in
+  // the accessibility tree under the scanner: the line shows it but does not read it twice.
+  it('shows why an add failed, in the error colour, without announcing the reason again', fakeAsync(() => {
+    openScanner();
+    scanAndAdd();
+    actions.next(CollectionActions.addCardFailure({ collectionId: 'col', error: 'Not found.' }));
+    render();
+    const hidden = noteLine().querySelectorAll('[aria-hidden="true"]');
+    expect(Array.from(hidden).map((h) => h.textContent!.trim())).toEqual(['Not found.']);
+    expect(noteLine().classList).toContain('is-error');
+
+    // The next add clears the reason and the error colour with it.
+    scanAndAdd();
+    expect(note()).toBe('Adding Lightning Bolt…');
+    expect(noteLine().querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(noteLine().classList).not.toContain('is-error');
+  }));
+
+  for (const step of ['Add to Collection', 'Scan Again'])
+    it(`keeps focus in the dialog when ${step} takes its review away`, fakeAsync(() => {
+      openScanner();
+      scanAndAdd(step, true);
+      const modal = el().querySelector('.scanner-modal');
+      expect(document.activeElement)
+        .withContext('focus after ' + step)
+        .toBe(modal);
+      // From there Shift+Tab wraps to the last control, as from the first, not out of the dialog.
+      const back = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true });
+      modal!.dispatchEvent(back);
+      expect(back.defaultPrevented).toBeTrue();
+    }));
 });
