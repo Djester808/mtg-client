@@ -212,6 +212,8 @@ export interface AddCardToCollectionRequest {
   quantityEtched?: number;
   notes?: string | null;
   board?: string;
+  /** Files the row there, also when the copies fold into an existing row. Absent keeps it. */
+  storageLocationId?: string;
 }
 
 export interface UpdateCollectionCardRequest {

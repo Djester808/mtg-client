@@ -760,18 +760,31 @@ describe('CollectionDetailComponent — adding a scanned card', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   /** Opens the scanner and has it report a scan, the way its (cardFound) output does. */
-  function scan(scryfallId: string | null, finish: CardFinish): void {
+  function openScanner() {
     fixture.componentInstance.showScanner = true;
     // The page is OnPush and a property set from here does not mark it, as the Scan button's
     // click does. (The copy language picker's NgModel used to mark it as a side effect.)
     fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
-    const scanner = fixture.debugElement.query(By.css('app-card-scanner'));
-    const scanned: ScannedCard = { oracleId: 'oracle-bolt', scryfallId, finish };
-    scanner.triggerEventHandler('cardFound', scanned);
+    return fixture.debugElement.query(By.css('app-card-scanner'));
   }
 
-  const added = (scryfallId: string | null, quantity: number, foil: number, etched: number) =>
+  function scan(
+    scryfallId: string | null,
+    finish: CardFinish,
+    storageLocationId = null as string | null,
+  ): void {
+    const scanned: ScannedCard = { oracleId: 'oracle-bolt', scryfallId, finish, storageLocationId };
+    openScanner().triggerEventHandler('cardFound', scanned);
+  }
+
+  const added = (
+    scryfallId: string | null,
+    quantity: number,
+    foil: number,
+    etched: number,
+    location: object = {},
+  ) =>
     CollectionActions.addCard({
       collectionId: 'col-1',
       request: {
@@ -780,14 +793,37 @@ describe('CollectionDetailComponent — adding a scanned card', () => {
         quantity,
         quantityFoil: foil,
         quantityEtched: etched,
+        ...location,
       },
     });
 
-  it('adds one nonfoil copy of the scanned printing', () => {
+  it('adds one nonfoil copy of the scanned printing, and the scanner stays open for the next', () => {
     scan('scry-m11', 'nonfoil');
     expect(store.dispatch).toHaveBeenCalledOnceWith(added('scry-m11', 1, 0, 0));
-    expect(fixture.componentInstance.showScanner).toBeFalse();
+    // No session location: the add leaves a folded-in row's own location alone.
+    expect(
+      'storageLocationId' in (store.dispatch as jasmine.Spy).calls.mostRecent().args[0].request,
+    )
+      .withContext('storageLocationId sent')
+      .toBeFalse();
+    expect(fixture.componentInstance.showScanner).toBeTrue();
   });
+
+  // MtgEngine#438: the session's "Filing into" location goes with the add.
+  it("files the scanned copy in the session's location", () => {
+    scan('scry-m11', 'nonfoil', 'box-a');
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      added('scry-m11', 1, 0, 0, { storageLocationId: 'box-a' }),
+    );
+  });
+
+  for (const wishlist of [true, false])
+    it(`offers the scanner a location only for an owned binder, wishlist ${wishlist}`, () => {
+      const col = makeCollection([]);
+      col.kind = wishlist ? 'wishlist' : 'collection';
+      show(store, col);
+      expect(openScanner().componentInstance.canFile).toBe(!wishlist);
+    });
 
   it('adds a foil copy when Foil was chosen in review', () => {
     scan('scry-m11', 'foil');

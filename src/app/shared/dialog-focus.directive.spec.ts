@@ -46,6 +46,40 @@ describe('DialogFocusDirective', () => {
     opener.remove();
   });
 
+  // MtgEngine#438: the scanner focuses itself when the step that held focus goes.
+  it('wraps Shift+Tab from the dialog itself to its last control, and leaves Tab alone there', () => {
+    TestBed.configureTestingModule({ imports: [DialogHostComponent] });
+    const fixture = TestBed.createComponent(DialogHostComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement.querySelector('div');
+    root.tabIndex = -1;
+    const buttons = root.querySelectorAll('button');
+    const press = (shiftKey: boolean) => {
+      root.focus();
+      const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true });
+      root.dispatchEvent(key);
+      return key.defaultPrevented;
+    };
+    expect(press(true)).withContext('Shift+Tab kept in').toBeTrue();
+    expect(document.activeElement).toBe(buttons[1]);
+    // Plain Tab from the dialog goes on to its first control by itself.
+    expect(press(false)).withContext('Tab left to the browser').toBeFalse();
+    expect(document.activeElement).toBe(root);
+    fixture.destroy();
+  });
+
+  it('leaves Shift+Tab from a middle control to the browser', () => {
+    TestBed.configureTestingModule({ imports: [AutofocusDialogHostComponent] });
+    const fixture = TestBed.createComponent(AutofocusDialogHostComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement.querySelector('div');
+    root.querySelector<HTMLInputElement>('input.name')!.focus();
+    const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true });
+    root.dispatchEvent(key);
+    expect(key.defaultPrevented).toBeFalse();
+    fixture.destroy();
+  });
+
   it('starts on the [autofocus] control instead of the first one', () => {
     TestBed.configureTestingModule({ imports: [AutofocusDialogHostComponent] });
     const fixture = TestBed.createComponent(AutofocusDialogHostComponent);
