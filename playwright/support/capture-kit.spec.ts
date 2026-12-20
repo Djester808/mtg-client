@@ -1,0 +1,290 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { ROUTES } from '../routes';
+import {
+  capture,
+  DIALOG_NAMES,
+  expect,
+  fonts,
+  noClippedControls,
+  noHorizontalScroll,
+  openEveryDialog,
+  openRoute,
+  openScreen,
+  settle,
+  sweep,
+  test,
+  textScale,
+  tokenDump,
+  WORST_CASE,
+  type DialogName,
+  type SweepStep,
+} from './kit';
+
+// The capture kit's own checks (MtgEngine#596). Each helper is run against a page whose answer
+// is known, so a helper that stops doing its job fails here before it passes a broken screen.
+
+const home = ROUTES.find((r) => r.id === 'home')!;
+
+/** The used font family of an element set in a token, quotes dropped. */
+const drawnIn = (page: Page, token: string) =>
+  page.evaluate((t) => {
+    const probe = document.createElement('span');
+    probe.style.fontFamily = `var(${t})`;
+    document.body.append(probe);
+    const used = getComputedStyle(probe).fontFamily.replace(/["']/g, '');
+    probe.remove();
+    return used;
+  }, token);
+
+test.describe('helpers', () => {
+  test.beforeEach(({}, info) => {
+    test.skip(info.project.name !== 'se-375', 'the helpers do not depend on the device');
+  });
+
+  test('fonts draws both tokens in DejaVu Sans, and still does after the page loads again', async ({
+    page,
+    context,
+  }) => {
+    await fonts(page, 'dejavu');
+    await openRoute(page, context, home);
+    for (const token of ['--font-body', '--font-display'])
+      expect(await drawnIn(page, token), token).toBe('DejaVu Sans');
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain(
+      'DejaVu Sans',
+    );
+  });
+
+  test('fonts back to system takes the DejaVu override off, and keeps it off after a reload', async ({
+    page,
+    context,
+  }) => {
+    await fonts(page, 'dejavu');
+    await openRoute(page, context, home);
+    await fonts(page, 'system');
+    const app = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    for (const token of ['--font-body', '--font-display'])
+      expect(await drawnIn(page, token), token).toBe(app);
+    await page.reload();
+    expect(await drawnIn(page, '--font-display'), 'after a reload').toBe(app);
+  });
+
+  test('textScale writes the reader setting the way the app does, and takes it back', async ({
+    page,
+    context,
+  }) => {
+    await openRoute(page, context, home);
+    const read = () =>
+      page.evaluate(() => ({
+        body: getComputedStyle(document.body).fontSize,
+        large: document.documentElement.hasAttribute('data-large-text'),
+      }));
+    const before = await read();
+    await textScale(page, 2);
+    const doubled = await read();
+    expect(parseFloat(doubled.body)).toBeCloseTo(parseFloat(before.body) * 2, 1);
+    expect(doubled.large, 'data-large-text at 200%').toBe(true);
+    await textScale(page, 1);
+    expect(await read()).toEqual({ body: before.body, large: false });
+  });
+
+  test('settle waits for a slow finite animation and not for an endless one', async ({ page }) => {
+    await page.setContent(`
+      <div id="once" style="width: 10px; height: 10px"></div>
+      <div id="spin" style="width: 10px; height: 10px"></div>`);
+    await page.evaluate(() => {
+      // Slow but finite, behind a delay: still waited for.
+      document.getElementById('once')!.animate({ opacity: [0, 1] }, { duration: 1500, delay: 300 });
+      document
+        .getElementById('spin')!
+        .animate({ opacity: [0, 1] }, { duration: 400, iterations: Infinity });
+    });
+    await settle(page);
+    expect(await page.evaluate(() => document.getAnimations().map((a) => a.playState))).toEqual([
+      'running',
+    ]);
+  });
+
+  test('sweep visits each width inside each text size, at that size', async ({ page }) => {
+    // A phone lays a page with no viewport tag out 980 px wide; the app has the tag.
+    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    await page.setViewportSize({ width: 375, height: 600 });
+    const seen: (SweepStep & { inner: number; tall: number; token: string })[] = [];
+    await sweep(page, {
+      widths: [320, { width: 667, height: 375 }],
+      scales: [1, 2],
+      each: async (step) => {
+        const [inner, tall, token] = await page.evaluate(() => [
+          innerWidth,
+          innerHeight,
+          document.documentElement.style.getPropertyValue('--text-scale'),
+        ]);
+        seen.push({ ...step, inner: +inner, tall: +tall, token: String(token) });
+      },
+    });
+    expect(seen.map((s) => [s.where, s.inner, s.tall, s.token])).toEqual([
+      ['320 x 600 at 100% text', 320, 600, '1'],
+      ['667 x 375 at 100% text', 667, 375, '1'],
+      ['320 x 600 at 200% text', 320, 600, '2'],
+      ['667 x 375 at 200% text', 667, 375, '2'],
+    ]);
+  });
+
+  test('capture writes only when CAPTURE_DIR is set, under the project name', async ({
+    page,
+  }, info) => {
+    await page.setContent('<p>capture</p>');
+    const was = process.env['CAPTURE_DIR'];
+    try {
+      delete process.env['CAPTURE_DIR'];
+      expect(await capture(page, 'nothing')).toBeNull();
+      process.env['CAPTURE_DIR'] = info.outputPath('captures');
+      const path = await capture(page, 'one shot / 375');
+      expect(path).toBe(join(info.outputPath('captures'), 'se-375', 'one-shot-375.png'));
+      expect(readFileSync(path!).subarray(1, 4).toString(), 'a PNG').toBe('PNG');
+    } finally {
+      if (was === undefined) delete process.env['CAPTURE_DIR'];
+      else process.env['CAPTURE_DIR'] = was;
+    }
+  });
+
+  test('tokenDump reads the computed type, colour, padding, border and box', async ({
+    page,
+  }, info) => {
+    await page.setContent(`
+      <body style="margin: 0">
+      <button aria-label="Go" style="all: unset; display: block; box-sizing: border-box;
+        width: 100px; height: 44px; margin: 10px 0 0 20px; font: 600 20px/30px monospace;
+        letter-spacing: 1px; text-transform: uppercase; padding: 4px 8px 2px 6px;
+        color: rgb(1, 2, 3); background: rgb(4, 5, 6); border: 2px solid rgb(7, 8, 9);
+        border-radius: 6px">go</button>
+      <span style="border-top: 1px dashed rgb(9, 9, 9)">x</span>`);
+    const was = process.env['CAPTURE_DIR'];
+    process.env['CAPTURE_DIR'] = info.outputPath('captures');
+    try {
+      const [button, span] = await tokenDump(page.locator('button, span'), 'tokens');
+      expect(button).toEqual({
+        element: 'button "Go"',
+        fontFamily: 'monospace',
+        fontSize: '20px',
+        fontWeight: '600',
+        lineHeight: '30px',
+        letterSpacing: '1px',
+        textTransform: 'uppercase',
+        color: 'rgb(1, 2, 3)',
+        background: 'rgb(4, 5, 6)',
+        padding: '4px 8px 2px 6px',
+        border: '2px solid rgb(7, 8, 9)',
+        borderRadius: '6px',
+        box: { x: 20, y: 10, width: 100, height: 44 },
+      });
+      expect(span.border, 'sides listed when they differ').toMatch(/^1px dashed .* \/ 0px none/);
+      const file = join(info.outputPath('captures'), 'se-375', 'tokens.json');
+      expect(JSON.parse(readFileSync(file, 'utf8'))[0]).toEqual(button);
+    } finally {
+      if (was === undefined) delete process.env['CAPTURE_DIR'];
+      else process.env['CAPTURE_DIR'] = was;
+    }
+  });
+
+  test('noHorizontalScroll fails a document or shell wider than the screen and passes one that fits', async ({
+    page,
+  }) => {
+    const meta = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+    const bare = (width: string) =>
+      `${meta}<body style="margin: 0"><div style="width: ${width}">content</div></body>`;
+    // The app's shape: the root clips, and the shell's main column is what scrolls.
+    const shell = (width: string) =>
+      `${meta}<html style="overflow: hidden"><body style="margin: 0; overflow: hidden">
+       <main class="app-content" style="overflow: auto"><div style="width: ${width}">x</div></main>`;
+    for (const html of [bare, shell]) {
+      // Exactly as wide as the screen is the edge that still passes.
+      await page.setContent(html('100vw'));
+      await noHorizontalScroll(page);
+      await page.setContent(html('calc(100vw + 1px)'));
+      await expect(noHorizontalScroll(page, 'at 375')).rejects.toThrow(/sideways at 375/);
+    }
+  });
+
+  test('noClippedControls names a cut label and a box off screen, and skips what it is told to', async ({
+    page,
+  }) => {
+    const cut = 'width: 40px; overflow: hidden; white-space: nowrap';
+    await page.setContent(`
+      <main>
+        <button>Fits</button>
+        <a href="#" style="display: inline-block; ${cut}">A label far too long</a>
+        <button style="position: absolute; left: -30px">Off</button>
+        <div class="parked"><button style="${cut}">Hidden drawer</button></div>
+      </main>`);
+    const failure = await noClippedControls(page, 'main', { skip: ['.parked'] }).then(
+      () => 'passed',
+      (e: Error) => e.message,
+    );
+    expect(failure).toMatch(
+      /far too long\W+ itself content \d+ > box 40[\s\S]*Off\W+ box -30\.\.4 /,
+    );
+    expect(failure, 'a skipped control is not measured').not.toContain('Hidden drawer');
+    expect(failure, 'a control that fits is not listed').not.toContain('Fits');
+    await page.setContent('<main><button>Fits</button></main>');
+    await noClippedControls(page, 'main');
+  });
+
+  test('routeFixtures with worstCase puts long, non-Latin and 0 / 1 / 1234 data on the lists and a double-faced card in the binder', async ({
+    page,
+    context,
+  }) => {
+    await openScreen(page, context, 'binders', { worstCase: true });
+    const names = page.locator('.collection-card');
+    await expect(names).toHaveCount(3);
+    for (const name of [WORST_CASE.binderName, WORST_CASE.otherName, 'One'])
+      await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+    await openScreen(page, context, 'binder', { worstCase: true });
+    await expect(page.locator('app-collection-detail .header-name')).toHaveText(
+      WORST_CASE.binderName,
+    );
+    await expect(page.locator('.card-wrap img[src*="008782d2"]').first()).toBeAttached();
+  });
+
+  test('the api fixture and openRoute share one ledger that records an unanswered call', async ({
+    page,
+    context,
+    api,
+  }) => {
+    expect(await openRoute(page, context, home)).toBe(api);
+    await page.evaluate(() => fetch('/api/nothing-answers-this'));
+    expect(api.unmatched).toEqual(['GET /api/nothing-answers-this']);
+    api.unmatched.length = 0;
+  });
+
+  test('an unanswered API call fails the test when it ends', async ({ page, context }) => {
+    test.fail(true, 'the api fixture must fail this test at teardown');
+    await openRoute(page, context, home);
+    await page.evaluate(() => fetch('/api/nothing-answers-this'));
+  });
+});
+
+test('openEveryDialog opens, settles and closes every main dialog and sheet', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'one touch and one mouse');
+  const opened: DialogName[] = [];
+  await openEveryDialog(page, context, async (name, dialog) => {
+    const box = (await dialog.boundingBox())!;
+    expect(box.width * box.height, `${name} has a box`).toBeGreaterThan(0);
+    const running = await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.playState === 'running')
+        .map((a) => a.effect?.getComputedTiming().endTime),
+    );
+    expect(
+      running.filter((end) => end !== Infinity),
+      `${name} has settled`,
+    ).toEqual([]);
+    opened.push(name);
+  });
+  expect(opened).toEqual(DIALOG_NAMES);
+});

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
+import { noClippedControls } from './support/layout-checks';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 
@@ -78,47 +79,15 @@ const SURFACES: Surface[] = [
   },
 ];
 
-/**
- * Every control in the scope whose label is cut or whose box leaves the screen. A control is
- * cut when it, or anything inside it that clips (overflow other than visible), is narrower
- * than its own content. Card tiles are the page's content, not its header.
- */
-function clipped(page: Page, scope: string) {
-  return page.evaluate((root) => {
-    const found: string[] = [];
-    const controls = document.querySelectorAll<HTMLElement>(
-      `${root} :is(button, a[href], [role="button"], [role="combobox"], select)`,
-    );
-    for (const el of Array.from(controls)) {
-      // The Add cards drawer is parked off screen until it opens.
-      if (el.closest('.card-wrap, .card-grid, .col-groups, .post-comments, .comment')) continue;
-      if (el.closest('app-card-search-panel:not(.is-open)')) continue;
-      // The title's own toggle belongs to the title column, which MtgEngine#486 and #499 lay out
-      // (mtg-client#189 owns the title rules); "Show full name" is measured there.
-      if (el.closest('app-name-clamp-toggle')) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      const label = (el.getAttribute('aria-label') || el.textContent || '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 30);
-      if (r.left < 0 || r.right > window.innerWidth) {
-        found.push(
-          `"${label}" box ${Math.round(r.left)}..${Math.round(r.right)} leaves the screen`,
-        );
-      }
-      for (const n of [el, ...Array.from(el.querySelectorAll<HTMLElement>('*'))]) {
-        const clips = getComputedStyle(n).overflowX !== 'visible';
-        if (clips && n.scrollWidth > n.clientWidth) {
-          found.push(
-            `"${label}" ${n === el ? 'itself' : n.className} content ${n.scrollWidth} > box ${n.clientWidth}`,
-          );
-        }
-      }
-    }
-    return found;
-  }, scope);
-}
+/** What the probe does not measure. Card tiles are the page's content, not its header. */
+const SKIP = [
+  '.card-wrap, .card-grid, .col-groups, .post-comments, .comment',
+  // The Add cards drawer is parked off screen until it opens.
+  'app-card-search-panel:not(.is-open)',
+  // The title's own toggle belongs to the title column, which MtgEngine#486 and #499 lay out
+  // (mtg-client#189 owns the title rules); "Show full name" is measured there.
+  'app-name-clamp-toggle',
+];
 
 /** The text setting and the font CI draws: both faces in DejaVu Sans (CLAUDE.md, CI font note). */
 function setType(page: Page, scale: number): Promise<void> {
@@ -136,7 +105,7 @@ function setType(page: Page, scale: number): Promise<void> {
 
 /** Both measures the issue names, plus the page itself: nothing scrolls sideways. */
 async function expectWhole(page: Page, surface: Surface): Promise<void> {
-  expect(await clipped(page, surface.scope), 'clipped controls').toEqual([]);
+  await noClippedControls(page, surface.scope, { skip: SKIP });
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
@@ -180,7 +149,7 @@ for (const surface of SURFACES) {
     for (let width = 320; width <= 480; width += 20) {
       await page.setViewportSize({ width, height: HEIGHT });
       await settle(page);
-      expect(await clipped(page, surface.scope), `${width} px`).toEqual([]);
+      await noClippedControls(page, surface.scope, { where: `${width} px`, skip: SKIP });
     }
   });
 }
