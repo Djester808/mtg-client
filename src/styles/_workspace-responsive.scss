@@ -296,13 +296,19 @@
       }
     }
     @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
-      app-collection-detail .detail-shell > .detail-header .header-actions:has(> :nth-child(5)) {
+      // Five buttons go three over two. Six columns with every button spanning three draw
+      // the same two equal columns as the base grid, so only a first child with four
+      // siblings after it narrows itself and the next two. Counted from the children, not
+      // with `:has(> :nth-child(5))`: that made Chromium restyle every drawn card tile on
+      // each tile the binder inserted (MtgEngine#552).
+      app-collection-detail .detail-shell > .detail-header .header-actions {
         grid-template-columns: repeat(6, minmax(0, 1fr));
         > * {
-          grid-column: span 2;
-        }
-        > :nth-child(n + 4) {
           grid-column: span 3;
+        }
+        > :first-child:nth-last-child(n + 5),
+        > :first-child:nth-last-child(n + 5) ~ :nth-child(-n + 3) {
+          grid-column: span 2;
         }
       }
     }

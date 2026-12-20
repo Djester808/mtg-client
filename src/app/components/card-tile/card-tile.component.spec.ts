@@ -140,4 +140,14 @@ describe('CardTileComponent — keyboard open', () => {
     expect(open!.compareDocumentPosition(flip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(open!.contains(flip)).toBeFalse();
   });
+
+  // Grids style a two-faced tile by this class instead of `:has(.ct-flip)` (MtgEngine#552).
+  it('marks its host has-back exactly when it draws a flip button', () => {
+    const { fixture, el } = render(card(), true);
+    expect(el.classList).toContain('has-back');
+    fixture.componentRef.setInput('hasBack', false);
+    fixture.detectChanges();
+    expect(el.classList).not.toContain('has-back');
+    expect(el.querySelector('.ct-flip')).toBeNull();
+  });
 });

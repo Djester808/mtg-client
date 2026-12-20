@@ -4,36 +4,19 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { selectIsLoggedIn } from '../../store/auth/auth.selectors';
 import { NavbarComponent } from './navbar.component';
-import { BreakpointsService } from '../../shared/breakpoints.service';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { ProfileApiService } from '../../services/profile-api.service';
 import { EmailVerificationService } from '../../services/email-verification.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { StyledFrame, styledFrame } from '../../testing/styled-frame';
 
-/**
- * A BreakpointsService whose answers the test drives, so these run at whatever width the
- * Karma window happens to be.
- */
-class FakeBreakpoints {
-  readonly collapsed = signal(true);
-  readonly isPhone = signal(true);
-  get isNavCollapsed() {
-    return this.collapsed;
-  }
-}
-
 describe('NavbarComponent', () => {
-  let bp: FakeBreakpoints;
-
   beforeEach(() => {
-    bp = new FakeBreakpoints();
     TestBed.configureTestingModule({
       imports: [NavbarComponent, HttpClientTestingModule],
       providers: [
         provideRouter([]),
         provideMockStore({ initialState: { auth: { user: null, token: null } } }),
-        { provide: BreakpointsService, useValue: bp },
       ],
     });
   });
@@ -50,41 +33,6 @@ describe('NavbarComponent', () => {
       'assets/brand/wordmark.png',
     );
     fixture.destroy();
-  });
-
-  it('closes the drawer when the viewport grows past the navbar breakpoint', () => {
-    const fixture = TestBed.createComponent(NavbarComponent);
-    fixture.detectChanges();
-    const nav = fixture.componentInstance;
-
-    nav.toggleMenu();
-    expect(nav.menuOpen()).withContext('open at collapsed width').toBeTrue();
-
-    // The regression this guards: above $bp-nav the drawer is display:none and the toggle
-    // is gone with it, so an open menu is a state nothing renders and nothing can close.
-    // Left alone it survived the trip and the drawer reappeared, by itself, on the way
-    // back down — and a window drag crosses the breakpoint several times, so it flicked
-    // open and shut on each crossing.
-    bp.collapsed.set(false);
-    fixture.detectChanges();
-
-    expect(nav.menuOpen()).withContext('closed on the way up').toBeFalse();
-
-    bp.collapsed.set(true);
-    fixture.detectChanges();
-
-    expect(nav.menuOpen()).withContext('stays closed coming back down').toBeFalse();
-  });
-
-  it('leaves the drawer alone while the viewport stays narrow', () => {
-    const fixture = TestBed.createComponent(NavbarComponent);
-    fixture.detectChanges();
-    const nav = fixture.componentInstance;
-
-    nav.toggleMenu();
-    fixture.detectChanges();
-
-    expect(nav.menuOpen()).toBeTrue();
   });
 
   it('renders every nav destination in the drawer, not just the bar', () => {
@@ -127,11 +75,178 @@ describe('NavbarComponent', () => {
   });
 });
 
-describe('NavbarComponent avatar', () => {
-  let bp: FakeBreakpoints;
+/**
+ * The bar folds on whether its words fit (a container query on its host), so these mount it
+ * in a box whose width the test sets and let the real styles decide. MtgEngine#536.
+ */
+describe('NavbarComponent folding', () => {
+  let box: HTMLDivElement;
+  let still: HTMLStyleElement;
+  let fixture: ComponentFixture<NavbarComponent>;
+
+  /** Two frames: layout, then the ResizeObserver callbacks it queued. */
+  const settle = () =>
+    new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+  async function mountAt(width: number): Promise<NavbarComponent> {
+    box.style.width = `${width}px`;
+    fixture = TestBed.createComponent(NavbarComponent);
+    box.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await settle();
+    return fixture.componentInstance;
+  }
+
+  async function resizeTo(width: number): Promise<void> {
+    box.style.width = `${width}px`;
+    await settle();
+  }
 
   beforeEach(() => {
-    bp = new FakeBreakpoints();
+    TestBed.configureTestingModule({
+      imports: [NavbarComponent, HttpClientTestingModule],
+      providers: [
+        provideRouter([]),
+        provideMockStore({ initialState: { auth: { user: null, token: null } } }),
+      ],
+    });
+    box = document.body.appendChild(document.createElement('div'));
+    // The toggle cross-fades out over 160 ms before it becomes display:none; the tests
+    // read where it settles.
+    still = document.head.appendChild(document.createElement('style'));
+    still.textContent = '.nav-toggle { transition: none !important; }';
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    box.remove();
+    still.remove();
+  });
+
+  it('closes the drawer once the bar has room to unfold, and keeps it closed coming back', async () => {
+    const nav = await mountAt(375);
+    nav.toggleMenu();
+    await settle();
+    expect(nav.menuOpen()).withContext('a folded bar keeps its drawer open').toBeTrue();
+
+    // An unfolded bar draws neither the drawer nor its toggle, so an open menu there is a
+    // state nothing shows and nothing can close, and it leaves the page inert behind it.
+    await resizeTo(2400);
+    expect(nav.menuOpen()).withContext('closed when the bar unfolds').toBeFalse();
+
+    await resizeTo(375);
+    expect(nav.menuOpen()).withContext('not reopened by folding again').toBeFalse();
+  });
+
+  it('closes the account menu once the bar folds it away', async () => {
+    const nav = await mountAt(2400);
+    nav.toggleAccount();
+    await settle();
+    expect(nav.accountOpen()).withContext('an unfolded bar keeps its account menu').toBeTrue();
+
+    await resizeTo(375);
+    expect(nav.accountOpen()).withContext('closed when the bar folds').toBeFalse();
+  });
+
+  it('hands focus from a bar link to the menu button when the bar folds', async () => {
+    await mountAt(2400);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.nav-links a[href="/tools"]')!.focus();
+
+    await resizeTo(375);
+
+    expect(document.activeElement).toBe(host.querySelector('.nav-toggle'));
+  });
+
+  it('hands focus from a drawer link to the same link in the bar when the bar unfolds', async () => {
+    const nav = await mountAt(375);
+    nav.toggleMenu();
+    fixture.detectChanges();
+    await settle();
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.mobile-nav a[href="/tools"]')!.focus();
+
+    await resizeTo(2400);
+
+    expect(document.activeElement).toBe(host.querySelector('.nav-links a[href="/tools"]'));
+  });
+
+  it('hands focus on when the browser dropped it from the hidden drawer before the bar unfolded', async () => {
+    // Unfolding hides the drawer at once but the menu button only after its fade, so in a
+    // real window focus is already on <body> when the bar notices it has unfolded.
+    const nav = await mountAt(375);
+    nav.toggleMenu();
+    fixture.detectChanges();
+    await settle();
+    const host: HTMLElement = fixture.nativeElement;
+    const link = host.querySelector<HTMLElement>('.mobile-nav a[href="/tools"]')!;
+    link.focus();
+    link.blur();
+
+    await resizeTo(2400);
+
+    expect(document.activeElement).toBe(host.querySelector('.nav-links a[href="/tools"]'));
+  });
+
+  it('sends focus from the menu button to the first link when the bar unfolds', async () => {
+    await mountAt(375);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.nav-toggle')!.focus();
+
+    await resizeTo(2400);
+
+    expect(document.activeElement).toBe(host.querySelector('.nav-links a'));
+  });
+
+  it('leaves focus on the logo, which both shapes draw', async () => {
+    await mountAt(2400);
+    const host: HTMLElement = fixture.nativeElement;
+    const logo = host.querySelector<HTMLElement>('.nav-logo')!;
+    logo.focus();
+
+    await resizeTo(375);
+
+    expect(document.activeElement).toBe(logo);
+  });
+
+  it('does not pull focus back into the bar once it has gone to the page', async () => {
+    await mountAt(2400);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.nav-links a[href="/tools"]')!.focus();
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    elsewhere.remove();
+
+    await resizeTo(375);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves focus on the page when the user clicked away before the bar folded', async () => {
+    await mountAt(2400);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.nav-links a[href="/tools"]')!.focus();
+    (document.activeElement as HTMLElement).blur();
+    document.body.click();
+
+    await resizeTo(375);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('stops watching the bar once it is destroyed', async () => {
+    const nav = await mountAt(375);
+    fixture.destroy();
+    nav.menuOpen.set(true);
+    // Taking the toggle out of the page shrinks it to nothing, which reads as "unfolded" to
+    // anything still watching it.
+    await settle();
+    expect(nav.menuOpen()).toBeTrue();
+  });
+});
+
+describe('NavbarComponent avatar', () => {
+  beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [NavbarComponent, HttpClientTestingModule],
       providers: [
@@ -140,7 +255,6 @@ describe('NavbarComponent avatar', () => {
           initialState: { auth: { username: 'Nissa', token: 'jwt' } },
           selectors: [{ selector: selectIsLoggedIn, value: true }],
         }),
-        { provide: BreakpointsService, useValue: bp },
       ],
     });
   });
@@ -193,10 +307,7 @@ describe('NavbarComponent avatar', () => {
 });
 
 describe('NavbarComponent landmarks and keyboard', () => {
-  let bp: FakeBreakpoints;
-
   beforeEach(() => {
-    bp = new FakeBreakpoints();
     TestBed.configureTestingModule({
       imports: [NavbarComponent, HttpClientTestingModule],
       providers: [
@@ -205,7 +316,6 @@ describe('NavbarComponent landmarks and keyboard', () => {
           initialState: { auth: { username: 'Nissa', token: 'jwt' } },
           selectors: [{ selector: selectIsLoggedIn, value: true }],
         }),
-        { provide: BreakpointsService, useValue: bp },
         // The rail renders only off the default 'top' preference; a stub keeps the choice
         // out of localStorage, where it would leak into every later spec.
         { provide: UiPreferencesService, useValue: { state: signal({ navigation: 'compact' }) } },
@@ -257,8 +367,8 @@ describe('NavbarComponent landmarks and keyboard', () => {
   });
 
   it('returns focus to the account button when Escape closes the menu', () => {
-    // Spied rather than read from document.activeElement: below $bp-nav (the Karma window)
-    // the account cluster is display:none, and nothing in it can hold focus.
+    // Spied rather than read from document.activeElement: in the narrow Karma window the bar
+    // is folded, the account cluster is display:none, and nothing in it can hold focus.
     const fixture = mount();
     const button: HTMLButtonElement = fixture.nativeElement.querySelector('.account-btn');
     const focus = spyOn(button, 'focus');
@@ -333,7 +443,6 @@ describe('NavbarComponent safe areas', () => {
       providers: [
         provideRouter([]),
         provideMockStore({ initialState: { auth: { user: null, token: null } } }),
-        { provide: BreakpointsService, useValue: new FakeBreakpoints() },
       ],
     });
   });
@@ -396,7 +505,6 @@ describe('NavbarComponent safe areas in landscape', () => {
       providers: [
         provideRouter([]),
         provideMockStore({ initialState: { auth: { user: null, token: null } } }),
-        { provide: BreakpointsService, useValue: new FakeBreakpoints() },
         { provide: UiPreferencesService, useValue: { state: signal({ navigation: 'compact' }) } },
       ],
     });
@@ -467,7 +575,6 @@ describe('NavbarComponent email verification prompt', () => {
           initialState: { auth: { username: 'Nissa', token: 'jwt' } },
           selectors: [{ selector: selectIsLoggedIn, value: true }],
         }),
-        { provide: BreakpointsService, useValue: new FakeBreakpoints() },
       ],
     });
   });

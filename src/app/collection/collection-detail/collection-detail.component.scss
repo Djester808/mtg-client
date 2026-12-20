@@ -486,7 +486,7 @@ app-collection-insights {
   }
 }
 
-.card-tile:has(.ct-flip) .card-bottom > :is(.set-single-label, .set-select-menu) {
+.card-tile.has-back .card-bottom > :is(.set-single-label, .set-select-menu) {
   margin-left: calc(var(--ctl-h) + var(--tile-gap));
 }
 
