@@ -1270,14 +1270,15 @@
       <div class="side-panel-header">
         <!-- Same glyph as the toolbar button that opened it, so the sheet says which of
              the four drawers you are looking at the way the other three do. -->
-        <span class="side-panel-title">
+        <h2 class="side-panel-title" id="side-panel-title">
           <i
             class="bi"
             [class.bi-person-badge]="sideTab === 'commander'"
             [class.bi-bar-chart-line]="sideTab !== 'commander'"
+            aria-hidden="true"
           ></i>
           {{ sideTab === 'commander' ? 'Commander' : 'Stats' }}
-        </span>
+        </h2>
         <button
           type="button"
           class="side-panel-close"
@@ -1292,11 +1293,13 @@
           <!-- Commander tab -->
           <ng-container *ngIf="sideTab === 'commander' && deck.format === 'commander'">
             <div class="cp-panel">
-              <div class="cp-cmdr-label">Commander</div>
-
+              <!-- The drawer title above is the heading, and it names this first slot: a
+                   caption saying "Commander" here read the word twice (MtgEngine#533). -->
               <!-- Card portrait (click = open detail, drop = assign commander) -->
               <div
                 class="cp-portrait-wrap"
+                role="group"
+                aria-labelledby="side-panel-title"
                 (dragover)="onCpSlotDragOver($event, deck)"
                 (dragleave)="cpSlotDragOver = false"
                 (drop)="onCpSlotDrop(deck, $event)"

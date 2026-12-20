@@ -4639,14 +4639,21 @@ app-deck-detail {
     background: var(--bg-deep);
     display: flex;
     flex-direction: column;
+    // Closed, the drawer is out of the accessibility tree and the tab order, so its h2 and
+    // its fields are not announced or tabbed to from behind the board (MtgEngine#533). The
+    // visibility step waits out the width transition, so the slide still plays on close.
+    visibility: hidden;
     transition:
       width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.3s;
+      border-color 0.3s,
+      visibility 0s 0.3s;
     // Zero-width when closed: a transparent 1px border still occupies a column, and
     // three closed drawers side by side read as a broken seam beside the board.
     border-left: 0 solid transparent;
 
     &.is-open {
+      visibility: visible;
+      transition-delay: 0s;
       width: 300px;
       border-left: 1px solid var(--border-dim);
       overflow-y: auto;
@@ -4687,6 +4694,8 @@ app-deck-detail {
   .side-panel-title {
     // #a78bfa is the deck page's accent throughout — its active tab, its links, its bars.
     @include drawer-title(#a78bfa);
+    // An h2 now (MtgEngine#533): the user-agent margin would push the title off the header's rhythm.
+    margin: 0;
   }
 
   .side-panel-close {
@@ -5316,7 +5325,8 @@ app-deck-detail {
     gap: 0;
     // One left edge for every block in the panel: the inset lives here, so a block inside
     // adds none of its own (the buttons were flush, the second commander and notes 16 px in).
-    padding: 0 16px;
+    // The 8 px on top is the gap the removed "Commander" caption used to leave under the header.
+    padding: 8px 16px 0;
     border-bottom: 1px solid var(--border-dim);
     flex-shrink: 0;
   }
@@ -5415,12 +5425,6 @@ app-deck-detail {
         min-height: $tap-min;
       }
     }
-  }
-
-  .cp-cmdr-label {
-    @include ctl-caption;
-    color: var(--accent-text);
-    padding: 8px 0;
   }
 
   // The commander's three actions are the shared button: the control label at --ctl-h, one
