@@ -90,9 +90,29 @@
 
 @mixin dialog-actions {
   display: flex;
+  // A row that cannot hold its buttons side by side wraps them onto lines, never squeezes a
+  // label onto two (MtgEngine#544).
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 18px;
+}
+
+/// The Cancel / confirm pair of a small dialog (confirm, report). The row is as wide as its
+/// two buttons, flush right, so at 100% text nothing moves from `dialog-actions`. When the
+/// buttons do not fit side by side (200% text, a 320 px screen) the row is the dialog's whole
+/// width, they wrap and each grows to fill its own line: stacked, full width, each label on
+/// one line (MtgEngine#544). `fit-content` is what tells the two cases apart: it is the
+/// buttons' natural width when that fits and the available width when it does not.
+@mixin dialog-actions-pair {
+  @include dialog-actions;
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+
+  > * {
+    flex: 1 1 auto;
+  }
 }
 
 /// Shared geometry of both action buttons; colour comes from dialog-cancel / dialog-confirm.

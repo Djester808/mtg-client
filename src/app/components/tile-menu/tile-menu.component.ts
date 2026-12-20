@@ -96,6 +96,9 @@ export class TileMenuComponent implements AfterViewInit, OnDestroy {
 
   @ViewChild('menu', { static: true }) private menu!: ElementRef<HTMLElement>;
 
+  /** Where the trigger stood when the menu was placed against it. */
+  private placedAt = { top: 0, left: 0 };
+
   readonly byId = (_: number, item: TileMenuItem): string => item.id;
 
   /**
@@ -123,8 +126,10 @@ export class TileMenuComponent implements AfterViewInit, OnDestroy {
    */
   @HostListener('window:resize') place(): void {
     const el = this.menu.nativeElement;
+    const anchorBox = this.anchor.getBoundingClientRect();
+    this.placedAt = { top: anchorBox.top, left: anchorBox.left };
     const at = placeMenu(
-      this.anchor.getBoundingClientRect(),
+      anchorBox,
       { width: el.offsetWidth, height: el.offsetHeight },
       safeAreaBox(document),
       // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
@@ -158,8 +163,18 @@ export class TileMenuComponent implements AfterViewInit, OnDestroy {
     this.closed.emit();
   }
 
+  /**
+   * A scroll event is delivered a frame after the scroll itself. A list that scrolls its
+   * trigger into view just before a tap (Playwright does, and so does a touch scroll's tail)
+   * therefore reports the scroll after the menu has opened against the settled position. The
+   * menu goes only when the trigger has really moved from where it was placed.
+   */
   private readonly onScroll = (event: Event): void => {
     if (this.menu.nativeElement.contains(event.target as Node | null)) return;
+    const now = this.anchor.getBoundingClientRect();
+    if (Math.abs(now.top - this.placedAt.top) < 1 && Math.abs(now.left - this.placedAt.left) < 1) {
+      return;
+    }
     this.closed.emit();
   };
 

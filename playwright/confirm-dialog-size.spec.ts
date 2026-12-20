@@ -52,13 +52,8 @@ test('Delete collection: the dialog buttons are control height', async ({
     ready: '[aria-label^="Options for "]',
     signedIn: true,
   });
-  // A tap before the page's handlers are bound opens nothing: tap again until the menu is open.
-  const item = page.getByRole('menuitem', { name: /Delete/ });
-  await expect(async () => {
-    await page.locator('[aria-label^="Options for "]').first().click();
-    await expect(item).toBeVisible({ timeout: 2000 });
-  }).toPass();
-  await item.click();
+  await page.locator('[aria-label^="Options for "]').first().click();
+  await page.getByRole('menuitem', { name: /Delete/ }).click();
   await expectActionHeights(page, wantHeight(info));
 });
 
@@ -86,4 +81,80 @@ test('Delete comment: the dialog buttons are control height', async ({ page, con
     .getByRole('button', { name: 'Delete', exact: true })
     .click();
   await expectActionHeights(page, wantHeight(info));
+});
+
+// MtgEngine#544: at 200% text in DejaVu Sans (CI's face, about 18% wider than Segoe UI) the
+// two buttons shrank side by side and a two-word label broke one word per line ("Delete /
+// post"). The row now wraps when they do not fit, and each button then fills its own line. The
+// labels swapped in are the longest the app asks with: the others are the dialog's own.
+const LABELS = ['Delete', 'Delete location', 'Remove commander'];
+const SWEEP = [320, 375, 1280];
+
+test('Confirm buttons keep each label on one line at 200% text in DejaVu Sans', async ({
+  page,
+  context,
+}, info) => {
+  await openPost(page, context, forumPost('fixture-planeswalker'));
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--font-body', '"DejaVu Sans", sans-serif');
+    document.documentElement.style.setProperty('--text-scale', '2');
+  });
+  await page.getByRole('button', { name: /Delete Post/ }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  const widths = info.project.name === 'se-375' ? SWEEP : [page.viewportSize()!.width];
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: page.viewportSize()!.height });
+    for (const label of LABELS) {
+      await dialog.locator('.confirm-ok').evaluate((el, text) => (el.textContent = text), label);
+      await settle(page);
+      const m = await dialog.evaluate((root) => {
+        const lines = (el: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size;
+        };
+        const box = (el: Element) => el.getBoundingClientRect();
+        const cancel = root.querySelector('.confirm-cancel')!;
+        const ok = root.querySelector('.confirm-ok')!;
+        const row = box(root.querySelector('.confirm-actions')!);
+        const modal = box(root);
+        // The button's width with its label on one line: the text, both paddings, both borders.
+        const natural = (el: Element) => {
+          const s = getComputedStyle(el);
+          const ctx = document.createElement('canvas').getContext('2d')!;
+          ctx.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+          const chrome = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+            .map((k) => parseFloat(s[k as 'paddingLeft']))
+            .reduce((a, b) => a + b, 0);
+          return ctx.measureText(el.textContent!.trim()).width + chrome;
+        };
+        return {
+          fits: natural(cancel) <= row.width && natural(ok) <= row.width,
+          cancelLines: lines(cancel),
+          okLines: lines(ok),
+          sideBySide: Math.abs(box(cancel).top - box(ok).top) < 1,
+          cancelWidth: box(cancel).width,
+          okWidth: box(ok).width,
+          rowWidth: row.width,
+          inside: [cancel, ok].every(
+            (el) => box(el).left >= modal.left && box(el).right <= modal.right,
+          ),
+        };
+      });
+      const at = `${label} at ${width}`;
+      // A label that fits the dialog on one line is drawn on one line. One wider than the
+      // screen has to wrap, at its space and no further.
+      const most = m.fits ? 1 : 2;
+      expect(m.cancelLines, `Cancel lines, ${at}`).toBe(1);
+      expect(m.okLines, `confirm lines, ${at}`).toBeLessThanOrEqual(most);
+      expect(m.inside, `buttons inside the dialog, ${at}`).toBe(true);
+      if (!m.sideBySide) {
+        // Stacked: each button fills the row's whole width.
+        expect(m.cancelWidth, `stacked Cancel fills the row, ${at}`).toBeCloseTo(m.rowWidth, 0);
+        expect(m.okWidth, `stacked confirm fills the row, ${at}`).toBeCloseTo(m.rowWidth, 0);
+      }
+    }
+  }
 });
