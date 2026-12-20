@@ -331,13 +331,44 @@
 // a focused tab is never parked under the bar.
 $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 
+// Takes no room in the sheet: the bar hangs from a zero-height strip pinned to the top. Drawn
+// only on the large-text sheet (below).
 .modal-compact {
   display: none;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 0;
+}
+
+.modal-compact-bar {
+  @include drawer-header;
+  // The title bar's own padding: a one-row bar on the 4/8 scale.
+  padding: 8px 16px;
+  height: $compact-bar-h;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--bg-raised);
+  @include bar-opaque-forced(bottom);
+  // Slides down from behind the sheet's top edge as the art leaves, and back up when it
+  // returns. Hidden as well as moved while up, so it is never hit or read there.
+  transform: translateY(-100%);
+  visibility: hidden;
+  transition:
+    transform var(--dur-bar) var(--ease-out),
+    visibility 0s linear var(--dur-bar);
+}
+
+.card-modal.is-hero-out .modal-compact-bar {
+  transform: none;
+  visibility: visible;
+  transition: transform var(--dur-bar) var(--ease-out);
 }
 
 @include upto($bp-nav) {
-  // The settings mark text at 125 % and over on the root (UiPreferencesService).
-  :host-context(html[data-large-text]) {
+  // The settings mark text at 125 % and over on the root (UiPreferencesService). One selector
+  // rather than :host-context, which Angular writes out twice.
+  html[data-large-text] :host {
     // The whole sheet scrolls, title bar included, rather than its body under a fixed bar.
     .card-modal {
       overflow-y: auto;
@@ -349,37 +380,8 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
       overflow: visible;
     }
 
-    // Takes no room in the sheet: the bar hangs from a zero-height strip pinned to the top.
     .modal-compact {
       display: block;
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      height: 0;
-    }
-
-    .modal-compact-bar {
-      @include drawer-header;
-      // The title bar's own padding: a one-row bar on the 4/8 scale.
-      padding: 8px 16px;
-      height: $compact-bar-h;
-      box-sizing: border-box;
-      overflow: hidden;
-      background: var(--bg-raised);
-      @include bar-opaque-forced(bottom);
-      // Slides down from behind the sheet's top edge as the art leaves, and back up when it
-      // returns. Hidden as well as moved while up, so it is never hit or read there.
-      transform: translateY(-100%);
-      visibility: hidden;
-      transition:
-        transform var(--dur-bar) var(--ease-out),
-        visibility 0s linear var(--dur-bar);
-    }
-
-    .card-modal.is-hero-out .modal-compact-bar {
-      transform: none;
-      visibility: visible;
-      transition: transform var(--dur-bar) var(--ease-out);
     }
   }
 }
