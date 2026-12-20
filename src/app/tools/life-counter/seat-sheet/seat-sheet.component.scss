@@ -1,4 +1,5 @@
 @use '../../../../styles/breakpoints' as *;
+@use '../../../../styles/controls' as *;
 @use '../../../../styles/detail-page' as *;
 @use '../../../../styles/safe-area' as *;
 
@@ -80,6 +81,8 @@
   &.active {
     color: var(--accent-text);
     border-bottom-color: var(--gold);
+
+    @include ctl-chosen-edge-forced;
   }
 }
 
@@ -215,6 +218,8 @@
       background: var(--gold);
       color: #ffffff;
       font-weight: 700;
+
+      @include ctl-chosen-forced;
     }
   }
 }

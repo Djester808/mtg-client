@@ -191,7 +191,7 @@
 
 .status-badge {
   position: absolute;
-  bottom: 10px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
   background: var(--scrim-80);
@@ -200,10 +200,10 @@
   color: var(--text-secondary);
   font-size: var(--scan-small);
   font-weight: 600;
-  padding: 5px 14px;
+  padding: 4px 16px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   white-space: nowrap;
   transition:
     color 0.2s,
@@ -253,7 +253,7 @@
   border-radius: 10px;
   color: var(--text-secondary);
   @include ctl-caption;
-  padding: 3px 8px;
+  padding: 4px 8px;
 }
 
 // ── Buttons ───────────────────────────────────────────────────────────────────
@@ -327,7 +327,7 @@
 .result-type {
   font-size: var(--scan-small);
   color: var(--text-secondary);
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-style: italic;
 }
 
@@ -335,14 +335,14 @@
   font-size: var(--scan-small);
   color: var(--text-secondary);
   line-height: 1.55;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   max-height: 120px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border-subtle) transparent;
   border-top: 1px solid var(--border-dim);
   border-bottom: 1px solid var(--border-dim);
-  padding: 6px 0;
+  padding: 8px 0;
 
   p {
     margin: 0 0 4px;
@@ -381,7 +381,7 @@
 .printing-label {
   @include ctl-caption;
   color: var(--text-dim);
-  margin: 0 0 6px;
+  margin: 0 0 8px;
 }
 
 .printing-loading {
@@ -392,7 +392,7 @@
 
 .printing-strip {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   overflow-x: auto;
   padding-bottom: 4px;
   scrollbar-width: thin;
@@ -404,11 +404,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   background: var(--bg-raised);
   border: 1px solid var(--ctl-border);
   border-radius: 4px;
-  padding: 3px;
+  padding: 4px;
   cursor: pointer;
   transition:
     border-color var(--dur-hover) var(--ease-out),
@@ -427,16 +427,18 @@
     display: block;
   }
 
-  // The chosen printing: a 2 px edge (the box stays the same size) as well as the accent, so
-  // the choice shows without colour, and in forced-colors where the accent is replaced.
+  // The chosen printing: a 2 px edge (1 px border and a 1 px inner ring, so the box and its 4 px
+  // padding stay as they are) as well as the accent, so the choice shows without colour. Forced
+  // colors drop the shadow and replace the accent, so the ring is an outline in Highlight there.
   &.selected {
-    border-width: 2px;
-    padding: 2px;
     border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
     background: var(--accent-12);
 
     @media (forced-colors: active) {
       border-color: Highlight;
+      outline: 2px solid Highlight;
+      outline-offset: -1px;
     }
   }
 
@@ -452,7 +454,7 @@
   @include ctl-caption;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--text-dim);
 }
 

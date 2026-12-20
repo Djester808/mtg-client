@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { ChangeDetectorRef } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { NEVER, Observable, of, throwError } from 'rxjs';
 import { Actions } from '@ngrx/effects';
 import { CardScannerComponent, ScannedCard } from './card-scanner.component';
@@ -125,6 +127,8 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
         },
         { provide: PrintingsService, useValue: { get: printings } },
         { provide: ScanFrameService, useValue: { capture } },
+        provideHttpClient(), // the rules text's keyword links; nothing is answered
+        provideHttpClientTesting(),
         { provide: Actions, useValue: new Actions(NEVER) },
       ],
     });
@@ -203,6 +207,120 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     fixture.detectChanges();
 
     expect(pressed()).toEqual(['false', 'false', 'true']);
+  }));
+
+  // MtgEngine#568: the thumb showed its set code as text and again as the picture's alt, so a
+  // screen reader said "m11 M11". The picture is decorative; the button is named by the set's
+  // name and the collector number, which are otherwise only in the tooltip.
+  it('names each printing from its visible set code first (WCAG 2.5.3), and hides the picture from a screen reader', fakeAsync(() => {
+    setup(() =>
+      of([
+        {
+          scryfallId: 'scry-m11',
+          setCode: 'm11',
+          setName: 'Magic 2011',
+          collectorNumber: '149',
+          imageUriSmall: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
+        } as PrintingDto,
+      ]),
+    );
+    scan();
+
+    const thumb = el.querySelector<HTMLButtonElement>('.printing-thumb')!;
+    expect(thumb.getAttribute('aria-label')).toBe('M11, Magic 2011 #149');
+    expect(thumb.title).toBe('M11, Magic 2011 #149');
+    // Label in Name: the text the thumb shows starts its accessible name.
+    const shown = thumb.querySelector('.printing-set')!.textContent!.trim();
+    expect(shown).toBe('M11');
+    expect(thumb.getAttribute('aria-label')!.startsWith(shown)).toBeTrue();
+    expect(thumb.querySelector('img:not(.set-icon)')!.getAttribute('alt')).toBe('');
+  }));
+
+  // MtgEngine#568: spacing is on the 4 px scale (the 8 px steps are on it too).
+  describe('spacing', () => {
+    const onScale = (v: string) => parseFloat(v) % 4 === 0;
+    const SPACING = [
+      'paddingTop',
+      'paddingRight',
+      'paddingBottom',
+      'paddingLeft',
+      'rowGap',
+      'columnGap',
+    ] as const;
+    // What the shared styles own (the button and square-control mixins, the segmented control, the
+    // mana symbols) is not this stylesheet's to change: it is the app's, and filed apart.
+    const SHARED = '.scanner-close, .scan-btn, .finish-options, app-mana-cost';
+    /** Every padding and gap this stylesheet owns that is off the scale, as "element property value". */
+    const offScale = () =>
+      Array.from(el.querySelectorAll<HTMLElement>('.scanner-modal *'))
+        .filter((node) => !node.closest(SHARED))
+        .flatMap((node) => {
+          const style = getComputedStyle(node);
+          return SPACING.filter((p) => style[p] !== 'normal' && !onScale(style[p])).map(
+            (p) => `${node.className || node.tagName} ${p} ${style[p]}`,
+          );
+        });
+    // The margins this stylesheet sets under the review's captions and text.
+    const MARGINS = ['.printing-label', '.result-type', '.result-oracle'];
+    const WITH_RULES_TEXT = PRINTINGS.map(
+      (p) => ({ ...p, oracleText: 'Deals 3 damage.\nDraw a card.' }) as PrintingDto,
+    );
+
+    it('puts every padding and gap in the review on the scale, chosen printing or not', fakeAsync(() => {
+      setup(() => of(WITH_RULES_TEXT));
+      scan();
+      const selected = el.querySelector('.printing-thumb.selected')!;
+      expect(selected).not.toBeNull();
+      expect(el.querySelector('.printing-thumb:not(.selected)')).not.toBeNull();
+
+      expect(offScale()).toEqual([]);
+      for (const sel of MARGINS)
+        expect(onScale(getComputedStyle(el.querySelector(sel)!).marginBottom))
+          .withContext(sel)
+          .toBeTrue();
+    }));
+
+    it('puts every padding and gap in the camera view on the scale', fakeAsync(() => {
+      setup(() => of(PRINTINGS));
+      const c = fixture.componentInstance;
+      c.state = 'previewing';
+      c.scanCount = 1;
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck(); // OnPush
+      fixture.detectChanges();
+
+      expect(el.querySelector('.status-badge')).not.toBeNull();
+      expect(el.querySelector('.scan-counter')).not.toBeNull();
+      expect(offScale()).toEqual([]);
+    }));
+  });
+
+  // MtgEngine#568: the frame drawn over the camera is the app's accent, not a gold of its own.
+  it('draws the camera frame in the stylesheet accent', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    const c = fixture.componentInstance;
+    c.state = 'previewing';
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck(); // OnPush
+    fixture.detectChanges();
+    const priv = c as unknown as {
+      initDetection(): void;
+      drawOverlay(ctx: CanvasRenderingContext2D, w: number, h: number): void;
+      smoothed: { x: number; y: number; w: number; h: number };
+    };
+    priv.initDetection(); // the camera has started: the token is read here
+    priv.smoothed = { x: 100, y: 50, w: 60, h: 40 };
+    const canvas = fixture.nativeElement.querySelector('.overlay-canvas') as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+
+    priv.drawOverlay(ctx, canvas.width, canvas.height);
+
+    // What the token paints, read through a canvas of its own: any CSS colour syntax compares.
+    const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    swatch.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+    swatch.fillRect(0, 0, 1, 1);
+    // The top-left corner accent: along the frame's top edge, 10 px outside the card.
+    expect(Array.from(ctx.getImageData(99, 40, 1, 1).data)).toEqual(
+      Array.from(swatch.getImageData(0, 0, 1, 1).data),
+    );
   }));
 
   it('keeps the identified printing when the printing list fails to load', fakeAsync(() => {
