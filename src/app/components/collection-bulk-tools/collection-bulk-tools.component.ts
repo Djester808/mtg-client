@@ -4,6 +4,7 @@ import {
   EventEmitter,
   HostListener,
   inject,
+  Injector,
   Input,
   OnChanges,
   OnDestroy,
@@ -24,6 +25,9 @@ import { storedAuth } from '../../services/auth-storage';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { CollectionCardDto, CollectionCardsChangedDto } from '../../models/collection.models';
 import { BinderChoices } from '../collection-filters/binder-choices';
+import { BinderLocations } from '../../services/binder-locations';
+import { StorageLocationsService } from '../../services/storage-locations.service';
+import { LocationSelectComponent } from '../location-select/location-select.component';
 
 /**
  * Where focus goes when the dialog closes: back to Edit…, or to Done once an edit emptied the
@@ -31,10 +35,23 @@ import { BinderChoices } from '../collection-filters/binder-choices';
  */
 const RETURN_FOCUS = '.select-edit-btn:not(:disabled), .select-done';
 
+interface Tab {
+  id: BulkEditAction;
+  label: string;
+}
+const TABS: readonly Tab[] = [
+  { id: 'tag', label: 'Add tag' },
+  { id: 'untag', label: 'Remove tag' },
+  { id: 'condition', label: 'Set condition' },
+  { id: 'location', label: 'Set location' },
+  { id: 'remove', label: 'Remove' },
+];
+const UNFILED_TABS = TABS.filter((t) => t.id !== 'location');
+
 @Component({
   selector: 'app-collection-bulk-tools',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogFocusDirective],
+  imports: [CommonModule, FormsModule, DialogFocusDirective, LocationSelectComponent],
   providers: [BinderChoices],
   hostDirectives: [ToBodyDirective],
   templateUrl: './collection-bulk-tools.component.html',
@@ -53,17 +70,23 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   readonly busy = signal(false);
   readonly error = signal('');
   action: BulkEditAction = 'tag';
-  readonly tabs = [
-    { id: 'tag', label: 'Add tag' },
-    { id: 'untag', label: 'Remove tag' },
-    { id: 'condition', label: 'Set condition' },
-    { id: 'remove', label: 'Remove' },
-  ] as const;
   readonly choices = inject(BinderChoices);
   private readonly undo = inject(CollectionUndoService);
+  private readonly binder = inject(BinderLocations, { optional: true });
+  /** The picker's list, read only to name a location: it needs the signed-in store. */
+  private readonly injector = inject(Injector);
+  /** A wishlist holds wanted cards, so it has no locations and no Set location tab (#119). */
+  get tabs(): readonly Tab[] {
+    return this.binder?.enabled() ? TABS : UNFILED_TABS;
+  }
   selectedTags: string[] = [];
   tag = '';
   condition = 'NM';
+  /**
+   * The location every selected row is filed in; null clears it. Undefined until the user picks
+   * one, so the action cannot clear every row's location before anything was chosen.
+   */
+  locationId: string | null | undefined = undefined;
   readonly returnTo = RETURN_FOCUS;
   constructor(private api: CollectionMetadataApiService) {}
   ngOnChanges(changes: SimpleChanges) {
@@ -73,6 +96,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     }
     if (changes['open']) {
       this.condition = 'NM';
+      this.locationId = undefined;
       this.choose('tag');
     }
     // The parent updates selection in place. Rebuild from the visible rows on every opening.
@@ -129,16 +153,19 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     this.closed.emit();
   }
 
-  /** Only tag actions need a tag; reading validity from the form goes stale under OnPush. */
+  /** Tag actions need a tag and Set location a choice; form validity goes stale under OnPush. */
   get canApply(): boolean {
     if (!this.selectedIds.size || this.selectedIds.size > 500) return false;
     if (this.action === 'untag') return this.selectedTags.includes(this.tag);
+    if (this.action === 'location') return this.locationId !== undefined;
     return this.action !== 'tag' || (this.tag.trim().length > 0 && this.tag.length <= 64);
   }
 
-  /** The submit button names the edit, and for Remove how many cards go. */
+  /** The submit button names the edit, and for Remove and a location how many cards it touches. */
   get actionLabel(): string {
     if (this.action === 'remove') return 'Remove ' + cards(this.selectedIds.size);
+    if (this.action === 'location')
+      return `${this.locationId === null ? 'Clear' : 'Set'} location for ${cards(this.selectedIds.size)}`;
     return this.tabs.find((t) => t.id === this.action)!.label;
   }
 
@@ -156,6 +183,12 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         return `Removed tag “${this.tag}” from ${n}`;
       case 'condition':
         return `Set ${n} to ${this.condition || 'Unspecified'}`;
+      case 'location': {
+        if (!this.locationId) return `Cleared the location of ${n}`;
+        const list = this.injector.get(StorageLocationsService).list();
+        const place = list?.find((p) => p.id === this.locationId)?.name;
+        return place ? `Filed ${n} in “${place}”` : `Filed ${n} in the chosen location`;
+      }
       default:
         return `Removed ${n}`;
     }
@@ -172,6 +205,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         this.action,
         this.usesTag ? this.tag : null,
         this.action === 'condition' ? this.condition || null : null,
+        this.action === 'location' ? (this.locationId ?? null) : null,
       )
       .subscribe({
         next: (result) => {

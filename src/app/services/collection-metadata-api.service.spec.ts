@@ -20,7 +20,7 @@ describe('CollectionMetadataApiService', () => {
     const update = http.expectOne('/api/collections/collection/cards/row/metadata');
     expect(update.request.body).toEqual(metadata);
     update.flush(null);
-    api.bulk('collection', ['row'], 'tag', 'Trade', null).subscribe();
+    api.bulk('collection', ['row'], 'tag', 'Trade', null, null).subscribe();
     const bulk = http.expectOne('/api/collections/collection/cards/bulk');
     expect(bulk.request.body.cardIds).toEqual(['row']);
     bulk.flush({ undoToken: 'token', expiresAt: '', affected: 1 });

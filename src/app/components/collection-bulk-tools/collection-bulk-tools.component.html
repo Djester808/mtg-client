@@ -91,6 +91,16 @@
               <option value="">Unspecified</option>
             </select>
           </label>
+          <!-- The page's one location picker: find, choose, create, or No location to clear. -->
+          <label *ngIf="action === 'location'"
+            >Location
+            <app-location-select
+              [value]="locationId"
+              unsetLabel="Choose one"
+              [disabled]="busy()"
+              (chosen)="locationId = $event"
+            />
+          </label>
           <ng-container *ngIf="action === 'remove'">
             <p>All copies of the selected cards will be removed from this collection.</p>
             <p>You can undo this for 5 seconds.</p>

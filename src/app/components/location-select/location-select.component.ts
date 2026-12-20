@@ -46,8 +46,10 @@ export class LocationSelectComponent implements OnInit {
   private readonly dismissed = new Subject<void>();
   private static count = 0;
   readonly id = 'location-list-' + ++LocationSelectComponent.count;
-  /** Undefined leaves the location of a language move to the destination rule. */
+  /** Undefined is no choice yet: a language move leaves it to the destination rule. */
   @Input() value: string | null | undefined = null;
+  /** What the trigger says while value is undefined. */
+  @Input() unsetLabel = 'Keep destination location';
   @Input() disabled = false;
   @Output() readonly chosen = new EventEmitter<string | null>();
   /** A location was deleted (from this picker's manager or another): its cards now have none. */
@@ -88,7 +90,7 @@ export class LocationSelectComponent implements OnInit {
   }
 
   get label() {
-    if (this.value === undefined) return 'Keep destination location';
+    if (this.value === undefined) return this.unsetLabel;
     if (this.value === null) return 'No location';
     if (this.locations.loading()) return 'Loading locations…';
     return (
