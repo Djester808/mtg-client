@@ -228,10 +228,11 @@ test('summarizes View, keeps the sort while grouped and returns keyboard focus',
   await trigger.press('Enter');
   const view = page.getByRole('dialog', { name: 'View', exact: true });
   await expect(view.getByRole('button', { name: 'List', exact: true })).toBeFocused();
-  const sort = view.getByRole('combobox', { name: 'Sort by', exact: true });
+  const sort = view.getByRole('combobox', { name: /^Sort by:/ });
   const direction = view.getByRole('button', { name: /Sort direction/ });
-  await expect(sort.locator('option')).toHaveCount(7);
-  await sort.selectOption('rarity');
+  await sort.click();
+  await expect(view.getByRole('listbox').getByRole('option')).toHaveCount(7);
+  await view.getByRole('option', { name: 'Rarity', exact: true }).click();
   await direction.click();
   await expect(trigger).toContainText('Grid · Rarity ↓');
   const group = view.getByRole('combobox', { name: /^Group by:/ });

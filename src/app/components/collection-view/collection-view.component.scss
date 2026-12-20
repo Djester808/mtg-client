@@ -21,27 +21,30 @@
     text-overflow: ellipsis;
   }
 }
+// The popover's frame is the control system's (MtgEngine#369, #451): the control radius, the
+// popover shadow and the page surface every menu wears. Its top is set by place(): under the
+// trigger, lifted only as far as keeps the whole panel on screen, so Reset view is never
+// below the fold when the screen can hold the panel.
 .view-panel:popover-open {
   @include ctl-popover-motion;
   box-sizing: border-box;
   position: fixed;
   inset: auto;
   margin: 0;
-  --top: max(8px, min(var(--start), 100dvh - 256px));
   top: var(--top);
   right: clamp(8px, var(--anchor), max(8px, 100vw - 368px));
   display: grid;
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
-  gap: 9px;
+  gap: 12px;
   width: min(360px, 100vw - 16px);
-  max-height: calc(100dvh - var(--top) - 8px);
+  max-height: calc(100dvh - 16px);
   padding: 16px;
   border: 1px solid var(--ctl-border);
-  border-radius: 14px;
+  border-radius: var(--ctl-radius);
   background: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: 0 14px 36px #0009;
+  box-shadow: var(--ctl-popover-shadow);
   font: 600 calc(13px * var(--text-scale, 1))/1.35 var(--font-body);
   overflow: auto;
   overscroll-behavior: contain;
@@ -54,15 +57,24 @@ footer,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 header {
   font-size: 1.25em;
 }
 footer {
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--ctl-border);
   gap: 12px;
+}
+// The Layout segment and the shared Build toggle on one line (`.layout-line`, global.scss),
+// the same height: the toggle stretches to the segment's box.
+.layout-line {
+  align-items: stretch;
+  .display-toggle {
+    flex: 1;
+    margin-top: 0;
+  }
 }
 small {
   display: block;
@@ -88,22 +100,22 @@ output {
 }
 .sort-line,
 .size-line,
+.layout-line,
 .display-toggle,
 app-select-menu {
-  margin-top: 5px;
+  margin-top: 4px;
 }
+// Group by and Sort by: one select, app-select-menu on the control system (global.scss
+// `.ctl-select-menu`), full width; Sort by shares its line with the direction button.
 app-select-menu.sort-select-menu {
   display: block;
   width: 100%;
   max-width: none;
 }
-.sort-line select {
-  @include ctl-select;
+.sort-line app-select-menu.sort-select-menu {
   flex: 1;
   min-width: 0;
-}
-.grouped :disabled {
-  opacity: 0.4;
+  margin-top: 0;
 }
 .direction i {
   transition: transform var(--dur-thumb) var(--ease-out);
@@ -114,27 +126,72 @@ app-select-menu.sort-select-menu {
     transition: none;
   }
 }
+// The card size slider, drawn from the tokens rather than the platform's light grey track: a
+// track at the strong border colour (3:1 on the surface), the accent thumb with a light rim,
+// and the shared 2 px focus ring its − and + siblings wear.
 .size-line input {
+  --thumb: 20px;
   flex: 1;
   min-width: 0;
   height: var(--ctl-h);
-  accent-color: var(--accent);
+  margin: 0;
+  background: none;
+  appearance: none;
   cursor: pointer;
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-subtle);
+  }
+  &::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-subtle);
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    box-sizing: border-box;
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-top: calc((4px - var(--thumb)) / 2);
+    border: 2px solid var(--text-primary);
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  &::-moz-range-thumb {
+    box-sizing: border-box;
+    width: var(--thumb);
+    height: var(--thumb);
+    border: 2px solid var(--text-primary);
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: var(--ctl-radius);
+  }
 }
+// Each option is a `--ctl-h` target at every width (44 px on touch, 36 px with a mouse); the
+// group's frame and 2 px inset sit around it.
+// A label that will not fit shrinks before it breaks: at 320 px and 200 % text the four Show
+// options are 60 px wide and "Name" broke inside the word. The label follows the segment's
+// width (7cqi: "Name" in four columns and "Thumbnail" in two fit in DejaVu Sans, the widest
+// system face), never above the control size or below the 12 px floor.
 .display-toggle {
   @include ctl-segmented;
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
+  container-type: inline-size;
   > button {
+    min-height: var(--ctl-h);
     padding: 2px;
-    overflow-wrap: anywhere;
+    font-size: max(var(--type-min), min(calc(var(--ctl-font-size) * var(--text-scale, 1)), 7cqi));
+    overflow-wrap: break-word;
   }
 }
 .ctl-switch {
   @include ctl-switch;
-}
-.view-panel .phone {
-  display: none;
 }
 // Below this the word no longer fits beside Filters and Select; the grid or list icon says
 // it. In ch, not em: the bar's words are as wide as the system font draws them, and ch
@@ -162,14 +219,10 @@ app-select-menu.sort-select-menu {
     width: 100%;
     height: 100dvh;
     max-height: 100dvh;
-    padding: 0 16px max(16px, env(safe-area-inset-bottom));
+    padding: 0 16px max(16px, var(--safe-bottom));
     border: 0;
     border-radius: 0;
     scroll-padding-block: 76px 12px;
-    gap: 12px;
-  }
-  .display-toggle > button {
-    min-height: var(--ctl-h);
   }
   header {
     position: sticky;
@@ -177,11 +230,5 @@ app-select-menu.sort-select-menu {
     z-index: 2;
     background: var(--bg-surface);
     padding: 12px 0;
-  }
-  .view-panel .phone {
-    display: inline-flex;
-  }
-  .view-panel .desktop {
-    display: none;
   }
 }

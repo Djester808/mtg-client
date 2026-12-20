@@ -143,6 +143,7 @@
             [text]="textStyle"
             [zoom]="zoomLevel"
             [merged]="groupSameCard"
+            [building]="swapMode"
             (layoutChange)="setLayout($event)"
             (groupChange)="setGroupMode($event)"
             (sortChange)="filters.setSort($event); onFiltersChanged()"

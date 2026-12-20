@@ -16,8 +16,14 @@ describe('Collection View controls', () => {
     fixture.detectChanges();
   };
   const summary = () => trigger().textContent!.trim();
+  let emitted: { sort: string[]; build: number; zoom: number[] };
   beforeEach(() => {
     fixture = TestBed.createComponent(CollectionViewComponent);
+    const view = fixture.componentInstance;
+    emitted = { sort: [], build: 0, zoom: [] };
+    view.sortChange.subscribe((s) => emitted.sort.push(s));
+    view.build.subscribe(() => emitted.build++);
+    view.zoomChange.subscribe((z) => emitted.zoom.push(z));
     update({
       layout: 'visual',
       group: 'none',
@@ -30,18 +36,29 @@ describe('Collection View controls', () => {
     });
   });
 
+  const options = () =>
+    Array.from(
+      fixture.nativeElement.querySelectorAll('[role=option]') as NodeListOf<HTMLElement>,
+      (o) => o.textContent!.trim(),
+    );
+
   it('keeps every binder sort reachable and the last choice when grouping changes', () => {
-    const sort = el<HTMLSelectElement>('select');
+    const sortButton = () => el<HTMLButtonElement>('.sort-line .asm-btn');
+    const sort = {
+      get value() {
+        return sortButton().textContent!.trim();
+      },
+      get disabled() {
+        return sortButton().disabled;
+      },
+    };
     const direction = el<HTMLButtonElement>('.direction');
-    expect(Array.from(sort.options).map((o) => o.text)).toEqual([
-      'Name',
-      'CMC',
-      'Set',
-      'Rarity',
-      'Price',
-      'Quantity',
-      'Added',
-    ]);
+    click('.view-trigger');
+    click('.sort-line .asm-btn');
+    expect(options()).toEqual(['Name', 'CMC', 'Set', 'Rarity', 'Price', 'Quantity', 'Added']);
+    (fixture.nativeElement.querySelectorAll('[role=option]')[6] as HTMLElement).click();
+    expect(emitted.sort).toEqual(['added']);
+    click('.view-trigger');
     expect(summary()).toBe('Grid · Name ↑');
     update({ layout: 'list', sort: 'added', direction: 'desc' });
     expect(summary()).toBe('List · Added ↓');
@@ -52,7 +69,7 @@ describe('Collection View controls', () => {
     update({ group: 'location' });
     expect(summary()).toBe('List · by Location');
     update({ group: 'none' });
-    expect(sort.value).toBe('added');
+    expect(sort.value).toBe('Added');
     expect(el('.direction i').classList.contains('down')).toBeTrue();
     const labels = [
       'CMC',
@@ -80,9 +97,11 @@ describe('Collection View controls', () => {
     expect(sort.disabled).toBeTrue();
     expect(direction.disabled).toBeTrue();
     expect(direction.getAttribute('aria-disabled')).toBe('true');
+    expect(direction.title).toBe('Groups set their own order');
     update({ group: 'none' });
     expect(sort.disabled).toBeFalse();
     expect(direction.disabled).toBeFalse();
+    expect(direction.title).toBe('Reverse the sort');
     expect(summary()).toBe('List · Added ↓');
   });
 
@@ -113,7 +132,6 @@ describe('Collection View controls', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
     expect(panel().matches(':popover-open')).toBeTrue();
     expect(panel().style.getPropertyValue('--anchor')).toBe(window.innerWidth - rect.right + 'px');
-    expect(panel().style.getPropertyValue('--start')).toBe(rect.bottom + 8 + 'px');
     expect(document.activeElement!.textContent?.trim()).toBe('List');
     click('.view-trigger');
     expect(panel().matches(':popover-open')).toBeFalse();
@@ -139,6 +157,81 @@ describe('Collection View controls', () => {
     } finally {
       next.remove();
     }
+  });
+
+  it('opens under its trigger and lifts only as far as keeps Reset view on screen', () => {
+    const rect = spyOn(trigger(), 'getBoundingClientRect');
+    const height = spyOnProperty(panel(), 'offsetHeight');
+    const at = (bottom: number, tall: number) => {
+      rect.and.returnValue(new DOMRect(0, bottom - 36, 100, 36));
+      height.and.returnValue(tall);
+      click('.view-trigger');
+      const top = panel().style.getPropertyValue('--top');
+      click('.view-trigger');
+      return top;
+    };
+    const tall = innerHeight - 100;
+    // Room under the trigger: 8 px below it.
+    expect(at(40, 200)).toBe('48px');
+    // Not enough room: lifted so the foot ends 8 px above the bottom of the screen.
+    expect(at(200, tall)).toBe(innerHeight - tall - 8 + 'px');
+    // Taller than the screen: the top stays 8 px down and the panel scrolls.
+    expect(at(200, innerHeight + 50)).toBe('8px');
+  });
+
+  it('shows Build as its own toggle that follows the page and leaves focus to Build', () => {
+    const layout = el('[aria-label="Layout"]');
+    expect(Array.from(layout.querySelectorAll('button'), (b) => b.textContent!.trim())).toEqual([
+      'List',
+      'Grid',
+    ]);
+    const build = () => el<HTMLButtonElement>('app-build-toggle button');
+    expect(layout.contains(build())).toBeFalse();
+    expect(build().getAttribute('aria-pressed')).toBe('false');
+    update({ building: true });
+    expect(build().getAttribute('aria-pressed')).toBe('true');
+    const focusTrigger = spyOn(trigger(), 'focus');
+    click('.view-trigger');
+    focusTrigger.calls.reset();
+    build().click();
+    fixture.detectChanges();
+    expect(emitted.build).toBe(1);
+    expect(panel().matches(':popover-open')).toBeFalse();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    // The page moves focus once Build is drawn; the View trigger does not take it here.
+    expect(focusTrigger).not.toHaveBeenCalled();
+  });
+
+  it('keeps Done in the header and Reset view in the footer, each once', () => {
+    const texts = (s: string) =>
+      Array.from(fixture.nativeElement.querySelectorAll(s) as NodeListOf<HTMLElement>, (b) =>
+        b.textContent!.trim(),
+      );
+    expect(texts('header button')).toEqual(['Done']);
+    expect(texts('footer button')).toEqual(['Reset view']);
+    let reset = 0;
+    fixture.componentInstance.resetView.subscribe(() => reset++);
+    click('.view-trigger');
+    click('footer button');
+    expect(reset).toBe(1);
+    click('header button');
+    expect(panel().matches(':popover-open')).toBeFalse();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('gives each card size stepper its reason when it is disabled', () => {
+    const [out, zoomIn] = Array.from(
+      fixture.nativeElement.querySelectorAll('.zoom-btn') as NodeListOf<HTMLButtonElement>,
+    );
+    expect([out.title, zoomIn.title]).toEqual(['Smaller cards', 'Larger cards']);
+    update({ zoom: 0.5 });
+    expect(out.disabled).toBeTrue();
+    expect(out.title).toBe('Cards are at the smallest size');
+    expect(zoomIn.disabled).toBeFalse();
+    update({ zoom: 2 });
+    expect(zoomIn.disabled).toBeTrue();
+    expect(zoomIn.title).toBe('Cards are at the largest size');
+    expect(out.title).toBe('Smaller cards');
   });
 
   it('lets the group menu take Escape before View, and ignores consumed events', () => {
