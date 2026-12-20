@@ -546,6 +546,63 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
       expect(dialog()).toBeNull();
     });
   });
+
+  // A post is gone for good once deleted. The native confirm() is not the app's dialog and
+  // cannot be styled or tested, so Delete Post asks in the shared one (MtgEngine#542).
+  describe('Delete post', () => {
+    const deleteAction = ForumActions.deletePost({ id: 'post-1' });
+
+    async function tapDeletePost() {
+      const ctx = await render('player1');
+      const dispatch = spyOn(ctx.store, 'dispatch');
+      // The native dialog must never open: an unanswered one would block the browser.
+      const nativeConfirm = spyOn(window, 'confirm').and.returnValue(true);
+      const el = ctx.fixture.nativeElement as HTMLElement;
+      const button = el.querySelector<HTMLButtonElement>('.delete-post-btn')!;
+      button.focus();
+      button.click();
+      ctx.fixture.detectChanges();
+      const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
+      return { ...ctx, dispatch, nativeConfirm, button, dialog };
+    }
+
+    it('sends nothing on the first tap and asks in the shared dialog, with Cancel focused', async () => {
+      const { dispatch, nativeConfirm, dialog } = await tapDeletePost();
+      expect(nativeConfirm).not.toHaveBeenCalled();
+      expect(dispatch).not.toHaveBeenCalledWith(deleteAction);
+      expect(dialog()!.getAttribute('role')).toBe('alertdialog');
+      expect(dialog()!.textContent).toContain('Delete post?');
+      expect(document.activeElement).toBe(
+        document.querySelector('app-confirm-dialog .confirm-cancel'),
+      );
+    });
+
+    it('deletes the post once confirmed, and closes the question', async () => {
+      const { fixture, dispatch, dialog } = await tapDeletePost();
+      document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-ok')!.click();
+      fixture.detectChanges();
+      expect(dispatch).toHaveBeenCalledOnceWith(deleteAction);
+      expect(dialog()).toBeNull();
+    });
+
+    it('keeps the post when cancelled, and gives focus back to Delete Post', async () => {
+      const { fixture, dispatch, dialog, button } = await tapDeletePost();
+      document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-cancel')!.click();
+      fixture.detectChanges();
+      expect(dispatch).not.toHaveBeenCalledWith(deleteAction);
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('keeps the post on Escape, and gives focus back to Delete Post', async () => {
+      const { fixture, dispatch, dialog, button } = await tapDeletePost();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(dispatch).not.toHaveBeenCalledWith(deleteAction);
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+  });
 });
 
 describe('Forum detail public rows', () => {

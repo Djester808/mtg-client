@@ -99,8 +99,10 @@
 /// The label is the controls' (`ctl-label`: sentence case, 13 px, 14 px on a phone), so a
 /// dialog's actions read like every other button (MtgEngine#469). That is above the app's
 /// 12 px type floor (MtgEngine#410). The ring and the motion are the controls system's too.
+/// Tall as every control is, `--ctl-h`: 36 px with a mouse, 44 px on touch or at phone width
+/// (MtgEngine#541). It was a fixed 44 px, so a mouse saw taller buttons here than anywhere.
 @mixin dialog-action-btn {
-  min-height: $tap-min;
+  min-height: var(--ctl-h);
   @include ctl-label;
   // The controls' side padding. Padding alone does not keep a two-up row's labels whole at
   // 320 px in a wide face: the import sheet's row also stops a half shrinking below its label.
