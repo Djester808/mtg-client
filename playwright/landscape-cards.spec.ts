@@ -8,7 +8,8 @@ import { noUnansweredApi, openRoute } from './support/open-route';
 // header, five actions, search field and Filters row filled the whole height under the
 // navbar, so the page opened on no card at all; the deck and the forum post opened the same
 // way. Each page that lists cards is opened at the project's own size and, by touch, at the
-// two landscape phones: 667 x 375 (iPhone SE) and 844 x 390 (iPhone 12-15). As it opens, the
+// landscape phones: 667 x 375 (iPhone SE), 844 x 390 (iPhone 12-15) and 932 x 430 (the Pro
+// Max, wider than $bp-nav). As it opens, the
 // first card has to be on screen and uncovered, and a tap on it has to open its card modal.
 
 const fixture = (name: string) =>
@@ -17,6 +18,8 @@ const fixture = (name: string) =>
 const LANDSCAPE = [
   { width: 667, height: 375 },
   { width: 844, height: 390 },
+  // Past $bp-nav: the forum post opened on its banner here while the other two did not.
+  { width: 932, height: 430 },
 ];
 
 interface Host {
