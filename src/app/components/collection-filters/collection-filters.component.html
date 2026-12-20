@@ -190,8 +190,10 @@
       </button>
       <small id="double-printing">Printings you own more than one copy of.</small>
     </div>
-    <button type="button" [disabled]="!tokens.length" (click)="clear()">Clear all filters</button>
-    <span role="status">Showing {{ total | number }} of {{ totalRows | number }} cards</span>
+    <div class="footer-actions">
+      <button type="button" [disabled]="!tokens.length" (click)="clear()">Clear all filters</button>
+      <span role="status">Showing {{ total | number }} of {{ totalRows | number }} cards</span>
+    </div>
   </footer>
 </section>
 <!-- The page's own bar controls (View, Select) go between Filters and the tokens, so the Tab

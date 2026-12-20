@@ -116,11 +116,11 @@ describe('Collection filters in the binder', () => {
     expand();
     expect(query('[title=Green]').getAttribute('aria-pressed')).toBe('false');
     expect(query('[title=Creature]').getAttribute('aria-pressed')).toBe('true');
-    click('footer > button');
+    click('.footer-actions button');
     expect(query('.filter-tokens')).toBeNull();
     expect(query('.badge-count')).toBeNull();
     expect(all('[aria-pressed=true]').length).toBe(0);
-    expect((query('footer > button') as HTMLButtonElement).disabled).toBeTrue();
+    expect((query('.footer-actions button') as HTMLButtonElement).disabled).toBeTrue();
     expect(document.activeElement).toBe(query('header button'));
     expect(changed).toBe(6);
   });
@@ -167,7 +167,7 @@ describe('Collection filters in the binder', () => {
       'Trading',
     ]);
     expect(filters.tag).toBe('Trad');
-    click('footer > button');
+    click('.footer-actions button');
     tick(200);
     expect(http.expectOne(endpoint).request.body).toEqual({ tagPrefix: '' });
   }));

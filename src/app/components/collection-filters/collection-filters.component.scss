@@ -108,6 +108,7 @@ header {
 }
 // Duplicates only shares the footer with Clear and the count (MtgEngine#407): the switch and
 // its hint on the left, the actions on the right, wrapping under it when the row is short.
+// Clear and the count wrap as one group, so the count never sits alone on a line.
 footer {
   border-top: 1px solid var(--ctl-border);
   padding-top: 12px;
@@ -115,6 +116,11 @@ footer {
 }
 .duplicates {
   margin-inline-end: auto;
+}
+.footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 footer [role='status'],
 small {
