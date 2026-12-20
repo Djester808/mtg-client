@@ -1,6 +1,7 @@
 // Two levels to src/, not three — this component sits at app/community/, unlike the
 // app/components/<name>/ sheets that use '../../../'.
 @use '../../styles/breakpoints' as *;
+@use '../../styles/controls' as *;
 
 .community-page {
   min-height: 100vh;
@@ -131,5 +132,7 @@
   &.active {
     color: var(--accent-text);
     border-bottom-color: #b800e0;
+
+    @include ctl-chosen-edge-forced;
   }
 }

@@ -670,6 +670,8 @@
   &.is-active {
     color: var(--accent-text);
     border-bottom-color: var(--gold);
+
+    @include ctl-chosen-edge-forced;
   }
 }
 
