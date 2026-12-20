@@ -24,7 +24,7 @@
       This card is not listed on this commander’s community page.
     </p>
     <p *ngIf="usage.failed">
-      Community usage could not be loaded. <button (click)="retry()">Retry</button>
+      Community usage could not be loaded. <button type="button" (click)="retry()">Retry</button>
     </p>
     <ng-container *ngIf="usage.commanders.length"
       ><h4>Commanders using this card</h4>

@@ -113,8 +113,8 @@
     <!-- Direct label at each line end — the value you can read without hovering. -->
     <g class="chart-end-label">
       <ng-container *ngFor="let s of model.series">
-        <text *ngIf="s.end" [attr.x]="s.end.x + 8" [attr.y]="s.end.y + 3">
-          {{ formatUsd(s.end.value) }}
+        <text *ngIf="s.endLabel as l" [attr.x]="l.x" [attr.y]="l.y" [attr.text-anchor]="l.anchor">
+          {{ l.text }}
         </text>
       </ng-container>
     </g>
