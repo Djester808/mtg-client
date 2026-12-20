@@ -848,3 +848,12 @@ app-collection-insights {
 .add-btn-primary {
   @include ctl-button-variant(primary);
 }
+
+// The header's labelled actions wrap inside their cell at 200% text rather than run past the
+// screen's edge (MtgEngine#575); Insights, Import and Export are wrapped the same way in
+// collection-tools.
+.scan-btn-header,
+.add-btn,
+.back-btn {
+  @include ctl-wrap;
+}

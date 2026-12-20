@@ -11,14 +11,14 @@
   // The icon-to-label gap of Filters and Select beside it.
   gap: 6px;
   max-width: 20em;
-  // One line always (MtgEngine#406: "Grid ·" / "Name ↑" at 320 px). A narrow bar drops the
-  // layout word for its icon first; a long grouping then ends in an ellipsis, and the full
-  // summary is the title, the accessible name and one tap away in the panel.
+  // A narrow bar drops the layout word for its icon first (MtgEngine#406: "Grid ·" / "Name ↑"
+  // split at 320 px). The label is never cut: the bar gives the trigger a row of its own when
+  // the three controls cannot share one (below), and a label still wider than that wraps
+  // (MtgEngine#575: at 200% text it read "N.." between Filters and Select).
+  @include ctl-wrap;
   > span {
     min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 }
 // The popover's frame is the control system's (MtgEngine#369, #451): the control radius, the
