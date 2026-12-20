@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { ApplicationRef, ChangeDetectorRef, ErrorHandler, NO_ERRORS_SCHEMA } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -440,7 +441,7 @@ describe('Collection selection on the visible page', () => {
     expect(remove.textContent?.trim()).toBe('Remove 1 card');
     const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
     remove.click();
-    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null);
+    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null);
   });
 
   // MtgEngine#367 AC3, read from the rendered page: the motion table's values and the ring.
@@ -1628,6 +1629,28 @@ describe('CollectionDetailComponent — location view', () => {
     makeCollectionCard({ id: 'deck', storageLocationId: 'd' }),
     makeCollectionCard({ id: 'binder', storageLocationId: 'b' }),
   ];
+  it('refetches the page and drops a filter on a location deleted from the card modal (MtgEngine#440)', () => {
+    const store = TestBed.inject(MockStore);
+    const col = makeCollection(cards);
+    show(store, col);
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    const page = fixture.componentInstance;
+    page.ngOnInit();
+    page.filters.location = 'd';
+    fixture.detectChanges();
+    const dispatch = spyOn(store, 'dispatch');
+    const modal = fixture.debugElement.query(By.directive(CollectionCardModalComponent));
+
+    modal.componentInstance.locationRemoved.emit('b');
+    expect(page.filters.location).toBe('d');
+    modal.componentInstance.locationRemoved.emit('d');
+
+    expect(page.filters.location).toBe('');
+    expect(dispatch.calls.allArgs()).toEqual([
+      [CollectionActions.refreshCollection({ id: col.id })],
+      [CollectionActions.refreshCollection({ id: col.id })],
+    ]);
+  });
   beforeEach(async () => {
     await setupTestBed();
     boxes.load.calls.reset();
@@ -2191,6 +2214,22 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     fixture.detectChanges();
     expect(select.disabled).toBeFalse();
     expect(select.getAttribute('aria-describedby')).toBeNull();
+    // A selection made before the connection dropped still cannot be moved or edited.
+    el.querySelector<HTMLButtonElement>('.select-all')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.moves.selectedIds.size).toBe(1);
+    for (const selector of ['.select-move-btn', '.select-edit-btn']) {
+      const b = el.querySelector<HTMLButtonElement>(selector)!;
+      expect(b.disabled).withContext(selector).toBeTrue();
+      expect(b.title).withContext(selector).toBe(NEEDS_CONNECTION);
+    }
+    // Back online, they write again and keep their own names.
+    TestBed.inject(ToastService).setStatus(null);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('.select-edit-btn')!.disabled).toBeFalse();
+    expect(el.querySelector<HTMLButtonElement>('.select-edit-btn')!.title).toBe(
+      'Edit or remove the selected cards',
+    );
   });
 });
 
@@ -2733,8 +2772,8 @@ describe('CollectionDetailComponent — one control system', () => {
       ['.binder-panel :is(.color-chip, .rarity-badge)', 'height', 11],
       ['.size-line .zoom-btn', 'minHeight', 2],
       ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
-      ['.owned-field :is(select, input)', 'height', 3],
-      ['.owned-field .asm-btn', 'minHeight', 1],
+      ['.owned-field input', 'height', 1],
+      ['.owned-field .asm-btn', 'minHeight', 3],
       ['.binder-panel .ctl-switch', 'minHeight', 4],
     ];
     for (const size of [getComputedStyle(root).getPropertyValue('--ctl-h').trim(), '52px']) {

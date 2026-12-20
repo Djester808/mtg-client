@@ -53,9 +53,27 @@ export function importLines(
         currency: row.currency,
         tags: row.tags,
         notes: row.notes,
+        location: row.location ?? null,
       });
   }
   return lines;
+}
+
+/** Letters A to Z folded and nothing else, the API's match for location names (SQLite NOCASE). */
+const foldName = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+/**
+ * The new locations the commit of these lines would create (MtgEngine#440): the preview's
+ * `newLocations`, less any that only skipped rows name, in the preview's order.
+ */
+export function importNewLocations(
+  names: readonly string[] | null | undefined,
+  lines: readonly CollectionImportLine[],
+): string[] {
+  // mutation-gate equivalent `"Stryker was here!"`: a line without a location then names nothing the preview lists
+  const kept = new Set(lines.map((line) => foldName(line.location ?? '')));
+  // mutation-gate equivalent `["Stryker was here"]`: that name is on no line, so the filter drops it
+  return (names ?? []).filter((name) => kept.has(foldName(name)));
 }
 
 export function importTally(

@@ -244,21 +244,8 @@ export class SelectMenuComponent implements OnDestroy {
     const r = btn.getBoundingClientRect();
     this.openedAt = r;
     this.menuW = Math.max(r.width, 120);
-    // Estimate the rendered height from the option count (capped by the menu's
-    // max-height) so short menus hug the button when flipping upward and tall ones
-    // don't overhang the bottom.
-    const rowHeight = parseFloat(getComputedStyle(document.body).getPropertyValue('--ctl-h'));
-    const height = Math.min(MENU_MAX_H, Math.max(1, this.options.length) * rowHeight + 2);
-    // Viewport coordinates — correct only because the menu is lifted to <body> below.
-    // Left in the template it would be laid out against any ancestor that establishes a
-    // containing block for position: fixed (a transform or backdrop-filter is enough).
-    // Clamped to the safe area, not the viewport, whose edge on a notched phone is under the
-    // glass, a rounded corner or the home indicator.
-    const at = placeMenu(r, { width: this.menuW, height }, safeAreaBox(document));
-    this.menuX = at.left;
-    this.menuY = at.top;
-    this.menuMaxW = at.maxWidth;
-    this.menuMaxH = Math.min(MENU_MAX_H, at.maxHeight);
+    // Its height is not known until it renders; it is placed again at that height below.
+    this.place();
     this.activeIdx = this.options.findIndex((o) => o.value === this.value);
     this.open = true;
     // Render the menu now, then lift it out to <body>. position: fixed is only relative
@@ -268,11 +255,41 @@ export class SelectMenuComponent implements OnDestroy {
     // 161px below the bottom of the screen: open, populated, and entirely invisible.
     this.cdr.detectChanges();
     this.liftMenuToBody();
+    this.placeAtRenderedHeight();
     SelectMenuComponent.openInstance = this;
     // Capture-phase: inner containers (scrolling lists) don't bubble scroll to window,
     // and a fixed-position menu strands wherever it was measured — close instead.
     document.addEventListener('scroll', this.closeOnScroll, true);
     this.opened.emit();
+  }
+
+  /**
+   * Viewport coordinates — correct only because the menu is lifted to <body>. Left in the
+   * template it would be laid out against any ancestor that establishes a containing block for
+   * position: fixed (a transform or backdrop-filter is enough). Clamped to the safe area, not
+   * the viewport, whose edge on a notched phone is under the glass, a rounded corner or the
+   * home indicator.
+   */
+  private place(height?: number): void {
+    const at = placeMenu(this.openedAt, { width: this.menuW, height }, safeAreaBox(document));
+    this.menuX = at.left;
+    this.menuY = at.top;
+    this.menuMaxW = at.maxWidth;
+    this.menuMaxH = Math.min(MENU_MAX_H, at.maxHeight);
+  }
+
+  /**
+   * Places the rendered menu at its real height. A guess from the option count and the control
+   * height was short once text was scaled or a label wrapped: it left the last option cut off
+   * below the screen with room above (a six-option menu at 200% text).
+   */
+  private placeAtRenderedHeight(): void {
+    const menu = this.movedMenu;
+    // mutation-gate equivalent `if (false) return;`: openMenu renders and lifts the menu just before
+    if (!menu) return;
+    const height = Math.min(MENU_MAX_H, menu.scrollHeight + menu.offsetHeight - menu.clientHeight);
+    this.place(height);
+    this.cdr.detectChanges();
   }
 
   pick(o: SelectMenuOption, e: Event): void {

@@ -13,7 +13,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, takeUntil } from 'rxjs';
-import { StorageLocationsService } from '../../services/storage-locations.service';
+import { LOCATION_CAP, StorageLocationsService } from '../../services/storage-locations.service';
+import { LocationManagerComponent } from '../location-manager/location-manager.component';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
@@ -27,7 +29,13 @@ interface Choice {
 @Component({
   selector: 'app-location-select',
   standalone: true,
-  imports: [CommonModule, DialogFocusDirective, ToBodyDirective],
+  imports: [
+    CommonModule,
+    DialogFocusDirective,
+    LocationManagerComponent,
+    NeedsConnectionDirective,
+    ToBodyDirective,
+  ],
   templateUrl: './location-select.component.html',
   styleUrls: ['./location-select.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,15 +46,26 @@ export class LocationSelectComponent implements OnInit {
   private readonly dismissed = new Subject<void>();
   private static count = 0;
   readonly id = 'location-list-' + ++LocationSelectComponent.count;
-  /** Undefined leaves the location of a language move to the destination rule. */
+  /** Undefined is no choice yet: a language move leaves it to the destination rule. */
   @Input() value: string | null | undefined = null;
+  /** What the trigger says while value is undefined. */
+  @Input() unsetLabel = 'Keep destination location';
   @Input() disabled = false;
   @Output() readonly chosen = new EventEmitter<string | null>();
+  /** A location was deleted (from this picker's manager or another): its cards now have none. */
+  @Output() readonly locationRemoved = new EventEmitter<string>();
   readonly opened = signal(false);
   readonly query = signal('');
   readonly active = signal(-1);
   readonly saving = signal(false);
   readonly problem = signal('');
+  /** The manager sheet is open, from the cap message or the field's own link. */
+  readonly managing = signal(false);
+  /** A create was refused at the cap: the message offers the manager as the way to free a slot. */
+  // mutation-gate equivalent `this.locations.list().length`: a create, and so its refusal, needs the loaded list
+  readonly capped = computed(
+    () => !!this.problem() && (this.locations.list()?.length ?? 0) >= LOCATION_CAP,
+  );
   readonly options = computed(() => {
     const list = this.locations.list();
     if (!list) return [];
@@ -61,6 +80,9 @@ export class LocationSelectComponent implements OnInit {
 
   constructor() {
     this.locations.sessionChanged.pipe(takeUntilDestroyed()).subscribe(() => this.close());
+    this.locations.removed
+      .pipe(takeUntilDestroyed())
+      .subscribe((id) => this.locationRemoved.emit(id));
   }
 
   ngOnInit() {
@@ -68,7 +90,7 @@ export class LocationSelectComponent implements OnInit {
   }
 
   get label() {
-    if (this.value === undefined) return 'Keep destination location';
+    if (this.value === undefined) return this.unsetLabel;
     if (this.value === null) return 'No location';
     if (this.locations.loading()) return 'Loading locations…';
     return (
@@ -126,6 +148,22 @@ export class LocationSelectComponent implements OnInit {
           this.problem.set(describeHttpError(e, 'Location could not be created.'));
         },
       });
+  }
+
+  /**
+   * Opens the manager. `returnFocusTo` names the opener when a delete's refetch can rebuild it;
+   * from the cap message, focus goes back to this picker's search, since the message goes away.
+   */
+  manage(returnFocusTo: string | null = null) {
+    this.manageReturn.set(returnFocusTo);
+    this.managing.set(true);
+  }
+  readonly manageReturn = signal<string | null>(null);
+
+  /** Back from the manager: a refusal it may have resolved is stale, so the next try is fresh. */
+  endManage() {
+    this.managing.set(false);
+    this.problem.set('');
   }
 
   private choose(id: string | null) {

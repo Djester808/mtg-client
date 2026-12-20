@@ -175,7 +175,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 18px 11px;
+  // On the 4/8 scale around the 36 px controls (MtgEngine#424): a 52 px bar.
+  padding: 8px 16px;
   background: var(--bg-raised);
   border-bottom: 1px solid var(--border-dim);
   cursor: grab;
@@ -278,10 +279,6 @@
 
   .modal-title-actions {
     margin-left: auto;
-
-    .modal-close-btn {
-      margin-left: 0;
-    }
   }
 
   // At 200 % text the chip alone is wider than a 320 px bar; it wraps inside itself rather
@@ -296,25 +293,6 @@
     row-gap: 0;
     white-space: normal;
     border-radius: var(--ctl-radius);
-  }
-}
-
-.modal-close-btn {
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(14px * var(--text-scale, 1));
-  padding: 3px 6px;
-  border-radius: 4px;
-  flex-shrink: 0;
-  margin-left: 12px;
-  transition:
-    color 0.15s,
-    background 0.15s;
-  &:hover {
-    color: var(--text-primary);
-    background: var(--bg-surface);
   }
 }
 
@@ -1022,6 +1000,12 @@
   padding: 10px 14px 14px;
 }
 
+// In the window it closes the information column (MtgEngine#462), at the foot of a short
+// panel and out to the column's edges, as the band does across the sheet.
+.modal-info-col > .modal-printings-section {
+  margin: auto -22px -18px;
+}
+
 .modal-printings-header {
   display: flex;
   align-items: center;
@@ -1240,23 +1224,10 @@
   text-align: center;
 }
 
-// Touch targets on the two controls this modal owns, measured on a phone at 26x22 (close)
-// and 28px tall (the info tabs) against a stated floor of 44.
-//
-// The close button is the only way out of a modal that covers the whole screen, so it is
-// the last control that should be hard to hit. The four info tabs sit side by side, so a
-// miss lands on the neighbouring tab rather than on nothing — the worse kind of miss.
-//
-// Touch only, and one block rather than two: with a mouse the compact chrome is a
-// deliberate density choice, and a second @include touch emits a second @media wrapper
-// this file has no budget for. Only the reachable area grows; the underline stays put.
+// The close button is a control (global.scss, MtgEngine#424), so it takes --ctl-h, which is
+// the 44 px floor on touch. One @include touch, because a second one would emit a second
+// @media wrapper, and this file has no budget for that.
 @include touch {
-  // Grown by padding rather than min-height and flex centring: one declaration each
-  // instead of six, and this file sits on its 16KB budget.
-  .modal-close-btn {
-    padding: 14px 15px;
-  }
-
   // 41x42 measured — short by two or three pixels, which is the most annoying way to miss
   // a floor, and these step through a card's printings one tap at a time.
   .carousel-btn {

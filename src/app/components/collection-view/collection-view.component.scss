@@ -190,8 +190,6 @@ app-select-menu.sort-select-menu {
     border-radius: var(--ctl-radius);
   }
 }
-// Each option is a `--ctl-h` target at every width (44 px on touch, 36 px with a mouse); the
-// group's frame and 2 px inset sit around it.
 // A label that will not fit shrinks before it breaks: at 320 px and 200 % text the four Show
 // options are 60 px wide and "Name" broke inside the word. The label follows the segment's
 // width (7cqi: "Name" in four columns and "Thumbnail" in two fit in DejaVu Sans, the widest
@@ -201,7 +199,6 @@ app-select-menu.sort-select-menu {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   > button {
-    min-height: var(--ctl-h);
     padding: 2px;
     overflow-wrap: break-word;
   }

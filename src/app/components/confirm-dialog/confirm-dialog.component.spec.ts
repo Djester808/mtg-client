@@ -61,6 +61,11 @@ describe('ConfirmDialogComponent', () => {
     expect(description?.textContent).toContain('cannot be undone');
   });
 
+  it('stacks with the page dialogs unless raised, below the 1500 location sheet', () => {
+    const overlay = document.querySelector<HTMLElement>('app-confirm-dialog .confirm-overlay')!;
+    expect(Number(getComputedStyle(overlay).zIndex)).toBeLessThan(1500);
+  });
+
   // The overlay covers the screen above the bar. A desktop browser has no notch: the --safe-*
   // tokens stand in for env(safe-area-inset-*) on a phone.
   it('keeps even a full panel inside the safe area, clear of the island and indicator', () => {

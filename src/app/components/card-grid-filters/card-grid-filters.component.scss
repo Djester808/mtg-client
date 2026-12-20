@@ -620,7 +620,12 @@
     grid-template-areas: 'center facets view select';
     gap: 8px;
   }
-  @container (max-width: 680px) {
+  // The search field goes to its own row when one row cannot hold the field's placeholder
+  // beside Filters, View and Select (MtgEngine#514). Stated in ch, which follows the font and
+  // the text size, plus the px that do not scale (the field's icon and toggle padding, the
+  // buttons' own padding): 53ch + 260px. It was a flat 680px, which at 200% text left a 71 px
+  // field and "Se…" beside the Add Cards panel.
+  @container (max-width: calc(53ch + 260px)) {
     .cgf-row {
       grid-template-areas: 'center center center' 'facets view select';
       grid-template-columns: auto minmax(0, 1fr) auto;

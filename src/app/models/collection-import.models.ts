@@ -22,6 +22,11 @@ export interface CollectionImportOwnerFields {
   currency: string | null;
   tags: string[] | null;
   notes: string | null;
+  /**
+   * The storage location the row names, by name (MtgEngine#122). A name the owner does not have
+   * yet is created by the commit; the preview lists those in `newLocations`.
+   */
+  location?: string | null;
 }
 
 export type CollectionImportCounts = Record<CollectionImportFinish, number>;
@@ -64,6 +69,8 @@ export interface CollectionImportPreviewDto {
   unmatched: number;
   invalid: number;
   rows: CollectionImportRowDto[];
+  /** The location names a commit of every row would create, in the order the file first names them. */
+  newLocations?: string[] | null;
 }
 
 export interface CollectionImportLine extends CollectionImportOwnerFields {

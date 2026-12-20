@@ -24,6 +24,10 @@ import {
   StatsChartComponent,
   ChartEntry,
 } from '../../components/stats-chart/stats-chart.component';
+import {
+  ChartType,
+  ChartTypeToggleComponent,
+} from '../../components/chart-type-toggle/chart-type-toggle.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, switchMap, takeUntil, of, catchError, map, filter, take } from 'rxjs';
@@ -143,6 +147,7 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     ManaSuggestPanelComponent,
     DeckRefinePanelComponent,
     StatsChartComponent,
+    ChartTypeToggleComponent,
     SelectMenuComponent,
     CardGridFiltersComponent,
     CardTileComponent,
@@ -3367,13 +3372,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     localStorage.setItem('mtg-tag-history', JSON.stringify(this.tagHistory));
   }
 
-  sectionChartType: Record<string, 'bar' | 'vbar' | 'pie'> = {};
+  sectionChartType: Record<string, ChartType> = {};
 
-  getChartType(section: string): 'bar' | 'vbar' | 'pie' {
+  getChartType(section: string): ChartType {
     return this.sectionChartType[section] ?? 'bar';
   }
 
-  setChartType(section: string, type: 'bar' | 'vbar' | 'pie'): void {
+  setChartType(section: string, type: ChartType): void {
     this.sectionChartType[section] = type;
     this.cdr.markForCheck();
   }
