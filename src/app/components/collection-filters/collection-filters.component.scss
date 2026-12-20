@@ -35,6 +35,11 @@ button:not(.ctl-switch, .search-mode) {
   grid-area: facets;
   justify-self: start;
   white-space: nowrap;
+  // In the header rail of a short landscape screen the bar takes a phone's rows, so Filters
+  // fills its half of the row beside Select, as on a phone (MtgEngine#573).
+  @include short-landscape {
+    justify-self: stretch;
+  }
 }
 .badge-count {
   display: grid;
