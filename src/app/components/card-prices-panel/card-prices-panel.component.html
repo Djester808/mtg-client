@@ -79,30 +79,10 @@
   </div>
 </ng-container>
 
-<!-- History: filters in one row above the chart they scope. -->
-<div class="prices-header">Price history</div>
-<!-- The range is the app's segmented control (MtgEngine#556). At large text on a phone five
-     options are wider than the sheet, so they pan inside their own scroller, which fades on
-     the side with more. The toggle is the Insights value chart's: pressed shows the table. -->
-<div class="range-row">
-  <div class="range-pan" appScrollEdges>
-    <div
-      class="range-group"
-      role="group"
-      aria-label="Price history range"
-      [style.--seg-index]="rangeIndex"
-    >
-      <span class="ctl-seg-thumb" aria-hidden="true"></span>
-      <button
-        type="button"
-        *ngFor="let r of PRICE_RANGES"
-        [attr.aria-pressed]="rangeDays === r.days"
-        (click)="selectRange(r.days)"
-      >
-        {{ r.label }}
-      </button>
-    </div>
-  </div>
+<!-- History: the title and the table toggle (the Insights value chart's: pressed shows the
+     table), then the range the chart is scoped to. -->
+<div class="history-head">
+  <div class="prices-header">Price history</div>
   <button
     type="button"
     class="view-btn"
@@ -113,6 +93,26 @@
   >
     <i class="bi bi-table" aria-hidden="true"></i>
   </button>
+</div>
+<!-- The range is the app's segmented control (MtgEngine#556). When its five options do not
+     fit in a row they stack, one a line; they never pan. -->
+<div class="range-box">
+  <div
+    class="range-group"
+    role="group"
+    aria-label="Price history range"
+    [style.--seg-index]="rangeIndex"
+  >
+    <span class="ctl-seg-thumb" aria-hidden="true"></span>
+    <button
+      type="button"
+      *ngFor="let r of PRICE_RANGES"
+      [attr.aria-pressed]="rangeDays === r.days"
+      (click)="selectRange(r.days)"
+    >
+      {{ r.label }}
+    </button>
+  </div>
 </div>
 <app-price-history-chart
   [points]="history"

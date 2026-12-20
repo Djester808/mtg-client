@@ -17,7 +17,6 @@ import { CardApiService } from '../../services/card-api.service';
 import { cardhoarderUrl, cardmarketUrl, tcgplayerUrl } from '../../utils/market-links';
 import { PriceHistoryChartComponent } from '../price-history-chart/price-history-chart.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
-import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 
 /**
  * The card modal's Prices tab: today's prices for the viewed printing (each linked to
@@ -31,7 +30,7 @@ import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 @Component({
   selector: 'app-card-prices-panel',
   standalone: true,
-  imports: [CommonModule, PriceHistoryChartComponent, SetIconComponent, ScrollEdgesDirective],
+  imports: [CommonModule, PriceHistoryChartComponent, SetIconComponent],
   templateUrl: './card-prices-panel.component.html',
   styleUrls: ['./card-prices-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

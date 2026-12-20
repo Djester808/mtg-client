@@ -99,7 +99,7 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
   columns: TableColumn[] = [];
 
   ngOnChanges(): void {
-    this.model = buildPriceChart(this.points, this.seriesLabel, this.width);
+    this.model = buildPriceChart(this.points, this.seriesLabel, this.width, this.textScale());
     this.hovered = null;
     const all: TableColumn[] = [
       { key: 'usd', label: this.seriesLabel, format: formatUsd },
@@ -108,6 +108,12 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
       { key: 'eurFoil', label: 'EUR foil', format: formatEur },
     ];
     this.columns = all.filter((c) => this.points.some((p) => p[c.key] != null));
+  }
+
+  /** The user's text size (`--text-scale`), which the chart's labels are drawn at. */
+  private textScale(): number {
+    const scale = getComputedStyle(this.host.nativeElement).getPropertyValue('--text-scale');
+    return parseFloat(scale) || 1;
   }
 
   cell(point: PricePointDto, column: TableColumn): string {

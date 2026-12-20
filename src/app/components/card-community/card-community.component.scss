@@ -15,10 +15,12 @@ h4 {
   color: var(--text-primary);
   font-family: var(--font-display);
 }
+// The source drops under the title when both do not fit (320 px, large text, a wide face).
 h3 {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
   font-size: calc(13px * var(--text-scale, 1));
 }
 small {

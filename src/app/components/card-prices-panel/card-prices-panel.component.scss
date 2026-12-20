@@ -1,3 +1,4 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 
 :host {
@@ -30,24 +31,26 @@
 
 // ---- Current prices ----------------------------------------
 
-// Top-down, lineless: one marketplace per row, label and value in shared columns
-// (subgrid keeps them aligned across rows) with no rules, boxes or dividers. Hover is a
-// soft wash rather than a border, so nothing draws a line.
+// Top-down, lineless: one marketplace per row with no rules, boxes or dividers. Every row is
+// as wide as the widest, so the values share one right edge. When a label and its value do
+// not fit beside each other in the sheet (320 px, large text, a wide face), the value wraps
+// under its label instead of running past the edge. Hover is a soft wash rather than a
+// border, so nothing draws a line.
 .price-grid {
   display: grid;
-  grid-template-columns: max-content max-content;
-  align-items: baseline;
+  grid-template-columns: minmax(0, max-content);
   row-gap: 1px;
-  column-gap: 20px;
 }
 
 .price-cell {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: baseline;
+  column-gap: 20px;
+  // The hover wash stays inside the panel, as History's rows do: a negative margin bled 6 px
+  // past its edge and the sheet scrolled sideways once a row took the full width.
   padding: 3px 6px;
-  margin: 0 -6px;
   border-radius: 4px;
   text-decoration: none;
   transition: background 0.12s;
@@ -72,52 +75,55 @@
   font-weight: 600;
   color: var(--accent-text);
   font-variant-numeric: tabular-nums;
-  justify-self: end;
 }
 
 // ---- Range filters -----------------------------------------
 
-// The range and the table toggle share a row; with larger text the toggle wraps below, and
-// a range still wider than the sheet pans inside .range-pan rather than past the edge.
-.range-row {
+// The section title with the table toggle at its end, so the toggle never sits alone on a
+// line under a range that took the rest of it.
+.history-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.range-pan {
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
+// Where the range steps down, in `ch` of the option font: the widest label ("30D") is at most
+// 3.3ch in Segoe UI and DejaVu Sans, at 100% and 200% text, and each option adds its 12px of
+// padding. Never under five 44px targets and the frame. Measured, MtgEngine#556 review.
+$range-row: max(16.5ch + 70px, 226px);
 
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
-  // Only the side with more past it fades (appScrollEdges).
-  &.can-scroll-right {
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-  }
-  &.can-scroll-left {
-    mask-image: linear-gradient(to right, transparent 0, #000 28px);
-  }
-  &.can-scroll-left.can-scroll-right {
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      #000 28px,
-      #000 calc(100% - 28px),
-      transparent 100%
-    );
-  }
+// The size container the step asks about. Its font is the option label's, so a `ch` here is
+// a `ch` of what the options draw.
+.range-box {
+  container: price-range / inline-size;
+  @include ctl-label;
 }
 
 .range-group {
   @include ctl-segmented;
   --seg-count: 5;
+  width: max-content;
+  max-width: 100%;
+
+  > button {
+    padding-inline: var(--ctl-pad-x-tight);
+    white-space: nowrap;
+  }
+}
+
+// On a line as narrow as a phone's the range fills it, as the board switch does.
+@container price-range (width < #{$bp-phone}) {
+  .range-group {
+    width: 100%;
+  }
+}
+
+// The five do not fit in a row (large text on a phone): one a line, never a pan.
+@container price-range (width < #{$range-row}) {
+  .range-group {
+    @include ctl-segmented-stacked;
+  }
 }
 
 .view-btn {

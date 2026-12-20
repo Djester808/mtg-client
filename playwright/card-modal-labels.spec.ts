@@ -198,6 +198,50 @@ test('the price range is a segmented control with a full-height option each', as
     expect(box).toBeGreaterThanOrEqual(h - 0.5);
 });
 
+// MtgEngine#556 review: the range is a derived row, so when its five options do not fit they
+// stack, one a line, as the board switch does; they never pan (mtg-client CLAUDE.md, "Derived
+// layouts reflow"). Every option shows inside the sheet and the thumb sits under the chosen one.
+for (const dejaVu of [false, true]) {
+  test(`the price range reflows, never pans, at 320 px with 200% text${dejaVu ? ' in DejaVu Sans' : ''}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    if (dejaVu) await useDejaVu(page);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openFilled(page, context);
+    await setTextScale(page, 2);
+    const modal = page.locator('.card-modal');
+    await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
+    const range = modal.getByRole('group', { name: 'Price history range' });
+    await range.getByRole('button', { name: '1Y' }).click();
+    await settle(modal);
+    const got = await range.evaluate((g) => {
+      const panel = g.closest('.modal-info-panel')!.getBoundingClientRect();
+      const box = (e: Element) => e.getBoundingClientRect();
+      const options = Array.from(g.querySelectorAll('button')).map(box);
+      let panned = false;
+      for (
+        let p = g.parentElement;
+        p && !p.classList.contains('modal-info-panel');
+        p = p.parentElement
+      )
+        if (getComputedStyle(p).overflowX !== 'visible') panned = true;
+      const pressed = box(g.querySelector('[aria-pressed="true"]')!);
+      const thumb = box(g.querySelector('.ctl-seg-thumb')!);
+      return {
+        panned,
+        outside: options.filter((o) => o.left < panel.left - 0.5 || o.right > panel.right + 0.5)
+          .length,
+        thumb: [thumb.top - pressed.top, thumb.height - pressed.height, thumb.left - pressed.left],
+      };
+    });
+    expect(got.panned, 'no scroller around the range').toBe(false);
+    expect(got.outside, 'options past the sheet').toBe(0);
+    for (const d of got.thumb) expect(Math.abs(d), 'thumb under 1Y').toBeLessThan(1);
+  });
+}
+
 // MtgEngine#558: Finish is the shared select, at the control height and the control label
 // size, growing with the text.
 for (const scale of [1, 2]) {
@@ -374,49 +418,71 @@ test('the also-owned banner and edge keep their contrast', async ({ page, contex
   } else expect(ratios.edge, 'chip edge on --bg-raised').toBeGreaterThanOrEqual(3);
 });
 
-// MtgEngine#556: at 320 px and 200 % text nothing in the sheet runs past its edge, on any tab.
-test('the card modal does not overflow at 320 px with 200% text', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(info.project.name !== 'se-375');
-  await page.setViewportSize({ width: 320, height: 568 });
-  await openFilled(page, context);
-  await setTextScale(page, 2);
-  const modal = page.locator('.card-modal');
-  for (const name of await modal.getByRole('tab').allInnerTexts()) {
-    await modal.getByRole('tab', { name: name.trim(), exact: true }).click();
-    if (name.trim() === 'Prices')
-      await expect(modal.locator('.chart-axis-text text').first()).toBeVisible();
-    const wide = await modal.evaluate((m) => {
-      const right = m.getBoundingClientRect().right;
-      // The sheet's own scrollers must not scroll sideways.
-      const sheet = [
-        m,
-        ...Array.from(m.querySelectorAll('.modal-body, .modal-info-col, .modal-info-panel')),
-      ];
-      // Content inside a pan of its own (the printings strip) may run past the edge.
-      const panned = (e: Element) => {
-        for (let p = e.parentElement; p && p !== m; p = p.parentElement)
-          if (!sheet.includes(p) && getComputedStyle(p).overflowX !== 'visible') return true;
-        return false;
-      };
-      return [
-        ...sheet
-          .filter((e) => e.scrollWidth > e.clientWidth + 1)
-          .map((e) => e.getAttribute('class')!.split(' ')[0] + ' scrolls sideways'),
-        ...Array.from(m.querySelectorAll('*'))
-          .filter((e) => {
-            const r = e.getBoundingClientRect();
-            return r.width && r.right > right + 1 && !panned(e);
-          })
-          .map((e) => e.getAttribute('class')?.split(' ')[0] || e.localName),
-      ];
-    });
-    expect.soft(wide, name.trim()).toEqual([]);
-    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  }
-});
+/**
+ * Draws both font tokens in DejaVu Sans, the face CI's Linux runner falls back to, about 18%
+ * wider than Segoe UI. A layout that fits in one face can overflow in the other, so the
+ * overflow check runs in both.
+ */
+async function useDejaVu(page: Page) {
+  await page.addInitScript(() => {
+    const put = () => {
+      const s = document.createElement('style');
+      s.textContent =
+        ':root{--font-body:"DejaVu Sans" !important;--font-display:"DejaVu Sans" !important}';
+      document.head.appendChild(s);
+    };
+    if (document.head) put();
+    else document.addEventListener('DOMContentLoaded', put);
+  });
+}
+
+// MtgEngine#556: at 320 px and 200 % text nothing in the sheet runs past its edge, on any tab,
+// in the system face and in DejaVu Sans.
+for (const dejaVu of [false, true]) {
+  test(`the card modal does not overflow at 320 px with 200% text${dejaVu ? ' in DejaVu Sans' : ''}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    if (dejaVu) await useDejaVu(page);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openFilled(page, context);
+    await setTextScale(page, 2);
+    const modal = page.locator('.card-modal');
+    for (const name of await modal.getByRole('tab').allInnerTexts()) {
+      await modal.getByRole('tab', { name: name.trim(), exact: true }).click();
+      if (name.trim() === 'Prices')
+        await expect(modal.locator('.chart-axis-text text').first()).toBeVisible();
+      const wide = await modal.evaluate((m) => {
+        const right = m.getBoundingClientRect().right;
+        // The sheet's own scrollers must not scroll sideways.
+        const sheet = [
+          m,
+          ...Array.from(m.querySelectorAll('.modal-body, .modal-info-col, .modal-info-panel')),
+        ];
+        // Content inside a pan of its own (the printings strip) may run past the edge.
+        const panned = (e: Element) => {
+          for (let p = e.parentElement; p && p !== m; p = p.parentElement)
+            if (!sheet.includes(p) && getComputedStyle(p).overflowX !== 'visible') return true;
+          return false;
+        };
+        return [
+          ...sheet
+            .filter((e) => e.scrollWidth > e.clientWidth + 1)
+            .map((e) => e.getAttribute('class')!.split(' ')[0] + ' scrolls sideways'),
+          ...Array.from(m.querySelectorAll('*'))
+            .filter((e) => {
+              const r = e.getBoundingClientRect();
+              return r.width && r.right > right + 1 && !panned(e);
+            })
+            .map((e) => e.getAttribute('class')?.split(' ')[0] || e.localName),
+        ];
+      });
+      expect.soft(wide, name.trim()).toEqual([]);
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    }
+  });
+}
 
 // MtgEngine#464: after #418 the card modal's buttons, tabs and section titles were sentence
 // case, while its other labels kept the old 8-12 px caps with tracking. One role now: the

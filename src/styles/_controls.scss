@@ -305,6 +305,24 @@
   }
 }
 
+/// A `ctl-segmented` control whose options no longer fit in a row: one option a line across
+/// the whole width, and the thumb slides down instead of across. A derived row reflows to
+/// this; it never pans (mtg-client CLAUDE.md, "Derived layouts reflow"). Include it inside
+/// the container query that says the row does not fit.
+@mixin ctl-segmented-stacked {
+  width: 100%;
+  grid-auto-flow: row;
+  grid-auto-rows: 1fr;
+
+  > .ctl-seg-thumb {
+    right: 2px;
+    bottom: auto;
+    width: auto;
+    height: calc((100% - 4px) / var(--seg-count, 2));
+    transform: translateY(calc(100% * var(--seg-index, 0)));
+  }
+}
+
 /// A switch: 40×24 track, the knob slides 16 px. Markup: `<button role='switch'
 /// aria-checked>` holding an optional label or icon, then
 /// `<span class='ctl-switch-track'><span class='ctl-switch-knob'></span></span>`.
