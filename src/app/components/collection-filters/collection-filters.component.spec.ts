@@ -116,13 +116,46 @@ describe('Collection filters in the binder', () => {
     expand();
     expect(query('[title=Green]').getAttribute('aria-pressed')).toBe('false');
     expect(query('[title=Creature]').getAttribute('aria-pressed')).toBe('true');
-    click('footer button');
+    click('.footer-actions button');
     expect(query('.filter-tokens')).toBeNull();
     expect(query('.badge-count')).toBeNull();
     expect(all('[aria-pressed=true]').length).toBe(0);
-    expect((query('footer button') as HTMLButtonElement).disabled).toBeTrue();
+    expect((query('.footer-actions button') as HTMLButtonElement).disabled).toBeTrue();
     expect(document.activeElement).toBe(query('header button'));
     expect(changed).toBe(6);
+  });
+
+  it('keeps an active type as a selected chip offline so it can be turned off', () => {
+    filters.toggleType('Instant');
+    input('offline', true);
+    click('.filters-trigger');
+    http.expectNone(endpoint);
+    const chips = all('[data-chips=types] button');
+    expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Instant']);
+    expect(chips[0].getAttribute('aria-pressed')).toBe('true');
+    expect(query('.binder-panel small').textContent).toBe(
+      'Other types and tag suggestions need a connection.',
+    );
+    chips[0].click();
+    fixture.detectChanges();
+    expect(filters.types.size).toBe(0);
+    expect(all('[data-chips=types] button').length).toBe(0);
+    expect(query('.filter-tokens')).toBeNull();
+    expect(query('.badge-count')).toBeNull();
+  });
+
+  it('lists an active type the binder choices do not include, after the choices', () => {
+    filters.toggleType('Plane');
+    input('total', 126);
+    click('.filters-trigger');
+    http.expectOne(endpoint).flush({ types: ['Creature'], tags: [] });
+    fixture.detectChanges();
+    const chips = all('[data-chips=types] button');
+    expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Creature', 'Plane']);
+    expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    // The OnPush chip row is handed the same list until the choices or active types change.
+    const list = fixture.componentInstance.typeChips();
+    expect(fixture.componentInstance.typeChips()).toBe(list);
   });
 
   it('cancels requests on close, destruction, binder change and disconnection', () => {
@@ -137,7 +170,7 @@ describe('Collection filters in the binder', () => {
     expect(next.cancelled).toBeTrue();
     click('.filters-trigger');
     http.expectNone(endpoint);
-    expect(query('.binder-panel').textContent).toContain('unavailable');
+    expect(query('.binder-panel').textContent).toContain('need a connection');
     input('offline', false);
     expand();
     input('binderId', 'another');
@@ -167,7 +200,7 @@ describe('Collection filters in the binder', () => {
       'Trading',
     ]);
     expect(filters.tag).toBe('Trad');
-    click('footer button');
+    click('.footer-actions button');
     tick(200);
     expect(http.expectOne(endpoint).request.body).toEqual({ tagPrefix: '' });
   }));
@@ -179,7 +212,7 @@ describe('Collection filters in the binder', () => {
     expect(filters.query).toBe('');
     expect(document.activeElement).toBe(query('.filters-trigger'));
     expand();
-    click('[role=switch]');
+    click('.duplicates [role=switch]');
     click('header button');
     expect(filters.duplicatesOnly).toBeTrue();
     click('.clear');

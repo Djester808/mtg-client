@@ -2143,12 +2143,12 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     // The toolbar only draws for a collection with cards in it.
     const { el } = await render([makeCollectionCard()]);
     const layouts = Array.from(el.querySelectorAll('[aria-label="Layout"] button'));
-    expect(layouts.map((button) => button.textContent?.trim())).toEqual(['List', 'Grid', 'Build']);
-    expect(layouts.map((button) => button.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'true',
-      'false',
-    ]);
+    expect(layouts.map((button) => button.textContent?.trim())).toEqual(['List', 'Grid']);
+    expect(layouts.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    // Build is a mode, not a third layout: its own toggle, off while the grid is drawn.
+    const build = el.querySelector('app-collection-view app-build-toggle button')!;
+    expect(build.textContent?.trim()).toBe('Build');
+    expect(build.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('each quantity button names the card it changes', async () => {
@@ -2789,12 +2789,13 @@ describe('CollectionDetailComponent — one control system', () => {
     component.filters.toggleSortDir();
     render();
     const view = fixture.nativeElement.querySelector('app-collection-view');
-    expect(view.querySelector('[aria-label="Sort by"]').value).toBe('quantity');
+    const sort = () => view.querySelector('.sort-line .asm-btn');
+    expect(sort().getAttribute('aria-label')).toBe('Sort by: Quantity');
     expect(view.querySelector('.view-trigger').textContent).toContain('Grid · Quantity ↓');
     component.setGroupMode('color');
     render();
     expect(view.querySelector('.view-trigger').textContent).toContain('Grid · by Color');
-    expect(view.querySelector('[aria-label="Sort by"]').disabled).toBeTrue();
+    expect(sort().disabled).toBeTrue();
   });
 
   it('draws the segmented options inside its one frame, not as framed buttons', () => {
