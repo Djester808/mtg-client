@@ -24,6 +24,25 @@ test('every use is reported, in templates and component styles too', () => {
   );
 });
 
+test('whitespace before the parenthesis does not hide a use', () => {
+  const found = findColorMix(
+    src(
+      '.a { background: color-mix (in srgb, red, blue); }\n.b { x: Color-Mix\n(in srgb, red, blue); }',
+    ),
+  );
+  assert.deepEqual(
+    found.map((p) => p.line),
+    [1, 2],
+  );
+});
+
+test('code after a trailing comment on another line is still scanned', () => {
+  const found = findColorMix(
+    src('.a { color: red; } // note\n.b { color: color-mix(in srgb, red, blue); }'),
+  );
+  assert.deepEqual(found, [{ file: 'a.scss', line: 2 }]);
+});
+
 test('a comment that names color-mix() is not a use', () => {
   const text =
     '// not color-mix(): iOS 15\n/* color-mix( */\n<!-- color-mix( -->\n.a { color: red; }';

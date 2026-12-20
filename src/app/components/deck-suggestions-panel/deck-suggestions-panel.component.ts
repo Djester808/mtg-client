@@ -46,8 +46,6 @@ export interface SuggestionCategory {
   label: string;
   icon: string;
   accent: string;
-  /** `accent` at 15% as rgb(): the count chip's fill. color-mix() would not paint on iOS 15. */
-  tint: string;
 }
 
 @Component({
@@ -163,27 +161,9 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   // always just below that section with nothing but an arbitrary cut between them. Top
   // Synergy is the general list, and its "show more" continues the same ranking.
   readonly categories: SuggestionCategory[] = [
-    {
-      key: 'latestSet',
-      label: 'New from Latest Sets',
-      icon: 'bi-stars',
-      accent: '#818cf8',
-      tint: 'rgb(129 140 248 / 15%)',
-    },
-    {
-      key: 'gameChangers',
-      label: 'Game Changers',
-      icon: 'bi-trophy',
-      accent: '#fb923c',
-      tint: 'rgb(251 146 60 / 15%)',
-    },
-    {
-      key: 'topSynergy',
-      label: 'Top Synergy',
-      icon: 'bi-lightning',
-      accent: '#4ade80',
-      tint: 'rgb(74 222 128 / 15%)',
-    },
+    { key: 'latestSet', label: 'New from Latest Sets', icon: 'bi-stars', accent: '#818cf8' },
+    { key: 'gameChangers', label: 'Game Changers', icon: 'bi-trophy', accent: '#fb923c' },
+    { key: 'topSynergy', label: 'Top Synergy', icon: 'bi-lightning', accent: '#4ade80' },
   ];
 
   private destroy$ = new Subject<void>();

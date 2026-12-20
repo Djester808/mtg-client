@@ -337,7 +337,7 @@
     filter: blur(5px);
     opacity: 0.5;
     border-radius: 3px;
-    background: linear-gradient(100deg, transparent 30%, var(--text-dim-16) 50%, transparent 70%);
+    background: linear-gradient(100deg, transparent 30%, var(--text-dim-15) 50%, transparent 70%);
     background-size: 300% 100%;
     animation: art-shimmer 1.6s ease-in-out infinite;
   }
@@ -735,13 +735,26 @@
 }
 
 .sugg-cat-count {
+  // The fill is the category's own --accent at 15%, drawn as a faded layer behind the number
+  // (color-mix() would do it in one line but iOS 15.0-16.1 drops that declaration).
+  position: relative;
+  isolation: isolate;
   margin-left: auto;
   font-size: calc(10px * var(--text-scale, 1));
-  background: var(--cat-tint);
   color: var(--accent);
   padding: 2px 6px;
   border-radius: 10px;
   font-weight: 700;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--accent);
+    opacity: 0.15;
+  }
 }
 
 // ---- Card rows ----------------------------------------------------

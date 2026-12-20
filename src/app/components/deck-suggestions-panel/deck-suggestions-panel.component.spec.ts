@@ -170,7 +170,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     expect(emptyButton()).toBeNull();
   });
 
-  it('gives each category header its accent and that accent at 15% for the count chip', () => {
+  it("fills each category's count chip with that category's accent at 15%", () => {
     component.deck = makeDeck();
     component.suggestions = { latestSet: [], topSynergy: [], gameChangers: [] };
     fixture.detectChanges();
@@ -180,9 +180,9 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     ) as HTMLElement[];
     expect(headers.length).toBe(3);
     for (const header of headers) {
-      const hex = header.style.getPropertyValue('--accent').trim();
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-      expect(header.style.getPropertyValue('--cat-tint').trim()).toBe(`rgb(${r} ${g} ${b} / 15%)`);
+      const fill = getComputedStyle(header.querySelector('.sugg-cat-count')!, '::before');
+      expect(fill.backgroundColor).toBe(getComputedStyle(header).color);
+      expect(fill.opacity).toBe('0.15');
     }
   });
 });
