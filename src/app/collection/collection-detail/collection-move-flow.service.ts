@@ -5,7 +5,7 @@ import { Actions, ofType } from '@ngrx/effects';
 import { Observable, filter, map, take } from 'rxjs';
 import { CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
-import { flyCardGhost, FlightSource } from '../../shared/fly-card';
+import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { selectCollections } from '../../store/collection/collection.selectors';
@@ -136,7 +136,7 @@ export class CollectionMoveFlow {
     this.closeMove();
     this.closeCard();
 
-    const to = this.visibleRect(document.querySelector('.nav-link[href="/collection"], .nav-link'));
+    const to = visibleRect(document.querySelector('.nav-link[href="/collection"], .nav-link'));
     if (!from || !to) return;
     void flyCardGhost({
       from,
@@ -255,7 +255,7 @@ export class CollectionMoveFlow {
   }
 
   private flyBatch(flights: { from: DOMRect; img: string | null }[]): void {
-    const to = this.visibleRect(document.querySelector('.nav-link[href="/collection"], .nav-link'));
+    const to = visibleRect(document.querySelector('.nav-link[href="/collection"], .nav-link'));
     if (!to) return;
     // Stagger so the batch reads as several cards travelling, not one blur.
     flights.slice(0, 12).forEach((f, i) => {
@@ -274,19 +274,9 @@ export class CollectionMoveFlow {
 
   /** The art rect of a card's tile in the grid, for the flight's starting point. */
   private tileArtRect(cardId: string): DOMRect | null {
-    return this.visibleRect(
+    return visibleRect(
       this.host.nativeElement.querySelector(`.card-wrap[data-card-id="${cardId}"] .ct-art`),
     );
-  }
-
-  /**
-   * A landing target must actually be laid out on screen — elements hidden by a
-   * collapsed panel keep a degenerate rect that would strand the ghost mid-screen.
-   */
-  private visibleRect(el: Element | null): DOMRect | null {
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    return r.width > 4 && r.height > 4 ? r : null;
   }
 
   /**
@@ -294,10 +284,10 @@ export class CollectionMoveFlow {
    * (pulsing it as it lands), or onto the list header while the row does not exist yet.
    */
   flyIntoSideList(flight: FlightSource | undefined, oracleId: string, pulse: () => void): void {
-    const row = this.visibleRect(
+    const row = visibleRect(
       this.host.nativeElement.querySelector(`.side-list-row[data-oracle-id="${oracleId}"]`),
     );
-    const to = row ?? this.visibleRect(this.host.nativeElement.querySelector('.side-list-header'));
+    const to = row ?? visibleRect(this.host.nativeElement.querySelector('.side-list-header'));
     if (!to) return;
     const land = () => {
       if (row) pulse();

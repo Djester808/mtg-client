@@ -3,7 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Subject, takeUntil, tap } from 'rxjs';
-import { selectToken } from '../store/auth/auth.selectors';
+import { selectUsername } from '../store/auth/auth.selectors';
 import { describeHttpError } from '../utils/http-error.utils';
 
 export interface StorageLocation {
@@ -11,7 +11,11 @@ export interface StorageLocation {
   name: string;
 }
 
-/** Private to one signed-in session. An old list or create response must not reach a new account. */
+/**
+ * Private to one signed-in account. An old list or create response must not reach a new account.
+ * Keyed on the user, not the token: a silent refresh swaps the token every 15 minutes for the
+ * same account, and must not drop the list, close an open picker or cancel its create (#430).
+ */
 @Injectable({ providedIn: 'root' })
 export class StorageLocationsService {
   private readonly http = inject(HttpClient);
@@ -24,7 +28,7 @@ export class StorageLocationsService {
 
   constructor() {
     inject(Store)
-      .select(selectToken)
+      .select(selectUsername)
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
         this.changed.next();

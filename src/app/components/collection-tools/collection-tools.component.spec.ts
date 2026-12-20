@@ -81,29 +81,120 @@ describe('Collection value and exports', () => {
     expect(TestBed.inject(UiPreferencesService).state().hideCollectionValue).toBeFalse();
     f.destroy();
   });
-  /** The meta line as read, with the eye toggle (which has no text) shown as [eye]. */
+  /**
+   * The meta line as read: its parts joined by the dot each part leads with, the eye toggle
+   * (which has no text) shown as [eye]. Reads the dot from the stylesheet, so a part that
+   * lost its dot, or a dot drawn as text, changes the result.
+   */
   const meta = (f: ReturnType<typeof setup>) =>
-    Array.from((f.nativeElement as HTMLElement).querySelector('.tools-meta')!.children)
-      .map((child) => (child.tagName === 'BUTTON' ? '[eye]' : text(child)))
-      .join(' ');
+    Array.from((f.nativeElement as HTMLElement).querySelectorAll('.tools-meta > .meta-part'))
+      .map((part) => {
+        const dot = getComputedStyle(part, '::before').content.match(/^"(.)"/)?.[1] ?? '';
+        const words = Array.from(part.childNodes)
+          .filter((node) => node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE)
+          .map((node) => ((node as Element).tagName === 'BUTTON' ? '[eye]' : text(node as Element)))
+          .filter(Boolean)
+          .join(' ');
+        return `${dot} ${words}`;
+      })
+      .join(' ')
+      .slice(2);
+  /** Puts a server page summary on the collection: its rows and whole-binder valuation. */
+  const page = (
+    f: ReturnType<typeof setup>,
+    totalRows: number,
+    valuation: { value: number; priced: number; copies: number },
+  ) => {
+    f.componentRef.setInput('collection', {
+      ...f.componentInstance.collection,
+      pageData: { totalRows, valuation },
+    } as CollectionDetailDto);
+    f.detectChanges();
+  };
 
-  it('writes the meta line as count · value · copies priced, counting every matched row', () => {
+  it('counts copies, not rows: the count is the same figure the priced part ends with', () => {
     const f = setup();
-    expect(meta(f)).toBe('2 cards · $11.00 · [eye] · 3 of 4 copies priced');
-    const page = (
-      totalRows: number,
-      valuation: { value: number; priced: number; copies: number },
-    ) =>
-      f.componentRef.setInput('collection', {
-        ...f.componentInstance.collection,
-        pageData: { totalRows, valuation },
-      } as CollectionDetailDto);
-    page(1312, { value: 1204.55, priced: 1290, copies: 1312 });
-    f.detectChanges();
-    expect(meta(f)).toBe('1,312 cards · $1,204.55 · [eye] · 1,290 of 1,312 copies priced');
-    page(1, { value: 0, priced: 0, copies: 1 });
-    f.detectChanges();
-    expect(meta(f)).toBe('1 card · $0.00 · [eye] · 0 of 1 copies priced');
+    // Two rows, four copies (2 + 1 foil, 1 unpriced).
+    expect(meta(f)).toBe('4 cards · $11.00 [eye] · 3 of 4 copies priced');
+    // MtgEngine#428: 12 rows, one of them 9,999 Islands.
+    page(f, 12, { value: 245.84, priced: 27, copies: 10033 });
+    expect(meta(f)).toBe('10,033 cards · $245.84 [eye] · 27 of 10,033 copies priced');
+    f.destroy();
+  });
+
+  it('says "1 card" and "1 of 1 copy priced" for a one-copy binder', () => {
+    const f = setup();
+    page(f, 1, { value: 0.82, priced: 1, copies: 1 });
+    expect(meta(f)).toBe('1 card · $0.82 [eye] · 1 of 1 copy priced');
+    page(f, 1, { value: 0, priced: 0, copies: 1 });
+    expect(meta(f)).toBe('1 card · $0.00 [eye] · 0 of 1 copy priced');
+    page(f, 2, { value: 1, priced: 1, copies: 2 });
+    expect(meta(f)).toBe('2 cards · $1.00 [eye] · 1 of 2 copies priced');
+    f.destroy();
+  });
+
+  it('leaves the priced part off an empty binder', () => {
+    const f = setup();
+    page(f, 0, { value: 0, priced: 0, copies: 0 });
+    expect(meta(f)).toBe('0 cards · $0.00 [eye]');
+    f.destroy();
+  });
+
+  it('never starts a wrapped meta line with a dot, at 100% and 160% text', () => {
+    const f = setup();
+    page(f, 12, { value: 245.84, priced: 27, copies: 10033 });
+    const host = f.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    attached.push(host);
+    for (const [width, scale] of [
+      [200, '1'],
+      [288, '1.6'],
+      [160, '1'],
+    ] as const) {
+      // Inset, so a cut-off dot is still on screen where elementFromPoint can look for it.
+      host.style.cssText = `display: block; margin-left: 40px; width: ${width}px; --text-scale: ${scale}`;
+      const column = host.querySelector<HTMLElement>('.header-center')!.getBoundingClientRect();
+      const parts = Array.from(host.querySelectorAll<HTMLElement>('.meta-part'));
+      // A part starts a line when it sits left of the part before it (parts are centred
+      // vertically on the eye toggle, so their tops differ within one line).
+      const lefts = parts.map((p) => p.getBoundingClientRect().left);
+      // (at 160 px every part has a line of its own, so their lefts are equal).
+      const starts = lefts.map((left, i) => i === 0 || left <= lefts[i - 1] + 1);
+      expect(starts.filter(Boolean).length).withContext(`${width}px wraps`).toBeGreaterThan(1);
+      parts.forEach((part, i) => {
+        const box = part.getBoundingClientRect();
+        const style = getComputedStyle(part);
+        const dotWidth = parseFloat(getComputedStyle(part, '::before').width);
+        const dotX = box.left + dotWidth / 2;
+        const dotY = box.top + box.height / 2;
+        const startsLine = starts[i];
+        const hit = document.elementFromPoint(dotX, dotY);
+        const first = Array.from(part.childNodes).find((n) =>
+          n.nodeType === Node.TEXT_NODE ? n.textContent!.trim() : n.nodeType === Node.ELEMENT_NODE,
+        )!;
+        const range = document.createRange();
+        range.selectNodeContents(first);
+        const wordsLeft = range.getBoundingClientRect().left;
+        if (startsLine) {
+          // The dot is cut off at the column edge, and the words start on that edge.
+          expect(dotX).withContext(`part ${i} dot at ${width}px`).toBeLessThan(column.left);
+          expect(hit === part)
+            .withContext(`part ${i} dot is clipped`)
+            .toBeFalse();
+          expect(Math.round(wordsLeft - column.left))
+            .withContext(`part ${i} words`)
+            .toBe(0);
+        } else {
+          expect(hit).withContext(`part ${i} dot is drawn`).toBe(part);
+          expect(dotX).toBeGreaterThan(column.left);
+        }
+        // The gaps are on the 4/8 scale.
+        expect(style.columnGap).toBe('8px');
+        expect(style.marginLeft).toBe('8px');
+      });
+    }
+    const line = getComputedStyle(host.querySelector('.tools-meta')!);
+    expect([line.rowGap, line.marginTop]).toEqual(['4px', '4px']);
     f.destroy();
   });
 
@@ -114,7 +205,7 @@ describe('Collection value and exports', () => {
     expect(eye.getAttribute('aria-label')).toBe('Hide collection value');
     eye.click();
     f.detectChanges();
-    expect(meta(f)).toBe('2 cards · Value hidden · [eye]');
+    expect(meta(f)).toBe('4 cards · Value hidden [eye]');
     expect(eye.getAttribute('aria-pressed')).toBe('true');
     expect(eye.getAttribute('aria-label')).toBe('Show collection value');
     f.destroy();
@@ -558,9 +649,9 @@ describe('Collection value and exports', () => {
       'Keeps everything: printings, finishes, prices, tags and notes.',
     );
     // Plain text is what the export writes: a line per card and finish, *F* foil, *E* etched,
-    // then a details suffix. It is not a paste list.
+    // then a details suffix. The import reads it back (MtgEngine#412), so the row says so.
     expect(exportRow('Plain text').querySelector('.export-desc')!.textContent!.trim()).toBe(
-      'One line per card and finish: the count, the name (*F* foil, *E* etched), then its details. For reading, not for importing.',
+      'One line per card and finish: the count, the name (*F* foil, *E* etched), then its details. Imports back here with its finish, language, board and notes.',
     );
     for (const app of ['ManaBox', 'Moxfield', 'Archidekt', 'TCGplayer']) {
       expect(exportRow(app).querySelector('.export-desc')!.textContent)
@@ -574,7 +665,7 @@ describe('Collection value and exports', () => {
     const f = setup();
     openExport(f, 'pending');
     const warning =
-      '2 foil and etched cards will be written without their finish. Imported back here, they count as nonfoil.';
+      '2 foil cards will be written without their finish. Imported back here, they count as nonfoil.';
     const note = 'Language, condition and board are not included.';
     http.expectOne('/api/collections/collection/export/limits').flush({
       presets: [

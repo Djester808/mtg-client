@@ -187,6 +187,18 @@ describe('Collection filters in the binder', () => {
     expect(document.activeElement).toBe(query('.filters-trigger'));
   });
 
+  it('clears from the page into the search box, or to the trigger when there is no box', () => {
+    filters.toggleType('Instant');
+    fixture.componentInstance.clear(true);
+    fixture.detectChanges();
+    expect(filters.hasAny).toBeFalse();
+    expect(document.activeElement).toBe(query('.filters-trigger'));
+    input('cards', []);
+    filters.toggleType('Instant');
+    fixture.componentInstance.clear(true);
+    expect(document.activeElement).toBe(query('app-binder-search input'));
+  });
+
   it('keeps the nested select above the panel and dismisses it first', () => {
     input('sets', [
       { value: '__all', label: 'All sets' },

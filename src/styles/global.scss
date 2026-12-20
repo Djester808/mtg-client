@@ -58,6 +58,14 @@ body:has(.status-line.is-up)
   --gold-glow: rgba(184, 0, 224, 0.15);
   --red-accent: #c0392b;
   --red-glow: rgba(192, 57, 43, 0.2);
+  // Error text, icons and the invalid-field edge: 6.8:1 on --bg-surface, 6.1:1 on --bg-raised.
+  // --red-accent is a fill (the danger button) and reads at 3.2:1 as text, so it is not used here.
+  --danger-text: #f87171;
+  // A price or value that rose or fell: the card modal's price change, the card history's
+  // gain and loss, Insights' movers. Down is 4.6:1 on --bg-raised and 5.1:1 on --bg-surface;
+  // up is 7.6:1 and 8.4:1. Never colour alone: the amount keeps its sign.
+  --value-up: #4ec27a;
+  --value-down: #e2565a;
 
   // Mana colors
   --mana-W: #f0e6c8;
@@ -105,7 +113,9 @@ body:has(.status-line.is-up)
   --ctl-border: #34343c;
   --ctl-border-hover: #4a4a54;
   --ctl-hover: #26262c;
-  --accent-hover: #c71ff0;
+  // The primary fill under a mouse. --on-accent must read on it at 4.5:1: #c71ff0 gave
+  // 4.30:1; #9800ba gives 6.90:1 and still steps 1.35:1 from --accent (MtgEngine#410).
+  --accent-hover: #9800ba;
   --ctl-font-size: 13px;
   --ctl-font-weight: 600;
   --ctl-pad-x: 12px;
@@ -113,8 +123,7 @@ body:has(.status-line.is-up)
   --ctl-pad-x-tight: 6px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
-  // A popover or menu's surface (the header's Export menu).
-  --ctl-popover-bg: #16161a;
+  // A popover or menu's shadow (styles/_popup-menu: the tile, content and Export menus).
   --ctl-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
   --ctl-popover-radius: 12px;
 

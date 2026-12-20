@@ -11,6 +11,8 @@ import { CollectionSetMenuService } from './collection-set-menu.service';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
 import { CollectionInsightsComponent } from '../../components/collection-insights/collection-insights.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
+import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { CollectionCopiesService, CopyFinish } from './collection-copies.service';
 import {
   Component,
@@ -123,6 +125,8 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     CardTileComponent,
     LoadErrorComponent,
     TileQtySheetComponent,
+    NameClampDirective,
+    NameClampToggleComponent,
   ],
   templateUrl: './collection-detail.component.html',
   styleUrls: ['./collection-detail.component.scss'],
@@ -131,7 +135,6 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
 export class CollectionDetailComponent implements OnInit, OnDestroy {
   bulkDetailsOpen = false;
   @ViewChild('selectToggle') private selectToggle?: ElementRef<HTMLButtonElement>;
-  @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
 
   // Check overlays before their document listeners close them and restore focus.
   @HostListener('document:keydown.escape', ['$event'])
@@ -306,6 +309,16 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   @ViewChild(CardSideListComponent) sideList?: CardSideListComponent;
+  /**
+   * Present whenever a filter can be on: the bar is how filters are set. Absent in swap mode,
+   * where Escape still reads it to leave Select.
+   */
+  @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
+
+  /** The empty result's way back: the bar's own Clear all, so both stay one behaviour. */
+  clearFilters(): void {
+    this.gridFilters?.clearToSearch();
+  }
 
   constructor(
     private store: Store<AppState>,
@@ -363,7 +376,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
     );
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
-    // The list is needed for the move dialog's destinations; it also keeps the counts
     this.moves.bind(this.collectionId, () => this.closeCard());
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());

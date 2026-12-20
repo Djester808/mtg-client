@@ -186,7 +186,10 @@ describe('NameClampDirective with its toggle', () => {
     expect(button.tagName).toBe('BUTTON');
     expect(button.type).toBe('button');
     expect(button.tabIndex).toBe(0);
-    expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    // The control height: 36 px with a mouse, 44 px on a phone or touch (MtgEngine#369, #429).
+    const ctlH = parseFloat(getComputedStyle(button).getPropertyValue('--ctl-h'));
+    expect([36, 44]).toContain(ctlH);
+    expect(button.getBoundingClientRect().height).toBe(ctlH);
   });
 
   it('takes the button away, and closes, when a rename makes the name fit', async () => {

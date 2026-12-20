@@ -58,8 +58,15 @@
         </li>
       </ul>
     </div>
-    <!-- Outside the scrolling list, so the result of a tap near the top shows on a phone too. -->
-    <p class="export-status" [class.is-error]="failed()" role="status" aria-live="polite">
+    <!-- Outside the scrolling list, so the result of a tap near the top shows on a phone too.
+         Empty, it stays in the DOM as the live region but draws nothing (MtgEngine#419). -->
+    <p
+      class="export-status"
+      [class.is-error]="failed()"
+      [class.is-empty]="!status()"
+      role="status"
+      aria-live="polite"
+    >
       <i class="bi bi-exclamation-triangle" aria-hidden="true" *ngIf="failed()"></i>{{ status() }}
     </p>
   </div>

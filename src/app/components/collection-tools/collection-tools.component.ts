@@ -50,7 +50,7 @@ const COLLECTION_EXPORT_OPTIONS: readonly ExportOption<CollectionExportFormat>[]
     format: 'text',
     label: 'Plain text',
     description:
-      'One line per card and finish: the count, the name (*F* foil, *E* etched), then its details. For reading, not for importing.',
+      'One line per card and finish: the count, the name (*F* foil, *E* etched), then its details. Imports back here with its finish, language, board and notes.',
     copyable: false,
     fallbackFile: 'collection.txt',
   },
@@ -229,10 +229,6 @@ export class CollectionToolsComponent {
       next: (limits) => this.exportLimits.set(limits),
       error: () => this.exportLimitsFailed.set(true),
     });
-  }
-  /** The binder's card count: every row the server matched, not just this page's. */
-  get cardCount(): number {
-    return this.collection.pageData?.totalRows ?? this.collection.cards.length;
   }
   toggleInsights() {
     this.insightsOpenChange.emit(!this.insightsOpen);

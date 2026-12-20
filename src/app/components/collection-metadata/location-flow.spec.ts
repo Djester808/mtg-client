@@ -56,7 +56,7 @@ describe('Filing a printing from Owned details', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideMockStore({ initialState: { auth: { token: 'session' } } }),
+        provideMockStore({ initialState: { auth: { token: 'session', username: 'Nissa' } } }),
       ],
     });
 
@@ -187,22 +187,45 @@ describe('Filing a printing from Owned details', () => {
   });
   it('cancels writes on logout', () => {
     const req = create();
-    TestBed.inject(MockStore).setState({ auth: { token: null } });
+    TestBed.inject(MockStore).setState({ auth: { token: null, username: null } });
     fixture.detectChanges();
     expect(req.cancelled).toBeTrue();
     expect(search()).toBeNull();
   });
+  it('keeps the open picker, the pending create and the list through a token refresh', () => {
+    const req = create();
+    TestBed.inject(MockStore).setState({ auth: { token: 'refreshed', username: 'Nissa' } });
+    fixture.detectChanges();
+    expect(req.cancelled).toBeFalse();
+    expect(search().value).toBe('   Travel   ');
+    req.flush({ id: 'x', name: 'Travel' });
+    fixture.detectChanges();
+    expect(search()).toBeNull();
+    expect(trigger().textContent).toContain('Travel');
+    expect(TestBed.inject(StorageLocationsService).list()).toEqual([{ id: 'x', name: 'Travel' }]);
+    const saveReq = save();
+    expect(saveReq.request.body.storageLocationId).toBe('x');
+    saveReq.flush(null);
+  });
+  it('keeps naming the saved location after a token refresh', () => {
+    showList();
+    press('Escape');
+    TestBed.inject(MockStore).setState({ auth: { token: 'refreshed', username: 'Nissa' } });
+    fixture.detectChanges();
+    expect(trigger().textContent).toContain(box.name);
+    http.expectNone(endpoint);
+  });
   it('drops cached locations on account change and cancels pending requests', () => {
     showList();
     const store = TestBed.inject(MockStore);
-    store.setState({ auth: { token: 'other' } });
+    store.setState({ auth: { token: 'other', username: 'Jace' } });
     fixture.detectChanges();
     expect(search()).toBeNull();
     expect(trigger().textContent).toContain('unavailable');
     show();
     const req = http.expectOne(endpoint);
     expect(options().length).toBe(0);
-    store.setState({ auth: { token: 'third' } });
+    store.setState({ auth: { token: 'third', username: 'Chandra' } });
     expect(req.cancelled).toBeTrue();
   });
   it('retries a failed load and preserves an unknown id without sending an explicit clear', () => {
@@ -259,7 +282,8 @@ describe('Filing a printing from Owned details', () => {
     fixture.detectChanges();
     expect(form().locationDraft).toBe('b');
     expect(trigger().textContent).toContain('unavailable');
-    expect(form().error()).toBe('Location missing');
+    expect(form().saveError()).toBe('Location missing');
+    expect(form().error()).toBe('');
     expect(form().busy()).toBeFalse();
   });
   for (const fail of [false, true])
@@ -277,6 +301,7 @@ describe('Filing a printing from Owned details', () => {
       else old.flush(null);
       fixture.detectChanges();
       expect(form().error()).toBe('');
+      expect(form().saveError()).toBe('');
       expect(form().notice()).toBe('');
       expect(form().location).toBeNull();
       expect(trigger().textContent).toContain('No location');
@@ -344,7 +369,7 @@ describe('Filing a printing from Owned details', () => {
     expect(locations.list()).toEqual([box]);
     locations.create('Other').subscribe();
     const req = http.expectOne(endpoint);
-    TestBed.inject(MockStore).setState({ auth: { token: 'another' } });
+    TestBed.inject(MockStore).setState({ auth: { token: 'another', username: 'Jace' } });
     expect(req.cancelled).toBeTrue();
     expect(locations.list()).toBeNull();
   });
@@ -429,7 +454,7 @@ describe('Filing a printing from Owned details', () => {
     http.expectOne(endpoint).flush(null, { status: 500, statusText: 'Internal' });
     expect(service.list()).toBeNull();
     expect(service.error()).toBe('Locations could not load.');
-    TestBed.inject(MockStore).setState({ auth: { token: null } });
+    TestBed.inject(MockStore).setState({ auth: { token: null, username: null } });
     expect(service.error()).toBe('');
   });
   it('requires an explicit opt-in before the location field can appear', () => {
