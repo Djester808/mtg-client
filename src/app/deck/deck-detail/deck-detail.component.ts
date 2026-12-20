@@ -3046,10 +3046,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.cdr.markForCheck();
   }
 
+  // These three run from listeners in this component's own template (the Remove button and the
+  // dialog's outputs), and Angular marks an OnPush view dirty for those: no markForCheck.
   /** Remove only opens the question: one tap must not take the commander off the deck. */
   askRemoveCommander(card: CollectionCardDto): void {
     this.removeCommanderTarget = card;
-    this.cdr.markForCheck();
   }
 
   confirmRemoveCommander(): void {
@@ -3059,7 +3060,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   cancelRemoveCommander(): void {
     this.removeCommanderTarget = null;
-    this.cdr.markForCheck();
   }
 
   setSecondaryCommander(oracleId: string | null): void {
