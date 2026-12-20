@@ -164,7 +164,7 @@
   .ctrl-strip-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: calc(2 * var(--tile-gap));
 
     .ctrl-row {
       flex: 1;
@@ -314,8 +314,8 @@
   backdrop-filter: blur(4px);
   @include tile-hover-strip-hidden;
   transition:
-    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.15s ease;
+    transform var(--dur-strip) var(--ease-out),
+    opacity var(--dur-hover) ease;
 }
 
 @mixin tile-hover-strip-visible {

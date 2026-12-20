@@ -492,7 +492,7 @@
 <ng-template #tileControls let-card>
   <!-- A dropdown that can only ever pick what is already selected is noise; one printing
        renders as a plain label instead. -->
-  <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only">
+  <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only" [title]="only">
     <app-set-icon [setCode]="card.cardDetails?.setCode"></app-set-icon>
     {{ only }}
   </span>

@@ -140,6 +140,8 @@ body:has(.status-line.is-up)
   --dur-backdrop: 200ms;
   --dur-thumb: 220ms;
   --dur-knob: 200ms;
+  // A card tile's quick-control strip rising over the art, and Flip riding with it.
+  --dur-strip: 180ms;
   --press-scale: 0.97;
 
   @include upto($bp-phone) {
@@ -6706,24 +6708,27 @@ app-deck-detail {
   }
 }
 
-// Collection tiles (MtgEngine#411): Flip sits in the art's lower-left corner, off the name
-// line and the count pills (top right) and clear of the P/T box (lower right). When the
-// quantity strip rises it rides up on the strip's top edge, with the strip's own slide, so
-// no control ever covers another. `--strip-h` and the tile widths come from the collection
-// grid; a tile too narrow for the strip is a thumbnail and the dialog carries Flip.
+// Collection tiles (MtgEngine#411): Flip is one of the strip's controls, the same 36 px
+// square (44 px on touch). At rest it sits in the art's lower-left corner, off the name line,
+// the count pills (top right) and the P/T box (lower right). When the strip rises Flip rides
+// up with it, on the strip's own curve, into the slot before the printing in its first row
+// (`--flip-rise`). On a tile too narrow for the strip to fit the art, Flip appears only with
+// the strip, under the name line, and the strip starts below it. The shapes, `--strip-rows`
+// and the tile widths are in the collection grid's stylesheet.
 app-collection-detail .card-tile {
   .ct-flip {
-    min-width: var(--ctl-h);
-    min-height: var(--ctl-h);
+    width: var(--ctl-h);
+    height: var(--ctl-h);
+    padding: 0;
+    border-radius: var(--ctl-radius);
+    font-size: var(--ctl-glyph-size);
     inset: auto auto var(--tile-gap) var(--tile-gap);
     transition:
-      translate 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+      translate var(--dur-strip) var(--ease-out),
+      opacity var(--dur-hover) ease,
+      visibility var(--dur-hover),
       color var(--dur-hover),
       border-color var(--dur-hover);
-
-    @include tile-upto($tile-strip-min) {
-      display: none;
-    }
   }
 
   &.is-selectable .ct-flip {
@@ -6732,13 +6737,41 @@ app-collection-detail .card-tile {
 
   @include can-hover {
     &:is(:hover, :focus-within) .ct-flip {
-      translate: 0 calc(-1 * var(--strip-h));
+      translate: 0 calc(-1 * var(--flip-rise));
+    }
+
+    @include tile-strip-upto($tile-strip-min) {
+      .ct-flip {
+        inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
+        opacity: 0;
+        visibility: hidden;
+      }
+
+      &:is(:hover, :focus-within) .ct-flip {
+        translate: none;
+        opacity: 1;
+        visibility: visible;
+      }
     }
   }
 
-  // On touch the strip rises only for a key on one of its own controls.
+  // On touch a tap opens the tile's sheet. Flip stays at rest where the tile has room for it,
+  // and the strip rises only for a key on one of its own controls.
+  @include touch {
+    @include tile-strip-upto($tile-strip-pair) {
+      .ct-flip {
+        display: none;
+      }
+    }
+  }
+
   &:has(.card-bottom :focus-visible) .ct-flip {
-    translate: 0 calc(-1 * var(--strip-h));
+    translate: 0 calc(-1 * var(--flip-rise));
+
+    @include tile-strip-upto($tile-strip-min) {
+      inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
+      translate: none;
+    }
   }
 }
 

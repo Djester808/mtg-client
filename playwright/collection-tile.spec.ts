@@ -4,11 +4,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 // The collection tile's quick controls (MtgEngine#411, MtgEngine#413). With a mouse the
-// quantity strip rises over the art on hover or focus; on touch a tap opens a sheet instead.
-// Either way the controls must stay on their own tile, leave the card's name line and its
-// count pills in view, keep Flip off the name line, and stay 36 px with a mouse and 44 px on
-// touch with their centres hittable. Karma cannot see any of that: it is geometry in the real
-// page, so it is measured here.
+// strip (Flip, the printing, the normal and foil counts) rises on hover or focus; on touch a
+// tap opens a sheet instead. The strip may cover the count pills, which it repeats. It may
+// never cover the card's name line or a tile beside it, and a count in it is never cut off.
+// Tiles under 112 px (50 % and 75 % zoom) cannot hold 36 px controls inside the art, so their
+// strip runs down over the row below, within the tile's own width. Controls are 36 px with a
+// mouse and 44 px on touch, with their centres hittable. Karma cannot see any of that: it is
+// geometry in the real page, so it is measured here, with the most copies a card can hold.
 
 const BINDER = 'c0000000-0000-4000-8000-000000000001';
 const route = {
@@ -21,25 +23,30 @@ const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'
 
 /**
  * The printed title bar's share of the card height. Scryfall's 488 x 680 art puts the bar's
- * lower edge at 70 px, so a band of 10.5 % from the top of the art is the card's name line.
+ * lower edge at 70 px, so a band of 10.3 % from the top of the art is the card's name line.
  */
 const NAME_LINE = 70 / 680;
+/** The narrowest tile whose strip fits inside its art (`$tile-strip-min`). */
+const STRIP_FITS = 112;
+/** The most copies of one finish a card can hold (the API's `[Range(0, 9999)]`). */
+const MOST = { quantity: 9999, quantityFoil: 9999, quantityEtched: 12 };
+const ZOOMS = [0.5, 0.75, 1, 1.5, 2];
 
-test('quick controls stay on their own tile, clear of the name line and the counts', async ({
+test('quick controls never cover the name line or a tile beside them, and no count cuts off', async ({
   page,
   context,
 }, info) => {
   const touch = !!info.project.use.hasTouch;
   test.skip(!touch && info.project.name !== 'desktop-1280', 'one pointer and one touch size');
   test.skip(touch && info.project.name !== 'se-375', 'one pointer and one touch size');
-  const api = await openTiles(page, context, { quantity: 12, quantityFoil: 3 });
+  const api = await openTiles(page, context, MOST);
   const tile = flipTile(page);
   const min = touch ? 44 : 36;
 
   if (touch) {
     for (const width of [375, 320]) {
       await page.setViewportSize({ width, height: 667 });
-      for (const scale of ['1', '1.6']) {
+      for (const scale of ['1', '2']) {
         await setTextScale(page, scale);
         const g = await geometry(tile);
         expect(g.controls.map((c) => c.name)).toEqual(['Flip card']);
@@ -55,65 +62,100 @@ test('quick controls stay on their own tile, clear of the name line and the coun
     return;
   }
 
-  for (const scale of ['1', '1.6']) {
+  for (const scale of ['1', '2']) {
     await setTextScale(page, scale);
-    for (const zoom of [0.5, 1, 2]) {
+    for (const zoom of ZOOMS) {
       await setZoom(page, tile, zoom);
       const at = `zoom ${zoom}, text ${scale}`;
-      // At rest: Flip alone, and off the name line.
-      expectClear(await geometry(tile), min, `${at}, at rest`);
+      // At rest: Flip alone, low on the art, where the strip fits; a thumbnail shows none.
+      const rest = await geometry(tile);
+      expectClear(rest, min, `${at}, at rest`);
+      expect(rest.controls.length, `${at}, at rest: Flip`).toBe(
+        rest.tileWidth >= STRIP_FITS ? 1 : 0,
+      );
 
-      // Hovered: the strip, when the tile has room for one, and Flip beside it.
-      const box = (await tile.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
-      await settle(page);
-      const hovered = await geometry(tile);
-      expectClear(hovered, min, `${at}, hovered`);
-      if (hovered.tileWidth >= 108) {
-        expect(hovered.controls.length, `${at}: the strip rises`).toBeGreaterThanOrEqual(5);
+      // Hovered and keyboard-focused: Flip, the printing (where the strip fits) and both counts.
+      for (const state of ['hovered', 'focused'] as const) {
+        if (state === 'hovered') {
+          const box = (await tile.boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+        } else {
+          await page.mouse.move(0, 0);
+          await tile.locator('.card-open').focus();
+        }
+        await settle(page);
+        const g = await geometry(tile);
+        expectClear(g, min, `${at}, ${state}`);
+        expect(g.controls.map((c) => c.name)).toEqual([
+          'Flip card',
+          'Remove regular Acorn Stash',
+          'Add regular Acorn Stash',
+          'Remove foil Acorn Stash',
+          'Add foil Acorn Stash',
+        ]);
+        expect(g.counts, `${at}, ${state}: the strip shows both counts`).toEqual(['9999', '9999']);
+        expect(!!g.printing, `${at}, ${state}: the printing row`).toBe(g.tileWidth >= STRIP_FITS);
+        if (g.printing)
+          expect(inside(g.printing, g.strip!), `${at}: printing in the strip`).toBe(true);
       }
-
-      // Focused from the keyboard: the same controls, the same rules.
-      await page.mouse.move(0, 0);
-      await tile.locator('.card-open').focus();
-      await settle(page);
-      expectClear(await geometry(tile), min, `${at}, focused`);
       await tile.locator('.card-open').blur();
     }
   }
   noUnansweredApi(api);
 });
 
-test('a hovered strip writes the count it was clicked for, and select mode puts it away', async ({
+test('real clicks write the count they were clicked for at every zoom, and select mode puts the strip away', async ({
   page,
   context,
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'pointer controls');
-  const api = await openTiles(page, context, { quantity: 2, quantityFoil: 1 });
+  const api = await openTiles(page, context, { quantity: 2, quantityFoil: 1, quantityEtched: 0 });
+  const writes: { id: string; body: Record<string, unknown> }[] = [];
+  // A write refreshes the owned-copies index the card search reads.
+  await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
+  await page.route('**/api/collections/*/cards/*', (r) => {
+    const body = JSON.parse(r.request().postData() ?? '{}');
+    const id = r.request().url().split('/').pop()!;
+    writes.push({ id, body });
+    return r.fulfill({ json: { ...JSON.parse(detail).cards[0], id, ...body } });
+  });
+
+  for (const [i, zoom] of ZOOMS.entries()) {
+    // A fresh tile per zoom, so each starts at 2 regular and 1 foil.
+    const tile = page.locator('.card-tile').nth(i);
+    await setZoom(page, tile, zoom);
+    const id = (await tile.evaluate((el) =>
+      el.closest('.card-wrap')!.getAttribute('data-card-id'),
+    ))!;
+    const box = (await tile.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+    await settle(page);
+    await click(page, tile.getByRole('button', { name: /^Add regular/ }));
+    await expect.poll(() => writes.length, `zoom ${zoom}: Add regular`).toBe(2 * i + 1);
+    expect(writes[2 * i]).toEqual({
+      id,
+      body: expect.objectContaining({ quantity: 3, quantityFoil: 1 }),
+    });
+    // The page re-reads its rows after a write, and this fixture answers with the first counts.
+    await click(page, tile.getByRole('button', { name: /^Remove foil/ }));
+    await expect.poll(() => writes.length, `zoom ${zoom}: Remove foil`).toBe(2 * i + 2);
+    expect(writes[2 * i + 1]).toEqual({
+      id,
+      body: expect.objectContaining({ quantity: 2, quantityFoil: 0 }),
+    });
+    await page.mouse.move(0, 0);
+  }
+
+  // A real pointer on the visible centre of Flip flips the card and opens nothing.
   const tile = flipTile(page);
+  await setZoom(page, tile, 1);
   const flip = tile.getByTitle('Flip card');
   const box = (await tile.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
   await settle(page);
-
-  // A real pointer on the visible centre of Flip flips the card and nothing else.
-  const f = (await flip.boundingBox())!;
-  await page.mouse.click(f.x + f.width / 2, f.y + f.height / 2);
+  await click(page, flip);
   await expect(flip).toHaveClass(/is-flipped/);
   await expect(page.locator('app-card-modal')).toHaveCount(0);
-
-  const writes: string[] = [];
-  // A write refreshes the owned-copies index the card search reads.
-  await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
-  await page.route('**/api/collections/*/cards/*', (r) => {
-    writes.push(`${r.request().method()} ${r.request().postData()}`);
-    return r.fulfill({ json: {} });
-  });
-  const add = tile.getByRole('button', { name: /^Add foil/ });
-  const a = (await add.boundingBox())!;
-  await page.mouse.click(a.x + a.width / 2, a.y + a.height / 2);
-  await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0]).toContain('"quantityFoil":2');
 
   await page.locator('.collection-select').click();
   await expect(flip).toBeHidden();
@@ -126,7 +168,7 @@ test('count pills and strip labels read at 12 px or more, the foil count at 4.5:
   context,
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'type is the same at every size');
-  const api = await openTiles(page, context, { quantity: 2, quantityFoil: 1 });
+  const api = await openTiles(page, context, { quantity: 2, quantityFoil: 1, quantityEtched: 0 });
   const tile = flipTile(page);
   await tile.locator('.card-open').focus();
   await settle(page);
@@ -176,6 +218,8 @@ interface Geometry {
   pills: Box[];
   controls: Box[];
   strip: Box | null;
+  printing: Box | null;
+  counts: string[];
   clipped: string[];
 }
 
@@ -196,12 +240,17 @@ async function geometry(tile: Locator): Promise<Geometry> {
       return (
         s.display !== 'none' &&
         s.visibility !== 'hidden' &&
+        s.opacity !== '0' &&
         r.width > 0 &&
         (!strip || getComputedStyle(strip).opacity === '1')
       );
     };
     const art = el.querySelector('.ct-art')!.getBoundingClientRect();
     const strip = el.querySelector('.card-bottom');
+    const printing = el.querySelector('.card-bottom > :is(.set-single-label, .set-select-menu)');
+    const labels = Array.from(el.querySelectorAll<HTMLElement>('.card-bottom .ctrl-label')).filter(
+      shown,
+    );
     return {
       tileWidth: el.getBoundingClientRect().width,
       tile: box(el, 'tile'),
@@ -221,8 +270,10 @@ async function geometry(tile: Locator): Promise<Geometry> {
         .filter(shown)
         .map((c) => box(c, c.getAttribute('aria-label') ?? c.getAttribute('title') ?? '')),
       strip: strip && shown(strip) ? box(strip, 'strip') : null,
-      clipped: Array.from(el.querySelectorAll<HTMLElement>('.card-bottom .ctrl-label'))
-        .filter((l) => shown(l) && l.scrollWidth > l.clientWidth)
+      printing: printing && shown(printing) ? box(printing, 'printing') : null,
+      counts: labels.map((l) => l.textContent!.replace(/[^\d]/g, '')),
+      clipped: [...labels, ...Array.from(el.querySelectorAll<HTMLElement>('.qty-pill'))]
+        .filter((l) => l.scrollWidth > l.clientWidth)
         .map((l) => `${l.textContent!.trim()} ${l.scrollWidth}/${l.clientWidth}px`),
     };
   }, NAME_LINE);
@@ -239,21 +290,32 @@ const inside = (a: Box, b: Box) =>
   a.bottom <= b.bottom + 0.5;
 
 function expectClear(g: Geometry, min: number, at: string): void {
-  expect(g.clipped, `${at}: counts cut off in the strip`).toEqual([]);
+  expect(g.clipped, `${at}: counts cut off`).toEqual([]);
+  // A tile under STRIP_FITS may run down over the row below; nothing ever goes sideways.
+  const fits = g.tileWidth >= STRIP_FITS;
+  const beside = (n: Box) => n.top < g.tile.bottom - 0.5 && n.bottom > g.tile.top + 0.5;
+  for (const p of g.pills) {
+    expect(inside(p, g.tile), `${at}: pill ${p.name} stays on its tile`).toBe(true);
+    expect(overlap(p, g.nameLine), `${at}: pill ${p.name} covers the name line`).toBe(false);
+  }
   const covering = [...g.controls, ...(g.strip ? [g.strip] : [])];
   for (const c of covering) {
-    expect(inside(c, g.tile), `${at}: ${c.name} stays on its tile`).toBe(true);
+    const column = { ...g.tile, top: c.top, bottom: c.bottom };
+    expect(inside(c, fits ? g.tile : column), `${at}: ${c.name} stays on its tile`).toBe(true);
     expect(overlap(c, g.nameLine), `${at}: ${c.name} covers the name line`).toBe(false);
-    for (const p of g.pills) expect(overlap(c, p), `${at}: ${c.name} covers ${p.name}`).toBe(false);
-    for (const n of g.neighbours)
+    for (const n of g.neighbours.filter((n) => fits || beside(n)))
       expect(overlap(c, n), `${at}: ${c.name} covers a neighbour`).toBe(false);
   }
-  for (const c of g.controls) {
+  for (const [i, c] of g.controls.entries()) {
     expect(
       Math.min(c.right - c.left, c.bottom - c.top),
       `${at}: ${c.name} size`,
     ).toBeGreaterThanOrEqual(min);
     expect(c.hit, `${at}: ${c.name} takes a click at its centre`).toBe(true);
+    for (const d of g.controls.slice(i + 1))
+      expect(overlap(c, d), `${at}: ${c.name} covers ${d.name}`).toBe(false);
+    if (g.printing)
+      expect(overlap(c, g.printing), `${at}: ${c.name} covers the printing`).toBe(false);
   }
 }
 
@@ -261,7 +323,7 @@ function expectClear(g: Geometry, min: number, at: string): void {
 async function openTiles(
   page: Page,
   context: Parameters<typeof openRoute>[1],
-  counts: { quantity: number; quantityFoil: number },
+  counts: { quantity: number; quantityFoil: number; quantityEtched: number },
 ) {
   const data = JSON.parse(detail);
   data.cards[0].cardDetails.imageUriNormalBack = data.cards[1].cardDetails.imageUriNormal;
@@ -282,6 +344,12 @@ async function openTiles(
 
 /** The second tile of the first row: a neighbour on each side and one below. */
 const flipTile = (page: Page) => page.locator('.card-tile').nth(1);
+
+/** A real pointer press on the visible centre of a control. */
+async function click(page: Page, control: Locator): Promise<void> {
+  const b = (await control.boundingBox())!;
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+}
 
 async function setZoom(page: Page, tile: Locator, zoom: number): Promise<void> {
   await page.mouse.move(0, 0);

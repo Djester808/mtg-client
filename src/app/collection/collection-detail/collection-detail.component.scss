@@ -260,26 +260,50 @@ app-collection-insights {
 
 // ---- Set selector dropdown ------------------------------
 
-// ---- Single-row bottom bar: set · normal · foil · flip ----
-
-// The tile's quick controls (MtgEngine#411). The strip rises over the lower art on hover or
-// focus and never leaves the tile, so it covers no neighbour. Its rows follow the tile's
-// width, and its height is fixed by them so Flip can ride on its top edge (global.scss).
-// Above the strip stay the card's name line and the count pills, below the name line.
+// ---- Quick controls: printing · normal · foil, with Flip (MtgEngine#411) ----
 //
-//   from $tile-strip-wide   printing, then normal and foil side by side   2 rows
-//   from $tile-strip-set    printing, normal, foil                         3 rows
-//   from $tile-strip-min    normal, foil (the printing is in the dialog)  2 rows
-//   narrower                no strip and no Flip: a thumbnail whose click opens the dialog
+// The strip rises over the lower art on hover or keyboard focus. It repeats the counts, so it
+// may cover the count pills, but never the printed name line and never a tile beside it.
+// Flip rides with it (global.scss). Its shape follows the tile's width:
+//
+//   from $tile-strip-wide  [Flip][printing] / [− n +][− ✦n +]            2 rows,  84 px
+//   from $tile-strip-min   [Flip][printing] / [− n +] / [− n +]         3 rows, 124 px
+//   from $tile-strip-pair  Flip, then two columns, normal | foil, each + / n / −
+//   narrower               Flip, then one column: + / n / − normal, + / n / − foil
+//
+// The first two stay inside the art: at 112 px the art is 156 px tall, its name line ends
+// at 16 px, and the 124 px strip starts at 32 px. The two narrow shapes (50 % and 75 % zoom,
+// the Name density) cannot hold 36 px controls inside a 56 to 111 px tile, so they start
+// under the name line, below Flip, and run down past the tile's foot over the tile below,
+// within the tile's own width. They carry no printing picker; the card dialog does.
+//
+// A count never cuts off: its size steps down from the text setting towards --type-min until
+// four digits (the most a card can hold) fit the room its row leaves it, --count-room, which
+// is measured in tile widths (cqi) per shape. --count-em is the width of that worst case.
 .card-tile {
   --strip-rows: 2;
   --strip-h: calc(var(--strip-rows) * var(--ctl-h) + (var(--strip-rows) + 1) * var(--tile-gap));
+  // Flip's ride from the art's foot to the strip's first row.
+  --flip-rise: calc((var(--strip-rows) - 1) * (var(--ctl-h) + var(--tile-gap)));
+  // Each side row: half the strip, less both buttons and the gaps around the count.
+  --count-room: calc(50cqi - 2 * var(--ctl-h) - 7 * var(--tile-gap) / 2 - 1px);
+  // "✦ 9999": the glyph and its space, then four tabular digits.
+  --count-em: 3.6;
 
-  @include tile-upto($tile-strip-wide) {
+  @include tile-strip-upto($tile-strip-wide, 4) {
     --strip-rows: 3;
+    --count-room: calc(100cqi - 2 * var(--ctl-h) - 4 * var(--tile-gap) - 2px);
   }
-  @include tile-upto($tile-strip-set) {
-    --strip-rows: 2;
+  @include tile-strip-upto($tile-strip-set) {
+    // "9999": the glyph goes, and the count meets its buttons with no gap.
+    --count-room: calc(100cqi - 2 * var(--ctl-h) - 2 * var(--tile-gap) - 2px);
+    --count-em: 2.4;
+  }
+  @include tile-strip-upto($tile-strip-min) {
+    --count-room: calc(50cqi - 3 * var(--tile-gap) / 2);
+  }
+  @include tile-strip-upto($tile-strip-pair) {
+    --count-room: calc(100cqi - 2 * var(--tile-gap));
   }
 }
 
@@ -298,73 +322,156 @@ app-collection-insights {
   }
 
   .ctrl-label {
+    flex: 1;
     min-width: 0;
     padding: 0;
+    font-size: min(
+      calc(var(--type-min) * var(--text-scale, 1)),
+      max(var(--type-min), calc(var(--count-room) / var(--count-em)))
+    );
     line-height: 1.15;
     letter-spacing: 0;
     font-variant-numeric: tabular-nums;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .ctrl-strip-row,
   .ctrl-row {
     gap: var(--tile-gap);
   }
 
-  .set-single-label {
+  // The first row: the printing, after Flip's slot when the card has a back.
+  > :is(.set-single-label, .set-select-menu) {
     box-sizing: border-box;
+    width: auto;
     min-height: var(--ctl-h);
   }
 
-  @include tile-upto($tile-strip-wide) {
+  // A lone printing ("PLST #2XM-1234") breaks between words and steps down like a count, so
+  // its longest word, about four capitals, fits beside Flip.
+  > .set-single-label {
+    height: var(--ctl-h);
+    font-size: min(
+      calc(var(--type-min) * var(--text-scale, 1)),
+      max(var(--type-min), calc((100cqi - var(--ctl-h) - 11 * var(--tile-gap)) / 3))
+    );
+    line-height: 1.15;
+    white-space: normal;
+    text-align: center;
+    text-overflow: clip;
+  }
+
+  @include tile-strip-upto($tile-strip-wide, 4) {
     .ctrl-strip-row {
       flex-direction: column;
       align-items: stretch;
-      gap: var(--tile-gap);
     }
   }
 
-  // Two 36 px buttons leave a count no room for its glyph here. The row order (normal over
-  // foil, as everywhere), the foil row's colour and the pill above it still say which is which.
-  @include tile-upto($tile-strip-set) {
-    .set-single-label,
-    .set-select-menu,
+  // The row order (normal over foil, as everywhere) and the foil count's colour say which is
+  // which where the glyph has no room.
+  @include tile-strip-upto($tile-strip-set) {
     .ctrl-glyph {
       display: none;
     }
+    .ctrl-row {
+      gap: 0;
+    }
   }
 
-  @include tile-upto($tile-strip-min) {
-    display: none;
+  @include tile-strip-upto($tile-strip-min) {
+    top: calc(#{$tile-name-line} + 2 * var(--tile-gap) + var(--ctl-h));
+    bottom: auto;
+    // Over the tile's 1 px border, so 84 px holds two 36 px columns.
+    left: -1px;
+    right: -1px;
+    height: auto;
+    border-bottom: 1px solid var(--border-dim);
+    border-radius: 0 0 var(--ctl-radius) var(--ctl-radius);
+    // It covers the tile below, so it rises a step rather than the strip's full height.
+    transform: translateY(calc(2 * var(--tile-gap)));
+
+    > :is(.set-single-label, .set-select-menu) {
+      display: none;
+    }
+
+    .ctrl-strip-row {
+      flex-direction: row;
+      align-items: flex-start;
+    }
+
+    .ctrl-row {
+      flex: 1;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      gap: var(--tile-gap);
+    }
+
+    .ctrl-btn {
+      width: auto;
+    }
+
+    .ctrl-label {
+      flex: none;
+    }
   }
+
+  @include tile-strip-upto($tile-strip-pair) {
+    .ctrl-strip-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+}
+
+.card-tile:has(.ct-flip) .card-bottom > :is(.set-single-label, .set-select-menu) {
+  margin-left: calc(var(--ctl-h) + var(--tile-gap));
 }
 
 .card-tile.is-selectable .card-bottom {
   display: none;
 }
 
-// The pills start under the printed name line, which holds the mana cost on the right. When
-// the tile carries Flip they keep out of its column on the left, wrapping instead.
+// The pills start under the printed name line, which holds the mana cost on the right, and
+// wrap leftwards. Flip sits low at rest; the strip that covers them repeats the counts.
 .card-tile .tile-badges {
   top: calc(#{$tile-name-line} + var(--tile-gap));
   left: var(--tile-gap);
   right: var(--tile-gap);
   flex-wrap: wrap;
   justify-content: flex-end;
-}
 
-.card-tile:has(.ct-flip):not(.is-selectable) .tile-badges {
-  left: calc(2 * var(--tile-gap) + var(--ctl-h));
+  // At 12 px a pill can be wider than a 56 px tile ("12 etched"): it breaks between words.
+  .qty-pill {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
 
-  @include tile-upto($tile-strip-min) {
-    left: var(--tile-gap);
+  // Three pills of four digits fill a 56 px tile's 80 px art: they start on the name line's
+  // edge, so the last one ends inside the art (8 + 18 + 2 + 18 + 2 + 30 = 78 px).
+  @include tile-upto($tile-strip-pair) {
+    top: $tile-name-line;
   }
 }
 
 .card-tile:hover .card-bottom,
 .card-tile:focus-within .card-bottom {
   @include tile-hover-strip-visible;
+}
+
+@include can-hover {
+  // The raised tile sits over its neighbours, so a narrow strip can run down over the next row.
+  .card-wrap:is(:hover, :focus-within) {
+    overflow: visible;
+    z-index: 8;
+  }
+
+  @include tile-strip-upto($tile-strip-min) {
+    .card-tile:is(:hover, :focus-within) {
+      overflow: visible;
+    }
+  }
 }
 
 // A tap leaves a sticky :hover behind on a touch screen, which would slide up the
