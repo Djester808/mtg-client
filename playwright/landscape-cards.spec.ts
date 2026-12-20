@@ -2,7 +2,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
-import { expect, fonts, openRoute, routeFixtures, sweep, test } from './support/kit';
+import {
+  expect,
+  fonts,
+  openRoute,
+  routeFixtures,
+  sweep,
+  test,
+  type Face,
+  type TextScale,
+} from './support/kit';
 
 // A phone held sideways is in the baseline (MtgEngine#534). At 667 x 375 by touch the binder's
 // header, five actions, search field and Filters row filled the whole height under the
@@ -22,10 +31,51 @@ const LANDSCAPE = [
   { width: 932, height: 430 },
 ];
 
+/** A face and a text size, as the reader's settings and CI's runner draw them. */
+interface Look {
+  face: Face;
+  scale: TextScale;
+}
+
+/**
+ * Default text in CI's face, on every page at every size: Linux draws both system-ui stacks in
+ * DejaVu Sans, about 18% wider than Segoe UI, and at 932 x 430 the deck's header wrapped there
+ * and nowhere else.
+ */
+const DEFAULT_LOOK: Look = { face: 'dejavu', scale: 1 };
+
+/**
+ * Default text, then 200% text in CI's face and in the system one. At 200% the deck's board
+ * switch stacked three rows high and its five drawer buttons took a row each beside the rail,
+ * so it opened on no card (MtgEngine#555). The project's own size is checked at default text.
+ */
+const LARGE_TEXT_LOOKS: Look[] = [
+  DEFAULT_LOOK,
+  { face: 'dejavu', scale: 2 },
+  { face: 'system', scale: 2 },
+];
+
 const binder = fixture('collection-detail');
 const deck = fixture('deck-detail');
 
-const HOSTS = [
+interface Host {
+  name: string;
+  /** A card on the page, in reading order. */
+  card: string;
+  /** The card modal's name: what a tap on that card opens. */
+  title: string;
+  /** How a mouse opens it. */
+  mouseOpen: 'click' | 'dblclick';
+  route: { id: string; path: string; ready: string };
+  /** The looks it is opened in at the landscape sizes. 200% text on the binder and the forum
+   * post is MtgEngine#573 and #574. */
+  looks: Look[];
+  /** Controls that make room for the cards by moving off their column: each must stay
+   * reachable, scrolled to and not covered. */
+  controls?: string;
+}
+
+const HOSTS: Host[] = [
   {
     name: 'collection',
     card: 'app-card-tile .ct-art',
@@ -36,6 +86,7 @@ const HOSTS = [
       path: '/collection/' + binder.id,
       ready: '.detail-header .back-btn',
     },
+    looks: [DEFAULT_LOOK],
   },
   {
     name: 'deck',
@@ -44,6 +95,9 @@ const HOSTS = [
     // The deck's single click shows the card's text instead.
     mouseOpen: 'dblclick',
     route: { id: 'deck-detail', path: '/deck/' + deck.id, ready: '.detail-header .back-btn' },
+    looks: LARGE_TEXT_LOOKS,
+    // The three boards and the five drawer buttons, wherever the page puts them.
+    controls: 'app-deck-detail :is(.board-row, .detail-header) :is(.board-tab, .tool-btn)',
   },
   {
     name: 'forum',
@@ -51,9 +105,9 @@ const HOSTS = [
     title: deck.cards[0].cardDetails.name,
     mouseOpen: 'click',
     route: { id: 'forum-post', path: `/forum/${FORUM_POST}`, ready: '.copy-deck-btn' },
+    looks: [DEFAULT_LOOK],
   },
-] as const;
-type Host = (typeof HOSTS)[number];
+];
 
 /** A thumb's width (styles/_breakpoints $tap-min): the least of a card that counts as shown. */
 const TAP_MIN = 44;
@@ -95,6 +149,28 @@ async function firstCardShows(page: Page, host: Host, where: string) {
   expect(await covering(card), `${host.name}'s first card is covered at ${where}`).toBeNull();
 }
 
+/**
+ * Every control the selector names is drawn, and once scrolled to it is on screen with its
+ * centre uncovered: making room for the cards hides nothing (MtgEngine#555).
+ */
+async function controlsReachable(page: Page, selector: string, where: string) {
+  const controls = page.locator(selector);
+  // Three boards and five drawer buttons.
+  await expect(controls, `controls drawn at ${where}`).toHaveCount(8);
+  for (const control of await controls.all()) {
+    const name = (await control.textContent())!.trim().replace(/\s+/g, ' ');
+    const blocked = await control.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.top < 0 || r.bottom > innerHeight) return 'off screen';
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (hit && el.contains(hit)) return null;
+      return hit ? `covered by ${hit.tagName.toLowerCase()}.${hit.classList[0] ?? ''}` : 'nothing';
+    });
+    expect(blocked, `${name} at ${where}`).toBeNull();
+  }
+}
+
 for (const host of HOSTS) {
   test(`the ${host.name} page shows its cards and opens the first one`, async ({
     page,
@@ -105,24 +181,32 @@ for (const host of HOSTS) {
       r.fulfill({ contentType: 'application/json', body: forumPost() }),
     );
     await openRoute(page, context, { ...host.route, signedIn: true });
-    // CI's face on every machine: at 932 x 430 the deck's header wrapped there and nowhere else.
-    await fonts(page, 'dejavu');
     const dialog = page.getByRole('dialog', { name: host.title });
     // Touch is the project's own setting (hasTouch), never inferred from its name.
     const touch = info.project.use.hasTouch;
-    await sweep(page, {
-      widths: [page.viewportSize()!, ...(touch ? LANDSCAPE : [])],
-      each: async ({ where }) => {
-        await firstCardShows(page, host, where);
-        // On its name line, where it was shown: the rest of a deck card is under the next one.
-        const first = page.locator(host.card).first();
-        const position = { x: (await first.boundingBox())!.width / 2, y: 8 };
-        if (touch) await first.tap({ position });
-        else await first[host.mouseOpen]({ position });
-        await expect(dialog, `${host.name}'s first card opens at ${where}`).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(dialog).toBeHidden();
-      },
-    });
+    const views = [{ size: page.viewportSize()!, look: DEFAULT_LOOK }];
+    if (touch)
+      for (const size of LANDSCAPE) for (const look of host.looks) views.push({ size, look });
+    for (const { size, look } of views) {
+      await fonts(page, look.face);
+      const face = look.face === 'dejavu' ? 'DejaVu Sans' : 'the system face';
+      await sweep(page, {
+        widths: [size],
+        scales: [look.scale],
+        each: async (step) => {
+          const where = `${step.where} in ${face}`;
+          await firstCardShows(page, host, where);
+          // On its name line, where it was shown: the rest of a deck card is under the next one.
+          const first = page.locator(host.card).first();
+          const position = { x: (await first.boundingBox())!.width / 2, y: 8 };
+          if (touch) await first.tap({ position });
+          else await first[host.mouseOpen]({ position });
+          await expect(dialog, `${host.name}'s first card opens at ${where}`).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+          if (host.controls) await controlsReachable(page, host.controls, where);
+        },
+      });
+    }
   });
 }

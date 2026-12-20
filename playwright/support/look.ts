@@ -11,8 +11,11 @@ export interface Look {
 /** DejaVu Sans is CI's system font, about 18% wider than Segoe UI. */
 export const DEJAVU_200: Look = { font: "'DejaVu Sans'", scale: 2 };
 
-/** The faces a run can draw in. CI's Linux runner draws the system stack as DejaVu Sans. */
-const FACES = { dejavu: "'DejaVu Sans'" } as const;
+/**
+ * The faces a run can draw in. CI's Linux runner draws the system stack as DejaVu Sans;
+ * `system` takes the override off again and leaves the app's own stack.
+ */
+const FACES = { dejavu: "'DejaVu Sans'", system: '' } as const;
 export type Face = keyof typeof FACES;
 
 /**
@@ -20,19 +23,34 @@ export type Face = keyof typeof FACES;
  * stylesheet reads (overriding only the body face showed 87 px locally against 40 px on CI,
  * #173). The sheet is adopted by the open document now and, through an init script, by every
  * document the page loads later, so it holds across `goto` and reloads. `!important` keeps an
- * inline token from winning. Then checks, by computed style, that an element set in each
- * token draws the face, and that the face is installed: a missing font falls back silently.
+ * inline token from winning. Each call rewrites the one sheet, so the last face asked for is
+ * the one drawn. Then checks, by computed style, that an element set in each token draws the
+ * face, and that the face is installed: a missing font falls back silently.
  * Call it before or after the page opens.
  */
 export async function fonts(page: Page, face: Face): Promise<void> {
   const family = FACES[face];
   const adopt = (f: string) => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`:root { --font-body: ${f} !important; --font-display: ${f} !important; }`);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    const doc = document as Document & { kitFace?: CSSStyleSheet };
+    if (!doc.kitFace) {
+      doc.kitFace = new CSSStyleSheet();
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, doc.kitFace];
+    }
+    doc.kitFace.replaceSync(
+      f ? `:root { --font-body: ${f} !important; --font-display: ${f} !important; }` : '',
+    );
   };
   await page.addInitScript(adopt, family);
   await page.evaluate(adopt, family);
+  if (!family) {
+    const drawn = await page.evaluate(() =>
+      ['--font-body', '--font-display'].map((t) =>
+        getComputedStyle(document.documentElement).getPropertyValue(t).trim(),
+      ),
+    );
+    expect(drawn, 'both font tokens back to the app stack').not.toContain("'DejaVu Sans'");
+    return;
+  }
   const drawn = await page.evaluate(async (f) => {
     await document.fonts.ready;
     const drawnIn = (token: string) => {

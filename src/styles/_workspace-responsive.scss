@@ -40,6 +40,20 @@
   }
 }
 
+/// The deck's drawer buttons as full rows: whole buttons wrap, each row's buttons share its
+/// width, and a label never breaks. On a portrait phone and in the short-landscape rail.
+@mixin drawer-buttons-rows {
+  flex: 1 1 100%;
+  justify-content: stretch;
+  margin-left: 0;
+  > .tool-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: $tap-min;
+    padding: 0 8px;
+  }
+}
+
 /// A header's title on a row of its own under the back button.
 @mixin title-own-row {
   grid-column: 1 / -1;
@@ -295,6 +309,15 @@
         grid-column: 1 / -1;
       }
     }
+    // Two columns need each to hold the widest label, Insights or Export with its caret (about
+    // 0.9em + 5.9ch + 34px a button): 1.8em + 11.8ch + 76px for the pair and the gap. Below that
+    // (the largest text on a 320 px phone) the actions stack one to a row, each whole
+    // (MtgEngine#575): in two columns Insights overflowed its cell on both sides and read "nsights".
+    @container header-actions (width < calc(1.8em + 11.8ch + 76px)) {
+      app-collection-detail .detail-shell > .detail-header .header-actions {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
     @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
       // Five buttons go three over two. Six columns with every button spanning three draw
       // the same two equal columns as the base grid, so only a first child with four
@@ -424,15 +447,7 @@
         flex-basis: 100%;
       }
       .vbar-panel-btns {
-        flex: 1 1 100%;
-        justify-content: stretch;
-        margin-left: 0;
-      }
-      .tool-btn {
-        flex: 1 1 auto;
-        justify-content: center;
-        min-height: $tap-min;
-        padding: 0 8px;
+        @include drawer-buttons-rows;
       }
       app-card-grid-filters.filter-bar {
         --cgf-sticky-top: 0px;
@@ -541,6 +556,27 @@
       > * {
         flex: 1 1 auto;
         justify-content: center;
+      }
+    }
+    // The board switch and the drawer buttons join the rail under them (deck-detail
+    // `toolsInRail`, MtgEngine#555). Over the cards at 200% text the switch stacked three rows
+    // high and the five buttons took one row each, and the deck opened on no card. In the rail
+    // they take full rows, the buttons sharing theirs as on a portrait phone; a rail taller
+    // than the screen scrolls the page while the cards stay pinned beside it.
+    app-deck-detail > .detail-shell > .detail-header {
+      > app-board-switch,
+      > .vbar-panel-btns {
+        grid-column: 1 / -1;
+        flex: 1 1 100%;
+        order: 6;
+        min-width: 0;
+      }
+      > app-board-switch {
+        grid-row: 5;
+      }
+      > .vbar-panel-btns {
+        @include drawer-buttons-rows;
+        grid-row: 6;
       }
     }
     @include upto($bp-nav) {

@@ -11,6 +11,10 @@
 .delete-post-btn,
 .comment-action-btn {
   @include ctl-button;
+  // At 200% text on a 320 px phone "← Community Decks" and "Copy to My Decks" are wider than
+  // the screen: the label wraps inside the button instead (MtgEngine#575).
+  @include ctl-wrap;
+  max-width: 100%;
 }
 
 .detail-shell {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openFirstCard } from './support/open-card-modal';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
@@ -340,8 +340,11 @@ test('the profile tabs show the chosen tab', async ({ page, context }) => {
   await expectUnderlineShows(page.locator('.up-tabs'), 'profile tabs');
 });
 
-/** A saved Build with AI draft at the review step: three cards, one per tab. */
-function reviewDraft() {
+/**
+ * A saved Build with AI draft at the review step: three cards, one per tab, and `extra` more,
+ * spread over the tabs, when a test needs the list to be taller than the screen.
+ */
+function reviewDraft(extra = 0) {
   const card = (n: number, typeLine: string) => ({
     oracleId: `oracle-${n}`,
     name: `Card ${n}`,
@@ -364,7 +367,14 @@ function reviewDraft() {
     plan: {
       commanderOracleId: 'oracle-cmd',
       commanderName: 'Ezuri',
-      cards: [card(1, 'Basic Land — Forest'), card(2, 'Creature — Elf'), card(3, 'Instant')],
+      cards: [
+        card(1, 'Basic Land — Forest'),
+        card(2, 'Creature — Elf'),
+        card(3, 'Instant'),
+        ...Array.from({ length: extra }, (_, i) =>
+          card(10 + i, ['Basic Land — Forest', 'Creature — Elf', 'Instant'][i % 3]),
+        ),
+      ],
       mainTarget: 99,
       mainShortfall: 96,
       cardsSkipped: 0,
@@ -464,4 +474,178 @@ for (const scheme of ['light', 'dark'] as const)
     // ... and a filled chosen control (ctl-chosen-forced).
     await openRoute(page, context, { id: 'lc', path: '/tools/life-counter', ready: '.setup' });
     await expectRingShows(page.locator('.chip-row .pick.active').first(), 'player count');
+  });
+
+/**
+ * MtgEngine#576. A bar that sticks over scrolling content must paint an opaque system fill in
+ * forced colours: the mode drops every `background-image`, so a gradient fade leaves the bar
+ * clear and the list shows through its buttons. It also gets an edge in the text colour, the
+ * cue that marks where the content ends and needs no colour of its own.
+ */
+async function expectBarPaintsCanvas(bar: Locator, edge: 'top' | 'bottom' | null, what: string) {
+  const seen = await bar.evaluate((el, side) => {
+    const system = (keyword: string) => {
+      const probe = document.createElement('i');
+      probe.style.color = keyword;
+      el.append(probe);
+      const rgb = getComputedStyle(probe).color;
+      probe.remove();
+      return rgb;
+    };
+    const s = getComputedStyle(el);
+    const line =
+      side === 'top'
+        ? [s.borderTopStyle, s.borderTopWidth, s.borderTopColor]
+        : [s.borderBottomStyle, s.borderBottomWidth, s.borderBottomColor];
+    // A bar that pins under another one has no edge of its own to draw.
+    return {
+      fill: s.backgroundColor,
+      image: s.backgroundImage,
+      line: line.join(' '),
+      canvas: system('Canvas'),
+      canvasText: system('CanvasText'),
+    };
+  }, edge);
+  expect.soft(seen.fill, `${what}: opaque Canvas fill`).toBe(seen.canvas);
+  expect.soft(seen.image, `${what}: no image fill`).toBe('none');
+  if (edge)
+    expect
+      .soft(seen.line, `${what}: ${edge} edge in the text colour`)
+      .toBe(`solid 1px ${seen.canvasText}`);
+}
+
+type Clip = { x: number; y: number; width: number; height: number };
+
+/** How many pixels of a screenshot of `clip` are not the colour `rgb`. */
+async function pixelsNot(page: Page, clip: Clip, rgb: string): Promise<number> {
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(
+    async ([data, want]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const [r, gr, b] = want.match(/\d+/g)!.map(Number);
+      const px = g.getImageData(0, 0, img.width, img.height).data;
+      let off = 0;
+      for (let i = 0; i < px.length; i += 4)
+        if (px[i] !== r || px[i + 1] !== gr || px[i + 2] !== b) off++;
+      return off;
+    },
+    [png, rgb] as const,
+  );
+}
+
+for (const scheme of ['light', 'dark'] as const)
+  test(`the Build with AI accept bar hides the list under it on a ${scheme} high-contrast page`, async ({
+    page,
+    context,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+    await context.addInitScript((draft) => {
+      localStorage.setItem(
+        'compleat.draft.v1.fixture-planeswalker.builder.current',
+        JSON.stringify(draft),
+      );
+    }, reviewDraft(60));
+    const api = await openRoute(page, context, {
+      id: 'build',
+      path: '/deck/build',
+      ready: '.ab-accept',
+      signedIn: true,
+    });
+    await settle(page);
+    const bar = page.locator('.ab-accept');
+    const dir = process.env['CAPTURE_DIR'];
+    if (dir) await page.screenshot({ path: `${dir}/accept-bar-${scheme}.png` });
+    await expectBarPaintsCanvas(bar, 'top', 'accept bar');
+
+    // The list runs on under the bar (else this proves nothing), and none of it shows: with
+    // the buttons hidden, every pixel inside the bar below its edge is the page's Canvas.
+    const { clip, canvas, listUnder } = await bar.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const edge = parseFloat(getComputedStyle(el).borderTopWidth);
+      const probe = document.createElement('i');
+      probe.style.color = 'Canvas';
+      el.append(probe);
+      const rgb = getComputedStyle(probe).color;
+      probe.remove();
+      const under = document
+        .elementsFromPoint(r.left + 4, r.top + r.height / 2)
+        .some((e) => !el.contains(e) && e.closest('.ab-list'));
+      el.querySelectorAll('button').forEach((b) => (b.style.visibility = 'hidden'));
+      return {
+        clip: { x: r.left, y: r.top + edge, width: r.width, height: r.height - edge },
+        canvas: rgb,
+        listUnder: under,
+      };
+    });
+    expect(listUnder, 'the review list scrolls under the bar').toBe(true);
+    expect(await pixelsNot(page, clip, canvas), 'pixels in the bar that are not Canvas').toBe(0);
+    noUnansweredApi(api);
+  });
+
+/** Every other bar that sticks or is fixed over content that scrolls under it. */
+for (const scheme of ['light', 'dark'] as const)
+  test(`the other pinned bars paint Canvas on a ${scheme} high-contrast page`, async ({
+    page,
+    context,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+    for (const [url, json] of [
+      ['**/api/preferences', {}],
+      ['**/api/collections/owned', []],
+      ['**/api/collections/*/filter-choices', { types: [], tags: [] }],
+      ['**/api/storage-locations', []],
+      ['**/api/cards/*/printings', []],
+    ] as const)
+      await page.route(url, (r) => r.fulfill({ json }));
+    // The navbar and the community tab row, pinned over every page and the forum.
+    await openRoute(page, context, {
+      id: 'forum',
+      path: '/community/forum',
+      ready: 'app-forum-list .post-card, app-forum-list .post-row',
+    });
+    await expectBarPaintsCanvas(page.locator('.top-bar'), 'bottom', 'navbar');
+    await expectBarPaintsCanvas(page.locator('.community-tabs'), 'bottom', 'community tabs');
+    // The deck's board row and filter bar.
+    await openRoute(page, context, {
+      id: 'deck-detail',
+      path: DECK,
+      ready: '.tool-btn',
+      signedIn: true,
+    });
+    await expectBarPaintsCanvas(page.locator('.board-row').first(), null, 'board row');
+    await expectBarPaintsCanvas(
+      page.locator('app-card-grid-filters').first(),
+      null,
+      'deck filters',
+    );
+    // The collection's selection dock.
+    await openRoute(page, context, {
+      id: 'collection-detail',
+      path: '/collection/' + binder.id,
+      ready: '.card-wrap',
+      signedIn: true,
+    });
+    await expectBarPaintsCanvas(
+      page.locator('app-card-grid-filters').first(),
+      null,
+      'binder filters',
+    );
+    await page.locator('.collection-select').press('Enter');
+    await expectBarPaintsCanvas(page.locator('app-collection-select-bar'), null, 'selection dock');
+    // The account page's save bar, fixed to the bottom once a field changes.
+    await openRoute(page, context, {
+      id: 'account',
+      path: '/account',
+      ready: '.pe-input',
+      signedIn: true,
+    });
+    await page.locator('.pe-input').first().fill('Changed name');
+    await expectBarPaintsCanvas(page.locator('.pe-savebar'), 'top', 'account save bar');
   });

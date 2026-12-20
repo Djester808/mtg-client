@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/popup-menu' as *;
 
@@ -135,6 +136,7 @@ $nav-roomy: unquote('(width >= #{$bp-wide}) and (width >= #{$nav-fit-roomy})');
   background: rgba(8, 8, 8, 0.85);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-dim);
+  @include bar-opaque-forced(bottom);
 
   @include nav-roomy {
     padding: var(--safe-top) calc(#{$nav-pad-roomy} + var(--safe-right)) 0

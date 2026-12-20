@@ -56,6 +56,20 @@ test.describe('helpers', () => {
     );
   });
 
+  test('fonts back to system takes the DejaVu override off, and keeps it off after a reload', async ({
+    page,
+    context,
+  }) => {
+    await fonts(page, 'dejavu');
+    await openRoute(page, context, home);
+    await fonts(page, 'system');
+    const app = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    for (const token of ['--font-body', '--font-display'])
+      expect(await drawnIn(page, token), token).toBe(app);
+    await page.reload();
+    expect(await drawnIn(page, '--font-display'), 'after a reload').toBe(app);
+  });
+
   test('textScale writes the reader setting the way the app does, and takes it back', async ({
     page,
     context,
@@ -75,12 +89,13 @@ test.describe('helpers', () => {
     expect(await read()).toEqual({ body: before.body, large: false });
   });
 
-  test('settle waits for a finite animation and not for an endless one', async ({ page }) => {
+  test('settle waits for a slow finite animation and not for an endless one', async ({ page }) => {
     await page.setContent(`
       <div id="once" style="width: 10px; height: 10px"></div>
       <div id="spin" style="width: 10px; height: 10px"></div>`);
     await page.evaluate(() => {
-      document.getElementById('once')!.animate({ opacity: [0, 1] }, 400);
+      // Slow but finite, behind a delay: still waited for.
+      document.getElementById('once')!.animate({ opacity: [0, 1] }, { duration: 1500, delay: 300 });
       document
         .getElementById('spin')!
         .animate({ opacity: [0, 1] }, { duration: 400, iterations: Infinity });

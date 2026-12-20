@@ -191,6 +191,11 @@
           <i class="bi bi-check2-circle"></i> Published
         </a>
       </div>
+      <ng-container
+        *ngIf="toolsInRail && !swapMode"
+        [ngTemplateOutlet]="boardTools"
+        [ngTemplateOutletContext]="{ $implicit: deck }"
+      ></ng-container>
     </ng-container>
 
     <ng-template #loadingHeader>
@@ -501,60 +506,11 @@
       <!-- Board tabs + deck tools share one line. The tools used to live in the
            validation bar, which only renders for commander decks — so on every other
            format there was no Add Cards button at all. -->
-      <div class="board-row" appHeightVar="--deck-head-h">
-        <app-board-switch
-          *ngIf="viewMode !== 'free'"
-          [boards]="allBoards"
-          [counts]="boardCounts(deck)"
-          [active]="activeBoard"
-          [bumped]="bumpedBoard"
-          (activeChange)="activeBoard = $event"
-        ></app-board-switch>
-        <div class="vbar-panel-btns">
-          <button
-            class="tool-btn"
-            [class.is-active]="showSidePanel && sideTab === 'stats'"
-            (click)="openSidePanel('stats')"
-            title="Stats"
-          >
-            <i class="bi bi-bar-chart-line"></i><span>Stats</span>
-          </button>
-          <button
-            class="tool-btn tool-btn--cmdr"
-            [class.is-active]="showSidePanel && sideTab === 'commander'"
-            [class.is-bumped]="commanderBumped"
-            (click)="openSidePanel('commander')"
-            title="Commander"
-          >
-            <i class="bi bi-person-badge"></i><span>Commander</span>
-          </button>
-          <button
-            class="tool-btn tool-btn--mana"
-            [class.is-active]="showManaSuggestPanel"
-            (click)="toggleManaSuggestPanel()"
-            title="Mana analysis"
-          >
-            <i class="bi bi-droplet-half"></i><span>Mana</span>
-          </button>
-          <button
-            class="tool-btn tool-btn--suggest"
-            appNeedsConnection
-            [class.is-active]="showSuggestionsPanel"
-            (click)="toggleSuggestionsPanel()"
-            title="Card suggestions"
-          >
-            <i class="bi bi-stars"></i><span>Suggest</span>
-          </button>
-          <button
-            class="tool-btn tool-btn--refine"
-            appNeedsConnection
-            [class.is-active]="showRefinePanel"
-            (click)="toggleRefinePanel()"
-            title="Refine deck"
-          >
-            <i class="bi bi-wrench-adjustable"></i><span>Refine</span>
-          </button>
-        </div>
+      <div class="board-row" *ngIf="!toolsInRail" appHeightVar="--deck-head-h">
+        <ng-container
+          [ngTemplateOutlet]="boardTools"
+          [ngTemplateOutletContext]="{ $implicit: deck }"
+        ></ng-container>
       </div>
 
       <!-- Filter bar — app-card-grid-filters, shared with the collection grid. Group By,
@@ -961,30 +917,34 @@
                   ></button>
                   <span class="list-qty">{{ cardCount(card) }}</span>
                   <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
-                  <app-mana-cost
-                    *ngIf="card.cardDetails?.manaCost"
-                    [cost]="card.cardDetails!.manaCost"
-                    class="list-mana"
-                  ></app-mana-cost>
-                  <div class="list-actions" (click)="$event.stopPropagation()">
-                    <button
-                      type="button"
-                      class="list-btn list-dec"
-                      appNeedsConnection
-                      [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
-                      (click)="decrement(card)"
-                    >
-                      −
-                    </button>
-                    <button
-                      type="button"
-                      class="list-btn list-inc"
-                      appNeedsConnection
-                      [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
-                      (click)="increment(card)"
-                    >
-                      +
-                    </button>
+                  <div class="list-end">
+                    <app-mana-cost
+                      *ngIf="card.cardDetails?.manaCost"
+                      [cost]="card.cardDetails!.manaCost"
+                      class="list-mana"
+                    ></app-mana-cost>
+                    <div class="list-actions" (click)="$event.stopPropagation()">
+                      <button
+                        type="button"
+                        class="list-btn list-dec"
+                        appNeedsConnection
+                        [attr.aria-label]="
+                          'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
+                        "
+                        (click)="decrement(card)"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        class="list-btn list-inc"
+                        appNeedsConnection
+                        [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+                        (click)="increment(card)"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 </div>
               </ng-container>
@@ -1206,30 +1166,34 @@
                   ></button>
                   <span class="list-qty">1</span>
                   <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
-                  <app-mana-cost
-                    *ngIf="card.cardDetails?.manaCost"
-                    [cost]="card.cardDetails!.manaCost"
-                    class="list-mana"
-                  ></app-mana-cost>
-                  <div class="list-actions" (click)="$event.stopPropagation()">
-                    <button
-                      type="button"
-                      class="list-btn list-dec"
-                      appNeedsConnection
-                      [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
-                      (click)="freeDecrement(card, col.id)"
-                    >
-                      −
-                    </button>
-                    <button
-                      type="button"
-                      class="list-btn list-inc"
-                      appNeedsConnection
-                      [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
-                      (click)="freeIncrement(card, col.id)"
-                    >
-                      +
-                    </button>
+                  <div class="list-end">
+                    <app-mana-cost
+                      *ngIf="card.cardDetails?.manaCost"
+                      [cost]="card.cardDetails!.manaCost"
+                      class="list-mana"
+                    ></app-mana-cost>
+                    <div class="list-actions" (click)="$event.stopPropagation()">
+                      <button
+                        type="button"
+                        class="list-btn list-dec"
+                        appNeedsConnection
+                        [attr.aria-label]="
+                          'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
+                        "
+                        (click)="freeDecrement(card, col.id)"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        class="list-btn list-inc"
+                        appNeedsConnection
+                        [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+                        (click)="freeIncrement(card, col.id)"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <div
@@ -1886,6 +1850,65 @@
       (click)="colId ? freeIncrement(card, colId) : increment(card)"
     >
       +
+    </button>
+  </div>
+</ng-template>
+
+<!-- The board switch and the drawer buttons. In the board row above the cards on every screen
+     but a short landscape one, where they join the header rail under Export and Publish
+     (toolsInRail, MtgEngine#555). Declared here, at the top level, so both places reach it. -->
+<ng-template #boardTools let-deck>
+  <app-board-switch
+    *ngIf="viewMode !== 'free'"
+    [boards]="allBoards"
+    [counts]="boardCounts(deck)"
+    [active]="activeBoard"
+    [bumped]="bumpedBoard"
+    (activeChange)="activeBoard = $event"
+  ></app-board-switch>
+  <div class="vbar-panel-btns">
+    <button
+      class="tool-btn"
+      [class.is-active]="showSidePanel && sideTab === 'stats'"
+      (click)="openSidePanel('stats')"
+      title="Stats"
+    >
+      <i class="bi bi-bar-chart-line"></i><span>Stats</span>
+    </button>
+    <button
+      class="tool-btn tool-btn--cmdr"
+      [class.is-active]="showSidePanel && sideTab === 'commander'"
+      [class.is-bumped]="commanderBumped"
+      (click)="openSidePanel('commander')"
+      title="Commander"
+    >
+      <i class="bi bi-person-badge"></i><span>Commander</span>
+    </button>
+    <button
+      class="tool-btn tool-btn--mana"
+      [class.is-active]="showManaSuggestPanel"
+      (click)="toggleManaSuggestPanel()"
+      title="Mana analysis"
+    >
+      <i class="bi bi-droplet-half"></i><span>Mana</span>
+    </button>
+    <button
+      class="tool-btn tool-btn--suggest"
+      appNeedsConnection
+      [class.is-active]="showSuggestionsPanel"
+      (click)="toggleSuggestionsPanel()"
+      title="Card suggestions"
+    >
+      <i class="bi bi-stars"></i><span>Suggest</span>
+    </button>
+    <button
+      class="tool-btn tool-btn--refine"
+      appNeedsConnection
+      [class.is-active]="showRefinePanel"
+      (click)="toggleRefinePanel()"
+      title="Refine deck"
+    >
+      <i class="bi bi-wrench-adjustable"></i><span>Refine</span>
     </button>
   </div>
 </ng-template>
