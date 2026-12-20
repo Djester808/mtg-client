@@ -16,6 +16,7 @@ import { describeHttpError } from '../../utils/http-error.utils';
 import { LifeCounterService } from './life-counter.service';
 import { PlayerPanelComponent } from './player-panel/player-panel.component';
 import { SeatSheetComponent } from './seat-sheet/seat-sheet.component';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 /** Above six seats the numbers have to shrink for the panels to hold anything else. */
 const DENSE_FROM = 6;
@@ -35,7 +36,14 @@ const DENSE_FROM = 6;
 @Component({
   selector: 'app-life-counter',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, PlayerPanelComponent, SeatSheetComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    PlayerPanelComponent,
+    SeatSheetComponent,
+    TabKeysDirective,
+  ],
   templateUrl: './life-counter.component.html',
   styleUrls: ['./life-counter.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

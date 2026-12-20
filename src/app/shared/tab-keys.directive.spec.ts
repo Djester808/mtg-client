@@ -89,7 +89,9 @@ describe('TabKeysDirective', () => {
   });
 
   it('ignores other keys, and keys pressed on something that is not a tab', () => {
+    // Tabs run in a line, so Up and Down are not theirs (a radio group answers them).
     expect(press('ArrowDown').defaultPrevented).toBeFalse();
+    expect(press('ArrowUp').defaultPrevented).toBeFalse();
     expect(press('Enter').defaultPrevented).toBeFalse();
     expect(focused()).toBe('Lands');
 
@@ -98,5 +100,77 @@ describe('TabKeysDirective', () => {
     expect(press('ArrowRight').defaultPrevented).toBeFalse();
     expect(document.activeElement).toBe(other);
     expect(fixture.componentInstance.selected).toBe('Lands');
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [TabKeysDirective],
+  template: `
+    <div role="radiogroup" aria-label="Players" appTabKeys>
+      @for (n of counts; track n) {
+        <button
+          role="radio"
+          [disabled]="n === 3"
+          [attr.aria-checked]="chosen === n"
+          [attr.tabindex]="chosen === n ? 0 : -1"
+          (click)="chosen = n"
+        >
+          {{ n }}
+        </button>
+      }
+    </div>
+  `,
+})
+class RadiosHostComponent {
+  counts = [2, 3, 4, 5];
+  chosen = 2;
+}
+
+describe('TabKeysDirective on a radio group', () => {
+  let fixture: ComponentFixture<RadiosHostComponent>;
+
+  const press = (key: string): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(event);
+    fixture.detectChanges();
+    return event;
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [RadiosHostComponent] });
+    fixture = TestBed.createComponent(RadiosHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[role="radio"]').focus();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    (fixture.nativeElement as HTMLElement).remove();
+  });
+
+  it('ArrowDown and ArrowRight choose the next radio, skipping a disabled one', () => {
+    expect(press('ArrowDown').defaultPrevented).toBeTrue();
+    expect(fixture.componentInstance.chosen).toBe(4);
+    press('ArrowRight');
+    expect(fixture.componentInstance.chosen).toBe(5);
+  });
+
+  it('ArrowUp and ArrowLeft choose the previous radio, wrapping from the first to the last', () => {
+    expect(press('ArrowUp').defaultPrevented).toBeTrue();
+    expect(fixture.componentInstance.chosen).toBe(5);
+    press('ArrowLeft');
+    expect(fixture.componentInstance.chosen).toBe(4);
+  });
+
+  it('keeps one radio in the Tab order and checks the one it moved to', () => {
+    press('ArrowRight');
+    const radios: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="radio"]'),
+    );
+    expect(radios.filter((r) => r.tabIndex === 0).map((r) => r.textContent!.trim())).toEqual(['4']);
+    expect(radios.filter((r) => r.getAttribute('aria-checked') === 'true').length).toBe(1);
+    expect(document.activeElement).toBe(radios[2]);
   });
 });
