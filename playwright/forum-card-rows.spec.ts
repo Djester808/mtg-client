@@ -47,6 +47,58 @@ test('every card row is a 44 px tap target by touch or below the phone breakpoin
   noUnansweredApi(api);
 });
 
+// A long name and a two-digit count at 200% text: the name ellipsizes inside the page instead of
+// holding the column wider than the phone (which pushed the mana cost off the right edge), and the
+// count keeps its own column instead of running into the name.
+test('a long name and a two-digit count keep the mana cost on screen and the count clear of the name', async ({
+  page,
+  context,
+}) => {
+  await page.route(`**/api/forum/${FORUM_POST}*`, (r) => {
+    const post = JSON.parse(forumPost()) as {
+      cards: { quantity: number; cardDetails: { name: string } }[];
+    };
+    post.cards[0].quantity = 12;
+    post.cards[0].cardDetails.name =
+      'Jace, Vryn’s Prodigy // Jace, Telepath Unbound, Elspeth Sun’s Champion';
+    r.fulfill({ contentType: 'application/json', body: JSON.stringify(post) });
+  });
+  await page.route('**/api/preferences', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{}' }),
+  );
+  await openRoute(page, context, {
+    id: 'forum-post',
+    path: `/forum/${FORUM_POST}`,
+    ready: '.card-list-section .card-row',
+    signedIn: true,
+  });
+  // CI draws both font tokens in DejaVu Sans, about 18% wider than Segoe UI.
+  await page.evaluate(() => {
+    const root = document.documentElement.style;
+    root.setProperty('--text-scale', '2');
+    root.setProperty('--font-body', '"DejaVu Sans", sans-serif');
+    root.setProperty('--font-display', '"DejaVu Sans", sans-serif');
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await page.setViewportSize({ width: 360, height: 667 });
+  const rows = await page.locator('.card-list-section .card-row').evaluateAll((els) =>
+    els.map((el) => {
+      const box = (s: string) => el.querySelector(s)?.getBoundingClientRect();
+      const qty = el.querySelector('.card-qty')!;
+      return {
+        qtyRight: box('.card-qty')!.left + qty.scrollWidth,
+        nameLeft: box('.card-name')!.left,
+        costRight: box('.card-cost')?.right ?? 0,
+        viewport: window.innerWidth,
+      };
+    }),
+  );
+  for (const r of rows) {
+    expect(r.costRight, 'mana cost inside the viewport').toBeLessThanOrEqual(r.viewport);
+    expect(r.qtyRight, 'count clear of the name').toBeLessThanOrEqual(r.nameLeft);
+  }
+});
+
 test('the centre of a card row hits that row', async ({ page, context }) => {
   await openPost(page, context);
   const rows = page.locator('.card-list-section .card-row');
