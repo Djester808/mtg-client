@@ -55,12 +55,12 @@
       <app-filter-chips
         [toggleable]="true"
         data-chips="types"
-        [chips]="choices.types()"
+        [chips]="typeChips()"
         [active]="activeTypes"
         (toggled)="filters.toggleType($event); apply()"
       ></app-filter-chips>
       <small *ngIf="offline || choices.unavailable()"
-        >Type and tag suggestions are unavailable.</small
+        >Other types and tag suggestions need a connection.</small
       >
     </div>
     <div>
