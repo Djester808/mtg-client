@@ -27,13 +27,12 @@ $short-row: 39ch;
   width: max-content;
   max-width: 100%;
 
+  // Plain centred text: "Sideboard (12)", one real space between name and count, so the
+  // stacked step below can drop the count under the name at that space.
   > .board-tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35em;
     min-width: 0;
     padding-inline: var(--ctl-pad-x-tight);
+    text-align: center;
     white-space: nowrap;
 
     @include can-hover {
@@ -53,16 +52,22 @@ $short-row: 39ch;
   font-variant-numeric: tabular-nums;
 }
 
+// On a line of its own as narrow as a phone's, the switch fills the line: a frame that
+// stops short of the edge reads as mis-sized. Wider than this it keeps its own width, so a
+// desktop board does not get a 1,000px switch.
+@container board-switch (width < 80ch) {
+  .board-tabs {
+    width: 100%;
+  }
+}
+
 // Step 1: the full names no longer fit in a row, so the row shows the short ones. The
-// suffix stays in the accessibility tree: the button is still named "Sideboard (12)".
+// suffix stays in the accessibility tree: the button is still named "Sideboard (12)". A
+// zero font size hides it in the line. The usual visually-hidden recipe takes it out of
+// the line, and Chromium then names the button "Side board (12)".
 @container board-switch (width < #{$full-row}) {
   .board-tab-suffix {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    font-size: 0;
   }
 }
 
@@ -70,11 +75,7 @@ $short-row: 39ch;
 // per line across the whole width; the thumb slides down instead of across.
 @container board-switch (width < #{$short-row}) {
   .board-tab-suffix {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
+    font-size: inherit;
   }
 
   .board-tabs {
@@ -85,9 +86,7 @@ $short-row: 39ch;
     // Last resort at the narrowest widths and largest text: the count drops under the
     // name rather than spilling past the frame. A word never breaks.
     > .board-tab {
-      flex-wrap: wrap;
-      column-gap: 0.35em;
-      row-gap: 0;
+      white-space: normal;
       padding-block: 4px;
     }
 

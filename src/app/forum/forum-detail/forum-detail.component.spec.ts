@@ -170,24 +170,32 @@ describe('ForumDetailComponent — board switch', () => {
       ],
     });
 
-  it('offers Mainboard always and another board only once it holds a card', async () => {
-    const { component } = await setup();
-    expect(component.boards(mainAndMaybe()).map((b) => b.label)).toEqual([
-      'Mainboard',
-      'Maybeboard',
-    ]);
-    const mainOnly = makePost({ cards: [] });
-    expect(component.boards(mainOnly).map((b) => b.key)).toEqual(['main']);
-  });
-
-  it('puts the thumb at the chosen board’s place among the boards shown', async () => {
+  it('offers a board only once it holds a card, and counts each board', async () => {
     const { component } = await setup();
     const post = mainAndMaybe();
-    component.activeTab = 'main';
-    expect(component.boardIndex(post)).toBe(0);
-    // Sideboard is empty, so Maybeboard is the second option, not the third.
-    component.activeTab = 'maybe';
-    expect(component.boardIndex(post)).toBe(1);
+    expect(component.boards(post)).toEqual(['main', 'maybe']);
+    expect(component.boardCounts(post)).toEqual({ main: 3, side: 0, maybe: 2 });
+    const empty = makePost({ cards: [] });
+    expect(component.boards(empty)).toEqual([]);
+  });
+
+  it('recounts when the post changes', async () => {
+    const { component } = await setup();
+    expect(component.boardCounts(mainAndMaybe()).maybe).toBe(2);
+    const more = makePost({
+      cards: [makePublicCard({ id: 'c9', quantity: 5, board: 'side' })],
+    });
+    expect(component.boards(more)).toEqual(['side']);
+    expect(component.boardCounts(more)).toEqual({ main: 0, side: 5, maybe: 0 });
+  });
+
+  it('hands the switch the same boards and counts while the post is the same', async () => {
+    // A fresh array or object on each check would re-render the switch on every change
+    // detection pass.
+    const { component } = await setup();
+    const post = mainAndMaybe();
+    expect(component.boards(post)).toBe(component.boards(post));
+    expect(component.boardCounts(post)).toBe(component.boardCounts(post));
   });
 });
 

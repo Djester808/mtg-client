@@ -478,11 +478,11 @@ class DeckDetailPage extends BasePage {
 
   /** Returns the label of the currently active board tab. */
   async getActiveBoard() {
-    const active = await this.driver.findElement(By.css('.board-tab.is-active'));
+    const active = await this.driver.findElement(By.css('.board-tab[aria-pressed="true"]'));
     return (await active.getText()).split('\n')[0].trim();
   }
 
-  /** Clicks the board tab with the given label: 'Main Deck', 'Sideboard', or 'Maybeboard'. */
+  /** Clicks the board tab with the given label: 'Mainboard', 'Sideboard', or 'Maybeboard'. */
   async switchToBoard(label) {
     const labelUpper = label.toUpperCase();
     const tabs = await this.driver.findElements(By.css('.board-tab'));
@@ -491,7 +491,7 @@ class DeckDetailPage extends BasePage {
       if (text.includes(labelUpper)) {
         await this.driver.executeScript('arguments[0].click()', tab);
         await this.driver.wait(async () => {
-          const active = await this.driver.findElement(By.css('.board-tab.is-active'));
+          const active = await this.driver.findElement(By.css('.board-tab[aria-pressed="true"]'));
           return (await active.getText()).toUpperCase().includes(labelUpper);
         }, 3000, `Board tab "${label}" did not become active`);
         return;
@@ -500,7 +500,7 @@ class DeckDetailPage extends BasePage {
     throw new Error(`Board tab "${label}" not found`);
   }
 
-  /** Returns the numeric count shown on a board tab. Returns 0 if badge not present. */
+  /** Returns the count shown on a board tab, written "(12)". Returns 0 if it is not present. */
   async getBoardTabCount(label) {
     const labelUpper = label.toUpperCase();
     const tabs = await this.driver.findElements(By.css('.board-tab'));
@@ -510,7 +510,7 @@ class DeckDetailPage extends BasePage {
         const counts = await tab.findElements(By.css('.board-tab-count'));
         if (counts.length === 0) return 0;
         const countText = await counts[0].getText();
-        return parseInt(countText.trim(), 10) || 0;
+        return parseInt(countText.replace(/[()]/g, '').trim(), 10) || 0;
       }
     }
     return 0;

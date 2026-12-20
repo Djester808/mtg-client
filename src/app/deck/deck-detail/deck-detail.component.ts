@@ -32,6 +32,7 @@ import {
   BoardKey,
   BoardSwitchComponent,
 } from '../../components/board-switch/board-switch.component';
+import { HeightVarDirective } from '../../directives/height-var.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, switchMap, takeUntil, of, catchError, map, filter, take } from 'rxjs';
@@ -154,6 +155,7 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     StatsChartComponent,
     ChartTypeToggleComponent,
     BoardSwitchComponent,
+    HeightVarDirective,
     SelectMenuComponent,
     CardGridFiltersComponent,
     CardTileComponent,
@@ -2628,7 +2630,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
             this.host.nativeElement.querySelector(`.side-list-row[data-oracle-id="${oracleId}"]`),
           )
         : null;
-      const to = row ?? visibleRect(this.host.nativeElement.querySelectorAll('.swap-tab')[idx]);
+      const to =
+        row ??
+        visibleRect(this.host.nativeElement.querySelectorAll('.swap-board-switch .board-tab')[idx]);
       if (!to) return;
       const land = () => {
         if (row && oracleId) this.sideList?.pulse(oracleId);

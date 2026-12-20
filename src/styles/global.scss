@@ -3015,10 +3015,11 @@ app-deck-detail {
   // used to carry a flex row here as well, left over from when the controls were this
   // page's own children; a single grid child made those inert and they are gone.
   .filter-bar {
-    // Measured height of the sticky .board-row above it, so the two stack rather than
-    // overlap. The component pins the bar; this only says how far down. 74px at 100% text:
-    // 20px above the board switch, its 42px frame, 12px below.
-    --cgf-sticky-top: 74px;
+    // The sticky .board-row's height, so the two stack rather than overlap. The component
+    // pins the bar; this only says how far down. appHeightVar measures the row live, since
+    // larger text wraps it onto more lines; 74px (its height at 100% text: 20px above the
+    // board switch, its 42px frame, 12px below) holds until the first measurement.
+    --cgf-sticky-top: var(--deck-head-h, 74px);
     margin-bottom: 0;
     // Full board width, controls inset by the gutter — see .board-row above.
     margin-inline: -24px;
@@ -3029,58 +3030,7 @@ app-deck-detail {
 
   @include side-list-header-chrome;
 
-  .swap-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    border-bottom: 1px solid var(--border-dim);
-  }
-
-  .swap-tab {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    background: none;
-    border: none;
-    border-bottom: 2px solid transparent;
-    padding: 5px 6px;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    cursor: pointer;
-    transition: color 0.15s;
-
-    &:hover {
-      color: var(--text-secondary);
-    }
-
-    &.is-active {
-      color: #a78bfa;
-      border-bottom-color: #a78bfa;
-    }
-
-    &.is-bumped {
-      animation: add-target-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-  }
-
-  .swap-tab-count {
-    background: var(--bg-raised);
-    border-radius: 10px;
-    color: var(--text-dim);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0;
-    padding: 1px 6px;
-
-    .swap-tab.is-active & {
-      background: rgba(167, 139, 250, 0.15);
-      color: #a78bfa;
-    }
-  }
+  // The side list's board switch is the shared app-board-switch, as on the board.
 
   // The controls this page projects into the filter bar use the shared `.cgf-group` /
   // `.cgf-label` at the top of this file — the same pair the bar's own columns use, so
@@ -5218,6 +5168,21 @@ app-deck-detail {
 
     @include upto($bp-phone) {
       padding-top: 12px;
+    }
+  }
+
+  // On a short screen the two pinned bands are most of it: a phone turned sideways, or a
+  // laptop at 200% text, had 375px of height and 218px of it pinned, and the drawer
+  // buttons hung off the bottom with no way to scroll them up. Below this height both
+  // bands scroll away with the board.
+  @media (max-height: 599px) {
+    .board-row {
+      position: static;
+    }
+
+    app-card-grid-filters.filter-bar {
+      position: relative !important;
+      top: auto !important;
     }
   }
 

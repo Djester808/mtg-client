@@ -44,7 +44,7 @@ const BOARDS: readonly Board[] = [
     >
       <span class="ctl-seg-thumb" aria-hidden="true"></span>
       <button
-        *ngFor="let board of shown; trackBy: byKey"
+        *ngFor="let board of shown"
         type="button"
         class="board-tab"
         [class.is-bumped]="bumped === board.key"
@@ -54,8 +54,7 @@ const BOARDS: readonly Board[] = [
       >
         <span class="board-tab-name"
           >{{ board.short }}<span class="board-tab-suffix">{{ board.suffix }}</span></span
-        >
-        <span class="board-tab-count">({{ counts[board.key] }})</span>
+        >&ngsp;<span class="board-tab-count">({{ counts[board.key] }})</span>
       </button>
     </div>
   `,
@@ -81,6 +80,4 @@ export class BoardSwitchComponent {
   protected get index(): number {
     return this.shown.findIndex((b) => b.key === this.active);
   }
-
-  protected readonly byKey = (_: number, board: Board): BoardKey => board.key;
 }

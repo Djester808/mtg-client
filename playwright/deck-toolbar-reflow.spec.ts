@@ -111,7 +111,7 @@ function sweepWidth(page: Page, looks: Look[], selector: string): Promise<string
         }
         root.setProperty('--text-scale', String(scale));
         const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
-        const els = [...document.querySelectorAll<HTMLElement>(selector)];
+        const els = Array.from(document.querySelectorAll<HTMLElement>(selector));
         const boxes = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
         for (let i = 0; i < boxes.length; i++)
           for (let j = i + 1; j < boxes.length; j++) {
@@ -193,6 +193,99 @@ test('forum post: the three boards stay readable and apart, 320-1920 px, 100% an
   test.setTimeout(180_000);
   await openPost(page, context);
   await sweep(page, info, '.board-tab', 3);
+});
+
+// The switch's three steps, each at a width that lands in it in DejaVu Sans at 100% text: full
+// names in a row, short names in a row, full names stacked. In each the thumb sits exactly under
+// the board pressed, and every button keeps its full name for a screen reader.
+const STEPS = [
+  { step: 'full names in a row', width: 1280, scale: 1, shown: 'Sideboard' },
+  { step: 'short names in a row', width: 414, scale: 1, shown: 'Side' },
+  { step: 'full names stacked', width: 375, scale: 2, shown: 'Sideboard' },
+];
+
+for (const { step, width, scale, shown } of STEPS)
+  test(`board switch, ${step}: the thumb sits under the board pressed`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'se-375', 'the steps follow the width, set here');
+    await openDeck(page, context);
+    await page.setViewportSize({ width, height: 800 });
+    await setLook(page, { font: DEJAVU_200.font, scale });
+    const side = page.getByRole('button', { name: 'Sideboard (100)', exact: true });
+    await side.click();
+    await expect(side).toHaveAttribute('aria-pressed', 'true');
+    await settle(page);
+
+    const state = await page.locator('.board-tabs').evaluate((group) => {
+      const box = (n: Element) => {
+        const r = n.getBoundingClientRect();
+        return [r.left, r.top, r.width, r.height].map(Math.round);
+      };
+      const on = group.querySelector<HTMLElement>('[aria-pressed="true"]')!;
+      const name = on.querySelector('.board-tab-name')!;
+      return {
+        thumb: box(group.querySelector('.ctl-seg-thumb')!),
+        on: box(on),
+        // What a sighted user reads: the suffix is clipped to nothing in the short step.
+        seen: name.getBoundingClientRect().width,
+        nameText: name.textContent,
+      };
+    });
+    const nameWidth = await page.evaluate(
+      ({ text }) => {
+        const probe = document.createElement('span');
+        probe.textContent = text;
+        document.querySelector('.board-tab-name')!.after(probe);
+        const w = probe.getBoundingClientRect().width;
+        probe.remove();
+        return w;
+      },
+      { text: shown },
+    );
+    expect(state.thumb).toEqual(state.on);
+    expect(state.nameText).toBe('Sideboard');
+    expect(Math.abs(state.seen - nameWidth)).toBeLessThan(1);
+    await expect(page.getByRole('group', { name: 'Board' }).getByRole('button')).toHaveText([
+      /^Mainboard\s*\(100\)$/,
+      /^Sideboard\s*\(100\)$/,
+      /^Maybeboard\s*\(100\)$/,
+    ]);
+  });
+
+// From $bp-nav up the row and the filter bar both pin while the board scrolls. The bar's offset
+// is the row's measured height, so a row wrapped by large text is never slid under the bar.
+test('deck page: scrolled, the pinned filter bar sits below the pinned board row', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'the pinned layout is a desktop one');
+  await openDeck(page, context);
+  const failures: string[] = [];
+  for (const width of [900, 1100, 1280, 1920])
+    for (const font of FONTS)
+      for (const scale of SCALES) {
+        await page.setViewportSize({ width, height: 800 });
+        await setLook(page, { font, scale });
+        const gap = await page.evaluate(async () => {
+          const area = document.querySelector<HTMLElement>('.groups-area')!;
+          // Enough board to scroll the bands to their pinned places.
+          area.style.paddingBottom = '3000px';
+          area.scrollTop = 800;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const row = document.querySelector('.board-row')!.getBoundingClientRect();
+          const bar = document.querySelector('app-card-grid-filters')!.getBoundingClientRect();
+          area.scrollTop = 0;
+          area.style.paddingBottom = '';
+          return bar.top - row.bottom;
+        });
+        if (gap < -0.5)
+          failures.push(
+            `${width}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: bar ${-gap}px over the row`,
+          );
+      }
+  expect(failures).toEqual([]);
 });
 
 test('deck page: Stats opens with one click at 200% text in DejaVu Sans', async ({
