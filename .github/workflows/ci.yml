@@ -123,10 +123,32 @@ jobs:
   # Playwright visual snapshots: the top routes on every device and preference project,
   # against fixtures (no API, no account). Baselines are per platform; the Linux ones
   # come from this job's artifact the first time it runs (see CLAUDE.md).
-  visual:
+  #
+  # One runner per Playwright project (MtgEngine#571). The whole suite on one runner took
+  # about 51 CPU-minutes, which two workers turn into 27 minutes of wall time: past the 30-minute
+  # limit as soon as the suite grew. A shard is the longest project (desktop-1280, about 6
+  # minutes of tests) plus about 3 minutes of install. The `visual` job below is the required-name
+  # aggregate of these shards.
+  visual-shard:
+    name: visual-shard (${{ matrix.project }})
     # Pinned: fonts are the system stack, so a new runner image can move every linux baseline.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      # A red shard must not cancel the others: one run shows every project that moved.
+      fail-fast: false
+      matrix:
+        # The `visual` job fails if this list and the projects in playwright.config.ts differ.
+        project:
+          - se-375
+          - fold-344
+          - android-412
+          - ipad-744
+          - phone-landscape
+          - desktop-1280
+          - desktop-1920
+          - reduced-motion
+          - forced-colors
 
     steps:
       - uses: actions/checkout@v4
@@ -139,15 +161,81 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Nine runners hit the apt mirrors at once; one failed with exit 100 on the first run.
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: |
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps chromium && exit 0
+            echo "attempt $attempt failed"
+            sleep 15
+          done
+          exit 1
 
       # Playwright runs the specs through esbuild, which strips types without checking them.
       - name: Type-check the suite
         run: npx tsc -p playwright/tsconfig.json
 
+      # The blob reporter writes one zip per shard; the `visual` job merges them into the HTML report.
       - name: Visual snapshots
-        run: npm run test:visual
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/${{ matrix.project }}.zip
+        run: npx playwright test --project=${{ matrix.project }}
+
+      - name: Upload blob report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.project }}
+          path: blob-report/
+          retention-days: 7
+
+      # The actual/diff images, and the snapshot dir so baselines a run wrote
+      # (--update-snapshots, or a missing Linux baseline) can be collected.
+      - name: Upload results and snapshots
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-${{ matrix.project }}
+          path: |
+            test-results/
+            playwright/snapshots/
+          retention-days: 14
+
+  # The required name. Branch rules and mq.sh read the check called `visual`; it is green only
+  # when every shard is green, and it fails when a configured project has no shard.
+  visual:
+    needs: visual-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Download blob reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          merge-multiple: true
+          path: all-blob-reports
+
+      - name: Every configured project has a shard
+        run: |
+          npx playwright test --list --reporter=json | jq -r '.config.projects[].name' | sort > configured.txt
+          ls all-blob-reports | sed 's/\.zip$//' | sort > sharded.txt
+          diff configured.txt sharded.txt
+
+      - name: Merge reports
+        if: ${{ !cancelled() }}
+        run: npx playwright merge-reports --reporter=html ./all-blob-reports
 
       - name: Upload report
         if: ${{ !cancelled() }}
@@ -157,14 +245,10 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-      # The actual/diff images, and the snapshot dir so baselines a run wrote
-      # (--update-snapshots, or a missing Linux baseline) can be collected.
-      - name: Upload results and snapshots
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-results
-          path: |
-            test-results/
-            playwright/snapshots/
-          retention-days: 14
+      - name: Every shard passed
+        if: ${{ always() }}
+        env:
+          SHARDS: ${{ needs.visual-shard.result }}
+        run: |
+          echo "visual-shard result: $SHARDS"
+          [ "$SHARDS" = success ]
