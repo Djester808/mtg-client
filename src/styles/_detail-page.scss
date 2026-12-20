@@ -544,6 +544,8 @@ $text-body: 15px;
   font-size: calc(14px * var(--text-scale, 1));
   padding: 9px 14px 9px 34px;
   width: 100%;
+  // At large text a long placeholder outruns a phone's field: it ends in an ellipsis, not a cut.
+  text-overflow: ellipsis;
   outline: none;
   transition: border-color 0.2s;
 
