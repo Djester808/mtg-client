@@ -499,6 +499,70 @@ test('selects a language by name and sends its code, then clears the filter', as
   noUnansweredApi(api);
 });
 
+// MtgEngine#505: Finish and Condition were native selects (left text, platform caret) beside
+// Location, Set and Language, which are app-select-menu triggers (centred text, own chevron).
+test('draws all five owned-copy selects as one trigger and picks Finish and Condition by keyboard', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and mouse');
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  await openPanel(page);
+  const drawn = await page.evaluate(() =>
+    ['Location', 'Set', 'Finish', 'Condition', 'Language'].map((name) => {
+      const field = Array.from(
+        document.querySelectorAll<HTMLElement>('.binder-panel .owned-filters > :not(datalist)'),
+      ).find((f) => f.innerText.trim().split('\n')[0] === name)!;
+      const trigger = field.querySelector<HTMLElement>('button.asm-btn');
+      const s = trigger ? getComputedStyle(trigger) : null;
+      return {
+        name,
+        trigger: !!trigger,
+        native: !!field.querySelector('select'),
+        chevron: !!trigger?.querySelector('.bi-chevron-down'),
+        style: s && [
+          s.textAlign,
+          s.paddingLeft,
+          s.paddingRight,
+          s.height,
+          s.fontSize,
+          s.fontWeight,
+          s.borderTopLeftRadius,
+        ],
+      };
+    }),
+  );
+  for (const field of drawn) {
+    expect.soft(field.trigger, `${field.name}: an app-select-menu trigger`).toBe(true);
+    expect.soft(field.native, `${field.name}: no native select`).toBe(false);
+    expect.soft(field.chevron, `${field.name}: the menu's chevron`).toBe(true);
+    expect.soft(field.style, `${field.name}: trigger style`).toEqual(drawn[0].style);
+  }
+  const touch = !!info.project.use.hasTouch;
+  for (const [name, label, pick, token, key, body] of [
+    ['Finish', 'All finishes', 'ArrowDown', 'Finish: Nonfoil', 'finish', 'nonfoil'],
+    ['Condition', 'All conditions', 'End', 'Condition: DMG', 'condition', 'DMG'],
+  ] as const) {
+    const menu = page.getByRole('combobox', { name: new RegExp(`^${name}: `) });
+    await expect(menu).toHaveText(label);
+    await expect(menu).toHaveCSS('height', touch ? '44px' : '36px');
+    await menu.evaluate((el) => {
+      el.scrollIntoView({ block: 'end' });
+      el.closest('.binder-panel')!.scrollBy(0, 12);
+    });
+    await menu.press('ArrowDown');
+    await expect(page.getByRole('listbox', { name })).toBeVisible();
+    await page.keyboard.press(pick);
+    const request = page.waitForRequest(`**/api/collections/${BINDER}/query`);
+    await page.keyboard.press('Enter');
+    expect((await request).postDataJSON()[key]).toBe(body);
+    await expect(menu).toBeFocused();
+    await expect(page.getByRole('button', { name: `Remove ${token}` })).toBeVisible();
+  }
+  noUnansweredApi(api);
+});
+
 test.describe('collection filter panel on a phone', () => {
   test.beforeEach(({ page }, info) => {
     test.skip(info.project.name !== 'se-375', 'one phone project drives every width');
