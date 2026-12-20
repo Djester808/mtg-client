@@ -19,6 +19,10 @@
   background: var(--bg-surface);
   color: var(--text-primary);
   text-align: left;
+  // A <button> keeps the browser's own 13.33 px face, which ignores the text setting: these
+  // rows stayed small at 200% (MtgEngine#547). Same size as the stat rows above them.
+  font-family: var(--font-body);
+  font-size: calc(12px * var(--text-scale, 1));
   img {
     width: 32px;
     height: auto;

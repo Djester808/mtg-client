@@ -216,6 +216,248 @@ test('the outline holds the drawer heading only while the drawer shows that tab'
   noUnansweredApi(api);
 });
 
+/** Puts the font and text size on the root, as a user's settings would. '' keeps the app's font. */
+function setLook(page: Page, font: string, scale: number): Promise<void> {
+  return page.evaluate(
+    async ({ font, scale }) => {
+      const root = document.documentElement.style;
+      for (const prop of ['--font-body', '--font-display']) {
+        if (font) root.setProperty(prop, font);
+        else root.removeProperty(prop);
+      }
+      root.setProperty('--text-scale', String(scale));
+      await document.fonts.ready;
+    },
+    { font, scale },
+  );
+}
+
+const DEJAVU = "'DejaVu Sans'";
+
+// MtgEngine#547: the whole drawer scrolled, header included, so once the body ran past the fold
+// the title and the close button went with it. At 200% text in DejaVu Sans every project's drawer
+// is taller than its screen, so both tabs have to scroll here.
+for (const tab of ['Commander', 'Stats'] as const)
+  test(`${tab}: the header and its close button stay on screen while the body scrolls`, async ({
+    page,
+    context,
+  }) => {
+    const api = await openPanel(page, context);
+    if (tab === 'Stats') {
+      await page.locator('.side-panel.is-open .side-panel-close').click();
+      await page.locator('.tool-btn[title="Stats"]').click();
+      await expect(page.locator('.side-panel.is-open .stats-section').first()).toBeVisible();
+    }
+    await setLook(page, DEJAVU, 2);
+    const last = page.locator('.side-panel.is-open .side-panel-body > *').last();
+    await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+
+    const seen = await page.evaluate(() => {
+      const drawer = document.querySelector<HTMLElement>('.side-panel.is-open')!;
+      const header = drawer.querySelector('.side-panel-header')!.getBoundingClientRect();
+      const close = drawer.querySelector('.side-panel-close')!;
+      const c = close.getBoundingClientRect();
+      const hit = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+      // How far the drawer's content moved: whichever box inside it scrolled.
+      const scrolled = Math.max(
+        drawer.scrollTop,
+        ...Array.from(drawer.querySelectorAll<HTMLElement>('*')).map((el) => el.scrollTop),
+      );
+      return {
+        scrolled,
+        headerTop: header.top - drawer.getBoundingClientRect().top - drawer.clientTop,
+        closeOnTop: !!hit && close.contains(hit),
+      };
+    });
+    expect(seen.scrolled, 'the body ran past the screen and scrolled').toBeGreaterThan(0);
+    expect(seen.headerTop, 'header at the top of the drawer').toBe(0);
+    expect(seen.closeOnTop, 'the close button is the element at its own centre').toBe(true);
+    await expect(page.getByRole('heading', { level: 2, name: tab })).toBeInViewport();
+
+    await page.locator('.side-panel.is-open .side-panel-close').click({ timeout: 2_000 });
+    await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
+    noUnansweredApi(api);
+  });
+
+// MtgEngine#547: Change and Remove shared a row in two fixed columns, and a label that did not fit
+// its column ran out of the button. At every width from 320 to 1920, at 100% and 200% text, in
+// the system font and in DejaVu Sans (CI's, about 18% wider), each label stays inside its button.
+// When the pair does not fit side by side it stacks, each button the full width of the panel.
+test('Change and Remove keep their labels inside their buttons, 320-1920 px', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(180_000);
+  const api = await openPanel(page, context);
+  await setLook(page, DEJAVU, 2);
+  const height = info.project.use.viewport?.height ?? 800;
+  const failures: string[] = [];
+  let stacked = 0;
+  for (let width = 320; width <= 1920; width += 20) {
+    await page.setViewportSize({ width, height });
+    const found = await page.evaluate(
+      async (fonts) => {
+        await new Promise((r) => requestAnimationFrame(r));
+        const root = document.documentElement.style;
+        const out: { lines: string[]; stacked: number } = { lines: [], stacked: 0 };
+        for (const font of fonts)
+          for (const scale of [1, 2]) {
+            for (const prop of ['--font-body', '--font-display'])
+              if (font) root.setProperty(prop, font);
+              else root.removeProperty(prop);
+            root.setProperty('--text-scale', String(scale));
+            const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
+            const row = document.querySelector('.cp-portrait-actions')!.getBoundingClientRect();
+            const pair = ['.cp-search-btn', '.cp-clear-btn-overlay'].map(
+              (sel) => document.querySelector<HTMLElement>(sel)!,
+            );
+            const boxes = pair.map((el) => el.getBoundingClientRect());
+            for (const el of pair) {
+              const name = el.textContent!.trim();
+              const b = el.getBoundingClientRect();
+              if (el.scrollWidth > el.clientWidth + 1)
+                out.lines.push(`${at}: ${name} label spills`);
+              // The icon and the words each sit inside the button, and apart.
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              const parts = [el.querySelector('i')!.getBoundingClientRect()].concat(
+                Array.from(range.getClientRects()).filter((r) => r.width > 0),
+              );
+              for (const p of parts)
+                if (p.left < b.left - 0.5 || p.right > b.right + 0.5)
+                  out.lines.push(`${at}: ${name} content outside its button`);
+            }
+            const [a, b] = boxes;
+            const overlapW = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const overlapH = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (overlapW > 0.5 && overlapH > 0.5) out.lines.push(`${at}: Change overlaps Remove`);
+            if (Math.abs(a.top - b.top) > 0.5) {
+              // Stacked whole: each takes the row's full width, never one short button alone.
+              out.stacked++;
+              for (const [i, box] of boxes.entries())
+                if (Math.abs(box.width - row.width) > 0.5)
+                  out.lines.push(`${at}: stacked ${i ? 'Remove' : 'Change'} is not full width`);
+            } else if (Math.abs(a.left - row.left) > 0.5 || Math.abs(b.right - row.right) > 0.5)
+              // Side by side the pair fills the row between them: equal halves while both
+              // labels fit in one, the wider label's own width just before they stack.
+              out.lines.push(`${at}: side by side but not across the row`);
+          }
+        return out;
+      },
+      ['', DEJAVU],
+    );
+    failures.push(...found.lines);
+    stacked += found.stacked;
+  }
+  expect(failures).toEqual([]);
+  // The large-text cases that used to spill are the ones that now stack.
+  expect(stacked, 'looks where the pair stacked').toBeGreaterThan(0);
+  noUnansweredApi(api);
+});
+
+// The Stats tab's land-subtype rows are buttons, and a button keeps the browser's 13.33 px face
+// unless told otherwise: at 200% text they stayed the size they were at 100% (MtgEngine#547).
+test('the Stats rows that open a card follow the text setting, like the stat rows', async ({
+  page,
+  context,
+}) => {
+  const api = await openPanel(page, context);
+  await page.locator('.side-panel.is-open .side-panel-close').click();
+  await page.locator('.tool-btn[title="Stats"]').click();
+  await expect(page.locator('.side-panel.is-open .stats-extra-row').first()).toBeVisible();
+  const sizes = async (scale: number) => {
+    await setLook(page, DEJAVU, scale);
+    return page.evaluate(() => {
+      const row = getComputedStyle(document.querySelector('.stats-extra-row')!);
+      const label = getComputedStyle(document.querySelector('.stat-label')!);
+      return {
+        row: parseFloat(row.fontSize),
+        label: parseFloat(label.fontSize),
+        rowFont: row.fontFamily,
+        labelFont: label.fontFamily,
+      };
+    });
+  };
+  const plain = await sizes(1);
+  const large = await sizes(2);
+  expect(plain.row, 'row size at 100% matches the stat label').toBe(plain.label);
+  expect(large.row, 'row size at 200% is twice that').toBe(2 * plain.row);
+  expect(large.rowFont, 'row face is the body face').toBe(large.labelFont);
+  noUnansweredApi(api);
+});
+
+// MtgEngine#560: the drawers draw their titles with one shared mixin, which cut a title that did
+// not fit to "Commande…" and gave no way to read the rest. At every width from 320 to 1920, at
+// 85%, 100% and 200% text, in the system font and in DejaVu Sans, each of the five drawers shows
+// its whole title: nothing clipped, nothing spilling out of the header, no word broken.
+const DRAWERS = [
+  { name: 'Commander', open: '.tool-btn--cmdr', title: '.side-panel.is-open .side-panel-title' },
+  {
+    name: 'Stats',
+    open: '.tool-btn[title="Stats"]',
+    title: '.side-panel.is-open .side-panel-title',
+  },
+  { name: 'Mana', open: '.tool-btn--mana', title: '.mana-title' },
+  { name: 'Suggest', open: '.tool-btn--suggest', title: '.sugg-title' },
+  { name: 'Refine', open: '.tool-btn--refine', title: '.rf-title' },
+] as const;
+
+for (const drawer of DRAWERS)
+  test(`${drawer.name}: the drawer title is shown whole, 320-1920 px at 85-200% text`, async ({
+    page,
+    context,
+  }, info) => {
+    test.setTimeout(180_000);
+    await openPanel(page, context);
+    // openPanel leaves the Commander drawer open; every drawer starts from a closed board.
+    await page.locator('.side-panel.is-open .side-panel-close').click();
+    await page.locator(drawer.open).click();
+    await expect(page.locator(drawer.title)).toBeVisible();
+    const height = info.project.use.viewport?.height ?? 800;
+    const failures: string[] = [];
+    for (let width = 320; width <= 1920; width += 40) {
+      await page.setViewportSize({ width, height });
+      const found = await page.evaluate(
+        async ({ sel, fonts }) => {
+          await new Promise((r) => requestAnimationFrame(r));
+          const root = document.documentElement.style;
+          const lines: string[] = [];
+          for (const font of fonts)
+            for (const scale of [0.85, 1, 2]) {
+              for (const prop of ['--font-body', '--font-display'])
+                if (font) root.setProperty(prop, font);
+                else root.removeProperty(prop);
+              root.setProperty('--text-scale', String(scale));
+              await document.fonts.ready;
+              await new Promise((r) => requestAnimationFrame(r));
+              const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
+              const title = document.querySelector<HTMLElement>(sel)!;
+              const box = title.getBoundingClientRect();
+              if (title.scrollWidth > title.clientWidth + 1)
+                lines.push(`${at}: title is clipped (${title.scrollWidth} > ${title.clientWidth})`);
+              const range = document.createRange();
+              range.selectNodeContents(title);
+              for (const r of Array.from(range.getClientRects()))
+                if (r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5))
+                  lines.push(`${at}: title text spills out of its box`);
+              // The header is the title's parent; the close button is its last child.
+              const close = title.parentElement!.lastElementChild!.getBoundingClientRect();
+              if (
+                box.right > close.left + 0.5 &&
+                box.bottom > close.top + 0.5 &&
+                box.top < close.bottom - 0.5
+              )
+                lines.push(`${at}: title runs under the close button`);
+            }
+          return lines;
+        },
+        { sel: drawer.title, fonts: ['', DEJAVU] },
+      );
+      failures.push(...found);
+    }
+    expect(failures).toEqual([]);
+  });
+
 test('the captions over a field share one colour', async ({ page, context }) => {
   const api = await openPanel(page, context);
   const colours = await page.evaluate(() =>
