@@ -448,7 +448,7 @@ test.describe('collection filter panel on a phone', () => {
         context,
       }) => {
         await page.setViewportSize({ width, height });
-        await openRoute(page, context, route);
+        const api = await openRoute(page, context, route);
         await page.evaluate(
           (s) => document.documentElement.style.setProperty('--text-scale', s),
           scale,
@@ -464,6 +464,7 @@ test.describe('collection filter panel on a phone', () => {
         expect.soft(new Set(g.fields).size, `fields per row ${g.fields}`).toBe(1);
         expect.soft(g.setBelowCmc, 'Set under mana value').toBe(true);
         expect.soft(g.overflow, 'overflow').toBe(0);
+        noUnansweredApi(api);
       });
     }
   }
@@ -513,11 +514,12 @@ test.describe('collection filter panel on a phone', () => {
     context,
   }) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    await openRoute(page, context, route);
+    const api = await openRoute(page, context, route);
     await openPanel(page);
     await expectSelectedColourMarked(page);
     await page.setViewportSize({ width: 375, height: 667 });
     await expectSelectedColourMarked(page);
+    noUnansweredApi(api);
   });
 });
 
