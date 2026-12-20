@@ -7,6 +7,24 @@ import { defineConfig, type PlaywrightTestConfig } from '@playwright/test';
 const port = Number(process.env['PW_PORT'] ?? 4280);
 const baseURL = `http://localhost:${port}`;
 
+/**
+ * Reuse a running server only when you asked for it: PW_PORT is set, this is not CI, and
+ * `npm run serve:pw` left a PID file for that port that names THIS worktree's `ng serve`,
+ * alive and listening on the port (tools/pw-serve.js checks all three, live). With no PID
+ * file a fresh `ng serve` starts, and Playwright fails with "already used" if anything else
+ * holds the port. A PID file that fails a check throws with the reason. Either way a
+ * stranger's server is never photographed. Test workers load this file too but never start a
+ * server, so they skip the check.
+ */
+function reuseServer(): boolean {
+  if (process.env['TEST_WORKER_INDEX'] !== undefined) return false;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const pwServe = require('./tools/pw-serve.js') as {
+    reuseServer(env: NodeJS.ProcessEnv, port: number): boolean;
+  };
+  return pwServe.reuseServer(process.env, port);
+}
+
 type Project = NonNullable<PlaywrightTestConfig['projects']>[number];
 type ProjectUse = NonNullable<Project['use']>;
 
@@ -71,7 +89,7 @@ export default defineConfig({
   webServer: {
     command: `npx ng serve --port ${port}`,
     url: baseURL,
-    reuseExistingServer: !process.env['CI'],
+    reuseExistingServer: reuseServer(),
     timeout: 300_000,
     stdout: 'ignore',
     stderr: 'pipe',
