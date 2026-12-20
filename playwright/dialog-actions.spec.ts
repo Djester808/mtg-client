@@ -41,16 +41,25 @@ test.beforeEach(async ({ page }, info) => {
 const settle = (page: Page) =>
   page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 
-/** The contrast ratio of two opaque CSS rgb() colours, as WCAG computes it. */
+/**
+ * The red, green and blue of an opaque computed colour, 0 to 255. A `color-mix()` fill computes
+ * to `color(srgb r g b)` with channels from 0 to 1, not to `rgb()`.
+ */
+function channels(c: string): number[] {
+  const [r, g, b] = c
+    .match(/[\d.]+/g)!
+    .slice(0, 3)
+    .map(Number);
+  return c.startsWith('color(srgb') ? [r * 255, g * 255, b * 255] : [r, g, b];
+}
+
+/** The contrast ratio of two opaque computed colours, as WCAG computes it. */
 function contrast(one: string, two: string): number {
   const lum = (c: string) => {
-    const [r, g, b] = c
-      .match(/[\d.]+/g)!
-      .slice(0, 3)
-      .map((v) => {
-        const x = Number(v) / 255;
-        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-      });
+    const [r, g, b] = channels(c).map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
   const [a, b] = [lum(one), lum(two)].sort((x, y) => y - x);
@@ -293,9 +302,7 @@ test('the destructive confirm stays red, at 4.5:1 text and a 3:1 edge, under a h
   const remove = page.getByRole('button', { name: 'Delete', exact: true });
   await expectHoveredPrimary(page, remove, 'Delete');
   // dialog-confirm's own hover is the accent's: a destructive action must not turn purple.
-  const [r, g, b] = (await remove.evaluate((n) => getComputedStyle(n).backgroundColor))
-    .match(/[\d.]+/g)!
-    .map(Number);
+  const [r, g, b] = channels(await remove.evaluate((n) => getComputedStyle(n).backgroundColor));
   expect(r, 'hovered Delete is red').toBeGreaterThan(Math.max(g, b) * 2);
 });
 
