@@ -121,7 +121,8 @@ export interface SelectMenuOption {
         border-radius: 6px;
         color: var(--text-secondary);
         cursor: pointer;
-        font-size: calc(11px * var(--text-scale, 1));
+        /* The app's 12 px type floor (MtgEngine#410). */
+        font-size: calc(12px * var(--text-scale, 1));
         font-weight: 600;
         padding: 5px 8px;
         transition:

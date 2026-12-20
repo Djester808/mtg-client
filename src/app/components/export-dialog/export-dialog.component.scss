@@ -14,8 +14,6 @@
 .export-modal {
   @include dialog-panel;
   width: min(520px, 92vw);
-  // Measure the room for the result in its own text units, including larger text settings.
-  container-type: inline-size;
   font-size: calc(13px * var(--text-scale, 1));
 }
 
@@ -166,25 +164,19 @@
 }
 
 // A fixed footer under the scrolling rows: the list scrolls on a phone, and a result written
-// below the last row would land out of sight of the button that was tapped.
-// Reserve two lines on phones so a wrapped filename (e.g. Mass Entry) doesn't push
-// the footer over the focused Download button. Padding stays outside the reserve.
+// below the last row would land out of sight of the button that was tapped. It draws nothing
+// until there is a result (MtgEngine#419); when it appears and takes room from the list, the
+// dialog scrolls the pressed button back into view (keepInView).
 .export-status {
   @include dialog-lead;
   flex: none;
-  box-sizing: content-box;
-  min-height: 1.5em;
   margin: 0;
   padding: 10px 18px 12px;
   border-top: 1px solid var(--border-dim);
 
-  @include upto($bp-phone) {
-    min-height: 3em;
-  }
-
-  // At 320px with 160% text the Mass Entry confirmation takes three lines in DejaVu Sans.
-  @container (max-width: 17em) {
-    min-height: 4.5em;
+  &.is-empty {
+    padding: 0;
+    border-top: 0;
   }
 
   // Not colour alone: an error also carries its warning icon (template).
