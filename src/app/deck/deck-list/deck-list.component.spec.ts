@@ -618,7 +618,7 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     const name = dialog.querySelector<HTMLInputElement>('#create-deck-name')!;
     expect(el.querySelector(`label[for="create-deck-name"]`)).not.toBeNull();
     expect(document.activeElement).toBe(name);
-    expect(dialog.querySelector('.modal-close')!.getAttribute('aria-label')).toBe('Close');
+    expect(dialog.querySelector('.modal-close-btn')!.getAttribute('aria-label')).toBe('Close');
 
     key(name, 'Escape');
     fixture.detectChanges();
