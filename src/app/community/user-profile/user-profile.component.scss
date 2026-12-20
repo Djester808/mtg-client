@@ -1,5 +1,6 @@
 // Three levels to src/ — this component sits at app/community/user-profile/.
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 
 // Designed at 375 first. Everything here is a single column that grows into more columns
@@ -394,6 +395,8 @@
   &.active {
     color: var(--accent-text);
     border-bottom-color: var(--gold);
+
+    @include ctl-chosen-edge-forced;
   }
 }
 
