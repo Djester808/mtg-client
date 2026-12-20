@@ -211,6 +211,26 @@
   }
 }
 
+/// A button whose label may outgrow its box (MtgEngine#575). At 200% text a header's action
+/// is wider than a 320 px phone, and `ctl-button`'s one line then ran past the edge or was cut
+/// to "N..". The label wraps inside the box, balanced so no line is a lone word, and the box
+/// grows a line; at the normal size it is still `--ctl-h` tall. Include it after `ctl-button`.
+@mixin ctl-wrap {
+  min-width: 0;
+  // One line is centred in `--ctl-h` by this padding (the box stays 44 px with a phone, 36
+  // with a mouse); two lines grow the box evenly and keep it. Past about 160% text the padding
+  // settles at 2px, as the shared control beside it (the title's Show more toggle) does.
+  padding-block: max(2px, calc((var(--ctl-h) - 1.2em - 2px) / 2));
+  line-height: 1.2;
+  // The icon sits level with the label's first line, not between two lines of it.
+  > :is(i, svg, img) {
+    align-self: flex-start;
+  }
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
+
 /// A button with no label but its glyph or image: `--ctl-h` on each side, centred. Include it
 /// after `ctl-button` (the cover button in the collection header, the card modal's close).
 @mixin ctl-square {

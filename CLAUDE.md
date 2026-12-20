@@ -40,8 +40,20 @@ drag interactions, empty and error states. A feature that works at 1440px is not
     header/title/close that every side panel wears
   - `app-filter-facets` — the facet arrangement (colours + rarities, types, CMC)
   - `filter-chips.component.scss` — chip geometry, the single authority
-  - `app-search-input` — the search field
+  - `app-search-input` — the search field. Any field that draws a glyph over its padding takes
+    both from the `search-glyph` mixin (`styles/_detail-page.scss`), so they scale together
+  - `title-box` / `title-fit` (`styles/_detail-page.scss`) — a title the reader typed wraps
+    between words and shrinks before it cuts, as `drawer-title` does
   - `ScrollEdgesDirective` — `can-scroll-left/right` on anything that pans
+- **A one-of-N choice is a radio group, never a row of pressed buttons.** The host is
+  `role="radiogroup"` with a name (`aria-labelledby` its label, or `aria-label`); each option
+  is `role="radio"` with `aria-checked`, and only the checked option has `tabindex="0"` (the
+  rest `-1`). Put `appTabKeys` on the host for the keys: all four arrows move and choose, and
+  wrap (the WAI-ARIA APG radio pattern). `aria-pressed` is only for a button that turns on and
+  off by itself (Build, Show as table, match case), and an on/off setting with a visible
+  label may also be `role="switch"` with `aria-checked`. `ctl-segmented` draws either state.
+  The hosts still on `role="group"` + `aria-pressed` move over in MtgEngine#588; do not add
+  another.
 - **Nothing may overflow the document.** `document.scrollWidth === innerWidth` at 375px.
   A layout wider than the screen is a defect even when it scrolls.
 - **Derived layouts reflow; authored layouts pan.** A grid the app computed (visual view's
