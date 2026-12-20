@@ -4726,39 +4726,11 @@ app-deck-detail {
 
   .chart-section-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-  }
-
-  .chart-type-toggle {
-    display: flex;
-    gap: 2px;
-    margin-left: auto;
-  }
-
-  .ctt-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-dim);
-    font-size: calc(11px * var(--text-scale, 1));
-    cursor: pointer;
-    transition:
-      background 0.15s,
-      color 0.15s;
-    &:hover {
-      background: var(--bg-raised);
-      color: var(--text-primary);
-    }
-    &.is-active {
-      background: var(--bg-raised);
-      color: var(--accent-text);
-    }
+    // At large text the title fills the drawer; the switch drops under it, on the right.
+    gap: 4px 8px;
   }
 
   .stats-header,
@@ -6076,7 +6048,7 @@ app-deck-detail {
     font-family: var(--font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--text-dim);
     margin-bottom: 6px;
   }
 
@@ -6100,9 +6072,10 @@ app-deck-detail {
       border-color: var(--gold);
     }
 
+    // As the shared field's placeholder (_controls.scss): --text-dim is 5.4:1 on --bg-raised.
+    // The 0.6 opacity this rule carried made it 2.8:1 once --text-muted became --text-dim.
     &::placeholder {
-      color: var(--text-muted);
-      opacity: 0.6;
+      color: var(--text-dim);
     }
   }
 

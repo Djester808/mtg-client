@@ -113,7 +113,7 @@ app-collection-insights {
     content: '';
     flex: 1;
     height: 1px;
-    background: var(--border);
+    background: var(--ctl-border);
     opacity: 0.5;
   }
 }
@@ -177,7 +177,7 @@ app-collection-insights {
   background: none;
   border: 0;
   border-radius: 4px;
-  color: var(--text);
+  color: var(--text-primary);
   font-family: var(--font-body);
   // Zoom scales the rows, so the control keeps working after a layout switch rather than
   // appearing to do nothing.

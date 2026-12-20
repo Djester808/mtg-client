@@ -440,7 +440,7 @@ describe('Collection selection on the visible page', () => {
     expect(remove.textContent?.trim()).toBe('Remove 1 card');
     const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
     remove.click();
-    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null);
+    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null);
   });
 
   // MtgEngine#367 AC3, read from the rendered page: the motion table's values and the ring.
@@ -2191,6 +2191,22 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     fixture.detectChanges();
     expect(select.disabled).toBeFalse();
     expect(select.getAttribute('aria-describedby')).toBeNull();
+    // A selection made before the connection dropped still cannot be moved or edited.
+    el.querySelector<HTMLButtonElement>('.select-all')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.moves.selectedIds.size).toBe(1);
+    for (const selector of ['.select-move-btn', '.select-edit-btn']) {
+      const b = el.querySelector<HTMLButtonElement>(selector)!;
+      expect(b.disabled).withContext(selector).toBeTrue();
+      expect(b.title).withContext(selector).toBe(NEEDS_CONNECTION);
+    }
+    // Back online, they write again and keep their own names.
+    TestBed.inject(ToastService).setStatus(null);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('.select-edit-btn')!.disabled).toBeFalse();
+    expect(el.querySelector<HTMLButtonElement>('.select-edit-btn')!.title).toBe(
+      'Edit or remove the selected cards',
+    );
   });
 });
 
