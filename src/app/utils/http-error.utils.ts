@@ -10,6 +10,23 @@ interface ProblemDetails {
 }
 
 /**
+ * True when an API request never got an answer from the API itself (MtgEngine#444): no
+ * response at all (status 0: offline, Wi-Fi with no internet), or a server error that is not
+ * the API's JSON. The API answers every failure, a crash included, with ProblemDetails JSON
+ * (UseExceptionHandler + AddProblemDetails), so a 5xx without it came from whatever stands in
+ * front of a stopped API: the dev server's proxy (500, empty text/plain) or a gateway (502-504
+ * HTML).
+ */
+export function neverReachedApi(err: HttpErrorResponse): boolean {
+  if (err.status === 0) return true;
+  if (err.status < 500) return false;
+  // The stand-in says what it sent (text/plain, text/html); an answer with no type is left
+  // to the caller as the API's.
+  const type = err.headers.get('content-type') ?? '';
+  return type !== '' && !/json/i.test(type);
+}
+
+/**
  * Turns an HTTP failure into a message worth showing a user.
  *
  * The API reports failures as ProblemDetails, so prefer `detail` (the human-readable
@@ -21,6 +38,8 @@ interface ProblemDetails {
  */
 export function describeHttpError(err: unknown, fallback = 'Something went wrong'): string {
   if (!(err instanceof HttpErrorResponse)) return fallback;
+  // Before the body: a gateway's page is HTML, never a message for the user.
+  if (neverReachedApi(err)) return 'Cannot reach the server';
 
   const problem = err.error as ProblemDetails | string | null;
 
@@ -32,9 +51,6 @@ export function describeHttpError(err: unknown, fallback = 'Something went wrong
   }
 
   switch (err.status) {
-    // 0 = the request never reached the server (offline, CORS, server down).
-    case 0:
-      return 'Cannot reach the server';
     case 401:
       return 'Please sign in again';
     case 403:
