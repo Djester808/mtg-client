@@ -243,8 +243,8 @@ for (const size of SIZES) {
 }
 
 // MtgEngine#543: on a wishlist the scanner says wishlist (button and status line), and has no
-// "Filing into" row. Measured at the narrowest and widest sizes, with text at 200%.
-for (const size of [SIZES[0], SIZES[3]]) {
+// "Filing into" row. Measured at 320, 375 and 1280 px, with text at 200%.
+for (const size of [SIZES[0], SIZES[1], SIZES[3]]) {
   for (const scale of [1, 2]) {
     test(`names the wishlist on the add button and status at ${size.width} px${scale > 1 ? ' at 200% text' : ''}`, async ({
       page,
@@ -282,6 +282,83 @@ for (const size of [SIZES[0], SIZES[3]]) {
       await page.screenshot({
         path: info.outputPath(`wishlist-${size.width}-x${scale}-added.png`),
       });
+      noUnansweredApi(api);
+    });
+  }
+}
+
+// MtgEngine#546: at 320 px with 200% text the review's Finish options and its two buttons were
+// wider than the dialog ("Etched" read "Etc", "Scan Again" lost its first letters). Every
+// control in the review stays inside the dialog, no label is cut or broken inside a word, and
+// no type drops under the 12 px floor. DejaVu Sans is CI's system font, about 18% wider than
+// Segoe UI. Each state is one capture, looked at by hand.
+for (const size of SIZES.slice(0, 3)) {
+  for (const scale of [1, 2]) {
+    test(`the review keeps every label whole at ${size.width} px${scale > 1 ? ' at 200% text' : ''} in DejaVu Sans`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'se-375', 'one phone project drives the narrow widths');
+      await page.setViewportSize(size);
+      await page.addInitScript(fakeCamera);
+      const shutter = new Shutter();
+      await answer(page, [], shutter);
+      const api = await openRoute(page, context, route);
+      await page.evaluate((s) => {
+        document.documentElement.style.setProperty('--text-scale', String(s));
+        document.documentElement.style.setProperty('--font-body', "'DejaVu Sans'");
+      }, scale);
+      await page.getByRole('button', { name: 'Scan', exact: true }).click();
+      const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+      await scanner.getByRole('button', { name: 'Open Camera' }).click();
+      shutter.release();
+      const add = scanner.getByRole('button', { name: 'Add to Collection' });
+      await expect(add).toBeVisible({ timeout: 15000 });
+      await settle(page);
+
+      await expect(scanner.locator('.finish-options > :not(.ctl-seg-thumb)')).toHaveText([
+        'Nonfoil',
+        'Foil',
+        'Etched',
+      ]);
+      // The modal scrolls as one: the capture is its end, where Finish and the buttons are.
+      await scanner.evaluate((dialog) => (dialog.scrollTop = dialog.scrollHeight));
+      await page.screenshot({ path: info.outputPath(`546-${size.width}-x${scale}-review.png`) });
+      const faults = await scanner.evaluate((dialog) => {
+        const edge = dialog.getBoundingClientRect();
+        const found: string[] = [];
+        const name = (el: Element) => `${el.tagName.toLowerCase()}.${el.className}`.trim();
+        for (const el of Array.from(dialog.querySelectorAll('.result-body *'))) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && (r.left < edge.left - 0.5 || r.right > edge.right + 0.5))
+            found.push(`${name(el)} is outside the dialog`);
+        }
+        const labels = Array.from(
+          dialog.querySelectorAll('.finish-options > :not(.ctl-seg-thumb), .result-actions > *'),
+        );
+        for (const el of labels) {
+          const text = (el.textContent ?? '').trim();
+          if (el.scrollWidth > el.clientWidth + 1) found.push(`"${text}" is cut off`);
+          if (Number.parseFloat(getComputedStyle(el).fontSize) < 12)
+            found.push(`"${text}" is under 12 px`);
+        }
+        // A finish name is one word: it never breaks inside it.
+        for (const el of Array.from(
+          dialog.querySelectorAll('.finish-options > :not(.ctl-seg-thumb)'),
+        )) {
+          const word = Array.from<ChildNode>(el.childNodes).find(
+            (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+          );
+          if (!word) continue;
+          const range = document.createRange();
+          range.selectNodeContents(word);
+          const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)));
+          if (lines.size > 1) found.push(`"${word.textContent?.trim()}" breaks inside the word`);
+        }
+        return found;
+      });
+      expect(faults).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
       noUnansweredApi(api);
     });
   }

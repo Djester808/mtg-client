@@ -534,6 +534,11 @@ export class CardScannerComponent implements OnDestroy {
     }, 50);
   }
 
+  /** Where the segmented control's thumb sits: the chosen finish's place in the list. */
+  get finishIndex(): number {
+    return this.finishes.findIndex((f) => f.value === this.finish);
+  }
+
   selectFinish(finish: CardFinish): void {
     this.finish = finish;
     this.cdr.markForCheck();
