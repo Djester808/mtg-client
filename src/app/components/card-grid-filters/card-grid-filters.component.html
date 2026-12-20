@@ -154,6 +154,7 @@
           (ngModelChange)="onQuery($event)"
           autocomplete="off"
           [placeholder]="placeholder"
+          [attr.aria-label]="searchLabel || null"
           (focus)="suggOpen = true"
           (blur)="closeSuggSoon()"
           (keydown.escape)="suggOpen = false"
