@@ -480,7 +480,8 @@
           @include detail-rail;
           grid-row: 2;
         }
-        > :is(.detail-body, app-collection-insights) {
+        // Everything else is the cards' side: Insights, a load error, the dialogs' hosts.
+        > :not(.detail-header, .validation-bar) {
           grid-column: 2;
         }
         > .detail-body {
