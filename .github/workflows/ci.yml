@@ -161,8 +161,15 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Nine runners hit the apt mirrors at once; one failed with exit 100 on the first run.
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: |
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps chromium && exit 0
+            echo "attempt $attempt failed"
+            sleep 15
+          done
+          exit 1
 
       # Playwright runs the specs through esbuild, which strips types without checking them.
       - name: Type-check the suite
@@ -217,12 +224,13 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: blob-report-*
+          merge-multiple: true
           path: all-blob-reports
 
       - name: Every configured project has a shard
         run: |
           npx playwright test --list --reporter=json | jq -r '.config.projects[].name' | sort > configured.txt
-          ls all-blob-reports | sed 's/^blob-report-//' | sort > sharded.txt
+          ls all-blob-reports | sed 's/\.zip$//' | sort > sharded.txt
           diff configured.txt sharded.txt
 
       - name: Merge reports
