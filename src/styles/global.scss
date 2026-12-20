@@ -1315,13 +1315,21 @@ app-card-search-panel {
     width: 0;
     flex-shrink: 0;
     overflow: hidden;
-    transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    // Closed, the panel is only clipped to zero width: its controls keep their boxes, so
+    // without this Tab walks into them and a screen reader lists them (a second "Match
+    // case" beside the page's own). Visibility flips after the closing width transition.
+    visibility: hidden;
+    transition:
+      width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0.3s;
     // Zero-width when closed: a transparent 1px border still occupies a column beside
     // the board, which reads as a seam of dead space rather than as nothing.
     border-left: 0 solid transparent;
     background: var(--bg-deep);
 
     &.is-open {
+      visibility: visible;
+      transition-delay: 0s;
       width: 38%;
       // The floor is only a floor while there is room for it: on a narrow window a flat
       // 340px left the grid beside it 90px wide, too little for even one card.
