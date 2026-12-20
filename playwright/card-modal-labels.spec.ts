@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { openSerraAngel } from './support/serra-angel';
+import { settle } from './support/settle';
 
 const ORACLE = '4b7ac066-e5c7-43e6-9e7e-2739b24a905d';
 
@@ -121,9 +122,6 @@ function textUnderFloor(modal: Locator): Promise<string[]> {
 const ctlH = (target: Locator) =>
   target.evaluate((e) => parseFloat(getComputedStyle(e).getPropertyValue('--ctl-h')));
 
-const settle = (modal: Locator) =>
-  modal.evaluate((m) => Promise.all(m.getAnimations({ subtree: true }).map((a) => a.finished)));
-
 async function setTextScale(page: Page, scale: number) {
   await page.evaluate(
     (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
@@ -185,7 +183,7 @@ test('the price range is a segmented control with a full-height option each', as
     await options.filter({ hasText: label }).click();
     const pressed = range.getByRole('button', { pressed: true });
     await expect(pressed).toHaveText(label);
-    await settle(modal);
+    await settle(page);
     // The accent thumb sits under the chosen option.
     const [t, p] = [(await thumb.boundingBox())!, (await pressed.boundingBox())!];
     expect(Math.abs(t.x - p.x), label + ' thumb x').toBeLessThan(1);
@@ -215,7 +213,7 @@ for (const dejaVu of [false, true]) {
     await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
     const range = modal.getByRole('group', { name: 'Price history range' });
     await range.getByRole('button', { name: '1Y' }).click();
-    await settle(modal);
+    await settle(page);
     const got = await range.evaluate((g) => {
       const panel = g.closest('.modal-info-panel')!.getBoundingClientRect();
       const box = (e: Element) => e.getBoundingClientRect();
@@ -320,7 +318,7 @@ for (const scale of [1, 2]) {
     await expect(copies.first()).toBeVisible();
     // The buttons transition `all` for 0.15 s, so a busy machine read the size mid-way
     // ("Normal 22.6348px" on the way to 26px).
-    await settle(modal);
+    await settle(page);
     const sizes = await copies.evaluateAll((all) =>
       all.map((b) => `${b.textContent!.trim()} ${getComputedStyle(b).fontSize}`),
     );
