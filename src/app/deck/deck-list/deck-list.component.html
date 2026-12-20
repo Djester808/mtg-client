@@ -181,7 +181,12 @@
     >
       <div class="modal-header">
         <h2 id="create-deck-title">New Deck</h2>
-        <button type="button" class="modal-close" aria-label="Close" (click)="closeCreateForm()">
+        <button
+          type="button"
+          class="modal-close-btn"
+          aria-label="Close"
+          (click)="closeCreateForm()"
+        >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
@@ -248,7 +253,7 @@
         <h2 id="import-deck-title">Import Deck</h2>
         <button
           type="button"
-          class="modal-close"
+          class="modal-close-btn"
           aria-label="Close"
           [disabled]="importState === 'loading'"
           (click)="closeImportModal()"
@@ -474,7 +479,12 @@
     >
       <div class="modal-header">
         <h2 id="format-deck-title">Set Format</h2>
-        <button type="button" class="modal-close" aria-label="Close" (click)="closeFormatModal()">
+        <button
+          type="button"
+          class="modal-close-btn"
+          aria-label="Close"
+          (click)="closeFormatModal()"
+        >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>

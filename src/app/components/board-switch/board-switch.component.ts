@@ -25,7 +25,8 @@ const BOARDS: readonly Board[] = [
  * `--ctl-h` tall, `aria-pressed` on the board on show, in a group named "Board".
  *
  * It reflows rather than overlapping or panning when the text outgrows its width: full names
- * in a row, then short names ("Main (60)") in a row, then full names stacked. The steps are
+ * in a row, then short names ("Main (60)") in a row, then full names stacked, then short names
+ * stacked. A name and its count stay on one line at every step (MtgEngine#562). The steps are
  * container queries in `ch` of the option font, so they move with the text size and the face.
  * The page owns the choice and hears a change through `activeChange`.
  */
