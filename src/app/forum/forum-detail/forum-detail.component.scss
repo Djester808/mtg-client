@@ -45,7 +45,6 @@
 
 // The page's faint ruled backdrop: the text colour at 1.5%, as barely-there as the white was.
 .bg-grid {
-  --grid-line: color-mix(in srgb, var(--text-primary) 1.5%, transparent);
   position: absolute;
   inset: 0;
   background-image:
@@ -82,11 +81,7 @@ $fd-page-width: 1300px;
 .header-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--bg-void) 30%, transparent) 0%,
-    color-mix(in srgb, var(--bg-void) 85%, transparent) 100%
-  );
+  background: linear-gradient(to bottom, var(--scrim-30) 0%, var(--scrim-85) 100%);
 }
 
 .header-inner {
@@ -138,11 +133,11 @@ $fd-page-width: 1300px;
   align-items: center;
   justify-content: center;
   // A photo overlay: the search glyph over the commander's card, dimmed so it reads on any art.
-  background: color-mix(in srgb, var(--bg-void) 35%, transparent);
+  background: var(--scrim-35);
   opacity: 0;
   transition: opacity 0.2s;
   font-size: calc(26px * var(--text-scale, 1));
-  color: color-mix(in srgb, var(--text-primary) 85%, transparent);
+  color: var(--text-on-art);
   pointer-events: none;
   border-radius: 12px;
 }
@@ -172,8 +167,8 @@ $fd-page-width: 1300px;
 
 .header-format {
   // On the deck's art: a dark plate so the label keeps its contrast, an accent edge.
-  background: color-mix(in srgb, var(--bg-void) 60%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--scrim-60);
+  border: 1px solid var(--accent-40);
   color: var(--accent-text);
   font-size: calc(10px * var(--text-scale, 1));
   font-weight: 700;
@@ -192,7 +187,7 @@ $fd-page-width: 1300px;
   .ms {
     font-size: calc(18px * var(--text-scale, 1));
     line-height: 1;
-    filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--bg-void) 60%, transparent));
+    filter: drop-shadow(0 1px 3px var(--scrim-60));
   }
 }
 
@@ -382,7 +377,7 @@ $fd-page-width: 1300px;
 // so a third tab or large text moves a whole tab to the next row instead of orphaning "(16)".
 .board-tab {
   background: transparent;
-  border: 1px solid var(--border-dim);
+  border: 1px solid var(--ctl-border);
   color: var(--text-dim);
   @include dialog-action-btn;
   padding-inline: var(--ctl-pad-x-tight);
@@ -399,7 +394,7 @@ $fd-page-width: 1300px;
 
   &:hover:not(.active) {
     color: var(--text-primary);
-    border-color: var(--ctl-border);
+    border-color: var(--ctl-border-hover);
   }
 }
 
@@ -445,7 +440,7 @@ $fd-page-width: 1300px;
   font-size: calc(13px * var(--zoom, 1));
   color: var(--text-secondary);
   // A rule between rows that is felt more than seen: the divider at a fifth of its strength.
-  border-bottom: 1px solid color-mix(in srgb, var(--border-dim) 20%, transparent);
+  border-bottom: 1px solid var(--row-rule);
   cursor: pointer;
   transition: color 0.12s;
 
@@ -507,8 +502,8 @@ $fd-page-width: 1300px;
 
   &:hover {
     transform: translateY(-3px) scale(1.03);
-    box-shadow: 0 10px 28px color-mix(in srgb, var(--bg-void) 60%, transparent);
-    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    box-shadow: 0 10px 28px var(--scrim-60);
+    border-color: var(--accent-30);
     z-index: 2;
   }
 
@@ -527,13 +522,14 @@ $fd-page-width: 1300px;
   color: var(--border-subtle);
 }
 
-// Over card art of any colour, so the shared dark scrim the tile checkbox sits on.
+// Over card art of any colour, so a dark scrim. 80%, not the checkbox's 78% --check-scrim:
+// over a white frame the 10 px label needs the 80% to stay at 4.5:1.
 .visual-qty-badge {
   position: absolute;
   top: 4px;
   right: 4px;
-  background: var(--check-scrim);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--scrim-80);
+  border: 1px solid var(--accent-40);
   color: var(--accent-text);
   font-size: calc(10px * var(--text-scale, 1));
   font-weight: 700;
@@ -746,7 +742,9 @@ $fd-page-width: 1300px;
 .comment-textarea {
   width: 100%;
   background: var(--bg-raised);
-  border: 1px solid var(--ctl-border);
+  // A form field's edge (_form-controls.scss form-edge): --border-subtle reads at 3:1; the
+  // shared --ctl-border is about 1.5:1 until MtgEngine#454.
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   color: var(--text-primary);
   font-size: calc(13px * var(--text-scale, 1));
@@ -837,7 +835,7 @@ $fd-page-width: 1300px;
 .spinner {
   width: 28px;
   height: 28px;
-  border: 2px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  border: 2px solid var(--accent-20);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;

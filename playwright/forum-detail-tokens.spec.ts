@@ -120,7 +120,7 @@ test('at 320 px in DejaVu Sans the edges hold and the page does not scroll sidew
   expect(overflow, 'page overflow').toBeLessThanOrEqual(0);
 });
 
-test('the sheet draws no colour from a hex or rgb literal', ({}, info) => {
+test('the sheet draws no colour from a hex or rgb literal, nor mixes one', ({}, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'reads a file, not a screen: once is enough');
   const source = readFileSync(
     join(__dirname, '../src/app/forum/forum-detail/forum-detail.component.scss'),
@@ -133,6 +133,13 @@ test('the sheet draws no colour from a hex or rgb literal', ({}, info) => {
     .map((text, i) => ({ line: i + 1, text: text.trim() }))
     .filter(({ text }) => /#[0-9a-fA-F]{3,8}\b|\brgba?\(/.test(text));
   expect(literals, 'lines that still carry a colour literal').toEqual([]);
+  // A packaged build runs in the phone's WebKit, and iOS before 16.2 drops a color-mix()
+  // declaration whole (the header lost its scrim): translucent steps come from tokens.
+  const mixes = code
+    .split('\n')
+    .map((text, i) => ({ line: i + 1, text: text.trim() }))
+    .filter(({ text }) => /\bcolor-mix\(/.test(text));
+  expect(mixes, 'lines that mix a colour iOS 15 cannot paint').toEqual([]);
 });
 
 /** Resolves a token to the colour the browser paints it as, through a probe. */
