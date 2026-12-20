@@ -435,12 +435,17 @@ describe('Collection selection on the visible page', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(document.querySelector('#bulk-title')?.textContent?.trim()).toBe('Edit 1 selected card');
-    (document.querySelector('#bulk-remove') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    const remove = document.querySelector('.bulk-panel button[type=submit]') as HTMLButtonElement;
+    const remove = document.querySelector('.bulk-panel .bulk-remove') as HTMLButtonElement;
     expect(remove.textContent?.trim()).toBe('Remove 1 card');
     const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
     remove.click();
+    fixture.detectChanges();
+    // Remove asks first, naming the cards the filter still shows; nothing is sent before it.
+    expect(bulk).not.toHaveBeenCalled();
+    expect(document.querySelector('app-confirm-dialog h2')?.textContent?.trim()).toBe(
+      'Remove 1 card?',
+    );
+    (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
     expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null);
   });
 

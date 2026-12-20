@@ -102,7 +102,7 @@ for (const size of SIZES) {
       await expect(apply).toBeDisabled();
       await settle(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
-      await expectTabRows(page, size.width, scale);
+      await expectTabRows(page);
       // Each step is kept in test-results for the review captures the issue asks for.
       const shot = (step: string) =>
         page.screenshot({ path: info.outputPath(`${size.width}-x${scale}-${step}.png`) });
@@ -156,7 +156,7 @@ for (const size of SIZES) {
 
 // CI draws the system font as DejaVu Sans, about 18% wider than Segoe UI: the tab rows must
 // hold in that face too, at every width and text size the flow above covers.
-test('the five Edit tabs keep their rows and one-line labels in DejaVu Sans', async ({
+test('the four Edit tabs keep their rows and one-line labels in DejaVu Sans', async ({
   page,
   context,
 }, info) => {
@@ -168,7 +168,9 @@ test('the five Edit tabs keep their rows and one-line labels in DejaVu Sans', as
     await page.route(url, (r) => r.fulfill({ json }));
   const api = await openRoute(page, context, route);
   await page.evaluate(async () => {
+    // Both tokens: CI draws the body and the display face in DejaVu.
     document.documentElement.style.setProperty('--font-body', "'DejaVu Sans'");
+    document.documentElement.style.setProperty('--font-display', "'DejaVu Sans'");
     await document.fonts.ready;
   });
   await selectBoth(page);
@@ -181,15 +183,15 @@ test('the five Edit tabs keep their rows and one-line labels in DejaVu Sans', as
         scale,
       );
       await settle(page);
-      await expectTabRows(page, size.width, scale);
+      await expectTabRows(page);
     }
   noUnansweredApi(api);
 });
 
-/** Five tabs: one row on a wide dialog, two pairs and Remove across, or one per row. Never 4+1. */
-async function expectTabRows(page: Page, width: number, scale: number) {
+/** The four edit tabs (Remove is a button, MtgEngine#593) keep whole rows and one-line labels. */
+async function expectTabRows(page: Page) {
   const tabs = page.getByRole('tablist', { name: 'Edit action' }).getByRole('tab');
-  await expect(tabs).toHaveCount(5);
+  await expect(tabs).toHaveCount(4);
   const boxes = await tabs.evaluateAll((all) =>
     all.map((n) => {
       const r = n.getBoundingClientRect();
@@ -204,10 +206,7 @@ async function expectTabRows(page: Page, width: number, scale: number) {
   const rows = [...new Set(boxes.map((b) => b.top))].map(
     (top) => boxes.filter((b) => b.top === top).length,
   );
-  // Five in a row when the labels fit (Segoe UI at 1280, not DejaVu Sans), else one per row:
-  // no split, which would leave one tab stretched alone on the last row.
-  const stacked = [1, 1, 1, 1, 1];
-  const expected = width >= 1280 && scale === 1 ? [[5], stacked] : [stacked];
-  expect(expected, `tab rows ${rows.join('+')}`).toContainEqual(rows);
+  // Four in a row, two by two, or one per row: never 3 + 1, which leaves a tab alone.
+  expect([[4], [2, 2], [1, 1, 1, 1]], `tab rows ${rows.join('+')}`).toContainEqual(rows);
   for (const b of boxes) expect(b.lines, 'a tab label stays on one line').toBe(1);
 }

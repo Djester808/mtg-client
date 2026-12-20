@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { capture, fonts, noClippedControls, noHorizontalScroll, sweep } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 // The collection header (MtgEngine#366): one row of labelled actions, Insights, Import,
@@ -606,7 +607,13 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
           expect.soft(g.docOverflow, at).toBe(0);
           const back = g.buttons.find((b) => b.label === '← Collections')!;
           const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
-          expect.soft(rowsOf(actions).length, `actions in one row at ${at}`).toBe(1);
+          // One row, or (MtgEngine#603) where the five are wider than the header, three over
+          // two, as below 900 px.
+          const rows = rowsOf(actions);
+          if (rows.length > 1)
+            expect
+              .soft(rows, `actions in one row, or three over two at ${at}`)
+              .toEqual([ACTIONS.slice(0, 3), ACTIONS.slice(3)]);
           // The title stays beside the cover, never under it (leaving back and cover alone
           // on a row).
           expect
@@ -645,6 +652,72 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
       }
     });
   }
+});
+
+// MtgEngine#603: at 200% text the five actions are wider than the header's content box from
+// 900 px, and each is `flex: 1 0 auto`, so the row ran past the right edge (Add cards, last in
+// the row, was cut). Swept from 880 to 1280 px in 20 px steps, in DejaVu Sans, at 100, 160 and
+// 200% text: every action ends inside the header's content box, nothing is clipped, and the
+// five are one row or three over two, as below 900 px, never one alone on a row.
+test.describe('binder header actions fit from 880 to 1280 (MtgEngine#603)', () => {
+  test.beforeEach(({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'a mouse: widths are set per step');
+    return answerDetail(page);
+  });
+
+  test('every action ends inside the header at 100, 160 and 200% text', async ({
+    page,
+    context,
+  }) => {
+    await fonts(page, 'dejavu');
+    await openRoute(page, context, route);
+    await sweep(page, {
+      widths: WIDTHS(880, 1280),
+      scales: [1, 1.6, 2],
+      height: 800,
+      each: async ({ where }) => {
+        const m = await page.evaluate((labels) => {
+          const header = document.querySelector('app-collection-detail .detail-header')!;
+          const h = header.getBoundingClientRect();
+          const inner = h.right - parseFloat(getComputedStyle(header).paddingRight);
+          const actions = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              'app-collection-detail .detail-header .header-actions > button',
+            ),
+          )
+            .map((b) => ({
+              label: b.textContent!.replace(/\s+/g, ' ').trim(),
+              ...b.getBoundingClientRect().toJSON(),
+            }))
+            .filter((b) => labels.includes(b.label));
+          return { inner, actions };
+        }, ACTIONS);
+        expect(
+          m.actions.map((a) => a.label),
+          `all five actions at ${where}`,
+        ).toEqual(ACTIONS);
+        for (const a of m.actions)
+          expect
+            .soft(a.right, `${a.label} ends inside the header's content box at ${where}`)
+            .toBeLessThanOrEqual(m.inner + 0.5);
+        const rows = rowsOf(m.actions);
+        if (rows.length > 1)
+          expect
+            .soft(rows, `one row, or three over two, never one alone at ${where}`)
+            .toEqual([ACTIONS.slice(0, 3), ACTIONS.slice(3)]);
+        await noClippedControls(page, 'app-collection-detail .detail-header', {
+          where,
+          skip: ['.header-cover'],
+        });
+        await noHorizontalScroll(page, where, true);
+        await capture(
+          page,
+          `header-${where}`,
+          page.locator('app-collection-detail .detail-header'),
+        );
+      },
+    });
+  });
 });
 
 test.describe('binder title (MtgEngine#431)', () => {

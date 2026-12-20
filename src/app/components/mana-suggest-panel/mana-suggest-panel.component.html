@@ -47,6 +47,7 @@
         </div>
         <i
           class="bi bi-arrow-right text-[length:calc(20px*var(--text-scale,1))] text-parchment-faint"
+          aria-hidden="true"
         ></i>
         <div class="flex flex-col items-center gap-[3px]">
           <span
@@ -96,11 +97,11 @@
           ></div>
         </div>
         <span
-          class="mana-color-pct text-[length:calc(11px*var(--text-scale,1))] text-parchment-faint w-8 text-right shrink-0"
+          class="mana-color-pct text-[length:calc(11px*var(--text-scale,1))] text-parchment-faint"
           >{{ barPct(cs) }}%</span
         >
         <span
-          class="mana-color-rec text-[length:calc(12px*var(--text-scale,1))] font-semibold text-parchment-muted w-11 text-right shrink-0"
+          class="mana-color-rec text-[length:calc(12px*var(--text-scale,1))] font-semibold text-parchment-muted"
           >~{{ cs.recommended }}</span
         >
       </div>

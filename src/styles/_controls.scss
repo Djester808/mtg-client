@@ -144,6 +144,28 @@
   }
 }
 
+/// The sign that a horizontal scroller pans: the edge with more content past it fades out over
+/// `$w`. Only that edge, so at either end the last item is fully legible. Masked rather than
+/// overlaid, so it works over any background without restating it. Include it in the
+/// scroller's own rule; the classes come from `appScrollEdges` (ScrollEdgesDirective).
+@mixin scroll-edge-fade($w: 28px) {
+  &.can-scroll-right {
+    mask-image: linear-gradient(to right, #000 calc(100% - #{$w}), transparent 100%);
+  }
+  &.can-scroll-left {
+    mask-image: linear-gradient(to right, transparent 0, #000 $w);
+  }
+  &.can-scroll-left.can-scroll-right {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 $w,
+      #000 calc(100% - #{$w}),
+      transparent 100%
+    );
+  }
+}
+
 /// The on state: accent fill. A button reaches it through `aria-pressed='true'`; a control
 /// that marks its choice with a class of its own (the shared filter chips' `.is-active`)
 /// includes this under that class.

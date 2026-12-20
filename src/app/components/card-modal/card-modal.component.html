@@ -13,12 +13,31 @@
   [class.is-closing]="closing"
   [class.is-dragging]="isDragging"
   [class.is-resizing]="isResizing"
+  [class.is-hero-out]="heroOut"
   [style.left.px]="box.x"
   [style.top.px]="box.y"
   [style.width.px]="box.width"
   [style.height.px]="box.height"
   (click)="$event.stopPropagation()"
 >
+  <!-- The compact title bar (MtgEngine#490). On the sheet at large text the title bar scrolls
+       away with the art, and this bar slides in once the art has left, so the card's name and
+       when the copy was added stay in sight while the tabs are read. It repeats what the
+       title bar says and holds no control, so it is hidden from assistive tech and the
+       Tab order is the title bar's, unchanged. -->
+  <div class="modal-compact" aria-hidden="true">
+    <div class="modal-compact-bar">
+      <!-- The inner span is what appScrollEdges watches for the name's own width. -->
+      <span class="modal-compact-name" appScrollEdges
+        ><span>{{ displayName }}</span></span
+      >
+      <span class="modal-added-chip modal-added-chip--compact" *ngIf="ownedEntry?.addedAt as added">
+        <i class="bi bi-calendar3"></i>
+        {{ added | date: 'MMM d, y' }}
+      </span>
+    </div>
+  </div>
+
   <!-- Drag handle / title bar -->
   <div class="modal-drag" (mousedown)="onDragStart($event)">
     <!-- Below $bp-nav a name too long for the bar pans sideways; a key has to be able to
@@ -49,7 +68,7 @@
   <!-- Two-column body -->
   <div class="modal-body">
     <!-- Left: card art + optional host-page controls above and below it -->
-    <div class="modal-art-col">
+    <div class="modal-art-col" appInView (inViewChange)="onHeroInView($event)">
       <ng-content select="[extra-top]"></ng-content>
       <div
         class="modal-art"

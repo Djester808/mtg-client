@@ -55,8 +55,8 @@ describe('CollectionBulkToolsComponent', () => {
   });
 
   it('hands the page what a bulk remove changed and takes the copies off the owned count', () => {
-    const tools = open('remove');
-    tools.apply();
+    const tools = open('tag');
+    tools.confirmRemove();
     const changes: CollectionCardsChangedDto = { rows: [], removedIds: ['r1'], summary };
     http.expectOne('/api/collections/col/cards/bulk').flush({
       undoToken: 't',
@@ -103,20 +103,44 @@ describe('CollectionBulkToolsComponent', () => {
   });
 
   it('sends nothing when no rows are selected', () => {
-    const tools = open('remove');
+    const tools = open('condition');
     tools.selectedIds = new Set();
     tools.apply();
+    tools.askRemove();
+    tools.confirmRemove();
     http.expectNone('/api/collections/col/cards/bulk');
+    expect(tools.confirmingRemove()).toBeFalse();
   });
 
   it('checks 500 and 501 rows even when submit is called directly', () => {
-    const tools = open('remove');
-    tools.selectedIds = new Set(Array.from({ length: 501 }, (_, i) => String(i)));
+    const tools = open('condition');
+    const many = new Set(Array.from({ length: 501 }, (_, i) => String(i)));
+    tools.selectedIds = many;
     tools.apply();
+    tools.askRemove();
+    tools.confirmRemove();
     http.expectNone('/api/collections/col/cards/bulk');
-    tools.selectedIds = new Set([...tools.selectedIds].slice(0, 500));
+    expect(tools.confirmingRemove()).toBeFalse();
+    tools.selectedIds = new Set([...many].slice(0, 500));
+    tools.confirmRemove();
+    const sent = http.expectOne('/api/collections/col/cards/bulk');
+    expect(sent.request.body.cardIds.length).toBe(500);
+    expect(sent.request.body.action).toBe('remove');
+    sent.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 500 });
+    http.match('/api/collections/owned').forEach((r) => r.flush([]));
     tools.apply();
     expect(http.expectOne('/api/collections/col/cards/bulk').request.body.cardIds.length).toBe(500);
+  });
+
+  it('opens the confirm without sending, and Cancel leaves the selection alone', () => {
+    const tools = open('tag');
+    expect(tools.confirmingRemove()).toBeFalse();
+    tools.askRemove();
+    expect(tools.confirmingRemove()).toBeTrue();
+    http.expectNone('/api/collections/col/cards/bulk');
+    tools.cancelRemove();
+    expect(tools.confirmingRemove()).toBeFalse();
+    http.expectNone('/api/collections/col/cards/bulk');
   });
 
   it('accepts a 64-character tag but rejects a longer tag', () => {
@@ -129,10 +153,12 @@ describe('CollectionBulkToolsComponent', () => {
     expect(http.expectOne('/api/collections/col/cards/bulk').request.body.tag).toBe(tools.tag);
   });
 
-  it('sends one request when apply() is triggered again while the first is in flight', () => {
-    const tools = open('remove');
-    tools.apply();
-    tools.apply();
+  it('sends one request when Remove is confirmed again while the first is in flight', () => {
+    const tools = open('tag');
+    tools.confirmRemove();
+    tools.confirmRemove();
+    tools.askRemove();
+    expect(tools.confirmingRemove()).toBeFalse();
     const req = http.expectOne('/api/collections/col/cards/bulk');
     req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
     http.match('/api/collections/owned').forEach((r) => r.flush([]));
@@ -140,9 +166,11 @@ describe('CollectionBulkToolsComponent', () => {
 
   /** Applies one action and returns the bulk request body; answers it so nothing stays open. */
   function sentBody(action: BulkEditAction, condition?: string) {
-    const tools = open(action);
+    // Remove is not a mode: it is confirmed from whichever tab is open, with a tag still typed.
+    const tools = open(action === 'remove' ? 'tag' : action);
     if (condition !== undefined) tools.condition = condition;
-    tools.apply();
+    if (action === 'remove') tools.confirmRemove();
+    else tools.apply();
     const req = http.expectOne('/api/collections/col/cards/bulk');
     const body = req.request.body;
     req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
@@ -174,8 +202,8 @@ describe('CollectionBulkToolsComponent', () => {
   });
 
   it('asks for everything again when an older API sends no changes', () => {
-    const tools = open('remove');
-    tools.apply();
+    const tools = open('tag');
+    tools.confirmRemove();
     http
       .expectOne('/api/collections/col/cards/bulk')
       .flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });

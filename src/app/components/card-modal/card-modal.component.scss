@@ -1,6 +1,7 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/detail-page' as *;
 @use '../../../styles/form-controls' as *;
 @use '../../../styles/safe-area' as *;
 
@@ -302,8 +303,9 @@
 
   // At 200 % text the chip alone is wider than a 320 px bar; it wraps inside itself rather
   // than running off the edge with the time cut off, and takes the control radius so two
-  // lines do not swell into a stadium.
-  .modal-added-chip {
+  // lines do not swell into a stadium. The title bar's chip only: the compact bar's stays a
+  // one-line pill.
+  .modal-drag .modal-added-chip {
     order: 1;
     margin: 0;
     max-width: 100%;
@@ -313,6 +315,101 @@
     white-space: normal;
     border-radius: var(--ctl-radius);
   }
+}
+
+// ---- Compact title bar (MtgEngine#490) ---------------------
+//
+// At large text the sheet's title bar is three rows (name; Move to… and close; the Added chip)
+// and left the selected tab under half the sheet at 320 px. There, the title bar scrolls away
+// with the art, and once the art has gone (`.is-hero-out`, set by appInView) this bar slides
+// in at the top: the card's name and the Added chip on one row, in the drawer header every
+// side panel wears. It holds no control; the title bar's own buttons are one scroll up, and
+// Escape closes the sheet. Off the large-text sheet it is never drawn.
+
+// One row tall, whatever the text size: the name's line (`drawer-title` caps it at 15 px times
+// the text scale) and the chip's (12 px, plus its padding) both fit 22 px a step. The sheet
+// keeps this much clear at its top for anything scrolled into view (scroll-padding below), so
+// a focused tab is never parked under the bar.
+$compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
+
+// Takes no room in the sheet: the bar hangs from a zero-height strip pinned to the top. Drawn
+// only on the large-text sheet (below).
+.modal-compact {
+  display: none;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 0;
+}
+
+.modal-compact-bar {
+  @include drawer-header;
+  // The title bar's own padding: a one-row bar on the 4/8 scale.
+  padding: 8px 16px;
+  height: $compact-bar-h;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--bg-raised);
+  @include bar-opaque-forced(bottom);
+  // Slides down from behind the sheet's top edge as the art leaves, and back up when it
+  // returns. Hidden as well as moved while up, so it is never hit or read there.
+  transform: translateY(-100%);
+  visibility: hidden;
+  transition:
+    transform var(--dur-bar) var(--ease-out),
+    visibility 0s linear var(--dur-bar);
+}
+
+.card-modal.is-hero-out .modal-compact-bar {
+  transform: none;
+  visibility: visible;
+  transition: transform var(--dur-bar) var(--ease-out);
+}
+
+@include upto($bp-nav) {
+  // The settings mark text at 125 % and over on the root (UiPreferencesService). One selector
+  // rather than :host-context, which Angular writes out twice.
+  html[data-large-text] :host {
+    // The whole sheet scrolls, title bar included, rather than its body under a fixed bar.
+    .card-modal {
+      overflow-y: auto;
+      scroll-padding-top: $compact-bar-h;
+    }
+
+    .modal-body {
+      flex: 0 0 auto;
+      overflow: visible;
+    }
+
+    .modal-compact {
+      display: block;
+    }
+  }
+}
+
+.modal-compact-name {
+  @include drawer-title;
+  flex: 1 1 0;
+  line-height: 1.25;
+  white-space: nowrap;
+  // As in the title bar on the sheet: a name too long for the room pans rather than losing its
+  // tail, and the edge with more name past it fades so it reads as more, not as cut. 16 px:
+  // at 320 px and 200 % text the name has under 80 px. Wrapping instead would take 6 to 10
+  // lines there. No `touch-action: pan-x` as on the title bar's name, which claims the swipe
+  // from its drag handle: here it stopped a vertical swipe on the name from scrolling the sheet.
+  overflow-x: auto;
+  scrollbar-width: none;
+  @include scroll-edge-fade(16px);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+// The title bar's chip with the date only: the time stays in the title bar.
+.modal-added-chip--compact {
+  margin: 0;
+  line-height: 1.25;
 }
 
 // ---- Body layout -------------------------------------------

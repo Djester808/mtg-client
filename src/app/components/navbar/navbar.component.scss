@@ -144,7 +144,7 @@ $nav-roomy: unquote('(width >= #{$bp-wide}) and (width >= #{$nav-fit-roomy})');
     gap: $nav-gap-roomy;
   }
   // The bar's own gutter tightens below the breakpoint, which moved the logo 8px left in
-  // a single frame — a visible hop next to the cross-fade the rest of the bar is doing.
+  // a single frame — a visible hop next to the fade the rest of the bar is doing.
   // Both are animatable, so the logo glides to its new gutter instead.
   transition:
     padding 160ms ease,
@@ -168,21 +168,24 @@ $nav-roomy: unquote('(width >= #{$bp-wide}) and (width >= #{$nav-fit-roomy})');
 // took their place. Nothing eased, so everything the eye was following jumped at once —
 // which is what reads as the bar snapping.
 //
-// It is a cross-fade now. Two details make it work:
+// The shape coming in fades in; the shape going out goes at once. Two details make it work:
 //
-//  - The toggle is taken OUT of the bar's flex flow (absolute, pinned right). In the flow
-//    it would have to share the line with the links and the account cluster during the
-//    overlap, pushing them — the snap again, just spread over 160ms.
-//  - `transition-behavior: allow-discrete` lets `display` participate: it flips to `none`
-//    at the END of the fade out, and at the START of the fade in, so the fade has
-//    something to animate while the element still ends up genuinely hidden. `display:none`
-//    is not decoration here — a hidden-but-present link is a tab stop leading somewhere
-//    the user cannot see (see .nav-links below). `@starting-style` supplies the state to
-//    animate FROM on the way in, which is otherwise unspecified for a newly shown box.
+//  - The toggle is taken OUT of the bar's flex flow (absolute, pinned right), so it never
+//    shares the line with the links and the account cluster.
+//  - Only the shape coming in has a transition: a transition runs on the style it lands on,
+//    so each element's hidden state says `transition: none` and its shown state fades it in
+//    from `@starting-style` (the state to animate FROM, otherwise unspecified for a box that
+//    was `display: none`). The shape going out used to fade out too, over the same 160ms, and
+//    that fade drew the row that no longer fits: at 1280px, changing the text size to 200%
+//    put TOOLS and RULES under the account menu, and the toggle over it, for the whole fade
+//    (MtgEngine#607). A row that does not fit is never drawn, not even on its way out.
+//    `display: none` is not decoration either: a hidden-but-present link is a tab stop
+//    leading somewhere the user cannot see (see .nav-links below).
 //
-// Where the browser lacks allow-discrete/@starting-style it degrades to exactly the hard
-// swap this replaces, which is what the bar did before.
-$nav-morph: 160ms;
+// Where the browser lacks @starting-style the shape coming in appears at once as well.
+// The fade in is the motion table's entrance: `--dur-popover-in` on `--ease-out`. The exit is
+// instant, which is as fast as an exit gets.
+$nav-morph: var(--dur-popover-in) var(--ease-out);
 
 .nav-toggle {
   display: none;
@@ -205,17 +208,14 @@ $nav-morph: 160ms;
   border: none;
   border-radius: 8px;
   cursor: pointer;
-  opacity: 0;
-  transform: scale(0.8);
-  transition:
-    opacity $nav-morph ease,
-    transform $nav-morph cubic-bezier(0.22, 1, 0.36, 1),
-    display $nav-morph allow-discrete;
+  // Hidden at once when the bar unfolds, so it never sits over the account menu coming in.
+  transition: none;
 
   @include nav-folded {
     display: flex;
-    opacity: 1;
-    transform: none;
+    transition:
+      opacity $nav-morph,
+      transform $nav-morph;
 
     @starting-style {
       opacity: 0;
@@ -414,30 +414,25 @@ $nav-morph: 160ms;
   @include nav-roomy {
     gap: $nav-link-gap-roomy;
   }
-  // Fades and lifts on the way out, against the toggle fading in over the same 160ms —
-  // see .nav-toggle for why `display` is in the transition.
+  // Fades and drops in when the bar unfolds — see .nav-toggle for why only the way in.
   transition:
-    opacity $nav-morph ease,
-    transform $nav-morph ease,
-    display $nav-morph allow-discrete;
+    opacity $nav-morph,
+    transform $nav-morph;
 
-  // Coming back the other way, widening past the breakpoint, the links are leaving
-  // `display: none` — and a box that was not being rendered has no previous style to
-  // animate from, so without this they reappeared instantly while the toggle faded out
-  // beside them. It also gives them a 160ms fade on first paint, which matches the
-  // drawer and the account menu.
+  // Unfolding, the links are leaving `display: none`, and a box that was not being rendered
+  // has no previous style to animate from, so without this they would appear at once. It
+  // also gives them the same short fade on first paint as the account menu.
   @starting-style {
     opacity: 0;
     transform: translateY(-6px);
   }
 
-  // The drawer renders this same list while the bar is folded. It still ENDS at
-  // `display:none` rather than visibility or opacity: these are focusable links, and a
-  // hidden-but-present link is a tab stop that leads somewhere the user cannot see.
+  // The drawer renders this same list while the bar is folded. Gone at once, as
+  // `display:none` rather than visibility or opacity: they no longer fit (MtgEngine#607), and
+  // a hidden-but-present link is a tab stop that leads somewhere the user cannot see.
   @include nav-folded {
     display: none;
-    opacity: 0;
-    transform: translateY(-6px);
+    transition: none;
   }
 }
 
@@ -478,9 +473,8 @@ $nav-morph: 160ms;
   position: relative;
   flex-shrink: 0;
   transition:
-    opacity $nav-morph ease,
-    transform $nav-morph ease,
-    display $nav-morph allow-discrete;
+    opacity $nav-morph,
+    transform $nav-morph;
 
   // Same reason as .nav-links: the state to animate from when it stops being `none`.
   @starting-style {
@@ -491,11 +485,11 @@ $nav-morph: 160ms;
   // Its contents move into the drawer while the bar is folded. This is the cluster that was
   // rendering at x=587–826 on a 375px screen: the sign-in and create-account buttons
   // existed, off the edge of the glass, so a logged-out phone had no way in at all.
-  // It hands the right-hand end of the bar to the toggle, so it fades toward it.
+  // It hands the right-hand end of the bar to the toggle at once, never under it
+  // (MtgEngine#607).
   @include nav-folded {
     display: none;
-    opacity: 0;
-    transform: scale(0.94);
+    transition: none;
   }
 }
 

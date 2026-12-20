@@ -28,6 +28,7 @@ import { BinderChoices } from '../collection-filters/binder-choices';
 import { BinderLocations } from '../../services/binder-locations';
 import { StorageLocationsService } from '../../services/storage-locations.service';
 import { LocationSelectComponent } from '../location-select/location-select.component';
+import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.component';
 
 /**
  * Where focus goes when the dialog closes: back to Edit…, or to Done once an edit emptied the
@@ -44,14 +45,19 @@ const TABS: readonly Tab[] = [
   { id: 'untag', label: 'Remove tag' },
   { id: 'condition', label: 'Set condition' },
   { id: 'location', label: 'Set location' },
-  { id: 'remove', label: 'Remove' },
 ];
 const UNFILED_TABS = TABS.filter((t) => t.id !== 'location');
 
 @Component({
   selector: 'app-collection-bulk-tools',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogFocusDirective, LocationSelectComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DialogFocusDirective,
+    LocationSelectComponent,
+    ConfirmDialogComponent,
+  ],
   providers: [BinderChoices],
   hostDirectives: [ToBodyDirective],
   templateUrl: './collection-bulk-tools.component.html',
@@ -68,6 +74,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   /** What an edit changed, to apply in place; null when the page must be fetched again. */
   @Output() readonly changed = new EventEmitter<CollectionCardsChangedDto | null>();
   readonly busy = signal(false);
+  /** Whether the Remove confirm is open, and so which dialog Escape belongs to. */
+  readonly confirmingRemove = signal(false);
+  /** Which button is working, so only that one shows the spinner. */
+  readonly working = signal<BulkEditAction | null>(null);
   readonly error = signal('');
   action: BulkEditAction = 'tag';
   readonly choices = inject(BinderChoices);
@@ -101,6 +111,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     if (changes['open']) {
       this.condition = 'NM';
       this.locationId = undefined;
+      this.confirmingRemove.set(false);
       this.choose('tag');
     }
     // The parent updates selection in place. Rebuild from the visible rows on every opening.
@@ -143,10 +154,13 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     (group.children[target] as HTMLButtonElement).focus();
   }
 
-  /** Escape closes the dialog and is spent here, so the page under it keeps Select mode. */
+  /**
+   * Escape closes the dialog and is spent here, so the page under it keeps Select mode. While
+   * the Remove confirm is up the key is the confirm's: it closes itself and leaves this open.
+   */
   @HostListener('document:keydown.escape', ['$event'])
   onEscape(event: KeyboardEvent) {
-    if (!this.open) return;
+    if (!this.open || this.confirmingRemove()) return;
     event.preventDefault();
     this.cancel();
   }
@@ -165,22 +179,27 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     return this.action !== 'tag' || (this.tag.trim().length > 0 && this.tag.length <= 64);
   }
 
-  /** The submit button names the edit, and for Remove and a location how many cards it touches. */
+  /** Remove is not a mode: it needs only a selection the server accepts. */
+  get canRemove(): boolean {
+    return this.selectedIds.size > 0 && this.selectedIds.size <= 500;
+  }
+
+  /** What Remove and its confirm call the selection, "Remove 12 cards". */
+  get removeLabel(): string {
+    return 'Remove ' + cards(this.selectedIds.size);
+  }
+
+  /** The submit button names the edit, and for a location how many cards it touches. */
   get actionLabel(): string {
-    if (this.action === 'remove') return 'Remove ' + cards(this.selectedIds.size);
     if (this.action === 'location')
       return `${this.locationId === null ? 'Clear' : 'Set'} location for ${cards(this.selectedIds.size)}`;
     return this.tabs.find((t) => t.id === this.action)!.label;
   }
 
-  private get usesTag(): boolean {
-    return this.action === 'tag' || this.action === 'untag';
-  }
-
   /** What the undo banner says the edit did. */
-  private describe(affected: number): string {
+  private describe(action: BulkEditAction, affected: number): string {
     const n = cards(affected);
-    switch (this.action) {
+    switch (action) {
       case 'tag':
         return `Added tag “${this.tag}” to ${n}`;
       case 'untag':
@@ -200,28 +219,50 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
 
   apply() {
     if (this.busy() || !this.canApply) return;
+    this.submit(this.action);
+  }
+
+  /** Opens the confirm; nothing is sent until it is accepted. */
+  askRemove() {
+    if (this.busy() || !this.canRemove) return;
+    this.confirmingRemove.set(true);
+  }
+
+  cancelRemove() {
+    this.confirmingRemove.set(false);
+  }
+
+  confirmRemove() {
+    this.confirmingRemove.set(false);
+    if (this.busy() || !this.canRemove) return;
+    this.submit('remove');
+  }
+
+  private submit(action: BulkEditAction) {
+    this.working.set(action);
     this.busy.set(true);
     this.error.set('');
     this.api
       .bulk(
         this.collectionId,
         [...this.selectedIds],
-        this.action,
-        this.usesTag ? this.tag : null,
-        this.action === 'condition' ? this.condition || null : null,
-        this.action === 'location' ? (this.locationId ?? null) : null,
+        action,
+        action === 'tag' || action === 'untag' ? this.tag : null,
+        action === 'condition' ? this.condition || null : null,
+        action === 'location' ? (this.locationId ?? null) : null,
       )
       .subscribe({
         next: (result) => {
           this.busy.set(false);
+          this.working.set(null);
           // The page's one undo banner offers it (MtgEngine#441), as for a move.
           this.undo.show({
             token: result.undoToken,
             expires: Date.parse(result.expiresAt),
             collections: [this.collectionId],
-            kind: this.action === 'remove' ? 'remove' : 'edit',
+            kind: action === 'remove' ? 'remove' : 'edit',
             owner: storedAuth('auth_username') ?? '',
-            label: this.describe(result.affected),
+            label: this.describe(action, result.affected),
             undoneLabel: 'Bulk edit undone.',
           });
           this.changed.emit(result.changes ?? null);
@@ -230,6 +271,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         },
         error: (e) => {
           this.busy.set(false);
+          this.working.set(null);
           this.error.set(describeHttpError(e, 'The bulk edit could not be applied.'));
         },
       });

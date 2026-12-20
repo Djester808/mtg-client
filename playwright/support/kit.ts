@@ -31,7 +31,12 @@ export {
   type DialogName,
   type Screen,
 } from './dialogs';
-export { noClippedControls, noHorizontalScroll } from './layout-checks';
+export {
+  noClippedControls,
+  noCutText,
+  noHorizontalScroll,
+  noOverlappingText,
+} from './layout-checks';
 export { fonts, textScale, type Face, type TextScale } from './look';
 export { openRoute } from './open-route';
 export { routeFixtures, WORST_CASE } from './route-fixtures';

@@ -57,24 +57,31 @@
   padding: 8px 16px 16px;
   border-top: 1px solid var(--border-dim);
 
+  // Three on one row when each gets 12em, else one per row: never two and one, which left
+  // Remove alone on a row at 375 px, the widest and loudest button in the dialog. The basis is
+  // 0 (an even share of the row) once the row holds 36em, else 100% (a row each). em is the
+  // label's own size, so 200% text stacks them as well.
   button {
-    flex: 1 1 auto;
-    white-space: normal;
-    // "Set location for 2 / cards" left a word alone at 200% text.
-    text-wrap: balance;
+    flex: 1 1 clamp(0px, (36em - 100%) * 999, 100%);
   }
 }
 
+// ctl-wrap: a label that outgrows its box wraps balanced ("Set location for 2 / cards" left a
+// word alone at 200% text) and the box grows a line, instead of the text spilling out of it.
 .bulk-cancel {
   @include ctl-button;
+  @include ctl-wrap;
 }
 
 .bulk-apply {
   @include ctl-button(primary);
+  @include ctl-wrap;
+}
 
-  &.remove {
-    @include ctl-button(danger);
-  }
+// Not a mode of the tabs: the destructive action is its own button, last in the row.
+.bulk-remove {
+  @include ctl-button(danger);
+  @include ctl-wrap;
 }
 
 .actions {
@@ -99,15 +106,13 @@
     @include ctl-on;
   }
 
-  // Five tabs in a binder (a wishlist has no Set location): five in a row when each gets
-  // 15ch, else one per row. Five never splits evenly, and a split leaves one tab stretched
-  // alone on the last row. ch, not px: CI draws DejaVu Sans, wider than Segoe UI.
-  &:has(> :nth-child(5)) {
-    grid-template-columns: 1fr;
-
-    @container bulk-body (min-width: 75ch) {
-      grid-template-columns: repeat(5, 1fr);
-    }
+  // Three tabs on a wishlist (no Set location, #119): three across when each gets 8em, else
+  // one per row. Three never splits two by two; it left a tab alone on the last row.
+  &:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(clamp(33.333% - 3px, (24em - 100%) * 999, 100%), 1fr)
+    );
   }
 }
 

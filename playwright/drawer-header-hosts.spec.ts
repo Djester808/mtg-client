@@ -292,6 +292,7 @@ async function checkHeader(page: Page, context: BrowserContext, host: Host) {
       (s) => document.documentElement.style.setProperty('--text-scale', s),
       scale,
     );
+    await settle(page); // MtgEngine#622: measure and photograph the settled frame
     const at = `${host.name}, text ${scale}`;
     const seen = await measure(page, host);
     // CAPTURE_DIR, when set, also saves what the run looked at.

@@ -102,10 +102,6 @@
               (locationRemoved)="locationRemoved($event)"
             />
           </label>
-          <ng-container *ngIf="action === 'remove'">
-            <p>All copies of the selected cards will be removed from this collection.</p>
-            <p>You can undo this for 5 seconds.</p>
-          </ng-container>
         </div>
       </div>
       <footer class="bulk-actions">
@@ -116,15 +112,34 @@
         <button
           type="submit"
           class="bulk-apply"
-          [class.remove]="action === 'remove'"
-          [class.is-loading]="busy()"
-          [attr.aria-label]="busy() ? 'Saving…' : null"
+          [class.is-loading]="working() === action"
+          [attr.aria-label]="working() === action ? 'Saving…' : null"
           [attr.aria-disabled]="busy() || null"
           [disabled]="!busy() && !canApply"
         >
           <span>{{ actionLabel }}</span>
         </button>
+        <!-- Not a mode: removing has nothing to edit, so it is its own button and asks first. -->
+        <button
+          type="button"
+          class="bulk-remove"
+          [class.is-loading]="working() === 'remove'"
+          [attr.aria-label]="working() === 'remove' ? 'Removing…' : null"
+          [attr.aria-disabled]="busy() || null"
+          [disabled]="!busy() && !canRemove"
+          (click)="askRemove()"
+        >
+          <span>{{ removeLabel }}</span>
+        </button>
       </footer>
     </form>
   </section>
 </div>
+<app-confirm-dialog
+  *ngIf="open && confirmingRemove()"
+  [heading]="removeLabel + '?'"
+  message="All copies of the selected cards will be removed from this collection. You can undo this for 5 seconds."
+  [confirmLabel]="removeLabel"
+  (confirmed)="confirmRemove()"
+  (cancelled)="cancelRemove()"
+></app-confirm-dialog>

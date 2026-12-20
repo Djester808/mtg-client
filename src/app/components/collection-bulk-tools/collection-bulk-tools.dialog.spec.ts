@@ -26,6 +26,9 @@ describe('CollectionBulkToolsComponent dialog', () => {
     (document.querySelector('#bulk-' + action) as HTMLButtonElement).click();
     await settle();
   };
+  const removeButton = () => el().querySelector('.bulk-remove') as HTMLButtonElement;
+  const confirm = () => document.querySelector('app-confirm-dialog') as HTMLElement | null;
+  const confirmButton = (cls: string) => confirm()!.querySelector(cls) as HTMLButtonElement;
 
   function row(id: string, tags: string[]): CollectionCardDto {
     return { id, oracleId: id, scryfallId: id, quantity: 1, quantityFoil: 0, tags } as never;
@@ -80,8 +83,9 @@ describe('CollectionBulkToolsComponent dialog', () => {
 
   it('offers Undo in the shared banner, naming what changed, and keeps no notice of its own', async () => {
     await open();
-    await choose('remove');
-    submit().click();
+    removeButton().click();
+    await settle();
+    confirmButton('.confirm-ok').click();
     http.expectOne('/api/collections/col/cards/bulk').flush({
       undoToken: 'undo-1',
       expiresAt: new Date(Date.now() + 60000).toISOString(),
@@ -151,6 +155,126 @@ describe('CollectionBulkToolsComponent dialog', () => {
     await settle();
     expect(submit().classList).not.toContain('is-loading');
     expect(el().getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('has no Remove tab: a danger button after Cancel and Apply names the count', async () => {
+    await open(['r1', 'r2', 'r3']);
+    expect(document.querySelector('#bulk-remove')).toBeNull();
+    const row = Array.from(el().querySelectorAll<HTMLElement>('.bulk-actions > button'));
+    expect(row.map((b) => b.className.split(' ')[0])).toEqual([
+      'bulk-cancel',
+      'bulk-apply',
+      'bulk-remove',
+    ]);
+    expect(removeButton().type).toBe('button');
+    expect(removeButton().textContent?.trim()).toBe('Remove 3 cards');
+    // Tab order is document order: the tabs, the mode's fields, then the three buttons.
+    const order = Array.from(
+      el().querySelectorAll<HTMLElement>('[role=tab], input, .bulk-actions > button'),
+    );
+    expect(order.indexOf(el().querySelector('.bulk-cancel')!)).toBeGreaterThan(
+      order.indexOf(el().querySelector('input')!),
+    );
+    expect(order.at(-1)).toBe(removeButton());
+  });
+
+  it('asks "Remove 2 cards?" first and sends nothing until it is confirmed', async () => {
+    await open();
+    expect(confirm()).toBeNull();
+    // A tap on a button focuses it (the confirm hands focus back to what had it).
+    removeButton().focus();
+    removeButton().click();
+    await settle();
+    http.expectNone('/api/collections/col/cards/bulk');
+    expect(confirm()!.querySelector('h2')?.textContent?.trim()).toBe('Remove 2 cards?');
+    expect(confirm()!.textContent).toContain('You can undo this for 5 seconds.');
+    expect(confirmButton('.confirm-ok').textContent?.trim()).toBe('Remove 2 cards');
+    // Cancel is the first control and holds focus, so Enter on arrival cannot remove.
+    expect(document.activeElement).toBe(confirmButton('.confirm-cancel'));
+    confirmButton('.confirm-cancel').click();
+    await settle();
+    expect(confirm()).toBeNull();
+    expect(el()).not.toBeNull();
+    // Focus goes back to Remove, the control that asked.
+    expect(document.activeElement).toBe(removeButton());
+    http.expectNone('/api/collections/col/cards/bulk');
+    removeButton().click();
+    await settle();
+    confirmButton('.confirm-ok').click();
+    const req = http.expectOne('/api/collections/col/cards/bulk');
+    expect(req.request.body.action).toBe('remove');
+    expect(req.request.body.cardIds).toEqual(['r1', 'r2']);
+    req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 2 });
+    await settle();
+    expect(confirm()).toBeNull();
+  });
+
+  it('spends Escape on the confirm only, so the Edit dialog stays open under it', async () => {
+    await open();
+    const closed = spyOn(fixture.componentInstance.closed, 'emit');
+    removeButton().click();
+    await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    await settle();
+    expect(confirm()).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows loading on the Remove button only, and keeps the dialog on a failed remove', async () => {
+    await open();
+    removeButton().click();
+    await settle();
+    confirmButton('.confirm-ok').click();
+    await settle();
+    expect(removeButton().classList).toContain('is-loading');
+    expect(submit().classList).not.toContain('is-loading');
+    expect(removeButton().getAttribute('aria-label')).toBe('Removing…');
+    expect(removeButton().getAttribute('aria-disabled')).toBe('true');
+    expect(submit().getAttribute('aria-disabled')).toBe('true');
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush(null, { status: 503, statusText: 'Offline' });
+    await settle();
+    expect(removeButton().classList).not.toContain('is-loading');
+    expect(el().querySelector('[role=alert]')).not.toBeNull();
+    expect(confirm()).toBeNull();
+  });
+
+  it('opens again after a remove with no button still spinning or busy', async () => {
+    await open();
+    removeButton().click();
+    await settle();
+    confirmButton('.confirm-ok').click();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 2 });
+    fixture.componentRef.setInput('open', false);
+    await settle();
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    expect(removeButton().classList).not.toContain('is-loading');
+    expect(removeButton().getAttribute('aria-label')).toBeNull();
+    expect(removeButton().getAttribute('aria-disabled')).toBeNull();
+    expect(submit().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('turns Remove off for an empty or oversized selection', async () => {
+    await open([]);
+    expect(removeButton().disabled).toBeTrue();
+    fixture.componentRef.setInput(
+      'selectedIds',
+      new Set(Array.from({ length: 501 }, (_, i) => 'r' + i)),
+    );
+    await settle();
+    expect(removeButton().disabled).toBeTrue();
+    fixture.componentRef.setInput(
+      'selectedIds',
+      new Set(Array.from({ length: 500 }, (_, i) => 'r' + i)),
+    );
+    await settle();
+    expect(removeButton().disabled).toBeFalse();
   });
 
   it('returns focus to Edit… on Cancel and to Done after an edit clears the selection', async () => {
