@@ -275,7 +275,10 @@
                 <span class="comment-time">{{ timeAgo(c.createdAt) }}</span>
                 <div class="comment-actions" *ngIf="(username$ | async) === c.authorUsername">
                   <button class="comment-action-btn" (click)="startEdit(c)">Edit</button>
-                  <button class="comment-action-btn danger" (click)="deleteComment(post.id, c.id)">
+                  <button
+                    class="comment-action-btn danger"
+                    (click)="askDeleteComment(post.id, c.id)"
+                  >
                     Delete
                   </button>
                 </div>
@@ -308,6 +311,16 @@
               </div>
             </div>
           </div>
+
+          <!-- Delete asks first: a deleted comment cannot be brought back. -->
+          <app-confirm-dialog
+            *ngIf="deleteCommentTarget as target"
+            heading="Delete comment?"
+            message="This comment will be removed for everyone. This cannot be undone."
+            confirmLabel="Delete comment"
+            (confirmed)="confirmDeleteComment(target)"
+            (cancelled)="cancelDeleteComment()"
+          ></app-confirm-dialog>
 
           <ng-container *ngIf="pagination$ | async as paging">
             <button

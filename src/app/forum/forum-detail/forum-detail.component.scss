@@ -5,9 +5,11 @@
 // The page's own buttons wear the control system (MtgEngine#500): the back link, Copy to My
 // Decks and Delete Post share one `ctl-button` rule, as the collection page does, and the
 // primary adds only its colours. Each separate include repeats the whole frame in the sheet.
+// A comment's Edit and Delete join them (MtgEngine#532).
 .back-btn,
 .copy-deck-btn,
-.delete-post-btn {
+.delete-post-btn,
+.comment-action-btn {
   @include ctl-button;
 }
 
@@ -622,7 +624,9 @@ $fd-page-width: 1300px;
 .comment-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  // A long name keeps its own line before it breaks mid-word.
+  flex-wrap: wrap;
+  gap: 0 8px;
   margin-bottom: 6px;
 }
 
@@ -651,14 +655,19 @@ $fd-page-width: 1300px;
 .comment-time {
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
-  margin-left: auto;
+  // Stays beside the author's name. Whatever follows (Edit and Delete, or the menu) takes the
+  // free space with its own auto margin, so the time never floats mid-row (MtgEngine#540).
   flex-shrink: 0;
   white-space: nowrap;
 }
 
+// Edit and Delete are `--ctl-h` targets (MtgEngine#532), a gap apart so a thumb on one is not
+// on the other. They set the row's height: an overhang like the menu's below would put the
+// focus ring and the hit area over the comment's first line of text.
 .comment-actions {
   display: flex;
-  gap: 4px;
+  gap: 8px;
+  margin-left: auto;
 }
 
 // The 44px target overhangs the header row instead of making every comment taller.
@@ -667,22 +676,21 @@ $fd-page-width: 1300px;
 }
 
 .comment-action-btn {
-  background: transparent;
-  border: none;
-  font-size: calc(11px * var(--text-scale, 1));
+  @include ctl-button-variant(quiet);
+  // Tight padding: a 20-character name, the time and both targets still share one row in the
+  // 360 px comments column.
+  padding: 0 var(--ctl-pad-x-tight);
+  min-width: var(--ctl-h);
   color: var(--text-dim);
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 3px;
-  transition:
-    color 0.12s,
-    background 0.12s;
-  &:hover {
-    color: var(--text-primary);
-    background: var(--ctl-hover);
-  }
-  &.danger:hover {
-    color: var(--danger-text);
+
+  @include can-hover {
+    &:hover:not(:disabled) {
+      color: var(--text-primary);
+    }
+
+    &.danger:hover:not(:disabled) {
+      color: var(--danger-text);
+    }
   }
 }
 

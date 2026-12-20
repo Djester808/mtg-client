@@ -1,0 +1,276 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
+
+// The card modal's Printings strip. Where it sits (the foot of the information column in the
+// window, the sheet's scroll below $bp-nav) is the modal's layout and stays in its stylesheet.
+
+:host {
+  display: block;
+  border-top: 1px solid var(--border-dim);
+  background: var(--bg-raised);
+  flex-shrink: 0;
+  padding: 10px 14px 14px;
+}
+
+// The modal's section titles (Format legality, Printings) share the control label type.
+// The paging sits on the title's row, so the printings have the row's whole width
+// (MtgEngine#463: the arrows beside a 320 px row left room for one chip).
+.modal-printings-header {
+  @include ctl-label;
+  color: var(--text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.modal-printings-count {
+  color: var(--text-dim);
+  font-weight: 400;
+}
+
+.modal-printings-loading {
+  font-style: italic;
+  font-weight: 400;
+  animation: pulse-text 1.2s ease-in-out infinite;
+}
+
+// The count and its arrows wrap as one, never apart.
+.carousel-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.carousel-page-label {
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 400;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.carousel-btn {
+  @include ctl-button;
+  @include ctl-square;
+}
+
+// The focus ring sits 4 px out, past the viewed chip's 3 px ring; the row pads for it so
+// nothing clips it.
+.modal-printings-grid {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 6px;
+  list-style: none;
+}
+
+.modal-printing-chip {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.chip-select {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 5px;
+  border: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  transition:
+    border-color var(--dur-hover) var(--ease-out),
+    background-color var(--dur-hover) var(--ease-out);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+  }
+
+  @include can-hover {
+    &:hover {
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.is-viewed .chip-select {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: var(--bg-surface);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.is-owned .chip-select {
+  border-color: var(--gold);
+  background: rgba(184, 0, 224, 0.08);
+  box-shadow: 0 0 0 1px rgba(184, 0, 224, 0.3);
+}
+
+.is-also-owned .chip-select {
+  border-color: #5b8dd9;
+  background: rgba(91, 141, 217, 0.1);
+  box-shadow: 0 0 0 1px rgba(91, 141, 217, 0.3);
+}
+
+.is-viewed.is-owned .chip-select {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.4),
+    0 0 0 3px var(--gold);
+}
+
+.is-viewed.is-also-owned .chip-select {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.4),
+    0 0 0 3px #5b8dd9;
+}
+
+.chip-thumb {
+  display: block;
+  width: 80px;
+  height: 112px;
+  border-radius: 5px;
+  background-size: cover;
+  background-position: center;
+  background-color: var(--bg-deep);
+  position: relative;
+  overflow: hidden;
+}
+
+.chip-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(14px * var(--text-scale, 1));
+  color: var(--text-dim);
+  opacity: 0.3;
+}
+
+.chip-viewing-banner,
+.chip-owned-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font-family: var(--font-display);
+  font-size: calc(8px * var(--text-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 3px 2px;
+  line-height: 1;
+}
+
+.chip-viewing-banner {
+  top: 0;
+  background: rgba(230, 230, 230, 0.88);
+  color: #0a0a0a;
+  backdrop-filter: blur(2px);
+}
+
+.chip-owned-banner {
+  bottom: 0;
+  background: rgba(184, 0, 224, 0.92);
+  color: #ffffff;
+}
+
+.is-also-owned .chip-owned-banner {
+  background: rgba(91, 141, 217, 0.92);
+}
+
+// The flip sits over the thumb's lower right corner: the thumb is centred in the chip, 7 px
+// (border and padding) below its top. The badge is drawn 24 px; its box is the app's control
+// size (36 px with a mouse, 44 px on touch or at a phone's width), with the badge in that
+// box's corner, so the flip is as easy to hit as any other control.
+.chip-dfc-badge {
+  --flip-box: var(--ctl-h);
+  position: absolute;
+  top: calc(7px + 112px - 4px - var(--flip-box));
+  left: calc(50% + 40px - 4px - var(--flip-box));
+  width: var(--flip-box);
+  height: var(--flip-box);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  z-index: 1;
+
+  // The ring goes round the badge the reader sees, not the larger box around it.
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible > .chip-dfc-glyph {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.chip-dfc-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: rgba(0, 0, 0, 0.78);
+  border: 1px solid var(--border-lit);
+  border-radius: 4px;
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1;
+  transition:
+    color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out);
+
+  [aria-pressed='true'] > & {
+    color: var(--accent-text);
+    border-color: var(--gold);
+  }
+
+  @include can-hover {
+    .chip-dfc-badge:hover > & {
+      border-color: var(--gold);
+      color: var(--accent-text);
+    }
+  }
+}
+
+.chip-code {
+  font-family: var(--font-display);
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  // The set icon is 1.45em tall: every code line takes that height, with or without an
+  // icon, so the numbers of a page line up.
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  min-height: 1.45em;
+}
+
+.chip-num {
+  font-family: var(--font-body);
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-dim);
+  text-align: center;
+}
