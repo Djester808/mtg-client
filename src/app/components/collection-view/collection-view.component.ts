@@ -8,6 +8,7 @@ import {
   inject,
   Input,
   OnChanges,
+  OnDestroy,
   Output,
   ViewChild,
 } from '@angular/core';
@@ -18,7 +19,9 @@ import type {
 import { SortBy, SortDir } from '../../models/card-filters';
 import { CARD_GROUP_OPTIONS } from '../../services/card-grid-filter.service';
 import { BinderGroup, BinderLocations } from '../../services/binder-locations';
-import { SelectMenuComponent } from '../select-menu/select-menu.component';
+import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
+import { BuildToggleComponent } from '../build-toggle/build-toggle.component';
+import { fitTop } from '../../shared/menu-placement';
 
 const SORTS: Record<SortBy, string> = {
   name: 'Name',
@@ -33,12 +36,12 @@ const SORTS: Record<SortBy, string> = {
 @Component({
   selector: 'app-collection-view',
   standalone: true,
-  imports: [CommonModule, SelectMenuComponent],
+  imports: [CommonModule, SelectMenuComponent, BuildToggleComponent],
   templateUrl: './collection-view.component.html',
   styleUrls: ['./collection-view.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionViewComponent implements OnChanges {
+export class CollectionViewComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) layout!: CollectionLayout;
   @Input({ required: true }) group!: BinderGroup;
   @Input({ required: true }) sort!: SortBy;
@@ -47,6 +50,8 @@ export class CollectionViewComponent implements OnChanges {
   @Input({ required: true }) text!: boolean;
   @Input({ required: true }) zoom!: number;
   @Input({ required: true }) merged!: boolean;
+  /** Whether the page is in Build: the Build toggle's pressed state (MtgEngine#451). */
+  @Input() building = false;
   @Output() layoutChange = new EventEmitter<CollectionLayout>();
   @Output() build = new EventEmitter<void>();
   @Output() groupChange = new EventEmitter<BinderGroup>();
@@ -65,7 +70,10 @@ export class CollectionViewComponent implements OnChanges {
   get groups() {
     return this.locations?.enabled() ? this.binderGroups : CARD_GROUP_OPTIONS;
   }
-  readonly sorts = Object.entries(SORTS);
+  readonly sorts: SelectMenuOption[] = Object.entries(SORTS).map(([value, label]) => ({
+    value,
+    label,
+  }));
   readonly densities = ['full', 'half', 'name'] as const;
   summary = '';
   /** The two halves of the summary: a narrow bar drops the word and keeps its icon. */
@@ -75,6 +83,11 @@ export class CollectionViewComponent implements OnChanges {
   order = '';
   displayIndex = 0;
   expanded = false;
+  /** Where the panel's top goes when it fits: 8 px under the trigger. */
+  private start = 0;
+  // The panel changes height while open (the grouped hint, the Show choices), so it is
+  // re-placed then; observing also reports the size once before the first paint.
+  private readonly resize = new ResizeObserver(() => this.place());
 
   ngOnChanges(): void {
     this.layoutWord = this.layout === 'list' ? 'List' : 'Grid';
@@ -103,17 +116,36 @@ export class CollectionViewComponent implements OnChanges {
     const rect = this.trigger.nativeElement.getBoundingClientRect();
     const panel = this.panel.nativeElement;
     panel.style.setProperty('--anchor', window.innerWidth - rect.right + 'px');
-    panel.style.setProperty('--start', rect.bottom + 8 + 'px');
+    this.start = rect.bottom + 8;
     this.expanded = true;
     panel.showPopover();
+    this.place();
+    this.resize.observe(panel);
     panel.scrollTop = 0;
     this.first.nativeElement.focus({ preventScroll: true });
   }
 
+  /**
+   * Under the trigger, lifted only as far as keeps the whole panel, its Reset view footer
+   * included, on screen (MtgEngine#451). A phone's sheet ignores it: it fills the screen.
+   */
+  private place(): void {
+    const panel = this.panel.nativeElement;
+    panel.style.setProperty(
+      '--top',
+      fitTop(this.start, panel.offsetHeight, window.innerHeight) + 'px',
+    );
+  }
+
   close(returnFocus = true): void {
+    this.resize.disconnect();
     this.panel.nativeElement.hidePopover();
     this.expanded = false;
     if (returnFocus) this.trigger.nativeElement.focus({ preventScroll: true });
+  }
+
+  ngOnDestroy(): void {
+    this.resize.disconnect();
   }
 
   @HostListener('document:keydown.escape', ['$event'])

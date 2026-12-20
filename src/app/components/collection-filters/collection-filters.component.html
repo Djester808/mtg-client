@@ -55,12 +55,12 @@
       <app-filter-chips
         [toggleable]="true"
         data-chips="types"
-        [chips]="choices.types()"
+        [chips]="typeChips()"
         [active]="activeTypes"
         (toggled)="filters.toggleType($event); apply()"
       ></app-filter-chips>
       <small *ngIf="offline || choices.unavailable()"
-        >Type and tag suggestions are unavailable.</small
+        >Other types and tag suggestions need a connection.</small
       >
     </div>
     <div>
@@ -72,7 +72,7 @@
         [active]="activeColors"
         (toggled)="filters.toggleColor($event); apply()"
       ></app-filter-chips>
-      <small>Shows cards whose whole color identity fits inside the colors you pick.</small>
+      <small>Shows cards whose full color identity fits your picks.</small>
     </div>
     <div>
       Rarity
@@ -164,19 +164,6 @@
       <option *ngFor="let t of choices.tags()" [value]="t"></option>
     </datalist>
   </div>
-  <div>
-    <button
-      type="button"
-      class="ctl-switch"
-      role="switch"
-      [attr.aria-checked]="filters.duplicatesOnly"
-      aria-describedby="double-printing"
-      (click)="filters.duplicatesOnly = !filters.duplicatesOnly; apply()"
-    >
-      <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Duplicates only
-    </button>
-    <small id="double-printing">Printings you own more than one copy of.</small>
-  </div>
   <div class="phone-options">
     <button
       *ngFor="let option of options"
@@ -190,8 +177,23 @@
     </button>
   </div>
   <footer>
-    <button type="button" [disabled]="!tokens.length" (click)="clear()">Clear all filters</button>
-    <span role="status">Showing {{ total | number }} of {{ totalRows | number }} cards</span>
+    <div class="duplicates">
+      <button
+        type="button"
+        class="ctl-switch"
+        role="switch"
+        [attr.aria-checked]="filters.duplicatesOnly"
+        aria-describedby="double-printing"
+        (click)="filters.duplicatesOnly = !filters.duplicatesOnly; apply()"
+      >
+        <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Duplicates only
+      </button>
+      <small id="double-printing">Printings you own more than one copy of.</small>
+    </div>
+    <div class="footer-actions">
+      <button type="button" [disabled]="!tokens.length" (click)="clear()">Clear all filters</button>
+      <span role="status">Showing {{ total | number }} of {{ totalRows | number }} cards</span>
+    </div>
   </footer>
 </section>
 <!-- The page's own bar controls (View, Select) go between Filters and the tokens, so the Tab
