@@ -72,8 +72,10 @@ button:not(.ctl-switch, .search-mode) {
   // bottom. Sized by the viewport, so it scrolls inside itself only when it is taller than
   // the screen (MtgEngine#406: the Tag field was cut off at 640-780 px with room to spare).
   top: var(--top);
-  right: clamp(8px, var(--anchor), max(8px, 100vw - 828px));
-  width: min(820px, 100vw - 16px);
+  // 670 px: two rows of three fields and both seven-chip rows (MtgEngine#407). The right
+  // offset stops where the panel would run off the left edge (its width plus 8 px).
+  right: clamp(8px, var(--anchor), max(8px, 100vw - 678px));
+  width: min(670px, 100vw - 16px);
   max-height: calc(100dvh - 16px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -81,8 +83,9 @@ button:not(.ctl-switch, .search-mode) {
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--ctl-border);
-  border-radius: 14px;
-  box-shadow: 0 14px 36px #0009;
+  // The View popover's frame: the bar's two popovers wear one look (MtgEngine#502).
+  border-radius: var(--ctl-radius);
+  box-shadow: var(--ctl-popover-shadow);
   background: var(--bg-surface);
   color: var(--text-primary);
   font: 600 calc(13px * var(--text-scale, 1))/1.35 var(--font-body);
@@ -104,11 +107,24 @@ footer {
 header {
   font-size: 1.25em;
 }
+// Duplicates only shares the footer with Clear and the count (MtgEngine#407): the switch and
+// its hint on the left, the actions on the right, wrapping under it when the row is short.
+// Clear and the count wrap as one group, so the count never sits alone on a line.
 footer {
   border-top: 1px solid var(--ctl-border);
-  padding-top: 10px;
+  padding-top: 12px;
+  column-gap: 12px;
 }
-footer,
+.duplicates {
+  margin-inline-end: auto;
+}
+.footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+footer [role='status'],
 small {
   color: var(--text-secondary);
   font-size: 0.95em;
@@ -131,13 +147,20 @@ small {
   gap: 6px;
   scroll-margin-block: 6px;
 }
+// Location takes a column like the other five fields, so they fill even rows in reading
+// order: two of three on the desktop panel, two of two on a phone, one at 320 px or at large
+// text (MtgEngine#407). A row of Location alone left Tag alone on the last phone row.
 .owned-filters {
   .location-field {
-    grid-column: 1/-1;
     overflow-wrap: anywhere;
   }
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(140px, 10em)), 1fr));
   align-items: end;
+}
+@include from($bp-phone) {
+  .owned-filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(180px, 12em)), 1fr));
+  }
 }
 .owned-field :is(select, input) {
   width: 100%;
