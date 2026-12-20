@@ -37,18 +37,20 @@
   &.orb-1 {
     width: 600px;
     height: 600px;
-    background: #b800e0;
+    background: var(--accent);
     top: -200px;
     left: -100px;
   }
 }
 
+// The page's faint ruled backdrop: the text colour at 1.5%, as barely-there as the white was.
 .bg-grid {
+  --grid-line: color-mix(in srgb, var(--text-primary) 1.5%, transparent);
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
@@ -57,27 +59,41 @@
   z-index: 1;
 }
 
+// The page width, shared by the header, the board tabs and filter bar, and the two columns, so
+// all of them start at one left edge. 1300 rather than 1200 so the toolbar row clears the
+// filter bar's 1180px threshold once its 24px gutters are taken off — at 1200 it measured 1152
+// and the bar stayed collapsed however wide the window was. The card column takes the extra
+// 100px; the sidebar keeps its 360. The header used to stop at 1200, which on a 1280 screen
+// put its text 40px right of the tabs and the columns (MtgEngine#511).
+$fd-page-width: 1300px;
+
 // ---- Header ----
 
 .detail-header {
   position: relative;
   min-height: 260px;
-  background: #111113 center/cover no-repeat;
+  background: var(--bg-surface) center/cover no-repeat;
   display: flex;
   align-items: flex-end;
 }
 
+// A photo overlay, so it stays translucent: the page's void colour fades from 30% at the top
+// to 85% at the bottom, over whatever art the deck has.
 .header-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, rgba(10, 10, 12, 0.3) 0%, rgba(10, 10, 12, 0.85) 100%);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--bg-void) 30%, transparent) 0%,
+    color-mix(in srgb, var(--bg-void) 85%, transparent) 100%
+  );
 }
 
 .header-inner {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 1200px;
+  max-width: $fd-page-width;
   margin: 0 auto;
   padding: 20px 24px 28px;
 }
@@ -121,11 +137,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.35);
+  // A photo overlay: the search glyph over the commander's card, dimmed so it reads on any art.
+  background: color-mix(in srgb, var(--bg-void) 35%, transparent);
   opacity: 0;
   transition: opacity 0.2s;
   font-size: calc(26px * var(--text-scale, 1));
-  color: rgba(255, 255, 255, 0.85);
+  color: color-mix(in srgb, var(--text-primary) 85%, transparent);
   pointer-events: none;
   border-radius: 12px;
 }
@@ -154,8 +171,9 @@
 }
 
 .header-format {
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(184, 0, 224, 0.4);
+  // On the deck's art: a dark plate so the label keeps its contrast, an accent edge.
+  background: color-mix(in srgb, var(--bg-void) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   color: var(--accent-text);
   font-size: calc(10px * var(--text-scale, 1));
   font-weight: 700;
@@ -174,7 +192,7 @@
   .ms {
     font-size: calc(18px * var(--text-scale, 1));
     line-height: 1;
-    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
+    filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--bg-void) 60%, transparent));
   }
 }
 
@@ -198,7 +216,7 @@
 
 .header-desc {
   font-size: calc(13px * var(--text-scale, 1));
-  color: #9a8e7e;
+  color: var(--text-secondary);
   margin: 10px 0 0;
   max-width: 600px;
 }
@@ -245,12 +263,6 @@
 
 // ---- Body layout ----
 
-// The page width. 1300 rather than 1200 so the toolbar row below clears the filter bar's
-// 1180px threshold once its 24px gutters are taken off — at 1200 it measured 1152 and the
-// bar stayed collapsed however wide the window was. The card column takes the extra 100px;
-// the sidebar keeps its 360.
-$fd-page-width: 1300px;
-
 // Board tabs and the filter bar, spanning the page above the two columns. Same max-width
 // and gutters as `.detail-body` so their edges line up.
 .deck-toolbar {
@@ -259,7 +271,7 @@ $fd-page-width: 1300px;
   padding: 20px 24px 0;
 }
 
-// The filter bar gets this page's panel chrome — the same #101010 / hairline / radius 12
+// The filter bar gets this page's panel chrome — the same surface / hairline / radius 12
 // as `.card-list-section` and `.panel-block`, so the three blocks read as one set. Without
 // it the bar was the one block here with no container of its own: it painted `--bg-void`,
 // the page background, so the whole strip between the header art and the panels below read
@@ -277,8 +289,8 @@ $fd-page-width: 1300px;
 // The rule reaches the child's host element (the parent's `_ngcontent` attribute lands on
 // it) and outweighs the component's own `:host` background, which is what had the colour.
 .deck-toolbar app-card-grid-filters {
-  background: #101010;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-dim);
   border-radius: 12px;
   padding: 16px 18px;
 }
@@ -299,8 +311,8 @@ $fd-page-width: 1300px;
 // ---- Card list ----
 
 .card-list-section {
-  background: #101010;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-dim);
   border-radius: 12px;
   padding: 20px;
   height: fit-content;
@@ -320,19 +332,12 @@ $fd-page-width: 1300px;
   flex-wrap: wrap;
 }
 
-.toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
 .sort-group {
   display: flex;
   align-items: center;
   gap: 2px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-dim);
   border-radius: 8px;
   padding: 2px;
 }
@@ -354,9 +359,10 @@ $fd-page-width: 1300px;
   &:hover {
     color: var(--accent-text);
   }
+  // --accent-text, not the accent itself: #b800e0 as 9 px text on the tint reads at about 3:1.
   &.is-active {
-    background: rgba(184, 0, 224, 0.15);
-    color: rgba(184, 0, 224, 0.95);
+    background: var(--accent-tint);
+    color: var(--accent-text);
   }
 }
 
@@ -376,7 +382,7 @@ $fd-page-width: 1300px;
 // so a third tab or large text moves a whole tab to the next row instead of orphaning "(16)".
 .board-tab {
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-dim);
   color: var(--text-dim);
   @include dialog-action-btn;
   padding-inline: var(--ctl-pad-x-tight);
@@ -385,53 +391,15 @@ $fd-page-width: 1300px;
   min-height: var(--ctl-h);
   min-width: fit-content;
 
+  // The selected tab is the shared on state, the accent fill the filter chips wear when on,
+  // not a tint of its own (MtgEngine#512).
   &.active {
-    background: rgba(184, 0, 224, 0.12);
-    border-color: rgba(184, 0, 224, 0.4);
-    color: var(--accent-text);
+    @include ctl-on;
   }
 
   &:hover:not(.active) {
     color: var(--text-primary);
-    border-color: rgba(255, 255, 255, 0.15);
-  }
-}
-
-// ---- View toggle ----
-
-.view-toggle {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  padding: 2px;
-  flex-shrink: 0;
-}
-
-.view-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 26px;
-  border: none;
-  background: none;
-  border-radius: 6px;
-  color: var(--text-dim);
-  font-size: calc(13px * var(--text-scale, 1));
-  cursor: pointer;
-  transition:
-    color 0.12s,
-    background 0.12s;
-
-  &:hover {
-    color: var(--accent-text);
-  }
-  &.is-active {
-    background: rgba(184, 0, 224, 0.15);
-    color: rgba(184, 0, 224, 0.95);
+    border-color: var(--ctl-border);
   }
 }
 
@@ -452,7 +420,7 @@ $fd-page-width: 1300px;
   justify-content: space-between;
   margin-bottom: 6px;
   padding-bottom: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid var(--border-dim);
 }
 
 .group-label {
@@ -475,8 +443,9 @@ $fd-page-width: 1300px;
   gap: 8px;
   padding: calc(3px * var(--zoom, 1)) 0;
   font-size: calc(13px * var(--zoom, 1));
-  color: #c8c0b0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.02);
+  color: var(--text-secondary);
+  // A rule between rows that is felt more than seen: the divider at a fifth of its strength.
+  border-bottom: 1px solid color-mix(in srgb, var(--border-dim) 20%, transparent);
   cursor: pointer;
   transition: color 0.12s;
 
@@ -529,8 +498,8 @@ $fd-page-width: 1300px;
   width: calc(100px * var(--zoom, 1));
   height: calc(140px * var(--zoom, 1));
   border-radius: 7px;
-  background: #1a1612 center/cover no-repeat;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-raised) center/cover no-repeat;
+  border: 1px solid var(--border-dim);
   transition:
     transform 0.15s,
     box-shadow 0.15s;
@@ -538,8 +507,8 @@ $fd-page-width: 1300px;
 
   &:hover {
     transform: translateY(-3px) scale(1.03);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
-    border-color: rgba(184, 0, 224, 0.3);
+    box-shadow: 0 10px 28px color-mix(in srgb, var(--bg-void) 60%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
     z-index: 2;
   }
 
@@ -547,21 +516,24 @@ $fd-page-width: 1300px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #1a1612;
+    background: var(--bg-raised);
   }
 }
 
+// The stand-in glyph on a card with no art. --border-subtle reads at 3:1 on the tile; the
+// brown it was drawn in read at about 1.5:1.
 .visual-placeholder {
   font-size: calc(22px * var(--text-scale, 1));
-  color: #3a3028;
+  color: var(--border-subtle);
 }
 
+// Over card art of any colour, so the shared dark scrim the tile checkbox sits on.
 .visual-qty-badge {
   position: absolute;
   top: 4px;
   right: 4px;
-  background: rgba(0, 0, 0, 0.8);
-  border: 1px solid rgba(184, 0, 224, 0.4);
+  background: var(--check-scrim);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   color: var(--accent-text);
   font-size: calc(10px * var(--text-scale, 1));
   font-weight: 700;
@@ -590,7 +562,7 @@ $fd-page-width: 1300px;
   color: var(--text-secondary);
   margin-bottom: 4px;
   padding-bottom: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid var(--border-dim);
 }
 
 .text-row {
@@ -615,7 +587,7 @@ $fd-page-width: 1300px;
 
 .text-name {
   font-size: calc(12px * var(--zoom, 1));
-  color: #b8b0a0;
+  color: var(--text-secondary);
 }
 
 // ---- Side panel ----
@@ -627,8 +599,8 @@ $fd-page-width: 1300px;
 }
 
 .panel-block {
-  background: #101010;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-dim);
   border-radius: 12px;
   padding: 18px;
 }
@@ -653,7 +625,7 @@ $fd-page-width: 1300px;
   min-width: 20px;
   height: 18px;
   padding: 0 5px;
-  background: rgba(184, 0, 224, 0.15);
+  background: var(--accent-tint);
   border-radius: 9px;
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--accent-text);
@@ -676,7 +648,7 @@ $fd-page-width: 1300px;
 }
 
 .comment {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--border-dim);
   padding-bottom: 12px;
 
   &:last-child {
@@ -745,16 +717,16 @@ $fd-page-width: 1300px;
     background 0.12s;
   &:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--ctl-hover);
   }
   &.danger:hover {
-    color: #ef4444;
+    color: var(--danger-text);
   }
 }
 
 .comment-body {
   font-size: calc(13px * var(--text-scale, 1));
-  color: #b0a898;
+  color: var(--text-secondary);
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
@@ -773,8 +745,8 @@ $fd-page-width: 1300px;
 
 .comment-textarea {
   width: 100%;
-  background: #1a1816;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--bg-raised);
+  border: 1px solid var(--ctl-border);
   border-radius: 8px;
   color: var(--text-primary);
   font-size: calc(13px * var(--text-scale, 1));
@@ -785,30 +757,33 @@ $fd-page-width: 1300px;
   box-sizing: border-box;
   transition: border-color 0.15s;
 
+  // The focus edge is the full accent: at 40% it read at under 2:1 on the field.
   &:focus {
     outline: none;
-    border-color: rgba(184, 0, 224, 0.4);
+    border-color: var(--accent);
   }
 
+  // --text-dim reads at 4.5:1 or better on the field; the brown it was drawn in, about 2.3:1.
   &::placeholder {
-    color: #5a5048;
+    color: var(--text-dim);
   }
 }
 
 .comment-submit-btn {
   padding: 8px 16px;
-  background: #b800e0;
+  background: var(--accent);
   border: none;
   border-radius: 7px;
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 700;
   font-family: var(--font-display);
   letter-spacing: 0.06em;
   cursor: pointer;
   transition: background 0.15s;
+  // The primary's hover fill, darker: the lighter #ca33e9 it used put the white label under 4.5:1.
   &:hover:not(:disabled) {
-    background: #ca33e9;
+    background: var(--accent-hover);
   }
   &:disabled {
     opacity: 0.4;
@@ -819,14 +794,14 @@ $fd-page-width: 1300px;
 .comment-cancel-btn {
   padding: 8px 14px;
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--ctl-border);
   border-radius: 7px;
   color: var(--text-dim);
   font-size: calc(12px * var(--text-scale, 1));
   cursor: pointer;
   transition: all 0.15s;
   &:hover {
-    border-color: rgba(255, 255, 255, 0.2);
+    border-color: var(--ctl-border-hover);
     color: var(--text-primary);
   }
 }
@@ -862,8 +837,8 @@ $fd-page-width: 1300px;
 .spinner {
   width: 28px;
   height: 28px;
-  border: 2px solid rgba(184, 0, 224, 0.2);
-  border-top-color: #b800e0;
+  border: 2px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
