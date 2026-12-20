@@ -7,6 +7,10 @@
 // adds 1.6-2ch for the frame and a rounding pixel.
 $full-row: 53ch;
 $short-row: 39ch;
+// Stacked, one option a line: the widest full name and its count ("Maybeboard (100)") is at most
+// 16.9ch in either face at either text size, and the frame adds under 0.5ch. Below this the
+// stack shows short names too, so an option is never narrower than its own text (MtgEngine#562).
+$stack-row: 17ch;
 
 // The host is the size container the steps ask about. Its font is the option label's, so a
 // `ch` here is a `ch` of what the options draw: it grows with the text size and the face.
@@ -85,13 +89,6 @@ $short-row: 39ch;
     grid-auto-flow: row;
     grid-auto-rows: 1fr;
 
-    // Last resort at the narrowest widths and largest text: the count drops under the
-    // name rather than spilling past the frame. A word never breaks.
-    > .board-tab {
-      white-space: normal;
-      padding-block: 4px;
-    }
-
     > .ctl-seg-thumb {
       right: 2px;
       bottom: auto;
@@ -99,5 +96,14 @@ $short-row: 39ch;
       height: calc((100% - 4px) / var(--seg-count, 2));
       transform: translateY(calc(100% * var(--seg-index, 0)));
     }
+  }
+}
+
+// Step 3: not even a full name and its count fit on a line of the stack. The stack shows the
+// short names, as step 1 does. An option's name and count are one line at every width: the
+// text is never allowed to wrap, so the count cannot fall alone under its name.
+@container board-switch (width < #{$stack-row}) {
+  .board-tab-suffix {
+    font-size: 0;
   }
 }

@@ -1,5 +1,44 @@
 @use 'breakpoints' as *;
 @use 'safe-area' as *;
+@use 'detail-page' as *;
+
+/// A detail page's header as a rail beside its cards, on a short landscape screen
+/// (MtgEngine#534, styles/_detail-page `detail-rail`). `$host` is the page's element.
+@mixin detail-rail-page($host) {
+  #{$host}:has(> .detail-shell) {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+  }
+  // Two classes and an element, to outrank the shell's own `overflow-y: auto`: a scrolling
+  // shell would be the cards' sticky container and they would never pin.
+  #{$host} > .detail-shell.detail-shell {
+    @include detail-rail-grid;
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+    > .detail-header {
+      @include detail-rail;
+      grid-row: 1 / span 2;
+    }
+    // The deck's commander checks read as part of its header, so they join the rail.
+    &:has(> .validation-bar) > .detail-header {
+      grid-row: 1;
+    }
+    > .validation-bar {
+      @include detail-rail;
+      grid-row: 2;
+    }
+    // Everything else is the cards' side: Insights, a load error, the dialogs' hosts.
+    > :not(.detail-header, .validation-bar) {
+      grid-column: 2;
+    }
+    > .detail-body {
+      grid-row: 1 / span 2;
+      @include detail-rail-content;
+    }
+  }
+}
 
 @mixin workspace-layouts {
   // When a large title and Insights fill the viewport, scroll the shell to
@@ -240,13 +279,19 @@
       }
     }
     @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
-      app-collection-detail .detail-shell > .detail-header .header-actions:has(> :nth-child(5)) {
+      // Five buttons go three over two. Six columns with every button spanning three draw
+      // the same two equal columns as the base grid, so only a first child with four
+      // siblings after it narrows itself and the next two. Counted from the children, not
+      // with `:has(> :nth-child(5))`: that made Chromium restyle every drawn card tile on
+      // each tile the binder inserted (MtgEngine#552).
+      app-collection-detail .detail-shell > .detail-header .header-actions {
         grid-template-columns: repeat(6, minmax(0, 1fr));
         > * {
-          grid-column: span 2;
-        }
-        > :nth-child(n + 4) {
           grid-column: span 3;
+        }
+        > :first-child:nth-last-child(n + 5),
+        > :first-child:nth-last-child(n + 5) ~ :nth-child(-n + 3) {
+          grid-column: span 2;
         }
       }
     }
@@ -444,23 +489,59 @@
     }
   }
 
-  // Short landscape windows scroll the header away instead of squeezing cards out.
-  @include short {
+  // A phone on its side (MtgEngine#534). Stacked above the cards, the portrait header filled
+  // the whole height and the page showed no card. The header becomes a rail beside them
+  // instead (styles/_detail-page `detail-rail`), and the cards keep the full height in the
+  // column next to it. A rail taller than the screen (long name, large text) scrolls the
+  // page; the cards stay pinned under the navbar while it does.
+  //
+  // The deck takes the rail at any width: the largest phones are 932px wide on their side,
+  // past $bp-nav, and there the deck's desktop header (Export and Publish on a row of their
+  // own in DejaVu Sans) and its board row left 40px of the first card on a 430px screen. The
+  // binder keeps its desktop header past $bp-nav: its five actions stay in one row there
+  // (MtgEngine#429), wider than a rail, and its first card already shows.
+  @include short-landscape {
+    @include detail-rail-page(app-deck-detail);
+    // Beside the rail the cards' column is phone-wide (400px at 667 x 375), so it takes a
+    // phone's gutter, not the desktop's 24px a side. With 24px the board switch was 352px,
+    // half a pixel under its 39ch short-names step in DejaVu Sans, so it stacked three
+    // rows high and pushed the first card below the bottom edge.
+    // The board row bleeds over that gutter to draw its rule edge to edge, so it bleeds by
+    // the new one.
+    app-deck-detail > .detail-shell > .detail-body .groups-area {
+      padding-inline: var(--space-2);
+      > .board-row {
+        margin-inline: calc(-1 * var(--space-2));
+        padding-inline: var(--space-2);
+      }
+    }
+    // In the rail Export and Publish stacked at the right edge beside a lone "+ tag". They
+    // take a row of their own under the tags, sharing it, one over the other only when
+    // large text will not fit both.
+    app-deck-detail > .detail-shell > .detail-header .header-actions {
+      grid-column: 1 / -1;
+      grid-row: 4;
+      > * {
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+    }
     @include upto($bp-nav) {
-      :is(app-collection-detail, app-deck-detail):has(> .detail-shell) {
-        height: auto;
-        min-height: 100%;
-        overflow: visible;
+      @include detail-rail-page(app-collection-detail);
+      // At large text the back button alone is most of the rail, and the name beside it broke
+      // a letter a line. It takes the full row under the button instead.
+      html[data-large-text] app-collection-detail > .detail-shell > .detail-header .header-title {
+        grid-column: 1 / -1;
+        grid-row: 2;
       }
-      :is(app-collection-detail, app-deck-detail) .detail-shell {
-        height: auto;
-        min-height: 100%;
-        overflow: visible;
-      }
-      :is(app-collection-detail, app-deck-detail) .detail-body {
-        flex: 0 0 auto;
-        height: calc(100dvh - var(--nav-top));
-        min-height: 360px;
+      // Insights opens over the cards' column top, so the cards take the row under it.
+      app-collection-detail > .detail-shell.detail-shell:has(> app-collection-insights) {
+        > app-collection-insights {
+          grid-row: 1;
+        }
+        > .detail-body {
+          grid-row: 2;
+        }
       }
       :is(app-collection-detail, app-deck-detail)
         .detail-body:has(> app-card-search-panel.is-board.is-open) {
