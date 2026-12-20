@@ -11,6 +11,17 @@
 // Only `transform` and `opacity` animate (plus the hover colour). Under
 // `prefers-reduced-motion: reduce` every transform is instant and only short fades stay.
 
+/// The label every button wears: the body face at the control size, sentence case, no
+/// tracking. One definition, so a dialog's actions and a bar's buttons cannot drift apart
+/// again (MtgEngine#469). Case and tracking are set, not left to inherit.
+@mixin ctl-label {
+  font-family: var(--font-body);
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-weight: var(--ctl-font-weight);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 /// The frame every control shares: height, border, surface, radius, label, motion.
 @mixin ctl-frame {
   box-sizing: border-box;
@@ -19,9 +30,7 @@
   border-radius: var(--ctl-radius);
   background: var(--bg-raised);
   color: var(--text-primary);
-  font-family: var(--font-body);
-  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-  font-weight: var(--ctl-font-weight);
+  @include ctl-label;
   line-height: 1;
   transition:
     background-color var(--dur-hover) var(--ease-out),

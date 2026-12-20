@@ -1,4 +1,5 @@
 @use 'breakpoints' as *;
+@use 'controls' as *;
 @use 'safe-area' as *;
 
 // The centred modal frame. The collection picker (merge, move a card) and the confirm
@@ -95,17 +96,14 @@
 }
 
 /// Shared geometry of both action buttons; colour comes from dialog-cancel / dialog-confirm.
-/// 12 px is the app's type floor (MtgEngine#410); the ring and the motion are the controls
-/// system's (`_controls.scss`).
+/// The label is the controls' (`ctl-label`: sentence case, 13 px, 14 px on a phone), so a
+/// dialog's actions read like every other button (MtgEngine#469). That is above the app's
+/// 12 px type floor (MtgEngine#410). The ring and the motion are the controls system's too.
 @mixin dialog-action-btn {
   min-height: $tap-min;
-  font-family: var(--font-display);
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  @include ctl-label;
   // The controls' side padding, so a two-up action row at 320 px keeps "Preview import" on
-  // one line at 12 px.
+  // one line.
   padding: 7px var(--ctl-pad-x);
   border-radius: 6px;
   cursor: pointer;
