@@ -17,7 +17,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { CardFilters } from '../../models/card-filters';
 import { CardLanguage, LanguageOptionsPipe } from '../../services/card-languages.service';
-import { FilterChipsComponent } from '../filter-chips/filter-chips.component';
+import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { COLOR_CHIPS, CMC_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
@@ -26,6 +26,7 @@ import { BinderLocations } from '../../services/binder-locations';
 import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
 import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
+import { fitTop } from '../../shared/menu-placement';
 
 @Component({
   selector: 'app-collection-filters',
@@ -73,6 +74,9 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   activeColors: ReadonlySet<string> = new Set();
   activeTypes: ReadonlySet<string> = new Set();
   activeRarities: ReadonlySet<string> = new Set();
+  private offeredTypes: FilterChip[] = [];
+  private chipsFor: ReadonlySet<string> = new Set();
+  private typeList: FilterChip[] = [];
   expanded = false;
   right = 0;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
@@ -100,6 +104,25 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     this.activeColors = new Set(this.filters.colors);
     this.activeTypes = new Set(this.filters.types);
     this.activeRarities = new Set(this.filters.rarities);
+  }
+
+  /**
+   * The binder's types, then any active type they leave out (offline there are no choices at
+   * all), so every active type stays a chip that can be turned off. Memoised: the chip row
+   * is OnPush and a fresh array on every pass would re-render it each time.
+   */
+  typeChips(): FilterChip[] {
+    const offered = this.choices.types();
+    if (offered !== this.offeredTypes || this.activeTypes !== this.chipsFor) {
+      this.offeredTypes = offered;
+      this.chipsFor = this.activeTypes;
+      const known = new Set(offered.map((chip) => chip.code));
+      const rest = Array.from(this.activeTypes, (code) => ({ code, label: code })).filter(
+        (chip) => !known.has(chip.code),
+      );
+      this.typeList = [...offered, ...rest];
+    }
+    return this.typeList;
   }
 
   apply(): void {
@@ -142,7 +165,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
    */
   private place(): void {
     const panel = this.panel.nativeElement;
-    const top = Math.min(this.start, window.innerHeight - panel.offsetHeight - 8);
+    const top = fitTop(this.start, panel.offsetHeight, window.innerHeight);
     panel.style.setProperty('--top', top + 'px');
   }
 

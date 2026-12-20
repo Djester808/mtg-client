@@ -275,13 +275,16 @@ test("the page's primaries keep 4.5:1 text and a 3:1 edge under a hovering mouse
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'hover needs a mouse');
   await openRoute(page, context, route);
-  // ctl-button(primary): the header's Add cards, and the select bar's Move to.
+  // The accent fill under a mouse: the header's Add cards, the pressed Select toggle, and the
+  // select bar's primary, Done (MtgEngine#367 puts Move to… and Edit… beside it as defaults).
   await expectHoveredPrimary(page, page.getByRole('button', { name: 'Add cards' }), 'Add cards');
-  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  const select = page.getByRole('button', { name: 'Select', exact: true });
+  await select.click();
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(0, 0);
+  await expectHoveredPrimary(page, select, 'pressed Select');
   await page.locator('.tile-select').first().click();
-  const move = page.getByRole('button', { name: 'Move to…' });
-  await expect(move).toBeEnabled();
-  await expectHoveredPrimary(page, move, 'Move to');
+  await expectHoveredPrimary(page, page.getByRole('button', { name: 'Done' }), 'Done');
 });
 
 test('the destructive confirm stays red, at 4.5:1 text and a 3:1 edge, under a hovering mouse', async ({

@@ -382,14 +382,15 @@ describe('Collection bar layout (owned-copy filters)', () => {
     );
   });
 
-  it('keeps all five fields level and on the control height', () => {
+  it('keeps the fields on the control height, a row of them level', () => {
     const bar = renderCollectionBar(1520);
     bar.classList.add('ctl-panel');
     bar.querySelector<HTMLButtonElement>('.filters-trigger')!.click();
     fixture!.detectChanges();
     // The detached top layer uses the viewport, not the 1520px host probe.
-    // Give it the desktop width even in Karma's smaller runner window.
-    bar.querySelector<HTMLElement>('.binder-panel')!.style.width = '820px';
+    // Give it the desktop width even in Karma's smaller runner window. The row lengths at
+    // real widths are measured in playwright/collection-panel.spec.ts (MtgEngine#407).
+    bar.querySelector<HTMLElement>('.binder-panel')!.style.width = '670px';
     const controls = Array.from(
       bar.querySelectorAll<HTMLElement>('.owned-filters :is(select,input,.asm-btn)'),
     );
@@ -397,7 +398,9 @@ describe('Collection bar layout (owned-copy filters)', () => {
     for (const height of [36, 44]) {
       bar.style.setProperty('--ctl-h', height + 'px');
       for (const c of controls) expect(c.offsetHeight).toBe(height);
-      expect(new Set(controls.map((c) => c.getBoundingClientRect().top)).size).toBe(1);
+      // Set, Finish and Condition: the first row.
+      const tops = controls.slice(0, 3).map((c) => c.getBoundingClientRect().top);
+      expect(new Set(tops).size).toBe(1);
     }
   });
 

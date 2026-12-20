@@ -87,6 +87,8 @@ export class BinderSearchComponent implements OnDestroy {
   key(event: KeyboardEvent): void {
     if (event.isComposing) return;
     if (event.key === 'Escape') {
+      // Closing an open list spends the key, so the page under it (Select mode) stays.
+      if (this.matches().length) event.preventDefault();
       this.close();
     } else if (event.key === 'Enter' && this.query().trim() && this.matches().length) {
       event.preventDefault();

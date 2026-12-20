@@ -127,6 +127,10 @@
   --ctl-pad-x: 12px;
   // Chips in a row of many (the filter panel's sort, type and CMC chips).
   --ctl-pad-x-tight: 6px;
+  // The drawn disc of a round chip (the Filters colour and mana value rows, MtgEngine#407):
+  // the mouse control size. Its tap target stays --ctl-h, so on a phone the 44 px target
+  // holds a 36 px disc and seven fit across 320 px.
+  --chip-disc: 36px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
   // The smallest text the app draws: count pills, strip labels, captions (MtgEngine#413).
@@ -142,6 +146,7 @@
   --tile-gap: 4px;
   // A popover or menu's shadow (styles/_popup-menu: the tile, content and Export menus).
   --ctl-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --ctl-popover-radius: 12px;
 
   // Motion — Emil Kowalski's rules: UI under 300 ms, ease-out, only transform and opacity.
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -157,6 +162,15 @@
   --dur-knob: 200ms;
   // A card tile answering the pointer: its lift, its quick-control strip rising, Flip riding.
   --dur-strip: 180ms;
+  // Select mode (MtgEngine#367): the tile checkbox fades and scales in, its tick draws, and
+  // the selection bar rises from the bottom.
+  --dur-check: 150ms;
+  --dur-tick: 180ms;
+  --dur-bar: 280ms;
+  // The checkbox sits on card art of any colour, so it carries its own dark scrim; a
+  // selected text row is tinted with the accent.
+  --check-scrim: rgb(8 8 12 / 78%);
+  --accent-tint: rgb(184 0 224 / 14%);
   --press-scale: 0.97;
 
   @include upto($bp-phone) {
@@ -1136,9 +1150,9 @@ app-select-menu.sort-select-menu.ctl-select-menu {
 // `.chip-row` step lifts the chip selectors over the chip's own `.is-narrow` and `.is-active`.
 // The owned-copy fields render only on the collection, so their own stylesheet sizes them.
 app-card-grid-filters.ctl-panel {
-  // Sort, type, CMC and Clear: word chips. The tight padding keeps the seven sort fields and
-  // the direction arrow on one line of the 460 px menu.
-  app-filter-chips .chip-row .text-chip {
+  // Sort, type and Clear: word chips. The tight padding keeps the seven sort fields and
+  // the direction arrow on one line of the 460 px menu. Mana value is a round chip (below).
+  app-filter-chips:not([data-chips='cmc']) .chip-row .text-chip {
     @include ctl-button;
     min-width: var(--ctl-h);
     padding: 0 var(--ctl-pad-x-tight);
@@ -1238,33 +1252,120 @@ app-card-grid-filters.ctl-panel {
     .chip-row {
       justify-content: flex-start;
     }
-    .chip-row .color-chip {
-      opacity: 1;
-    }
     .chip-row .rarity-badge {
       font-size: calc(15px * var(--text-scale, 1));
       font-weight: 700;
     }
+
+    // Colour identity and mana value: one row of seven round chips at every width
+    // (MtgEngine#407). Each button is the --ctl-h target; its disc (::after) is drawn at
+    // --chip-disc inside it, so on a phone seven 44 px targets sit edge to edge with 8 px
+    // between the discs. The row reaches out by the disc's inset so the first and last discs
+    // line up with the labels, and stops at seven targets with 8 px gaps. Where seven targets
+    // do not fit that (320 px), it takes half the shortfall from each gutter.
     :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
+      --round-row: calc(7 * var(--ctl-h));
+      --round-inset: calc((var(--ctl-h) - var(--chip-disc)) / 2);
       display: grid;
       grid-template-columns: repeat(7, var(--ctl-h));
-      gap: 5px;
-    }
-    [data-chips='cmc'] .chip-row .text-chip {
-      padding: 0;
-    }
-    .facets > div {
-      container-type: inline-size;
-    }
-    @container (max-width: 337px) {
-      :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
-        grid-template-columns: repeat(4, var(--ctl-h));
-        gap: 8px;
+      justify-content: space-between;
+      gap: 0;
+      width: min(
+        calc(var(--round-row) + 6 * 8px),
+        max(calc(100% + 2 * var(--round-inset)), var(--round-row))
+      );
+      margin-inline-start: min(calc(-1 * var(--round-inset)), calc((100% - var(--round-row)) / 2));
+
+      button {
+        @include ctl-press;
+        position: relative;
+        isolation: isolate;
+        box-sizing: border-box;
+        width: var(--ctl-h);
+        height: var(--ctl-h);
+        min-width: var(--ctl-h);
+        min-height: var(--ctl-h);
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+        box-shadow: none;
+        opacity: 1;
+        cursor: pointer;
+
+        // The target is already the whole --ctl-h square: no hit area grown past it.
+        &::before {
+          content: none;
+        }
+
+        &::after {
+          content: '';
+          position: absolute;
+          inset: var(--round-inset);
+          z-index: -1;
+          box-sizing: border-box;
+          border: 2px solid transparent;
+          border-radius: 50%;
+          transition:
+            background-color var(--dur-hover) var(--ease-out),
+            border-color var(--dur-hover) var(--ease-out);
+
+          @media (prefers-reduced-motion: reduce) {
+            transition: none;
+          }
+        }
+
+        // 2 px outside the disc: inside the target on a phone, so it never reaches the next disc.
+        &:focus-visible {
+          outline: 2px solid var(--focus);
+          outline-offset: calc(2px - var(--round-inset));
+        }
+
+        @include can-hover {
+          &:hover::after {
+            background-color: var(--ctl-hover);
+          }
+        }
       }
     }
-    @include upto($bp-phone) {
-      :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
-        justify-content: space-between;
+
+    // The mana-font symbol is its own coloured disc; 28 px leaves the selected ring a 2 px gap.
+    [data-chips='colors'] .chip-row .color-chip {
+      .ms {
+        font-size: calc((var(--chip-disc) - 8px) / 1.3);
+      }
+
+      // Selected: an accent ring and a raised fill, so the state shows by more than hue
+      // (WCAG 1.4.1): the ring is 3.7:1 against the unselected edge, which is the panel.
+      &.is-active::after {
+        border-color: var(--accent);
+        background-color: var(--bg-hover);
+      }
+    }
+
+    // Mana value: the control frame and type, drawn round; selected fills with the accent.
+    [data-chips='cmc'] .chip-row .text-chip {
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+      font-weight: var(--ctl-font-weight);
+      letter-spacing: normal;
+      text-transform: none;
+      line-height: 1;
+
+      &::after {
+        border-width: 1px;
+        border-color: var(--ctl-border);
+        background-color: var(--bg-raised);
+      }
+
+      &.is-active {
+        color: var(--on-accent);
+
+        &::after {
+          border-color: var(--accent);
+          background-color: var(--accent);
+        }
       }
     }
   }

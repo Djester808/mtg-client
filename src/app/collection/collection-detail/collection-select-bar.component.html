@@ -1,9 +1,37 @@
-<span class="select-count"> {{ count }} selected </span>
-<button class="select-link" (click)="selectAll.emit()">Select all shown</button>
-<button class="select-link" (click)="clear.emit()" [disabled]="!count">Clear</button>
-<span class="select-fill"></span>
-<button class="select-move-btn" [disabled]="!count" (click)="move.emit()">
-  <i class="bi bi-box-arrow-right"></i> Move to…
-</button>
-<button class="select-link" [disabled]="!count" (click)="edit.emit()">Edit selected…</button>
-<button class="select-link" (click)="done.emit()">Done</button>
+<div class="selection-controls" role="group" aria-label="Selection actions">
+  <span class="select-count" role="status" aria-atomic="true">{{
+    count ? count + ' selected' : 'Click cards to select'
+  }}</span>
+  <button
+    type="button"
+    class="select-link select-all"
+    [disabled]="!total"
+    (click)="count === total ? clear.emit() : selectAll.emit()"
+  >
+    {{ count && count === total ? 'Deselect all' : 'Select all ' + total + ' on this page' }}
+  </button>
+  <button type="button" class="select-link select-clear" (click)="clear.emit()" [disabled]="!count">
+    Clear
+  </button>
+  <span class="select-fill"></span>
+  <button
+    type="button"
+    class="select-move-btn"
+    [disabled]="!count"
+    [title]="count ? 'Move to another collection' : 'Select cards first'"
+    (click)="move.emit()"
+  >
+    <i class="bi bi-folder-symlink" aria-hidden="true"></i> Move to…
+  </button>
+  <button
+    type="button"
+    class="select-edit-btn"
+    [disabled]="!count"
+    [title]="count ? 'Edit tags, condition or remove cards' : 'Select cards first'"
+    (click)="edit.emit()"
+  >
+    <i class="bi bi-pencil" aria-hidden="true"></i> Edit…
+  </button>
+  <!-- After an undo or an edit empties the selection, focus lands here (data-undo-focus). -->
+  <button type="button" class="select-done" data-undo-focus (click)="done.emit()">Done</button>
+</div>

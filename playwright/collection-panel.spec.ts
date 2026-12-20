@@ -18,6 +18,75 @@ const route = {
 };
 const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8');
 
+test('bulk picker keeps keyboard focus through Cancel, confirmation and named Undo', async ({
+  page,
+  context,
+}, info) => {
+  const phone = info.project.name === 'se-375';
+  test.skip(!phone && info.project.name !== 'desktop-1280', 'narrow phone and desktop');
+  if (phone) await page.setViewportSize({ width: 320, height: 568 });
+  await answerDetail(page);
+  await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
+  const destinations = Array.from({ length: 9 }, (_, i) => ({
+    id: 'target-' + i,
+    name: i === 8 ? 'Trade binder' : 'Box ' + i,
+    cardCount: i,
+  }));
+  await page.route('**/api/collections', (r) =>
+    r.fulfill({ json: [{ id: BINDER, name: 'Source' }, ...destinations] }),
+  );
+  await page.route('**/api/collections/*/cards/move', (r) =>
+    r.fulfill({
+      headers: {
+        'X-Compleat-Undo': 'restore',
+        'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
+        'X-Compleat-Undo-Collections': BINDER,
+        'X-Compleat-Undo-Kind': 'move',
+      },
+      json: { removedCardIds: r.request().postDataJSON().cardIds, copiesTransferred: 1 },
+    }),
+  );
+  const api = await openRoute(page, context, route);
+  if (phone)
+    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  const move = page.locator('.select-move-btn');
+  await move.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Move 1 card' });
+  // Nine destinations: focus starts in the search box, not on the icon-only Close (MtgEngine#82).
+  const search = dialog.getByRole('textbox', { name: 'Search collections' });
+  await expect(search).toBeFocused();
+  await search.press('Shift+Tab');
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await expect(close).toBeFocused();
+  await close.press('Shift+Tab');
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeFocused();
+  await cancel.press('Enter');
+  await expect(move).toBeFocused();
+  await move.press('Enter');
+  await search.press('Escape');
+  await expect(move).toBeFocused();
+  await move.press('Enter');
+  await expect(dialog.getByRole('radio')).toHaveCount(9);
+  await search.fill('trade');
+  await search.press('Tab');
+  await page.keyboard.press('Space');
+  const confirm = dialog.getByRole('button', { name: 'Move to Trade binder' });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await confirm.press('Enter');
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeFocused();
+  const undo = page.locator('.collection-undo-banner');
+  await expect(undo).toContainText('Moved 1 card to Trade binder');
+  await expect(undo.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
+  const banner = (await undo.boundingBox())!;
+  expect(banner.y + banner.height).toBeLessThan(
+    (await page.locator('.select-bar').boundingBox())!.y,
+  );
+  noUnansweredApi(api);
+});
+
 /** Page-specific requests, including the hover prefetch when a resize moves a tile under the pointer. */
 async function answerDetail(page: Page): Promise<void> {
   const json = (body: string) => ({ contentType: 'application/json', body });
@@ -56,9 +125,22 @@ function panelGeometry(page: Page) {
     const cmc = q('[data-chips="cmc"] button').map((e) => e.getBoundingClientRect());
     const set = q('.set-filter-menu .asm-btn')[0]?.getBoundingClientRect();
     const panel = document.querySelector<HTMLElement>('app-collection-detail .binder-panel')!;
+    const inner = panel.getBoundingClientRect();
+    // Each colour and mana value target, in row order: its size, and whether it overlaps the
+    // next one or leaves the panel.
+    const targets = q(':is([data-chips="colors"], [data-chips="cmc"]) button').map((e) =>
+      e.getBoundingClientRect(),
+    );
     return {
       colors: rows(q('[data-chips="colors"] button')),
       cmc: rows(q('[data-chips="cmc"] button')),
+      smallest: Math.min(...targets.map((r) => Math.min(r.width, r.height))),
+      overlaps: targets.filter(
+        (r, i) => i % 7 < 6 && r.right > targets[i + 1].left + 0.5 && r.top === targets[i + 1].top,
+      ).length,
+      outside: targets.filter((r) => r.left < inner.left || r.right > inner.right).length,
+      // The owned-copy fields per row: Location through Tag.
+      fields: rows(q('.owned-filters > :not(datalist)')),
       // The Set select is under the last CMC row, never level with or between CMC rows.
       setBelowCmc: !!set && set.top >= Math.max(...cmc.map((r) => r.bottom)),
       overflow:
@@ -228,10 +310,11 @@ test('summarizes View, keeps the sort while grouped and returns keyboard focus',
   await trigger.press('Enter');
   const view = page.getByRole('dialog', { name: 'View', exact: true });
   await expect(view.getByRole('button', { name: 'List', exact: true })).toBeFocused();
-  const sort = view.getByRole('combobox', { name: 'Sort by', exact: true });
+  const sort = view.getByRole('combobox', { name: /^Sort by:/ });
   const direction = view.getByRole('button', { name: /Sort direction/ });
-  await expect(sort.locator('option')).toHaveCount(7);
-  await sort.selectOption('rarity');
+  await sort.click();
+  await expect(view.getByRole('listbox').getByRole('option')).toHaveCount(7);
+  await view.getByRole('option', { name: 'Rarity', exact: true }).click();
   await direction.click();
   await expect(trigger).toContainText('Grid · Rarity ↓');
   const group = view.getByRole('combobox', { name: /^Group by:/ });
@@ -422,33 +505,39 @@ test.describe('collection filter panel on a phone', () => {
     return answerDetail(page);
   });
 
-  test('keeps the seven colour boxes and the CMC chips on one line, Set under them', async ({
-    page,
-    context,
-  }) => {
-    const api = await openRoute(page, context, route);
-    await openPanel(page);
-    for (const width of [375, 390, 414]) {
-      await page.setViewportSize({ width, height: 667 });
-      const g = await panelGeometry(page);
-      expect.soft(g.colors, `${width}: colour rows`).toEqual([7]);
-      expect.soft(g.cmc, `${width}: CMC rows`).toEqual([7]);
-      expect.soft(g.setBelowCmc, `${width}: Set under CMC`).toBe(true);
-      expect.soft(g.overflow, `${width}: overflow`).toBe(0);
+  // MtgEngine#407: John's phone feedback. A 4 + 3 wrap cost a row per group; seven 44 px
+  // targets fit across the narrowest phone once the row may use part of the panel's gutter.
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [414, 896],
+  ] as const) {
+    for (const scale of ['1', '1.6']) {
+      test(`keeps seven 44 px colour and mana value targets on one row at ${width}px and ${Number(scale) * 100}% text`, async ({
+        page,
+        context,
+      }) => {
+        await page.setViewportSize({ width, height });
+        const api = await openRoute(page, context, route);
+        await page.evaluate(
+          (s) => document.documentElement.style.setProperty('--text-scale', s),
+          scale,
+        );
+        await openPanel(page);
+        const g = await panelGeometry(page);
+        expect.soft(g.colors, 'colour rows').toEqual([7]);
+        expect.soft(g.cmc, 'mana value rows').toEqual([7]);
+        expect.soft(g.smallest, 'smallest target').toBeGreaterThanOrEqual(44);
+        expect.soft(g.overlaps, 'targets overlapping the next').toBe(0);
+        expect.soft(g.outside, 'targets outside the panel').toBe(0);
+        // Even rows: no field left alone on the last one.
+        expect.soft(new Set(g.fields).size, `fields per row ${g.fields}`).toBe(1);
+        expect.soft(g.setBelowCmc, 'Set under mana value').toBe(true);
+        expect.soft(g.overflow, 'overflow').toBe(0);
+        noUnansweredApi(api);
+      });
     }
-    noUnansweredApi(api);
-  });
-
-  test('wraps four over three at 320 px and overflows nothing', async ({ page, context }) => {
-    await page.setViewportSize({ width: 320, height: 667 });
-    await openRoute(page, context, route);
-    await openPanel(page);
-    const g = await panelGeometry(page);
-    expect.soft(g.colors).toEqual([4, 3]);
-    expect.soft(g.cmc).toEqual([4, 3]);
-    expect.soft(g.setBelowCmc).toBe(true);
-    expect.soft(g.overflow).toBe(0);
-  });
+  }
 
   test('draws the unselected rarity letters at 4.5:1 and their edges at 3:1', async ({
     page,
@@ -456,47 +545,194 @@ test.describe('collection filter panel on a phone', () => {
   }) => {
     await openRoute(page, context, route);
     await openPanel(page);
-    const ratios = await page.evaluate(() => {
-      const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-      const lum = (c: number[]) => {
-        const [r, g, b] = c.map((v) => {
-          const s = v / 255;
-          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      };
-      const ratio = (a: number[], b: number[]) => {
-        const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
-        return (x + 0.05) / (y + 0.05);
-      };
-      const panel = rgb(
-        getComputedStyle(document.querySelector('app-collection-detail .binder-panel')!)
-          .backgroundColor,
-      );
-      return Array.from(
+    const { panel, chips } = await page.evaluate(() => ({
+      panel: getComputedStyle(document.querySelector('app-collection-detail .binder-panel')!)
+        .backgroundColor,
+      chips: Array.from(
         document.querySelectorAll<HTMLElement>(
           'app-collection-detail .binder-panel [data-chips="rarities"] button:not(.is-active)',
         ),
       ).map((e) => {
         const s = getComputedStyle(e);
-        // What the eye gets: each colour composited over the panel at the chip's opacity.
-        const op = Number(s.opacity);
-        const seen = (c: string) => rgb(c).map((v, i) => v * op + panel[i] * (1 - op));
         return {
           letter: e.textContent!.trim(),
-          opacity: op,
-          ink: ratio(seen(s.color), seen(s.backgroundColor)),
-          edge: ratio(seen(s.borderTopColor), panel),
+          opacity: Number(s.opacity),
+          ink: s.color,
+          fill: s.backgroundColor,
+          edge: s.borderTopColor,
         };
-      });
-    });
-    expect(ratios.map((r) => r.letter)).toEqual(['C', 'U', 'R', 'M']);
-    for (const r of ratios) {
+      }),
+    }));
+    expect(chips.map((r) => r.letter)).toEqual(['C', 'U', 'R', 'M']);
+    for (const r of chips) {
+      // What the eye gets: each colour composited over the panel at the chip's opacity.
+      const seen = (c: string) => over(c, panel, r.opacity);
       expect.soft(r.opacity, r.letter).toBe(1);
-      expect.soft(r.ink, `${r.letter} letter on its fill`).toBeGreaterThanOrEqual(4.5);
-      expect.soft(r.edge, `${r.letter} edge on the panel`).toBeGreaterThanOrEqual(3);
+      expect
+        .soft(contrast(seen(r.ink), seen(r.fill)), `${r.letter} letter on its fill`)
+        .toBeGreaterThanOrEqual(4.5);
+      expect
+        .soft(contrast(seen(r.edge), over(panel, panel)), `${r.letter} edge on the panel`)
+        .toBeGreaterThanOrEqual(3);
     }
   });
+
+  // MtgEngine#407: the selected colour chip changed only its border hue (1.06:1 against the
+  // unselected edge), so the state showed through colour alone (WCAG 1.4.1).
+  test('marks a selected colour with a ring at 3:1 against the unselected edge, and a fill', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const api = await openRoute(page, context, route);
+    await openPanel(page);
+    await expectSelectedColourMarked(page);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expectSelectedColourMarked(page);
+    noUnansweredApi(api);
+  });
+});
+
+/** sRGB channels of a computed colour composited over `under` at `opacity` × its own alpha. */
+function over(colour: string, under: string, opacity = 1): number[] {
+  const [r, g, b, a = 1] = (colour.match(/[\d.]+/g) ?? []).map(Number);
+  const base = (under.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  return [r, g, b].map((v, i) => v * a * opacity + base[i] * (1 - a * opacity));
+}
+
+/** WCAG contrast ratio of two sRGB colours. */
+function contrast(a: number[], b: number[]): number {
+  const lum = (c: number[]) => {
+    const [r, g, bl] = c.map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+/** Selects Green in the open panel and compares its drawn disc with White's, unselected. */
+async function expectSelectedColourMarked(page: Page): Promise<void> {
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  const green = panel.getByRole('button', { name: 'Green', exact: true });
+  await green.click();
+  await expect(green).toHaveAttribute('aria-pressed', 'true');
+  // Read the settled colours, not a frame of the 150 ms border and fill transition.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  // The ring and the fill are drawn by the chip's disc, its ::after.
+  const disc = (name: string) =>
+    panel.getByRole('button', { name, exact: true }).evaluate((e) => {
+      const s = getComputedStyle(e, '::after');
+      return {
+        ring: s.borderTopColor,
+        width: parseFloat(s.borderTopWidth),
+        fill: s.backgroundColor,
+      };
+    });
+  const [on, off] = [await disc('Green'), await disc('White')];
+  const bg = await panel.evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect.soft(on.width, 'selected ring width').toBeGreaterThanOrEqual(2);
+  expect
+    .soft(
+      contrast(over(on.ring, bg), over(off.ring, bg)),
+      'selected ring against the unselected edge',
+    )
+    .toBeGreaterThanOrEqual(3);
+  expect
+    .soft(
+      contrast(over(on.fill, bg), over(off.fill, bg)),
+      'selected fill against the unselected one',
+    )
+    .toBeGreaterThan(1.2);
+  await green.click();
+  await expect(green).toHaveAttribute('aria-pressed', 'false');
+
+  // A selected mana value fills its disc with the accent; the digit keeps 4.5:1 on it.
+  const three = panel.getByRole('button', { name: '3', exact: true });
+  await three.click();
+  await expect(three).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const [value, rest] = [await disc('3'), await disc('4')];
+  const ink = await three.evaluate((e) => getComputedStyle(e).color);
+  expect
+    .soft(contrast(over(value.fill, bg), over(rest.fill, bg)), 'selected mana value fill')
+    .toBeGreaterThanOrEqual(3);
+  expect
+    .soft(contrast(over(ink, bg), over(value.fill, bg)), 'mana value digit on its fill')
+    .toBeGreaterThanOrEqual(4.5);
+  await three.click();
+  await expect(three).toHaveAttribute('aria-pressed', 'false');
+}
+
+// MtgEngine#407: John's desktop feedback. The 820 px flyout spent a whole row on Location.
+test('packs desktop Filters into 670 px with two rows of three fields in reading order', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'desktop panel');
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  for (const [width, height] of [
+    [1280, 800],
+    [1551, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openPanel(page);
+    const g = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('app-collection-detail .binder-panel')!;
+      const fields = Array.from(
+        panel.querySelectorAll<HTMLElement>('.owned-filters > :not(datalist)'),
+      ).map((e) => ({
+        // The field's caption: its first drawn line.
+        name: e.innerText.trim().split('\n')[0],
+        box: e.getBoundingClientRect(),
+      }));
+      const tops = [...new Set(fields.map((f) => Math.round(f.box.top)))];
+      const footer = panel.querySelector('footer')!.getBoundingClientRect();
+      const dup = panel.querySelector('[role="switch"][aria-describedby]')!.getBoundingClientRect();
+      return {
+        width: panel.getBoundingClientRect().width,
+        rows: tops.map((t) => fields.filter((f) => Math.round(f.box.top) === t).length),
+        dom: fields.map((f) => f.name),
+        reading: [...fields]
+          .sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left)
+          .map((f) => f.name),
+        duplicatesInFooter: dup.top >= footer.top && dup.bottom <= footer.bottom,
+        overflow: panel.scrollWidth - panel.clientWidth,
+        // MtgEngine#502: the popover frame from the control tokens, as the View popover.
+        // A probe resolves each token to its computed form for the comparison.
+        frame: (() => {
+          const s = getComputedStyle(panel);
+          const probe = document.createElement('div');
+          probe.style.borderRadius = 'var(--ctl-radius)';
+          probe.style.boxShadow = 'var(--ctl-popover-shadow)';
+          document.body.append(probe);
+          const t = getComputedStyle(probe);
+          const tokens = [t.borderTopLeftRadius, t.boxShadow];
+          probe.remove();
+          return { drawn: [s.borderTopLeftRadius, s.boxShadow], tokens };
+        })(),
+      };
+    });
+    expect.soft(g.frame.drawn, `${width}: radius and shadow`).toEqual(g.frame.tokens);
+    expect.soft(g.width, `${width}: panel width`).toBeLessThanOrEqual(670);
+    expect.soft(g.rows, `${width}: fields per row`).toEqual([3, 3]);
+    expect
+      .soft(g.dom, `${width}: field order`)
+      .toEqual(['Location', 'Set', 'Finish', 'Condition', 'Language', 'Tag']);
+    expect.soft(g.reading, `${width}: drawn in Tab order`).toEqual(g.dom);
+    expect.soft(g.duplicatesInFooter, `${width}: Duplicates only in the footer`).toBe(true);
+    expect.soft(g.overflow, `${width}: panel overflow`).toBe(0);
+    const geometry = await panelGeometry(page);
+    expect.soft(geometry.colors, `${width}: colour rows`).toEqual([7]);
+    expect.soft(geometry.cmc, `${width}: mana value rows`).toEqual([7]);
+    expect.soft(geometry.smallest, `${width}: smallest target`).toBeGreaterThanOrEqual(36);
+    await expectSelectedColourMarked(page);
+    await page.keyboard.press('Escape');
+  }
+  noUnansweredApi(api);
 });
 
 /** Turns on Type: Battle, Color: Green and Rarity: Rare from the Filters panel, then closes it. */

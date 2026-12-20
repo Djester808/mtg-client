@@ -157,17 +157,21 @@ export class CollectionApiService {
     return this.http.get<string[]>(`${this.base}/owned-oracle-ids`);
   }
 
-  /** Moves copies of a card row into another collection, folding into a matching printing there. */
+  /**
+   * Moves copies of a card row into another collection, folding into a matching printing there.
+   * `undoLabel` is what the undo banner says, e.g. "Moved Lightning Bolt to Trades".
+   */
   moveCard(
     collectionId: string,
     cardId: string,
     req: MoveCardRequest,
+    undoLabel?: string,
   ): Observable<MoveCardResultDto> {
     return this.changed(
       this.http.post<MoveCardResultDto>(`${this.base}/${collectionId}/cards/${cardId}/move`, req, {
         observe: 'response',
       }),
-      undefined,
+      undoLabel,
       ({ body }) => {
         // Owned counts sum the account's collections and leave decks out. The move dialog
         // only offers collections, so copies from a collection change no count. A null
@@ -184,12 +188,16 @@ export class CollectionApiService {
   }
 
   /** Moves several whole rows at once; all-or-nothing on the server. */
-  moveCards(collectionId: string, req: MoveCardsRequest): Observable<MoveCardsResultDto> {
+  moveCards(
+    collectionId: string,
+    req: MoveCardsRequest,
+    undoLabel?: string,
+  ): Observable<MoveCardsResultDto> {
     return this.changed(
       this.http.post<MoveCardsResultDto>(`${this.base}/${collectionId}/cards/move`, req, {
         observe: 'response',
       }),
-      undefined,
+      undoLabel,
       // As after a single move (MtgEngine#339): copies between collections change no count.
       // mutation-gate equivalent `["Stryker was here"]`: a string has no id, so remembering it changes no count
       ({ body }) =>

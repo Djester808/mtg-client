@@ -21,37 +21,37 @@
 <section #panel class="view-panel" popover="manual" role="dialog" aria-label="View">
   <header>
     View
-    <button class="phone" type="button" (click)="resetView.emit()">Reset</button>
-    <button class="desktop" type="button" (click)="close()">Done</button>
+    <button type="button" (click)="close()">Done</button>
   </header>
   <div>
     Layout
-    <div
-      class="display-toggle"
-      role="group"
-      aria-label="Layout"
-      [style.--seg-count]="3"
-      [style.--seg-index]="layout === 'list' ? 0 : 1"
-    >
-      <span class="ctl-seg-thumb" aria-hidden="true"></span>
-      <button
-        #first
-        type="button"
-        [attr.aria-pressed]="layout === 'list'"
-        (click)="layoutChange.emit('list')"
+    <div class="layout-line">
+      <div
+        class="display-toggle"
+        role="group"
+        aria-label="Layout"
+        [style.--seg-index]="layout === 'list' ? 0 : 1"
       >
-        List
-      </button>
-      <button
-        type="button"
-        [attr.aria-pressed]="layout === 'visual'"
-        (click)="layoutChange.emit('visual')"
-      >
-        Grid
-      </button>
-      <button type="button" aria-pressed="false" (click)="close(false); build.emit()">Build</button>
+        <span class="ctl-seg-thumb" aria-hidden="true"></span>
+        <button
+          #first
+          type="button"
+          [attr.aria-pressed]="layout === 'list'"
+          (click)="layoutChange.emit('list')"
+        >
+          List
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="layout === 'visual'"
+          (click)="layoutChange.emit('visual')"
+        >
+          Grid
+        </button>
+      </div>
+      <app-build-toggle [active]="building" (toggled)="close(false); build.emit()" />
     </div>
-    <small>Build puts card search above the binder list.</small>
+    <small>Build opens card search beside the binder.</small>
   </div>
   <div>
     Group by
@@ -65,22 +65,19 @@
   </div>
   <div>
     Sort by
-    <div class="sort-line" [class.grouped]="group !== 'none'">
-      <select
-        #sortBox
-        aria-label="Sort by"
+    <div class="sort-line">
+      <app-select-menu
+        class="sort-select-menu ctl-select-menu"
+        ariaLabel="Sort by"
         [value]="sort"
+        [options]="sorts"
         [disabled]="group !== 'none'"
-        [attr.aria-disabled]="group !== 'none'"
-        (change)="sortChange.emit($any(sortBox.value))"
-      >
-        <option *ngFor="let entry of sorts" [value]="entry[0]" [selected]="sort === entry[0]">
-          {{ entry[1] }}
-        </option>
-      </select>
+        (valueChange)="sortChange.emit($any($event))"
+      ></app-select-menu>
       <button
         type="button"
         class="direction"
+        [title]="group !== 'none' ? 'Groups set their own order' : 'Reverse the sort'"
         [disabled]="group !== 'none'"
         [attr.aria-disabled]="group !== 'none'"
         [attr.aria-label]="'Sort direction: ' + (direction === 'asc' ? 'ascending' : 'descending')"
@@ -94,7 +91,7 @@
   <div>
     Show
     <div
-      class="display-toggle"
+      class="display-toggle show-toggle"
       role="group"
       aria-label="Show"
       [style.--seg-count]="layout === 'list' ? 2 : 4"
@@ -129,6 +126,7 @@
         type="button"
         class="zoom-btn"
         aria-label="Zoom out"
+        [title]="zoom <= 0.5 ? 'Cards are at the smallest size' : 'Smaller cards'"
         [disabled]="zoom <= 0.5"
         (click)="zoomChange.emit(zoom - 0.25)"
       >
@@ -149,6 +147,7 @@
         type="button"
         class="zoom-btn"
         aria-label="Zoom in"
+        [title]="zoom >= 2 ? 'Cards are at the largest size' : 'Larger cards'"
         [disabled]="zoom >= 2"
         (click)="zoomChange.emit(zoom + 0.25)"
       >
@@ -175,8 +174,7 @@
     }}</small>
   </div>
   <footer>
-    <button type="button" class="desktop" (click)="resetView.emit()">Reset view</button>
+    <button type="button" (click)="resetView.emit()">Reset view</button>
     <small>Your account remembers layout, grouping, card size and Build mode</small>
-    <button type="button" class="phone" (click)="close()">Done</button>
   </footer>
 </section>
