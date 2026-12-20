@@ -1,11 +1,13 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/detail-page' as *;
 
 :host {
   grid-area: center;
   min-width: 0;
 }
 .filter-wrap {
+  @include search-glyph(18px, 8px);
   position: relative;
   width: 100%;
   max-width: none;
@@ -13,11 +15,8 @@
 .filter-wrap .filter-input {
   @include ctl-field;
   width: 100%;
-  padding-inline: 38px 100px;
+  padding-inline: var(--search-glyph-room) 100px;
   text-overflow: ellipsis;
-}
-.filter-wrap .filter-icon {
-  font-size: 18px;
 }
 .query-options {
   position: absolute;

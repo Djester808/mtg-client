@@ -40,7 +40,10 @@ drag interactions, empty and error states. A feature that works at 1440px is not
     header/title/close that every side panel wears
   - `app-filter-facets` — the facet arrangement (colours + rarities, types, CMC)
   - `filter-chips.component.scss` — chip geometry, the single authority
-  - `app-search-input` — the search field
+  - `app-search-input` — the search field. Any field that draws a glyph over its padding takes
+    both from the `search-glyph` mixin (`styles/_detail-page.scss`), so they scale together
+  - `title-box` / `title-fit` (`styles/_detail-page.scss`) — a title the reader typed wraps
+    between words and shrinks before it cuts, as `drawer-title` does
   - `ScrollEdgesDirective` — `can-scroll-left/right` on anything that pans
 - **Nothing may overflow the document.** `document.scrollWidth === innerWidth` at 375px.
   A layout wider than the screen is a defect even when it scrolls.
