@@ -441,8 +441,21 @@ export class SelectMenuComponent implements OnDestroy {
 
   private highlight(i: number): void {
     this.activeIdx = i;
-    // The menu sits on <body> while open, so it is looked up there, not under the host.
-    this.movedMenu?.querySelectorAll('.app-menu-item')[i]?.scrollIntoView({ block: 'nearest' });
+    // While open the menu is parked on <body> (or its popover), not under the host.
+    const menu = this.movedMenu;
+    // mutation-gate equivalent `menu.querySelectorAll`: highlight runs only while open, when the menu is parked
+    const item = menu?.querySelectorAll<HTMLElement>('.app-menu-item')[i];
+    if (!menu || !item) return;
+    // Scroll the option list alone. scrollIntoView also scrolls every scrolling ancestor, and a
+    // menu parked in a popover (the View panel) scrolled that panel too while its opening
+    // transform made it the menu's containing block. The trigger moved and the menu closed
+    // under the next key (MtgEngine#470). Layout offsets, not client rects: the menu's own
+    // opening motion scales it, and a scaled rect is not a scrollTop.
+    const bottom = item.offsetTop + item.offsetHeight - menu.clientHeight;
+    // mutation-gate equivalent `item.offsetTop <= menu.scrollTop`: at equality it sets the same scrollTop
+    if (item.offsetTop < menu.scrollTop) menu.scrollTop = item.offsetTop;
+    // mutation-gate equivalent `bottom >= menu.scrollTop`: at equality it sets the same scrollTop
+    else if (bottom > menu.scrollTop) menu.scrollTop = bottom;
   }
 
   /**
