@@ -28,6 +28,11 @@ import {
   ChartType,
   ChartTypeToggleComponent,
 } from '../../components/chart-type-toggle/chart-type-toggle.component';
+import {
+  BoardKey,
+  BoardSwitchComponent,
+} from '../../components/board-switch/board-switch.component';
+import { HeightVarDirective } from '../../directives/height-var.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, switchMap, takeUntil, of, catchError, map, filter, take } from 'rxjs';
@@ -149,6 +154,8 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     DeckRefinePanelComponent,
     StatsChartComponent,
     ChartTypeToggleComponent,
+    BoardSwitchComponent,
+    HeightVarDirective,
     SelectMenuComponent,
     CardGridFiltersComponent,
     CardTileComponent,
@@ -2275,6 +2282,23 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       .reduce((s, c) => s + c.quantity + c.quantityFoil + (c.quantityEtched ?? 0), 0);
   }
 
+  /** The board switch offers every board here, empty ones too: they are where cards go. */
+  readonly allBoards: readonly BoardKey[] = ['main', 'side', 'maybe'];
+  private boardCountsMemo: { deck: DeckDetailDto; counts: Record<BoardKey, number> } | null = null;
+
+  /** Cards on each board, for the board switch; memoized on the deck. */
+  boardCounts(deck: DeckDetailDto): Readonly<Record<BoardKey, number>> {
+    if (this.boardCountsMemo?.deck !== deck) {
+      const counts = {
+        main: this.boardCount(deck, 'main'),
+        side: this.boardCount(deck, 'side'),
+        maybe: this.boardCount(deck, 'maybe'),
+      };
+      this.boardCountsMemo = { deck, counts };
+    }
+    return this.boardCountsMemo.counts;
+  }
+
   // Stats are computed by DeckStatsService (pure, memoized by deck identity); this
   // thin delegate keeps the template binding and token-image loading unchanged.
   getDeckStats(deck: DeckDetailDto): DeckStats {
@@ -2606,7 +2630,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
             this.host.nativeElement.querySelector(`.side-list-row[data-oracle-id="${oracleId}"]`),
           )
         : null;
-      const to = row ?? visibleRect(this.host.nativeElement.querySelectorAll('.swap-tab')[idx]);
+      const to =
+        row ??
+        visibleRect(this.host.nativeElement.querySelectorAll('.swap-board-switch .board-tab')[idx]);
       if (!to) return;
       const land = () => {
         if (row && oracleId) this.sideList?.pulse(oracleId);

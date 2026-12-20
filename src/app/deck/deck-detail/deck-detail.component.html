@@ -501,40 +501,15 @@
       <!-- Board tabs + deck tools share one line. The tools used to live in the
            validation bar, which only renders for commander decks — so on every other
            format there was no Add Cards button at all. -->
-      <div class="board-row">
-        <div class="board-tabs" *ngIf="viewMode !== 'free'">
-          <button
-            class="board-tab"
-            [class.is-active]="activeBoard === 'main'"
-            [class.is-bumped]="bumpedBoard === 'main'"
-            (click)="activeBoard = 'main'"
-          >
-            Main Deck
-            <span class="board-tab-count">{{ boardCount(deck, 'main') }}</span>
-          </button>
-          <button
-            class="board-tab"
-            [class.is-active]="activeBoard === 'side'"
-            [class.is-bumped]="bumpedBoard === 'side'"
-            (click)="activeBoard = 'side'"
-          >
-            Sideboard
-            <span class="board-tab-count" *ngIf="boardCount(deck, 'side') > 0">{{
-              boardCount(deck, 'side')
-            }}</span>
-          </button>
-          <button
-            class="board-tab"
-            [class.is-active]="activeBoard === 'maybe'"
-            [class.is-bumped]="bumpedBoard === 'maybe'"
-            (click)="activeBoard = 'maybe'"
-          >
-            Maybeboard
-            <span class="board-tab-count" *ngIf="boardCount(deck, 'maybe') > 0">{{
-              boardCount(deck, 'maybe')
-            }}</span>
-          </button>
-        </div>
+      <div class="board-row" appHeightVar="--deck-head-h">
+        <app-board-switch
+          *ngIf="viewMode !== 'free'"
+          [boards]="allBoards"
+          [counts]="boardCounts(deck)"
+          [active]="activeBoard"
+          [bumped]="bumpedBoard"
+          (activeChange)="activeBoard = $event"
+        ></app-board-switch>
         <div class="vbar-panel-btns">
           <button
             class="tool-btn"
@@ -1295,14 +1270,15 @@
       <div class="side-panel-header">
         <!-- Same glyph as the toolbar button that opened it, so the sheet says which of
              the four drawers you are looking at the way the other three do. -->
-        <span class="side-panel-title">
+        <h2 class="side-panel-title" id="side-panel-title">
           <i
             class="bi"
             [class.bi-person-badge]="sideTab === 'commander'"
             [class.bi-bar-chart-line]="sideTab !== 'commander'"
+            aria-hidden="true"
           ></i>
           {{ sideTab === 'commander' ? 'Commander' : 'Stats' }}
-        </span>
+        </h2>
         <button
           type="button"
           class="side-panel-close"
@@ -1317,11 +1293,13 @@
           <!-- Commander tab -->
           <ng-container *ngIf="sideTab === 'commander' && deck.format === 'commander'">
             <div class="cp-panel">
-              <div class="cp-cmdr-label">Commander</div>
-
+              <!-- The drawer title above is the heading, and it names this first slot: a
+                   caption saying "Commander" here read the word twice (MtgEngine#533). -->
               <!-- Card portrait (click = open detail, drop = assign commander) -->
               <div
                 class="cp-portrait-wrap"
+                role="group"
+                aria-labelledby="side-panel-title"
                 (dragover)="onCpSlotDragOver($event, deck)"
                 (dragleave)="cpSlotDragOver = false"
                 (drop)="onCpSlotDrop(deck, $event)"
@@ -1705,38 +1683,14 @@
             <span class="side-list-title">Deck</span>
             <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
           </div>
-          <div class="swap-tabs">
-            <button
-              class="swap-tab"
-              [class.is-active]="activeBoard === 'main'"
-              [class.is-bumped]="bumpedBoard === 'main'"
-              (click)="activeBoard = 'main'"
-            >
-              Main Deck <span class="swap-tab-count">{{ boardCount(deck, 'main') }}</span>
-            </button>
-            <button
-              class="swap-tab"
-              [class.is-active]="activeBoard === 'side'"
-              [class.is-bumped]="bumpedBoard === 'side'"
-              (click)="activeBoard = 'side'"
-            >
-              Sideboard
-              <span class="swap-tab-count" *ngIf="boardCount(deck, 'side') > 0">{{
-                boardCount(deck, 'side')
-              }}</span>
-            </button>
-            <button
-              class="swap-tab"
-              [class.is-active]="activeBoard === 'maybe'"
-              [class.is-bumped]="bumpedBoard === 'maybe'"
-              (click)="activeBoard = 'maybe'"
-            >
-              Maybeboard
-              <span class="swap-tab-count" *ngIf="boardCount(deck, 'maybe') > 0">{{
-                boardCount(deck, 'maybe')
-              }}</span>
-            </button>
-          </div>
+          <app-board-switch
+            class="swap-board-switch"
+            [boards]="allBoards"
+            [counts]="boardCounts(deck)"
+            [active]="activeBoard"
+            [bumped]="bumpedBoard"
+            (activeChange)="activeBoard = $event"
+          ></app-board-switch>
         </div>
       </app-card-side-list>
     </ng-container>
