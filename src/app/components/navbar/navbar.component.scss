@@ -2,8 +2,95 @@
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/popup-menu' as *;
 
+// ---- Folded or unfolded ---------------------------------------------------
+//
+// The bar folds its links, the settings gear and the account controls into the menu button
+// and its drawer when they do not fit beside the logo (MtgEngine#536). A window query on
+// $bp-nav could not tell: the words are what need the room, and they grow with the text size
+// and the font, so at 1280 px and 200% text Rules ran 12 px under the gear. The host is the
+// window's width (the shell has no padding), and `ch` in a container query is read from the
+// container's own font, the body's at 15px * --text-scale, so the room is stated in ch for
+// the words plus px for what does not scale (logo, gear, paddings, gaps).
+//
+// The words: the signed-out bar is the wide case (six links, Sign In and Create Account; the
+// signed-in name is capped at 22ch of its own, smaller font). Measured with
+// getBoundingClientRect at 100-200% text, they are 57.2ch in Segoe UI and 56.2ch in DejaVu
+// Sans (CI's system font), the same at every text size. Rounded up, so the bar folds a few px
+// early rather than late.
+$nav-words: 58ch;
+
+// The px: each part is the value its own rule below uses, so moving one moves the fold.
+$nav-pad-snug: 16px; // .top-bar side padding
+$nav-pad-roomy: 24px;
+$nav-gap-snug: 8px; // .top-bar gap, between logo, links, gear and account
+$nav-gap-roomy: 32px;
+$nav-link-gap-snug: 2px; // .nav-links gap
+$nav-link-gap-roomy: 4px;
+$nav-link-pad-snug: 8px; // .nav-link side padding (the links and Sign In)
+$nav-link-pad-roomy: 12px;
+$nav-link-count: 6; // navLinks; Settings is the gear
+$nav-logo-w: 32px + 8px + 116px; // .compleat-sigil + .compleat-brand gap + .compleat-wordmark
+$nav-account-gap: 8px; // .account-menu gap
+$nav-signup-pad: 16px; // Create Account side padding
+// The bar's side borders: 3px each, from a `border-solid` utility on the <nav> that draws all
+// four sides while Tailwind's preflight is off (MtgEngine#565). Set to 0 with that fix.
+$nav-frame-x: 3px;
+
+/// Everything the bar draws in one row that is not a word, at one spacing.
+@function nav-fixed($pad, $gap, $link-pad, $link-gap) {
+  @return 2 * ($pad + $nav-frame-x) + 3 * $gap + $nav-logo-w + $tap-min + $nav-link-count * 2 *
+    $link-pad + ($nav-link-count - 1) * $link-gap + 2 * $link-pad + $nav-account-gap + 2 *
+    $nav-signup-pad;
+}
+
+// 424px and 578px. At 100% in Segoe UI the bar folds below 892px and spaces out from 1200px
+// (the roomy row needs 1046px), so the shapes at 100% are the ones that shipped.
+$nav-fit-snug: calc(
+  #{$nav-words} + #{nav-fixed($nav-pad-snug, $nav-gap-snug, $nav-link-pad-snug, $nav-link-gap-snug)}
+);
+$nav-fit-roomy: calc(
+  #{$nav-words} +
+    #{nav-fixed($nav-pad-roomy, $nav-gap-roomy, $nav-link-pad-roomy, $nav-link-gap-roomy)}
+);
+
+// Folded is one boundary, so widening the window can only unfold the bar. The roomy spacing
+// above $bp-wide is taken only where it fits as well; where it does not, the bar stays
+// unfolded at the snug spacing rather than folding again (it used to, from 1200 to 1280px at
+// 150% text).
+$nav-folded: unquote('(width < #{$bp-nav}) or (width < #{$nav-fit-snug})');
+$nav-roomy: unquote('(width >= #{$bp-wide}) and (width >= #{$nav-fit-roomy})');
+
+/// The bar's links and account controls do not fit: only the logo and the menu button show.
+@mixin nav-folded {
+  @container navbar #{$nav-folded} {
+    @content;
+  }
+}
+
+/// Everything fits in the bar, so the drawer has nothing to hold.
+@mixin nav-unfolded {
+  @container navbar not (#{$nav-folded}) {
+    @content;
+  }
+}
+
+/// Unfolded with room to spare: the original, wider spacing.
+@mixin nav-roomy {
+  @container navbar #{$nav-roomy} {
+    @content;
+  }
+}
+
+/// Unfolded at the tighter spacing (or folded, where none of it shows).
+@mixin nav-snug {
+  @container navbar not (#{$nav-roomy}) {
+    @content;
+  }
+}
+
 :host {
   display: block;
+  container: navbar / inline-size;
 }
 
 .top-bar {
@@ -38,18 +125,21 @@
   //
   // It repays an older debt on the way: even with six links the signed-out bar wanted 980px,
   // so it did not fit between 900 and 979 either. Measured at the exact collapse point it now
-  // needs 876, and there is no width above $bp-nav where the links do not fit. Do not loosen
-  // these back without re-measuring — the gap between what the bar collapses at and what the
-  // bar needs is the whole defect.
-  padding: var(--safe-top) calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
-  gap: 8px;
+  // needs 880 in Segoe UI at 100% text. That held only for one font at one text size: DejaVu
+  // Sans needs 954 and 200% text 1490, which is why the fold is now measured from the words
+  // (see $nav-folded at the top). Do not loosen these back without moving $nav-fit-* with
+  // them — the gap between what the bar folds at and what the bar needs is the whole defect.
+  padding: var(--safe-top) calc(#{$nav-pad-snug} + var(--safe-right)) 0
+    calc(#{$nav-pad-snug} + var(--safe-left));
+  gap: $nav-gap-snug;
   background: rgba(8, 8, 8, 0.85);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-dim);
 
-  @include from($bp-wide) {
-    padding: var(--safe-top) calc(24px + var(--safe-right)) 0 calc(24px + var(--safe-left));
-    gap: 32px;
+  @include nav-roomy {
+    padding: var(--safe-top) calc(#{$nav-pad-roomy} + var(--safe-right)) 0
+      calc(#{$nav-pad-roomy} + var(--safe-left));
+    gap: $nav-gap-roomy;
   }
   // The bar's own gutter tightens below the breakpoint, which moved the logo 8px left in
   // a single frame — a visible hop next to the cross-fade the rest of the bar is doing.
@@ -58,12 +148,11 @@
     padding 160ms ease,
     gap 160ms ease;
 
-  @include upto($bp-nav) {
-    // The bar needs ~850px to seat the logo, four links and the account cluster. Below
-    // that they did not wrap or scroll — the shell clips at overflow:hidden, so they
-    // rendered at x=555 and x=826 on a 375px screen and were simply unreachable. The
-    // links and account actions move into the drawer; the bar keeps the logo and the
-    // toggle only, which fits at any width we support.
+  @include nav-folded {
+    // Where the links and the account cluster do not fit they did not wrap or scroll — the
+    // shell clips at overflow:hidden, so they rendered at x=555 and x=826 on a 375px screen
+    // and were simply unreachable. The links and account actions move into the drawer; the
+    // bar keeps the logo and the toggle only, which fits at any width we support.
     gap: 12px;
     padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(16px + var(--safe-left));
     justify-content: space-between;
@@ -99,7 +188,10 @@ $nav-morph: 160ms;
   // 12px is the bar's own collapsed padding-right, so pinning it here leaves the button
   // exactly where the flex flow used to put it.
   right: calc(12px + var(--safe-right));
-  top: calc(4px + var(--safe-top));
+  // Half the room the row leaves around it: 4px in the 52px row, and as much more as the row
+  // grows with the text (MtgEngine#561). It sits 3px low of centre on the stray top border
+  // (MtgEngine#565).
+  top: calc(var(--safe-top) + (var(--nav-h) - #{$tap-min}) / 2);
   width: $tap-min;
   height: $tap-min;
   align-items: center;
@@ -118,7 +210,7 @@ $nav-morph: 160ms;
     transform $nav-morph cubic-bezier(0.22, 1, 0.36, 1),
     display $nav-morph allow-discrete;
 
-  @include upto($bp-nav) {
+  @include nav-folded {
     display: flex;
     opacity: 1;
     transform: none;
@@ -184,7 +276,7 @@ $nav-morph: 160ms;
   // the drawer an exit means holding it in the DOM and driving it from a class instead.
   animation: nav-scrim-in 180ms ease both;
 
-  @include from($bp-nav) {
+  @include nav-unfolded {
     display: none;
   }
 }
@@ -229,7 +321,7 @@ $nav-morph: 160ms;
   // Drops from under the bar rather than appearing whole.
   animation: nav-drawer-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 
-  @include from($bp-nav) {
+  @include nav-unfolded {
     display: none;
   }
 }
@@ -311,14 +403,14 @@ $nav-morph: 160ms;
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: $nav-link-gap-snug;
   flex: 1;
   // Shrink rather than shove: without this the row keeps its content width and pushes the
   // account cluster off the right edge instead of getting narrower.
   min-width: 0;
 
-  @include from($bp-wide) {
-    gap: 4px;
+  @include nav-roomy {
+    gap: $nav-link-gap-roomy;
   }
   // Fades and lifts on the way out, against the toggle fading in over the same 160ms —
   // see .nav-toggle for why `display` is in the transition.
@@ -337,10 +429,10 @@ $nav-morph: 160ms;
     transform: translateY(-6px);
   }
 
-  // The drawer renders this same list below $bp-nav. It still ENDS at `display:none`
-  // rather than visibility or opacity: these are focusable links, and a hidden-but-present
-  // link is a tab stop that leads somewhere the user cannot see.
-  @include upto($bp-nav) {
+  // The drawer renders this same list while the bar is folded. It still ENDS at
+  // `display:none` rather than visibility or opacity: these are focusable links, and a
+  // hidden-but-present link is a tab stop that leads somewhere the user cannot see.
+  @include nav-folded {
     display: none;
     opacity: 0;
     transform: translateY(-6px);
@@ -349,11 +441,11 @@ $nav-morph: 160ms;
 
 .nav-link {
   // See the note on `nav`: tight enough for seven destinations between $bp-nav and
-  // $bp-wide, back to the original 12px above it.
-  padding: 6px 6px;
+  // $bp-wide, back to the original 12px where the roomy row fits.
+  padding: 6px $nav-link-pad-snug;
 
-  @include from($bp-wide) {
-    padding: 6px 12px;
+  @include nav-roomy {
+    padding: 6px $nav-link-pad-roomy;
   }
 
   font-family: var(--font-display);
@@ -394,11 +486,11 @@ $nav-morph: 160ms;
     transform: scale(0.94);
   }
 
-  // Its contents move into the drawer below $bp-nav. This is the cluster that was
+  // Its contents move into the drawer while the bar is folded. This is the cluster that was
   // rendering at x=587–826 on a 375px screen: the sign-in and create-account buttons
   // existed, off the edge of the glass, so a logged-out phone had no way in at all.
   // It hands the right-hand end of the bar to the toggle, so it fades toward it.
-  @include upto($bp-nav) {
+  @include nav-folded {
     display: none;
     opacity: 0;
     transform: scale(0.94);
@@ -430,7 +522,10 @@ $nav-morph: 160ms;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--text-primary);
-  max-width: 120px;
+  // In ch, so the room grows with the text it holds: a flat 120px cut "Fixture Planeswalker"
+  // to "Fixtur…" at 200% text (MtgEngine#536). 22ch holds that name in DejaVu Sans at any
+  // size; a longer one is still cut, and its title reads it in full.
+  max-width: 22ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -478,7 +573,7 @@ $nav-morph: 160ms;
 
 // ---- Email not verified ------------------------------------
 // The account still owes its email code. A dot on the control that opens the account
-// actions (the account button, or the menu toggle below $bp-nav) and an entry at the top
+// actions (the account button, or the menu toggle while the bar is folded) and an entry at the top
 // of those actions. Both live in the bar, so nothing on the page moves; the colour is the
 // "Not verified" status colour of the form the entry opens. The control's accessible name
 // carries the same fact, so the dot is never the only signal.
@@ -533,6 +628,9 @@ $unverified: #ff8a5b;
   color: var(--text-primary);
   text-decoration: none;
   font-size: calc(20px * var(--text-scale, 1));
+  // The glyph's own line, not the body's 1.6: at 200% text that made the box 64px tall in a
+  // 52px bar (MtgEngine#536). The 44px floor above is the box.
+  line-height: 1;
   flex-shrink: 0;
 }
 .desktop-rail {
@@ -588,14 +686,8 @@ $unverified: #ff8a5b;
     overflow-wrap: anywhere;
   }
 }
-@include upto($bp-nav) {
+@include nav-folded {
   .nav-settings {
     display: none;
-  }
-}
-@include upto($bp-wide) {
-  .nav-link {
-    padding-left: 8px;
-    padding-right: 8px;
   }
 }

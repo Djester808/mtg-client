@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  HostBinding,
+  Input,
+  Output,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CollectionCardDto } from '../../models/card.models';
 import { buildTypeLine } from '../../utils/card.utils';
@@ -42,7 +49,9 @@ export class CardTileComponent {
 
   /** Front or back art, already resolved by the caller — it owns the flip state. */
   @Input() image: string | null = null;
-  @Input() hasBack = false;
+  // Grids style a two-faced tile by this class, never by `:has(.ct-flip)`: a :has() in that
+  // position made Chromium restyle every drawn tile on each tile inserted (MtgEngine#552).
+  @Input() @HostBinding('class.has-back') hasBack = false;
   @Input() flipped = false;
 
   /** The description overlay, toggled by the grid that owns the selection. */
