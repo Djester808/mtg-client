@@ -2703,6 +2703,44 @@ describe('DeckDetailComponent — toggleSearchPanel', () => {
 
 // ── Add landing targets ───────────────────────────────────────────────────────
 
+describe('DeckDetailComponent — board switch', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const deck = () =>
+    makeDeck([
+      makeDeckCard({ id: 'a', oracleId: 'o-a', quantity: 3, quantityFoil: 1 }),
+      makeDeckCard({ id: 'b', oracleId: 'o-b', quantity: 2, board: 'side' }),
+      makeDeckCard({ id: 'c', oracleId: 'o-c', quantity: 1, board: 'maybe' }),
+      makeDeckCard({ id: 'd', oracleId: 'o-d', quantity: 4, board: 'maybe' }),
+    ]);
+
+  it('offers all three boards on the page, in order, empty ones too', async () => {
+    const { fixture } = await setup();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const names = Array.from(el.querySelectorAll('.board-row .board-tab')).map(
+      (b) => b.textContent?.trim().split(/\s+/)[0],
+    );
+    expect(names).toEqual(['Mainboard', 'Sideboard', 'Maybeboard']);
+    fixture.destroy();
+  });
+
+  it('counts every copy on each board', async () => {
+    const { component } = await setup();
+    expect(component.boardCounts(deck())).toEqual({ main: 4, side: 2, maybe: 5 });
+  });
+
+  it('hands the switch the same counts until the deck changes', async () => {
+    const { component } = await setup();
+    const first = deck();
+    expect(component.boardCounts(first)).toBe(component.boardCounts(first));
+    const second = makeDeck([
+      makeDeckCard({ id: 'e', oracleId: 'o-e', quantity: 7, board: 'side' }),
+    ]);
+    expect(component.boardCounts(second)).toEqual({ main: 0, side: 7, maybe: 0 });
+  });
+});
+
 describe('DeckDetailComponent — where an added card lands', () => {
   afterEach(() => TestBed.resetTestingModule());
 
@@ -2736,7 +2774,7 @@ describe('DeckDetailComponent — where an added card lands', () => {
 
     component.onPanelCardAdd(drop);
 
-    expect(bumped(fixture, '.swap-tab')).toEqual(['Maybeboard']);
+    expect(bumped(fixture, '.swap-board-switch .board-tab')).toEqual(['Maybeboard']);
     fixture.destroy();
   });
 
