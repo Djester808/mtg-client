@@ -386,6 +386,78 @@ test('the Stats rows that open a card follow the text setting, like the stat row
   noUnansweredApi(api);
 });
 
+// MtgEngine#560: the drawers draw their titles with one shared mixin, which cut a title that did
+// not fit to "Commande…" and gave no way to read the rest. At every width from 320 to 1920, at
+// 85%, 100% and 200% text, in the system font and in DejaVu Sans, each of the five drawers shows
+// its whole title: nothing clipped, nothing spilling out of the header, no word broken.
+const DRAWERS = [
+  { name: 'Commander', open: '.tool-btn--cmdr', title: '.side-panel.is-open .side-panel-title' },
+  {
+    name: 'Stats',
+    open: '.tool-btn[title="Stats"]',
+    title: '.side-panel.is-open .side-panel-title',
+  },
+  { name: 'Mana', open: '.tool-btn--mana', title: '.mana-title' },
+  { name: 'Suggest', open: '.tool-btn--suggest', title: '.sugg-title' },
+  { name: 'Refine', open: '.tool-btn--refine', title: '.rf-title' },
+] as const;
+
+for (const drawer of DRAWERS)
+  test(`${drawer.name}: the drawer title is shown whole, 320-1920 px at 85-200% text`, async ({
+    page,
+    context,
+  }, info) => {
+    test.setTimeout(180_000);
+    await openPanel(page, context);
+    // openPanel leaves the Commander drawer open; every drawer starts from a closed board.
+    await page.locator('.side-panel.is-open .side-panel-close').click();
+    await page.locator(drawer.open).click();
+    await expect(page.locator(drawer.title)).toBeVisible();
+    const height = info.project.use.viewport?.height ?? 800;
+    const failures: string[] = [];
+    for (let width = 320; width <= 1920; width += 40) {
+      await page.setViewportSize({ width, height });
+      const found = await page.evaluate(
+        async ({ sel, fonts }) => {
+          await new Promise((r) => requestAnimationFrame(r));
+          const root = document.documentElement.style;
+          const lines: string[] = [];
+          for (const font of fonts)
+            for (const scale of [0.85, 1, 2]) {
+              for (const prop of ['--font-body', '--font-display'])
+                if (font) root.setProperty(prop, font);
+                else root.removeProperty(prop);
+              root.setProperty('--text-scale', String(scale));
+              await document.fonts.ready;
+              await new Promise((r) => requestAnimationFrame(r));
+              const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
+              const title = document.querySelector<HTMLElement>(sel)!;
+              const box = title.getBoundingClientRect();
+              if (title.scrollWidth > title.clientWidth + 1)
+                lines.push(`${at}: title is clipped (${title.scrollWidth} > ${title.clientWidth})`);
+              const range = document.createRange();
+              range.selectNodeContents(title);
+              for (const r of Array.from(range.getClientRects()))
+                if (r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5))
+                  lines.push(`${at}: title text spills out of its box`);
+              // The header is the title's parent; the close button is its last child.
+              const close = title.parentElement!.lastElementChild!.getBoundingClientRect();
+              if (
+                box.right > close.left + 0.5 &&
+                box.bottom > close.top + 0.5 &&
+                box.top < close.bottom - 0.5
+              )
+                lines.push(`${at}: title runs under the close button`);
+            }
+          return lines;
+        },
+        { sel: drawer.title, fonts: ['', DEJAVU] },
+      );
+      failures.push(...found);
+    }
+    expect(failures).toEqual([]);
+  });
+
 test('the captions over a field share one colour', async ({ page, context }) => {
   const api = await openPanel(page, context);
   const colours = await page.evaluate(() =>
