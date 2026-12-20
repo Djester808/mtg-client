@@ -243,8 +243,19 @@ test('forum post: the three boards stay readable and apart, 320-1920 px, 100% an
  * and to be as tall as its siblings. A step down may show the short name or stack the options;
  * what it may not do is cut an option's text in two.
  */
-async function sweepFit(page: Page, info: TestInfo, selector: string): Promise<void> {
+async function sweepFit(
+  page: Page,
+  info: TestInfo,
+  selector: string,
+  count?: string,
+): Promise<void> {
   await expect(page.locator(selector)).toHaveCount(3);
+  // A count the fixture would need thousands of tiles to reach: written into the label, which
+  // is all the switch reads. The widest a count plausibly gets is four digits.
+  if (count)
+    await page
+      .locator(`${selector} .board-tab-count`)
+      .evaluateAll((els, text) => els.forEach((el) => (el.textContent = text)), `(${count})`);
   await setLook(page, DEJAVU_200);
   const looks = FONTS.flatMap((font) => SCALES.map((scale) => ({ font, scale })));
   const height = info.project.use.viewport?.height ?? 800;
@@ -313,6 +324,24 @@ test('deck page: no board option splits its name from its count, 320-1920 px, 10
   test.setTimeout(180_000);
   await openDeck(page, context);
   await sweepFit(page, info, '.board-row .board-tab');
+});
+
+test('deck page: four-digit counts still keep each option whole, 320-1920 px, 100% and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(180_000);
+  await openDeck(page, context);
+  await sweepFit(page, info, '.board-row .board-tab', '9999');
+});
+
+test('forum post: four-digit counts still keep each option whole, 320-1920 px, 100% and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(180_000);
+  await openPost(page, context);
+  await sweepFit(page, info, '.board-tab', '9999');
 });
 
 test('forum post: no board option splits its name from its count, 320-1920 px, 100% and 200% text', async ({
