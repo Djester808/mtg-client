@@ -238,9 +238,9 @@
   margin: 6px 0 0;
 }
 
-// A destructive action beside the primary: the control frame with the error text colour.
+// A destructive action beside the primary: the shared danger variant, not a colour of its own.
 .delete-post-btn {
-  color: var(--danger-text);
+  @include ctl-button-variant(danger);
 }
 
 // ---- Body layout ----

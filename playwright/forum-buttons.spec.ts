@@ -176,6 +176,23 @@ test('the author sees Delete Post in the same label as the other buttons', async
   }
 });
 
+// The destructive action wears the shared danger variant (--red-accent fill, on-accent label),
+// read from the page's tokens, so it is set apart from the accent-filled primary beside it.
+test('Delete Post wears the shared danger variant', async ({ page, context }) => {
+  await openPost(page, context, 'fixture-planeswalker');
+  const want = await page.evaluate(() => {
+    const probe = document.createElement('button');
+    probe.style.cssText = 'background: var(--red-accent); color: var(--on-accent);';
+    document.body.append(probe);
+    const s = getComputedStyle(probe);
+    const look = { background: s.backgroundColor, color: s.color };
+    probe.remove();
+    return look;
+  });
+  const del = await lookOf(page.getByRole('button', { name: /Delete Post/ }));
+  expect({ background: del.background, color: del.color }).toEqual(want);
+});
+
 test('every button on the page shares one label style, tabs included', async ({
   page,
   context,
