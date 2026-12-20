@@ -94,6 +94,24 @@
     background: Highlight;
     border-color: Highlight;
     color: HighlightText;
+
+    @include ctl-chosen-forced-kept;
+  }
+}
+
+/// What the opt-out above would otherwise keep as authored: the focus ring and the children's
+/// colours. Opted out, the ring is `--focus` (white), so it vanished on a light high-contrast
+/// page; it is drawn in the text colour instead, clear of the fill. The opt-out is inherited,
+/// so a child's own literal (a count's tint) would show through: children take the pair.
+@mixin ctl-chosen-forced-kept {
+  &:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+
+  * {
+    color: inherit;
+    background-color: transparent;
   }
 }
 
@@ -319,6 +337,8 @@
       @media (forced-colors: active) {
         forced-color-adjust: none;
         color: HighlightText;
+
+        @include ctl-chosen-forced-kept;
       }
     }
 

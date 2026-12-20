@@ -295,3 +295,173 @@ test('the scanner Finish control shows the chosen finish', async ({ page, contex
   await expectChoiceShows(finish, 'finish');
   noUnansweredApi(api);
 });
+
+test('the life counter bar toggle, seat tabs and partner pair show the choice', async ({
+  page,
+  context,
+}) => {
+  await openRoute(page, context, { id: 'lc', path: '/tools/life-counter', ready: '.setup' });
+  await page.getByRole('button', { name: 'Start' }).click();
+  const toggle = page.locator('.bar-toggle');
+  if (!(await toggle.evaluate((e) => e.classList.contains('active')))) await toggle.click();
+  await expect(toggle).toHaveClass(/active/);
+  await page.mouse.move(0, 0);
+  await expectChoiceShows(page.locator('.lc-bar'), 'bar toggle');
+
+  await page
+    .getByRole('button', { name: /^Options for / })
+    .first()
+    .click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toBeVisible();
+  await settle(page);
+  await expectUnderlineShows(sheet.locator('.sheet-tabs'), 'seat tabs');
+  await sheet.getByRole('tab', { name: /commander/i }).click();
+  await settle(page);
+  await expectChoiceShows(sheet.locator('.segmented'), 'partner pair');
+});
+
+test('the profile tabs show the chosen tab', async ({ page, context }) => {
+  // The caller's own profile fixture carries the public profile the page reads.
+  const { profile } = JSON.parse(
+    readFileSync(join(__dirname, 'fixtures', 'my-profile.json'), 'utf8'),
+  );
+  await page.route('**/api/users/fixture-planeswalker', (r) => r.fulfill({ json: profile }));
+  await page.route('**/api/users/fixture-planeswalker/comments**', (r) =>
+    r.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await page.route('**/api/safety/blocks', (r) => r.fulfill({ json: [] }));
+  await openRoute(page, context, {
+    id: 'profile',
+    path: '/u/fixture-planeswalker',
+    ready: '.up-tabs',
+    signedIn: true,
+  });
+  await expectUnderlineShows(page.locator('.up-tabs'), 'profile tabs');
+});
+
+/** A saved Build with AI draft at the review step: three cards, one per tab. */
+function reviewDraft() {
+  const card = (n: number, typeLine: string) => ({
+    oracleId: `oracle-${n}`,
+    name: `Card ${n}`,
+    scryfallId: null,
+    manaCost: '{1}{G}',
+    typeLine,
+    imageUriArtCrop: null,
+    board: 'main',
+    quantity: 1,
+  });
+  return {
+    version: 1,
+    brief: 'elves',
+    colors: ['G'],
+    bracket: 2,
+    ownedOnly: false,
+    step: 'plan',
+    suggestions: [],
+    picked: null,
+    plan: {
+      commanderOracleId: 'oracle-cmd',
+      commanderName: 'Ezuri',
+      cards: [card(1, 'Basic Land — Forest'), card(2, 'Creature — Elf'), card(3, 'Instant')],
+      mainTarget: 99,
+      mainShortfall: 96,
+      cardsSkipped: 0,
+      skippedByReason: {},
+      assessment: {
+        verdict: 'Three cards.',
+        findings: [],
+        facts: {
+          lands: 1,
+          ramp: 0,
+          draw: 0,
+          interaction: 0,
+          interactionOnCreatures: 0,
+          manaSources: 1,
+          averageManaValue: 2,
+          creaturePercentOfNonland: 50,
+          colorSources: [],
+        },
+      },
+    },
+    saveAttemptDeckId: null,
+    stageLabel: '',
+    stageStep: 0,
+  };
+}
+
+test('the Build with AI review tabs show the chosen tab, its count included', async ({
+  page,
+  context,
+}) => {
+  await context.addInitScript((draft) => {
+    localStorage.setItem(
+      'compleat.draft.v1.fixture-planeswalker.builder.current',
+      JSON.stringify(draft),
+    );
+  }, reviewDraft());
+  const api = await openRoute(page, context, {
+    id: 'build',
+    path: '/deck/build',
+    ready: '.ab-review-tabs',
+    signedIn: true,
+  });
+  const tabs = page.locator('.ab-review-tabs');
+  await expectChoiceShows(tabs, 'review tabs');
+  // The opt-out is inherited: the count inside the chosen tab must not keep its own tint.
+  const count = tabs.locator('.is-active span');
+  await expect(count).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  noUnansweredApi(api);
+});
+
+/**
+ * The chosen option opts out of forced colours, so its ring would be the author's --focus
+ * (white): invisible on a light Canvas. Focused from the keyboard, it must be a 2 px ring in
+ * the text colour, which differs from Canvas in either theme.
+ */
+async function expectRingShows(option: Locator, what: string): Promise<void> {
+  await option.focus();
+  await option.page().keyboard.press('Shift');
+  const seen = await option.evaluate((el) => {
+    const probe = document.createElement('i');
+    document.body.append(probe);
+    probe.style.color = 'CanvasText';
+    const canvasText = getComputedStyle(probe).color;
+    probe.style.color = 'Canvas';
+    const canvas = getComputedStyle(probe).color;
+    probe.remove();
+    const s = getComputedStyle(el);
+    return {
+      focused: el.matches(':focus-visible'),
+      ring: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`,
+      canvasText,
+      canvas,
+    };
+  });
+  expect(seen.focused, `${what}: keyboard focus`).toBe(true);
+  expect(seen.canvasText, `${what}: the theme has two colours`).not.toBe(seen.canvas);
+  expect(seen.ring, `${what}: ring`).toBe(`solid 2px ${seen.canvasText}`);
+}
+
+for (const scheme of ['light', 'dark'] as const)
+  test(`the chosen option's focus ring shows on a ${scheme} high-contrast page`, async ({
+    page,
+    context,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+    await openRoute(page, context, {
+      id: 'deck-detail',
+      path: DECK,
+      ready: '.tool-btn',
+      signedIn: true,
+    });
+    // A segmented option (its label opts out) ...
+    await expectRingShows(
+      page.locator('.board-tabs').first().locator('[aria-pressed="true"], [aria-checked="true"]'),
+      'board switch',
+    );
+    // ... and a filled chosen control (ctl-chosen-forced).
+    await openRoute(page, context, { id: 'lc', path: '/tools/life-counter', ready: '.setup' });
+    await expectRingShows(page.locator('.chip-row .pick.active').first(), 'player count');
+  });
