@@ -341,6 +341,33 @@ describe('Narrow bar name box', () => {
 });
 
 /**
+ * MtgEngine#522: a host whose placeholder is shorter than the box's job names the field in
+ * full through `searchLabel`; a host that gives none must not end up with a stray name.
+ */
+describe('Name box accessible name', () => {
+  beforeEach(() => TestBed.configureTestingModule({ imports: [CardGridFiltersComponent] }));
+
+  function nameOf(searchLabel?: string) {
+    const fixture = TestBed.createComponent(CardGridFiltersComponent);
+    fixture.componentRef.setInput('filters', new CardFilters());
+    if (searchLabel !== undefined) fixture.componentRef.setInput('searchLabel', searchLabel);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('.cgf-center .filter-input') as HTMLElement;
+    const name = input.getAttribute('aria-label');
+    fixture.destroy();
+    return name;
+  }
+
+  it('is the host searchLabel', () => {
+    expect(nameOf('Filter cards in this deck')).toBe('Filter cards in this deck');
+  });
+
+  it('is left to the placeholder when the host gives no searchLabel', () => {
+    expect(nameOf()).toBeNull();
+  });
+});
+
+/**
  * The collection's bar (MtgEngine#309): Sort chips, the owned-copy filters and the
  * collection's wider right cluster. At 1520px on master its right cluster ran 215px past
  * the bar, the chips sat in a centred band away from the name box, and the owned-copy
