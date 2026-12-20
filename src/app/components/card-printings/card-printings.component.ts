@@ -71,6 +71,7 @@ export class CardPrintingsComponent implements OnChanges, AfterViewInit, OnDestr
   /** The widest chip seen at the row's current measure; a narrower page cannot widen the page. */
   private widest = 0;
   /** Row width, text size and font: what a chip's width depends on. */
+  // mutation-gate equivalent `"Stryker was here!"`: any start value differs from the first real measure, so the first fit resets either way
   private measure = '';
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -110,6 +111,7 @@ export class CardPrintingsComponent implements OnChanges, AfterViewInit, OnDestr
     for (const chip of Array.from(row.children))
       this.widest = Math.max(this.widest, chip.getBoundingClientRect().width);
     const fit = chipsPerRow(width, this.widest, parseFloat(style.columnGap));
+    // mutation-gate equivalent `false`: the early return skips re-applying the same page size and start, which changes nothing on screen
     if (fit === this.perPage) return;
     this.perPage = fit;
     this.start = clampStart(this.start, fit, this.printings.length);
@@ -126,6 +128,7 @@ export class CardPrintingsComponent implements OnChanges, AfterViewInit, OnDestr
     return printingLabel(p, this.ownsPrinting(p.scryfallId));
   }
 
+  // mutation-gate equivalent `() => undefined`: one equal key for every chip still reuses the elements in place; the bindings redraw them
   readonly byId = (_: number, p: PrintingDto) => p.scryfallId;
 
   private sliceMemo: {

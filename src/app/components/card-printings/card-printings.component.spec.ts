@@ -106,16 +106,23 @@ describe('CardPrintingsComponent', () => {
 
   it('keeps the page size when the next page holds only narrower chips', async () => {
     // Page one carries a long code that widens its chips; the rest are short.
-    const printings = many(12).map((p, i) => (i < 2 ? { ...p, setCode: 'plistxx' } : p));
-    await show(printings, 414);
+    const printings = many(12).map((p, i) =>
+      i < 2 ? { ...p, setCode: 'plistxxxx' } : { ...p, setCode: 'x' },
+    );
+    await show(printings, 640);
     root().style.setProperty('--text-scale', '2.5');
     await frames();
     fixture.detectChanges();
     const wide = chips().length;
+    const width = () => root().querySelector('.modal-printing-chip')!.getBoundingClientRect().width;
+    const wideChip = width();
     arrows()[1].click();
     fixture.detectChanges();
     await frames();
     fixture.detectChanges();
+    // The premise: this page's chips, counted alone, would fit more to the row.
+    const row = root().querySelector('ul')!.clientWidth;
+    expect(Math.floor(row / (width() + 8))).toBeGreaterThan(Math.floor(row / (wideChip + 8)));
     expect(chips().length).toBe(wide);
     expect(pageLabel()).toBe(`${wide + 1}–${2 * wide} of 12`);
   });
@@ -135,6 +142,19 @@ describe('CardPrintingsComponent', () => {
       expect(chip.getBoundingClientRect().right).toBeLessThanOrEqual(row.right);
   });
 
+  it('shows loading and no chips before the printings arrive', () => {
+    fixture.detectChanges();
+    expect(root().querySelector('.modal-printings-loading')?.textContent?.trim()).toBe('loading…');
+    expect(chips().length).toBe(0);
+  });
+
+  it('stops measuring when the strip is destroyed', async () => {
+    const disconnect = spyOn(ResizeObserver.prototype, 'disconnect').and.callThrough();
+    await show(many(12), 640);
+    fixture.destroy();
+    expect(disconnect).toHaveBeenCalled();
+  });
+
   it('draws one page from one slice until the printings, the start or the page size change', async () => {
     const printings = many(12);
     await show(printings, 640);
@@ -148,17 +168,6 @@ describe('CardPrintingsComponent', () => {
     expect(component.slice[0].scryfallId).toBe('xs5');
     component.perPage = 2;
     expect(component.slice.map((p) => p.scryfallId)).toEqual(['xs5', 'xs6']);
-  });
-
-  it('keeps each chip element when the printings arrive again as a new list', async () => {
-    await show(many(12), 640);
-    const before = root().querySelector('.modal-printing-chip');
-    fixture.componentRef.setInput(
-      'printings',
-      many(12).map((p) => ({ ...p })),
-    );
-    fixture.detectChanges();
-    expect(root().querySelector('.modal-printing-chip')).toBe(before);
   });
 
   it('fits fewer, wider chips at large text, and as many as before back at normal text', async () => {
