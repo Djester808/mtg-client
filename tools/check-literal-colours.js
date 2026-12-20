@@ -26,7 +26,10 @@ const { stripComments } = require('./strip-comments');
 const SRC = path.join(__dirname, '..', 'src');
 
 /** Stylesheets (relative to `src/`) that carry no literal colour. */
-const TOKENISED = ['app/components/card-scanner/card-scanner.component.scss'];
+const TOKENISED = [
+  'app/components/card-scanner/card-scanner.component.scss',
+  'app/components/search-input/search-input.component.scss',
+];
 
 // A hex colour (not the `#{` of Sass interpolation) or a colour function.
 const LITERAL =
