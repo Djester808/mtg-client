@@ -4,8 +4,22 @@
 //
 //   node tools/mutation/gate.js [--base origin/master] [--out .mutation-gate]
 //
-// CI runs it on every pull request (.github/workflows/mutation.yml); run the same command
-// before you push. It writes <out>/summary.md (the PR comment) and exits 1 when the gate fails.
+// CI runs it on every pull request (.github/workflows/mutation.yml). It writes <out>/summary.md
+// (the PR comment) and exits 1 when the gate fails. Do not run it locally: it runs every spec,
+// and that takes hours on this machine. Run the plan instead:
+//
+//   node tools/mutation/gate.js --plan [--base origin/master] [--specs "<one glob>"]
+//
+// --plan runs nothing. It prints the spans CI will mutate, writes CI's pass 1 config to
+// <out>/pass1-per-test.config.json with the specs limited to one glob string (by default every
+// spec in the changed files' folders), and prints the command that runs it. Then
+//
+//   node tools/mutation/gate.js --score [--out .mutation-gate]
+//
+// scores the plan's reports with CI's arithmetic. When pass 1 left a mutant alive and pass 2 has
+// not run yet, it also writes CI's pass 2 config for those lines and prints its command; run
+// that, then --score again. A spec outside the glob can kill a mutant in CI, so a local score is
+// never above CI's.
 //
 // Two passes, because per-test coverage under-counts here. With `coverageAnalysis: perTest`
 // StrykerJS runs only the specs it saw cover a mutant, and it misses specs that reach the code
@@ -13,6 +27,13 @@
 // kill. Pass 1 runs perTest over every changed line (fast). Pass 2 reruns only the lines with
 // a mutant pass 1 did not kill, with `coverageAnalysis: all`, so every spec sees each mutant.
 // A mutant either pass kills counts as killed.
+//
+// Pass 1 sets `ignoreStatic`. A static mutant is one only module loading runs (a top-level
+// constant, say): no spec covers it, so StrykerJS would reload Karma and rerun every spec for it
+// in the middle of pass 1. With the option, pass 1 marks it Ignored and moves on, and pass 2
+// reruns its line with every spec, as it does a survivor's. It is measured, never excused: a
+// top-level constant a function reads is as killable as the function. StrykerJS accepts the
+// option only with perTest coverage, so pass 2 (coverageAnalysis "all") runs without it.
 //
 // Settings (environment, so the workflow states them where a reviewer sees them):
 //   MUTATION_THRESHOLD    lowest passing score of the changed code, in percent (80)
@@ -31,6 +52,12 @@ const ROOT = path.join(__dirname, '..', '..');
 const SOURCE = /^src\/.*\.ts$/;
 // Specs test other things; declarations, environments and the bootstrap have nothing to kill.
 const NOT_SOURCE = /\.spec\.ts$|\.d\.ts$|^src\/environments\/|^src\/main\.ts$|^src\/test\.ts$/;
+// The package's exports map hides bin/, so name the file rather than resolve it.
+const STRYKER_BIN = 'node_modules/@stryker-mutator/core/bin/stryker.js';
+const PASS1 = 'pass1-per-test';
+const PASS2 = 'pass2-all-tests';
+// StrykerJS's reason for a static mutant it skipped because `ignoreStatic` was on.
+const STATIC_SKIPPED = /^Static mutant\b/;
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -54,39 +81,78 @@ function mutateSpecs(files) {
   );
 }
 
-/** One StrykerJS run over `files` ({ path: ranges }). Returns 'ok', 'timeout' or 'failed'. */
-function runStryker(name, files, coverageAnalysis) {
-  const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'stryker.config.json'), 'utf8'));
-  delete base.$schema;
-  const reportFile = path.join(out, `${name}.json`);
-  const config = {
-    ...base,
+/**
+ * One glob string for every spec in the changed files' folders and below. Karma's `include`
+ * takes a single string (a list is rejected), so several folders become one brace set after
+ * their common parent. The parent must lead: the Angular builder strips a leading `src/` and
+ * globs from inside src/, so a pattern that opens with a brace matches no spec at all.
+ */
+function specGlob(files) {
+  const dirs = [...new Set(Object.keys(files).map((file) => path.posix.dirname(file)))].sort();
+  const kept = dirs.filter((dir) => !dirs.some((other) => dir.startsWith(other + '/')));
+  if (kept.length === 1) return `${kept[0]}/**/*.spec.ts`;
+  const split = kept.map((dir) => dir.split('/'));
+  let common = 0;
+  while (split.every((parts) => parts[common] === split[0][common])) common++;
+  const parent = split[0].slice(0, common).join('/');
+  const rest = split.map((parts) => parts.slice(common).join('/'));
+  return `${parent}/{${rest.join(',')}}/**/*.spec.ts`;
+}
+
+/**
+ * The StrykerJS config of one pass. The gate and the plan both build it here, so a local run
+ * is CI's run. `specs` (one glob string) limits the Karma run; CI leaves it out and runs all.
+ */
+function strykerConfig({ base, files, coverageAnalysis, reportFile, specs }) {
+  const { $schema, ...rest } = base;
+  const karma = {
+    ...rest.karma,
+    config: {
+      ...rest.karma?.config,
+      browsers: [browser],
+      // Instrumented code runs slower. An async spec (image encoding in prepareImage) passed
+      // Jasmine's 5 s default in one CI run and missed it in the next, which failed Stryker's
+      // initial run and so the gate. A real hang still fails, at 20 s.
+      client: { jasmine: { timeoutInterval: 20_000 } },
+    },
+  };
+  if (specs) {
+    const ngConfig = rest.karma?.ngConfig ?? {};
+    karma.ngConfig = {
+      ...ngConfig,
+      testArguments: { ...ngConfig.testArguments, include: specs },
+    };
+  }
+  return {
+    ...rest,
     mutate: mutateSpecs(files),
     coverageAnalysis,
+    // StrykerJS rejects ignoreStatic with any other coverage analysis.
+    ...(coverageAnalysis === 'perTest' ? { ignoreStatic: true } : {}),
     concurrency,
-    karma: {
-      ...base.karma,
-      config: {
-        ...base.karma?.config,
-        browsers: [browser],
-        // Instrumented code runs slower. An async spec (image encoding in prepareImage) passed
-        // Jasmine's 5 s default in one CI run and missed it in the next, which failed Stryker's
-        // initial run and so the gate. A real hang still fails, at 20 s.
-        client: { jasmine: { timeoutInterval: 20_000 } },
-      },
-    },
+    karma,
     reporters: ['progress', 'json'],
     jsonReporter: { fileName: reportFile },
     incremental: false,
   };
-  const configFile = path.join(out, `${name}.config.json`);
-  fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
+}
 
+/** Writes the config of pass `name` into `out`. Returns the config and report file paths. */
+function writeConfig(name, files, coverageAnalysis, specs) {
+  const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'stryker.config.json'), 'utf8'));
+  const reportFile = path.join(out, `${name}.json`);
+  const configFile = path.join(out, `${name}.config.json`);
+  const config = strykerConfig({ base, files, coverageAnalysis, reportFile, specs });
+  fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
+  return { configFile, reportFile };
+}
+
+/** One StrykerJS run over `files` ({ path: ranges }). Returns 'ok', 'timeout' or 'failed'. */
+function runStryker(name, files, coverageAnalysis) {
+  const { configFile, reportFile } = writeConfig(name, files, coverageAnalysis);
   const remaining = deadline - Date.now();
   if (remaining <= 0) return 'timeout';
-  // The package's exports map hides bin/, so name the file rather than resolve it.
-  const stryker = path.join(ROOT, 'node_modules', '@stryker-mutator', 'core', 'bin', 'stryker.js');
-  const run = spawnSync(process.execPath, [stryker, 'run', configFile], {
+  const run = spawnSync(process.execPath, [path.join(ROOT, STRYKER_BIN), 'run', configFile], {
     cwd: ROOT,
     stdio: 'inherit',
     timeout: remaining,
@@ -96,10 +162,17 @@ function runStryker(name, files, coverageAnalysis) {
   return run.status === 0 && fs.existsSync(reportFile) ? 'ok' : 'failed';
 }
 
-/** The lines of every mutant pass 1 left alive, as { path: ranges }. */
+/**
+ * The lines pass 2 reruns, as { path: ranges }: every mutant pass 1 left alive, and every static
+ * mutant pass 1 skipped under `ignoreStatic`. A static mutant can still change what a spec sees
+ * (a top-level constant a function reads), so it is measured, never excused.
+ */
 function survivorLines(report, changedFiles) {
   const alive = collectMutants([report], changedFiles).filter(
-    (m) => m.status === 'Survived' || m.status === 'NoCoverage',
+    (m) =>
+      m.status === 'Survived' ||
+      m.status === 'NoCoverage' ||
+      (m.status === 'Ignored' && STATIC_SKIPPED.test(m.reason)),
   );
   const files = {};
   for (const m of alive) (files[m.path] ||= []).push([m.line, m.endLine]);
@@ -107,15 +180,110 @@ function survivorLines(report, changedFiles) {
   return files;
 }
 
-function main() {
+/** The command that runs one config, from the repository root; an outside --out stays absolute. */
+function strykerCommand(configFile) {
+  const rel = path.relative(ROOT, configFile);
+  const shown = (rel.startsWith('..') ? configFile : rel).split(path.sep).join('/');
+  return `node ${STRYKER_BIN} run ${shown}`;
+}
+
+const readSource = (file) => {
+  const full = path.join(ROOT, file);
+  return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : null;
+};
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+function freshOut() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
-  const changed = changedLines({
+}
+
+function changedSource() {
+  return changedLines({
     base: opt('base', 'origin/master'),
     include: SOURCE,
     exclude: NOT_SOURCE,
     cwd: ROOT,
   });
+}
+
+/** --plan: the spans CI mutates, CI's pass 1 config limited to one spec glob, and its command. */
+function plan() {
+  freshOut();
+  const changed = changedSource();
+  fs.writeFileSync(path.join(out, 'changed-lines.json'), JSON.stringify(changed, null, 2));
+  console.log(
+    `mutation plan: ${changed.lineCount} changed source line(s) against ${changed.base.slice(0, 7)}`,
+  );
+  if (changed.lineCount === 0) {
+    console.log('Nothing to mutate. CI reports "No changed source lines to mutate."');
+    return 0;
+  }
+  console.log('\nSpans CI mutates:');
+  for (const span of mutateSpecs(changed.files)) console.log(`  ${span}`);
+  if (changed.lineCount > maxLines)
+    console.log(
+      `\nCI refuses this change: ${changed.lineCount} lines is over MUTATION_MAX_LINES (${maxLines}). ` +
+        'Split the pull request, or raise the cap in the workflow and say why.',
+    );
+  const specs = opt('specs', specGlob(changed.files));
+  const { configFile } = writeConfig(PASS1, changed.files, 'perTest', specs);
+  console.log(`\nSpecs: ${specs}`);
+  console.log(`Config: ${configFile}`);
+  console.log(`\nRun from ${ROOT}:\n  ${strykerCommand(configFile)}`);
+  console.log(`Then:\n  node tools/mutation/gate.js --score${outArg()}`);
+  return 0;
+}
+
+/**
+ * --score: the gate's verdict over the plan's reports. When pass 1 left mutants alive and
+ * pass 2 has not run, writes pass 2's config and prints its command first.
+ */
+function score() {
+  const changedFile = path.join(out, 'changed-lines.json');
+  const pass1 = path.join(out, `${PASS1}.json`);
+  if (!fs.existsSync(changedFile) || !fs.existsSync(pass1)) {
+    console.log(`No plan report in ${out}. Run --plan, then the command it prints.`);
+    return 1;
+  }
+  const changed = readJson(changedFile);
+  const reports = [readJson(pass1)];
+  const pass2 = path.join(out, `${PASS2}.json`);
+  let pending = false;
+  if (fs.existsSync(pass2)) reports.push(readJson(pass2));
+  else {
+    const again = survivorLines(reports[0], changed.files);
+    pending = Object.keys(again).length > 0;
+    if (pending) {
+      const pass1Config = readJson(path.join(out, `${PASS1}.config.json`));
+      const specs = pass1Config.karma.ngConfig.testArguments.include;
+      const { configFile } = writeConfig(PASS2, again, 'all', specs);
+      console.log(
+        `Pass 1 left mutants alive or skipped static ones. CI reruns their lines with coverageAnalysis "all". Run from ${ROOT}:\n` +
+          `  ${strykerCommand(configFile)}\n` +
+          `Then --score again. Pass 1 alone scores (not CI's verdict until pass 2 has run):\n`,
+      );
+    }
+  }
+  const result = evaluate({
+    changed,
+    reports,
+    threshold,
+    maxLines,
+    timeoutMinutes,
+    runner: 'ok',
+    readSource,
+  });
+  console.log(result.markdown);
+  // Until pass 2 has run, a pass here is not CI's: a skipped static mutant is still unmeasured.
+  return result.pass && !pending ? 0 : 1;
+}
+
+const outArg = () => (opt('out') ? ` --out ${opt('out')}` : '');
+
+function gate() {
+  freshOut();
+  const changed = changedSource();
   fs.writeFileSync(path.join(out, 'changed-lines.json'), JSON.stringify(changed, null, 2));
 
   const reports = [];
@@ -123,25 +291,20 @@ function main() {
   if (changed.lineCount === 0) runner = 'none';
   else if (changed.lineCount > maxLines) runner = 'too-large';
   else {
-    runner = runStryker('pass1-per-test', changed.files, 'perTest');
+    runner = runStryker(PASS1, changed.files, 'perTest');
     if (runner === 'ok') {
-      reports.push(JSON.parse(fs.readFileSync(path.join(out, 'pass1-per-test.json'), 'utf8')));
+      reports.push(readJson(path.join(out, `${PASS1}.json`)));
       const again = survivorLines(reports[0], changed.files);
       if (Object.keys(again).length) {
         console.log(
           `\nmutation gate: pass 2 reruns ${Object.keys(again).length} file(s) with coverageAnalysis "all"\n`,
         );
-        runner = runStryker('pass2-all-tests', again, 'all');
-        if (runner === 'ok')
-          reports.push(JSON.parse(fs.readFileSync(path.join(out, 'pass2-all-tests.json'), 'utf8')));
+        runner = runStryker(PASS2, again, 'all');
+        if (runner === 'ok') reports.push(readJson(path.join(out, `${PASS2}.json`)));
       }
     }
   }
 
-  const readSource = (file) => {
-    const full = path.join(ROOT, file);
-    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : null;
-  };
   const result = evaluate({
     changed,
     reports,
@@ -156,8 +319,11 @@ function main() {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, result.markdown);
   if (process.env.GITHUB_ACTIONS) annotations(result).forEach((a) => console.log(a));
   console.log('\n' + result.markdown);
-  process.exit(result.pass ? 0 : 1);
+  return result.pass ? 0 : 1;
 }
 
-if (require.main === module) main();
-module.exports = { mutateSpecs, survivorLines };
+if (require.main === module) {
+  const mode = args.includes('--plan') ? plan : args.includes('--score') ? score : gate;
+  process.exit(mode());
+}
+module.exports = { mutateSpecs, specGlob, strykerConfig, survivorLines };
