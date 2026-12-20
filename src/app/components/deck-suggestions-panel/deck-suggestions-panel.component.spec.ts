@@ -169,4 +169,20 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     expect(text()).toContain('Commander-only');
     expect(emptyButton()).toBeNull();
   });
+
+  it("fills each category's count chip with that category's accent at 15%", () => {
+    component.deck = makeDeck();
+    component.suggestions = { latestSet: [], topSynergy: [], gameChangers: [] };
+    fixture.detectChanges();
+
+    const headers = Array.from(
+      fixture.nativeElement.querySelectorAll('.sugg-cat-header'),
+    ) as HTMLElement[];
+    expect(headers.length).toBe(3);
+    for (const header of headers) {
+      const fill = getComputedStyle(header.querySelector('.sugg-cat-count')!, '::before');
+      expect(fill.backgroundColor).toBe(getComputedStyle(header).color);
+      expect(fill.opacity).toBe('0.15');
+    }
+  });
 });

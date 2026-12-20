@@ -266,6 +266,7 @@ on any warning past the 14 already on master. The `visual` job runs `npm run tes
 | Breakpoints stay in `shared/breakpoints.service.ts` | `no-restricted-syntax` on width `matchMedia` — see below |
 | A shared mixin has a caller | `tools/check-dead-styles.js` |
 | A `var(--x)` with no fallback names a property that is **defined somewhere** | `tools/check-undefined-tokens.js` |
+| No `color-mix()` in `src/` (iOS 15.0–16.1 drops the whole declaration): use a token, or a fixed `rgb(r g b / n%)` one beside `--scrim-*` | `tools/check-no-color-mix.js` |
 | A shared mixin is **included, not rewritten by hand** | `tools/check-shared-treatments.js` |
 | A screen you changed is **registered in the capture harness** | `tools/check-ui-states.js` |
 | Overflow, tap targets and cut-off names do not get worse | `tools/check-ui-audit.js` (in `verify:ui`) |

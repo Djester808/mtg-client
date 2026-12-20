@@ -25,8 +25,13 @@
   background: var(--bg-raised);
   color: var(--text-primary);
   box-shadow: 0 12px 32px #0008;
+  // Never taller than the room above the dock: a long location name at large text scrolls
+  // inside its own span, so Undo stays on screen (it ran off the top at 320 px, 200% text).
+  max-height: calc(100dvh - 32px - var(--safe-bottom) - var(--selection-dock, 0px));
   span {
     min-width: 0;
+    max-height: calc(100dvh - 58px - var(--safe-bottom) - var(--selection-dock, 0px));
+    overflow-y: auto;
     overflow-wrap: anywhere;
   }
 }

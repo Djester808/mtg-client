@@ -217,7 +217,7 @@
   @include can-hover {
     &:hover {
       color: var(--danger-text);
-      background: color-mix(in srgb, var(--danger-text) 10%, transparent);
+      background: var(--danger-10);
     }
   }
   @media (prefers-reduced-motion: reduce) {

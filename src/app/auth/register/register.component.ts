@@ -46,6 +46,11 @@ export class RegisterComponent {
     return length < 8 ? 'Too short' : length < 10 ? 'Weak' : length < 14 ? 'Okay' : 'Strong';
   }
 
+  /** Confirm password has been left and the two passwords differ. */
+  get showMismatch(): boolean {
+    return this.form.controls.confirmPassword.touched && this.form.hasError('passwordMismatch');
+  }
+
   loading$ = this.store.select(selectAuthLoading);
   error$ = this.store.select(selectAuthError);
 
