@@ -1,5 +1,6 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/safe-area' as *;
 @use '../../../styles/tile-name' as *;
@@ -478,56 +479,19 @@
   }
 }
 
+// The Cancel / confirm pair every small dialog wears (MtgEngine#554): control buttons in the
+// shared row, which wraps them onto lines of their own when they do not fit side by side.
 .modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 4px;
+  @include dialog-actions-pair;
 }
 
-.cancel-btn {
-  background: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  color: var(--text-secondary);
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  padding: 10px 20px;
-  cursor: pointer;
-  transition: all 0.2s;
-  &:hover {
-    border-color: var(--border-lit);
-    color: var(--text-primary);
-  }
+.cancel-btn,
+.submit-btn {
+  @include ctl-button;
 }
 
 .submit-btn {
-  padding: 10px 24px;
-  background: #b800e0;
-  border: none;
-  border-radius: 8px;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #fff;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover:not(:disabled) {
-    background: #9800ba;
-    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.4);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+  @include ctl-button-variant(primary);
 }
 
 // ---- Format picker (create & edit modals) ----------------
