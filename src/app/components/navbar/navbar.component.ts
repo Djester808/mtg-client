@@ -176,8 +176,8 @@ export class NavbarComponent implements AfterViewInit, OnDestroy {
     const twin = href && bar.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`);
     const target = folded
       ? this.menuToggle()!.nativeElement
-      : twin || bar.querySelector<HTMLElement>('.nav-links a');
-    target?.focus();
+      : twin || bar.querySelector<HTMLElement>('.nav-links a')!;
+    target.focus();
   }
 
   ngOnDestroy(): void {

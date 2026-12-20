@@ -171,6 +171,57 @@ describe('NavbarComponent folding', () => {
     expect(document.activeElement).toBe(host.querySelector('.nav-links a[href="/tools"]'));
   });
 
+  it('hands focus on when the browser dropped it from the hidden drawer before the bar unfolded', async () => {
+    // Unfolding hides the drawer at once but the menu button only after its fade, so in a
+    // real window focus is already on <body> when the bar notices it has unfolded.
+    const nav = await mountAt(375);
+    nav.toggleMenu();
+    fixture.detectChanges();
+    await settle();
+    const host: HTMLElement = fixture.nativeElement;
+    const link = host.querySelector<HTMLElement>('.mobile-nav a[href="/tools"]')!;
+    link.focus();
+    link.blur();
+
+    await resizeTo(2400);
+
+    expect(document.activeElement).toBe(host.querySelector('.nav-links a[href="/tools"]'));
+  });
+
+  it('sends focus from the menu button to the first link when the bar unfolds', async () => {
+    await mountAt(375);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.nav-toggle')!.focus();
+
+    await resizeTo(2400);
+
+    expect(document.activeElement).toBe(host.querySelector('.nav-links a'));
+  });
+
+  it('leaves focus on the logo, which both shapes draw', async () => {
+    await mountAt(2400);
+    const host: HTMLElement = fixture.nativeElement;
+    const logo = host.querySelector<HTMLElement>('.nav-logo')!;
+    logo.focus();
+
+    await resizeTo(375);
+
+    expect(document.activeElement).toBe(logo);
+  });
+
+  it('does not pull focus back into the bar once it has gone to the page', async () => {
+    await mountAt(2400);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.nav-links a[href="/tools"]')!.focus();
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    elsewhere.remove();
+
+    await resizeTo(375);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('leaves focus on the page when the user clicked away before the bar folded', async () => {
     await mountAt(2400);
     const host: HTMLElement = fixture.nativeElement;
