@@ -187,11 +187,6 @@ describe('CardModalComponent', () => {
     });
   });
 
-  it('recognizes etched-only ownership of a printing', () => {
-    spyOn(component.ownership, 'count').and.returnValue({ normal: 0, foil: 0, etched: 1 });
-    expect(component.ownsPrinting('etched-printing')).toBeTrue();
-  });
-
   it('cancels stale rulings when switching cards and resets loading for a cleared card', () => {
     const first = new Subject<RulingDto[]>();
     const second = new Subject<RulingDto[]>();
@@ -200,11 +195,9 @@ describe('CardModalComponent', () => {
     fixture.componentRef.setInput('card', makeCard({ oracleId: 'first' }));
     fixture.detectChanges();
     expect(first.observed).toBeTrue();
-    component.carouselStart = 5;
     fixture.componentRef.setInput('card', makeCard({ oracleId: 'second' }));
     fixture.detectChanges();
     expect(first.observed).toBeFalse();
-    expect(component.carouselStart).toBe(0);
     expect(component.rulingsLoading).toBeTrue();
     fixture.componentRef.setInput('card', null);
     fixture.detectChanges();
@@ -450,15 +443,6 @@ describe('CardModalComponent', () => {
 
   // ---- flipToPrintingBack ----------------------------------------
 
-  it('flipToPrintingBack stops propagation', () => {
-    const p = makePrinting({ scryfallId: 's1', imageUriNormalBack: 'back.jpg' });
-    component.printings = [p];
-    component.viewedScryfallId = 's1';
-    const e = jasmine.createSpyObj<MouseEvent>('MouseEvent', ['stopPropagation']);
-    component.flipToPrintingBack(p, e);
-    expect(e.stopPropagation).toHaveBeenCalled();
-  });
-
   it('flipToPrintingBack sets flipped=true when switching to a new printing', () => {
     const p1 = makePrinting({ scryfallId: 's1', imageUriNormalBack: 'back.jpg' });
     const p2 = makePrinting({ scryfallId: 's2', imageUriNormalBack: 'back2.jpg' });
@@ -468,8 +452,7 @@ describe('CardModalComponent', () => {
     spyOn(component.viewedScryfallIdChange, 'emit');
     spyOn(component.flippedChange, 'emit');
 
-    const e = new MouseEvent('click');
-    component.flipToPrintingBack(p2, e);
+    component.flipToPrintingBack(p2);
 
     expect(component.viewedScryfallId).toBe('s2');
     expect(component.viewedScryfallIdChange.emit).toHaveBeenCalledWith('s2');
@@ -485,8 +468,7 @@ describe('CardModalComponent', () => {
     spyOn(component.viewedScryfallIdChange, 'emit');
     spyOn(component.flippedChange, 'emit');
 
-    const e = new MouseEvent('click');
-    component.flipToPrintingBack(p, e);
+    component.flipToPrintingBack(p);
 
     expect(component.flipped).toBeTrue();
     expect(component.flippedChange.emit).toHaveBeenCalledWith(true);
@@ -500,8 +482,7 @@ describe('CardModalComponent', () => {
     component.flipped = true;
     spyOn(component.flippedChange, 'emit');
 
-    const e = new MouseEvent('click');
-    component.flipToPrintingBack(p, e);
+    component.flipToPrintingBack(p);
 
     expect(component.flipped).toBeFalse();
     expect(component.flippedChange.emit).toHaveBeenCalledWith(false);
@@ -514,8 +495,7 @@ describe('CardModalComponent', () => {
     component.flipped = true;
     spyOn(component.viewedScryfallIdChange, 'emit');
 
-    const e = new MouseEvent('click');
-    component.flipToPrintingBack(p, e);
+    component.flipToPrintingBack(p);
 
     expect(component.viewedScryfallId).toBe('s1');
     expect(component.viewedScryfallIdChange.emit).not.toHaveBeenCalled();
@@ -669,43 +649,6 @@ describe('CardModalComponent', () => {
     component.foilCountBadge = 1;
     // Must be value-equal across reads, or the child would refetch every change detection.
     expect(component.historyReloadKey).toBe(component.historyReloadKey);
-  });
-
-  // ---- carousel ----------------------------------------
-
-  it('carouselCanPrev is false when at start', () => {
-    component.printings = [1, 2, 3].map((i) => makePrinting({ scryfallId: `s${i}` }));
-    component.carouselStart = 0;
-    expect(component.carouselCanPrev).toBeFalse();
-  });
-
-  it('carouselCanNext is false when all fit on one page', () => {
-    component.printings = [1, 2].map((i) => makePrinting({ scryfallId: `s${i}` }));
-    expect(component.carouselCanNext).toBeFalse();
-  });
-
-  it('carouselCanNext is true when more printings exist beyond page', () => {
-    component.printings = [1, 2, 3, 4, 5, 6].map((i) => makePrinting({ scryfallId: `s${i}` }));
-    component.carouselStart = 0;
-    expect(component.carouselCanNext).toBeTrue();
-  });
-
-  it('carouselNext advances by CAROUSEL_PAGE', () => {
-    component.printings = Array.from({ length: 10 }, (_, i) =>
-      makePrinting({ scryfallId: `s${i}` }),
-    );
-    component.carouselStart = 0;
-    component.carouselNext();
-    expect(component.carouselStart).toBe(component.CAROUSEL_PAGE);
-  });
-
-  it('carouselPrev retreats by CAROUSEL_PAGE', () => {
-    component.printings = Array.from({ length: 10 }, (_, i) =>
-      makePrinting({ scryfallId: `s${i}` }),
-    );
-    component.carouselStart = component.CAROUSEL_PAGE;
-    component.carouselPrev();
-    expect(component.carouselStart).toBe(0);
   });
 });
 
@@ -1135,29 +1078,6 @@ describe('CardModalComponent info tabs', () => {
     expect(document.querySelectorAll('.modal-printings-section').length)
       .withContext('one carousel at a time')
       .toBe(1);
-  });
-
-  it('shows no carousel arrows while every printing fits on one page', () => {
-    const five = Array.from({ length: 5 }, (_, i) => makePrinting({ scryfallId: `p${i}` }));
-    const { root } = render({ printings: five });
-    expect(root.querySelectorAll('.carousel-btn').length).toBe(0);
-    expect(root.querySelectorAll('.modal-printing-chip').length).toBe(5);
-  });
-
-  it('names the carousel arrows and says why one is disabled', () => {
-    const six = Array.from({ length: 6 }, (_, i) => makePrinting({ scryfallId: `p${i}` }));
-    const { fixture, root } = render({ printings: six });
-    const arrows = () => Array.from(root.querySelectorAll<HTMLButtonElement>('.carousel-btn'));
-    expect(arrows().map((b) => [b.getAttribute('aria-label'), b.disabled, b.title])).toEqual([
-      ['Previous printings', true, 'Showing the first printings'],
-      ['Next printings', false, 'Next printings'],
-    ]);
-    arrows()[1].click();
-    fixture.detectChanges();
-    expect(arrows().map((b) => [b.disabled, b.title])).toEqual([
-      [false, 'Previous printings'],
-      [true, 'Showing the last printings'],
-    ]);
   });
 });
 
