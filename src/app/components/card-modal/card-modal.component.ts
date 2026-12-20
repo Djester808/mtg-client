@@ -171,6 +171,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   isDragging = false;
   isResizing = false;
   /** Set by the first real move of a drag or a corner resize; a browser resize keeps them. */
+  // mutation-gate equivalent `{}`: undefined flags read as false, exactly like these.
   private readonly userGeometry: UserGeometry = { moved: false, sized: false };
   private dragOffsetX = 0;
   private dragOffsetY = 0;
@@ -266,11 +267,11 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   /**
    * The window re-fits whenever the browser window changes size (MtgEngine#423): rotation,
    * a fold, a desktop resize. Without it the close button ended up past the edge of the glass.
+   * A host listener marks this OnPush view for check itself.
    */
   @HostListener('window:resize')
   onWindowResize(): void {
     this.box = refitBox(this.box, currentViewport(), this.userGeometry);
-    this.cdr.markForCheck();
   }
 
   // ---- Carousel -------------------------------------------------------
