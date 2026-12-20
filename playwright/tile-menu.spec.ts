@@ -3,6 +3,7 @@ import { ROUTES } from './routes';
 import { answerWithLongList } from './support/long-list';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { repaintPage } from './support/repaint-page';
+import { settle } from './support/settle';
 
 // An open tile menu on the deck list and the collection list (MtgEngine#325). The route
 // shots photograph both lists closed, so the menu's placement and row height could change
@@ -74,7 +75,7 @@ for (const list of LISTS) {
       const menu = page.locator('.tile-menu');
       await expect(menu).toBeVisible();
       // The menu grows from the trigger's corner; measure it once that has finished.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+      await settle(page);
 
       const rows = await reachableRows(page);
       expect(rows.rows).toBeGreaterThan(0);
