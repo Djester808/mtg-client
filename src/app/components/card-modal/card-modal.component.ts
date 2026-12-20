@@ -13,7 +13,6 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   OnDestroy,
-  OnInit,
   OnChanges,
   SimpleChanges,
 } from '@angular/core';
@@ -39,6 +38,14 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
+import {
+  clampSize,
+  currentViewport,
+  ModalBox,
+  openingBox,
+  refitBox,
+  UserGeometry,
+} from './card-modal-geometry';
 
 let nextTitleId = 0;
 
@@ -77,7 +84,7 @@ export interface PriceDelta {
   // paints above the app header instead of behind it.
   hostDirectives: [ToBodyDirective],
 })
-export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
+export class CardModalComponent implements OnChanges, OnDestroy {
   readonly ownership = inject(CollectionOwnershipService);
   /** The title bar's card name labels the dialog. */
   readonly titleId = `card-modal-title-${nextTitleId++}`;
@@ -159,13 +166,12 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
   @Input() showOverlay = true;
   @Input() isBanned = false;
 
-  // Position / size — managed internally, centred on first render
-  modalX = 0;
-  modalY = 0;
-  modalWidth = 860;
-  modalHeight = 600;
+  /** Position and size, managed here (card-modal-geometry.ts): centred on open, then re-fit. */
+  box: ModalBox = openingBox(currentViewport());
   isDragging = false;
   isResizing = false;
+  /** Set by the first real move of a drag or a corner resize; a browser resize keeps them. */
+  private readonly userGeometry: UserGeometry = {};
   private dragOffsetX = 0;
   private dragOffsetY = 0;
   private resizeStartX = 0;
@@ -257,11 +263,14 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  ngOnInit(): void {
-    this.modalWidth = Math.min(900, Math.floor(window.innerWidth * 0.92));
-    this.modalHeight = Math.max(560, Math.min(680, Math.floor(window.innerHeight * 0.85)));
-    this.modalX = Math.max(0, (window.innerWidth - this.modalWidth) / 2);
-    this.modalY = Math.max(0, (window.innerHeight - this.modalHeight) / 2);
+  /**
+   * The window re-fits whenever the browser window changes size (MtgEngine#423): rotation,
+   * a fold, a desktop resize. Without it the close button ended up past the edge of the glass.
+   * A host listener marks this OnPush view for check itself.
+   */
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.box = refitBox(currentViewport(), this.userGeometry);
   }
 
   // ---- Carousel -------------------------------------------------------
@@ -578,8 +587,8 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
 
   onDragStart(e: MouseEvent): void {
     this.isDragging = true;
-    this.dragOffsetX = e.clientX - this.modalX;
-    this.dragOffsetY = e.clientY - this.modalY;
+    this.dragOffsetX = e.clientX - this.box.x;
+    this.dragOffsetY = e.clientY - this.box.y;
     this.attachMoveListener();
     e.preventDefault();
   }
@@ -588,8 +597,8 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
     this.isResizing = true;
     this.resizeStartX = e.clientX;
     this.resizeStartY = e.clientY;
-    this.resizeStartW = this.modalWidth;
-    this.resizeStartH = this.modalHeight;
+    this.resizeStartW = this.box.width;
+    this.resizeStartH = this.box.height;
     this.attachMoveListener();
     e.preventDefault();
     e.stopPropagation();
@@ -600,19 +609,16 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
   // every pointer movement while the modal was open.
   private readonly onDocMouseMove = (e: MouseEvent): void => {
     if (this.isDragging) {
-      this.modalX = Math.max(0, e.clientX - this.dragOffsetX);
-      this.modalY = Math.max(0, e.clientY - this.dragOffsetY);
+      const [x, y] = [e.clientX - this.dragOffsetX, e.clientY - this.dragOffsetY];
+      this.userGeometry.place = { x: Math.max(0, x), y: Math.max(0, y) };
+      this.box = { ...this.box, ...this.userGeometry.place };
     }
     if (this.isResizing) {
       const d = (e.clientX - this.resizeStartX + (e.clientY - this.resizeStartY)) / 2;
-      this.modalWidth = Math.max(
-        680,
-        Math.min(Math.floor(window.innerWidth * 0.96), this.resizeStartW + d),
-      );
-      this.modalHeight = Math.max(
-        520,
-        Math.min(Math.floor(window.innerHeight * 0.94), this.resizeStartH + d),
-      );
+      const v = currentViewport();
+      const [width, height] = clampSize(this.resizeStartW + d, this.resizeStartH + d, v);
+      this.userGeometry.size = { width, height };
+      this.box = { ...this.box, ...this.userGeometry.size };
     }
     this.cdr.markForCheck();
   };
