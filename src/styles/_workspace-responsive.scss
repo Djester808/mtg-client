@@ -54,6 +54,23 @@
   }
 }
 
+/// The binder's five header actions as three over two, in equal columns (MtgEngine#429, #603).
+/// Six columns with every button spanning three draw the same two equal columns as two, so
+/// only a first child with four siblings after it narrows itself and the next two. Counted
+/// from the children, not with `:has(> :nth-child(5))`: that made Chromium restyle every drawn
+/// card tile on each tile the binder inserted (MtgEngine#552).
+@mixin actions-three-over-two {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  > * {
+    grid-column: span 3;
+  }
+  > :first-child:nth-last-child(n + 5),
+  > :first-child:nth-last-child(n + 5) ~ :nth-child(-n + 3) {
+    grid-column: span 2;
+  }
+}
+
 /// A header's title on a row of its own under the back button.
 @mixin title-own-row {
   grid-column: 1 / -1;
@@ -139,6 +156,8 @@
       .detail-header {
         --title-step: max(0px, (var(--title-line) - var(--ctl-h)) / 2);
         row-gap: calc(var(--header-gap) - var(--title-step));
+        // The header's width is the shell's, never its content's, so it can be measured.
+        container: binder-header / inline-size;
       }
       .detail-header > :is(.back-btn, .header-cover),
       .header-right {
@@ -157,14 +176,30 @@
     }
     .header-right {
       display: flex;
-      flex: 1 0 auto;
+      flex: 1 1 auto;
+      min-width: 0;
       justify-content: flex-end;
     }
+    // The row and its buttons may shrink and wrap, so no action ever runs past the header's
+    // edge (MtgEngine#603), even in a face wider than the one measured below.
     .header-actions {
-      flex: 1 0 auto;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      min-width: 0;
       > button {
-        flex: 1 0 auto;
+        flex: 1 1 auto;
       }
+    }
+  }
+  // Where the five, each as wide as its label, are wider than the header (200% text from 900
+  // to 955 px, MtgEngine#603), they go three over two, as below $bp-nav: never four over a
+  // lone Add cards. A header that narrow always has the actions on a row of their own, since
+  // sharing the title's row needs 20rem more. The five measure 21.25rem + 199px in DejaVu
+  // Sans, the widest system face (CI's): 539 px at 100% text, 879 px at 200%. 21.5rem + 204px
+  // keeps 2% over that. `rem` follows the text setting, as the control label (0.8125rem) does.
+  @container binder-header (width < calc(21.5rem + 204px)) {
+    app-collection-detail .detail-shell > .detail-header .header-actions {
+      @include actions-three-over-two;
     }
   }
 
@@ -348,20 +383,8 @@
       }
     }
     @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
-      // Five buttons go three over two. Six columns with every button spanning three draw
-      // the same two equal columns as the base grid, so only a first child with four
-      // siblings after it narrows itself and the next two. Counted from the children, not
-      // with `:has(> :nth-child(5))`: that made Chromium restyle every drawn card tile on
-      // each tile the binder inserted (MtgEngine#552).
       app-collection-detail .detail-shell > .detail-header .header-actions {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-        > * {
-          grid-column: span 3;
-        }
-        > :first-child:nth-last-child(n + 5),
-        > :first-child:nth-last-child(n + 5) ~ :nth-child(-n + 3) {
-          grid-column: span 2;
-        }
+        @include actions-three-over-two;
       }
     }
     @container header-actions (width >= calc(4.5em + 44ch + 204px)) {
