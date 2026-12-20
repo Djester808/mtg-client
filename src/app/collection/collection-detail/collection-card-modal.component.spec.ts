@@ -326,6 +326,59 @@ describe('CollectionCardModalComponent', () => {
       expect(el.querySelectorAll('.modal-extra-wrap--top .modal-action-btn').length).toBe(3);
     });
 
+    // MtgEngine#418: one plus glyph on all three finish adds, one minus on the removes, and
+    // a name on each that says which way it goes (a screen reader heard "Foil" twice).
+    it('draws every finish button with the same icon and names its direction', () => {
+      const { fixture } = render();
+      show(
+        makeCollection([makeCollectionCard({ quantity: 1, quantityFoil: 1, quantityEtched: 1 })]),
+      );
+      modal.open(makeCollectionCard({ quantity: 1, quantityFoil: 1, quantityEtched: 1 }));
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const read = (sel: string) =>
+        Array.from(el.querySelectorAll<HTMLButtonElement>(sel)).map((b) => ({
+          name: b.getAttribute('aria-label'),
+          label: b.textContent!.replace(/\s+/g, ' ').trim(),
+          icons: Array.from(b.querySelectorAll('i'), (i) => i.className),
+          type: b.type,
+        }));
+      expect(read('.modal-extra-wrap--top .modal-action-btn')).toEqual([
+        { name: 'Add a normal copy', label: 'Normal', icons: ['bi bi-plus-lg'], type: 'button' },
+        { name: 'Add a foil copy', label: '✦ Foil', icons: ['bi bi-plus-lg'], type: 'button' },
+        { name: 'Add an etched copy', label: 'Etched', icons: ['bi bi-plus-lg'], type: 'button' },
+      ]);
+      expect(read('.modal-action-btn--remove')).toEqual([
+        { name: 'Remove a normal copy', label: 'Normal', icons: ['bi bi-dash-lg'], type: 'button' },
+        { name: 'Remove a foil copy', label: '✦ Foil', icons: ['bi bi-dash-lg'], type: 'button' },
+        {
+          name: 'Remove an etched copy',
+          label: 'Etched',
+          icons: ['bi bi-dash-lg'],
+          type: 'button',
+        },
+      ]);
+    });
+
+    // MtgEngine#418: Move to… is the shared button, in sentence case at the control label type.
+    it('sets Move to… in the control label type, not the old caps', () => {
+      const { fixture } = render();
+      show(makeCollection([makeCollectionCard()]));
+      modal.open(makeCollectionCard());
+      fixture.detectChanges();
+      const move = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        '.modal-title-btn',
+      )!;
+      const style = getComputedStyle(move);
+      const root = getComputedStyle(document.documentElement);
+      expect(move.textContent!.trim()).toBe('Move to…');
+      expect(style.textTransform).toBe('none');
+      expect(style.letterSpacing).toBe('normal');
+      expect(style.fontWeight).toBe(root.getPropertyValue('--ctl-font-weight').trim());
+      expect(style.fontSize).toBe(root.getPropertyValue('--ctl-font-size').trim());
+      expect(style.minHeight).toBe(root.getPropertyValue('--ctl-h').trim());
+    });
+
     it('a paged card shows the opened row until the server rows land, then theirs', () => {
       const rows = new Subject<CollectionCardDto[]>();
       collectionApi.lookupRows.and.returnValue(rows);

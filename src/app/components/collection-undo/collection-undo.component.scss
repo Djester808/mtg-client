@@ -1,4 +1,4 @@
-@use '../../../styles/preferences' as *;
+@use '../../../styles/controls' as *;
 :host {
   display: contents;
 }
@@ -26,8 +26,9 @@
     overflow-wrap: anywhere;
   }
 }
+// The shared button, in sentence case like every other action (MtgEngine#418).
 button {
-  @include preferences-action;
+  @include ctl-button;
 }
 .undo-add {
   margin: 8px 16px;

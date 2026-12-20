@@ -141,6 +141,20 @@ describe('TileQtySheetComponent', () => {
     expect(fixture.componentInstance.closes).withContext('the host decides what closes').toBe(0);
   });
 
+  // MtgEngine#418: "CARD DETAILS" here beside "Save card details" in the card modal. The
+  // button reads in sentence case at the control label type, like every other action.
+  it('sets Card details in the control label type, not the dialog caps', async () => {
+    const { dialog } = await render();
+    const details = dialog.querySelector<HTMLButtonElement>('.qty-sheet-details')!;
+    const style = getComputedStyle(details);
+    const root = getComputedStyle(document.documentElement);
+    expect(style.textTransform).toBe('none');
+    expect(style.letterSpacing).toBe('normal');
+    expect(style.fontWeight).toBe(root.getPropertyValue('--ctl-font-weight').trim());
+    expect(style.fontSize).toBe(root.getPropertyValue('--ctl-font-size').trim());
+    expect(style.borderRadius).toBe(root.getPropertyValue('--ctl-radius').trim());
+  });
+
   // The sheet sits on <body>, so a host's own nested styles cannot reach the controls it
   // projects; the sheet sizes them itself. The strip's 22px buttons become finger-sized.
   it('makes the projected strip controls 44px targets', async () => {

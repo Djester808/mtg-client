@@ -129,6 +129,11 @@ export class CardFilters {
   }
 
   get hasAny(): boolean {
+    return this.hasFacets || !!this.query.trim();
+  }
+
+  /** Any filter other than the name search: facets, set, finish, tag and the rest. */
+  get hasFacets(): boolean {
     return (
       !!this.location ||
       !!this.finish ||
@@ -140,8 +145,7 @@ export class CardFilters {
       this.types.size > 0 ||
       this.rarities.size > 0 ||
       this.cmc !== null ||
-      this.set !== null ||
-      !!this.query.trim()
+      this.set !== null
     );
   }
 

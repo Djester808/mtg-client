@@ -46,7 +46,7 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
     signedIn: true,
   });
   await page.locator('app-card-tile .ct-art > button').first().press('Enter');
-  await page.getByRole('button', { name: 'Owned details' }).click();
+  await page.getByRole('tab', { name: 'Owned details' }).click();
   const trigger = page.getByRole('button', { name: 'Location: Box 0' });
   const search = page.getByRole('combobox', { name: 'Find or create a location' });
   const last = page.getByRole('option', { name: locations[199].name });
