@@ -2,6 +2,13 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/detail-page' as *;
+
+// The right gutter of the narrow bar's box: the 52px that mirrors the controls button while
+// the bar is wide enough for the box to sit at its 460px cap (460 + 2 x 52 = 564, less the
+// 52px already taken on the left), shrinking to 0 as the bar narrows. `cqi` is the bar's own
+// content width, the width the row has to share out.
+$cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
+
 // The filter bar above a card grid.
 //
 // Two layouts, chosen by the bar's *own* width — not the window's, because the search
@@ -232,8 +239,10 @@
   gap: 10px;
   width: 100%;
   min-width: 0;
-  // Room for the floating button, mirrored on the right so the box stays centred.
-  padding: 0 52px;
+  // Room for the floating button on the left. The right gutter mirrors it only while the box
+  // is already at its 460px cap: a narrower bar gives that gutter back to the box, so on a
+  // phone the box fills the row beside the button instead of leaving 52px unused (MtgEngine#525).
+  padding: 0 $cgf-end-gutter 0 52px;
 }
 
 // Why the last query did not run, as wide as the name box and right under it. Secondary
@@ -266,7 +275,7 @@
 .cgf-notice--below-row {
   max-width: calc(460px + 2 * 52px);
   margin: 10px auto 0;
-  padding: 0 52px;
+  padding: 0 $cgf-end-gutter 0 52px;
 }
 
 @container (min-width: 1440px) {
