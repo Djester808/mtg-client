@@ -1,0 +1,235 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { CollectionBulkToolsComponent } from './collection-bulk-tools.component';
+import { CollectionPickerDialogComponent } from '../collection-picker-dialog/collection-picker-dialog.component';
+import { CollectionUndoService } from '../../services/collection-undo.service';
+import { saveAuth, clearAuth } from '../../services/auth-storage';
+import { CollectionCardDto } from '../../models/collection.models';
+
+// mtg-client#125 review: the Edit dialog is one of the page's dialogs (the Move picker's
+// frame), its Undo is the page's one undo banner, and it says when it is working.
+describe('CollectionBulkToolsComponent dialog', () => {
+  let fixture: ComponentFixture<CollectionBulkToolsComponent>;
+  let http: HttpTestingController;
+  let opener: HTMLButtonElement;
+  let done: HTMLButtonElement;
+
+  const el = () => document.querySelector('.bulk-panel') as HTMLElement;
+  const submit = () => el().querySelector('button[type=submit]') as HTMLButtonElement;
+  const settle = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  const choose = async (action: string) => {
+    (document.querySelector('#bulk-' + action) as HTMLButtonElement).click();
+    await settle();
+  };
+
+  function row(id: string, tags: string[]): CollectionCardDto {
+    return { id, oracleId: id, scryfallId: id, quantity: 1, quantityFoil: 0, tags } as never;
+  }
+
+  async function open(ids = ['r1', 'r2'], cards: CollectionCardDto[] = []) {
+    fixture = TestBed.createComponent(CollectionBulkToolsComponent);
+    fixture.componentRef.setInput('collectionId', 'col');
+    fixture.componentRef.setInput('selectedIds', new Set(ids));
+    fixture.componentRef.setInput('cards', cards);
+    opener.focus();
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    http
+      .match((r) => r.url.endsWith('/filter-choices'))
+      .forEach((r) => r.flush({ types: [], tags: [] }));
+  }
+
+  beforeEach(() => {
+    saveAuth('token', 'Owner');
+    TestBed.configureTestingModule({
+      imports: [CollectionBulkToolsComponent, CollectionPickerDialogComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    opener = document.createElement('button');
+    opener.className = 'select-edit-btn';
+    done = document.createElement('button');
+    done.className = 'select-done';
+    document.body.append(opener, done);
+  });
+  afterEach(() => {
+    clearAuth();
+    fixture?.destroy();
+    opener.remove();
+    done.remove();
+    TestBed.inject(CollectionUndoService).hide();
+    // Switching away from Add tag cancels its tag list request; only live ones are answered.
+    http
+      .match((r) => r.url.endsWith('/filter-choices'))
+      .filter((r) => !r.cancelled)
+      .forEach((r) => r.flush({ types: [], tags: [] }));
+    // An edit answered without its rows makes the owned counts reload.
+    http.match('/api/collections/owned').forEach((r) => r.flush([]));
+    http.verify();
+  });
+
+  it('starts on the chosen tab, not the icon-only Close', async () => {
+    await open();
+    expect(document.activeElement?.id).toBe('bulk-tag');
+  });
+
+  it('offers Undo in the shared banner, naming what changed, and keeps no notice of its own', async () => {
+    await open();
+    await choose('remove');
+    submit().click();
+    http.expectOne('/api/collections/col/cards/bulk').flush({
+      undoToken: 'undo-1',
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      affected: 2,
+    });
+    await settle();
+    const offer = TestBed.inject(CollectionUndoService).offer();
+    expect(offer?.token).toBe('undo-1');
+    expect(offer?.label).toBe('Removed 2 cards');
+    expect(offer?.undoneLabel).toBe('Bulk edit undone.');
+    expect(offer?.collections).toEqual(['col']);
+    expect(offer?.kind).toBe('remove');
+    expect(offer?.owner).toBe('Owner');
+    expect(document.querySelector('.bulk-undo-notice')).toBeNull();
+  });
+
+  it('names each kind of edit in its undo offer', async () => {
+    const labels: string[] = [];
+    await open(['r1'], [row('r1', ['Trade'])]);
+    for (const [action, expected] of [
+      ['tag', 'Added tag “Keep” to 1 card'],
+      ['untag', 'Removed tag “Trade” from 1 card'],
+      ['condition', 'Set 1 card to LP'],
+    ]) {
+      fixture.componentRef.setInput('open', true);
+      await settle();
+      await choose(action);
+      const page = fixture.componentInstance;
+      page.tag = action === 'tag' ? 'Keep' : 'Trade';
+      page.condition = 'LP';
+      page.apply();
+      http
+        .expectOne('/api/collections/col/cards/bulk')
+        .flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
+      labels.push(TestBed.inject(CollectionUndoService).offer()!.label!);
+      expect(labels.at(-1)).toBe(expected);
+      expect(TestBed.inject(CollectionUndoService).offer()!.kind).toBe('edit');
+      fixture.componentRef.setInput('open', false);
+      await settle();
+    }
+    // No condition chosen: the banner names it the way the picker does.
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    await choose('condition');
+    fixture.componentInstance.condition = '';
+    fixture.componentInstance.apply();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
+    expect(TestBed.inject(CollectionUndoService).offer()!.label).toBe('Set 1 card to Unspecified');
+  });
+
+  it('shows the action as loading and the form as busy while the request runs', async () => {
+    await open();
+    await choose('condition');
+    submit().focus();
+    submit().click();
+    await settle();
+    expect(submit().classList).toContain('is-loading');
+    expect(el().getAttribute('aria-busy')).toBe('true');
+    // A disabled button drops keyboard focus to the page; the busy action keeps it.
+    expect(document.activeElement).toBe(submit());
+    expect(submit().getAttribute('aria-disabled')).toBe('true');
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush(null, { status: 503, statusText: 'Offline' });
+    await settle();
+    expect(submit().classList).not.toContain('is-loading');
+    expect(el().getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('returns focus to Edit… on Cancel and to Done after an edit clears the selection', async () => {
+    await open();
+    (el().querySelector('.bulk-cancel') as HTMLButtonElement).click();
+    fixture.componentRef.setInput('open', false);
+    await settle();
+    expect(document.activeElement).toBe(opener);
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    await choose('condition');
+    submit().click();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 2 });
+    opener.disabled = true;
+    fixture.componentRef.setInput('open', false);
+    await settle();
+    expect(document.activeElement).toBe(done);
+  });
+
+  it('keeps Cancel and the action outside the part that scrolls', async () => {
+    const tags = Array.from({ length: 12 }, (_, i) => 'tag ' + i);
+    await open(['r1'], [row('r1', tags)]);
+    await choose('untag');
+    const body = el().querySelector('.bulk-body') as HTMLElement;
+    const footer = el().querySelector('.bulk-actions') as HTMLElement;
+    expect(getComputedStyle(body).overflowY).toBe('auto');
+    expect(body.contains(footer)).toBeFalse();
+    expect(body.contains(el().querySelector('.choices'))).toBeTrue();
+    // A short window: the panel shrinks to fit and only the body scrolls.
+    el().style.maxHeight = '260px';
+    await settle();
+    const panel = el().getBoundingClientRect();
+    const cancel = footer.querySelector('.bulk-cancel')!.getBoundingClientRect();
+    expect(cancel.bottom).toBeLessThanOrEqual(panel.bottom);
+    expect(cancel.top).toBeGreaterThanOrEqual(panel.top);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  });
+
+  it('gives a one-letter tag chip a square target at least the control height', async () => {
+    await open(['r1'], [row('r1', ['x', '12'])]);
+    await choose('untag');
+    const chips = Array.from(el().querySelectorAll<HTMLElement>('.choices button'));
+    const ctl = parseFloat(getComputedStyle(chips[0]).minHeight);
+    expect(ctl).toBeGreaterThanOrEqual(36);
+    // Layout size, not the rect: the panel's entrance scale may still be running.
+    for (const chip of chips) {
+      expect(chip.offsetWidth).toBeGreaterThanOrEqual(ctl);
+      expect(chip.offsetHeight).toBeGreaterThanOrEqual(ctl);
+    }
+  });
+
+  it('wears the same overlay and panel as the Move dialog', async () => {
+    const panel = [
+      'borderTopLeftRadius',
+      'backgroundColor',
+      'borderTopColor',
+      'boxShadow',
+    ] as const;
+    const overlay = ['backgroundColor', 'backdropFilter'] as const;
+    const title = ['fontSize', 'fontWeight', 'textTransform'] as const;
+    const read = (frame: string, back: string) => {
+      const box = getComputedStyle(document.querySelector(frame)!);
+      const shade = getComputedStyle(document.querySelector(back)!);
+      const head = getComputedStyle(document.querySelector(frame + ' h2')!);
+      return [
+        ...panel.map((p) => box[p]),
+        ...overlay.map((p) => shade[p]),
+        ...title.map((p) => head[p]),
+      ];
+    };
+    await open();
+    // A new fixture removes the previous root, so read the Edit dialog first.
+    const edit = read('.bulk-panel', '.bulk-overlay');
+    const picker = TestBed.createComponent(CollectionPickerDialogComponent);
+    picker.detectChanges();
+    expect(edit).toEqual(read('.picker-modal', '.picker-overlay'));
+    expect(edit[0]).toBe('14px');
+    picker.destroy();
+  });
+});

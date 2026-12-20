@@ -113,6 +113,14 @@ describe('Binder name suggestions', () => {
     expect(list.classList.contains('above')).toBeFalse();
   });
 
+  it('spends Escape on an open list only, so Select mode under it stays on', () => {
+    type('c');
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+    expect(key('Escape')).toBeTrue();
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+    expect(key('Escape')).toBeFalse();
+  });
+
   it('wraps either way, reopens after Escape, and confirms the selected row', () => {
     type(' c ');
     expect(selected()).toBeNull();

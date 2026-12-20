@@ -1,3 +1,4 @@
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/dialog' as *;
 
@@ -144,9 +145,9 @@
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  // A destination is never cut off: a long binder name wraps (MtgEngine#82).
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .picker-target-count {
@@ -188,17 +189,15 @@
   @include dialog-actions;
 }
 
-.picker-cancel,
-.picker-confirm {
-  @include dialog-action-btn;
-}
-
+// The page's control buttons, the same pair the Edit dialog beside it uses. _dialog.scss
+// still draws the older gold action buttons (styles/_dialog.scss is #410's to change).
 .picker-cancel {
-  @include dialog-cancel;
+  @include ctl-button;
 }
 
 .picker-confirm {
-  @include dialog-confirm;
+  @include ctl-button(primary);
+  white-space: normal;
 }
 
 .picker-field {
@@ -228,4 +227,78 @@
 .picker-error {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
+}
+
+.picker-bulk {
+  .picker-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .picker-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .picker-header {
+    padding-block: 6px;
+  }
+  .picker-search {
+    min-height: 44px;
+    input {
+      font-size: calc(16px * var(--text-scale, 1));
+    }
+  }
+  .picker-targets {
+    max-height: 340px;
+    min-height: 60px;
+  }
+  .picker-target {
+    flex-shrink: 0;
+    align-items: flex-start;
+    scroll-margin-block: 4px;
+    input {
+      accent-color: var(--gold);
+      width: 18px;
+      height: 18px;
+      margin: 8px 0 0;
+      flex: none;
+    }
+    &:focus-within {
+      outline: 2px solid var(--gold);
+      outline-offset: -2px;
+    }
+  }
+  .picker-target-cover.no-cover {
+    background: linear-gradient(135deg, var(--gold-glow), var(--bg-raised));
+    display: grid;
+    place-items: center;
+    color: var(--gold);
+  }
+  .picker-target-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: calc(14px * var(--text-scale, 1));
+  }
+  .picker-target-count {
+    font-size: calc(12px * var(--text-scale, 1));
+    color: var(--text-secondary);
+  }
+  .picker-actions {
+    flex-wrap: wrap;
+    margin-top: 12px;
+    align-items: center;
+  }
+  .picker-confirm {
+    max-width: 100%;
+    span {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+  }
+  .picker-empty {
+    overflow-wrap: anywhere;
+  }
 }
