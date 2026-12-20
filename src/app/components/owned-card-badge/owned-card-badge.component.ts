@@ -8,7 +8,7 @@ import { CollectionOwnershipService } from '../../services/collection-ownership.
   template:
     '<span *ngIf="ownership.count(oracleId,printing) as count">Owned across collections: {{count.normal+count.foil+count.etched}} <small>({{count.normal}} normal, {{count.foil}} foil, {{count.etched}} etched)</small></span>',
   styles: [
-    ':host{display:block;color:var(--text-secondary);font-size:calc(11px * var(--text-scale,1));overflow-wrap:anywhere;}small{font:inherit;}',
+    ':host{display:block;color:var(--text-secondary);font-size:calc(var(--type-min) * var(--text-scale,1));overflow-wrap:anywhere;}small{font:inherit;}',
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

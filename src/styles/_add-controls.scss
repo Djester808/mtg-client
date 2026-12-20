@@ -260,6 +260,8 @@
     @include icon-action-btn;
     @include icon-action-btn-labeled;
     @include icon-action-btn-add-accent;
+    // The control label size, as every other button in the modal (MtgEngine#471).
+    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
 
     &--remove {
       @include icon-action-btn-remove;

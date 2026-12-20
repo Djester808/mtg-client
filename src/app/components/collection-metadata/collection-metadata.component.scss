@@ -69,9 +69,15 @@
   small {
     color: var(--text-secondary);
   }
+  // Never wider than its column: at large text on a phone the label wraps at its space, and
+  // the button grows taller past --ctl-h rather than running off the sheet.
   .cm-manage {
     @include ctl-button;
     align-self: flex-start;
+    max-width: 100%;
+    white-space: normal;
+    text-align: start;
+    padding-block: 4px;
   }
 
   // ---- Errors: the danger colour with an icon, never colour alone ----

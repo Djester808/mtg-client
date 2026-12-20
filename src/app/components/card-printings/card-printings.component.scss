@@ -121,9 +121,9 @@
 }
 
 .is-also-owned .chip-select {
-  border-color: #5b8dd9;
-  background: rgba(91, 141, 217, 0.1);
-  box-shadow: 0 0 0 1px rgba(91, 141, 217, 0.3);
+  border-color: var(--owned-other);
+  background: var(--owned-other-10);
+  box-shadow: 0 0 0 1px var(--owned-other-30);
 }
 
 .is-viewed.is-owned .chip-select {
@@ -135,7 +135,7 @@
 .is-viewed.is-also-owned .chip-select {
   box-shadow:
     0 0 0 2px rgba(255, 255, 255, 0.4),
-    0 0 0 3px #5b8dd9;
+    0 0 0 3px var(--owned-other);
 }
 
 .chip-thumb {
@@ -191,9 +191,9 @@
   color: #ffffff;
 }
 
-// White on it is 4.5:1 or more over any art; the old rgb(91 141 217) gave 3.5:1.
+// White on it is 4.5:1 or more over any art; the edge blue, --owned-other, gave 3.5:1.
 .is-also-owned .chip-owned-banner {
-  background: rgba(47, 94, 168, 0.92);
+  background: var(--owned-other-fill);
 }
 
 // The flip sits over the thumb's lower right corner: the thumb is centred in the chip, 7 px

@@ -193,4 +193,42 @@ describe('CardPricesPanelComponent', () => {
     component.toggleView();
     expect(component.view).toBe('chart');
   });
+
+  // MtgEngine#556: the range is the segmented control; its thumb sits under the pressed option.
+  it('moves the range choice and its thumb with the option pressed', () => {
+    component.printings = [makePrinting()];
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const group = el.querySelector<HTMLElement>('[role="group"]')!;
+    const option = (label: string) =>
+      Array.from(group.querySelectorAll('button')).find((b) => b.textContent!.trim() === label)!;
+    const pressed = () =>
+      Array.from(group.querySelectorAll('button[aria-pressed="true"]')).map((b) =>
+        b.textContent!.trim(),
+      );
+    expect(group.getAttribute('aria-label')).toBe('Price history range');
+    expect(pressed()).toEqual(['90D']);
+    expect(group.style.getPropertyValue('--seg-index')).toBe('2');
+    for (const [label, index] of [
+      ['7D', '0'],
+      ['All', '4'],
+    ]) {
+      option(label).click();
+      fixture.detectChanges();
+      expect(pressed()).toEqual([label]);
+      expect(group.style.getPropertyValue('--seg-index')).toBe(index);
+    }
+  });
+
+  it('marks the table toggle pressed while the table shows', () => {
+    fixture.detectChanges();
+    const toggle = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[aria-label="Show as table"]',
+    )!;
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(component.view).toBe('table');
+  });
 });

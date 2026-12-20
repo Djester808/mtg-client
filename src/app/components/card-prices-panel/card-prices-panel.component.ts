@@ -140,6 +140,11 @@ export class CardPricesPanelComponent implements OnInit, OnChanges, OnDestroy {
 
   // ---- History ---------------------------------------------------------
 
+  /** Where the chosen range sits in PRICE_RANGES: the segmented control's thumb follows it. */
+  get rangeIndex(): number {
+    return this.PRICE_RANGES.findIndex((r) => r.days === this.rangeDays);
+  }
+
   selectRange(days: number): void {
     if (days === this.rangeDays) return;
     this.rangeDays = days;
