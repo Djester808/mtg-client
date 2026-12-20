@@ -82,7 +82,7 @@ describe('Owned metadata and bulk editing', () => {
     const page = fixture.componentInstance;
     page.tag = 'Trade';
     page.apply();
-    expect(api.bulk).toHaveBeenCalledWith('collection', ['one', 'two'], 'tag', 'Trade', null);
+    expect(api.bulk).toHaveBeenCalledWith('collection', ['one', 'two'], 'tag', 'Trade', null, null);
     // The page's one undo banner carries the offer (MtgEngine#441), and drops it at expiry.
     const undo = TestBed.inject(CollectionUndoService);
     expect(undo.offer()?.token).toBe('token');

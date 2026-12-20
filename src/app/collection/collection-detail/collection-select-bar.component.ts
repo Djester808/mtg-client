@@ -9,10 +9,12 @@ import {
   EventEmitter,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 
 @Component({
   selector: 'app-collection-select-bar',
   standalone: true,
+  imports: [NeedsConnectionDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './collection-select-bar.component.html',
   styleUrls: ['./collection-select-bar.component.scss'],
