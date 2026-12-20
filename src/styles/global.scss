@@ -4726,39 +4726,11 @@ app-deck-detail {
 
   .chart-section-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-  }
-
-  .chart-type-toggle {
-    display: flex;
-    gap: 2px;
-    margin-left: auto;
-  }
-
-  .ctt-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-dim);
-    font-size: calc(11px * var(--text-scale, 1));
-    cursor: pointer;
-    transition:
-      background 0.15s,
-      color 0.15s;
-    &:hover {
-      background: var(--bg-raised);
-      color: var(--text-primary);
-    }
-    &.is-active {
-      background: var(--bg-raised);
-      color: var(--accent-text);
-    }
+    // At large text the title fills the drawer; the switch drops under it, on the right.
+    gap: 4px 8px;
   }
 
   .stats-header,
