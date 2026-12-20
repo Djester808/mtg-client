@@ -235,7 +235,11 @@ describe('ForumDetailComponent — getGroups', () => {
 // ── viewMode ──────────────────────────────────────────────────────────────────
 
 describe('ForumDetailComponent — viewMode', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  // Signed out, a layout or sort choice is kept on the device. Only these specs choose one.
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.removeItem('pref.guest.display');
+  });
 
   it('defaults to list view', async () => {
     const { component } = await setup();
@@ -259,6 +263,16 @@ describe('ForumDetailComponent — viewMode', () => {
     component.setViewMode('visual');
     component.setViewMode('list');
     expect(component.viewMode).toBe('list');
+  });
+
+  it('restores a signed-out layout and sort on the next visit', async () => {
+    const first = await setup();
+    first.component.setViewMode('text');
+    first.component.setSortMode('cmc');
+    TestBed.resetTestingModule();
+    const { component } = await setup();
+    expect(component.viewMode).toBe('text');
+    expect(component.sortMode).toBe('cmc');
   });
 });
 

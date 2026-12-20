@@ -216,15 +216,84 @@ describe('Account display preferences', () => {
     expect(JSON.parse(localStorage.getItem('pref.display.alice')!)).toEqual(first);
   });
 
-  it('leaves signed-out use local to the screen without adopting legacy settings', () => {
-    clearAuth();
-    localStorage.setItem('collection-zoom', '1.25');
-    let value: object | undefined;
-    service.load().subscribe((p) => (value = p));
-    expect(value).toEqual({});
-    service.save({ deckLayout: 'list' });
-    http.expectNone(url);
-    expect(localStorage.getItem('collection-zoom')).toBe('1.25');
+  describe('signed out', () => {
+    // Outside the 'pref.display.<owner>' namespace so no username can claim it.
+    const guest = 'pref.guest.display';
+    beforeEach(() => clearAuth());
+    afterEach(() => localStorage.removeItem(guest));
+
+    function reload() {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting()],
+      });
+      service = TestBed.inject(PreferencesApiService);
+      http = TestBed.inject(HttpTestingController);
+    }
+
+    it('keeps a chosen forum layout and sort across a reload and never sends them', () => {
+      service.save({ forumLayout: 'text', forumSort: 'cmc' });
+      reload();
+      let value: object | undefined;
+      service.load().subscribe((p) => (value = p));
+      expect(value).toEqual({ forumLayout: 'text', forumSort: 'cmc' });
+      http.expectNone(url);
+    });
+
+    it('merges each change into the device choice and drops unrecognized values', () => {
+      service.save({ forumLayout: 'text' });
+      service.save({ forumSort: 'type' });
+      service.save({ forumLayout: 'grid' as 'text' });
+      reload();
+      let value: object | undefined;
+      service.load().subscribe((p) => (value = p));
+      expect(value).toEqual({ forumLayout: 'text', forumSort: 'type' });
+    });
+
+    it('does not adopt legacy settings', () => {
+      localStorage.setItem('collection-zoom', '1.25');
+      let value: object | undefined;
+      service.load().subscribe((p) => (value = p));
+      expect(value).toEqual({});
+      expect(localStorage.getItem('collection-zoom')).toBe('1.25');
+    });
+
+    it('lets the account win on sign-in and does not import the device choice', () => {
+      service.save({ forumLayout: 'text', forumSort: 'cmc' });
+      saveAuth('token-a', 'Alice', true);
+      expect(read({ forumLayout: 'list' })).toEqual({ forumLayout: 'list' });
+      expect(read({})).toEqual({});
+      expect(JSON.parse(localStorage.getItem(guest)!)).toEqual({
+        forumLayout: 'text',
+        forumSort: 'cmc',
+      });
+    });
+
+    it('never hands an account choice to the visitor or to the next account', () => {
+      saveAuth('token-a', 'Alice', true);
+      read({});
+      service.save({ forumLayout: 'text', forumSort: 'cmc' });
+      put({ forumLayout: 'text', forumSort: 'cmc' });
+      clearAuth();
+      let value: object | undefined;
+      service.load().subscribe((p) => (value = p));
+      expect(value).toEqual({});
+      expect(localStorage.getItem(guest)).toBeNull();
+      saveAuth('token-b', 'Bob', true);
+      expect(read({})).toEqual({});
+    });
+
+    it('returns to the device choice after sign-out without the account values', () => {
+      service.save({ forumLayout: 'visual' });
+      saveAuth('token-a', 'Alice', true);
+      read({ forumLayout: 'text' });
+      clearAuth();
+      let value: object | undefined;
+      service.load().subscribe((p) => (value = p));
+      expect(value).toEqual({ forumLayout: 'visual' });
+      service.save({ forumSort: 'name' });
+      http.expectNone(url);
+    });
   });
 
   it('lets later changes proceed after a stalled read or write', fakeAsync(() => {
