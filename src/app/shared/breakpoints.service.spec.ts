@@ -45,6 +45,27 @@ describe('SHORT_LANDSCAPE_QUERY', () => {
       .toBeFalse();
   });
 
+  it('is the question the stylesheet asks: short-landscape() compiles to exactly this query', () => {
+    // The rail's own rules and the template's choice of parent must flip on the same pixel, so
+    // the query here is checked against the compiled global styles, not against restated numbers.
+    const asked = matchMedia(SHORT_LANDSCAPE_QUERY).media;
+    /** A sheet's rules, or none for one from another origin, which cannot be read. */
+    const rules = (sheet: CSSStyleSheet): CSSRule[] => {
+      try {
+        return Array.from(sheet.cssRules);
+      } catch {
+        return [];
+      }
+    };
+    const compiled = Array.from(document.styleSheets)
+      .flatMap(rules)
+      .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule);
+    expect(compiled.length).toBeGreaterThan(0);
+    expect(compiled.some((rule) => rule.media.mediaText === asked))
+      .withContext(`no @media rule reads "${asked}"`)
+      .toBeTrue();
+  });
+
   it('does not hold for a phone held upright', async () => {
     expect(await matchesAt(SHORT_LANDSCAPE_QUERY, 375, 667)).toBeFalse();
   });
