@@ -7,15 +7,9 @@ import { InViewDirective } from './in-view.directive';
   standalone: true,
   imports: [InViewDirective],
   template: `
-    <div #root class="root" style="height: 100px; overflow-y: auto">
+    <div class="root" style="height: 100px; overflow-y: auto">
       <div style="height: 200px"></div>
-      <div
-        class="target"
-        style="height: 50px"
-        appInView
-        [inViewRoot]="root"
-        (inViewChange)="seen.push($event)"
-      ></div>
+      <div class="target" style="height: 50px" appInView (inViewChange)="seen.push($event)"></div>
       <div style="height: 200px"></div>
     </div>
   `,
@@ -71,13 +65,24 @@ describe('InViewDirective', () => {
     expect(fixture.componentInstance.seen).toEqual([false, true, false]);
   });
 
-  it('stops reporting once destroyed', async () => {
-    await scrollTo(150);
-    const seen = fixture.componentInstance.seen;
-    fixture.destroy(); // takes the target out of the page, which a live observer reports
-    await frames();
-    await frames();
-    expect(seen).toEqual([false, true]);
+  it('stops watching its element when destroyed', () => {
+    // The browser's observer is the boundary: a stand-in records what is being watched.
+    const watching = new Set<Element>();
+    class StandIn {
+      observe = (el: Element) => watching.add(el);
+      disconnect = () => watching.clear();
+    }
+    const real = window.IntersectionObserver;
+    window.IntersectionObserver = StandIn as unknown as typeof IntersectionObserver;
+    try {
+      const watched = TestBed.createComponent(HostComponent);
+      watched.detectChanges();
+      expect([...watching]).toEqual([watched.nativeElement.querySelector('.target')]);
+      watched.destroy();
+      expect(watching.size).toBe(0);
+    } finally {
+      window.IntersectionObserver = real;
+    }
   });
 
   it("emits inside Angular's zone, so an OnPush parent can mark itself for check", async () => {

@@ -2,7 +2,6 @@ import {
   Directive,
   ElementRef,
   EventEmitter,
-  Input,
   NgZone,
   OnDestroy,
   OnInit,
@@ -10,23 +9,21 @@ import {
 } from '@angular/core';
 
 /**
- * Says whether any part of the host is inside `inViewRoot` (an ancestor; the viewport when
- * null), clipped by every scroll container between them. It emits once when observation starts
- * and then only on a change, inside Angular's zone, so an OnPush parent can mark itself for check.
+ * Says whether any part of the host is on screen, clipped by every scroll container it sits in.
+ * It emits once when observation starts and then each time the answer changes, inside Angular's
+ * zone (the observer's callback runs outside it), so the parent's view updates.
  *
- * The card modal uses it to pin a compact title bar once its hero has scrolled out of the
- * sheet (MtgEngine#490).
+ * The card modal uses it to pin a compact title bar once its art has scrolled out of the sheet
+ * (MtgEngine#490).
  */
 @Directive({
   selector: '[appInView]',
   standalone: true,
 })
 export class InViewDirective implements OnInit, OnDestroy {
-  @Input() inViewRoot: HTMLElement | null = null;
   @Output() readonly inViewChange = new EventEmitter<boolean>();
 
-  private observer?: IntersectionObserver;
-  private last?: boolean;
+  private observer!: IntersectionObserver;
 
   constructor(
     private readonly el: ElementRef<HTMLElement>,
@@ -34,19 +31,14 @@ export class InViewDirective implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.observer = new IntersectionObserver(
-      (entries) => {
-        const inView = entries[entries.length - 1].isIntersecting;
-        if (inView === this.last) return;
-        this.last = inView;
-        this.zone.run(() => this.inViewChange.emit(inView));
-      },
-      { root: this.inViewRoot },
-    );
+    this.observer = new IntersectionObserver((entries) => {
+      const inView = entries[entries.length - 1].isIntersecting;
+      this.zone.run(() => this.inViewChange.emit(inView));
+    });
     this.observer.observe(this.el.nativeElement);
   }
 
   ngOnDestroy(): void {
-    this.observer?.disconnect();
+    this.observer.disconnect();
   }
 }

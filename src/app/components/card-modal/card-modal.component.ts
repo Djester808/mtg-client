@@ -212,9 +212,9 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    */
   heroOut = false;
 
+  /** Bound to the art column's (inViewChange); a template listener marks this view for check. */
   onHeroInView(inView: boolean): void {
     this.heroOut = !inView;
-    this.cdr.markForCheck();
   }
 
   /** Must match the .card-modal.is-closing animation duration in the SCSS. */

@@ -675,6 +675,14 @@ describe('CardModalComponent', () => {
 
   // MtgEngine#490: the art column's in-view report (an IntersectionObserver, the boundary)
   // drives the class the stylesheet shows the compact title bar under.
+  it('opens with the art in place: no compact bar before the observer first reports', () => {
+    const fresh = TestBed.createComponent(CardModalComponent);
+    fresh.componentInstance.card = makeCard();
+    fresh.detectChanges();
+    expect(fresh.nativeElement.querySelector('.card-modal').classList).not.toContain('is-hero-out');
+    fresh.destroy();
+  });
+
   it('marks the sheet hero-out while its art column is out of view, and clears it on return', () => {
     const artCol = fixture.debugElement.query(By.directive(InViewDirective));
     expect(artCol.nativeElement.classList).toContain('modal-art-col');

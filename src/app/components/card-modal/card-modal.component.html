@@ -19,7 +19,6 @@
   [style.width.px]="box.width"
   [style.height.px]="box.height"
   (click)="$event.stopPropagation()"
-  #dialog
 >
   <!-- The compact title bar (MtgEngine#490). On the sheet at large text the title bar scrolls
        away with the art, and this bar slides in once the art has left, so the card's name and
@@ -66,12 +65,7 @@
   <!-- Two-column body -->
   <div class="modal-body">
     <!-- Left: card art + optional host-page controls above and below it -->
-    <div
-      class="modal-art-col"
-      appInView
-      [inViewRoot]="dialog"
-      (inViewChange)="onHeroInView($event)"
-    >
+    <div class="modal-art-col" appInView (inViewChange)="onHeroInView($event)">
       <ng-content select="[extra-top]"></ng-content>
       <div
         class="modal-art"
