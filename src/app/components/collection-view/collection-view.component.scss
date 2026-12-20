@@ -96,6 +96,10 @@ small {
   font-size: 0.95em;
   font-weight: 400;
 }
+// A hint under its control keeps the label's 4 px step; it touched the Layout segment.
+div > small {
+  margin-top: 4px;
+}
 header button,
 footer button,
 .zoom-btn,

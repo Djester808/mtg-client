@@ -98,6 +98,10 @@ function measure(page: Page) {
       top: box.top,
       header: text('header button'),
       footer: text('footer button'),
+      // The hint under Layout sits a 4 px step below its control, as each label sits above.
+      hintGap:
+        panel.querySelector('.layout-line + small')!.getBoundingClientRect().top -
+        panel.querySelector('.layout-line')!.getBoundingClientRect().bottom,
       nativeSelects: panel.querySelectorAll('select').length,
       selects: panel.querySelectorAll('app-select-menu .asm-btn').length,
       overflow: document.documentElement.scrollWidth - innerWidth,
@@ -140,6 +144,7 @@ for (const project of ['desktop-1280', 'se-375']) {
       }
       expect.soft(m.header, `${at}: header actions`).toEqual(['Done']);
       expect.soft(m.footer, `${at}: footer actions`).toEqual(['Reset view']);
+      expect.soft(m.hintGap, `${at}: hint under Layout`).toBeCloseTo(4, 0);
       expect.soft(m.nativeSelects, `${at}: native selects`).toBe(0);
       expect.soft(m.selects, `${at}: app selects`).toBe(2);
       expect.soft(m.overflow, `${at}: page overflow`).toBe(0);
