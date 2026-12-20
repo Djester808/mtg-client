@@ -55,6 +55,40 @@ async function tabTo(page: Page, stop: Locator, where = '') {
   throw new Error(`${where}Tab never reached the card row; focus went: ${trail.join(' > ')}`);
 }
 
+/**
+ * The row content the focused stop's ring paints over. The ring is drawn inside the stop: the
+ * outline (offset inward) and the inset shadow make a band as deep as the shadow's spread, and
+ * the text view's count and the list's mana cost sit flush with the row's sides. Each text is
+ * measured by its glyphs (a Range), each other child by its box.
+ */
+const ringOverlaps = (stop: Locator) =>
+  stop.evaluate((button) => {
+    const s = getComputedStyle(button);
+    // An outline offset inward by n px covers the stop's outer n px; an inset shadow, its spread.
+    const shadow = /inset/.test(s.boxShadow) ? s.boxShadow.match(/(-?[\d.]+)px/g) : null;
+    const band = Math.max(
+      -parseFloat(s.outlineOffset),
+      shadow ? parseFloat(shadow[shadow.length - 1]) : 0,
+    );
+    const b = button.getBoundingClientRect();
+    const hits: string[] = [];
+    for (const child of Array.from(button.parentElement!.children)) {
+      if (child === button) continue;
+      const range = document.createRange();
+      range.selectNodeContents(child);
+      const box = child.children.length
+        ? child.getBoundingClientRect()
+        : range.getBoundingClientRect();
+      if (!box.width) continue;
+      const gaps = [box.left - b.left, b.right - box.right];
+      if (gaps.some((g) => g < band - 0.5))
+        hits.push(
+          `${child.className}: ${gaps.map((g) => g.toFixed(1)).join(' / ')} px from a ${band} px ring`,
+        );
+    }
+    return hits;
+  });
+
 const modal = (page: Page) => page.locator('.card-modal');
 const focusedName = (page: Page) =>
   page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? null);
@@ -115,6 +149,7 @@ test.describe('forum post card rows from the keyboard', () => {
       .getByRole('button', { name: NAMES[0], exact: true });
     await tabTo(page, stop);
     await expect(stop, 'Tab lands on the first text row').toBeFocused();
+    expect(await ringOverlaps(stop), 'the ring paints over nothing').toEqual([]);
     await page.keyboard.press('Enter');
     await expect(modal(page)).toContainText(NAMES[0]);
     await page.keyboard.press('Escape');
@@ -152,8 +187,8 @@ test.describe('forum post card rows from the keyboard', () => {
           return {
             outline: s.outlineStyle,
             outlineWidth: parseFloat(s.outlineWidth),
-            covers: [b.left - r.left, b.top - r.top, r.right - b.right, r.bottom - b.bottom].map(
-              (d) => Math.abs(d) < 0.5,
+            covers: [r.left - b.left, r.top - b.top, b.right - r.right, b.bottom - r.bottom].map(
+              (d) => d > -0.5,
             ),
           };
         });
@@ -165,6 +200,7 @@ test.describe('forum post card rows from the keyboard', () => {
           true,
           true,
         ]);
+        expect(await ringOverlaps(stop), `${where}: the ring paints over nothing`).toEqual([]);
         await capture(page, `forum-row-focus-${width}-${scale! * 100}`, row);
         await page.keyboard.press('Enter');
         await expect(modal(page), `${where}: Enter opens the card`).toBeVisible();
