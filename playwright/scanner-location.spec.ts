@@ -101,7 +101,14 @@ class Shutter {
   }
 }
 
-async function answer(page: Page, adds: Record<string, unknown>[], shutter = new Shutter()) {
+async function answer(
+  page: Page,
+  adds: Record<string, unknown>[],
+  shutter = new Shutter(),
+  kind = 'collection',
+) {
+  // The page's own list, answered here (not from the shared fixture) so it can be a wishlist.
+  await page.route('**/api/collections/*/query', (r) => r.fulfill({ json: { ...binder, kind } }));
   for (const [url, json] of [
     ['**/api/preferences', {}],
     ['**/api/collections/owned', []],
@@ -126,17 +133,25 @@ async function answer(page: Page, adds: Record<string, unknown>[], shutter = new
 }
 
 /** From the camera preview: the scanner scans the steady outline on its own; add the result. */
-async function scanAndAdd(page: Page, shutter: Shutter) {
+async function scanAndAdd(
+  page: Page,
+  shutter: Shutter,
+  target: 'Collection' | 'Wishlist' = 'Collection',
+  beforeAdd?: () => Promise<unknown>,
+) {
   shutter.release();
   const scanner = page.getByRole('dialog', { name: 'Scan Card' });
-  const add = scanner.getByRole('button', { name: 'Add to Collection' });
+  const add = scanner.getByRole('button', { name: 'Add to ' + target });
   await expect(add).toBeVisible({ timeout: 15000 });
   // Reachable: the review scrolls inside the modal, which never runs past the screen.
   await add.scrollIntoViewIfNeeded();
   // 0.99: the scroll position lands on a fractional pixel at some widths.
   await expect(add).toBeInViewport({ ratio: 0.99 });
+  await beforeAdd?.();
   await add.click();
-  await expect(scanner.getByRole('status')).toHaveText('Lightning Bolt added.');
+  await expect(scanner.getByRole('status')).toHaveText(
+    `Lightning Bolt added to ${target.toLowerCase()}.`,
+  );
 }
 
 for (const size of SIZES) {
@@ -201,7 +216,7 @@ for (const size of SIZES) {
       await shot('3-chosen');
 
       await scanner.getByRole('button', { name: 'Open Camera' }).click();
-      await scanAndAdd(page, shutter);
+      await scanAndAdd(page, shutter, 'Collection', () => shot('3b-review'));
       // The session goes on, in the same box, and the next card goes there too.
       await expect(chosen).toBeVisible();
       // Not settle(): the camera badge pulses for as long as the preview is open.
@@ -222,6 +237,51 @@ for (const size of SIZES) {
       await expect(scanner).toHaveCount(0);
       await open();
       await expect(chip).toBeVisible();
+      noUnansweredApi(api);
+    });
+  }
+}
+
+// MtgEngine#543: on a wishlist the scanner says wishlist (button and status line), and has no
+// "Filing into" row. Measured at the narrowest and widest sizes, with text at 200%.
+for (const size of [SIZES[0], SIZES[3]]) {
+  for (const scale of [1, 2]) {
+    test(`names the wishlist on the add button and status at ${size.width} px${scale > 1 ? ' at 200% text' : ''}`, async ({
+      page,
+      context,
+    }, info) => {
+      const desktop = size.width >= 1280;
+      test.skip(
+        info.project.name !== (desktop ? 'desktop-1280' : 'se-375'),
+        'one phone project drives the narrow widths',
+      );
+      await page.setViewportSize(size);
+      await page.addInitScript(fakeCamera);
+      const adds: Record<string, unknown>[] = [];
+      const shutter = new Shutter();
+      await answer(page, adds, shutter, 'wishlist');
+      const api = await openRoute(page, context, route);
+      if (scale > 1)
+        await page.evaluate(
+          (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
+          scale,
+        );
+      await page.getByRole('button', { name: 'Scan', exact: true }).click();
+      const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+      await expect(scanner.getByText('Filing into')).toHaveCount(0);
+      await scanner.getByRole('button', { name: 'Open Camera' }).click();
+      await scanAndAdd(page, shutter, 'Wishlist', () =>
+        page.screenshot({
+          path: info.outputPath(`wishlist-${size.width}-x${scale}-review.png`),
+        }),
+      );
+      await expect(scanner.getByRole('button', { name: 'Add to Collection' })).toHaveCount(0);
+      expect(adds).toHaveLength(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+      await page.waitForTimeout(300);
+      await page.screenshot({
+        path: info.outputPath(`wishlist-${size.width}-x${scale}-added.png`),
+      });
       noUnansweredApi(api);
     });
   }

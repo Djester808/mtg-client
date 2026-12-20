@@ -164,7 +164,8 @@
           <i class="bi bi-arrow-repeat"></i> Scan Again
         </button>
         <button class="scan-btn primary" (click)="confirm()">
-          <i class="bi bi-plus-circle"></i> Add to Collection
+          <i class="bi bi-plus-circle"></i> Add to
+          {{ target === 'wishlist' ? 'Wishlist' : 'Collection' }}
         </button>
       </div>
     </div>

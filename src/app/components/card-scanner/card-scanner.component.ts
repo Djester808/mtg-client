@@ -24,7 +24,7 @@ import { buildTypeLine, normalizeCollectorNumber } from '../../utils/card.utils'
 import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { LocationSelectComponent } from '../location-select/location-select.component';
-import { ScannerSession } from './scanner-session';
+import { ScanTarget, ScannerSession } from './scanner-session';
 
 type ScanState = 'idle' | 'previewing' | 'result' | 'error';
 
@@ -77,6 +77,8 @@ export class CardScannerComponent implements OnDestroy {
   @Output() cardFound = new EventEmitter<ScannedCard>();
   /** The target can hold a location (not a wishlist): the session offers "Filing into". */
   @Input() canFile = false;
+  /** What the page's list is called: names the add button and the session's "added" line. */
+  @Input() target: ScanTarget = 'collection';
   readonly session = inject(ScannerSession);
 
   readonly finishes: readonly { value: CardFinish; label: string }[] = [
@@ -554,7 +556,7 @@ export class CardScannerComponent implements OnDestroy {
     const storageLocationId = this.session.location();
     this.cardFound.emit({ oracleId, scryfallId, finish: this.finish, storageLocationId });
     // The session goes on: back to the camera for the next card, into the same location.
-    this.session.sent(name);
+    this.session.sent(name, this.target);
     this.retry();
   }
 
