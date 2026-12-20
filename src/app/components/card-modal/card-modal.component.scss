@@ -263,7 +263,9 @@
 // touch, #374) do not fit one row: the chip took the name's whole width and pushed the close
 // button 8 px off the screen. The name keeps at least 120 px whatever the date's length, and
 // the chip goes to a second row whenever it does not fit beside that. 120 px still leaves the
-// first row room for Move to… and the close button at 320 px (284 px of bar: 120 + 147).
+// first row room for Move to… and the close button at 320 px (284 px of bar: 120 + 162, with
+// the actions' own 8 px gap before the close button). When larger text still wraps them, they
+// stay at the right edge, so the close button keeps its corner.
 @include upto($bp-phone) {
   .modal-drag {
     flex-wrap: wrap;
@@ -272,6 +274,14 @@
 
   .modal-drag-name {
     min-width: 120px;
+  }
+
+  .modal-title-actions {
+    margin-left: auto;
+
+    .modal-close-btn {
+      margin-left: 0;
+    }
   }
 
   .modal-added-chip {

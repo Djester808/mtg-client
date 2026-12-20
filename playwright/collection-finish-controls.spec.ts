@@ -33,7 +33,7 @@ test('finish actions stay in the art column and leave Save reachable at large te
     signedIn: true,
   });
   await page.locator('app-card-tile .ct-art > button').first().press('Enter');
-  await page.getByRole('button', { name: 'Owned details' }).click();
+  await page.getByRole('tab', { name: 'Owned details' }).click();
   const save = page.locator('app-collection-metadata button[type=submit]');
   await expect(save).toBeAttached();
   const actions = page.locator('.modal-btn-pair .modal-action-btn');
