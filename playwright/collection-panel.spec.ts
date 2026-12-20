@@ -613,8 +613,22 @@ test('packs desktop Filters into 670 px with two rows of three fields in reading
           .map((f) => f.name),
         duplicatesInFooter: dup.top >= footer.top && dup.bottom <= footer.bottom,
         overflow: panel.scrollWidth - panel.clientWidth,
+        // MtgEngine#502: the popover frame from the control tokens, as the View popover.
+        // A probe resolves each token to its computed form for the comparison.
+        frame: (() => {
+          const s = getComputedStyle(panel);
+          const probe = document.createElement('div');
+          probe.style.borderRadius = 'var(--ctl-radius)';
+          probe.style.boxShadow = 'var(--ctl-popover-shadow)';
+          document.body.append(probe);
+          const t = getComputedStyle(probe);
+          const tokens = [t.borderTopLeftRadius, t.boxShadow];
+          probe.remove();
+          return { drawn: [s.borderTopLeftRadius, s.boxShadow], tokens };
+        })(),
       };
     });
+    expect.soft(g.frame.drawn, `${width}: radius and shadow`).toEqual(g.frame.tokens);
     expect.soft(g.width, `${width}: panel width`).toBeLessThanOrEqual(670);
     expect.soft(g.rows, `${width}: fields per row`).toEqual([3, 3]);
     expect

@@ -83,8 +83,9 @@ button:not(.ctl-switch, .search-mode) {
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--ctl-border);
-  border-radius: 14px;
-  box-shadow: 0 14px 36px #0009;
+  // The View popover's frame: the bar's two popovers wear one look (MtgEngine#502).
+  border-radius: var(--ctl-radius);
+  box-shadow: var(--ctl-popover-shadow);
   background: var(--bg-surface);
   color: var(--text-primary);
   font: 600 calc(13px * var(--text-scale, 1))/1.35 var(--font-body);
@@ -119,8 +120,9 @@ footer {
 }
 .footer-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 footer [role='status'],
 small {
