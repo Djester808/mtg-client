@@ -210,23 +210,19 @@
   border-radius: 999px;
   background: var(--bg-surface);
   font-family: var(--font-body);
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-dim);
   white-space: nowrap;
   flex-shrink: 0;
 
   .bi {
-    font-size: calc(9px * var(--text-scale, 1));
-    opacity: 0.7;
+    font-size: calc(12px * var(--text-scale, 1));
   }
 }
 
+// Sentence case, like the rest of the modal's labels (MtgEngine#418).
 .modal-added-label {
-  font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-secondary);
 }
 
@@ -267,7 +263,9 @@
 // touch, #374) do not fit one row: the chip took the name's whole width and pushed the close
 // button 8 px off the screen. The name keeps at least 120 px whatever the date's length, and
 // the chip goes to a second row whenever it does not fit beside that. 120 px still leaves the
-// first row room for Move to… and the close button at 320 px (284 px of bar: 120 + 147).
+// first row room for Move to… and the close button at 320 px (284 px of bar: 120 + 162, with
+// the actions' own 8 px gap before the close button). When larger text still wraps them, they
+// stay at the right edge, so the close button keeps its corner.
 @include upto($bp-phone) {
   .modal-drag {
     flex-wrap: wrap;
@@ -278,9 +276,26 @@
     min-width: 120px;
   }
 
+  .modal-title-actions {
+    margin-left: auto;
+
+    .modal-close-btn {
+      margin-left: 0;
+    }
+  }
+
+  // At 200 % text the chip alone is wider than a 320 px bar; it wraps inside itself rather
+  // than running off the edge with the time cut off, and takes the control radius so two
+  // lines do not swell into a stadium.
   .modal-added-chip {
     order: 1;
     margin: 0;
+    max-width: 100%;
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    row-gap: 0;
+    white-space: normal;
+    border-radius: var(--ctl-radius);
   }
 }
 
@@ -624,44 +639,63 @@
   opacity: 0.7;
 }
 
-// Wrap the row before a focused tab can pan the sheet and its notes sideways.
+// Wrap the row before a focused tab can pan the sheet and its notes sideways. A wrapped tab
+// keeps its own width: growing to fill the row stretched a lone "Owned details" and its
+// underline across the whole sheet (MtgEngine#415).
 .modal-info-tabs {
   display: flex;
   flex-wrap: wrap;
   flex-shrink: 0;
-  gap: 2px;
-  margin-top: 10px;
+  gap: 4px;
+  margin-top: 8px;
   border-bottom: 1px solid var(--border-dim);
 }
 
+// The control label type (600, 13 px; 14 px on a phone), in sentence case like every button.
 .modal-info-tab {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   min-height: var(--ctl-h);
   scroll-margin-block: 4px;
+  padding: 0 var(--ctl-pad-x);
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  color: var(--text-dim);
+  color: var(--text-secondary);
   cursor: pointer;
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 5px 12px 7px;
+  font-family: var(--font-body);
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-weight: var(--ctl-font-weight);
   margin-bottom: -1px;
   transition:
-    color 0.15s,
-    border-color 0.15s;
+    color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out);
 
-  &:hover:not(.is-active) {
-    color: var(--text-secondary);
-    border-bottom-color: var(--border-subtle);
+  @include can-hover {
+    &:hover:not(.is-active) {
+      color: var(--text-primary);
+      border-bottom-color: var(--border-subtle);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   &.is-active {
     color: var(--accent-text);
     border-bottom-color: var(--gold);
+  }
+}
+
+.modal-info-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 }
 
@@ -794,13 +828,13 @@
   padding-top: 10px;
 }
 
-.modal-legalities-header {
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+// The modal's section titles (Format legality, Printings): one type, in sentence case.
+.modal-legalities-header,
+.modal-printings-header {
+  font-family: var(--font-body);
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-weight: var(--ctl-font-weight);
+  color: var(--text-secondary);
   margin-bottom: 8px;
 }
 
@@ -989,13 +1023,6 @@
 }
 
 .modal-printings-header {
-  font-family: var(--font-display);
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  margin-bottom: 8px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1009,8 +1036,6 @@
 .modal-printings-loading {
   font-style: italic;
   font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
   animation: pulse-text 1.2s ease-in-out infinite;
 }
 
@@ -1230,10 +1255,6 @@
   // instead of six, and this file sits on its 16KB budget.
   .modal-close-btn {
     padding: 14px 15px;
-  }
-
-  .modal-info-tab {
-    padding: 14px 12px;
   }
 
   // 41x42 measured — short by two or three pixels, which is the most annoying way to miss

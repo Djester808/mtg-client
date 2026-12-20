@@ -2,6 +2,7 @@
 @use '../../../styles/dialog' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/add-controls' as *;
+@use '../../../styles/controls' as *;
 
 // The scrim is the dialog's own; only where the panel sits differs. A sheet rides the
 // bottom edge, where the thumb that tapped the tile already is.
@@ -120,8 +121,9 @@
 }
 
 .qty-sheet-details {
-  @include dialog-action-btn;
-  @include dialog-cancel;
+  // The shared button, not the dialog's caps action: sentence case like "Save card details"
+  // in the card modal (MtgEngine#418). 44 px: the sheet is a touch surface.
+  @include ctl-button;
   width: 100%;
   min-height: $tap-min;
 }
