@@ -3361,41 +3361,43 @@ app-deck-detail {
   // ---- List-view text rows ---------------------------------
 
   .list-row {
-    min-width: max-content;
+    // The row fits its column and wraps, rather than pinning itself at max-content and
+    // scrolling the whole board sideways (MtgEngine#586).
+    min-width: 0;
     box-sizing: border-box;
     padding: calc(2px * var(--card-zoom, 1)) calc(8px * var(--card-zoom, 1));
     gap: calc(6px * var(--card-zoom, 1));
-    min-height: calc(24px * var(--card-zoom, 1));
+    // The row holds the - / + buttons, --ctl-h square, so it is at least that tall (MtgEngine#586).
+    min-height: max(var(--ctl-h), calc(24px * var(--card-zoom, 1)));
+    // At large text the mana cost and the buttons drop to a second line rather than crush the name.
+    flex-wrap: wrap;
+    row-gap: 0;
 
-    // The row is a tap target, 24 px tall by touch before (MtgEngine#551). A mouse on a wide
-    // window keeps the compact row; the zoom still raises it past the floor.
-    @include touch {
-      min-height: max(#{$tap-min}, calc(24px * var(--card-zoom, 1)));
-    }
-    @include upto($bp-phone) {
-      min-height: max(#{$tap-min}, calc(24px * var(--card-zoom, 1)));
-    }
-
+    // The row is a tap target, 24 px tall by touch before (MtgEngine#551): --ctl-h is 44 px there.
     &:hover .list-actions {
       opacity: 1;
     }
   }
 
+  // Row type is the type floor (--type-min, 12 px) on the text setting; the card zoom only grows it.
   .list-qty {
     font-family: var(--font-display);
-    font-size: calc(10px * var(--card-zoom, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--card-zoom, 1)));
     font-weight: 700;
     color: var(--text-dim);
-    min-width: calc(14px * var(--card-zoom, 1));
+    min-width: 2ch;
     text-align: right;
     flex-shrink: 0;
   }
 
   .list-name {
     font-family: var(--font-body);
-    font-size: calc(11px * var(--card-zoom, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--card-zoom, 1)));
     color: var(--text-primary);
-    white-space: nowrap;
+    // A name wraps, and keeps room for twelve characters before the mana cost moves down.
+    flex: 1 1 12ch;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .list-mana {
@@ -3408,13 +3410,25 @@ app-deck-detail {
   .list-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     flex-shrink: 0;
+    margin-left: auto;
     opacity: 0;
     transition: opacity 0.12s;
+
+    // A touch screen has no hover, so the buttons are drawn at rest there; a mouse shows them on
+    // hover, and a key shows them whenever focus is anywhere in the row.
+    @include touch {
+      opacity: 1;
+    }
+
+    &:focus-within {
+      opacity: 1;
+    }
   }
 
   .list-btn {
+    @include ctl-square;
     background: none;
     border: 1px solid var(--border-subtle);
     border-radius: 4px;
@@ -3423,12 +3437,15 @@ app-deck-detail {
     font-size: calc(13px * var(--text-scale, 1));
     font-weight: 700;
     line-height: 1;
-    width: 20px;
-    height: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
     transition: all 0.12s;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
 
     &:hover {
       border-color: var(--border-lit);
@@ -6786,11 +6803,6 @@ app-collection-detail .card-tile {
 
   // ---- Deck list view fits the screen ----
   //
-  // Rows pinned themselves at max-content width, so the whole board scrolled sideways.
-  app-deck-detail .list-row {
-    min-width: 0;
-  }
-
   // The full-bleed trick (-24px margins against a 24px page gutter) overflows once the
   // phone gutter is smaller than 24.
   app-deck-detail .board-row {
@@ -6997,15 +7009,13 @@ app-collection-detail .card-tile {
     padding-inline: 12px;
     gap: 8px;
 
-    .card-info,
-    .list-name {
+    .card-info {
       flex: 1 1 auto;
       min-width: 0;
     }
 
     .card-name,
-    .card-type,
-    .list-name {
+    .card-type {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
