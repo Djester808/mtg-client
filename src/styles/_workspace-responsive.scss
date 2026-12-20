@@ -491,6 +491,19 @@
         grid-column: 1 / -1;
         grid-row: 2;
       }
+      // Beside the rail the cards' column is phone-wide (400px at 667 x 375), so it takes a
+      // phone's gutter, not the desktop's 24px a side. With 24px the board switch was 352px,
+      // half a pixel under its 39ch short-names step in DejaVu Sans, so it stacked three
+      // rows high and pushed the first card below the bottom edge.
+      // The board row bleeds over that gutter to draw its rule edge to edge, so it bleeds by
+      // the new one.
+      app-deck-detail > .detail-shell > .detail-body .groups-area {
+        padding-inline: var(--space-2);
+        > .board-row {
+          margin-inline: calc(-1 * var(--space-2));
+          padding-inline: var(--space-2);
+        }
+      }
       // In the rail Export and Publish stacked at the right edge beside a lone "+ tag". They
       // take a row of their own under the tags, sharing it, one over the other only when
       // large text will not fit both.
