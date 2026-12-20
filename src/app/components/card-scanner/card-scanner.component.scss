@@ -9,12 +9,16 @@
 // blurred than a form dialog: the page behind a camera is noise.
 .scanner-overlay {
   @include dialog-overlay;
-  background: rgba(0, 0, 0, 0.65);
+  background: var(--scrim-60);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
 
 .scanner-modal {
+  // The two text sizes of the dialog: the control size (13 px, 14 on a phone) and the type
+  // floor (12 px). Nothing in the scanner is set under the floor (MtgEngine#559).
+  --scan-text: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  --scan-small: calc(var(--type-min) * var(--text-scale, 1));
   position: relative;
   z-index: 1;
   width: min(680px, 96vw);
@@ -24,10 +28,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(200, 160, 80, 0.3) transparent;
-  background: #131210;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
+  scrollbar-color: var(--border-subtle) transparent;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-dim);
+  border-radius: var(--ctl-popover-radius);
   display: flex;
   flex-direction: column;
 
@@ -47,12 +51,12 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid var(--border-dim);
 }
 
 .scanner-title {
   font-family: var(--font-display);
-  font-size: calc(14px * var(--text-scale, 1));
+  font-size: var(--scan-text);
   font-weight: 700;
   color: var(--accent-text);
   margin: 0;
@@ -61,24 +65,12 @@
   gap: 8px;
 }
 
+// The shared square control, quiet inside the window: the card modal's close (MtgEngine#424).
+// 36 px with a mouse, 44 px on touch.
 .scanner-close {
-  width: $tap-min;
-  height: $tap-min;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  color: var(--text-secondary);
-  font-size: calc(18px * var(--text-scale, 1));
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    color 0.15s,
-    border-color 0.15s;
-
-  &:hover {
-    color: var(--text-primary);
-    border-color: rgba(255, 255, 255, 0.25);
-  }
+  @include ctl-button(quiet);
+  @include ctl-square;
+  font-size: calc(var(--ctl-glyph-size) * var(--text-scale, 1));
 }
 
 // "Filing into": the session's location, under the title (MtgEngine#438). The picker takes the
@@ -99,14 +91,14 @@
 
 .session-label {
   // The size of the control it names, so the two read as one line.
-  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-size: var(--scan-text);
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .session-note {
   margin: 0;
-  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-size: var(--scan-text);
   line-height: 1.45;
   color: var(--accent-text);
   overflow-wrap: anywhere;
@@ -143,7 +135,7 @@
 }
 
 .scanner-hint {
-  font-size: calc(13px * var(--text-scale, 1));
+  font-size: var(--scan-text);
   color: var(--text-secondary);
   text-align: center;
   margin: 0;
@@ -152,17 +144,18 @@
 
   &.scan-status {
     color: var(--accent-text);
-    font-size: calc(12px * var(--text-scale, 1));
+    font-size: var(--scan-small);
   }
 }
 
+// A glyph, twice the control glyph size.
 .state-icon {
-  font-size: calc(40px * var(--text-scale, 1));
+  font-size: calc(2 * var(--ctl-glyph-size) * var(--text-scale, 1));
   &.warn {
     color: var(--accent-text);
   }
   &.error {
-    color: #e05252;
+    color: var(--danger-text);
   }
 }
 
@@ -173,7 +166,7 @@
   width: 100%;
   border-radius: 8px;
   overflow: hidden;
-  background: #000;
+  background: var(--bg-void);
   aspect-ratio: 16 / 9;
 }
 
@@ -201,11 +194,11 @@
   bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--scrim-80);
+  border: 1px solid var(--ctl-border);
   border-radius: 20px;
-  color: var(--text-dim);
-  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-secondary);
+  font-size: var(--scan-small);
   font-weight: 600;
   padding: 5px 14px;
   display: flex;
@@ -217,13 +210,13 @@
     border-color 0.2s;
 
   &.detected {
-    color: #7db87d;
-    border-color: rgba(125, 184, 125, 0.4);
+    color: var(--pill-ink);
+    border-color: var(--pill-border);
   }
 
   &.scanning {
     color: var(--accent-text);
-    border-color: rgba(184, 0, 224, 0.4);
+    border-color: var(--accent-40);
 
     i {
       animation: spin 1s linear infinite;
@@ -256,10 +249,10 @@
   position: absolute;
   top: 8px;
   right: 8px;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--scrim-80);
   border-radius: 10px;
-  color: var(--text-dim);
-  font-size: calc(10px * var(--text-scale, 1));
+  color: var(--text-secondary);
+  @include ctl-caption;
   padding: 3px 8px;
 }
 
@@ -292,7 +285,7 @@
   width: 140px;
   border-radius: 8px;
   flex-shrink: 0;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 4px 20px var(--scrim-80);
 }
 
 .result-info {
@@ -302,7 +295,7 @@
 }
 
 .result-detected {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: var(--scan-small);
   color: var(--text-dim);
   margin: 0 0 8px;
 
@@ -322,7 +315,7 @@
 
 .result-name {
   font-family: var(--font-display);
-  font-size: calc(16px * var(--text-scale, 1));
+  font-size: calc(var(--ctl-glyph-size) * var(--text-scale, 1));
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -332,23 +325,23 @@
 }
 
 .result-type {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: var(--scan-small);
   color: var(--text-secondary);
   margin: 0 0 6px;
   font-style: italic;
 }
 
 .result-oracle {
-  font-size: calc(12px * var(--text-scale, 1));
-  color: #c8c0b0;
+  font-size: var(--scan-small);
+  color: var(--text-secondary);
   line-height: 1.55;
   margin: 0 0 6px;
   max-height: 120px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(200, 160, 80, 0.3) transparent;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  scrollbar-color: var(--border-subtle) transparent;
+  border-top: 1px solid var(--border-dim);
+  border-bottom: 1px solid var(--border-dim);
   padding: 6px 0;
 
   p {
@@ -360,7 +353,7 @@
 }
 
 .result-pt {
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: var(--scan-small);
   color: var(--text-primary);
   font-weight: 600;
   margin: 0 0 4px;
@@ -368,13 +361,12 @@
 }
 
 .result-set {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: var(--scan-small);
   color: var(--text-dim);
   margin: 0;
   letter-spacing: 0.05em;
 
   &.muted {
-    color: #4a4035;
     font-style: italic;
   }
 }
@@ -384,15 +376,16 @@
   margin: 8px 0 4px;
 }
 
+// The caption over the printings and over Finish (MtgEngine#559): the shared caption, at the
+// type floor.
 .printing-label {
-  font-size: calc(11px * var(--text-scale, 1));
-  color: #8a7860;
+  @include ctl-caption;
+  color: var(--text-dim);
   margin: 0 0 6px;
-  letter-spacing: 0.04em;
 }
 
 .printing-loading {
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: var(--scan-small);
   color: var(--text-dim);
   font-style: italic;
 }
@@ -403,7 +396,7 @@
   overflow-x: auto;
   padding-bottom: 4px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(200, 160, 80, 0.3) transparent;
+  scrollbar-color: var(--border-subtle) transparent;
 }
 
 .printing-thumb {
@@ -412,14 +405,19 @@
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--bg-raised);
+  border: 1px solid var(--ctl-border);
   border-radius: 4px;
   padding: 3px;
   cursor: pointer;
   transition:
-    border-color 0.15s,
-    background 0.15s;
+    border-color var(--dur-hover) var(--ease-out),
+    background-color var(--dur-hover) var(--ease-out);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 
   img {
     width: 46px;
@@ -429,24 +427,33 @@
     display: block;
   }
 
+  // The chosen printing: a 2 px edge (the box stays the same size) as well as the accent, so
+  // the choice shows without colour, and in forced-colors where the accent is replaced.
   &.selected {
-    border-color: #c8a050;
-    background: rgba(200, 160, 80, 0.12);
+    border-width: 2px;
+    padding: 2px;
+    border-color: var(--accent);
+    background: var(--accent-12);
+
+    @media (forced-colors: active) {
+      border-color: Highlight;
+    }
   }
 
-  &:hover:not(.selected) {
-    border-color: rgba(200, 160, 80, 0.5);
-    background: rgba(255, 255, 255, 0.07);
+  @include can-hover {
+    &:hover:not(.selected) {
+      border-color: var(--ctl-border-hover);
+      background: var(--ctl-hover);
+    }
   }
 }
 
 .printing-set {
+  @include ctl-caption;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: calc(9px * var(--text-scale, 1));
-  color: #8a7860;
-  letter-spacing: 0.05em;
+  color: var(--text-dim);
 }
 
 // The finish of the copy being added: the app's one-of-three segmented control (MtgEngine#546).
@@ -483,7 +490,7 @@
   justify-content: flex-end;
   width: 100%;
   padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--border-dim);
 
   > .scan-btn {
     flex: 0 1 auto;
