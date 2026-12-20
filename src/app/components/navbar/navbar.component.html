@@ -45,7 +45,8 @@
           [size]="24"
         ></app-user-avatar>
         <span
-          class="account-name font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.08em] text-parchment max-w-[120px] overflow-hidden text-ellipsis whitespace-nowrap"
+          class="account-name font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.08em] text-parchment overflow-hidden text-ellipsis whitespace-nowrap"
+          [title]="accountName()"
           >{{ accountName() }}</span
         >
         <span
@@ -93,9 +94,10 @@
     </ng-template>
   </div>
 
-  <!-- Collapsed-width control. Hidden above $bp-nav; it is the only way to reach the
-       links and the account actions below it. -->
+  <!-- Folded-bar control. Shown only while the links and account controls do not fit
+       beside the logo ($nav-folded); it is then the only way to reach them. -->
   <button
+    #menuToggle
     type="button"
     class="nav-toggle"
     (click)="toggleMenu()"
