@@ -198,9 +198,7 @@ test('Cancel, Apply and Remove fit and are whole targets at 320, 375 and 1280, a
       expect(
         await buttons.evaluateAll((all) =>
           all
-            .filter(
-              (b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1,
-            )
+            .filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)
             .map(
               (b) =>
                 `${b.textContent!.trim()} ${b.scrollWidth}x${b.scrollHeight} in ${b.clientWidth}x${b.clientHeight}`,

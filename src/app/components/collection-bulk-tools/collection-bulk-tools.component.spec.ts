@@ -69,6 +69,9 @@ describe('CollectionBulkToolsComponent', () => {
     expect(emitted).toEqual([changes]);
     expect(owned.count('o', 'p')).toEqual({ normal: 3, foil: 0, etched: 0 });
     expect(TestBed.inject(CollectionUndoService).offer()?.label).toBe('Removed 1 card');
+    // Nothing is left working once the remove lands, so no button keeps its spinner.
+    expect(tools.working()).toBeNull();
+    expect(tools.busy()).toBeFalse();
   });
 
   it('asks for the owned counts and the collection again after an undo from the banner', () => {
@@ -134,6 +137,7 @@ describe('CollectionBulkToolsComponent', () => {
 
   it('opens the confirm without sending, and Cancel leaves the selection alone', () => {
     const tools = open('tag');
+    expect(tools.confirmingRemove()).toBeFalse();
     tools.askRemove();
     expect(tools.confirmingRemove()).toBeTrue();
     http.expectNone('/api/collections/col/cards/bulk');

@@ -245,10 +245,16 @@ describe('CollectionBulkToolsComponent dialog', () => {
   it('turns Remove off for an empty or oversized selection', async () => {
     await open([]);
     expect(removeButton().disabled).toBeTrue();
-    fixture.componentRef.setInput('selectedIds', new Set(Array.from({ length: 501 }, (_, i) => 'r' + i)));
+    fixture.componentRef.setInput(
+      'selectedIds',
+      new Set(Array.from({ length: 501 }, (_, i) => 'r' + i)),
+    );
     await settle();
     expect(removeButton().disabled).toBeTrue();
-    fixture.componentRef.setInput('selectedIds', new Set(Array.from({ length: 500 }, (_, i) => 'r' + i)));
+    fixture.componentRef.setInput(
+      'selectedIds',
+      new Set(Array.from({ length: 500 }, (_, i) => 'r' + i)),
+    );
     await settle();
     expect(removeButton().disabled).toBeFalse();
   });
