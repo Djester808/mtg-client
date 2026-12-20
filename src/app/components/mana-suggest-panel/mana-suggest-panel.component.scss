@@ -40,6 +40,8 @@
 }
 
 .mana-section {
+  // The land count reflows against the section's own width (MtgEngine#604).
+  container-type: inline-size;
   padding: 14px 16px 12px;
   border-bottom: 1px solid var(--border-subtle);
   &:last-child {
@@ -73,6 +75,19 @@
     flex-direction: column;
     align-items: center;
     gap: 3px;
+  }
+
+  // "Recommended" is one word, and at 200% text the two counts, their captions and the arrow
+  // need about 13 body-text ems side by side: a 320 px sheet cut both captions at its edges
+  // (MtgEngine#604). Narrower than that, the counts stack and the arrow points down at the
+  // target. `em` is the section's own size: body text at the reader's setting.
+  @container (width < 14em) {
+    flex-direction: column;
+    gap: 8px;
+
+    > i {
+      transform: rotate(90deg);
+    }
   }
 }
 
@@ -160,20 +175,24 @@
   }
 }
 
+// The two figures after each bar line up from row to row at the widest value they hold, and
+// grow with the text: fixed 32 and 44 px boxes drew "100%" over "~31" at 200% (MtgEngine#604).
+.mana-color-pct,
+.mana-color-rec {
+  min-width: 4.5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
 .mana-color-pct {
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
-  width: 32px;
-  text-align: right;
-  flex-shrink: 0;
 }
 
 .mana-color-rec {
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 600;
-  width: 44px;
-  text-align: right;
-  flex-shrink: 0;
 }
 
 .mana-color-note {

@@ -1,5 +1,6 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/safe-area' as *;
 
@@ -30,14 +31,30 @@
 
 // ---- Commander bar ------------------------------------------------
 
+// The commander and Generate share a line when the commander's whole name fits beside the
+// button; otherwise Generate takes a full-width line of its own under the commander, and the
+// name gets the bar's width to wrap in. At 320 px and 200% text the old single row cut the name
+// to "S..." and wrapped "Commander · 1 cards in deck" to four lines (MtgEngine#604).
 .sugg-commander {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   padding: 8px 16px;
   background: var(--bg-raised);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
+}
+
+// The art and the name: one item, so the art never wraps away from the name. Its basis is
+// its unwrapped width, which is what decides whether Generate still fits beside it. On a
+// shared line it takes (almost) all the free space; the button keeps its own size.
+.sugg-cmdr-id {
+  flex: 1000 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 // Was a 36px square crop of the whole card, which framed the type line rather than the
@@ -47,49 +64,39 @@
 }
 
 .sugg-cmdr-info {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 
+// A card name is never cut: it wraps between words, and a word wider than the bar (a long
+// one-word name at a large text size) breaks inside, as `title-fit` allows for a title.
 .sugg-cmdr-name {
   font-family: var(--font-display);
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .sugg-cmdr-sub {
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
+  // Two even lines when it wraps: at 200% in the desktop drawer "deck" sat alone on the second.
+  text-wrap: balance;
 }
 
+// The drawer's primary action, in the shared control (MtgEngine#614): `--ctl-h` tall (44 px
+// with a finger, 36 with a mouse) where it was 26, and white on the accent where #1a1a1a on it
+// read at 3.4:1.
 .sugg-generate-btn {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  background: var(--gold);
-  color: #1a1a1a;
-  border: none;
-  border-radius: 6px;
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 600;
-  cursor: pointer;
-  transition: filter 0.15s;
-  &:hover:not(:disabled) {
-    filter: brightness(1.1);
-  }
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
+  @include ctl-button(primary);
+  @include ctl-wrap;
+  // Grows only on a line of its own (see .sugg-cmdr-id): a full-width button under the
+  // commander, in reach of the thumb.
+  flex: 1 0 auto;
 }
 
 // ---- Fine-tuning tags ---------------------------------------------
@@ -147,25 +154,20 @@
   }
 }
 
+// The shared field (MtgEngine#614): `--ctl-h` tall where it was 17 px, with the field's own
+// focus ring. The dashed edge keeps it reading as "add one" beside the tags.
 .sugg-tag-input {
-  background: transparent;
-  border: 1px dashed var(--border-subtle);
-  border-radius: 10px;
-  color: var(--text-secondary);
-  font-size: calc(10px * var(--text-scale, 1));
-  padding: 2px 8px;
-  outline: none;
-  width: 60px;
+  @include ctl-field;
+  border-style: dashed;
+  // In characters, so "+ focus" fits at every text size: a 60 px field cut it to "+ foc" at
+  // 200% (MtgEngine#604). Focused, it opens by six characters.
+  width: calc(8ch + 2 * var(--ctl-pad-x) + 2px);
   transition:
-    border-color 0.15s,
-    width 0.2s;
-  &::placeholder {
-    color: var(--text-dim);
-  }
+    border-color var(--dur-hover) var(--ease-out),
+    width 0.2s var(--ease-out);
   &:focus {
     border-color: var(--gold-dim);
-    color: var(--text-primary);
-    width: 100px;
+    width: calc(14ch + 2 * var(--ctl-pad-x) + 2px);
   }
 }
 
