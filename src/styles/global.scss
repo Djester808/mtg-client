@@ -5784,7 +5784,8 @@ app-deck-detail {
   .cp-notes-label {
     @include ctl-caption;
     display: block;
-    color: var(--text-dim);
+    // The same colour as "Second commander" above it: one caption role, one colour.
+    color: var(--text-primary);
     margin-bottom: 8px;
   }
 

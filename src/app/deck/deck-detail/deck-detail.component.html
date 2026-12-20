@@ -1362,12 +1362,23 @@
                     <button
                       class="cp-clear-btn-overlay"
                       appNeedsConnection
-                      (click)="setCommander(null); $event.stopPropagation()"
+                      (click)="askRemoveCommander(cmdr); $event.stopPropagation()"
                       title="Remove commander"
                     >
                       <i class="bi bi-x"></i> Remove
                     </button>
                   </div>
+                  <!-- Remove asks first (the danger button was one tap from taking the
+                       commander off the deck). The card itself stays in the deck. -->
+                  <app-confirm-dialog
+                    *ngIf="removeCommanderTarget as target"
+                    heading="Remove commander?"
+                    [subject]="target.cardDetails?.name ?? target.oracleId"
+                    message="The card stays in the deck. Choose Change to name a commander again."
+                    confirmLabel="Remove commander"
+                    (confirmed)="confirmRemoveCommander()"
+                    (cancelled)="cancelRemoveCommander()"
+                  ></app-confirm-dialog>
                 </ng-container>
                 <ng-template #noCommander>
                   <button

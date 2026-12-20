@@ -22,14 +22,12 @@
   text-transform: none;
 }
 
-/// The caption over a field or a block: the control label's face, case and tracking at the
-/// type floor (`--type-min`, 12 px), never smaller (MtgEngine#521).
+/// The caption over a field or a block: `ctl-label` (face, weight, case, tracking) at the
+/// type floor (`--type-min`, 12 px), never smaller (MtgEngine#521). Only the size differs, so
+/// the label's definition is not written a second time.
 @mixin ctl-caption {
-  font-family: var(--font-body);
+  @include ctl-label;
   font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: var(--ctl-font-weight);
-  letter-spacing: normal;
-  text-transform: none;
 }
 
 /// The frame every control shares: height, border, surface, radius, label, motion.

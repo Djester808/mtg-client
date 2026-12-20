@@ -78,6 +78,7 @@ import { CoverPickerModalComponent } from '../../components/cover-picker-modal/c
 import { DeckSuggestionsPanelComponent } from '../../components/deck-suggestions-panel/deck-suggestions-panel.component';
 import { ManaSuggestPanelComponent } from '../../components/mana-suggest-panel/mana-suggest-panel.component';
 import { DeckRefinePanelComponent } from '../../components/deck-refine-panel/deck-refine-panel.component';
+import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import {
   ExportDialogComponent,
   ExportOption,
@@ -154,6 +155,7 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     OracleSymbolsPipe,
     ScrollEdgesDirective,
     ExportDialogComponent,
+    ConfirmDialogComponent,
     DialogFocusDirective,
     MenuKeysDirective,
     TileQtySheetComponent,
@@ -325,6 +327,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   freeLayoutDirty = false;
   showUnsavedLayoutModal = false;
   showSortResetModal = false;
+  /** The commander waiting on the Remove confirmation, or null when it is closed. */
+  removeCommanderTarget: CollectionCardDto | null = null;
 
   dragSelectBox: { x: number; y: number; w: number; h: number } | null = null;
   isDragSelecting = false;
@@ -3039,6 +3043,22 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.store.dispatch(
       DeckActions.updateDeckMeta({ id: this.deckId, commanderOracleId: oracleId }),
     );
+    this.cdr.markForCheck();
+  }
+
+  /** Remove only opens the question: one tap must not take the commander off the deck. */
+  askRemoveCommander(card: CollectionCardDto): void {
+    this.removeCommanderTarget = card;
+    this.cdr.markForCheck();
+  }
+
+  confirmRemoveCommander(): void {
+    this.removeCommanderTarget = null;
+    this.setCommander(null);
+  }
+
+  cancelRemoveCommander(): void {
+    this.removeCommanderTarget = null;
     this.cdr.markForCheck();
   }
 

@@ -132,3 +132,14 @@ test('every block in the Commander panel starts at one left edge', async ({ page
   for (const { sel, left } of edges.lefts) expect(left, `${sel} left edge`).toBe(first);
   noUnansweredApi(api);
 });
+
+test('the captions over a field share one colour', async ({ page, context }) => {
+  const api = await openPanel(page, context);
+  const colours = await page.evaluate(() =>
+    ['app-secondary-commander .label', '.cp-notes-label'].map(
+      (sel) => getComputedStyle(document.querySelector(sel)!).color,
+    ),
+  );
+  expect(colours[1], 'Notes caption colour matches Second commander').toBe(colours[0]);
+  noUnansweredApi(api);
+});
