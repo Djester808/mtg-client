@@ -305,8 +305,10 @@ $fd-page-width: 1300px;
   margin: 0 auto;
   padding: 12px 24px 28px;
 
+  // `1fr` is minmax(auto, 1fr): a long card name set `nowrap` held the column wider than the
+  // phone, and the mana cost ran off the right edge. minmax(0, 1fr) lets the name ellipsize.
   @media (max-width: 900px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -417,6 +419,15 @@ $fd-page-width: 1300px;
   cursor: pointer;
   transition: color 0.12s;
 
+  // The row opens the card modal, so it is a tap target (MtgEngine#551): 27 px tall before.
+  // A mouse on a wide window keeps the compact row.
+  @include touch {
+    min-height: $tap-min;
+  }
+  @include upto($bp-phone) {
+    min-height: $tap-min;
+  }
+
   &:hover {
     color: var(--accent-text);
   }
@@ -426,7 +437,8 @@ $fd-page-width: 1300px;
 }
 
 .card-qty {
-  width: 18px;
+  // Scales with its own font size, so a two-digit count stays inside its column at 200% text.
+  width: calc(18px * var(--text-scale, 1));
   text-align: right;
   color: var(--text-secondary);
   font-size: calc(12px * var(--text-scale, 1));
