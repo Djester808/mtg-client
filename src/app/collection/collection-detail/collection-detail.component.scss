@@ -658,7 +658,8 @@ app-collection-insights {
     @include ctl-on;
   }
 }
-@container cgf (max-width: 20em) {
+// The narrow bar, in ch so it follows the system font's width (see collection-view).
+@container cgf (max-width: 37ch) {
   .collection-select i {
     display: none;
   }

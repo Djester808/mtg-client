@@ -190,8 +190,8 @@
     [sets]="setOptions"
     (opening)="menuOpen = false; suggOpen = false"
     (changed)="filtersChange.emit()"
+    ><ng-content select="[cgfView]"></ng-content
   ></app-collection-filters>
-  <ng-content select="[cgfView]"></ng-content>
 </div>
 <ng-container
   *ngIf="queryError && showQuery && !ownableTypes"
