@@ -37,7 +37,6 @@
 
 <ul #row class="modal-printings-grid" role="list" aria-label="Printings">
   <li
-    #chip
     class="modal-printing-chip"
     *ngFor="let p of slice; trackBy: byId"
     [class.is-viewed]="p.scryfallId === viewedScryfallId"

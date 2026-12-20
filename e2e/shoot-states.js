@@ -645,6 +645,21 @@ const STATES = [
     },
   },
   {
+    // The modal's Printings strip (MtgEngine#463): its own component, at the foot of the
+    // modal's scroll, so the card-modal capture above never shows it.
+    id: 'card-modal-printings',
+    label: 'Card modal — Printings strip',
+    root: 'app-card-printings',
+    async drive(d) {
+      await STATES.find((state) => state.id === 'card-modal').drive(d);
+      await d.wait(until.elementLocated(By.css('app-card-printings .modal-printing-chip')), 15000);
+      await d.executeScript(
+        "document.querySelector('app-card-printings').scrollIntoView({block:'center'});",
+      );
+      await sleep(500);
+    },
+  },
+  {
     id: 'forum-filters-collapsed',
     label: 'Forum — filters collapsed (default)',
     root: '.forum-filters',

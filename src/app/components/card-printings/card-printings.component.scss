@@ -194,10 +194,11 @@
 }
 
 // The flip sits over the thumb's lower right corner: the thumb is centred in the chip, 7 px
-// (border and padding) below its top. Drawn 24 px (WCAG 2.5.8's floor); on touch its box is
-// the 44 px floor, with the badge in that box's corner.
+// (border and padding) below its top. The badge is drawn 24 px; its box is the app's control
+// size (36 px with a mouse, 44 px on touch or at a phone's width), with the badge in that
+// box's corner, so the flip is as easy to hit as any other control.
 .chip-dfc-badge {
-  --flip-box: 24px;
+  --flip-box: var(--ctl-h);
   position: absolute;
   top: calc(7px + 112px - 4px - var(--flip-box));
   left: calc(50% + 40px - 4px - var(--flip-box));
@@ -213,13 +214,13 @@
   cursor: pointer;
   z-index: 1;
 
+  // The ring goes round the badge the reader sees, not the larger box around it.
   &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible > .chip-dfc-glyph {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-  }
-
-  @include touch {
-    --flip-box: #{$tap-min};
   }
 }
 

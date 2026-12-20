@@ -82,6 +82,7 @@ test('Tab reaches the printings, Enter and Space view one, and the viewed one is
 test('a double-faced printing has its own named flip, outside the chip', async ({
   page,
   context,
+  hasTouch,
 }) => {
   await openFirstCard(page, context, 'collection', twelve);
   const next = strip(page).getByRole('button', { name: 'Next printings' });
@@ -89,6 +90,21 @@ test('a double-faced printing has its own named flip, outside the chip', async (
   const flip = strip(page).getByRole('button', { name: 'Flip MH3 #103' });
   for (let i = 0; i < 4 && !(await flip.count()); i++) await next.press('Enter');
   await expect(flip).toHaveAttribute('aria-pressed', 'false');
+  // A control's size, not the 24 px badge's: 36 px with a mouse, 44 px on touch. Every
+  // corner of that box is the flip's, not the chip's under it.
+  await flip.scrollIntoViewIfNeeded();
+  const box = await flip.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const ours = [
+      [r.left + 1, r.top + 1],
+      [r.right - 1, r.top + 1],
+      [r.left + 1, r.bottom - 1],
+      [r.right - 1, r.bottom - 1],
+    ].every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+    return { side: Math.min(r.width, r.height), ours };
+  });
+  expect(box.side, 'flip target side').toBeGreaterThanOrEqual(hasTouch ? 44 : 36);
+  expect(box.ours, 'the whole target hits the flip').toBe(true);
   await flip.press('Enter');
   await expect(flip).toHaveAttribute('aria-pressed', 'true');
   await expect(strip(page).locator('[aria-current="true"]')).toHaveAccessibleName(/^MH3 #103,/);
