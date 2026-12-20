@@ -1,0 +1,88 @@
+<div class="modal-printings-header">
+  Printings
+  <span class="modal-printings-count" *ngIf="printings.length">({{ printings.length }})</span>
+  <span class="modal-printings-loading" *ngIf="!printings.length">loading…</span>
+  <span class="carousel-page-label" *ngIf="printings.length > CAROUSEL_PAGE">
+    {{ carouselStart + 1 }}–{{ carouselStart + carouselSlice.length }} of {{ printings.length }}
+  </span>
+</div>
+
+<div class="carousel-row">
+  <!-- Paging only exists when the printings run past one page: a lone printing gets no
+       arrows rather than two disabled ones (MtgEngine#417). -->
+  <button
+    type="button"
+    class="carousel-btn"
+    *ngIf="carouselPages"
+    [disabled]="!carouselCanPrev"
+    (click)="carouselPrev()"
+    aria-label="Previous printings"
+    [title]="carouselCanPrev ? 'Previous printings' : 'Showing the first printings'"
+  >
+    <span aria-hidden="true">‹</span>
+  </button>
+
+  <div class="modal-printings-grid">
+    <div
+      class="modal-printing-chip"
+      *ngFor="let p of carouselSlice"
+      [class.is-viewed]="p.scryfallId === viewedScryfallId"
+      [class.is-owned]="p.scryfallId === primaryScryfallId && ownsPrinting(p.scryfallId)"
+      [class.is-also-owned]="p.scryfallId !== primaryScryfallId && ownsPrinting(p.scryfallId)"
+      (click)="printingSelect.emit(p)"
+      [title]="p.setName + (p.collectorNumber ? ' #' + p.collectorNumber : '')"
+    >
+      <div
+        class="chip-thumb"
+        [style.backgroundImage]="
+          flipped && p.scryfallId === viewedScryfallId && p.imageUriNormalBack
+            ? 'url(' + p.imageUriNormalBack + ')'
+            : p.imageUriSmall
+              ? 'url(' + p.imageUriSmall + ')'
+              : 'none'
+        "
+      >
+        <div class="chip-placeholder" *ngIf="!p.imageUriSmall">◈</div>
+        <div class="chip-viewing-banner" *ngIf="p.scryfallId === viewedScryfallId">Viewing</div>
+        <div
+          class="chip-owned-banner"
+          *ngIf="p.scryfallId === primaryScryfallId && ownsPrinting(p.scryfallId)"
+        >
+          <i class="bi bi-check-lg"></i> Owned
+        </div>
+        <div
+          class="chip-also-owned-banner"
+          *ngIf="p.scryfallId !== primaryScryfallId && ownsPrinting(p.scryfallId)"
+        >
+          <i class="bi bi-check-lg"></i> Owned
+        </div>
+        <button
+          class="chip-dfc-badge"
+          *ngIf="p.imageUriNormalBack"
+          [class.is-flipped]="flipped && p.scryfallId === viewedScryfallId"
+          (click)="flipToPrintingBack(p, $event)"
+          title="Flip card"
+        >
+          ⟲
+        </button>
+      </div>
+      <span class="chip-code">
+        <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
+        {{ p.setCode.toUpperCase() }}
+      </span>
+      <span class="chip-num" *ngIf="p.collectorNumber">#{{ p.collectorNumber }}</span>
+    </div>
+  </div>
+
+  <button
+    type="button"
+    class="carousel-btn"
+    *ngIf="carouselPages"
+    [disabled]="!carouselCanNext"
+    (click)="carouselNext()"
+    aria-label="Next printings"
+    [title]="carouselCanNext ? 'Next printings' : 'Showing the last printings'"
+  >
+    <span aria-hidden="true">›</span>
+  </button>
+</div>
