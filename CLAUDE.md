@@ -121,9 +121,15 @@ reason, not only a pixel count (MtgEngine#325).
   look like; an error state or spinner in one is a defect.
 - **Baselines are per platform** (`playwright/snapshots/<platform>/<project>/`). Fonts are
   the system stack, so Windows and Linux render differently. Commit the `win32` set from
-  your machine; the `linux` set comes from CI — the `visual` job uploads the snapshot dir
-  and `test-results/` when it fails, so a missing Linux baseline is collected from the
-  `playwright-results` artifact and committed.
+  your machine; the `linux` set comes from CI — each `visual-shard` job (one per project) uploads
+  the snapshot dir and `test-results/` when it fails, so a missing Linux baseline is collected from
+  that project's `playwright-results-<project>` artifact and committed.
+- **CI runs one runner per project** (MtgEngine#571): the nine `visual-shard (<project>)` jobs run in
+  parallel and the `visual` job aggregates them, so `visual` is still the one check name. The whole
+  suite on one runner took about 51 CPU-minutes (27 minutes with two workers) and hit the 30-minute
+  limit. A new project in `playwright.config.ts` also needs a line in the shard matrix in
+  `.github/workflows/ci.yml`; `visual` fails until it has one. The HTML report is the
+  `playwright-report` artifact, merged from the shards' blobs.
 - **New endpoint on a snapshotted route?** Add its answer to the table in
   `playwright/support/mock-api.ts`, shaped from the DTO in `src/app/models`.
 
