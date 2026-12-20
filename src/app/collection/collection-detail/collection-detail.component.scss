@@ -121,15 +121,17 @@ app-collection-insights {
 .col-group-label {
   overflow-wrap: anywhere;
   font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
+  // A heading is the name as it was typed: location names are user text, and the other
+  // modes' fixed labels read the same way. No recasing, no tracking (MtgEngine#434).
+  // Colour is inherited (--text-primary): `--text` is not a token, so a declaration on it
+  // was a no-op, and removing it keeps this sheet no larger than before (MtgEngine#501).
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text);
 }
 
 .col-group-count {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  font-variant-numeric: tabular-nums;
   color: var(--text-dim);
 }
 
