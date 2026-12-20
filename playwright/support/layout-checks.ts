@@ -74,3 +74,145 @@ export async function noClippedControls(
     `clipped controls ${options.where ?? ''}`,
   ).toEqual([]);
 }
+
+/** One drawn line of a text node: `node` numbers the node, so two lines of one node match. */
+interface TextLine {
+  node: number;
+  text: string;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** What the page reports: the cut text, and every drawn line for the overlap check. */
+interface TextMeasure {
+  cut: string[];
+  lines: TextLine[];
+}
+
+/**
+ * Every line of visible text in `scope`, measured as drawn (MtgEngine#604). Text is cut when a
+ * line runs past the scope's box or the screen (a sheet clips it at its edge), when a box between
+ * it and the scope clips it (an ellipsis, or `overflow: hidden` on a box narrower than its
+ * content), or, for a field, when its value or placeholder is wider than the field.
+ */
+function measureText(page: Page, scope: string, skip: string[] = []): Promise<TextMeasure> {
+  return page.evaluate(
+    ([root, ignore]) => {
+      const host = document.querySelector<HTMLElement>(root)!;
+      const box = host.getBoundingClientRect();
+      const left = Math.max(box.left, 0);
+      const right = Math.min(box.right, window.innerWidth);
+      const cut = new Set<string>();
+      const lines: TextLine[] = [];
+      const short = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 30);
+      const shown = (el: Element) =>
+        !ignore.some((sel) => el.closest(sel)) && el.checkVisibility({ checkVisibilityCSS: true });
+      const outside = (r: DOMRect, from: number, to: number) =>
+        r.left < from - 0.5 || r.right > to + 0.5;
+
+      // The boxes between the text and the scope that clip what runs past them (an ellipsis is
+      // only paint: the text's own box still runs on past the clipping box).
+      const clipsOf = (el: HTMLElement) => {
+        const clips: HTMLElement[] = [];
+        for (let a: HTMLElement | null = el; a && a !== host; a = a.parentElement)
+          if (getComputedStyle(a).overflowX !== 'visible') clips.push(a);
+        return clips;
+      };
+
+      const measureNode = (node: Text, index: number) => {
+        const text = short(node.textContent ?? '');
+        if (!text || !shown(node.parentElement!)) return;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const clips = clipsOf(node.parentElement!);
+        for (const r of Array.from(range.getClientRects()).filter((x) => x.width > 0.5)) {
+          lines.push({
+            node: index,
+            text,
+            left: r.left,
+            right: r.right,
+            top: r.top,
+            bottom: r.bottom,
+          });
+          if (outside(r, left, right))
+            cut.add(`"${text}" ${Math.round(r.left)}..${Math.round(r.right)} runs past the edge`);
+          for (const a of clips) {
+            const inner = a.getBoundingClientRect().left + a.clientLeft;
+            if (outside(r, inner, inner + a.clientWidth))
+              cut.add(
+                `"${text}" cut by ${a.className} content ${a.scrollWidth} > box ${a.clientWidth}`,
+              );
+          }
+        }
+      };
+
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const measureField = (field: HTMLInputElement) => {
+        const value = field.value || field.placeholder;
+        if (!value || !shown(field)) return;
+        const s = getComputedStyle(field);
+        ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+        // The content box, from the border box: an input's clientWidth already leaves the
+        // padding out in Chromium.
+        const room = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce(
+          (w, side) => w - parseFloat(s[side as 'paddingLeft']),
+          field.getBoundingClientRect().width,
+        );
+        const needs = ctx.measureText(value).width;
+        if (needs > room + 0.5)
+          cut.add(`field "${short(value)}" needs ${Math.round(needs)} > room ${Math.round(room)}`);
+      };
+
+      const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      for (let i = 0, node = walker.nextNode(); node; i++, node = walker.nextNode())
+        measureNode(node as Text, i);
+      host.querySelectorAll<HTMLInputElement>('input, textarea').forEach(measureField);
+      return { cut: Array.from(cut), lines };
+    },
+    [scope, skip] as const,
+  );
+}
+
+/**
+ * Pairs of lines from different text nodes drawn over each other: sharing more than 1 px across
+ * and a quarter of the shorter one's height. A glyph box is taller than a tight `line-height`,
+ * so stacked lines may touch by a pixel or two.
+ */
+function overlapsOf(lines: TextLine[]): string[] {
+  const overlaps: string[] = [];
+  lines.forEach((a, i) => {
+    for (const b of lines.slice(i + 1)) {
+      if (a.node === b.node) continue;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 1 && h > Math.min(a.bottom - a.top, b.bottom - b.top) / 4)
+        overlaps.push(`"${a.text}" overlaps "${b.text}" by ${Math.round(w)} x ${Math.round(h)}`);
+    }
+  });
+  return overlaps;
+}
+
+/**
+ * No text in `scope` is cut: no line runs past the scope's box or the screen, no box clips it,
+ * and no field is narrower than what it shows. The message lists each cut text.
+ */
+export async function noCutText(
+  page: Page,
+  scope: string,
+  options: { where?: string; skip?: string[] } = {},
+): Promise<void> {
+  const { cut } = await measureText(page, scope, options.skip);
+  expect(cut, `cut text ${options.where ?? ''}`).toEqual([]);
+}
+
+/** No two lines of text in `scope` are drawn over each other; the message names each pair. */
+export async function noOverlappingText(
+  page: Page,
+  scope: string,
+  options: { where?: string; skip?: string[] } = {},
+): Promise<void> {
+  const { lines } = await measureText(page, scope, options.skip);
+  expect(overlapsOf(lines), `overlapping text ${options.where ?? ''}`).toEqual([]);
+}

@@ -8,7 +8,9 @@ import {
   expect,
   fonts,
   noClippedControls,
+  noCutText,
   noHorizontalScroll,
+  noOverlappingText,
   openEveryDialog,
   openRoute,
   openScreen,
@@ -229,6 +231,50 @@ test.describe('helpers', () => {
     expect(failure, 'a control that fits is not listed').not.toContain('Fits');
     await page.setContent('<main><button>Fits</button></main>');
     await noClippedControls(page, 'main');
+  });
+
+  test('noCutText names text past the edge, under an ellipsis and too wide for its field, and skips what it is told to', async ({
+    page,
+  }) => {
+    await page.setContent(`
+      <main style="width: 200px; overflow: hidden">
+        <p>Fits</p>
+        <p style="white-space: nowrap">A line much wider than its sheet</p>
+        <p style="width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Ellipsis cut</p>
+        <input style="width: 30px; padding: 0" placeholder="+ focus" />
+        <div class="parked"><p style="white-space: nowrap">Parked line much wider than the sheet</p></div>
+      </main>`);
+    const failure = await noCutText(page, 'main', { skip: ['.parked'] }).then(
+      () => 'passed',
+      (e: Error) => e.message,
+    );
+    expect(failure).toMatch(/A line much wider than its she\W+ \d+\.\.\d+ runs past the edge/);
+    expect(failure).toMatch(/Ellipsis cut\W+ cut by\s+content \d+ > box 40/);
+    // 30 px less the field's two 2 px borders.
+    expect(failure).toMatch(/field \W+\+ focus\W+ needs \d+ > room 26/);
+    expect(failure, 'a skipped line is not measured').not.toContain('Parked');
+    expect(failure, 'a line that fits is not listed').not.toContain('Fits');
+    await page.setContent(
+      '<main style="width: 200px"><p>Fits</p><input placeholder="ok" /></main>',
+    );
+    await noCutText(page, 'main');
+  });
+
+  test('noOverlappingText names two lines drawn over each other and passes lines that sit apart', async ({
+    page,
+  }) => {
+    const row = (shift: string) => `
+      <main style="font: 20px/1 sans-serif">
+        <div style="display: flex"><span style="width: 20px; white-space: nowrap">100%</span><span style="margin-left: ${shift}">~31</span></div>
+        <p style="margin: 2px 0 0">Below</p>
+      </main>`;
+    await page.setContent(row('0'));
+    await expect(noOverlappingText(page, 'main', { where: 'at 320' })).rejects.toThrow(
+      /overlapping text at 320[\s\S]*100%\W+ overlaps \W+~31\W+ by \d+ x 2\d/,
+    );
+    // Clear of each other across, and the next line only a hair under the first.
+    await page.setContent(row('40px'));
+    await noOverlappingText(page, 'main');
   });
 
   test('routeFixtures with worstCase puts long, non-Latin and 0 / 1 / 1234 data on the lists and a double-faced card in the binder', async ({

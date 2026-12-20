@@ -7,22 +7,24 @@
 
 <!-- Commander context bar -->
 <div class="sugg-commander" *ngIf="commanderCard">
-  <div
-    class="sugg-card-art-wrap sugg-cmdr-art-wrap"
-    [class.is-loading]="artOf(commanderCard) && !isImageLoaded(artOf(commanderCard))"
-  >
-    <img
-      class="sugg-card-art"
-      *ngIf="artOf(commanderCard) as src"
-      [src]="src"
-      [alt]="commanderCard.name"
-      (load)="onImageSettled(src)"
-      (error)="onImageSettled(src)"
-    />
-  </div>
-  <div class="sugg-cmdr-info">
-    <span class="sugg-cmdr-name">{{ commanderCard.name }}</span>
-    <span class="sugg-cmdr-sub">Commander · {{ deck?.cards?.length ?? 0 }} cards in deck</span>
+  <div class="sugg-cmdr-id">
+    <div
+      class="sugg-card-art-wrap sugg-cmdr-art-wrap"
+      [class.is-loading]="artOf(commanderCard) && !isImageLoaded(artOf(commanderCard))"
+    >
+      <img
+        class="sugg-card-art"
+        *ngIf="artOf(commanderCard) as src"
+        [src]="src"
+        [alt]="commanderCard.name"
+        (load)="onImageSettled(src)"
+        (error)="onImageSettled(src)"
+      />
+    </div>
+    <div class="sugg-cmdr-info">
+      <span class="sugg-cmdr-name">{{ commanderCard.name }}</span>
+      <span class="sugg-cmdr-sub">Commander · {{ deck?.cards?.length ?? 0 }} cards in deck</span>
+    </div>
   </div>
   <button class="sugg-generate-btn" (click)="generate()" [disabled]="loading">
     <i class="bi" [class.bi-arrow-repeat]="!loading" [class.bi-hourglass-split]="loading"></i>
