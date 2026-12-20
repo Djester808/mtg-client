@@ -25,6 +25,19 @@ function headerButtons(page: Page) {
   );
 }
 
+/** What a control button reads as: the same role, whichever control wears it. */
+const readControl = (n: HTMLElement) => {
+  const s = getComputedStyle(n);
+  return {
+    height: n.getBoundingClientRect().height,
+    transform: s.textTransform,
+    spacing: s.letterSpacing,
+    size: s.fontSize,
+    weight: s.fontWeight,
+    clipped: n.scrollWidth > n.clientWidth + 1,
+  };
+};
+
 test('header buttons are control buttons: label, height, radius, primary New Deck', async ({
   page,
   context,
@@ -71,6 +84,14 @@ test('header buttons are control buttons: label, height, radius, primary New Dec
       expect(read.clipped, `${where}: label fits`).toBe(false);
       reads.push(read);
     }
+    // ← Home is in the same row: one label style and one height for the whole header.
+    const home = await page.locator('.list-header .back-btn').evaluate(readControl);
+    const import_ = await imp.evaluate(readControl);
+    expect(home.height, `${at}: ← Home height`).toBeCloseTo(want, 0);
+    expect(home.transform, `${at}: ← Home sentence case`).toBe('none');
+    expect(home.spacing, `${at}: ← Home letter spacing`).toBe('normal');
+    expect(home.size, `${at}: ← Home size`).toBe(import_.size);
+    expect(home.weight, `${at}: ← Home weight`).toBe(import_.weight);
     expect(reads[0].family, `${at}: Import wears the body face`).toBe(
       await page.evaluate(() => getComputedStyle(document.body).fontFamily),
     );
@@ -123,6 +144,21 @@ test('header reflows by whole buttons from 320 to 1920 px, 100% and 200% text', 
             if (n.scrollWidth > n.clientWidth + 1) out.push(`${name}: label clipped`);
             if (Math.abs(r.height - h) > 0.5 && r.height < h) out.push(`${name}: ${r.height} tall`);
           }
+          // On a phone the cluster is the width of the header and its buttons share each row:
+          // none is left a small button alone at the start of a line (New Deck, the primary,
+          // was).
+          if (innerWidth < 640) {
+            const right = document
+              .querySelector('.list-header .header-actions')!
+              .getBoundingClientRect().right;
+            for (const { name, r } of boxes) {
+              const rowEnd = Math.max(
+                ...boxes.filter((o) => Math.abs(o.r.top - r.top) < 1).map((o) => o.r.right),
+              );
+              if (Math.abs(rowEnd - right) > 0.5)
+                out.push(`${name}: its row stops short of the header's edge`);
+            }
+          }
           for (const [i, a] of boxes.entries())
             for (const b of boxes.slice(i + 1))
               if (
@@ -150,6 +186,50 @@ test('header reflows by whole buttons from 320 to 1920 px, 100% and 200% text', 
         { names: NAMES, want },
       );
       for (const f of found) problems.push(`${width}px ${scale * 100}%: ${f}`);
+    }
+  }
+  expect(problems).toEqual([]);
+});
+
+test('empty state: its two buttons are control buttons and fit from 320 to 1920 px', async ({
+  page,
+  context,
+}, info) => {
+  await page.route('**/api/decks', (r) => r.fulfill({ json: [] }));
+  await openRoute(page, context, { ...route, ready: '.empty-state' });
+  const { hasTouch } = info.project.use;
+  const height = page.viewportSize()!.height;
+  const empty = page.locator('.empty-state');
+  const create = empty.getByRole('button', { name: 'New Deck' });
+  const build = empty.getByRole('link', { name: 'Or build one with AI' });
+  const problems: string[] = [];
+  for (const scale of [1, 2]) {
+    await setLook(page, { font: DEJAVU_200.font, scale });
+    for (let width = 320; width <= 1920; width += 160) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      const want = wantHeight(hasTouch, width);
+      const at = `${width}px ${scale * 100}%`;
+      const [c, b] = [await create.evaluate(readControl), await build.evaluate(readControl)];
+      for (const [name, read] of [
+        ['New Deck', c],
+        ['Or build one with AI', b],
+      ] as const) {
+        if (Math.abs(read.height - want) > 0.5)
+          problems.push(`${at}: ${name} is ${read.height} tall`);
+        if (read.transform !== 'none') problems.push(`${at}: ${name} is uppercase`);
+        if (read.clipped) problems.push(`${at}: ${name} label clipped`);
+      }
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      if (sideways) problems.push(`${at}: page scrolls sideways`);
+      // Still an empty state: the title and the line under it are on screen above the buttons.
+      const [title, sub, first] = await Promise.all([
+        empty.locator('.empty-title').boundingBox(),
+        empty.locator('.empty-sub').boundingBox(),
+        create.boundingBox(),
+      ]);
+      if (!title || !sub || !first || !(title.y < sub.y && sub.y < first.y))
+        problems.push(`${at}: title, line, button are not in order`);
     }
   }
   expect(problems).toEqual([]);
