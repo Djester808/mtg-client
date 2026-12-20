@@ -303,8 +303,9 @@
 
   // At 200 % text the chip alone is wider than a 320 px bar; it wraps inside itself rather
   // than running off the edge with the time cut off, and takes the control radius so two
-  // lines do not swell into a stadium.
-  .modal-added-chip {
+  // lines do not swell into a stadium. The title bar's chip only: the compact bar's stays a
+  // one-line pill.
+  .modal-drag .modal-added-chip {
     order: 1;
     margin: 0;
     max-width: 100%;
@@ -389,15 +390,15 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 .modal-compact-name {
   @include drawer-title;
   flex: 1 1 0;
-  min-width: 0;
   line-height: 1.25;
   white-space: nowrap;
   // As in the title bar on the sheet: a name too long for the room pans rather than losing its
   // tail, and the edge with more name past it fades so it reads as more, not as cut. 16 px:
-  // at 320 px and 200 % text the name has under 80 px.
+  // at 320 px and 200 % text the name has under 80 px. Wrapping instead would take 6 to 10
+  // lines there. No `touch-action: pan-x` as on the title bar's name, which claims the swipe
+  // from its drag handle: here it stopped a vertical swipe on the name from scrolling the sheet.
   overflow-x: auto;
   scrollbar-width: none;
-  touch-action: pan-x;
   @include scroll-edge-fade(16px);
 
   &::-webkit-scrollbar {
@@ -406,16 +407,9 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 }
 
 // The title bar's chip with the date only: the time stays in the title bar.
-// Written after the phone rule that lets the title bar's chip wrap onto two lines: this one
-// stays a one-line pill.
 .modal-added-chip--compact {
-  order: 0;
   margin: 0;
-  flex-shrink: 0;
-  flex-wrap: nowrap;
-  white-space: nowrap;
   line-height: 1.25;
-  border-radius: 999px;
 }
 
 // ---- Body layout -------------------------------------------

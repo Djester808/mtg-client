@@ -212,6 +212,32 @@ test.describe('card modal compact title bar on the sheet', () => {
     await expect(bar(page)).toBeVisible();
   });
 
+  test('a downward swipe that starts on the name scrolls the sheet back up', async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch, 'a touch swipe');
+    await open(page, context, 2);
+    await scrollArtTo(page, -1);
+    await barIn(page);
+    const name = await box(page.locator('.modal-compact-name'));
+    const before = await sheet(page).evaluate((m) => m.scrollTop);
+    // A real touch gesture: Playwright's touchscreen only taps.
+    const cdp = await page.context().newCDPSession(page);
+    const at = (y: number) => [{ x: name.left + 10, y }];
+    const y0 = (name.top + name.bottom) / 2;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(y0) });
+    for (let i = 1; i <= 8; i++)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: at(y0 + i * 20),
+      });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect
+      .poll(() => sheet(page).evaluate((m) => m.scrollTop), 'the sheet scrolled up')
+      .toBeLessThan(before - 100);
+  });
+
   test('in forced colours the bar is opaque Canvas with an edge toward the content', async ({
     page,
     context,
