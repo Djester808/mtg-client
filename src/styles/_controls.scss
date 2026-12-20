@@ -94,6 +94,16 @@
 
   &[aria-pressed='true'] {
     @include ctl-on;
+
+    // On stays on under the mouse. The frame's hover surface would hide the state the click
+    // just set (the collection's Select, MtgEngine#367). The darker accent marks the hover,
+    // with the edge kept at --accent for 3:1, as in the primary variant.
+    @include can-hover {
+      &:hover:not(:disabled):not([aria-disabled='true']) {
+        background: var(--accent-hover);
+        border-color: var(--accent);
+      }
+    }
   }
 
   &.is-loading {
