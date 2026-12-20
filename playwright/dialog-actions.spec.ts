@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openRoute } from './support/open-route';
+import { noUnansweredApi, openRoute } from './support/open-route';
 
 // The shared dialog action buttons (`styles/_dialog.scss`, MtgEngine#410). Every dialog that
 // includes `dialog-confirm` drew dark text on the accent at 3.43:1, and every button that
@@ -21,6 +21,8 @@ const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'
 
 /** WCAG 2.2 AA: normal-size text needs 4.5:1 against what it is drawn on. */
 const TEXT_MIN = 4.5;
+/** WCAG 2.2 AA 1.4.11: a control's edge needs 3:1 against what is next to it. */
+const EDGE_MIN = 3;
 /** The app's type floor at 100 % text. */
 const FONT_MIN = 12;
 
@@ -39,37 +41,168 @@ test.beforeEach(async ({ page }, info) => {
 const settle = (page: Page) =>
   page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 
-/** The contrast of an element's text colour on its own opaque fill, as WCAG computes it. */
-function textContrast(el: Locator): Promise<number> {
-  return el.evaluate((node) => {
-    const s = getComputedStyle(node);
-    const rgb = (c: string) =>
-      c
-        .match(/[\d.]+/g)!
-        .slice(0, 3)
-        .map(Number);
-    const lum = (c: string) => {
-      const [r, g, b] = rgb(c).map((v) => {
-        const x = v / 255;
+/** The contrast ratio of two opaque CSS rgb() colours, as WCAG computes it. */
+function contrast(one: string, two: string): number {
+  const lum = (c: string) => {
+    const [r, g, b] = c
+      .match(/[\d.]+/g)!
+      .slice(0, 3)
+      .map((v) => {
+        const x = Number(v) / 255;
         return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
       });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [a, b] = [lum(one), lum(two)].sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+}
+
+/** An element's text colour on its own opaque fill. */
+async function textContrast(el: Locator): Promise<number> {
+  const [color, fill] = await el.evaluate((n) => {
+    const s = getComputedStyle(n);
+    return [s.color, s.backgroundColor];
+  });
+  return contrast(color, fill);
+}
+
+/** An element's border against the nearest opaque fill behind it. */
+async function edgeContrast(el: Locator): Promise<number> {
+  const [edge, behind] = await el.evaluate((n) => {
+    let up = n.parentElement;
+    const opaque = (c: string) => !/rgba\(.*,\s*0(\.\d+)?\)$/.test(c) && c !== 'transparent';
+    while (up && !opaque(getComputedStyle(up).backgroundColor)) up = up.parentElement;
+    return [
+      getComputedStyle(n).borderTopColor,
+      getComputedStyle(up ?? document.body).backgroundColor,
+    ];
+  });
+  return contrast(edge, behind);
+}
+
+/**
+ * Every piece of text a dialog draws: each visible element that holds a text node of its own,
+ * and each text field, with its text and computed font size in px. #410's floor covers all text
+ * in the sheet, not only the controls: headings, hints, row names and the result list too.
+ */
+function textSizes(dialog: Locator) {
+  return dialog.evaluate((root) => {
+    const drawn = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      // A 1 px box is the screen-reader-only clip: read aloud, never drawn.
+      return box.width > 1 && box.height > 1 && getComputedStyle(el).visibility !== 'hidden';
     };
-    const [a, b] = [lum(s.color), lum(s.backgroundColor)].sort((x, y) => y - x);
-    return (a + 0.05) / (b + 0.05);
+    const own = (el: Element) =>
+      [...el.childNodes]
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent!)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const field = (el: Element) =>
+      el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+        ? (el.value || el.placeholder).trim()
+        : '';
+    return [root, ...root.querySelectorAll('*')]
+      .map((el) => ({ el, text: own(el) || field(el) }))
+      .filter(({ el, text }) => text && drawn(el))
+      .map(({ el, text }) => ({ text, px: parseFloat(getComputedStyle(el).fontSize) }));
   });
 }
 
-/** Every button and select label inside a dialog: its text and computed font size in px. */
-function fontSizes(dialog: Locator) {
-  return dialog.locator('button, .asm-label').evaluateAll((nodes) =>
-    nodes
-      .filter((n) => n.getClientRects().length > 0 && n.textContent!.trim())
-      .map((n) => ({
-        text: n.textContent!.replace(/\s+/g, ' ').trim(),
-        px: parseFloat(getComputedStyle(n).fontSize),
-      })),
+/** One row per status, so every group of the preview step is on screen. */
+const printing = (id: string, setCode: string, collectorNumber: string) => ({
+  scryfallId: id,
+  oracleId: 'o-sol-ring',
+  name: 'Sol Ring',
+  setCode,
+  setName: setCode.toUpperCase(),
+  collectorNumber,
+  imageUriSmall: `https://cards.scryfall.io/small/front/${id}.jpg`,
+  owned: { nonfoil: 1, foil: 0, etched: 0 },
+});
+const row = (line: number, status: string, over: object) => ({
+  line,
+  status,
+  reason: null,
+  name: 'Sol Ring',
+  setCode: null,
+  collectorNumber: null,
+  finish: 'nonfoil',
+  quantity: 2,
+  language: 'en',
+  condition: null,
+  oracleId: 'o-sol-ring',
+  match: null,
+  candidates: [],
+  board: 'main',
+  purchasePrice: null,
+  currency: null,
+  tags: null,
+  notes: null,
+  ...over,
+});
+const preview = JSON.stringify({
+  source: 'text',
+  matched: 1,
+  ambiguous: 1,
+  unmatched: 1,
+  invalid: 1,
+  rows: [
+    row(1, 'matched', { match: printing('p1', 'cmm', '400'), finishAssumed: true }),
+    row(2, 'ambiguous', { candidates: [printing('p2', 'c21', '263'), printing('p3', 'ltc', '3')] }),
+    row(3, 'unmatched', { name: 'Sol Rnig', oracleId: null }),
+    row(4, 'invalid', { name: '', reason: 'The count is not a whole number.', oracleId: null }),
+  ],
+});
+
+/** Every step of the import sheet, each with every text it can show at once. */
+async function eachImportStep(page: Page, visit: (step: string, sheet: Locator) => Promise<void>) {
+  await page.route(`**/api/collections/${BINDER}/import/preview*`, (r) =>
+    r.fulfill({ contentType: 'application/json', body: preview }),
   );
+  await page.route(`**/api/collections/${BINDER}/import`, (r) =>
+    r.fulfill({
+      contentType: 'application/json',
+      headers: {
+        'X-Compleat-Undo': 'u1',
+        'X-Compleat-Undo-Expires': '2026-06-15T18:00:00Z',
+        'X-Compleat-Undo-Collections': BINDER,
+        'X-Compleat-Undo-Kind': 'import',
+      },
+      body: JSON.stringify({ created: 1, updated: 0, unchanged: 0, copies: 2 }),
+    }),
+  );
+  // An import reloads the owned-card counts.
+  await page.route('**/api/collections/owned', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '[]' }),
+  );
+  const sheet = await openImport(page);
+
+  // Choose, with the file format menu open.
+  await sheet.locator('input[type=file]').setInputFiles({
+    name: 'binder.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('2 Sol Ring\n'),
+  });
+  const format = sheet.getByRole('combobox', { name: 'File format' });
+  await format.click();
+  const menu = page.getByRole('listbox');
+  await expect(menu).toBeVisible();
+  await visit('choose', sheet);
+  await visit('format menu', menu);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  await sheet.getByRole('button', { name: 'Preview import' }).click();
+  await expect(sheet.getByRole('button', { name: /^Import \d+ cards?$/ })).toBeEnabled();
+  await settle(page);
+  await visit('preview', sheet);
+
+  await sheet.getByRole('button', { name: /^Import \d+ cards?$/ }).click();
+  await expect(sheet.getByRole('button', { name: 'Undo import' })).toBeVisible();
+  await settle(page);
+  await visit('done', sheet);
 }
 
 async function openImport(page: Page) {
@@ -103,7 +236,7 @@ test('the primary dialog action reads at 4.5:1 or more on the accent, at rest an
   expect(await textContrast(primary), 'focused').toBeGreaterThanOrEqual(TEXT_MIN);
 });
 
-test('the primary dialog action keeps 4.5:1 under a hovering mouse', async ({
+test('the primary dialog action keeps 4.5:1 text and a 3:1 edge under a hovering mouse', async ({
   page,
   context,
 }, info) => {
@@ -119,25 +252,41 @@ test('the primary dialog action keeps 4.5:1 under a hovering mouse', async ({
     .not.toBe(rest);
   await settle(page);
   expect(await textContrast(primary), 'hovered').toBeGreaterThanOrEqual(TEXT_MIN);
+  // The darker fill is under 3:1 on the sheet, so the border must carry the control's edge.
+  expect(await edgeContrast(primary), 'hovered edge').toBeGreaterThanOrEqual(EDGE_MIN);
 });
 
-test('no button or select label in the import sheet is below 12 px', async ({ page, context }) => {
-  await openRoute(page, context, route);
-  const sheet = await openImport(page);
-  const sizes = await fontSizes(sheet);
-  expect(sizes.map((s) => s.text)).toEqual(
-    expect.arrayContaining(['Cancel', 'Preview import', 'Find out from the file']),
+test('no text in any step of the import sheet is below 12 px', async ({ page, context }) => {
+  const api = await openRoute(page, context, route);
+  const seen: Record<string, string[]> = {};
+  const small: { step: string; text: string; px: number }[] = [];
+  await eachImportStep(page, async (step, sheet) => {
+    const sizes = await textSizes(sheet);
+    seen[step] = sizes.map((s) => s.text);
+    small.push(...sizes.filter((s) => s.px < FONT_MIN).map((s) => ({ step, ...s })));
+  });
+  noUnansweredApi(api);
+  // The walk reached the text #410 named, in each step: so an empty list below means "all
+  // 12 px or more", never "found nothing".
+  expect(seen['choose']).toEqual(
+    expect.arrayContaining(['Import cards', 'Cancel', 'Preview import', 'Find out from the file']),
   );
-  expect(sizes.filter((s) => s.px < FONT_MIN)).toEqual([]);
+  expect(seen['format menu']).toEqual(expect.arrayContaining(['Full CSV', 'TCGplayer']));
+  expect(seen['preview']).toEqual(expect.arrayContaining(['Back', 'Fix name']));
+  expect(seen['done']).toEqual(expect.arrayContaining(['Undo import', 'Done']));
+  expect(small).toEqual([]);
 });
 
-test('no button in the export dialog is below 12 px', async ({ page, context }) => {
+test('no text in the export dialog is below 12 px', async ({ page, context }) => {
   await openRoute(page, context, route);
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   await page.getByRole('menuitem', { name: 'More formats…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Export collection' });
   await expect(dialog).toBeVisible();
-  const sizes = await fontSizes(dialog);
-  expect(sizes.some((s) => s.text.startsWith('Download'))).toBe(true);
+  await settle(page);
+  const sizes = await textSizes(dialog);
+  expect(sizes.map((s) => s.text)).toEqual(
+    expect.arrayContaining(['Export collection', 'Download']),
+  );
   expect(sizes.filter((s) => s.px < FONT_MIN)).toEqual([]);
 });

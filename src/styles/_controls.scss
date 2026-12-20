@@ -95,10 +95,11 @@
     border-color: var(--accent);
     color: var(--on-accent);
 
+    // The border stays --accent under the mouse: the darker --accent-hover fill is under 3:1
+    // on the dark surfaces, and the edge must keep 3:1 (MtgEngine#410).
     @include can-hover {
       &:hover:not(:disabled):not([aria-disabled='true']) {
         background: var(--accent-hover);
-        border-color: var(--accent-hover);
       }
     }
   } @else if $variant == danger {

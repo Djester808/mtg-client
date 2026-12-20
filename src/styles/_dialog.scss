@@ -137,6 +137,8 @@
 
 /// The primary action: the accent fill and its text, the same pair as `ctl-button(primary)`,
 /// so the header and every dialog draw one primary. Both fills keep the label at 4.5:1 or more.
+/// The border stays --accent under the mouse, as in `ctl-button(primary)`: the darker fill is
+/// under 3:1 on the dark surfaces, and the edge must keep 3:1.
 @mixin dialog-confirm {
   background: var(--accent);
   border: 1px solid var(--accent);
@@ -145,7 +147,6 @@
   @include can-hover {
     &:hover:not(:disabled):not([aria-disabled='true']) {
       background: var(--accent-hover);
-      border-color: var(--accent-hover);
     }
   }
 
