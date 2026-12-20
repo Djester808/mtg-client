@@ -183,14 +183,64 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
 
   const dir = process.env['CAPTURE_DIR'];
   if (dir)
-    for (const width of [375, 1280])
+    for (const width of [320, 375, 1280])
       for (const scale of SCALES) {
         await page.setViewportSize({ width, height: info.project.use.viewport?.height ?? 800 });
         await setLook(page, { font: DEJAVU_200.font, scale });
-        await page.locator('.board-row').screenshot({
-          path: `${dir}/${info.project.name}-${width}-${scale * 100}pct-dejavu-row.png`,
-        });
+        const name = `${dir}/${info.project.name}-${width}-${scale * 100}pct-dejavu`;
+        await page.locator('.board-row').screenshot({ path: `${name}-row.png` });
+        // The whole screen too: the taller buttons must not push the pinned bands over the cards.
+        await page.screenshot({ path: `${name}-page.png` });
       }
+});
+
+// The drawer buttons are one control height (MtgEngine#545): 36 px with a mouse, 44 px on a
+// touch screen or below the nav breakpoint (900 px, where the workspace is tap-sized). They
+// were 27-29 px with a mouse.
+// Larger text must not grow them past it, or the pinned bands would take more of the screen.
+test('deck page: every drawer button is one control height, 320-1920 px, both faces and sizes', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(180_000);
+  await openDeck(page, context);
+  await setLook(page, DEJAVU_200);
+  const touch = info.project.use.hasTouch === true;
+  const height = info.project.use.viewport?.height ?? 800;
+  const looks = FONTS.flatMap((font) => SCALES.map((scale) => ({ font, scale })));
+  const failures: string[] = [];
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height });
+    const expected = touch || width < 900 ? 44 : 36;
+    const found = await page.evaluate(
+      async ({ looks, expected }) => {
+        await new Promise((r) => requestAnimationFrame(r));
+        const root = document.documentElement.style;
+        const out: string[] = [];
+        for (const { font, scale } of looks) {
+          for (const prop of ['--font-body', '--font-display']) {
+            if (font) root.setProperty(prop, font);
+            else root.removeProperty(prop);
+          }
+          root.setProperty('--text-scale', String(scale));
+          const buttons = Array.from(
+            document.querySelectorAll<HTMLElement>('.board-row .tool-btn'),
+          );
+          for (const el of buttons) {
+            const h = el.getBoundingClientRect().height;
+            if (Math.abs(h - expected) > 0.5)
+              out.push(
+                `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: ${el.title} is ${h}px, not ${expected}`,
+              );
+          }
+        }
+        return out;
+      },
+      { looks, expected },
+    );
+    failures.push(...found);
+  }
+  expect(failures).toEqual([]);
 });
 
 test('forum post: the three boards stay readable and apart, 320-1920 px, 100% and 200% text', async ({
