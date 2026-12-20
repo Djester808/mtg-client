@@ -1,4 +1,4 @@
-@use '../../../styles/detail-page' as *;
+@use '../../../styles/controls' as *;
 
 :host {
   display: flex;
@@ -7,12 +7,9 @@
   padding-top: 12px;
 }
 
+// The card modal's caption, in sentence case like its other labels (MtgEngine#464).
 .prices-header {
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  @include ctl-caption;
   color: var(--text-dim);
 }
 
@@ -46,9 +43,9 @@
 }
 
 .price-cell-label {
-  @include header-count;
-  font-size: calc(9px * var(--text-scale, 1));
-  letter-spacing: 0.06em;
+  @include ctl-caption;
+  color: var(--text-dim);
+  white-space: nowrap;
 
   i {
     font-size: calc(8px * var(--text-scale, 1));
