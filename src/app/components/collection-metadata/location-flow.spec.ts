@@ -532,6 +532,23 @@ describe('Filing a printing from Owned details', () => {
     put.flush(null);
   });
 
+  it('keeps a pending choice when another location is deleted before Save', () => {
+    open(second.id);
+    http.expectOne(endpoint).flush([box, second]);
+    fixture.detectChanges();
+    trigger().click();
+    fixture.detectChanges();
+    type('blue');
+    press('ArrowDown');
+    press('Enter');
+    deleteFromManager(second);
+
+    expect(trigger().getAttribute('aria-label')).toBe('Location: ' + box.name);
+    const put = save();
+    expect(put.request.body.storageLocationId).toBe(box.id);
+    put.flush(null);
+  });
+
   it('requires an explicit opt-in before the location field can appear', () => {
     expect(form().canFile).toBeFalse();
     fixture.componentRef.setInput('collectionId', 'c');

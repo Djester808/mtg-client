@@ -99,6 +99,7 @@
               unsetLabel="Choose one"
               [disabled]="busy()"
               (chosen)="locationId = $event"
+              (locationRemoved)="locationRemoved($event)"
             />
           </label>
           <ng-container *ngIf="action === 'remove'">

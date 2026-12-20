@@ -331,6 +331,15 @@ describe('LocationManagerComponent — busy, failure and session', () => {
     expect(button('Delete Box 4').disabled).toBeFalse();
   });
 
+  it('asks for one count when a second delete arrives before the first count', () => {
+    open([{ id: 'a', name: 'Binder' }, box]);
+    fixture.componentInstance.askDelete(box);
+    fixture.componentInstance.askDelete({ id: 'a', name: 'Binder' });
+    http.expectOne(`${endpoint}/b/usage`).flush({ cards: 1 });
+    fixture.detectChanges();
+    expect(q('.confirm-modal')?.textContent).toContain('Box 3');
+  });
+
   it('holds every row while a delete is on its way, and says when it fails', () => {
     open([{ id: 'a', name: 'Binder' }, box]);
     press('Delete Box 3');
