@@ -90,26 +90,26 @@ describe('Deck Detail — sideboard and maybeboard tabs', () => {
 
   // ── Tab presence ────────────────────────────────────────────────────────────
 
-  test('three board tabs are visible: Main Deck, Sideboard, Maybeboard', async () => {
+  test('three board tabs are visible: Mainboard, Sideboard, Maybeboard', async () => {
     const tabs = await driver.findElements(By.css('.board-tab'));
     expect(tabs.length).toBe(3);
 
-    const labels = await Promise.all(tabs.map(t => t.getText()));
+    const labels = await Promise.all(tabs.map(t => page.boardTabText(t)));
     const upper = labels.map(l => l.toUpperCase());
-    expect(upper.some(l => l.includes('MAIN DECK'))).toBe(true);
+    expect(upper.some(l => l.includes('MAINBOARD'))).toBe(true);
     expect(upper.some(l => l.includes('SIDEBOARD'))).toBe(true);
     expect(upper.some(l => l.includes('MAYBEBOARD'))).toBe(true);
   });
 
-  test('Main Deck tab is active by default', async () => {
+  test('Mainboard tab is active by default', async () => {
     const board = await page.getActiveBoardState();
     expect(board).toBe('main');
     const label = await page.getActiveBoard();
-    expect(label.toUpperCase()).toContain('MAIN DECK');
+    expect(label.toUpperCase()).toContain('MAINBOARD');
   });
 
-  test('Main Deck tab shows card count > 0', async () => {
-    const count = await page.getBoardTabCount('Main Deck');
+  test('Mainboard tab shows card count > 0', async () => {
+    const count = await page.getBoardTabCount('Mainboard');
     expect(count).toBeGreaterThan(0);
   });
 
@@ -133,8 +133,8 @@ describe('Deck Detail — sideboard and maybeboard tabs', () => {
     expect(board).toBe('maybe');
   });
 
-  test('switching back to Main Deck shows cards', async () => {
-    await page.switchToBoard('Main Deck');
+  test('switching back to Mainboard shows cards', async () => {
+    await page.switchToBoard('Mainboard');
     const board = await page.getActiveBoardState();
     expect(board).toBe('main');
     // Main deck should have card rows
@@ -164,9 +164,9 @@ describe('Deck Detail — sideboard and maybeboard tabs', () => {
     expect(countAfter).toBeGreaterThan(countBefore);
   });
 
-  test('sideboard card does not appear on Main Deck tab', async () => {
+  test('sideboard card does not appear on Mainboard tab', async () => {
     // Switch to main deck and check Lightning Bolt isn't counted in "main" board
-    await page.switchToBoard('Main Deck');
+    await page.switchToBoard('Mainboard');
 
     // Verify via component state: the card just added should have board='side'
     const sideCards = await driver.executeScript(`
@@ -192,8 +192,8 @@ describe('Deck Detail — sideboard and maybeboard tabs', () => {
     expect(sideCards[0].board).toBe('side');
   });
 
-  test('main deck card rows are visible on Main Deck tab', async () => {
-    await page.switchToBoard('Main Deck');
+  test('main deck card rows are visible on Mainboard tab', async () => {
+    await page.switchToBoard('Mainboard');
     const rows = await driver.findElements(By.css('.card-row'));
     expect(rows.length).toBeGreaterThan(0);
   });
