@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expectAtLeastPx } from './support/min-size';
 import { openRoute } from './support/open-route';
 
 // A document overflow check misses a horizontally scrolled modal (#387).
@@ -135,7 +136,7 @@ for (const host of ['collection', 'deck']) {
         for (const button of await buttons.all()) {
           await expectInColumn(button, row);
           const box = (await button.boundingBox())!;
-          expect(box.height).toBeGreaterThanOrEqual(phone ? 44 : 36);
+          expectAtLeastPx(box.height, phone ? 44 : 36);
           // A tab alone on a row keeps its own width (MtgEngine#415): no row-wide stretch.
           const own = await button.evaluate((t) => {
             const range = document.createRange();

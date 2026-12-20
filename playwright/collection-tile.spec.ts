@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 // The collection tile's quick controls (MtgEngine#411, MtgEngine#413). With a mouse the
@@ -337,10 +338,7 @@ function expectClear(g: Geometry, min: number, at: string): void {
       expect(overlap(c, n), `${at}: ${c.name} covers a neighbour`).toBe(false);
   }
   for (const [i, c] of g.controls.entries()) {
-    expect(
-      Math.min(c.right - c.left, c.bottom - c.top),
-      `${at}: ${c.name} size`,
-    ).toBeGreaterThanOrEqual(min);
+    expectAtLeastPx(Math.min(c.right - c.left, c.bottom - c.top), min, `${at}: ${c.name} size`);
     expect(c.hit, `${at}: ${c.name} takes a click at its centre`).toBe(true);
     for (const d of g.controls.slice(i + 1))
       expect(overlap(c, d), `${at}: ${c.name} covers ${d.name}`).toBe(false);
