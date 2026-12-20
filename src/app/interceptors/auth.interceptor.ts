@@ -50,8 +50,11 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
         }),
         // The refresh yields nothing when the session changed under it: fail, never go silent.
         throwIfEmpty(() => error),
+        // The refresh cookie is shared by every tab, so it can belong to another account by now.
         // `next`, not the full chain: a second 401 reaches the caller instead of refreshing again.
-        switchMap(({ token }) => next(signed(request, token))),
+        switchMap(({ token, username }) =>
+          username === sent.user ? next(signed(request, token)) : throwError(() => error),
+        ),
       );
     }),
   );

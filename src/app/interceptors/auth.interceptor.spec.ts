@@ -216,6 +216,16 @@ describe('authInterceptor', () => {
       backend.expectNone('/api/collections');
     });
 
+    it('never replays a request as the account another tab signed the refresh cookie into', () => {
+      const seen = send('/api/collections');
+      backend.expectOne('/api/collections').flush(null, expired);
+      refresh('jace-jwt', 'Jace');
+
+      expect(seen.error?.status).toBe(401);
+      expect(seen.error?.url).toBe('/api/collections');
+      backend.expectNone('/api/collections');
+    });
+
     it('fails the request instead of completing silently when the session changed during the refresh', () => {
       const seen = send('/api/storage-locations');
       backend.expectOne('/api/storage-locations').flush(null, expired);
