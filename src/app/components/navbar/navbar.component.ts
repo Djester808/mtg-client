@@ -11,7 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, DOCUMENT } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
@@ -109,7 +109,11 @@ export class NavbarComponent implements AfterViewInit, OnDestroy {
 
   private readonly menuToggle = viewChild<ElementRef<HTMLButtonElement>>('menuToggle');
   private readonly zone = inject(NgZone);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly document = inject(DOCUMENT);
   private foldWatch?: ResizeObserver;
+  /** A control in the bar that lost focus by being hidden, until the fold watch places it. */
+  private hiddenFocus: HTMLElement | null = null;
 
   constructor(
     private store: Store,
@@ -143,11 +147,37 @@ export class NavbarComponent implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     this.foldWatch = new ResizeObserver(([entry]) =>
       this.zone.run(() => {
-        if (entry.contentRect.width > 0) this.accountOpen.set(false);
+        const folded = entry.contentRect.width > 0;
+        if (folded) this.accountOpen.set(false);
         else this.menuOpen.set(false);
+        this.keepFocusInSight(folded);
       }),
     );
     this.foldWatch.observe(this.menuToggle()!.nativeElement);
+  }
+
+  /**
+   * A change of shape hides the half of the bar that had focus (a link, the account menu, the
+   * drawer), and the browser drops focus to the page, so the next Tab starts again from the
+   * top. Focus moves to what now stands for it: the menu button once the bar folds, and the
+   * same destination in the bar (or its first link) once it unfolds.
+   */
+  private keepFocusInSight(folded: boolean): void {
+    // Folding fades the links and the account cluster out over 160ms, so focus is still on
+    // them here; unfolding hides the drawer at once and the toggle only after its fade, so the
+    // browser has already dropped focus to the page and focusout kept where it was.
+    const gone = folded ? '.nav-links, .nav-settings, .account-menu' : '.mobile-nav, .nav-toggle';
+    const active = this.document.activeElement as HTMLElement | null;
+    const lost = active === this.document.body ? this.hiddenFocus : active;
+    this.hiddenFocus = null;
+    if (!lost?.closest(gone) || !this.host.nativeElement.contains(lost)) return;
+    const bar = this.host.nativeElement.querySelector<HTMLElement>('.top-bar')!;
+    const href = lost.getAttribute('href');
+    const twin = href && bar.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`);
+    const target = folded
+      ? this.menuToggle()!.nativeElement
+      : twin || bar.querySelector<HTMLElement>('.nav-links a');
+    target?.focus();
   }
 
   ngOnDestroy(): void {
@@ -177,8 +207,16 @@ export class NavbarComponent implements AfterViewInit, OnDestroy {
     this.menuOpen.set(false);
   }
 
+  /** Remembers a control in the bar that focus left for nowhere, as a hidden one does. */
+  @HostListener('focusout', ['$event'])
+  onFocusOut(event: FocusEvent): void {
+    this.hiddenFocus = event.relatedTarget === null ? (event.target as HTMLElement) : null;
+  }
+
   @HostListener('document:click', ['$event'])
   onDocumentClick(e: MouseEvent): void {
+    // A click on the page also leaves focus nowhere; that was the user, not the bar's shape.
+    this.hiddenFocus = null;
     const target = e.target as HTMLElement;
     if (!target.closest('.account-menu')) {
       this.accountOpen.set(false);

@@ -148,6 +148,41 @@ describe('NavbarComponent folding', () => {
     expect(nav.accountOpen()).withContext('closed when the bar folds').toBeFalse();
   });
 
+  it('hands focus from a bar link to the menu button when the bar folds', async () => {
+    await mountAt(2400);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.nav-links a[href="/tools"]')!.focus();
+
+    await resizeTo(375);
+
+    expect(document.activeElement).toBe(host.querySelector('.nav-toggle'));
+  });
+
+  it('hands focus from a drawer link to the same link in the bar when the bar unfolds', async () => {
+    const nav = await mountAt(375);
+    nav.toggleMenu();
+    fixture.detectChanges();
+    await settle();
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.mobile-nav a[href="/tools"]')!.focus();
+
+    await resizeTo(2400);
+
+    expect(document.activeElement).toBe(host.querySelector('.nav-links a[href="/tools"]'));
+  });
+
+  it('leaves focus on the page when the user clicked away before the bar folded', async () => {
+    await mountAt(2400);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLElement>('.nav-links a[href="/tools"]')!.focus();
+    (document.activeElement as HTMLElement).blur();
+    document.body.click();
+
+    await resizeTo(375);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('stops watching the bar once it is destroyed', async () => {
     const nav = await mountAt(375);
     fixture.destroy();

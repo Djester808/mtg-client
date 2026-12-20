@@ -9,7 +9,14 @@ import { openRoute } from './support/open-route';
 // system font as DejaVu Sans, about 18% wider than Segoe UI.
 
 const DEJAVU = '"DejaVu Sans", sans-serif';
-const WIDTHS = Array.from({ length: 81 }, (_, i) => 320 + i * 20); // 320 .. 1920
+// 320 .. 1920 in 20 px steps, and 1180 .. 1220 in 2 px steps across $bp-wide, where the bar
+// changes its spacing.
+const WIDTHS = [
+  ...new Set([
+    ...Array.from({ length: 81 }, (_, i) => 320 + i * 20),
+    ...Array.from({ length: 21 }, (_, i) => 1180 + i * 2),
+  ]),
+].sort((a, b) => a - b);
 const SCALES = ['1', '1.5', '2'];
 
 async function setType(page: Page, font: string | null, scale: string) {
@@ -81,6 +88,23 @@ function audit(page: Page, where: string): Promise<string[]> {
   }, where);
 }
 
+/**
+ * Whether the bar is folded (its menu button is drawn), and the least room any control it
+ * draws has above or below it inside the bar.
+ */
+function shape(page: Page): Promise<{ folded: boolean; room: number }> {
+  return page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('.top-bar')!.getBoundingClientRect();
+    const boxes = Array.from(document.querySelectorAll<HTMLElement>('.top-bar a, .top-bar button'))
+      .map((el) => el.getBoundingClientRect())
+      .filter((box) => box.width > 0 && box.height > 0);
+    return {
+      folded: document.querySelector<HTMLElement>('.nav-toggle')!.getBoundingClientRect().width > 0,
+      room: Math.min(...boxes.map((box) => Math.min(box.top - bar.top, bar.bottom - box.bottom))),
+    };
+  });
+}
+
 for (const signedIn of [false, true]) {
   for (const [fontLabel, font] of [
     ['the system font', null],
@@ -106,11 +130,30 @@ for (const signedIn of [false, true]) {
       });
       const height = page.viewportSize()!.height;
       const defects: string[] = [];
+      // The least room the 100% bar leaves its controls, folded and unfolded (MtgEngine#561).
+      const roomAt100 = new Map<boolean, number>();
       for (const scale of SCALES) {
         await setType(page, font, scale);
+        let unfoldedAt: number | null = null;
         for (const width of WIDTHS) {
           await page.setViewportSize({ width, height });
-          defects.push(...(await audit(page, `${width} px, ${Number(scale) * 100}% text`)));
+          const at = `${width} px, ${Number(scale) * 100}% text`;
+          defects.push(...(await audit(page, at)));
+          const { folded, room } = await shape(page);
+          // Widening the window can only unfold the bar (MtgEngine#536: it folded again from
+          // 1200 to 1280 px at 150% text).
+          if (!folded) unfoldedAt ??= width;
+          else if (unfoldedAt !== null)
+            defects.push(`${at}: folds again after unfolding at ${unfoldedAt} px`);
+          // Larger text grows the bar with its controls, so none ends up closer to the bar's
+          // edge than in the same shape at 100%.
+          const least = roomAt100.get(folded) ?? Infinity;
+          if (scale === '1') roomAt100.set(folded, Math.min(room, least));
+          else if (room < least - 0.5) {
+            defects.push(
+              `${at}: a control is ${room.toFixed(1)} px from the bar's edge, ${least.toFixed(1)} px at 100%`,
+            );
+          }
         }
       }
       expect(defects).toEqual([]);
