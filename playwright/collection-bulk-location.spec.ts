@@ -91,8 +91,9 @@ for (const size of SIZES) {
       await tab.click();
       await expect(tab).toHaveAttribute('aria-selected', 'true');
       const apply = dialog.locator('button[type=submit]');
-      // No location chosen yet: the action says it clears, so nothing is filed by surprise.
-      await expect(apply).toHaveText('Clear location for 2 cards');
+      // No location chosen yet: the action waits for one, so nothing is cleared by surprise.
+      await expect(apply).toHaveText('Set location for 2 cards');
+      await expect(apply).toBeDisabled();
       await settle(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
       await expectTabRows(page, size.width, scale);
@@ -101,7 +102,7 @@ for (const size of SIZES) {
         page.screenshot({ path: info.outputPath(`${size.width}-x${scale}-${step}.png`) });
       await shot('1-tab');
 
-      const trigger = dialog.getByRole('button', { name: 'Location: No location' });
+      const trigger = dialog.getByRole('button', { name: 'Location: Choose one' });
       expectAtLeastPx((await trigger.boundingBox())!.height, desktop ? 36 : 44);
       await trigger.press('Enter');
       const search = page.getByRole('combobox', { name: 'Find or create a location' });
@@ -194,15 +195,10 @@ async function expectTabRows(page: Page, width: number, scale: number) {
   const rows = [...new Set(boxes.map((b) => b.top))].map(
     (top) => boxes.filter((b) => b.top === top).length,
   );
-  const expected =
-    width >= 1280 && scale === 1
-      ? [[5], [2, 2, 1]]
-      : [
-          [2, 2, 1],
-          [1, 1, 1, 1, 1],
-        ];
+  // Five in a row when the labels fit (Segoe UI at 1280, not DejaVu Sans), else one per row:
+  // no split, which would leave one tab stretched alone on the last row.
+  const stacked = [1, 1, 1, 1, 1];
+  const expected = width >= 1280 && scale === 1 ? [[5], stacked] : [stacked];
   expect(expected, `tab rows ${rows.join('+')}`).toContainEqual(rows);
-  // Remove spans the pair row it sits under, so it never reads as a stray fifth tab.
-  if (rows.length === 3) expect(Math.abs(boxes[4].width - boxes[0].width * 2)).toBeLessThan(6);
   for (const b of boxes) expect(b.lines, 'a tab label stays on one line').toBe(1);
 }

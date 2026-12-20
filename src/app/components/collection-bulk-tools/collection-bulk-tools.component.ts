@@ -82,8 +82,11 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   selectedTags: string[] = [];
   tag = '';
   condition = 'NM';
-  /** The location every selected row is filed in; null clears it. */
-  locationId: string | null = null;
+  /**
+   * The location every selected row is filed in; null clears it. Undefined until the user picks
+   * one, so the action cannot clear every row's location before anything was chosen.
+   */
+  locationId: string | null | undefined = undefined;
   readonly returnTo = RETURN_FOCUS;
   constructor(private api: CollectionMetadataApiService) {}
   ngOnChanges(changes: SimpleChanges) {
@@ -93,7 +96,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     }
     if (changes['open']) {
       this.condition = 'NM';
-      this.locationId = null;
+      this.locationId = undefined;
       this.choose('tag');
     }
     // The parent updates selection in place. Rebuild from the visible rows on every opening.
@@ -150,10 +153,11 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     this.closed.emit();
   }
 
-  /** Only tag actions need a tag; reading validity from the form goes stale under OnPush. */
+  /** Tag actions need a tag and Set location a choice; form validity goes stale under OnPush. */
   get canApply(): boolean {
     if (!this.selectedIds.size || this.selectedIds.size > 500) return false;
     if (this.action === 'untag') return this.selectedTags.includes(this.tag);
+    if (this.action === 'location') return this.locationId !== undefined;
     return this.action !== 'tag' || (this.tag.trim().length > 0 && this.tag.length <= 64);
   }
 
@@ -161,7 +165,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   get actionLabel(): string {
     if (this.action === 'remove') return 'Remove ' + cards(this.selectedIds.size);
     if (this.action === 'location')
-      return `${this.locationId ? 'Set' : 'Clear'} location for ${cards(this.selectedIds.size)}`;
+      return `${this.locationId === null ? 'Clear' : 'Set'} location for ${cards(this.selectedIds.size)}`;
     return this.tabs.find((t) => t.id === this.action)!.label;
   }
 
@@ -201,7 +205,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         this.action,
         this.usesTag ? this.tag : null,
         this.action === 'condition' ? this.condition || null : null,
-        this.action === 'location' ? this.locationId : null,
+        this.action === 'location' ? (this.locationId ?? null) : null,
       )
       .subscribe({
         next: (result) => {

@@ -2191,6 +2191,22 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     fixture.detectChanges();
     expect(select.disabled).toBeFalse();
     expect(select.getAttribute('aria-describedby')).toBeNull();
+    // A selection made before the connection dropped still cannot be moved or edited.
+    el.querySelector<HTMLButtonElement>('.select-all')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.moves.selectedIds.size).toBe(1);
+    for (const selector of ['.select-move-btn', '.select-edit-btn']) {
+      const b = el.querySelector<HTMLButtonElement>(selector)!;
+      expect(b.disabled).withContext(selector).toBeTrue();
+      expect(b.title).withContext(selector).toBe(NEEDS_CONNECTION);
+    }
+    // Back online, they write again and keep their own names.
+    TestBed.inject(ToastService).setStatus(null);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('.select-edit-btn')!.disabled).toBeFalse();
+    expect(el.querySelector<HTMLButtonElement>('.select-edit-btn')!.title).toBe(
+      'Edit or remove the selected cards',
+    );
   });
 });
 

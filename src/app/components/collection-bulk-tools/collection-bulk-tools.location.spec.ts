@@ -109,9 +109,21 @@ describe('CollectionBulkToolsComponent Set location', () => {
     expect(undo.offer()).toBeNull();
   });
 
-  it('clears the location with a null id while No location is chosen, and says so', async () => {
+  it('applies nothing until a location is chosen, so no row loses its location by surprise', async () => {
+    await open(['r1', 'r2']);
+    await chooseTab('location');
+    expect(trigger().getAttribute('aria-label')).toBe('Location: Choose one');
+    expect(submit().textContent!.trim()).toBe('Set location for 2 cards');
+    expect(submit().disabled).toBeTrue();
+    // Enter in the form submits it; the guard in apply() must hold as well as the button.
+    fixture.componentInstance.apply();
+    http.expectNone('/api/collections/col/cards/bulk');
+  });
+
+  it('clears the location with a null id once No location is chosen, and says so', async () => {
     await open(['r1']);
     await chooseTab('location');
+    await pick('No location');
     expect(trigger().getAttribute('aria-label')).toBe('Location: No location');
     expect(submit().disabled).toBeFalse();
     expect(submit().textContent!.trim()).toBe('Clear location for 1 card');
@@ -134,7 +146,7 @@ describe('CollectionBulkToolsComponent Set location', () => {
     expect(answer(1)).toEqual(jasmine.objectContaining({ action: 'remove', locationId: null }));
   });
 
-  it('reopens with No location after a cancelled choice', async () => {
+  it('reopens with no location chosen after a cancelled choice', async () => {
     await open(['r1']);
     await chooseTab('location');
     await pick('Box 1');
@@ -143,7 +155,8 @@ describe('CollectionBulkToolsComponent Set location', () => {
     fixture.componentRef.setInput('open', true);
     await settle();
     await chooseTab('location');
-    expect(trigger().getAttribute('aria-label')).toBe('Location: No location');
+    expect(trigger().getAttribute('aria-label')).toBe('Location: Choose one');
+    expect(submit().disabled).toBeTrue();
   });
 
   it('names the edit without a location name when the location left the list before it landed', async () => {

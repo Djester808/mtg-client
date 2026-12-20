@@ -60,6 +60,8 @@
   button {
     flex: 1 1 auto;
     white-space: normal;
+    // "Set location for 2 / cards" left a word alone at 200% text.
+    text-wrap: balance;
   }
 }
 
@@ -99,25 +101,13 @@
   }
 
   // Five tabs in a binder (a wishlist has no Set location): five in a row when each gets
-  // 15ch, else two pairs with Remove across the last row, else one per row. Never four and
-  // one. ch, not px: CI draws DejaVu Sans, wider than Segoe UI, so the label decides.
+  // 15ch, else one per row. Five never splits evenly, and a split leaves one tab stretched
+  // alone on the last row. ch, not px: CI draws DejaVu Sans, wider than Segoe UI.
   &:has(> :nth-child(5)) {
     grid-template-columns: 1fr;
 
-    @container bulk-body (min-width: 30ch) {
-      grid-template-columns: repeat(2, 1fr);
-
-      > :last-child {
-        grid-column: 1 / -1;
-      }
-    }
-
     @container bulk-body (min-width: 75ch) {
       grid-template-columns: repeat(5, 1fr);
-
-      > :last-child {
-        grid-column: auto;
-      }
     }
   }
 }

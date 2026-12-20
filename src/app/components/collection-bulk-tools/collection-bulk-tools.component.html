@@ -96,6 +96,7 @@
             >Location
             <app-location-select
               [value]="locationId"
+              unsetLabel="Choose one"
               [disabled]="busy()"
               (chosen)="locationId = $event"
             />
