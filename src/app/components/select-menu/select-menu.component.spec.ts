@@ -563,6 +563,29 @@ describe('SelectMenuComponent', () => {
     }
   });
 
+  // Only a scroll of something that holds the trigger can be the late scroll that revealed it.
+  // Any other list scrolling while the menu is open is the user moving on, so the menu closes
+  // even though its trigger stayed put.
+  it('closes when a scroll container that does not hold the trigger scrolls', () => {
+    const other = document.createElement('div');
+    other.style.cssText = 'width:120px;height:40px;overflow:auto;';
+    other.innerHTML = '<div style="height:400px"></div>';
+    document.body.append(other);
+    try {
+      button().click();
+      fixture.detectChanges();
+      expect(component.open).toBeTrue();
+
+      other.scrollTop = 100;
+      other.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(component.open).toBeFalse();
+    } finally {
+      other.remove();
+    }
+  });
+
   it('shows the empty label when there are no options yet', () => {
     component.options = [];
     component.emptyLabel = 'Loading…';

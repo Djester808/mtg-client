@@ -64,7 +64,9 @@ test('double-faced tiles keep Flip and both quantity pairs reachable', async ({
     const box = (await tile.boundingBox())!;
     const badges = (await tile.locator('.tile-badges').boundingBox())!;
     const button = (await flip.boundingBox())!;
-    expect(badges.y).toBeGreaterThanOrEqual(button.y + button.height);
+    // Fractional card zooms put both edges on sub-pixel positions; CI once measured them
+    // overlapping by 0.19 px (MtgEngine#465). Under half a pixel is layout rounding.
+    expect(badges.y).toBeGreaterThanOrEqual(button.y + button.height - 0.5);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
     const buttons = tile.locator('.ct-flip, .card-bottom .ctrl-btn');
