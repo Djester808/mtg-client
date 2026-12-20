@@ -1,5 +1,6 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/safe-area' as *;
 @use '../../../styles/tile-name' as *;
@@ -363,27 +364,10 @@
 
 // ---- Create modal ----------------------------------------
 
+// The shared dialog overlay: above the navigation bar (z-index 100 left the top 52 px of a tall
+// dialog, its title, under it) and the same dimming as every other dialog.
 .modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  // Edge to edge, so the modal is centred in what the island, corners and indicator leave.
-  @include safe-area-padding;
-  animation: fade-in 0.15s ease;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  @include dialog-overlay;
 }
 
 .modal {
@@ -427,20 +411,6 @@
   }
 }
 
-.modal-close {
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(16px * var(--text-scale, 1));
-  padding: 4px 6px;
-  border-radius: 4px;
-  transition: color 0.2s;
-  &:hover {
-    color: var(--text-primary);
-  }
-}
-
 .modal-body {
   padding: 20px 24px 24px;
   display: flex;
@@ -478,56 +448,19 @@
   }
 }
 
+// The Cancel / confirm pair every small dialog wears (MtgEngine#554): control buttons in the
+// shared row, which wraps them onto lines of their own when they do not fit side by side.
 .modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 4px;
+  @include dialog-actions-pair;
 }
 
-.cancel-btn {
-  background: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  color: var(--text-secondary);
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  padding: 10px 20px;
-  cursor: pointer;
-  transition: all 0.2s;
-  &:hover {
-    border-color: var(--border-lit);
-    color: var(--text-primary);
-  }
+.cancel-btn,
+.submit-btn {
+  @include ctl-button;
 }
 
 .submit-btn {
-  padding: 10px 24px;
-  background: #b800e0;
-  border: none;
-  border-radius: 8px;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #fff;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover:not(:disabled) {
-    background: #9800ba;
-    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.4);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+  @include ctl-button-variant(primary);
 }
 
 // ---- Format picker (create & edit modals) ----------------
@@ -814,8 +747,7 @@
   z-index: 2;
 }
 
-.menu-btn,
-.modal-close {
+.menu-btn {
   &:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
