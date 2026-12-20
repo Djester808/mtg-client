@@ -82,6 +82,15 @@
             >
           </p>
           <p class="import-hint" *ngIf="!preview()?.rows?.length">The file has no card rows.</p>
+          <p class="import-hint import-locations" *ngIf="newLocations().length">
+            <i class="bi bi-box-seam" aria-hidden="true"></i>
+            <span
+              >Creates {{ newLocations().length }} new
+              {{ newLocations().length === 1 ? 'location' : 'locations' }}:
+              <bdi>{{ newLocations().join(', ') }}</bdi
+              >.</span
+            >
+          </p>
 
           <p role="alert" class="import-row-error" *ngIf="overLimit()">
             A finish exceeds 9,999 copies. Change the printing or adjust the file before importing.

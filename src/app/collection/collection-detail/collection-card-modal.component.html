@@ -118,6 +118,7 @@
           [canFile]="modalCol.kind !== 'wishlist'"
           (languageChanged)="modalLanguage = $event"
           (saved)="saved.emit(modalCol.id)"
+          (locationRemoved)="holdRemoved($event)"
         />
       </div>
     </app-card-modal>

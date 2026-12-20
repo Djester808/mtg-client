@@ -707,10 +707,7 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
 // so it reads as "set one" rather than as an image that failed to load (#309).
 .header-cover {
   @include ctl-button;
-  width: var(--ctl-h);
-  min-width: var(--ctl-h);
-  height: var(--ctl-h);
-  padding: 0;
+  @include ctl-square;
   overflow: hidden;
 
   &:focus-visible .header-cover-overlay {
@@ -736,6 +733,14 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
       display: none;
     }
   }
+}
+
+// The card modal's close, in its title bar beside Move to… (MtgEngine#424): the same control,
+// square, quiet inside the window. Global because card-modal.component.scss is over its 16 kB
+// budget, and budgets count the CSS a component emits, mixins included.
+.modal-close-btn {
+  @include ctl-button(quiet);
+  @include ctl-square;
 }
 
 .back-btn {

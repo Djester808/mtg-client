@@ -12,6 +12,7 @@ import {
   importCandidates,
   importFileError,
   importLines,
+  importNewLocations,
   importRowMeta,
   importSkipNote,
   importTally,
@@ -63,6 +64,7 @@ export const NO_OWNER_FIELDS = {
   currency: null,
   tags: null,
   notes: null,
+  location: null,
 } as const;
 
 describe('collection import rows', () => {
@@ -122,13 +124,14 @@ describe('collection import rows', () => {
     ]);
   });
 
-  it('sends back the board, purchase price, currency, tags and note the full CSV row carried (MtgEngine#338)', () => {
+  it('sends back the board, purchase price, currency, tags, note and location the full CSV row carried (MtgEngine#338, #440)', () => {
     const owned = {
       board: 'side',
       purchasePrice: 1.25,
       currency: 'EUR',
       tags: ['+1 deck', 'burn'],
       notes: 'from a trade\nsecond line',
+      location: 'Garage box A',
     } as const;
     const [line] = importLines(
       [importRow({ match: clb, ...owned, tags: [...owned.tags] })],
@@ -171,6 +174,19 @@ describe('collection import rows', () => {
       notFound: 0,
       invalid: 2,
     });
+  });
+
+  it('lists only the new locations a kept line names, matching A to Z without case (MtgEngine#440)', () => {
+    const line = (location: string | null) =>
+      importLines([importRow({ match: clb, location })], new Map())[0];
+    const kept = [line('garage BOX a '), line(null), line('Ärmel'), line('Shelf')];
+
+    expect(importNewLocations(['Garage box A', 'Garage box B', 'ärmel', 'Shelf'], kept)).toEqual([
+      'Garage box A',
+      'Shelf',
+    ]);
+    expect(importNewLocations(null, kept)).toEqual([]);
+    expect(importNewLocations(['Garage box A'], [])).toEqual([]);
   });
 
   it('words each unresolved count in the words of its own section', () => {
