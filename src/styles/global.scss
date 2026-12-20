@@ -4681,10 +4681,10 @@ app-deck-detail {
 
   // Only the body scrolls (MtgEngine#547). The whole drawer used to, so once the content ran
   // past the fold the title and the close button scrolled away with it. Same split as the
-  // other drawers (mana, suggest): a fixed header over a body that takes the rest.
+  // other drawers (mana, suggest): a fixed header over a body that takes the rest. A scroll
+  // container's automatic minimum height is 0, so the body shrinks to the drawer unasked.
   .side-panel-body {
     flex: 1 1 auto;
-    min-height: 0;
     overflow-y: auto;
     scrollbar-color: var(--border-subtle) transparent;
 
