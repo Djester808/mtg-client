@@ -393,9 +393,11 @@ describe('Collection import sheet', () => {
         ],
       }),
     );
-    expect(counts()).toContain('M11 #149 · EN · side');
+    // The board by the name the rest of the app gives it, not its code (MtgEngine#414).
+    expect(counts()).toContain('M11 #149 · EN · Sideboard');
     expect(counts()).toContain('After · 2 copies (1 nonfoil, 1 etched)');
-    expect(counts()).toContain('M11 #149 · DE · main');
+    expect(counts()).toContain('M11 #149 · DE · Main deck');
+    expect(counts()).not.toMatch(/· (main|side)\b/);
     expect(counts()).toContain('After · 5 copies (5 etched)');
     expect(counts()).toContain('After · 10001 copies');
     sheet.choose(row, 'm11');
@@ -408,6 +410,42 @@ describe('Collection import sheet', () => {
     sheet.skip(row);
     fixture.detectChanges();
     expect(button('Import 10007 cards')?.disabled).toBeFalse();
+  });
+
+  // The Mass Entry round trip (MtgEngine#416): 4 nonfoil and 2 foil come back as 6 nonfoil, which
+  // sets nonfoil to 6. "Imported 6 cards" read as 6 added; the line gives the totals instead.
+  it('says the totals before and after when counts were replaced, not copies added', () => {
+    readFile('', preview({ rows: [importRow({ match: bolt, quantity: 6 })] }));
+    click('Import 6 cards');
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ created: 0, updated: 1, unchanged: 0, copies: 6 });
+    fixture.detectChanges();
+
+    const lead = (fixture.nativeElement as HTMLElement)
+      .querySelector('[data-step-focus]')!
+      .textContent!.replace(/\s+/g, ' ')
+      .trim();
+    expect(lead).toBe('Saved 6 cards into Binder. Copies of these printings: 6 before, 8 now.');
+  });
+
+  it('gives no totals when any printing had no current count, and names one card in the singular', () => {
+    readFile(
+      '',
+      preview({
+        rows: [importRow({ match: bolt }), importRow({ match: m11, line: 3, language: 'de' })],
+      }),
+    );
+    click('Import 2 cards');
+    http
+      .expectOne('/api/collections/c1/import')
+      .flush({ created: 1, updated: 1, unchanged: 0, copies: 1 });
+    fixture.detectChanges();
+
+    expect(text()).toContain(
+      'Saved 1 card into Binder. Each listed finish now holds the count from the file.',
+    );
+    expect(text()).not.toContain('before');
   });
 
   it('offers every group past 100 without rendering all at once', () => {
@@ -457,13 +495,18 @@ describe('Collection import sheet', () => {
     readFile(
       '',
       preview({
-        rows: [importRow({ match: { ...m11, collectorNumber: null } }), preview().rows[1]],
+        rows: [
+          importRow({ match: { ...m11, collectorNumber: null } }),
+          importRow({ match: clb, board: 'maybe', line: 7 }),
+          preview().rows[1],
+        ],
       }),
     );
-    expect(counts()).toContain('M11 · EN · main');
+    expect(counts()).toContain('M11 · EN · Main deck');
+    expect(counts()).toContain('CLB #187 · EN · Maybeboard');
     expect(counts()).toContain('Counts unavailable');
     expect(counts()).not.toContain('After');
-    expect(sheet.comparisons().length).toBe(1);
+    expect(sheet.comparisons().length).toBe(2);
   });
 
   it('uses only the corrected printing in the same language and board', () => {
@@ -680,7 +723,12 @@ describe('Collection import sheet', () => {
     // The sheet's own Undo stands in for the banner, which would cover the sheet's actions.
     expect(TestBed.inject(CollectionUndoService).offer()).toBeNull();
     expect(imported).toBe(1);
-    expect(text()).toContain('Imported 5 cards into Binder.');
+    // The preview had no current counts for these printings, so the line says what the import
+    // did to each finish instead of a before and after (MtgEngine#416).
+    expect(text()).toContain(
+      'Saved 5 cards into Binder. Each listed finish now holds the count from the file.',
+    );
+    expect(text()).not.toContain('Imported');
     expect(
       Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.import-result div')).map(
         (d) =>
@@ -1034,7 +1082,7 @@ describe('Collection import sheet', () => {
         },
       },
     );
-    expect(focused().textContent).toContain('Imported 3 cards into Binder.');
+    expect(focused().textContent).toContain('Saved 3 cards into Binder.');
 
     click('Undo import');
     http.expectOne('/api/collections/undo/tok').flush(null);
