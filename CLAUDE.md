@@ -11,6 +11,52 @@ surrounding code disagree, the rule wins — fix the code, don't copy it.
 - Unit tests: `ng test --watch=false --browsers=ChromeHeadless` (701+ specs).
 - **Stale Karma/node processes** cause "Found 1 load error" / port 9876 conflicts.
   Kill node processes older than ~2 min under this repo before re-running.
+- **One compile per test phase** (process audit P3, MtgEngine#595). A cold `ng test --include`
+  or a cold Playwright `ng serve` costs a full compile every run. Pay it once per phase and
+  reuse it. Phase = red, then green, for one change.
+  - **Karma:** ONE watch-mode run for your specs, left running while you edit (`ng test`
+    watches by default; `--watch=false` is the cold single run). Start it from PowerShell, so
+    you hold the real Windows PID (Git Bash's `$!` is not one):
+    ```powershell
+    $k = Start-Process node -PassThru -WindowStyle Hidden -WorkingDirectory <worktree> `
+      -ArgumentList 'node_modules/@angular/cli/bin/ng.js','test','--include','<spec>','--include','<spec>' `
+      -RedirectStandardOutput <log> -RedirectStandardError <log>.err
+    $k.Id   # record it
+    ```
+    Each save of a `.ts`, `.html` or `.scss` file rebuilds incrementally and reruns every spec
+    in `--include`: measured 4 s for an SCSS edit and 8 s for a template edit, against 40-80 s
+    cold. Read a result from the log, never from the screen:
+    `node -e "const t=require('fs').readFileSync(process.argv[1],'utf8').replace(/\x1b\[[0-9;]*[A-Za-z]/g,'').split(/[\r\n]+/).filter(l=>l.startsWith('TOTAL:'));console.log(t.length,t.at(-1))" <log>`
+    prints how many runs have finished and the last one's `TOTAL:` line (`TOTAL: 146 SUCCESS`
+    or `TOTAL: 6 FAILED, 140 SUCCESS`; each failed spec and its `Expected …` line are above it
+    in the log). Note the count before you save and wait until it goes up by one, or you read
+    the previous run. Stop it when the phase ends with `taskkill /PID <pid> /T /F` from
+    PowerShell (`/T` takes its Chrome), the PID you recorded and no other.
+    Reporters do not change results: `styledFrame` leaves the HTML reporter's jasmine.css out
+    of its frames (its `body { overflow-y: scroll }` took 4 px off every frame, MtgEngine#595).
+  - **Playwright:** ONE server per phase, many runs against it. All three steps need the same
+    `PW_PORT` (your assigned port, never the 4280 default):
+    1. `PW_PORT=<port> npm run serve:pw` starts `ng serve` on the port, waits until it answers
+       and prints its PID (on stdout; the log path goes to stderr). It refuses a port anything
+       else holds. The PID file is `node_modules/.cache/pw-serve/<port>.json`.
+    2. `PW_PORT=<port> npx playwright test <specs>`, as often as you like. A source edit
+       rebuilds the running server on its own: wait for the rebuild before the next run, and
+       never revert styles under it while a run is going.
+    3. `PW_PORT=<port> npm run serve:pw:stop` at the end of the phase. It kills that PID's tree
+       only, and only after the same check as below; otherwise it kills nothing, clears the
+       stale PID file and exits 1. `PW_PORT=<port> node tools/pw-serve.js status` says whether
+       the file still names your server.
+
+    `playwright.config.ts` reuses a server only when `PW_PORT` is set, `CI` is not, and the PID
+    file passes three live checks: it was written by this worktree (wt-new.sh hands
+    `node_modules` on between worktrees), the PID's command line is this worktree's
+    `ng.js serve --port <port>`, and that PID is the one listening on the port. With no PID
+    file it starts its own `ng serve`, and Playwright fails with "already used" if anything
+    else holds the port. A PID file that fails a check stops the run with the reason. So a
+    stranger's server, a stale PID that Windows gave to another process, and another
+    worktree's server are never photographed. CI never reuses: each visual shard starts its
+    own server.
+
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm PRs but never
   an Angular major: those go through `ng update`. TypeScript and zone.js stay inside
   the ranges Angular 17 accepts (`>=5.2 <5.5`, `~0.14`); move them with the upgrade.
@@ -121,6 +167,32 @@ se-375 and desktop-1280 (the other projects skip it): the first tile scrolled up
 14-tile list `support/long-list.ts` answers in place of the two-tile fixture. Besides the picture it
 asserts every row is on screen and hit-testable, so a menu opening under the header fails with a
 reason, not only a pixel count (MtgEngine#325).
+
+#### Capture kit — use it before writing a probe
+
+A spec or a capture run imports what it needs from `playwright/support/kit.ts` (MtgEngine#596)
+instead of hand-building a harness. `support/capture-kit.spec.ts` is the kit's own test, and
+`landscape-cards.spec.ts` and `title-word-break.spec.ts` show it in use.
+
+| helper | what it does |
+|---|---|
+| `test` | Playwright's `test` with an `api` fixture: the context is isolated from the start, and any `/api` call nobody answered **fails the test at the end**, named. No `noUnansweredApi` to remember. |
+| `fonts(page, 'dejavu' \| 'system')` | CI's face for **both** `--font-body` and `--font-display`, through an init script (it holds across `goto`), checked by computed style and that the face is installed. `'system'` takes the override off again; the last call wins |
+| `textScale(page, 1 \| 1.6 \| 2)` | the reader's text size, written as `UiPreferencesService` writes it (`--text-scale` and `data-large-text`), checked and settled. Call it once the page is open |
+| `sweep(page, { widths, scales, height, each })` | every width inside every text size, settled (`settleLayout`) before `each({ width, height, scale, where })` measures. A width may be a whole size: `{ width: 667, height: 375 }` |
+| `capture(page, name, locator?)` | a PNG at `$CAPTURE_DIR/<project>/<name>.png`, only when `CAPTURE_DIR` is set (never on CI) |
+| `tokenDump(locator, name?)` | computed font, line height, letter spacing, case, colour, background, padding, border, radius and box of every match; with a name, also `<name>.json` beside the captures, for the token-deep audit table |
+| `noHorizontalScroll(page, where, soft?)` | neither the document nor the shell's `main.app-content` (what actually scrolls a page here) scrolls sideways, each measured against its own `clientWidth` (on a touch project `innerWidth` grows with the content and hides the overflow) |
+| `noClippedControls(page, scope, { skip })` | no button, link, combobox or select in `scope` is cut (content wider than a clipping box) or leaves the screen. `header-controls-clipping.spec.ts` (MtgEngine#575) runs it on the binder and forum headers |
+| `routeFixtures(page, { worstCase })` | answers what a screen calls once in use (preferences, printings, rulings, owned counts, rows, metadata, filter choices, export limits). `worstCase` swaps in long and non-Latin binder and deck names, counts of 0, 1 and 1234, 22 tags and a real double-faced card (Kuja, with Scryfall's image URLs) — the names are in `WORST_CASE` |
+| `openScreen(page, context, 'binder' \| 'binders' \| 'decks')` | `routeFixtures` + `openRoute` for the signed-in screens the dialogs live on |
+| `openDialog(page, name)`, `openEveryDialog(page, context, each)` | the main dialogs and sheets (Import cards, Export collection, Filters, View, Card modal, Delete binder, New Deck, Import Deck), opened the way a reader opens them, visible and settled; `openEveryDialog` closes each with Escape and checks it went |
+
+`settle` skips endless animations (a spinner never finishes). A spec still decides its own
+projects: touch is `info.project.use.hasTouch`, never a project name. Add a screen, dialog or
+worst-case shape to the kit rather than to one spec, and give it a line in `capture-kit.spec.ts`.
+For a live API (the Selenium harness in `e2e/`), `e2e/.env.example` lists the env overrides
+that keep a run from hitting the import rate limit.
 
 **The CI job is advisory until `visual` is a required status check** on the master ruleset
 (a repository setting). Until then a red `visual` does not block a merge; read it.

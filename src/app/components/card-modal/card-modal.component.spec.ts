@@ -876,13 +876,17 @@ describe('CardModalComponent title bar on a phone', () => {
         expect(move.getBoundingClientRect().top)
           .withContext('Move to… on the first row')
           .toBeLessThan(name.bottom);
-        // Inside the bar's 18 px padding, and not pushed left by a squeezed row.
-        expect(close.right)
-          .withContext('close button on screen')
-          .toBeLessThanOrEqual(width - 18);
+        // Inside the bar's own right padding, and not pushed left by a squeezed row. Measured
+        // from the bar, not from a padding written here: the old `width - 18` passed only while
+        // a test-runner scrollbar took 4 px off the frame (MtgEngine#595).
+        const bar = host.querySelector<HTMLElement>('.modal-drag')!;
+        const barBox = bar.getBoundingClientRect();
+        const inner = barBox.right - parseFloat(f.win.getComputedStyle(bar).paddingRight);
+        expect(barBox.right).withContext('bar spans the screen').toBe(width);
+        expect(close.right).withContext('close button on screen').toBeLessThanOrEqual(inner);
         expect(close.right)
           .withContext('close button at the right')
-          .toBeGreaterThan(width - 30);
+          .toBeGreaterThan(inner - 12);
         expect(chip.top).withContext('chip below the name').toBeGreaterThanOrEqual(name.bottom);
         expect(chip.right).withContext('chip').toBeLessThanOrEqual(width);
         expect(f.doc.documentElement.scrollWidth).withContext('page width').toBe(width);
