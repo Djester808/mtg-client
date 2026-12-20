@@ -234,6 +234,9 @@
 /// A segmented control. Markup: a `role='radiogroup'` (or tablist) host holding the option
 /// buttons and one `.ctl-seg-thumb` element; the host sets `--seg-count` and `--seg-index`.
 /// The accent thumb slides under the chosen option (translateX, 220 ms).
+/// Each option is a whole `--ctl-h` target (36 px with a mouse, 44 px on touch); the frame and
+/// its 2 px inset sit around it. Every caller had to raise the option to it by hand
+/// (MtgEngine#494), so the floor lives here.
 @mixin ctl-segmented {
   @include ctl-frame;
   display: inline-grid;
@@ -245,7 +248,7 @@
   > button {
     position: relative;
     z-index: 1;
-    min-height: calc(var(--ctl-h) - 6px);
+    min-height: var(--ctl-h);
     padding: 0 12px;
     border: 0;
     border-radius: calc(var(--ctl-radius) - 2px);

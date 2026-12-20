@@ -87,6 +87,28 @@ describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
     expect(buttons()[0].getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('slides the accent thumb under the chart drawn now', () => {
+    const thumb: HTMLElement = fixture.nativeElement.querySelector('.ctl-seg-thumb');
+    thumb.style.transition = 'none';
+    const charts: ChartType[] = ['bar', 'vbar', 'pie'];
+    charts.forEach((chart, i) => {
+      host.chart = chart;
+      fixture.detectChanges();
+      const under = thumb.getBoundingClientRect();
+      const option = buttons()[i].getBoundingClientRect();
+      expect(Math.round(under.left)).withContext(chart).toBe(Math.round(option.left));
+      expect(Math.round(under.width)).withContext(chart).toBe(Math.round(option.width));
+    });
+  });
+
+  it('draws the options inside the one segmented frame, not as framed buttons', () => {
+    for (const button of buttons()) {
+      expect(getComputedStyle(button).borderTopWidth).toBe('0px');
+    }
+    const frame = getComputedStyle(fixture.nativeElement.querySelector('[role="group"]'));
+    expect(frame.borderTopWidth).toBe('1px');
+  });
+
   it('measures --ctl-h square: 36 px with a mouse, 44 px on touch or a phone', () => {
     const ctlH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'));
     expect([36, 44]).toContain(ctlH);

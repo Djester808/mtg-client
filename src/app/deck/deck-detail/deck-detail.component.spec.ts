@@ -1108,9 +1108,9 @@ describe('DeckDetailComponent — side panel', () => {
     expect(component.getChartType('cardTypes')).toBe('pie');
     expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
 
-    const frame = getComputedStyle(buttons[0]);
-    expect(parseFloat(frame.height)).toBeGreaterThanOrEqual(36);
-    expect(parseFloat(frame.width)).toBeGreaterThanOrEqual(36);
+    const option = getComputedStyle(buttons[0]);
+    expect(parseFloat(option.height)).toBeGreaterThanOrEqual(36);
+    expect(parseFloat(option.width)).toBeGreaterThanOrEqual(36);
   });
 });
 

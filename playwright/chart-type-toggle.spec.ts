@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 
-// The Deck Stats chart-type toggles (MtgEngine#494): three shared control buttons per section,
-// each --ctl-h square (36 px with a mouse, 44 px on a phone), named, in a group, with the
-// chart drawn pressed. The Karma suite cannot measure a painted box against the control
+// The Deck Stats chart-type toggles (MtgEngine#494): one segmented control per section, its
+// three options each --ctl-h square (36 px with a mouse, 44 px on a phone), named, in a group,
+// with the chart drawn pressed. The Karma suite cannot measure a painted box against the control
 // tokens, so it is done here in the real drawer. Phone claims run on se-375, mouse claims on
 // desktop-1280. CAPTURE_DIR, when set, also saves what the run looked at.
 

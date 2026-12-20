@@ -1,8 +1,8 @@
 @use '../../../styles/controls' as *;
 
-// Three shared control buttons side by side: `--ctl-h` square (36 px with a mouse, 44 px on
-// touch or a phone), the control border, focus ring and states. Pressed is the accent fill
-// every on-state wears. The gap keeps the 4 px step between neighbours.
+// The app's segmented control (`ctl-segmented`, as the collection View panel's Layout and Show
+// use it): one frame, the accent thumb sliding under the chart drawn now, and three
+// `--ctl-h` square options (36 px with a mouse, 44 px on touch or a phone).
 :host {
   display: inline-flex;
   flex-shrink: 0;
@@ -10,19 +10,16 @@
 }
 
 .chart-type-group {
-  display: flex;
-  gap: 4px;
-}
+  @include ctl-segmented;
+  --seg-count: 3;
+  grid-auto-columns: var(--ctl-h);
 
-.chart-type-btn {
-  @include ctl-button;
-  width: var(--ctl-h);
-  min-width: var(--ctl-h);
-  height: var(--ctl-h);
-  padding: 0;
-  // The glyph is a picture, not text: it keeps its size when the text scales, so the button
+  // The glyph is a picture, not text: it keeps its size when the text scales, so the option
   // never fills with it.
-  font-size: var(--ctl-glyph-size);
+  > button {
+    padding: 0;
+    font-size: var(--ctl-glyph-size);
+  }
 }
 
 // The horizontal-bars glyph is the vertical one turned a quarter.
