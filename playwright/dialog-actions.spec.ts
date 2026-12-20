@@ -277,6 +277,28 @@ test("the page's primaries keep 4.5:1 text and a 3:1 edge under a hovering mouse
   await expectHoveredPrimary(page, move, 'Move to');
 });
 
+test('the destructive confirm stays red, at 4.5:1 text and a 3:1 edge, under a hovering mouse', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'hover needs a mouse');
+  await openRoute(page, context, {
+    id: 'collection-list',
+    path: '/collection',
+    ready: '[aria-label^="Options for "]',
+    signedIn: true,
+  });
+  await page.locator('[aria-label^="Options for "]').first().click();
+  await page.getByRole('menuitem', { name: /Delete/ }).click();
+  const remove = page.getByRole('button', { name: 'Delete', exact: true });
+  await expectHoveredPrimary(page, remove, 'Delete');
+  // dialog-confirm's own hover is the accent's: a destructive action must not turn purple.
+  const [r, g, b] = (await remove.evaluate((n) => getComputedStyle(n).backgroundColor))
+    .match(/[\d.]+/g)!
+    .map(Number);
+  expect(r, 'hovered Delete is red').toBeGreaterThan(Math.max(g, b) * 2);
+});
+
 test('no text in any step of the import sheet is below 12 px', async ({ page, context }) => {
   const api = await openRoute(page, context, route);
   const seen: Record<string, string[]> = {};
