@@ -65,8 +65,6 @@
 .header-actions > button,
 .value-toggle {
   @include ctl-button;
-  letter-spacing: normal;
-  text-transform: none;
 
   // A disclosure that is open (Insights' panel, Export's menu) reads like an open select.
   &[aria-expanded='true'] {
