@@ -192,6 +192,13 @@
   --accent-20: rgb(184 0 224 / 20%);
   --accent-30: rgb(184 0 224 / 30%);
   --accent-40: rgb(184 0 224 / 40%);
+  // A printing the account owns in another copy ("also owned", app-card-printings): the chip's
+  // edge (5.1:1 on --bg-raised) and its 10% and 30% steps, and the banner's fill, a darker blue
+  // that keeps white text at 5.34:1 over white art and 7.19:1 over black (mtg-client#176).
+  --owned-other: #5b8dd9;
+  --owned-other-10: rgb(91 141 217 / 10%);
+  --owned-other-30: rgb(91 141 217 / 30%);
+  --owned-other-fill: rgb(47 94 168 / 92%);
   // --bg-deep (#111113) at 30%; --danger-text (#f87171) at 10%, a hover wash.
   --bg-deep-30: rgb(17 17 19 / 30%);
   --danger-10: rgb(248 113 113 / 10%);

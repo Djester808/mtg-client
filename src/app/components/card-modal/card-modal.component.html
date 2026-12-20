@@ -174,15 +174,16 @@
           <div class="modal-owned-box" *ngIf="ownedEntry as owned">
             <div class="owned-row">
               <span class="owned-label">Finish</span
-              ><select
-                aria-label="Price finish"
+              ><app-select-menu
+                ariaLabel="Price finish"
+                [options]="[
+                  { value: 'nonfoil', label: 'Nonfoil' },
+                  { value: 'foil', label: 'Foil' },
+                  { value: 'etched', label: 'Etched' },
+                ]"
                 [value]="priceFinish"
-                (change)="priceFinish = $any($event.target).value"
-              >
-                <option value="nonfoil">Nonfoil</option>
-                <option value="foil">Foil</option>
-                <option value="etched">Etched</option>
-              </select>
+                (valueChange)="priceFinish = $any($event)"
+              ></app-select-menu>
             </div>
             <div class="owned-row" *ngIf="priceAtAdd != null">
               <span class="owned-label">Price when added</span>

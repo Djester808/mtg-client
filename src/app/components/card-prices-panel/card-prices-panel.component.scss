@@ -14,6 +14,20 @@
   color: var(--text-dim);
 }
 
+// A printing's set code is a caption too; the number, foil price and footnotes sit at the
+// type floor, never under it (MtgEngine#556).
+.price-row-set {
+  @include ctl-caption;
+}
+
+.price-row-num,
+.price-row-foil,
+.prices-empty,
+.prices-source {
+  font-family: var(--font-body);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+
 // ---- Current prices ----------------------------------------
 
 // Top-down, lineless: one marketplace per row, label and value in shared columns
@@ -63,46 +77,53 @@
 
 // ---- Range filters -----------------------------------------
 
+// The range and the table toggle share a row; with larger text the toggle wraps below, and
+// a range still wider than the sheet pans inside .range-pan rather than past the edge.
 .range-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.range-btn {
-  background: none;
-  border: 1px solid var(--border-dim);
-  border-radius: 4px;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-family: var(--font-body);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 600;
-  padding: 2px 8px;
-  transition:
-    color 0.12s,
-    border-color 0.12s,
-    background 0.12s;
+.range-pan {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 
-  &:hover:not(.is-active) {
-    color: var(--text-secondary);
-    border-color: var(--border-subtle);
+  &::-webkit-scrollbar {
+    display: none;
   }
 
-  &.is-active {
-    color: var(--accent-text);
-    border-color: var(--gold-dim);
-    background: var(--gold-glow);
+  // Only the side with more past it fades (appScrollEdges).
+  &.can-scroll-right {
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+  }
+  &.can-scroll-left {
+    mask-image: linear-gradient(to right, transparent 0, #000 28px);
+  }
+  &.can-scroll-left.can-scroll-right {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 28px,
+      #000 calc(100% - 28px),
+      transparent 100%
+    );
   }
 }
 
-.range-fill {
-  flex: 1;
+.range-group {
+  @include ctl-segmented;
+  --seg-count: 5;
 }
 
 .view-btn {
-  padding: 2px 7px;
-  font-size: calc(11px * var(--text-scale, 1));
+  @include ctl-button;
+  @include ctl-square;
+  font-size: var(--ctl-glyph-size);
 }
 
 // ---- All printings -----------------------------------------
@@ -113,10 +134,13 @@
   gap: 3px;
 }
 
+// Wraps at large text on a phone: the prices and the link move to a second line rather
+// than running past the sheet.
 .price-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   padding: 5px 10px;
   background: var(--bg-raised);
   border-radius: 5px;
@@ -140,17 +164,11 @@
 }
 
 .price-row-set {
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
 
 .price-row-num,
 .price-row-foil {
-  font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
@@ -186,14 +204,10 @@
 // ---- Footnotes ---------------------------------------------
 
 .prices-empty {
-  font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
   font-style: italic;
   color: var(--text-dim);
 }
 
 .prices-source {
-  font-family: var(--font-body);
-  font-size: calc(10px * var(--text-scale, 1));
   color: var(--text-dim);
 }
