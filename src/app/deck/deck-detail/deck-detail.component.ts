@@ -14,7 +14,9 @@ import {
   NgZone,
   ViewChild,
   afterNextRender,
+  computed,
   inject,
+  signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -27,7 +29,14 @@ import { Store } from '@ngrx/store';
 import { Observable, Subject, switchMap, takeUntil, of, catchError, map, filter, take } from 'rxjs';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { selectActiveDeck, selectDeckLoading } from '../../store/deck/deck.selectors';
+import {
+  selectActiveDeck,
+  selectDeckLoading,
+  selectFailedDeckId,
+} from '../../store/deck/deck.selectors';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/card.models';
 import { HttpResponse } from '@angular/common/http';
 import { DeckDetailDto, DeckApiService, DeckExportFormat } from '../../services/deck-api.service';
@@ -144,6 +153,8 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     MenuKeysDirective,
     TileQtySheetComponent,
     CardOpenDirective,
+    LoadErrorComponent,
+    NeedsConnectionDirective,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
@@ -366,6 +377,18 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   // protected members, and the alternative — a public field or a getter — would widen the
   // surface further than the one binding needs.
   protected deckId = '';
+  /** Server writes are off while the status line is up (MtgEngine#445). */
+  private readonly offline = inject(OfflineNoticeService).offline;
+  private readonly failedDeckId = inject(Store).selectSignal(selectFailedDeckId);
+  // mutation-gate equivalent `signal("Stryker was here!")`: ngOnInit sets the id before the template reads it
+  private readonly deckIdSignal = signal('');
+  /** This deck did not load and there is no saved copy: the error panel, not "Loading…". */
+  readonly deckLoadFailed = computed(() => this.failedDeckId() === this.deckIdSignal());
+
+  /** The error panel's Try again. */
+  retryLoad(): void {
+    this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
+  }
   private _rafPending = false;
   private destroy$ = new Subject<void>();
 
@@ -399,6 +422,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     );
     this.loadTagHistory();
     this.deckId = this.route.snapshot.paramMap.get('id')!;
+    this.deckIdSignal.set(this.deckId);
     this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
 
     this.store
@@ -2908,6 +2932,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   // ---- Rename -----------------------------------------------
 
   startRename(deck: DeckDetailDto): void {
+    // The name's double-click reaches here too, past the disabled pencil (MtgEngine#445).
+    if (this.offline()) return;
     this.renameDraft = deck.name;
     this.isRenaming = true;
     this.cdr.markForCheck();

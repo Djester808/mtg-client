@@ -9,6 +9,8 @@ import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
 import { of, throwError } from 'rxjs';
 import { settleLayout } from '../../testing/layout-settle';
+import { ToastService } from '../../services/toast.service';
+import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 
 function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
   return {
@@ -839,5 +841,61 @@ describe('DeckListComponent — a clamped tile name', () => {
   it('adds no button to a short name', async () => {
     const { el } = await withNames(['Elves']);
     expect(el.querySelector('.name-toggle')).toBeNull();
+  });
+});
+
+// ── Offline: a list that did not load, and the reason on every write (#447, #449) ──
+
+describe('DeckListComponent — offline', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function failed() {
+    const ctx = await setup();
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, listLoadFailed: true } });
+    ctx.fixture.detectChanges();
+    return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
+  }
+
+  it('says the decks did not load, never "No decks yet", when the list never arrived', async () => {
+    const { el } = await failed();
+
+    expect(el.textContent).toContain("Your decks didn't load");
+    expect(el.textContent).not.toContain('No decks yet');
+  });
+
+  it('loads the list again from Try again', async () => {
+    const { el, store } = await failed();
+
+    el.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+
+    expect(store.dispatch).toHaveBeenCalledWith(DeckActions.loadDecks());
+  });
+
+  it('keeps the error panel up, busy, while the retry is in flight', async () => {
+    const { el, store, fixture } = await failed();
+    store.setState({ deck: { ...INITIAL_STATE.deck, listLoadFailed: true, loading: true } });
+    fixture.detectChanges();
+
+    expect(el.querySelector('app-load-error button')?.getAttribute('aria-busy')).toBe('true');
+    expect(el.textContent).not.toContain('Loading decks…');
+  });
+
+  it('still says "No decks yet" when the list loaded and is empty', async () => {
+    const { fixture } = await setup();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No decks yet');
+  });
+
+  it('turns off New Deck, Import and Build with AI offline, each saying why', async () => {
+    const { fixture } = await setup();
+    TestBed.inject(ToastService).setStatus('You’re offline.');
+    fixture.detectChanges();
+    const header = (fixture.nativeElement as HTMLElement).querySelector('.header-actions')!;
+    const controls = Array.from(header.querySelectorAll<HTMLElement>('button, a'));
+
+    expect(controls.length).toBe(3);
+    expect(controls.map((c) => c.getAttribute('aria-disabled'))).toEqual(['true', 'true', 'true']);
+    expect(controls.map((c) => c.title)).toEqual(Array(3).fill(NEEDS_CONNECTION));
+    expect(header.querySelector('a')!.getAttribute('href')).toBeNull();
   });
 });

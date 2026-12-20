@@ -1,0 +1,113 @@
+import { Component } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ToastService } from '../services/toast.service';
+import {
+  NEEDS_CONNECTION,
+  NEEDS_CONNECTION_ID,
+  NeedsConnectionDirective,
+} from './needs-connection.directive';
+
+@Component({
+  standalone: true,
+  imports: [NeedsConnectionDirective],
+  template: `
+    <button id="plain" appNeedsConnection title="Rename deck">Rename</button>
+    <button id="busy" [appNeedsConnection]="busy">Publish</button>
+    <a id="link" role="link" appNeedsConnection>Build with AI</a>
+    <button id="closer" appNeedsConnection [keepOnOffline]="open" title="Select cards">
+      Select
+    </button>
+  `,
+})
+class HostComponent {
+  busy = false;
+  open = true;
+}
+
+describe('NeedsConnectionDirective', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let toasts: ToastService;
+  const el = (id: string) => fixture.nativeElement.querySelector(`#${id}`) as HTMLElement;
+
+  beforeEach(() => {
+    fixture = TestBed.createComponent(HostComponent);
+    toasts = TestBed.inject(ToastService);
+    fixture.detectChanges();
+  });
+
+  /** The status line going up is what "offline" means to every control (OfflineNoticeService). */
+  function goOffline(): void {
+    toasts.setStatus('You’re offline. Changes won’t save until you reconnect.');
+    fixture.detectChanges();
+  }
+
+  it('leaves a control alone while the server can be reached', () => {
+    const button = el('plain') as HTMLButtonElement;
+
+    expect(button.disabled).toBeFalse();
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(button.getAttribute('aria-describedby')).toBeNull();
+    expect(button.title).toBe('Rename deck');
+  });
+
+  it('turns the control off offline and says why, in its tooltip and its description', () => {
+    goOffline();
+    const button = el('plain') as HTMLButtonElement;
+
+    expect(button.disabled).toBeTrue();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.title).toBe(NEEDS_CONNECTION);
+    expect(button.getAttribute('aria-describedby')).toBe(NEEDS_CONNECTION_ID);
+  });
+
+  it('gives the control back, with its own tooltip, when the status line comes down', () => {
+    goOffline();
+    toasts.setStatus(null);
+    fixture.detectChanges();
+    const button = el('plain') as HTMLButtonElement;
+
+    expect(button.disabled).toBeFalse();
+    expect(button.title).toBe('Rename deck');
+    expect(button.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('keeps a reason of the control’s own: off online without blaming the connection', () => {
+    fixture.componentInstance.busy = true;
+    fixture.detectChanges();
+    const button = el('busy') as HTMLButtonElement;
+
+    expect(button.disabled).toBeTrue();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('title')).toBeNull();
+    expect(button.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('keeps a control that only closes what it opened on offline, without the reason', () => {
+    goOffline();
+    const button = el('closer') as HTMLButtonElement;
+
+    expect(button.disabled).toBeFalse();
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(button.title).toBe('Select cards');
+    expect(button.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('turns that control off with the reason once it has nothing left to close', () => {
+    goOffline();
+    fixture.componentInstance.open = false;
+    fixture.detectChanges();
+    const button = el('closer') as HTMLButtonElement;
+
+    expect(button.disabled).toBeTrue();
+    expect(button.title).toBe(NEEDS_CONNECTION);
+    expect(button.getAttribute('aria-describedby')).toBe(NEEDS_CONNECTION_ID);
+  });
+
+  it('marks a link, which has no disabled state, as disabled with the reason', () => {
+    goOffline();
+    const link = el('link');
+
+    expect(link.getAttribute('aria-disabled')).toBe('true');
+    expect(link.title).toBe(NEEDS_CONNECTION);
+  });
+});

@@ -8,6 +8,10 @@ export const selectDecks = createSelector(selectDeckState, (s) => s.decks);
 export const selectActiveDeck = createSelector(selectDeckState, (s) => s.activeDeck);
 export const selectDeckLoading = createSelector(selectDeckState, (s) => s.loading);
 export const selectDeckError = createSelector(selectDeckState, (s) => s.error);
+/** The deck list did not load and has nothing on screen (MtgEngine#447). */
+export const selectDeckListLoadFailed = createSelector(selectDeckState, (s) => !!s.listLoadFailed);
+/** The deck that did not load, or null. */
+export const selectFailedDeckId = createSelector(selectDeckState, (s) => s.failedDeckId ?? null);
 /** Decks whose delete is still in flight. */
 export const selectDeletingDeckIds = createSelector(
   (state: AppState) => selectDeckState(state).deletingIds,

@@ -13,6 +13,7 @@ import { motionReduced } from '../../shared/reorder-motion.directive';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { ToastService, Toast } from '../../services/toast.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 
 @Component({
   selector: 'app-toast-container',
@@ -29,10 +30,13 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
       aria-atomic="true"
     >
       <ng-container *ngIf="toastService.status() as text">
-        <span class="toast-icon" aria-hidden="true">⚠</span>
-        <span class="toast-msg">{{ text }}</span>
+        <i class="status-icon bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+        <span class="status-msg">{{ text }}</span>
       </ng-container>
     </div>
+    <!-- What every control that needs the server points its aria-describedby at while it is
+         off (NeedsConnectionDirective). Hidden: a description is read from a hidden node. -->
+    <span [id]="needsConnectionId" hidden>{{ needsConnection }}</span>
     <!-- The stack is the live region, present before any toast: a region inserted together
          with its text, as each toast used to be, is not announced. role="status" is atomic by
          default, which would re-read every toast still up (a persistent offline notice, say)
@@ -121,6 +125,9 @@ export class ToastContainerComponent implements OnInit {
   private readonly statusLine!: ElementRef<HTMLElement>;
 
   private readonly destroyRef = inject(DestroyRef);
+
+  readonly needsConnection = NEEDS_CONNECTION;
+  readonly needsConnectionId = NEEDS_CONNECTION_ID;
 
   constructor(public toastService: ToastService) {}
 
