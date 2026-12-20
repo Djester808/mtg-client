@@ -35,11 +35,15 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardApiService } from '../../services/card-api.service';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
 
 let nextTitleId = 0;
+
+type InfoTab = 'details' | 'rulings' | 'prices' | 'history' | 'extra';
+type InfoTabItem = { key: InfoTab; label: string };
 
 /** Today's price measured against what a copy cost when it was added. */
 export interface PriceDelta {
@@ -64,6 +68,7 @@ export interface PriceDelta {
     CardPricesPanelComponent,
     SetIconComponent,
     DialogFocusDirective,
+    TabKeysDirective,
   ],
   templateUrl: './card-modal.component.html',
   styleUrls: ['./card-modal.component.scss'],
@@ -120,7 +125,33 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
   @Input() infoTabLabel: string | null = null;
 
   /** Which info tab is showing; snaps back to details when the card changes. */
-  infoTab: 'details' | 'rulings' | 'prices' | 'history' | 'extra' = 'details';
+  infoTab: InfoTab = 'details';
+
+  /** The tab panel's id; each tab names it in aria-controls. */
+  readonly panelId = `${this.titleId}-panel`;
+  tabId(tab: InfoTab): string {
+    return `${this.titleId}-tab-${tab}`;
+  }
+
+  private infoTabsMemo: { rulings: number; label: string | null; value: InfoTabItem[] } | null =
+    null;
+
+  /** The tab strip: the four card tabs, the ruling count, and the host's tab when it has one. */
+  get infoTabs(): InfoTabItem[] {
+    const rulings = this.rulings.length;
+    const label = this.infoTabLabel;
+    const m = this.infoTabsMemo;
+    if (m && m.rulings === rulings && m.label === label) return m.value;
+    const value: InfoTabItem[] = [
+      { key: 'details', label: 'Details' },
+      { key: 'rulings', label: rulings ? `Rulings (${rulings})` : 'Rulings' },
+      { key: 'prices', label: 'Prices' },
+      { key: 'history', label: 'History' },
+    ];
+    if (label) value.push({ key: 'extra', label });
+    this.infoTabsMemo = { rulings, label, value };
+    return value;
+  }
 
   @Input() isGameChanger = false;
   /** Set to false to suppress the full-screen backdrop overlay (e.g. when the modal is embedded
@@ -192,6 +223,9 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    // The host drops its tab with the last copy. If that tab was selected, the strip would have
+    // no selected tab and so no Tab stop, and the panel would name a tab that is gone.
+    if (!this.infoTabLabel && this.infoTab === 'extra') this.infoTab = 'details';
     if (changes['card']) {
       this.rulingsRequest?.unsubscribe();
       this.rulingsLoading = false;
@@ -241,6 +275,10 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
     const value = this.printings.slice(this.carouselStart, this.carouselStart + this.CAROUSEL_PAGE);
     this.carouselMemo = { printings: this.printings, start: this.carouselStart, value };
     return value;
+  }
+  /** More printings than one page holds, so the carousel has arrows. */
+  get carouselPages(): boolean {
+    return this.printings.length > this.CAROUSEL_PAGE;
   }
   get carouselCanPrev(): boolean {
     return this.carouselStart > 0;

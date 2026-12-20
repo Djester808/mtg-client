@@ -1,15 +1,10 @@
-// The name on a collection or deck tile (MtgEngine#209, #318). It wraps, breaks inside a
-// word only when the word alone is wider than the tile, and is cut past `--name-lines`
-// lines. NameClampDirective reads that property to know when to offer the whole name, and
-// puts `is-name-expanded` on the tile so `tile-name-expanded` can lift the cut.
-@mixin tile-name {
-  --name-lines: 3;
-  font-family: var(--font-display);
-  font-size: calc(14px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-primary);
-  margin: 0;
+// A name cut after `--name-lines` lines (MtgEngine#318, #431). It wraps, breaks inside a word
+// only when the word alone is wider than its box, and ends in an ellipsis past the last line.
+// NameClampDirective reads `--name-lines` to know when to offer the whole name, and puts
+// `is-name-expanded` on its host so `name-clamp-expanded` can lift the cut. Used by the
+// collection and deck tiles and by the binder title in the collection header.
+@mixin name-clamp($lines: 3) {
+  --name-lines: #{$lines};
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -18,7 +13,22 @@
   overflow: hidden;
 }
 
-@mixin tile-name-expanded {
+@mixin name-clamp-expanded {
   -webkit-line-clamp: unset;
   line-clamp: unset;
+}
+
+// The name on a collection or deck tile (MtgEngine#209, #318).
+@mixin tile-name {
+  @include name-clamp;
+  font-family: var(--font-display);
+  font-size: calc(14px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+@mixin tile-name-expanded {
+  @include name-clamp-expanded;
 }

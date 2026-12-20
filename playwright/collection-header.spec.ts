@@ -142,9 +142,12 @@ test.describe('collection header on a desktop', () => {
     // Every button names itself on screen, except the eye toggle, which has an accessible name.
     const unlabelled = all.filter((c) => !c.label.replace(/[^\p{L}]/gu, ''));
     expect(unlabelled.map((c) => c.name)).toEqual(['Set a cover image', 'Hide collection value']);
-    const meta = await page.locator('app-collection-tools .tools-meta').innerText();
-    // The eye toggle between the two middle dots has no text of its own.
-    expect(meta.replace(/\s+/g, ' ')).toBe('2 cards · $0.32 · · 1 of 2 copies priced');
+    // The dots are drawn by the stylesheet, so the line reads as its three parts.
+    await expect(page.locator('app-collection-tools .meta-part')).toHaveText([
+      '2 cards',
+      '$0.32',
+      '1 of 2 copies priced',
+    ]);
     await page
       .locator('.detail-header')
       .screenshot({ path: info.outputPath('header-1280-value-shown.png') });
@@ -178,9 +181,10 @@ test.describe('collection header on a desktop', () => {
     await eye.click();
     const shown = page.getByRole('button', { name: 'Show collection value' });
     await expect(shown).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('app-collection-tools .tools-meta')).toHaveText(
-      /^\s*2 cards\s*·\s*Value hidden\s*·\s*$/,
-    );
+    await expect(page.locator('app-collection-tools .meta-part')).toHaveText([
+      '2 cards',
+      'Value hidden',
+    ]);
     await page.mouse.move(0, 0);
     await page
       .locator('.detail-header')
@@ -299,7 +303,7 @@ test.describe('collection header on a phone', () => {
         await toggle.tap();
         await expect(page.getByRole('region', { name: 'Collection insights' })).toBeVisible();
         expect((await grid.boundingBox())!.height).toBeGreaterThanOrEqual(260);
-        // Start in the header margin. A wheel over the title scrolls the name itself.
+        // Start in the header margin, clear of every control.
         await page.mouse.move(8, 105);
         await page.mouse.wheel(0, 1500);
         await expect(page.locator('.card-wrap').first()).toBeInViewport();
@@ -333,4 +337,337 @@ test.describe('collection header on a phone', () => {
       noUnansweredApi(api);
     });
   }
+});
+
+/** Each header control's box and horizontal padding, plus the title's box. */
+function headerGeometry(page: Page) {
+  return page.evaluate(() => {
+    const box = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      return {
+        top: Math.round(r.top),
+        left: Math.round(r.left),
+        right: Math.round(r.right),
+        bottom: Math.round(r.bottom),
+        height: Math.round(r.height),
+        mid: Math.round(r.top + r.height / 2),
+      };
+    };
+    const buttons = Array.from(
+      document.querySelectorAll<HTMLElement>('app-collection-detail .detail-header button'),
+    )
+      .filter((b) => b.getClientRects().length > 0 && !b.closest('.tools-meta'))
+      .filter((b) => !b.classList.contains('header-cover') && !b.closest('app-name-clamp-toggle'))
+      .map((b) => {
+        const s = getComputedStyle(b);
+        return {
+          label: b.textContent!.replace(/\s+/g, ' ').trim(),
+          ...box(b),
+          pad: [s.paddingLeft, s.paddingRight],
+        };
+      });
+    const header = document.querySelector('app-collection-detail .detail-header')!;
+    return {
+      buttons,
+      title: box(document.querySelector('.detail-header h1')!),
+      header: box(header),
+      docOverflow: document.documentElement.scrollWidth - innerWidth,
+    };
+  });
+}
+
+/** The header's controls grouped into rows by their top edge. */
+const rowsOf = (buttons: { label: string; top: number }[]) =>
+  Object.values(
+    buttons.reduce<Record<number, string[]>>((rows, b) => {
+      (rows[b.top] ??= []).push(b.label);
+      return rows;
+    }, {}),
+  );
+
+const WIDTHS = (from: number, to: number) =>
+  Array.from({ length: Math.floor((to - from) / 20) + 1 }, (_, i) => from + i * 20);
+
+test.describe('collection header across widths (MtgEngine#429)', () => {
+  test.beforeEach(({ page }) => answerDetail(page));
+
+  test('with a mouse from 640 to 1280: 36 px controls, 12 px padding, the actions in one row from 900, the way back beside the title', async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'a mouse: 36 px controls');
+    await openRoute(page, context, route);
+    for (const width of [...WIDTHS(640, 1280), 660, 960]) {
+      await page.setViewportSize({ width, height: 800 });
+      const g = await headerGeometry(page);
+      const at = `${width}px`;
+      expect(g.docOverflow, at).toBe(0);
+      for (const b of g.buttons) {
+        expect.soft(b.height, `${b.label} height at ${at}`).toBe(36);
+        expect.soft(b.pad, `${b.label} padding at ${at}`).toEqual(['12px', '12px']);
+      }
+      const back = g.buttons.find((b) => b.label === '← Collections')!;
+      const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
+      // The back button's row holds the title beside it (checked below), not a control.
+      for (const row of rowsOf(actions))
+        expect.soft(row.length, `${row.join(', ')} alone at ${at}`).toBeGreaterThan(1);
+      // Five in a row or three over two. Where the switch falls depends on the platform's
+      // system-ui face, so the test holds every face to the shape, not to one width.
+      expect.soft(rowsOf(actions).length, `action rows at ${at}`).toBeLessThanOrEqual(2);
+      if (width < 900) {
+        // Back shares the title's row, and the actions start on its left edge below.
+        expect
+          .soft(Math.abs(back.mid - g.title.mid), `back beside title at ${at}`)
+          .toBeLessThanOrEqual(1);
+        expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+      } else {
+        // One row: back, cover, title and the five actions; or, where a wide face cannot fit
+        // them, the five together on a row of their own from the back button's edge.
+        expect.soft(rowsOf(actions).length, `actions in one row at ${at}`).toBe(1);
+        if (actions[0].top !== back.top)
+          expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+        expect.soft(back.left).toBeLessThan(g.title.left);
+      }
+    }
+    await page.setViewportSize({ width: 660, height: 800 });
+    await page
+      .locator('.detail-header')
+      .screenshot({ path: info.outputPath('header-660-mouse.png') });
+    await page.setViewportSize({ width: 960, height: 800 });
+    await page
+      .locator('.detail-header')
+      .screenshot({ path: info.outputPath('header-960-mouse.png') });
+  });
+
+  test('on a phone from 320 to 899: 44 px controls, no control alone but a full-width Add cards', async ({
+    page,
+    context,
+  }) => {
+    test.skip(test.info().project.name !== 'se-375', 'a finger: 44 px controls');
+    await openRoute(page, context, route);
+    for (const width of WIDTHS(320, 880)) {
+      await page.setViewportSize({ width, height: 800 });
+      const g = await headerGeometry(page);
+      const at = `${width}px`;
+      expect(g.docOverflow, at).toBe(0);
+      const back = g.buttons.find((b) => b.label === '← Collections')!;
+      for (const b of g.buttons) {
+        expect.soft(b.height, `${b.label} at ${at}`).toBe(44);
+        expect.soft(b.left, `${b.label} inside at ${at}`).toBeGreaterThanOrEqual(back.left);
+        expect.soft(b.right, `${b.label} inside at ${at}`).toBeLessThanOrEqual(width - back.left);
+      }
+      const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
+      // No control alone, except where a wide system face cannot fit three buttons across
+      // even without icons (320 px in CI's Linux face; Segoe UI and Roboto fit): then the
+      // layout is two by two and Add cards spans the whole last row.
+      for (const row of rowsOf(actions)) {
+        if (row.length > 1) continue;
+        expect.soft(row, `${row.join(', ')} alone at ${at}`).toEqual(['Add cards']);
+        const add = actions.find((a) => a.label === 'Add cards')!;
+        expect
+          .soft([add.left, add.right], `Add cards spans at ${at}`)
+          .toEqual([back.left, Math.max(...actions.map((a) => a.right))]);
+      }
+      expect
+        .soft(Math.abs(back.mid - g.title.mid), `back beside title at ${at}`)
+        .toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('at the largest text on a phone, only Add cards may take a row, and only across all of it', async ({
+    page,
+    context,
+  }) => {
+    test.skip(test.info().project.name !== 'se-375', 'the phone floor');
+    await openRoute(page, context, route);
+    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+    for (const width of WIDTHS(320, 880)) {
+      await page.setViewportSize({ width, height: 800 });
+      const g = await headerGeometry(page);
+      expect(g.docOverflow).toBe(0);
+      const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
+      const first = actions[0];
+      for (const row of rowsOf(actions)) {
+        if (row.length > 1) continue;
+        expect.soft(row, `alone at ${width}px`).toEqual(['Add cards']);
+        const add = actions.find((a) => a.label === 'Add cards')!;
+        const widest = Math.max(...actions.map((a) => a.right));
+        expect
+          .soft([add.left, add.right], `Add cards spans at ${width}px`)
+          .toEqual([first.left, widest]);
+      }
+    }
+  });
+});
+
+test.describe('binder title (MtgEngine#431)', () => {
+  test.beforeEach(({ page }) => answerDetail(page));
+  // The longest name the API accepts (CreateCollectionRequest: 200 characters).
+  const LONG = 'A library of very long binder names for trade night '.repeat(4).slice(0, 200);
+
+  for (const [project, width, height] of [
+    ['se-375', 375, 667],
+    ['se-375', 320, 568],
+    ['se-375', 414, 896],
+    ['desktop-1280', 1280, 800],
+  ] as const) {
+    for (const scale of ['1', '1.6']) {
+      test(`cuts a long name at three lines with an ellipsis and offers it in full, ${width}px at ${scale}x text`, async ({
+        page,
+        context,
+      }, info) => {
+        test.skip(info.project.name !== project, project);
+        await page.setViewportSize({ width, height });
+        const binder = { ...JSON.parse(detail), name: LONG };
+        await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
+        await openRoute(page, context, route);
+        await page.evaluate(
+          (s) => document.documentElement.style.setProperty('--text-scale', s),
+          scale,
+        );
+        const title = page.locator('.detail-header h1');
+        const lines = () =>
+          title.evaluate((el) => {
+            const s = getComputedStyle(el);
+            return {
+              shown: Math.round(el.clientHeight / parseFloat(s.lineHeight)),
+              cut: el.scrollHeight > el.clientHeight + 1,
+              ellipsis: s.webkitLineClamp,
+            };
+          });
+        expect(await lines()).toEqual({ shown: 3, cut: true, ellipsis: '3' });
+        const more = page.getByRole('button', { name: 'Show full name' });
+        await expect(more).toHaveAttribute('aria-expanded', 'false');
+        // It reads like the header's other labels (MtgEngine#366): the control label in
+        // sentence case, as tall as the other header controls (#429).
+        const look = await more.evaluate((b) => {
+          const s = getComputedStyle(b);
+          const back = document.querySelector('.back-btn')!.getBoundingClientRect().height;
+          return {
+            transform: s.textTransform,
+            weight: s.fontWeight,
+            size: s.fontSize,
+            backSize: getComputedStyle(document.querySelector('.back-btn')!).fontSize,
+            // At least --ctl-h; two lines in a phone's title column at 160% (MtgEngine#486).
+            height: b.getBoundingClientRect().height === back || innerWidth < 640,
+            tall: b.getBoundingClientRect().height >= back,
+          };
+        });
+        expect(look).toEqual({
+          transform: 'none',
+          weight: '600',
+          size: look.backSize,
+          backSize: look.backSize,
+          height: true,
+          tall: true,
+        });
+        await more.click();
+        expect((await lines()).cut).toBe(false);
+        await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute(
+          'aria-expanded',
+          'true',
+        );
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(
+          0,
+        );
+        await page
+          .locator('.detail-header')
+          .screenshot({ path: info.outputPath(`title-${width}-${scale}.png`) });
+      });
+    }
+  }
+
+  test('is not a Tab stop, and a name that fits offers no toggle', async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'keyboard');
+    await openRoute(page, context, route);
+    await expect(page.getByRole('button', { name: 'Show full name' })).toHaveCount(0);
+    await page.locator('.back-btn').focus();
+    const walk: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab');
+      walk.push(
+        await page.evaluate(() => {
+          const e = document.activeElement!;
+          const s = getComputedStyle(e);
+          return `${e.tagName} ${e.getAttribute('aria-label') ?? e.textContent!.trim()} ${s.outlineStyle} ${s.outlineWidth}`;
+        }),
+      );
+    }
+    expect(walk).toEqual([
+      'BUTTON Set a cover image solid 2px',
+      'BUTTON Hide collection value solid 2px',
+      'BUTTON Insights solid 2px',
+      'BUTTON Import solid 2px',
+    ]);
+  });
+
+  test('never leaves one word alone on the last line of the description', async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'widths are set per step');
+    const binder = {
+      ...JSON.parse(detail),
+      description:
+        'Trade night, rare and foil cards kept in the blue box on the second shelf of the cabinet by the door',
+    };
+    await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
+    await openRoute(page, context, route);
+    for (const width of WIDTHS(320, 1280)) {
+      await page.setViewportSize({ width, height: 800 });
+      const lastLine = await page.locator('.header-desc').evaluate((el) => {
+        const text = el.firstChild!;
+        const words: { top: number }[] = [];
+        const re = /\S+/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(text.textContent!))) {
+          const r = document.createRange();
+          r.setStart(text, m.index);
+          r.setEnd(text, m.index + m[0].length);
+          words.push({ top: Math.round(r.getBoundingClientRect().top) });
+        }
+        const tops = [...new Set(words.map((w) => w.top))];
+        return { lines: tops.length, last: words.filter((w) => w.top === tops.at(-1)).length };
+      });
+      if (lastLine.lines > 1)
+        expect.soft(lastLine.last, `last line at ${width}px`).toBeGreaterThan(1);
+    }
+  });
+});
+
+test('Export menu and the collection list tile menu share one surface and motion (MtgEngine#433)', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['desktop-1280', 'se-375'].includes(info.project.name), 'both control sizes');
+  await answerDetail(page);
+  const look = (selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        radius: s.borderTopLeftRadius,
+        background: s.backgroundColor,
+        border: `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`,
+        shadow: s.boxShadow,
+        animation: `${s.animationName.replace(/^.*_/, '')} ${s.animationDuration} ${s.animationTimingFunction}`,
+        item: (() => {
+          const i = getComputedStyle(el.querySelector('[role="menuitem"], .menu-item')!);
+          return `${i.paddingLeft} ${i.paddingRight} ${i.fontSize} ${i.minHeight}`;
+        })(),
+      };
+    });
+  await openRoute(page, context, route);
+  await page.getByRole('button', { name: 'Export' }).click();
+  const exportLook = await look('.export-menu');
+  expect(exportLook.radius).toBe('8px');
+  expect(exportLook.animation).toBe('ctl-popover-in 0.15s cubic-bezier(0.23, 1, 0.32, 1)');
+  await page.keyboard.press('Escape');
+
+  const list = { id: 'collection', path: '/collection', ready: '.collection-card', signedIn: true };
+  await openRoute(page, context, list);
+  await page.locator('.collection-card .menu-btn').first().click();
+  expect(await look('.tile-menu')).toEqual(exportLook);
 });

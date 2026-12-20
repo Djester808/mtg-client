@@ -119,7 +119,9 @@ async function openPanel(page: Page): Promise<void> {
     .first()
     .click();
   await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  );
 }
 
 /** Rows (distinct tops) of each facet group, the Set select's place, and any overflow. */
@@ -534,4 +536,143 @@ test.describe('collection filter panel on a phone', () => {
       expect.soft(r.edge, `${r.letter} edge on the panel`).toBeGreaterThanOrEqual(3);
     }
   });
+});
+
+/** Turns on Type: Battle, Color: Green and Rarity: Rare from the Filters panel, then closes it. */
+async function threeFilters(page: Page): Promise<void> {
+  await openPanel(page);
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  for (const name of ['Battle', 'Green', 'Rare']) {
+    await panel.getByRole('button', { name, exact: true }).click();
+  }
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+}
+
+test('tabs through the bar in the order it is drawn, tokens last (MtgEngine#405)', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'phone and desktop bar');
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  await threeFilters(page);
+  const phone = info.project.name === 'se-375';
+  const bar = [
+    ...(phone ? [] : ['Match case', 'Whole word', 'Regular expression']),
+    'Filters 3',
+    'View: Grid · Name ↑',
+    'Select',
+    'Remove Type: Battle',
+    'Remove Color: Green',
+    'Remove Rarity: Rare',
+    'Clear all',
+  ];
+  const box = page.getByRole('combobox', { name: 'Search this collection by name' });
+  for (const width of phone ? [320, 375] : [1280]) {
+    await page.setViewportSize({ width, height: phone ? 667 : 800 });
+    await box.focus();
+    const order: string[] = [];
+    for (let i = 0; i < bar.length; i++) {
+      await page.keyboard.press('Tab');
+      order.push(
+        await page.evaluate(() => {
+          const el = document.activeElement!;
+          return (el.getAttribute('aria-label') ?? el.textContent ?? '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        }),
+      );
+    }
+    expect.soft(order, `${width}: Tab order`).toEqual(bar);
+  }
+  // Removing the last token hands focus back to Filters, never to the page body.
+  const tokens = page
+    .getByRole('group', { name: 'Active filters' })
+    .getByRole('button', { name: /^Remove / });
+  for (const left of [2, 1, 0]) {
+    await tokens.first().press('Enter');
+    await expect(tokens).toHaveCount(left);
+    if (left) await expect(tokens.first()).toBeFocused();
+  }
+  await expect(page.getByRole('button', { name: /^Filters/ }).first()).toBeFocused();
+  noUnansweredApi(api);
+});
+
+test('keeps the bar packed, View on one line and Filters unscrolled from 320 to 1280 (MtgEngine#406)', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'one project sweeps every width');
+  test.setTimeout(180_000);
+  await answerDetail(page);
+  const api = await openRoute(page, context, route);
+  await threeFilters(page);
+  const trigger = page.getByRole('button', { name: /^Filters/ }).first();
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  for (let width = 320; width <= 1280; width += 20) {
+    await page.setViewportSize({ width, height: 800 });
+    const bar = await page.evaluate(() => {
+      const q = (s: string) => document.querySelector<HTMLElement>('app-card-grid-filters ' + s)!;
+      const controls = ['.filters-trigger', '.view-trigger', '.collection-select'].map((s) =>
+        q(s).getBoundingClientRect(),
+      );
+      const gaps = controls
+        .slice(1)
+        .map((r, i) => [r, controls[i]] as const)
+        .filter(([r, prev]) => Math.abs(r.top - prev.top) < 2)
+        .map(([r, prev]) => Math.round(r.left - prev.right));
+      const view = q('.view-trigger');
+      const drawn = view.getBoundingClientRect().width;
+      view.style.width = 'max-content';
+      const natural = view.getBoundingClientRect().width;
+      view.style.width = '';
+      const label = view.querySelector('span')!;
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const lines = new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size;
+      return {
+        gaps,
+        stretch: Math.round(drawn - natural),
+        lines,
+        clipped: label.scrollWidth - label.clientWidth,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect
+      .soft(Math.max(0, ...bar.gaps), `${width}: widest gap between bar controls`)
+      .toBeLessThanOrEqual(8);
+    if (width >= 640)
+      expect.soft(bar.stretch, `${width}: View wider than its summary`).toBeLessThanOrEqual(0);
+    expect.soft(bar.lines, `${width}: View summary lines`).toBe(1);
+    expect.soft(bar.clipped, `${width}: View summary cut short`).toBeLessThanOrEqual(0);
+    expect.soft(bar.overflow, `${width}: page overflow`).toBe(0);
+
+    await trigger.click();
+    await expect(panel).toBeVisible();
+    // A cancelled animation (a token leaving) rejects `finished`; only the settled box matters.
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+    );
+    const fit = await panel.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const tag = el.querySelector('input[placeholder="Exact tag"]')!.getBoundingClientRect();
+      return {
+        fits: el.scrollHeight <= innerHeight - 16,
+        inner: el.scrollHeight - el.clientHeight,
+        top: box.top,
+        bottom: box.bottom,
+        tagClipped: tag.bottom > box.bottom || tag.bottom > innerHeight,
+      };
+    });
+    if (fit.fits) {
+      expect.soft(fit.inner, `${width}: Filters scrolls inside itself`).toBeLessThanOrEqual(0);
+      expect.soft(fit.tagClipped, `${width}: Tag field cut off`).toBe(false);
+    }
+    expect.soft(fit.top, `${width}: panel top`).toBeGreaterThanOrEqual(0);
+    expect.soft(fit.bottom, `${width}: panel bottom`).toBeLessThanOrEqual(800);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+  }
+  noUnansweredApi(api);
 });

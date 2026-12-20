@@ -59,6 +59,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
   @ViewChild('done', { static: true }) private done!: ElementRef<HTMLButtonElement>;
   @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
+  @ViewChild(BinderSearchComponent) private search?: BinderSearchComponent;
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly choices = inject(BinderChoices);
@@ -73,8 +74,11 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   activeTypes: ReadonlySet<string> = new Set();
   activeRarities: ReadonlySet<string> = new Set();
   expanded = false;
-  room = 0;
   right = 0;
+  /** Where the panel's top goes when it fits: 8 px under the trigger. */
+  private start = 0;
+  // The panel grows after it opens (type and tag choices arrive), so it is re-placed then.
+  private readonly resize = new ResizeObserver(() => this.place());
 
   ngOnChanges(changes: SimpleChanges): void {
     if (this.expanded && (changes['binderId'] || changes['offline'])) this.close(true);
@@ -116,7 +120,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     }
     this.opening.emit();
     const rect = this.trigger.nativeElement.getBoundingClientRect();
-    this.room = window.innerHeight - rect.bottom - 20;
+    this.start = rect.bottom + 8;
     this.right = window.innerWidth - rect.right;
     this.expanded = true;
     if (!this.offline && this.binderId) {
@@ -125,10 +129,25 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     }
     this.cdr.detectChanges();
     this.panel.nativeElement.showPopover();
+    // Observing reports the size once before the first paint, which places the panel.
+    this.resize.observe(this.panel.nativeElement);
     this.done.nativeElement.focus({ preventScroll: true });
   }
 
+  /**
+   * Under the trigger, lifted only as far as keeps the whole panel on screen: sized by the
+   * viewport, not by the room under the trigger (MtgEngine#406). Its max-height leaves 8 px
+   * above. Set as a top, never a transform: a transform would become the containing block
+   * of the fixed select menus inside the panel and carry them off their fields.
+   */
+  private place(): void {
+    const panel = this.panel.nativeElement;
+    const top = Math.min(this.start, window.innerHeight - panel.offsetHeight - 8);
+    panel.style.setProperty('--top', top + 'px');
+  }
+
   close(focus: boolean): void {
+    this.resize.disconnect();
     this.panel.nativeElement.hidePopover();
     this.expanded = false;
     this.choices.close();
@@ -137,6 +156,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.resize.disconnect();
     this.choices.close();
   }
 
@@ -169,10 +189,16 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     (rest[Math.min(index, rest.length - 1)] ?? this.trigger.nativeElement).focus();
   }
 
-  clear(): void {
+  /**
+   * Every filter off, then focus where the person goes next. From the page's empty result
+   * (`toSearch`) that is the search box; it falls back to the Filters button when the box
+   * is not shown.
+   */
+  clear(toSearch = false): void {
     this.filters.clearFilters();
     this.choices.prefix('');
     this.apply();
-    (this.expanded ? this.done : this.trigger).nativeElement.focus();
+    if (toSearch && this.search) this.search.focus();
+    else (this.expanded ? this.done : this.trigger).nativeElement.focus();
   }
 }

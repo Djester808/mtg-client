@@ -2,6 +2,7 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/tile-name' as *;
 
 :host {
   display: block;
@@ -21,20 +22,34 @@
 .detail-header {
   @include detail-header;
   gap: 12px;
-  padding: 14px 32px;
+  padding: 16px 32px;
 }
 
+// The binder name wraps to three lines at most, then ends in an ellipsis and offers the whole
+// name through the shared "Show full name" toggle (MtgEngine#431). It is never a scroll box,
+// so it is never a Tab stop of its own.
 .header-name {
+  @include name-clamp(3);
   font-size: calc(22px * var(--text-scale, 1));
   letter-spacing: normal;
   line-height: 1.28;
+  // A Japanese name never starts a line with a small kana or a prolonged sound mark.
+  line-break: strict;
+  // No last line of one short fragment ("…-big-box-" then "xyz").
+  text-wrap: pretty;
+}
+
+.header-title.is-name-expanded .header-name {
+  @include name-clamp-expanded;
 }
 
 .header-desc {
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--text-secondary);
   font-size: calc(13px * var(--text-scale, 1));
   line-height: 1.4;
+  // No last line of one word.
+  text-wrap: pretty;
 }
 
 // The insights panel opens under the header; it keeps its own height, the grid takes the rest.
@@ -211,14 +226,42 @@ app-collection-insights {
   opacity: 0.75;
 }
 
-.no-filter-results {
+// The shared .empty-state block (global.scss). It answers the bar right above it, so it sits
+// closer than a page's empty state (24, not 80) and drops the 83 px icon line: at 375 x 667
+// both would push its button below the fold. Edge room kept; a long search wraps.
+.no-results {
   grid-column: 1 / -1;
-  text-align: center;
-  color: var(--text-dim);
-  font-family: var(--font-body);
-  font-size: calc(13px * var(--text-scale, 1));
-  font-style: italic;
-  padding: 40px 0;
+  padding: 24px 16px;
+
+  // A centred flex item sizes to its content; capped, the quoted search below can ellipsize.
+  .empty-title {
+    max-width: 100%;
+    text-wrap: balance;
+  }
+
+  // The quoted search keeps to one line: a 200-character search would otherwise push the
+  // button a screen down and bury "with these filters". The whole search stays readable in
+  // the box and its token right above, and in the span's `title`. Its closing quote sits
+  // inside the clipped text: a separate quote after an ellipsized box shows the clipped
+  // remainder of the last glyph as a gap.
+  .no-results-query {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+  }
+}
+
+// The status region the result renders into. Empty, it leaves the flow, so it adds no gap
+// to .col-groups; it stays in the accessibility tree, which is what makes it announce.
+.no-results-live:empty {
+  position: absolute;
+}
+
+.no-results-clear {
+  @include ctl-button;
 }
 
 // ---- Card wrapper (positioning context for hover panel) --
@@ -615,7 +658,8 @@ app-collection-insights {
     @include ctl-on;
   }
 }
-@container cgf (max-width: 20em) {
+// The narrow bar, in ch so it follows the system font's width (see collection-view).
+@container cgf (max-width: 37ch) {
   .collection-select i {
     display: none;
   }
@@ -623,11 +667,11 @@ app-collection-insights {
     align-self: stretch;
   }
 }
+// The header's own buttons: the shared control, its --ctl-pad-x included (MtgEngine#429).
 .scan-btn-header,
 .back-btn {
   @include ctl-button;
   min-width: var(--ctl-h);
-  padding: 0 10px;
   letter-spacing: normal;
   text-transform: none;
 }
@@ -637,13 +681,4 @@ app-collection-insights {
   @include ctl-button(primary);
   letter-spacing: normal;
   text-transform: none;
-}
-
-// Scan and Add cards sit in app-collection-tools' action row: on a phone they share it
-// the same way its own buttons do.
-@include upto($bp-phone) {
-  .scan-btn-header,
-  .add-btn {
-    flex: 1 1 auto;
-  }
 }

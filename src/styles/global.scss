@@ -62,6 +62,9 @@
   --warn: #e67e22;
   --warn-edge: rgba(230, 126, 34, 0.4);
   --warn-tint: rgba(230, 126, 34, 0.06);
+  // Error text, icons and the invalid-field edge: 6.8:1 on --bg-surface, 6.1:1 on --bg-raised.
+  // --red-accent is a fill (the danger button) and reads at 3.2:1 as text, so it is not used here.
+  --danger-text: #f87171;
   // A price or value that rose or fell: the card modal's price change, the card history's
   // gain and loss, Insights' movers. Down is 4.6:1 on --bg-raised and 5.1:1 on --bg-surface;
   // up is 7.6:1 and 8.4:1. Never colour alone: the amount keeps its sign.
@@ -126,8 +129,7 @@
   --ctl-pad-x-tight: 6px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
-  // A popover or menu's surface (the header's Export menu).
-  --ctl-popover-bg: #16161a;
+  // A popover or menu's shadow (styles/_popup-menu: the tile, content and Export menus).
   --ctl-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
 
   // Motion — Emil Kowalski's rules: UI under 300 ms, ease-out, only transform and opacity.

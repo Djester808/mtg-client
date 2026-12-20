@@ -232,10 +232,6 @@ export class CollectionToolsComponent {
       error: () => this.exportLimitsFailed.set(true),
     });
   }
-  /** The binder's card count: every row the server matched, not just this page's. */
-  get cardCount(): number {
-    return this.collection.pageData?.totalRows ?? this.collection.cards.length;
-  }
   toggleInsights() {
     this.insightsOpenChange.emit(!this.insightsOpen);
   }
