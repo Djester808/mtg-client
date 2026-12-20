@@ -40,6 +40,20 @@
   }
 }
 
+/// The deck's drawer buttons as full rows: whole buttons wrap, each row's buttons share its
+/// width, and a label never breaks. On a portrait phone and in the short-landscape rail.
+@mixin drawer-buttons-rows {
+  flex: 1 1 100%;
+  justify-content: stretch;
+  margin-left: 0;
+  > .tool-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: $tap-min;
+    padding: 0 8px;
+  }
+}
+
 @mixin workspace-layouts {
   // When a large title and Insights fill the viewport, scroll the shell to
   // keep all controls reachable and reserve a usable area for the cards.
@@ -407,15 +421,7 @@
         flex-basis: 100%;
       }
       .vbar-panel-btns {
-        flex: 1 1 100%;
-        justify-content: stretch;
-        margin-left: 0;
-      }
-      .tool-btn {
-        flex: 1 1 auto;
-        justify-content: center;
-        min-height: $tap-min;
-        padding: 0 8px;
+        @include drawer-buttons-rows;
       }
       app-card-grid-filters.filter-bar {
         --cgf-sticky-top: 0px;
@@ -543,15 +549,8 @@
         grid-row: 5;
       }
       > .vbar-panel-btns {
+        @include drawer-buttons-rows;
         grid-row: 6;
-        justify-content: stretch;
-        margin-left: 0;
-        > .tool-btn {
-          flex: 1 1 auto;
-          justify-content: center;
-          min-height: $tap-min;
-          padding: 0 8px;
-        }
       }
     }
     @include upto($bp-nav) {

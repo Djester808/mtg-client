@@ -4433,6 +4433,58 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     expect(tools('.detail-header')).toEqual([]);
   });
 
+  /** Turns the screen, then renders as the app does: the board, then the after-render work. */
+  function turn(
+    fixture: ComponentFixture<DeckDetailComponent>,
+    isShortLandscape: { set(on: boolean): void },
+    on: boolean,
+  ) {
+    isShortLandscape.set(on);
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+  }
+
+  /** One frame: what `forgetToolFocus` waits for before it forgets a blurred button. */
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+
+  it('keeps focus on the focused board or drawer button as it moves, both ways', async () => {
+    const { fixture, el, isShortLandscape } = await render(false);
+    el.querySelector<HTMLElement>('.board-row .board-tab[title="View sideboard cards"]')!.focus();
+    turn(fixture, isShortLandscape, true);
+    expect(document.activeElement).toBe(
+      el.querySelector('.detail-header .board-tab[title="View sideboard cards"]'),
+    );
+    el.querySelector<HTMLElement>('.detail-header .tool-btn[title="Mana analysis"]')!.focus();
+    turn(fixture, isShortLandscape, false);
+    expect(document.activeElement).toBe(
+      el.querySelector('.board-row .tool-btn[title="Mana analysis"]'),
+    );
+  });
+
+  it('does not pull focus back to a button the user had left', async () => {
+    const { fixture, el, isShortLandscape } = await render(false);
+    const stats = el.querySelector<HTMLElement>('.board-row .tool-btn[title="Stats"]')!;
+    stats.focus();
+    stats.blur();
+    await frame();
+    turn(fixture, isShortLandscape, true);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves focus where the page put it while the buttons moved', async () => {
+    const { fixture, el, isShortLandscape } = await render(false);
+    el.querySelector<HTMLElement>('.board-row .tool-btn[title="Stats"]')!.focus();
+    // A dialog, outside the page, taking focus in the same pass as the turn.
+    const dialog = document.body.appendChild(document.createElement('button'));
+    try {
+      dialog.focus();
+      turn(fixture, isShortLandscape, true);
+      expect(document.activeElement).toBe(dialog);
+    } finally {
+      dialog.remove();
+    }
+  });
+
   it('a drawer button in the rail still opens its drawer', async () => {
     const { fixture, el } = await render(true);
     const component = fixture.componentInstance;

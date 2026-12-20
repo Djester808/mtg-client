@@ -14,6 +14,7 @@ import {
   NgZone,
   ViewChild,
   afterNextRender,
+  afterRender,
   computed,
   inject,
   signal,
@@ -134,6 +135,9 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
     )
   );
 }
+
+/** The board switch's tabs and the drawer buttons: the `#boardTools` template's controls. */
+const BOARD_TOOLS = ':is(.board-tab, .tool-btn)';
 
 @Component({
   selector: 'app-deck-detail',
@@ -330,6 +334,41 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   /**
+   * The board or drawer button that holds focus. When the screen turns, `toolsInRail`
+   * destroys that button and renders its twin in the other place; focus fell to the page with
+   * it, and a keyboard or switch user lost their place. After the render that moved it, focus
+   * goes to the twin: the button with the same title (each is unique). Through `afterRender`
+   * (constructor), not `ngAfterViewChecked`: from that hook, focus came back on some turns of
+   * the screen and not on others.
+   */
+  private focusedTool: HTMLElement | null = null;
+
+  @HostListener('focusin', ['$event.target'])
+  noteToolFocus(el: EventTarget | null): void {
+    this.focusedTool = el instanceof HTMLElement && el.matches(BOARD_TOOLS) ? el : null;
+  }
+
+  /** A button leaving the page blurs while still on it; any other blur forgets it. */
+  @HostListener('focusout', ['$event.target'])
+  forgetToolFocus(el: Node): void {
+    this.zone.runOutsideAngular(() =>
+      requestAnimationFrame(() => {
+        if (this.focusedTool === el && el.isConnected) this.focusedTool = null;
+      }),
+    );
+  }
+
+  private refocusMovedTool(): void {
+    const moved = this.focusedTool;
+    if (!moved || moved.isConnected) return;
+    this.focusedTool = null;
+    if (document.activeElement !== document.body) return;
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`${BOARD_TOOLS}[title="${moved.title}"]`)
+      ?.focus();
+  }
+
+  /**
    * Visual view's group arrangement. Horizontal is the deck-building idiom — one column
    * per CMC, read as a curve — and it is right on a desktop board.
    *
@@ -441,6 +480,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         deck?.format === 'commander' ? (this.commanderCard(deck)?.cardDetails ?? null) : null,
       ),
     );
+    afterRender(() => this.refocusMovedTool());
   }
 
   ngOnInit(): void {
