@@ -17,13 +17,22 @@
   position: relative;
   z-index: 1;
   width: min(680px, 96vw);
+  // It stops at the safe area and scrolls as one: with the title, the "Filing into" row and a
+  // large text size, a 568 px screen has no room for a review that scrolls on its own.
   max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(200, 160, 80, 0.3) transparent;
   background: #131210;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
+
+  > * {
+    flex: none;
+  }
 }
 
 .scanner-header {
@@ -214,17 +223,21 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  // A narrow screen at a large text size puts Scan Now under the hint, whole, rather than
+  // past the modal's edge with the hint one word a line.
+  flex-wrap: wrap;
   gap: 12px;
   width: 100%;
 
   .scanner-hint {
-    flex: 1;
+    flex: 1 1 16ch;
     text-align: left;
   }
 }
 
 .scan-now-btn {
   flex-shrink: 0;
+  white-space: nowrap;
   padding: 7px 14px;
   font-size: calc(12px * var(--text-scale, 1));
 
@@ -288,16 +301,6 @@
 }
 
 // ── Result ────────────────────────────────────────────────────────────────────
-
-// The review scrolls inside the modal, which stops at the safe area: with the title and the
-// "Filing into" row above it, a fixed 80vh pushed Add to Collection off a 568 px screen.
-.result-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(200, 160, 80, 0.3) transparent;
-}
 
 .result-row {
   display: flex;

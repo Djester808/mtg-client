@@ -206,6 +206,14 @@ for (const size of SIZES) {
       await expect(chosen).toBeVisible();
       // Not settle(): the camera badge pulses for as long as the preview is open.
       await page.waitForTimeout(300);
+      // Nothing in the camera view runs past the modal's edge (Scan Now wraps under its hint).
+      const spill = await scanner.evaluate((dialog) => {
+        const edge = dialog.getBoundingClientRect().right;
+        return Array.from(dialog.querySelectorAll('*'))
+          .filter((el) => el.getBoundingClientRect().right > edge + 1)
+          .map((el) => el.className);
+      });
+      expect(spill).toEqual([]);
       await shot('4-added');
       await scanAndAdd(page, shutter);
       expect(adds.map((a) => a['storageLocationId'])).toEqual(['loc-long', 'loc-long']);
