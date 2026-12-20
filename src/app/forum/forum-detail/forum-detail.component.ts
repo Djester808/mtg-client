@@ -29,6 +29,7 @@ import {
   ChartEntry,
 } from '../../components/stats-chart/stats-chart.component';
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
+import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { ContentMenuComponent } from '../../components/content-menu/content-menu.component';
 import { DeckApiService } from '../../services/deck-api.service';
 import { PrintingsService } from '../../services/printings.service';
@@ -78,6 +79,7 @@ const FORUM_BOARDS: readonly ForumBoard[] = [
     CardGridFiltersComponent,
     SelectMenuComponent,
     ContentMenuComponent,
+    ConfirmDialogComponent,
     ScrollEdgesDirective,
   ],
   templateUrl: './forum-detail.component.html',
@@ -495,8 +497,21 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     this.cancelEdit();
   }
 
-  deleteComment(postId: string, commentId: string): void {
-    this.store.dispatch(ForumActions.deleteComment({ postId, commentId }));
+  /** The comment waiting on the Delete confirmation, or null when it is closed. */
+  deleteCommentTarget: { postId: string; commentId: string } | null = null;
+
+  /** Delete asks first: a deleted comment cannot be brought back (MtgEngine#539). */
+  askDeleteComment(postId: string, commentId: string): void {
+    this.deleteCommentTarget = { postId, commentId };
+  }
+
+  confirmDeleteComment(target: { postId: string; commentId: string }): void {
+    this.deleteCommentTarget = null;
+    this.store.dispatch(ForumActions.deleteComment(target));
+  }
+
+  cancelDeleteComment(): void {
+    this.deleteCommentTarget = null;
   }
 
   /** The member hid, reported or blocked the author of this deck: it is gone for them. */

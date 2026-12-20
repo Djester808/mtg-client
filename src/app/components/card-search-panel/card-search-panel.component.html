@@ -507,13 +507,17 @@
       [normalCount]="ownedEntry(previewCard.oracleId, previewScryfallId)?.quantity ?? 0"
       [foilCount]="ownedEntry(previewCard.oracleId, previewScryfallId)?.quantityFoil ?? 0"
     />
+    <!-- Icons and the foil mark stay out of the names: a Bootstrap Icons glyph is a
+         private-use character, and it made the add and remove of one finish sound alike
+         (MtgEngine#453). Each finish button says what it does; the label stays in the name. -->
     <button
+      type="button"
       *ngIf="isDeckContext"
       class="modal-action-btn"
       [disabled]="!previewScryfallId"
       (click)="addPreviewCard()"
     >
-      <i class="bi bi-plus-lg"></i>
+      <i class="bi bi-plus-lg" aria-hidden="true"></i>
       {{
         commanderFilter
           ? 'Add Commander'
@@ -523,11 +527,23 @@
       }}
     </button>
     <div *ngIf="!isDeckContext" class="modal-btn-pair">
-      <button class="modal-action-btn" [disabled]="!previewScryfallId" (click)="addPreviewNormal()">
-        <i class="bi bi-plus-lg"></i> Normal
+      <button
+        type="button"
+        class="modal-action-btn"
+        [disabled]="!previewScryfallId"
+        (click)="addPreviewNormal()"
+        aria-label="Add a normal copy"
+      >
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Normal
       </button>
-      <button class="modal-action-btn" [disabled]="!previewScryfallId" (click)="addPreviewFoil()">
-        <i class="bi bi-plus-lg"></i> ✦ Foil
+      <button
+        type="button"
+        class="modal-action-btn"
+        [disabled]="!previewScryfallId"
+        (click)="addPreviewFoil()"
+        aria-label="Add a foil copy"
+      >
+        <i class="bi bi-plus-lg" aria-hidden="true"></i><span aria-hidden="true">✦</span> Foil
       </button>
     </div>
   </div>
@@ -539,27 +555,32 @@
     <div class="modal-btn-pair" *ngIf="!isDeckContext">
       <ng-container *ngIf="ownedEntry(previewCard!.oracleId) as owned">
         <button
+          type="button"
           class="modal-action-btn modal-action-btn--remove"
           [disabled]="owned.quantity <= 0"
           (click)="decrementPreviewNormal()"
+          aria-label="Remove a normal copy"
         >
-          <i class="bi bi-dash-lg"></i> Normal
+          <i class="bi bi-dash-lg" aria-hidden="true"></i> Normal
         </button>
         <button
+          type="button"
           class="modal-action-btn modal-action-btn--remove"
           [disabled]="owned.quantityFoil <= 0"
           (click)="decrementPreviewFoil()"
+          aria-label="Remove a foil copy"
         >
-          <i class="bi bi-dash-lg"></i> ✦ Foil
+          <i class="bi bi-dash-lg" aria-hidden="true"></i><span aria-hidden="true">✦</span> Foil
         </button>
       </ng-container>
     </div>
     <button
+      type="button"
       *ngIf="isDeckContext"
       class="modal-action-btn modal-action-btn--remove"
       (click)="removePreviewCard()"
     >
-      <i class="bi bi-dash-lg"></i> Remove
+      <i class="bi bi-dash-lg" aria-hidden="true"></i> Remove
     </button>
   </div>
 </app-card-modal>

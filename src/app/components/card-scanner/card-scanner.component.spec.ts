@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { ChangeDetectorRef } from '@angular/core';
-import { Observable, of, throwError } from 'rxjs';
+import { NEVER, Observable, of, throwError } from 'rxjs';
+import { Actions } from '@ngrx/effects';
 import { CardScannerComponent, ScannedCard } from './card-scanner.component';
 import { CardApiService, CardVisionResult } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
@@ -17,6 +18,7 @@ describe('CardScannerComponent — dialog semantics', () => {
       providers: [
         { provide: CardApiService, useValue: {} },
         { provide: PrintingsService, useValue: {} },
+        { provide: Actions, useValue: new Actions(NEVER) },
       ],
     });
     fixture = TestBed.createComponent(CardScannerComponent);
@@ -123,6 +125,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
         },
         { provide: PrintingsService, useValue: { get: printings } },
         { provide: ScanFrameService, useValue: { capture } },
+        { provide: Actions, useValue: new Actions(NEVER) },
       ],
     });
     fixture = TestBed.createComponent(CardScannerComponent);
@@ -146,10 +149,12 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     fixture.detectChanges();
   }
 
-  const add = () =>
+  const add = () => {
     Array.from(el.querySelectorAll<HTMLButtonElement>('.result-actions button'))
       .find((b) => b.textContent!.includes('Add to Collection'))!
       .click();
+    tick(60); // the scanner returns to the camera for the next card
+  };
 
   afterEach(() => fixture.destroy());
 
@@ -160,7 +165,14 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
 
     add();
 
-    expect(found).toEqual([{ oracleId: 'oracle-bolt', scryfallId: 'scry-m11', finish: 'nonfoil' }]);
+    expect(found).toEqual([
+      {
+        oracleId: 'oracle-bolt',
+        scryfallId: 'scry-m11',
+        finish: 'nonfoil',
+        storageLocationId: null,
+      },
+    ]);
   }));
 
   it('adds the printing picked in review instead', fakeAsync(() => {
