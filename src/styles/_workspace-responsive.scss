@@ -157,13 +157,18 @@
     }
     .header-right {
       display: flex;
-      flex: 1 0 auto;
+      flex: 1 1 auto;
+      min-width: 0;
       justify-content: flex-end;
     }
+    // Where the five actions are wider than the header (200% text from 900 px, MtgEngine#603)
+    // they wrap onto a second row instead of running past its edge, Add cards across the last.
     .header-actions {
-      flex: 1 0 auto;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      min-width: 0;
       > button {
-        flex: 1 0 auto;
+        flex: 1 1 auto;
       }
     }
   }
