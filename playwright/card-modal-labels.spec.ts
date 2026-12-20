@@ -318,6 +318,9 @@ for (const scale of [1, 2]) {
       .evaluate((t) => getComputedStyle(t).fontSize);
     const copies = modal.locator('.modal-action-btn');
     await expect(copies.first()).toBeVisible();
+    // The buttons transition `all` for 0.15 s, so a busy machine read the size mid-way
+    // ("Normal 22.6348px" on the way to 26px).
+    await settle(modal);
     const sizes = await copies.evaluateAll((all) =>
       all.map((b) => `${b.textContent!.trim()} ${getComputedStyle(b).fontSize}`),
     );
