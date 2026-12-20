@@ -88,6 +88,19 @@ describe('TabKeysDirective', () => {
     expect(clicks).toEqual([0, 0, 0, 1]);
   });
 
+  // A row that has reflowed to one tab a line (the seat sheet at large text, MtgEngine#606)
+  // runs down the screen, so Down and Up move along it as Right and Left do.
+  it('ArrowDown and ArrowUp move along a row whose tabs sit one a line', () => {
+    tabs.forEach((tab) => (tab.style.display = 'block'));
+    expect(press('ArrowDown').defaultPrevented).toBeTrue();
+    expect(focused()).toBe('Creatures');
+    expect(fixture.componentInstance.selected).toBe('Creatures');
+    press('ArrowUp');
+    press('ArrowUp');
+    expect(focused()).toBe('Spells');
+    expect(fixture.componentInstance.selected).toBe('Spells');
+  });
+
   it('ignores other keys, and keys pressed on something that is not a tab', () => {
     // Tabs run in a line, so Up and Down are not theirs (a radio group answers them).
     expect(press('ArrowDown').defaultPrevented).toBeFalse();

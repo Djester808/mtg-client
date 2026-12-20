@@ -12,8 +12,16 @@ import { Directive, ElementRef, HostListener, inject } from '@angular/core';
  * The same model serves a `role="radiogroup"` (MtgEngine#577): its `[role="radio"]` options move
  * and select the same way, selection following focus, with the host binding aria-checked and
  * the roving tabindex. A radio group also answers Down and Up, as the WAI-ARIA radio pattern
- * asks; a tab row does not, since its tabs run in a line.
+ * asks. A tab row answers them only once it has reflowed to one tab a line (the seat sheet at
+ * large text, MtgEngine#606): its tabs then run down the screen, not across it.
  */
+/** Each tab starts below the one before it ends: the row is a column. */
+function inColumn(tabs: HTMLElement[]): boolean {
+  return tabs.every(
+    (tab, k) => k === 0 || tab.offsetTop >= tabs[k - 1].offsetTop + tabs[k - 1].offsetHeight,
+  );
+}
+
 @Directive({ selector: '[appTabKeys]', standalone: true })
 export class TabKeysDirective {
   private readonly document = inject(DOCUMENT);
@@ -27,15 +35,15 @@ export class TabKeysDirective {
     );
     const i = tabs.indexOf(this.document.activeElement as HTMLElement);
     if (i < 0) return;
-    const radio = tabs[i].getAttribute('role') === 'radio';
+    const vertical = (): boolean => tabs[i].getAttribute('role') === 'radio' || inColumn(tabs);
     let next: number;
     switch (event.key) {
       case 'ArrowDown':
-        if (!radio) return;
+        if (!vertical()) return;
         next = (i + 1) % tabs.length;
         break;
       case 'ArrowUp':
-        if (!radio) return;
+        if (!vertical()) return;
         next = (i - 1 + tabs.length) % tabs.length;
         break;
       case 'ArrowRight':
