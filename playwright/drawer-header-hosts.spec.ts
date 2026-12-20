@@ -200,6 +200,29 @@ async function measure(page: Page, host: Host) {
       }
       return broken;
     }
+    /**
+     * The shown glyph against the title's first word: whether it sits on a line without that
+     * word (an icon orphaned on a line of its own), and the space between them. Null when the
+     * title has no glyph or the glyph is hidden.
+     */
+    function glyph(el: HTMLElement): { alone: boolean; gap: number } | null {
+      const g = el.querySelector(':scope > i')?.getBoundingClientRect();
+      if (!g || g.width === 0) return null;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        // The glyph's own character (the seat sheet's ◆) is inside the <i>, not the title text.
+        if (node.parentElement !== el) continue;
+        const m = /\S+/.exec(node.textContent!);
+        if (!m) continue;
+        const range = document.createRange();
+        range.setStart(node, m.index);
+        range.setEnd(node, m.index + m[0].length);
+        const w = range.getClientRects()[0];
+        const middle = g.top + g.height / 2;
+        return { alone: middle < w.top || middle > w.bottom, gap: w.left - g.right };
+      }
+      return null;
+    }
     const hit = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
     return {
       parentWidth: header.parentElement!.clientWidth,
@@ -223,16 +246,26 @@ async function measure(page: Page, host: Host) {
         t.top < c.bottom - 0.5 &&
         t.bottom > c.top + 0.5,
       brokenWords: brokenWords(title),
+      glyph: glyph(title),
     };
   }, sel);
 }
 
 /** Body text at 100 % (`$text-body` in _detail-page.scss); a drawer title is never drawn below it. */
 const BODY_PX = 15;
-const WIDTHS = { 'se-375': [320, 375], 'desktop-1280': [1280] } as const;
+/**
+ * The widths each project measures: the phone floor and the SE on se-375, the Fold's own 344 px,
+ * forced colours at the SE (the title is drawn in system colours there), and desktop.
+ */
+const WIDTHS = {
+  'se-375': [320, 375],
+  'fold-344': [344],
+  'forced-colors': [375],
+  'desktop-1280': [1280],
+} as const;
 
 for (const host of HOSTS) {
-  for (const width of [320, 375, 1280]) {
+  for (const width of [320, 344, 375, 1280]) {
     test(`${host.name} at ${width} px: the header keeps its width, its title and its close button`, async ({
       page,
       context,
@@ -278,6 +311,13 @@ async function checkHeader(page: Page, context: BrowserContext, host: Host) {
       BODY_PX * Number(scale) - 0.01,
     );
     expect(seen.brokenWords, `${at}: no word of the title breaks inside`).toEqual([]);
+    if (seen.glyph) {
+      expect(seen.glyph.alone, `${at}: the glyph is not on a line of its own`).toBe(false);
+      // One word space of the title face, at least 4 px at 100 % text.
+      expect(seen.glyph.gap, `${at}: the glyph stands clear of the title`).toBeGreaterThanOrEqual(
+        4 * Number(scale),
+      );
+    }
     expect(seen.overlapsClose, `${at}: title does not overlap close`).toBe(false);
     expect(seen.closeOnScreen, `${at}: close button is on screen`).toBe(true);
     expect(seen.closeReachable, `${at}: a tap on close lands on close`).toBe(true);

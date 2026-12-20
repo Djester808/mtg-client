@@ -219,12 +219,10 @@ $text-body: 15px;
 }
 
 @mixin drawer-title($icon: var(--gold)) {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  // A title whose longest word does not fit beside the glyph puts the glyph on a line of its own
-  // above the title, so the word keeps the whole width instead of breaking inside.
-  flex-wrap: wrap;
+  // The glyph is inline, so it stays on the first line with the first word and the title wraps
+  // between words after it (MtgEngine#584). A flex row would move the glyph to a line of its own
+  // whenever the whole title did not fit on one line.
+  display: block;
   min-width: 0;
   font-family: var(--font-display);
   // Body text at the reader's text setting, the same floor a page title has (title-fit): a drawer
@@ -239,9 +237,18 @@ $text-body: 15px;
   color: var(--text-primary);
 
   > i {
-    flex-shrink: 0;
     font-size: calc(14px * var(--text-scale, 1));
     color: $icon;
+  }
+
+  // The glyph is decoration. In a header narrower than ten body-text ems (a 320 px phone at 200%
+  // text), "Commander" does not fit beside it and the close button, so the glyph goes rather than
+  // sitting alone on a line or breaking the word. `em` here is the header's own size: body text
+  // at the reader's setting.
+  @container (width < 10em) {
+    > i {
+      display: none;
+    }
   }
 }
 
