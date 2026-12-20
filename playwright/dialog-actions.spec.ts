@@ -236,6 +236,22 @@ test('the primary dialog action reads at 4.5:1 or more on the accent, at rest an
   expect(await textContrast(primary), 'focused').toBeGreaterThanOrEqual(TEXT_MIN);
 });
 
+/**
+ * Hovers a primary: the fill must visibly change, the label must still read on the new fill,
+ * and, because the darker --accent-hover fill is under 3:1 on the dark surfaces, the border
+ * must still carry the control's edge.
+ */
+async function expectHoveredPrimary(page: Page, primary: Locator, name: string) {
+  const rest = await primary.evaluate((n) => getComputedStyle(n).backgroundColor);
+  await primary.hover();
+  await expect
+    .poll(() => primary.evaluate((n) => getComputedStyle(n).backgroundColor))
+    .not.toBe(rest);
+  await settle(page);
+  expect(await textContrast(primary), `${name} hovered`).toBeGreaterThanOrEqual(TEXT_MIN);
+  expect(await edgeContrast(primary), `${name} hovered edge`).toBeGreaterThanOrEqual(EDGE_MIN);
+}
+
 test('the primary dialog action keeps 4.5:1 text and a 3:1 edge under a hovering mouse', async ({
   page,
   context,
@@ -243,17 +259,22 @@ test('the primary dialog action keeps 4.5:1 text and a 3:1 edge under a hovering
   test.skip(info.project.name !== 'desktop-1280', 'hover needs a mouse');
   await openRoute(page, context, route);
   const sheet = await openImport(page);
-  const primary = sheet.getByRole('button', { name: 'Preview import' });
-  const rest = await primary.evaluate((n) => getComputedStyle(n).backgroundColor);
-  await primary.hover();
-  // The fill must visibly change, and the label must still read on the new fill.
-  await expect
-    .poll(() => primary.evaluate((n) => getComputedStyle(n).backgroundColor))
-    .not.toBe(rest);
-  await settle(page);
-  expect(await textContrast(primary), 'hovered').toBeGreaterThanOrEqual(TEXT_MIN);
-  // The darker fill is under 3:1 on the sheet, so the border must carry the control's edge.
-  expect(await edgeContrast(primary), 'hovered edge').toBeGreaterThanOrEqual(EDGE_MIN);
+  await expectHoveredPrimary(page, sheet.getByRole('button', { name: 'Preview import' }), 'dialog');
+});
+
+test("the page's primaries keep 4.5:1 text and a 3:1 edge under a hovering mouse", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'hover needs a mouse');
+  await openRoute(page, context, route);
+  // ctl-button(primary): the header's Add cards, and the select bar's Move to.
+  await expectHoveredPrimary(page, page.getByRole('button', { name: 'Add cards' }), 'Add cards');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.locator('.tile-select').first().click();
+  const move = page.getByRole('button', { name: 'Move to…' });
+  await expect(move).toBeEnabled();
+  await expectHoveredPrimary(page, move, 'Move to');
 });
 
 test('no text in any step of the import sheet is below 12 px', async ({ page, context }) => {
