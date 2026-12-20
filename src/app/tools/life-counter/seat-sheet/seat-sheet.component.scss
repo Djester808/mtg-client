@@ -59,7 +59,11 @@
 }
 
 .sheet-tabs {
+  // The tabs' own caption font, so `ch` in the query below is a character of their labels.
+  @include header-count;
+  container: seat-tabs / inline-size;
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 8px 10px 0;
   border-bottom: 1px solid var(--border-dim);
@@ -83,6 +87,27 @@
     border-bottom-color: var(--gold);
 
     @include ctl-chosen-edge-forced;
+  }
+}
+
+// Three tabs in a row while their labels fit, else one tab a line across the whole sheet
+// (MtgEngine#606): a derived row reflows, it never pans or cuts (mtg-client CLAUDE.md), and a
+// 2 + 1 wrap would leave Seat alone on a row. The labels take 29.4 ch in Segoe UI and 27.1 ch
+// in DejaVu Sans at any text size; 40 px is the tabs' padding and gaps. Stacked, the chosen
+// mark moves to the leading edge, the way `ctl-segmented-stacked` turns its thumb.
+@container seat-tabs (width < calc(30ch + 40px)) {
+  .sheet-tab {
+    flex-basis: 100%;
+    padding-inline: 12px;
+    text-align: start;
+    border-bottom: none;
+    border-inline-start: 2px solid transparent;
+
+    &.active {
+      border-inline-start-color: var(--gold);
+
+      @include ctl-chosen-edge-forced(left);
+    }
   }
 }
 
