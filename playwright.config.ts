@@ -41,7 +41,9 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   retries: 0,
   workers: process.env['CI'] ? 2 : 4,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // On CI each project runs on its own runner and writes a blob; the `visual` job merges
+  // the blobs into one HTML report (.github/workflows/ci.yml).
+  reporter: process.env['CI'] ? [['list'], ['blob']] : [['list'], ['html', { open: 'never' }]],
   timeout: 60_000,
   expect: {
     timeout: 15_000,
