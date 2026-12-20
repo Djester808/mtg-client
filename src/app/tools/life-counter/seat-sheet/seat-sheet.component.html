@@ -101,20 +101,26 @@
 
       <div class="row row-toggle">
         <div class="row-text">
-          <p class="row-name">This player has partners</p>
+          <p class="row-name" id="partner-label">This player has partners</p>
           <p class="row-note">Two commanders, counted separately towards 21 (CR 702.124d).</p>
         </div>
-        <div class="segmented">
+        <div class="segmented" role="radiogroup" aria-labelledby="partner-label" appTabKeys>
           <button
             type="button"
+            role="radio"
             [class.active]="seat.commanders === 1"
+            [attr.aria-checked]="seat.commanders === 1"
+            [attr.tabindex]="seat.commanders === 1 ? 0 : -1"
             (click)="setCommanderCount(1)"
           >
             One
           </button>
           <button
             type="button"
+            role="radio"
             [class.active]="seat.commanders === 2"
+            [attr.aria-checked]="seat.commanders === 2"
+            [attr.tabindex]="seat.commanders === 2 ? 0 : -1"
             (click)="setCommanderCount(2)"
           >
             Two

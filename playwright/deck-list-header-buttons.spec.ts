@@ -105,7 +105,7 @@ test('header buttons are control buttons: label, height, radius, primary New Dec
   }
 });
 
-test('header reflows by whole buttons from 320 to 1920 px, 100% and 200% text', async ({
+test('header reflows by whole buttons every 20 px from 320 to 1920, 100% and 200% text', async ({
   page,
   context,
 }, info) => {
@@ -115,7 +115,7 @@ test('header reflows by whole buttons from 320 to 1920 px, 100% and 200% text', 
   const problems: string[] = [];
   for (const scale of [1, 2]) {
     await setLook(page, { font: DEJAVU_200.font, scale });
-    for (let width = 320; width <= 1920; width += 40) {
+    for (let width = 320; width <= 1920; width += 20) {
       await page.setViewportSize({ width, height });
       await settle(page);
       const want = wantHeight(hasTouch, width);
@@ -158,6 +158,16 @@ test('header reflows by whole buttons from 320 to 1920 px, 100% and 200% text', 
               if (Math.abs(rowEnd - right) > 0.5)
                 out.push(`${name}: its row stops short of the header's edge`);
             }
+          }
+          // At any width, a button alone on its row takes the whole row: New Deck, the primary,
+          // sat 202 px wide at the start of a third line at 640 and 800 px, 200% text (#578).
+          const cluster = document
+            .querySelector('.list-header .header-actions')!
+            .getBoundingClientRect();
+          for (const { name, r } of boxes) {
+            const alone = boxes.every((o) => o.name === name || Math.abs(o.r.top - r.top) > 1);
+            if (alone && Math.abs(r.width - cluster.width) > 0.5)
+              out.push(`${name}: alone in a partial row (${r.width} of ${cluster.width})`);
           }
           for (const [i, a] of boxes.entries())
             for (const b of boxes.slice(i + 1))
@@ -235,12 +245,12 @@ test('empty state: its two buttons are control buttons and fit from 320 to 1920 
   expect(problems).toEqual([]);
 });
 
-/** CAPTURE_DIR, when set, saves the page header at 320, 375 and 1280 px, 100% and 200% text, in DejaVu. */
+/** CAPTURE_DIR, when set, saves the page header at 320, 375, 640, 720, 800 and 1280 px, 100% and 200% text, in DejaVu. */
 test('capture the header', async ({ page, context }, info) => {
   const dir = process.env['CAPTURE_DIR'];
   test.skip(!dir, 'only when CAPTURE_DIR is set');
   await openRoute(page, context, route);
-  for (const width of [320, 375, 1280])
+  for (const width of [320, 375, 640, 720, 800, 1280])
     for (const scale of [1, 2]) {
       await page.setViewportSize({ width, height: 800 });
       await setLook(page, { font: DEJAVU_200.font, scale });

@@ -7,6 +7,12 @@ import { Injectable, Signal, signal } from '@angular/core';
 export const SHORT_VIEWPORT_QUERY = '(max-height: 480px)';
 export const PHONE_QUERY = '(max-width: 639.98px)';
 export const NAV_COLLAPSED_QUERY = '(max-width: 899.98px)';
+/**
+ * The `short-landscape` mixin's question: `$bp-short` of height or less, on its side, from
+ * `$bp-phone` of width. The detail pages' header is a rail beside the cards there.
+ */
+export const SHORT_LANDSCAPE_QUERY =
+  '(max-height: 540px) and (orientation: landscape) and (min-width: 640px)';
 /** The `touch` mixin's question: the primary pointer cannot hover. */
 export const TOUCH_QUERY = '(hover: none)';
 
@@ -33,6 +39,9 @@ export class BreakpointsService {
 
   /** `$bp-nav`. Below this the navbar is collapsed to its drawer. */
   readonly isNavCollapsed = this.watch(NAV_COLLAPSED_QUERY);
+
+  /** `@include short-landscape`. The header is a rail beside the cards (MtgEngine#534). */
+  readonly isShortLandscape = this.watch(SHORT_LANDSCAPE_QUERY);
 
   /** `@include touch`. No hover, so nothing a `:hover` rule reveals is reachable. */
   readonly isTouch = this.watch(TOUCH_QUERY);

@@ -316,17 +316,16 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     width: 100%;
     max-width: 460px;
     margin: 0 auto;
+    // An 18px glyph, 8px clear of the text; the shared field draws and pads from these.
+    @include search-glyph(18px, 8px);
   }
 
   .filter-input {
     font-size: calc(15px * var(--text-scale, 1));
-    padding: 11px 16px 11px 38px;
+    padding-block: 11px;
+    padding-right: 16px;
     // Ellipsis rather than a hard cut once the box is narrower than its placeholder.
     text-overflow: ellipsis;
-  }
-
-  .filter-icon {
-    font-size: calc(18px * var(--text-scale, 1));
   }
 }
 
@@ -648,6 +647,19 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
         grid-template-areas: 'center center center center' 'facets view select .';
         grid-template-columns: auto auto auto minmax(0, 1fr);
         gap: 8px;
+      }
+    }
+    // Filters, View and Select share a phone's row only while View keeps its whole label
+    // (MtgEngine#575: at 200% text it read "N.." squeezed between the other two). In em, so
+    // the text size moves the point: Filters and Select at about 2.7em + 28px, View at up to
+    // 8.8em + 14px (icon, "by Location"), and three 8 px gaps' worth of room. Narrower, View
+    // takes a row of its own under Filters and Select, which share the one above it.
+    @include upto($bp-phone) {
+      @container (max-width: calc(14.2em + 86px)) {
+        .cgf-row {
+          grid-template-areas: 'center center' 'facets select' 'view view';
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
       }
     }
   }

@@ -617,7 +617,8 @@
   justify-content: flex-end;
   padding: 10px 0;
   padding-bottom: calc(10px + var(--safe-bottom));
-  background: linear-gradient(to top, var(--bg-base, #0a0a0c) 70%, transparent);
+  background: linear-gradient(to top, var(--bg-void) 70%, transparent);
+  @include bar-opaque-forced(top);
 
   @include upto($bp-phone) {
     // Discard and Save are the only two things on this bar and they are the outcomes of

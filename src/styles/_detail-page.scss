@@ -186,6 +186,43 @@
   container-type: inline-size;
 }
 
+/// A size the text setting scales, capped at a share of the container it sits in (`cqi`), so the
+/// longest word of a title still fits that container however large the text is set.
+@function fit-size($size, $share) {
+  @return min(calc(#{$size} * var(--text-scale, 1)), $share);
+}
+
+/// The box a title sizes itself against: `fit-size` reads its width, so it can never need more
+/// room than the box has.
+@mixin title-box {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+/// The deck title's neighbour: the rename button ($tap-min wide) and the gap before it.
+$rename-reserve: $tap-min + 10px;
+
+/// Body text at 100%. `body` is set in it, and no title is ever drawn smaller.
+$text-body: 15px;
+
+/// A title the reader typed (a binder, a deck, a post), wrapped between words (MtgEngine#550).
+/// A word wider than the box shrinks the type, but only by the extra size the title has over
+/// body text: the floor is body text at the reader's text setting, so a larger setting always
+/// gives a larger title (WCAG 1.4.4). A word wider than the line even at that floor breaks
+/// inside, hyphenated where the language allows. Put `title-box` on the title's parent. The
+/// share, 12cqi, leaves every title its full size at 100% text on a 320 px phone (the binder's
+/// box there is about 147 px, the forum post's 272 px). `$reserve` is the width of anything
+/// beside the title in that box (the deck's rename button).
+@mixin title-fit($size, $reserve: 0px) {
+  font-size: clamp(
+    calc(#{$text-body} * var(--text-scale, 1)),
+    calc((100cqi - #{$reserve}) * 0.12),
+    calc(#{$size} * var(--text-scale, 1))
+  );
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
 @mixin drawer-title($icon: var(--gold)) {
   display: flex;
   align-items: center;
@@ -195,7 +232,7 @@
   // The text setting sets the size, capped at a share of the header so the longest word of any
   // title ("Suggestions") still fits beside the glyph and the close button. A title that needs
   // two lines wraps between words; it is never cut with an ellipsis (MtgEngine#560).
-  font-size: min(calc(15px * var(--text-scale, 1)), 9cqi);
+  font-size: fit-size(15px, 9cqi);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -261,9 +298,26 @@
   }
 }
 
+// ---- The room a search glyph takes (MtgEngine#549) ---------------------------------
+//
+// A search field draws its glyph over the field's own left padding, so the glyph's size and the
+// padding that clears it are one number. They were two: the glyph followed the text setting
+// and the padding did not, so at 200% text it ran 10px into the placeholder. The field's wrapper
+// carries both, `--search-glyph` (scaled by the text setting) and `--search-glyph-room` (the
+// padding derived from it); the glyph and the input only read them. A field whose glyph is a
+// different size passes its own.
+
+/// Sets the glyph's inset, its size at 100% text and the padding that clears it, on the wrapper.
+@mixin search-glyph($size: 17px, $gap: 5px, $inset: 12px) {
+  --search-glyph-inset: #{$inset};
+  --search-glyph: calc(#{$size} * var(--text-scale, 1));
+  --search-glyph-room: calc(var(--search-glyph-inset) + var(--search-glyph) + #{$gap});
+}
+
 /// Emits .filter-wrap / .filter-icon / .filter-input. $focus is the focus ring color.
 @mixin filter-field($focus: var(--gold-dim)) {
   .filter-wrap {
+    @include search-glyph;
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -273,15 +327,16 @@
 
   .filter-icon {
     position: absolute;
-    left: 12px;
+    left: var(--search-glyph-inset);
     color: var(--text-dim);
-    font-size: calc(17px * var(--text-scale, 1));
+    font-size: var(--search-glyph);
     pointer-events: none;
     user-select: none;
   }
 
   .filter-input {
     @include filter-input($focus);
+    padding-left: var(--search-glyph-room);
   }
 }
 

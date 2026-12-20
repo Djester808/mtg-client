@@ -40,6 +40,11 @@
 // The binder name wraps to three lines at most, then ends in an ellipsis and offers the whole
 // name through the shared "Show full name" toggle (MtgEngine#431). It is never a scroll box,
 // so it is never a Tab stop of its own.
+// The title's box: below $bp-nav the name's size is capped at a share of it (MtgEngine#550).
+.header-title {
+  @include title-box;
+}
+
 .header-name {
   @include name-clamp(3);
   font-size: calc(22px * var(--text-scale, 1));
@@ -842,4 +847,13 @@ app-collection-insights {
 .add-btn,
 .add-btn-primary {
   @include ctl-button-variant(primary);
+}
+
+// The header's labelled actions wrap inside their cell at 200% text rather than run past the
+// screen's edge (MtgEngine#575); Insights, Import and Export are wrapped the same way in
+// collection-tools.
+.scan-btn-header,
+.add-btn,
+.back-btn {
+  @include ctl-wrap;
 }
