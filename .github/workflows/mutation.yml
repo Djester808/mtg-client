@@ -2,8 +2,9 @@ name: mutation
 
 # The mutation gate (MtgEngine#172): StrykerJS on the lines a pull request adds or edits, the
 # score of that code against a threshold, and the surviving mutants posted on the PR.
-# tools/mutation/gate.js does the work and runs the same way locally:
-#   node tools/mutation/gate.js --base origin/master
+# tools/mutation/gate.js does the work. Locally, run its plan instead (the full gate runs every
+# spec and takes hours on a laptop): it prints the spans and the command for this job's config.
+#   node tools/mutation/gate.js --plan --base origin/master
 #
 # This check is not required. Making it required is a change to the "master gates" ruleset,
 # which is the owner's decision.

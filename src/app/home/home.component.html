@@ -12,26 +12,31 @@
 
     <!-- Search bar -->
     <div class="search-bar-wrap">
-      <svg class="search-icon" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" stroke-width="1.6" />
-        <line
-          x1="12.5"
-          y1="12.5"
-          x2="17"
-          y2="17"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
+      <div class="search-field">
+        <svg class="search-icon" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" stroke-width="1.6" />
+          <line
+            x1="12.5"
+            y1="12.5"
+            x2="17"
+            y2="17"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+        <input
+          class="search-input"
+          type="text"
+          [formControl]="searchText"
+          placeholder="Search for any card…"
+          autocomplete="off"
+          spellcheck="false"
         />
-      </svg>
-      <input
-        class="search-input"
-        type="text"
-        [formControl]="searchText"
-        placeholder="Search for any card…"
-        autocomplete="off"
-        spellcheck="false"
-      />
+        <span class="search-clear" *ngIf="searchText.value" (click)="searchText.setValue('')"
+          >&#10005;</span
+        >
+      </div>
       <div class="search-flags">
         <button
           class="search-flag-btn"
@@ -58,9 +63,6 @@
           .*
         </button>
       </div>
-      <span class="search-clear" *ngIf="searchText.value" (click)="searchText.setValue('')"
-        >&#10005;</span
-      >
     </div>
 
     <!-- Filter row -->

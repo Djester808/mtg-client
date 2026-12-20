@@ -500,6 +500,153 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
   });
 });
 
+// MtgEngine#487: from 900 px the actions share the title's row only while the title column
+// keeps 20rem at the current text size; until then they take a row of their own, as below
+// 900. The row is top-aligned, so the way back sits on the title's first line, not beside the
+// middle of a tall column. Swept in DejaVu Sans, the face CI draws, at 100, 160 and 200% text.
+test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
+  test.beforeEach(({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'widths are set per step');
+    return answerDetail(page);
+  });
+
+  const dejaVu = (page: Page, scale: number) =>
+    page.evaluate((s) => {
+      const root = document.documentElement;
+      root.style.setProperty('--font-body', '"DejaVu Sans"');
+      root.style.setProperty('--font-display', '"DejaVu Sans"');
+      root.style.setProperty('--text-scale', String(s));
+      root.toggleAttribute('data-large-text', s >= 1.25);
+      return parseFloat(getComputedStyle(root).fontSize);
+    }, scale);
+
+  /** The title row's parts, unrounded: the controls' boxes and the name's first line box. */
+  const titleRow = (page: Page) =>
+    page.evaluate(() => {
+      const box = (sel: string) => {
+        const r = document.querySelector(`app-collection-detail .detail-header ${sel}`)!;
+        const b = r.getBoundingClientRect();
+        return { top: b.top, left: b.left, right: b.right, bottom: b.bottom, width: b.width };
+      };
+      const name = document.querySelector('app-collection-detail .detail-header h1')!;
+      const line = parseFloat(getComputedStyle(name).lineHeight);
+      return {
+        back: box('.back-btn'),
+        cover: box('.header-cover'),
+        column: box('.header-center'),
+        actions: box('.header-actions'),
+        lineMid: name.getBoundingClientRect().top + line / 2,
+        gap: parseFloat(getComputedStyle(name.closest('.detail-header')!).columnGap),
+      };
+    });
+
+  // The cap on the title column (`--title-lead`, styles/_workspace-responsive) is the room the
+  // back button and the cover take on the row. It counts the back button's label as 6.5rem
+  // and everything else from the controls' own tokens, so the rest of the room must match
+  // what the page draws exactly: a cover or back button that changes size fails here, not
+  // later as a title pushed under them.
+  test('counts the back button and the cover into the title column cap at every text size', async ({
+    page,
+    context,
+  }) => {
+    await openRoute(page, context, route);
+    await page.setViewportSize({ width: 1000, height: 800 });
+    for (const scale of [1, 1.6, 2]) {
+      const remPx = await dejaVu(page, scale);
+      const at = `${scale * 100}% text`;
+      const row = await titleRow(page);
+      const m = await page.evaluate(() => {
+        const back = document.querySelector('app-collection-detail .back-btn')!;
+        const label = document.createRange();
+        label.selectNodeContents(back);
+        const probe = document.createElement('div');
+        probe.style.width = 'var(--title-lead)';
+        document.querySelector('app-collection-detail .header-center')!.append(probe);
+        const lead = probe.getBoundingClientRect().width;
+        probe.remove();
+        return { label: label.getBoundingClientRect().width, lead };
+      });
+      const drawn = row.column.left - row.back.left;
+      expect(m.label, `the back label inside its 6.5rem at ${at}`).toBeLessThanOrEqual(6.5 * remPx);
+      expect(m.lead - 6.5 * remPx, `the room but the label at ${at}`).toBeCloseTo(
+        drawn - m.label,
+        0,
+      );
+    }
+  });
+
+  const NAMES = {
+    short: 'Travel binder',
+    '60-character': 'Trade-night-rares-and-foils-from-the-blue-box-second-shelf-x',
+  };
+  for (const [kind, name] of Object.entries(NAMES)) {
+    test(`gives the title column 20rem before the actions join its row, ${kind} name`, async ({
+      page,
+      context,
+    }) => {
+      const binder = {
+        ...JSON.parse(detail),
+        name,
+        description: 'Trade night • rare and foil cards only',
+        pageData: {
+          ...JSON.parse(detail).pageData,
+          valuation: { value: 245.84, priced: 9998, copies: 9999 },
+        },
+      };
+      await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
+      await openRoute(page, context, route);
+      for (const scale of [1, 1.6, 2]) {
+        const remPx = await dejaVu(page, scale);
+        let previous = 0;
+        for (const width of WIDTHS(900, 1280)) {
+          await page.setViewportSize({ width, height: 800 });
+          const g = await headerGeometry(page);
+          const row = await titleRow(page);
+          const at = `${width}px at ${scale * 100}% text`;
+          expect.soft(g.docOverflow, at).toBe(0);
+          const back = g.buttons.find((b) => b.label === '← Collections')!;
+          const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
+          expect.soft(rowsOf(actions).length, `actions in one row at ${at}`).toBe(1);
+          // The title stays beside the cover, never under it (leaving back and cover alone
+          // on a row).
+          expect
+            .soft(row.column.left, `title beside the cover at ${at}`)
+            .toBeGreaterThan(row.cover.right);
+          // Back, cover and (on the title's row) the actions share the middle of the name's
+          // first line, at small text, where the controls are taller, and at large text,
+          // where the line is. Within 1 px: at 200% text the back label's own line box makes
+          // the button 1.2 px taller than --ctl-h, so its middle sits 0.6 px lower.
+          const offLine = (b: { top: number; bottom: number }) =>
+            Math.abs((b.top + b.bottom) / 2 - row.lineMid);
+          expect.soft(offLine(row.back), `back on the first line at ${at}`).toBeLessThanOrEqual(1);
+          expect
+            .soft(offLine(row.cover), `cover on the first line at ${at}`)
+            .toBeLessThanOrEqual(1);
+          if (actions[0].top < back.bottom) {
+            expect
+              .soft(row.column.right - row.column.left, `title column beside the actions at ${at}`)
+              .toBeGreaterThanOrEqual(20 * remPx - 1);
+            expect
+              .soft(offLine(row.actions), `actions on the first line at ${at}`)
+              .toBeLessThanOrEqual(1);
+          } else {
+            expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+            // A row of their own keeps the header's gap above it, whatever the text size.
+            expect
+              .soft(row.actions.top - row.column.bottom, `gap above the actions at ${at}`)
+              .toBeCloseTo(row.gap, 0);
+          }
+          if (previous)
+            expect
+              .soft(g.header.height / previous, `header height step at ${at}`)
+              .toBeLessThanOrEqual(2);
+          previous = g.header.height;
+        }
+      }
+    });
+  }
+});
+
 test.describe('binder title (MtgEngine#431)', () => {
   test.beforeEach(({ page }) => answerDetail(page));
   // The longest name the API accepts (CreateCollectionRequest: 200 characters).
