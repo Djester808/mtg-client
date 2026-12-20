@@ -7,6 +7,14 @@ import {
 } from '../../models/card.models';
 import { CollectionActions, LoadFailure } from './collection.actions';
 
+type CardCounts = Pick<CollectionCardDto, 'quantity' | 'quantityFoil' | 'quantityEtched'>;
+
+const countsOf = ({ quantity, quantityFoil, quantityEtched }: CollectionCardDto): CardCounts => ({
+  quantity,
+  quantityFoil,
+  quantityEtched,
+});
+
 export interface CollectionState {
   collections: CollectionDto[];
   activeCollection: CollectionDetailDto | null;
@@ -24,6 +32,12 @@ export interface CollectionState {
   queryNotice: { id: string; message: string } | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */
   pendingCardUpdates?: Record<string, number>;
+  /**
+   * The counts the server last confirmed for a card with updates in flight: what a failed
+   * update rolls back to once none is left (MtgEngine#444), so a "+" the server never took
+   * does not stay on the tile.
+   */
+  confirmedCounts?: Record<string, CardCounts>;
   /** Collections whose delete is in flight: their tiles are marked pending and cannot be opened. */
   deletingIds?: string[];
 }
@@ -84,6 +98,7 @@ const initialState: CollectionState = {
   detailError: null,
   queryNotice: null,
   pendingCardUpdates: {},
+  confirmedCounts: {},
   deletingIds: [],
 };
 
@@ -122,6 +137,7 @@ export const collectionReducer = createReducer(
     queryNotice: null,
     activeCollection: collection,
     pendingCardUpdates: {},
+    confirmedCounts: {},
   })),
   on(CollectionActions.loadCollectionFailure, (state, { id, status }) => ({
     ...state,
@@ -196,15 +212,20 @@ export const collectionReducer = createReducer(
   })),
 
   // Optimistic quantity write — see deck.reducer for the full rationale. Failures
-  // resync via refreshCollection; a per-card in-flight counter drives which success
-  // applies the server's authoritative quantity.
+  // resync via refreshCollection, and roll back first (updateCardFailure); a per-card
+  // in-flight counter drives which success applies the server's authoritative quantity.
   on(CollectionActions.updateCard, (state, { collectionId, cardId, request }) => {
     if (state.activeCollection?.id !== collectionId) return state;
     const pending = { ...(state.pendingCardUpdates ?? {}) };
+    const confirmed = { ...(state.confirmedCounts ?? {}) };
+    const card = state.activeCollection.cards.find((c) => c.id === cardId);
+    // The first update in flight starts from what the server holds; later ones stack on it.
+    if (card && !pending[cardId]) confirmed[cardId] = countsOf(card);
     pending[cardId] = (pending[cardId] ?? 0) + 1;
     return {
       ...state,
       pendingCardUpdates: pending,
+      confirmedCounts: confirmed,
       activeCollection: {
         ...state.activeCollection,
         cards: state.activeCollection.cards.map((c) =>
@@ -316,10 +337,17 @@ export const collectionReducer = createReducer(
     const active = state.activeCollection;
     if (active?.id !== collectionId) return state;
     const pending = { ...(state.pendingCardUpdates ?? {}) };
+    const confirmed = { ...(state.confirmedCounts ?? {}) };
     const remaining = (pending[card.id] ?? 0) - 1;
     const authoritative = remaining <= 0;
-    if (authoritative) delete pending[card.id];
-    else pending[card.id] = remaining;
+    if (authoritative) {
+      delete pending[card.id];
+      delete confirmed[card.id];
+    } else {
+      pending[card.id] = remaining;
+      // What the server now holds: a later update that fails goes back to this.
+      confirmed[card.id] = countsOf(card);
+    }
     const cards = active.cards.map((c) =>
       c.id === card.id
         ? authoritative
@@ -335,7 +363,35 @@ export const collectionReducer = createReducer(
     return {
       ...state,
       pendingCardUpdates: pending,
+      confirmedCounts: confirmed,
       activeCollection: changed(active, cards, authoritative ? summary : null),
+    };
+  }),
+
+  // An update the server never took. Once none is left in flight the card goes back to the
+  // counts the server last confirmed, so a "+" sent while it was unreachable does not leave
+  // ×3 on the tile against its 2 (MtgEngine#444). The resync effect then reloads the page.
+  on(CollectionActions.updateCardFailure, (state, { collectionId, cardId }) => {
+    const active = state.activeCollection;
+    // Nothing of this card's is in flight (the page reloaded since): nothing to roll back.
+    if (active?.id !== collectionId || !state.pendingCardUpdates?.[cardId]) return state;
+    const pending = { ...state.pendingCardUpdates };
+    const confirmed = { ...(state.confirmedCounts ?? {}) };
+    const remaining = pending[cardId] - 1;
+    if (remaining > 0) {
+      pending[cardId] = remaining;
+      return { ...state, pendingCardUpdates: pending };
+    }
+    const counts = confirmed[cardId];
+    delete pending[cardId];
+    delete confirmed[cardId];
+    return {
+      ...state,
+      pendingCardUpdates: pending,
+      confirmedCounts: confirmed,
+      activeCollection: counts
+        ? { ...active, cards: active.cards.map((c) => (c.id === cardId ? { ...c, ...counts } : c)) }
+        : active,
     };
   }),
 

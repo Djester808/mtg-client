@@ -55,6 +55,27 @@
   }
 }
 
+// Offline (MtgEngine#445): the reason above the items, which wear the one disabled look and
+// take no hover tint, since nothing happens when they are pressed.
+.menu-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-dim);
+
+  i {
+    color: var(--warn);
+  }
+}
+
+.menu-item[aria-disabled='true']:hover {
+  background: none;
+}
+
 .menu-divider {
   height: 1px;
   margin: 2px 0;

@@ -12,6 +12,10 @@ export interface DeckState {
   pendingCardUpdates?: Record<string, number>;
   /** Decks whose delete is in flight: their tiles are marked pending and cannot be opened. */
   deletingIds?: string[];
+  /** The list did not load and none is on screen: not the same as having no decks. */
+  listLoadFailed?: boolean;
+  /** The deck that did not load, so its page says so instead of "Loading…" for ever. */
+  failedDeckId?: string | null;
 }
 
 /** The fields a patch actually sets: undefined means "not sent", never "clear". */
@@ -28,25 +32,55 @@ const initialState: DeckState = {
   error: null,
   pendingCardUpdates: {},
   deletingIds: [],
+  listLoadFailed: false,
+  failedDeckId: null,
 };
 
 export const deckReducer = createReducer(
   initialState,
 
   on(DeckActions.loadDecks, (state) => ({ ...state, loading: true, error: null })),
-  on(DeckActions.loadDecksSuccess, (state, { decks }) => ({ ...state, loading: false, decks })),
-  on(DeckActions.loadDecksFailure, (state, { error }) => ({ ...state, loading: false, error })),
+  on(DeckActions.loadDecksSuccess, (state, { decks }) => ({
+    ...state,
+    loading: false,
+    listLoadFailed: false,
+    decks,
+  })),
+  // Recorded only with nothing on screen, as for collections: a failed refresh over a loaded
+  // list keeps the list, and an empty list that never loaded is not "No decks yet" (#447).
+  on(DeckActions.loadDecksFailure, (state, { error }) => ({
+    ...state,
+    loading: false,
+    error,
+    listLoadFailed: !state.decks.length,
+  })),
 
-  on(DeckActions.loadDeck, (state) => ({ ...state, loading: true, error: null, activeDeck: null })),
+  // A retry of the deck that failed keeps its failure until it settles, so the error panel
+  // goes busy in place instead of flashing to "Loading…".
+  on(DeckActions.loadDeck, (state, { id }) => ({
+    ...state,
+    loading: true,
+    error: null,
+    activeDeck: null,
+    failedDeckId: state.failedDeckId === id ? id : null,
+  })),
   on(DeckActions.loadDeckSuccess, (state, { deck }) => ({
     ...state,
     loading: false,
+    failedDeckId: null,
     activeDeck: deck,
     // Fresh authoritative baseline: any still-in-flight update's success will now see a
     // zero pending count and apply the server value, converging the two.
     pendingCardUpdates: {},
   })),
-  on(DeckActions.loadDeckFailure, (state, { error }) => ({ ...state, loading: false, error })),
+  // A deck that never reached the screen did not load; a failed refresh of one that is on
+  // screen leaves it there.
+  on(DeckActions.loadDeckFailure, (state, { id, error }) => ({
+    ...state,
+    loading: false,
+    error,
+    failedDeckId: state.activeDeck ? state.failedDeckId : id,
+  })),
 
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({
     ...state,
