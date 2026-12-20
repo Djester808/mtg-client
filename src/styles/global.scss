@@ -268,7 +268,7 @@ body {
   background: var(--bg-void);
   color: var(--text-primary);
   font-family: var(--font-body);
-  font-size: calc(15px * var(--text-scale, 1));
+  font-size: calc(#{$text-body} * var(--text-scale, 1));
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -2638,8 +2638,8 @@ app-deck-detail {
   }
 
   .header-name-wrap {
+    @include title-box;
     flex: 1;
-    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -6878,7 +6878,7 @@ app-collection-detail .card-tile {
     }
 
     .header-name {
-      font-size: calc(16px * var(--text-scale, 1));
+      @include title-fit(16px, $rename-reserve);
     }
 
     // Format group: the one whose button carries the dropdown caret.
