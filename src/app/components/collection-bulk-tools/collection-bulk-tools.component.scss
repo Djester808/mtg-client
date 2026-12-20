@@ -57,8 +57,12 @@
   padding: 8px 16px 16px;
   border-top: 1px solid var(--border-dim);
 
+  // Three on one row when each gets 12em, else one per row: never two and one, which left
+  // Remove alone on a row at 375 px, the widest and loudest button in the dialog. The basis is
+  // 0 (an even share of the row) once the row holds 36em, else 100% (a row each). em is the
+  // label's own size, so 200% text stacks them as well.
   button {
-    flex: 1 1 auto;
+    flex: 1 1 clamp(0px, (36em - 100%) * 999, 100%);
   }
 }
 
@@ -100,6 +104,15 @@
 
   > button[aria-selected='true'] {
     @include ctl-on;
+  }
+
+  // Three tabs on a wishlist (no Set location, #119): three across when each gets 8em, else
+  // one per row. Three never splits two by two; it left a tab alone on the last row.
+  &:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(clamp(33.333% - 3px, (24em - 100%) * 999, 100%), 1fr)
+    );
   }
 }
 

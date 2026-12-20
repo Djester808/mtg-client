@@ -35,9 +35,12 @@ async function realArt(context: BrowserContext) {
     await context.route(/^https:\/\/cards\.scryfall\.io\//, (r) => r.continue());
 }
 
-async function openEdit(page: Page, context: BrowserContext) {
+async function openEdit(page: Page, context: BrowserContext, kind?: 'wishlist') {
   await realArt(context);
   await page.route('**/api/storage-locations', (r) => r.fulfill({ json: [] }));
+  // A wishlist holds wanted cards: no locations, so no Set location tab (#119).
+  if (kind)
+    await page.route('**/api/collections/*/query', (r) => r.fulfill({ json: { ...binder, kind } }));
   await openScreen(page, context, 'binder');
   await page.locator('.collection-select').press('Enter');
   const checks = page.locator('.tile-select');
@@ -118,6 +121,12 @@ test('Remove asks with the count first; Cancel sends nothing and returns to Remo
   await expect(confirm).toHaveCount(0);
   await expect(dialog).toBeVisible();
   await expect(remove).toBeFocused();
+  // Cancel in the confirm does the same: closes it alone and gives focus back to Remove.
+  await remove.click();
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(remove).toBeFocused();
   expect(writes, 'nothing is sent until the confirm is accepted').toEqual([]);
 });
 
@@ -144,6 +153,9 @@ test('confirming Remove sends one remove and the undo banner offers it back', as
     .getByRole('button', { name: REMOVE })
     .click();
   await expect(dialog).toHaveCount(0);
+  // Every selected card is gone, so Edit… is disabled: focus lands on Done, not on <body>.
+  await expect(page.locator('.select-edit-btn')).toBeDisabled();
+  await expect(page.locator('.select-done')).toBeFocused();
   expect(writes).toEqual([
     {
       cardIds: binder.cards.map((c: { id: string }) => c.id),
@@ -153,7 +165,45 @@ test('confirming Remove sends one remove and the undo banner offers it back', as
       locationId: null,
     },
   ]);
-  await expect(page.locator('.collection-undo-banner')).toContainText(`Removed ${CARDS} cards`);
+  const banner = page.locator('.collection-undo-banner');
+  await expect(banner).toContainText(`Removed ${CARDS} cards`);
+  // The 5 seconds the confirm promises: Undo sends the token the remove came back with.
+  const undo = page.waitForRequest(
+    (q) => q.method() === 'POST' && q.url().endsWith('/api/collections/undo/undo-593'),
+  );
+  await page.route('**/api/collections/undo/*', (r) => r.fulfill({ status: 204 }));
+  await banner.getByRole('button', { name: 'Undo' }).click();
+  await undo;
+  await expect(page.locator('.collection-undo-banner.is-notice')).toHaveText('Bulk edit undone.');
+});
+
+test('on a wishlist the three tabs sit three across or one per row, never two and one', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  const dialog = await openEdit(page, context, 'wishlist');
+  const tabs = dialog.getByRole('tablist', { name: 'Edit action' }).getByRole('tab');
+  await expect(tabs).toHaveText(['Add tag', 'Remove tag', 'Set condition']);
+  // Remove is still there on a wishlist: removing a wanted card is the same act.
+  await expect(dialog.locator('.bulk-actions').getByRole('button')).toHaveText([
+    'Cancel',
+    'Add tag',
+    REMOVE,
+  ]);
+  await sweep(page, {
+    widths: WIDTHS,
+    scales: [1, 2],
+    each: async ({ width, where, scale }) => {
+      await noClippedControls(page, '.bulk-panel', { where });
+      const rows = await tabs.evaluateAll((all) => {
+        const tops = all.map((n) => Math.round(n.getBoundingClientRect().top));
+        return [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
+      });
+      expect([[3], [1, 1, 1]], `${where}: tab rows ${rows}`).toContainEqual(rows);
+      if (scale === 1) await capture(page, `wishlist-${width}`);
+    },
+  });
 });
 
 test('Cancel, Apply and Remove fit and are whole targets at 320, 375 and 1280, at 100% and 200%', async ({
@@ -194,6 +244,12 @@ test('Cancel, Apply and Remove fit and are whole targets at 320, 375 and 1280, a
         );
       }
       await expect(buttons.last(), where).toBeInViewport({ ratio: 1 });
+      // One row of three or one button per row: Remove is never left alone under the pair.
+      const actionRows = await buttons.evaluateAll((all) => {
+        const tops = all.map((n) => Math.round(n.getBoundingClientRect().top));
+        return [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
+      });
+      expect([[3], [1, 1, 1]], `${where}: action rows ${actionRows}`).toContainEqual(actionRows);
       // Every button's label sits inside its own box.
       expect(
         await buttons.evaluateAll((all) =>

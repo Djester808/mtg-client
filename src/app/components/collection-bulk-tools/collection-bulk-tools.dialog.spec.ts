@@ -242,6 +242,24 @@ describe('CollectionBulkToolsComponent dialog', () => {
     expect(confirm()).toBeNull();
   });
 
+  it('opens again after a remove with no button still spinning or busy', async () => {
+    await open();
+    removeButton().click();
+    await settle();
+    confirmButton('.confirm-ok').click();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 2 });
+    fixture.componentRef.setInput('open', false);
+    await settle();
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    expect(removeButton().classList).not.toContain('is-loading');
+    expect(removeButton().getAttribute('aria-label')).toBeNull();
+    expect(removeButton().getAttribute('aria-disabled')).toBeNull();
+    expect(submit().getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('turns Remove off for an empty or oversized selection', async () => {
     await open([]);
     expect(removeButton().disabled).toBeTrue();

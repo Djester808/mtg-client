@@ -69,9 +69,6 @@ describe('CollectionBulkToolsComponent', () => {
     expect(emitted).toEqual([changes]);
     expect(owned.count('o', 'p')).toEqual({ normal: 3, foil: 0, etched: 0 });
     expect(TestBed.inject(CollectionUndoService).offer()?.label).toBe('Removed 1 card');
-    // Nothing is left working once the remove lands, so no button keeps its spinner.
-    expect(tools.working()).toBeNull();
-    expect(tools.busy()).toBeFalse();
   });
 
   it('asks for the owned counts and the collection again after an undo from the banner', () => {
