@@ -163,9 +163,8 @@ export class NavbarComponent implements AfterViewInit, OnDestroy {
    * same destination in the bar (or its first link) once it unfolds.
    */
   private keepFocusInSight(folded: boolean): void {
-    // Folding fades the links and the account cluster out over 160ms, so focus is still on
-    // them here; unfolding hides the drawer at once and the toggle only after its fade, so the
-    // browser has already dropped focus to the page and focusout kept where it was.
+    // Either way the half going out is hidden at once (MtgEngine#607), so the browser has
+    // usually dropped focus to the page already and focusout kept where it was.
     const gone = folded ? '.nav-links, .nav-settings, .account-menu' : '.mobile-nav, .nav-toggle';
     const active = this.document.activeElement as HTMLElement | null;
     const lost = active === this.document.body ? this.hiddenFocus : active;
