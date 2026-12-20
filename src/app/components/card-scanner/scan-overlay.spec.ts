@@ -104,10 +104,24 @@ describe('scan frame overlay', () => {
     expect(Array.from(ctx.getImageData(0, 0, 220, 220).data).every((v) => v === 0)).toBeTrue();
   });
 
-  it('leaves the context as it found it, so later drawing is not faded or dashed', () => {
+  it('leaves the context as it found it, so later drawing is not faded, dashed or recoloured', () => {
     draw(true);
     expect(ctx.globalAlpha).toBe(1);
     expect(ctx.getLineDash()).toEqual([]);
+    expect(ctx.lineWidth).toBe(1);
+    expect(ctx.strokeStyle).toBe('#000000');
+  });
+
+  it('keeps the frame inside the canvas near the far edges too', () => {
+    draw(false, 0, { x: 190, y: 190, w: 100, h: 100 });
+    // Clamped to the 220 px canvas: the bottom-right accent runs up x = 220.
+    expect(pixel(219, 210)).toEqual([10, 200, 30, 255]);
+  });
+
+  it('marches the dashes forward, not back', () => {
+    draw(true, 120);
+    // 120 ms moves the pattern 3 px forward: x = 100 is inside a dash. Backwards it is in a gap.
+    expect(pixel(100, 40)[3]).toBe(255);
   });
 
   it('keeps the frame inside the canvas near an edge', () => {

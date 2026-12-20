@@ -405,7 +405,7 @@ test('no text in the scanner is under the 12 px floor in the idle, camera and re
     timeout: 15000,
   });
   await expect(scanner.getByText('Select your printing:')).toBeVisible();
-  await expect(scanner.getByRole('button', { name: 'M11' })).toBeVisible();
+  await expect(scanner.getByRole('button', { name: 'Magic 2011 #149' })).toBeVisible();
   expect(await textUnderFloor(page), 'review').toEqual([]);
   noUnansweredApi(api);
 });
@@ -447,3 +447,134 @@ test('the Filing into field is off while offline, and says why', async ({
   await context.setOffline(false);
   await expect(chip).toBeEnabled();
 });
+
+// MtgEngine#568: the camera frame is drawn on a canvas, so no stylesheet check sees its colour;
+// the printing thumbs were read twice by a screen reader; the review's spacing sat off the 4 px
+// scale. Measured on every project; the narrow widths and 200% text are photographed below in
+// DejaVu Sans, the face CI draws the system font in.
+const ART = 'https://cards.scryfall.io/small/front/e/7/e768c957-3a1f-42f5-853a-96942f645df5.jpg';
+const longSet = 'Commander Legends: Battle for Baldur’s Gate and the Whole Wide Realms';
+const printingsWithArt = [
+  { ...printings[0], imageUriSmall: ART },
+  {
+    scryfallId: 'scry-lea',
+    setCode: 'lea',
+    setName: 'Limited Edition Alpha',
+    collectorNumber: '161',
+    imageUriSmall: ART,
+  },
+  {
+    scryfallId: 'scry-clb',
+    setCode: 'clb',
+    setName: longSet,
+    collectorNumber: '1234',
+    imageUriSmall: ART,
+  },
+];
+
+/** From the open camera: every fully opaque pixel the frame drew, and how many are not the accent. */
+const framePixels = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.overlay-canvas')!;
+    const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    swatch.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+    swatch.fillRect(0, 0, 1, 1);
+    const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data;
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let opaque = 0;
+    let wrong = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] !== 255) continue;
+      opaque++;
+      if (data[i] !== r || data[i + 1] !== g || data[i + 2] !== b) wrong++;
+    }
+    return { opaque, wrong };
+  });
+
+test('draws the camera frame in the accent and names each printing once', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(fakeCamera);
+  const shutter = new Shutter();
+  await answer(page, [], shutter);
+  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printingsWithArt }));
+  const api = await openRoute(page, context, route);
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+  await scanner.getByRole('button', { name: 'Open Camera' }).click();
+
+  await expect.poll(async () => (await framePixels(page)).opaque).toBeGreaterThan(0);
+  expect((await framePixels(page)).wrong, 'frame pixels not in --accent').toBe(0);
+
+  shutter.release();
+  const strip = scanner.getByRole('group', { name: 'Select your printing' });
+  const chosen = strip.getByRole('button', { name: 'Magic 2011 #149' });
+  await expect(chosen).toHaveAccessibleName('Magic 2011 #149');
+  await expect(chosen).toHaveAttribute('aria-pressed', 'true');
+  await expect(strip.getByRole('button', { name: `${longSet} #1234` })).toBeVisible();
+  // The set code is shown as text but never read out as well as the name.
+  await expect(strip.getByRole('button', { name: /m11/i })).toHaveCount(0);
+  noUnansweredApi(api);
+});
+
+for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[3]]) {
+  for (const scale of [1, 2]) {
+    test(`the review's printing strip fits and is tappable ${size.width} px${scale > 1 ? ' at 200% text' : ''}`, async ({
+      page,
+      context,
+    }, info) => {
+      const desktop = size.width >= 1280;
+      test.skip(
+        info.project.name !== (desktop ? 'desktop-1280' : 'se-375'),
+        'one phone project drives the narrow widths',
+      );
+      await page.setViewportSize(size);
+      await page.addInitScript(fakeCamera);
+      const shutter = new Shutter();
+      await answer(page, [], shutter);
+      await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printingsWithArt }));
+      await openRoute(page, context, route);
+      await page.evaluate(
+        ([s]) => {
+          const root = document.documentElement.style;
+          root.setProperty('--text-scale', String(s));
+          root.setProperty('--font-body', '"DejaVu Sans"');
+          root.setProperty('--font-display', '"DejaVu Sans"');
+        },
+        [scale],
+      );
+      const shot = (step: string) =>
+        page.screenshot({ path: info.outputPath(`${size.width}-x${scale}-${step}.png`) });
+
+      await page.getByRole('button', { name: 'Scan', exact: true }).click();
+      const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+      await scanner.getByRole('button', { name: 'Open Camera' }).click();
+      await expect.poll(async () => (await framePixels(page)).opaque).toBeGreaterThan(0);
+      await page.waitForTimeout(300); // not settle(): the camera badge pulses while it is open
+      await shot('camera');
+
+      shutter.release();
+      const strip = scanner.getByRole('group', { name: 'Select your printing' });
+      await expect(strip.getByRole('button')).toHaveCount(3);
+      await strip.scrollIntoViewIfNeeded();
+      await settle(page);
+      await shot('review');
+
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+      for (const thumb of await strip.getByRole('button').all()) {
+        const box = (await thumb.boundingBox())!;
+        expectAtLeastPx(box.width, 44, 'thumb width');
+        expectAtLeastPx(box.height, 44, 'thumb height');
+      }
+      // The chosen printing differs from the others by more than colour: a thicker edge.
+      const edge = (name: string) =>
+        strip
+          .getByRole('button', { name })
+          .evaluate(
+            (b) => getComputedStyle(b).boxShadow + '|' + getComputedStyle(b).borderTopWidth,
+          );
+      expect(await edge('Magic 2011 #149')).not.toBe(await edge('Limited Edition Alpha #161'));
+    });
+  }
+}
