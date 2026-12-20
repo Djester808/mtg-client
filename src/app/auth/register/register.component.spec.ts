@@ -25,6 +25,15 @@ describe('Registration policy', () => {
     expect(c.form.valid).toBeTrue();
     expect(c.passwordStrength).toBe('Strong');
   });
+  it('shows the mismatch error only once Confirm password was left and the two differ', () => {
+    const c = TestBed.createComponent(RegisterComponent).componentInstance;
+    c.form.patchValue({ password: 'ValidPassword123', confirmPassword: 'different' });
+    expect(c.showMismatch).withContext('differ, not left yet').toBeFalse();
+    c.form.controls.confirmPassword.markAsTouched();
+    expect(c.showMismatch).withContext('differ, left').toBeTrue();
+    c.form.patchValue({ confirmPassword: 'ValidPassword123' });
+    expect(c.showMismatch).withContext('left, equal').toBeFalse();
+  });
   it('enforces the server username alphabet and bounds', () => {
     const c = TestBed.createComponent(RegisterComponent).componentInstance;
     for (const value of ['bad name', 'a'.repeat(33), 'ab']) {
