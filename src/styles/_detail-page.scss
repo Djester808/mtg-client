@@ -181,18 +181,13 @@
   padding: 14px 16px 12px;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
-  // The title sizes itself against this box (drawer-title), so it can never need more room than
-  // the header has: a 300 px drawer at 200% text left "Commander" 216 px and it needed more.
+  // The title measures itself against this box (drawer-title, through title-fit), so it can never
+  // need more room than the header has: a 300 px drawer at 200% text left "Commander" 216 px and
+  // it needed more.
   container-type: inline-size;
 }
 
-/// A size the text setting scales, capped at a share of the container it sits in (`cqi`), so the
-/// longest word of a title still fits that container however large the text is set.
-@function fit-size($size, $share) {
-  @return min(calc(#{$size} * var(--text-scale, 1)), $share);
-}
-
-/// The box a title sizes itself against: `fit-size` reads its width, so it can never need more
+/// The box a title sizes itself against: `title-fit` reads its width, so it can never need more
 /// room than the box has.
 @mixin title-box {
   container-type: inline-size;
@@ -224,25 +219,36 @@ $text-body: 15px;
 }
 
 @mixin drawer-title($icon: var(--gold)) {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+  // The glyph is inline, so it stays on the first line with the first word and the title wraps
+  // between words after it (MtgEngine#584). A flex row would move the glyph to a line of its own
+  // whenever the whole title did not fit on one line.
+  display: block;
   min-width: 0;
   font-family: var(--font-display);
-  // The text setting sets the size, capped at a share of the header so the longest word of any
-  // title ("Suggestions") still fits beside the glyph and the close button. A title that needs
-  // two lines wraps between words; it is never cut with an ellipsis (MtgEngine#560).
-  font-size: fit-size(15px, 9cqi);
+  // Body text at the reader's text setting, the same floor a page title has (title-fit): a drawer
+  // title never shrinks below it, so a larger setting always gives a larger heading (WCAG 1.4.4,
+  // MtgEngine#584). A title that needs more room wraps between words, and a word wider than the
+  // line even then breaks hyphenated; it is never cut with an ellipsis (MtgEngine#560) and the
+  // header grows to hold it.
+  @include title-fit($text-body);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   color: var(--text-primary);
-  overflow-wrap: normal;
 
   > i {
-    flex-shrink: 0;
     font-size: calc(14px * var(--text-scale, 1));
     color: $icon;
+  }
+
+  // The glyph is decoration. In a header narrower than ten body-text ems (a 320 px phone at 200%
+  // text), "Commander" does not fit beside it and the close button, so the glyph goes rather than
+  // sitting alone on a line or breaking the word. `em` here is the header's own size: body text
+  // at the reader's setting.
+  @container (width < 10em) {
+    > i {
+      display: none;
+    }
   }
 }
 
