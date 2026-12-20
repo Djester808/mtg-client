@@ -256,10 +256,6 @@ app-collection-insights {
   position: absolute;
 }
 
-.no-results-clear {
-  @include ctl-button;
-}
-
 // ---- Card wrapper (positioning context for hover panel) --
 
 .card-wrap {
@@ -624,16 +620,13 @@ app-collection-insights {
   color: var(--text-secondary);
   font-size: calc(12px * var(--text-scale, 1));
   @include upto($bp-phone) {
-    gap: 6px;
-    padding: 6px 0;
+    gap: 8px;
+    padding: 8px 0;
     span {
       order: -1;
       flex-basis: 100%;
       text-align: center;
     }
-  }
-  button {
-    @include ctl-button;
   }
 }
 
@@ -646,15 +639,23 @@ app-collection-insights {
   min-height: var(--ctl-h);
 }
 
-.collection-select {
+// The page's buttons share one rule: each `ctl-button` include compiles to ~1.5 kB, and one
+// per selector put this sheet over its 16 kB budget. Variants and overrides follow below.
+.no-results-clear,
+.collection-paging button,
+.collection-select,
+.scan-btn-header,
+.back-btn,
+.add-btn,
+.add-btn-primary {
   @include ctl-button;
+}
+
+.collection-select {
   grid-area: select;
   gap: 6px;
   @include upto($bp-phone) {
     padding-inline: 6px;
-  }
-  &[aria-pressed='true'] {
-    @include ctl-on;
   }
 }
 @container cgf (max-width: 20em) {
@@ -668,7 +669,6 @@ app-collection-insights {
 // The header's own buttons: the shared control, its --ctl-pad-x included (MtgEngine#429).
 .scan-btn-header,
 .back-btn {
-  @include ctl-button;
   min-width: var(--ctl-h);
   letter-spacing: normal;
   text-transform: none;
@@ -676,7 +676,7 @@ app-collection-insights {
 
 .add-btn,
 .add-btn-primary {
-  @include ctl-button(primary);
+  @include ctl-button-variant(primary);
   letter-spacing: normal;
   text-transform: none;
 }
