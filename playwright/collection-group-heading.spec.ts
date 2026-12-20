@@ -56,6 +56,8 @@ test('group headings keep the name as typed, at 12 px or more, and fit at 320 px
       return {
         transform: label.textTransform,
         spacing: label.letterSpacing,
+        color: label.color,
+        ink: getComputedStyle(document.body).color,
         labelPx: parseFloat(label.fontSize) / scale,
         countPx: parseFloat(count.fontSize) / scale,
         figures: count.fontVariantNumeric,
@@ -66,6 +68,7 @@ test('group headings keep the name as typed, at 12 px or more, and fit at 320 px
   for (const s of style) {
     expect(s.transform).toBe('none');
     expect(s.spacing).toBe('normal');
+    expect(s.color).toBe(s.ink);
     expect(s.labelPx).toBeGreaterThanOrEqual(12);
     expect(s.countPx).toBeGreaterThanOrEqual(12);
     expect(s.figures).toContain('tabular-nums');

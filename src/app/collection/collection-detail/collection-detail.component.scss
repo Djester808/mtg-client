@@ -123,9 +123,10 @@ app-collection-insights {
   font-family: var(--font-display);
   // A heading is the name as it was typed: location names are user text, and the other
   // modes' fixed labels read the same way. No recasing, no tracking (MtgEngine#434).
+  // Colour is inherited (--text-primary): `--text` is not a token, so a declaration on it
+  // was a no-op, and removing it keeps this sheet no larger than before (MtgEngine#501).
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
   font-weight: 700;
-  color: var(--text);
 }
 
 .col-group-count {
