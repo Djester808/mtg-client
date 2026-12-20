@@ -20,6 +20,10 @@ describe('CollectionBulkToolsComponent form', () => {
     return fixture.nativeElement.querySelector('form button[type=submit]') as HTMLButtonElement;
   }
 
+  function removeButton(): HTMLButtonElement {
+    return fixture.nativeElement.querySelector('.bulk-remove') as HTMLButtonElement;
+  }
+
   async function choose(action: string) {
     fixture.nativeElement.querySelector('#bulk-' + action).click();
     await settle();
@@ -106,7 +110,7 @@ describe('CollectionBulkToolsComponent form', () => {
     expect(submit().disabled).toBeTrue();
   });
 
-  it('visits all four tabs with one tab stop, wraparound, Home and End', async () => {
+  it('visits all three tabs of a page with no locations, with one tab stop, wraparound, Home and End', async () => {
     const tabs = Array.from<HTMLButtonElement>(
       fixture.nativeElement.querySelectorAll('[role=tab]'),
     );
@@ -114,16 +118,15 @@ describe('CollectionBulkToolsComponent form', () => {
       'Add tag',
       'Remove tag',
       'Set condition',
-      'Remove',
     ]);
     let index = 0;
     for (const [key, next] of [
       ['ArrowRight', 1],
       ['ArrowRight', 2],
       ['ArrowLeft', 1],
-      ['End', 3],
+      ['End', 2],
       ['ArrowRight', 0],
-      ['ArrowLeft', 3],
+      ['ArrowLeft', 2],
       ['Home', 0],
     ] as const) {
       const e = new KeyboardEvent('keydown', { key, cancelable: true });
@@ -198,10 +201,10 @@ describe('CollectionBulkToolsComponent form', () => {
     });
   });
 
-  it('enables "Remove cards" with an empty tag', async () => {
-    await choose('remove');
-    expect(submit().textContent).toContain('Remove 1 card');
-    expect(submit().disabled).toBeFalse();
+  it('enables Remove with an empty tag while Add tag still waits for one', async () => {
+    expect(submit().disabled).toBeTrue();
+    expect(removeButton().textContent).toContain('Remove 1 card');
+    expect(removeButton().disabled).toBeFalse();
   });
 
   it('retries errors on the same selection and only clears after a successful response', async () => {
@@ -209,9 +212,11 @@ describe('CollectionBulkToolsComponent form', () => {
     const closed = spyOn(page.closed, 'emit');
     const applied = spyOn(page.applied, 'emit');
     fixture.componentRef.setInput('selectedIds', new Set(['r1', 'r2']));
-    await choose('remove');
-    expect(submit().textContent?.trim()).toBe('Remove 2 cards');
-    submit().click();
+    await settle();
+    expect(removeButton().textContent?.trim()).toBe('Remove 2 cards');
+    removeButton().click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-ok')!.click();
     page.cancel();
     expect(closed).not.toHaveBeenCalled();
     http
@@ -238,16 +243,19 @@ describe('CollectionBulkToolsComponent form', () => {
   });
 
   it('disables the button again when the action goes back to "Add tag" with no tag', async () => {
-    await choose('remove');
+    await choose('condition');
     await choose('tag');
     expect(submit().disabled).toBeTrue();
   });
 
-  it('removes the selected cards in one request without a tag', async () => {
-    await choose('remove');
-    submit().click();
+  it('removes the selected cards in one request without a tag, from any tab', async () => {
+    await typeTag('Trade');
+    removeButton().click();
+    await settle();
+    document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-ok')!.click();
     const req = http.expectOne('/api/collections/col/cards/bulk');
     expect(req.request.body.action).toBe('remove');
+    expect(req.request.body.tag).toBeNull();
     expect(req.request.body.cardIds).toEqual(['r1']);
     req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
   });

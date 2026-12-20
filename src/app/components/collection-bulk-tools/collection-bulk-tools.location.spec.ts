@@ -163,8 +163,10 @@ describe('CollectionBulkToolsComponent Set location', () => {
     // The other tabs keep their own action names once a location was chosen.
     await chooseTab('condition');
     expect(submit().textContent!.trim()).toBe('Set condition');
-    await chooseTab('remove');
-    submit().click();
+    // Remove is its own button, asked from whichever tab is open.
+    (panel().querySelector('.bulk-remove') as HTMLButtonElement).click();
+    await settle();
+    (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
     expect(answer(1)).toEqual(jasmine.objectContaining({ action: 'remove', locationId: null }));
   });
 
@@ -208,29 +210,18 @@ describe('CollectionBulkToolsComponent Set location', () => {
     );
   });
 
-  it('offers five tabs in a binder, with Set location before Remove, and End reaches Remove', async () => {
+  it('offers four tabs in a binder, and ArrowLeft from the first wraps to Set location', async () => {
     await open(['r1']);
-    expect(tabNames()).toEqual([
-      'Add tag',
-      'Remove tag',
-      'Set condition',
-      'Set location',
-      'Remove',
-    ]);
+    expect(tabNames()).toEqual(['Add tag', 'Remove tag', 'Set condition', 'Set location']);
     const first = document.querySelector('#bulk-tag') as HTMLButtonElement;
     first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }));
-    await settle();
-    expect(document.activeElement?.id).toBe('bulk-remove');
-    document.activeElement!.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }),
-    );
     await settle();
     expect(document.activeElement?.id).toBe('bulk-location');
   });
 
   it('does not offer Set location in a wishlist, whose cards have no location', async () => {
     await open(['r1'], false);
-    expect(tabNames()).toEqual(['Add tag', 'Remove tag', 'Set condition', 'Remove']);
+    expect(tabNames()).toEqual(['Add tag', 'Remove tag', 'Set condition']);
     expect(document.querySelector('app-location-select')).toBeNull();
   });
 });
