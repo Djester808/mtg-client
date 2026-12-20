@@ -26,6 +26,7 @@ import { BinderLocations } from '../../services/binder-locations';
 import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
 import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
+import { fitTop } from '../../shared/menu-placement';
 
 @Component({
   selector: 'app-collection-filters',
@@ -164,7 +165,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
    */
   private place(): void {
     const panel = this.panel.nativeElement;
-    const top = Math.min(this.start, window.innerHeight - panel.offsetHeight - 8);
+    const top = fitTop(this.start, panel.offsetHeight, window.innerHeight);
     panel.style.setProperty('--top', top + 'px');
   }
 
