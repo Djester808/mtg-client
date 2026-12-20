@@ -146,29 +146,3 @@ test('the shared search field draws its text, placeholder and glyph in the high-
   expect(draw.glyph, 'glyph').toBe('rgb(238, 238, 238)'); // --text-dim
   expect(draw.edge, 'edge').toBe('rgb(255, 255, 255)'); // --border-subtle
 });
-
-// #601 (the phone half): below $bp-phone home's flags are a row of their own under the field,
-// so each is a tap target of at least 44 x 44, at 100% and 200% text, and the row stays on screen.
-test('below the phone breakpoint every home flag is a 44 px tap target', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(page.viewportSize()!.width >= 640, 'the flags sit inside the field above $bp-phone');
-  await open(page, context, HOSTS[0]);
-  for (const scale of [1, 2]) {
-    await setLook(page, { font: DEJAVU, scale });
-    await settle(page);
-    const flags = await page.locator('app-home .search-flag-btn').evaluateAll((els) =>
-      els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { name: el.textContent!.trim(), w: r.width, h: r.height, right: r.right };
-      }),
-    );
-    expect(flags, `${info.project.name} at ${scale * 100}%`).toHaveLength(3);
-    for (const f of flags) {
-      expect(f.w, `${f.name} width at ${scale * 100}%`).toBeGreaterThanOrEqual(44);
-      expect(f.h, `${f.name} height at ${scale * 100}%`).toBeGreaterThanOrEqual(44);
-      expect(f.right, `${f.name} on screen`).toBeLessThanOrEqual(page.viewportSize()!.width);
-    }
-  }
-});

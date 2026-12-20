@@ -220,6 +220,73 @@ describe('HomeComponent — search flags', () => {
     const args = searchSpy.calls.mostRecent().args;
     expect(args[5]).toBeTrue(); // matchCase carried forward
   }));
+
+  // ---- Controls in the field (MtgEngine#601) ----------------------
+
+  const flagButtons = (): HTMLButtonElement[] =>
+    Array.from(fixture.nativeElement.querySelectorAll('.search-flag-btn'));
+  const clearButton = (): HTMLButtonElement | null =>
+    fixture.nativeElement.querySelector('.search-clear');
+
+  it('draws the clear control only while the field has text, as a button named "Clear search"', () => {
+    expect(clearButton()).toBeNull();
+
+    component.searchText.setValue('bolt');
+    fixture.detectChanges();
+
+    const clear = clearButton()!;
+    expect(clear.tagName).toBe('BUTTON');
+    expect(clear.type).toBe('button');
+    expect(clear.getAttribute('aria-label')).toBe('Clear search');
+  });
+
+  it('empties the field and puts the caret back in it when the clear button is pressed', () => {
+    document.body.appendChild(fixture.nativeElement);
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('.search-input');
+    component.searchText.setValue('bolt');
+    fixture.detectChanges();
+
+    clearButton()!.click();
+    fixture.detectChanges();
+
+    expect(component.searchText.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(clearButton()).toBeNull();
+    fixture.nativeElement.remove();
+  });
+
+  it('names each flag and exposes whether it is on through aria-pressed', () => {
+    const [matchCase, matchWord, useRegex] = flagButtons();
+    expect(flagButtons().map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Match case',
+      'Match whole word',
+      'Use regular expression',
+    ]);
+    expect(flagButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'false',
+      'false',
+    ]);
+
+    matchWord.click();
+    fixture.detectChanges();
+    expect(flagButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
+
+    // Independent toggles: turning one on never turns another off, and a second press is off.
+    useRegex.click();
+    matchCase.click();
+    matchWord.click();
+    fixture.detectChanges();
+    expect(flagButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'false',
+      'true',
+    ]);
+  });
 });
 
 // ── Home query builder ────────────────────────────────────────────────────────

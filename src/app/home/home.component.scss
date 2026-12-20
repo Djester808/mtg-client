@@ -55,6 +55,16 @@
       var(--search-flag-gap)
   );
   --search-flags-room: calc(var(--search-clear-room) + var(--search-flags-width) + 8px);
+
+  // A finger needs a $tap-min square for the clear button and each flag at any width, not only
+  // on a phone (MtgEngine#601). The glyphs keep their size; the box around them grows, and the
+  // field's padding follows because it is derived from these.
+  @include touch {
+    --search-edge: 4px;
+    --search-clear: max(#{$tap-min}, calc(14px * var(--text-scale, 1)));
+    --search-flag: max(#{$tap-min}, calc(28px * var(--text-scale, 1)));
+  }
+
   width: 100%;
   max-width: 600px;
   position: relative;
@@ -86,6 +96,14 @@
 
   @include upto($bp-phone) {
     padding-right: var(--search-clear-room);
+  }
+
+  // The flags sit inside the field on a wide touch screen, so it is tall enough to leave a 4px
+  // margin round a 44px flag.
+  @include touch {
+    @include from($bp-phone) {
+      min-height: calc(var(--search-flag) + 8px);
+    }
   }
 
   border-radius: 10px;
@@ -127,6 +145,12 @@
       height: var(--search-flag);
     }
   }
+
+  @include touch {
+    .search-flag-btn {
+      height: var(--search-flag);
+    }
+  }
 }
 
 .search-flag-btn {
@@ -153,24 +177,47 @@
     border-color: var(--border-subtle);
   }
 
-  &.is-active {
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -4px;
+  }
+
+  // The state a screen reader hears is the state drawn.
+  &[aria-pressed='true'] {
     color: var(--accent-text);
     border-color: var(--gold-dim);
     background: rgba(184, 0, 224, 0.08);
+
+    @media (forced-colors: active) {
+      border-color: Highlight;
+      border-width: 2px;
+    }
   }
 }
 
 .search-clear {
   position: absolute;
   right: var(--search-edge);
+  display: grid;
+  place-items: center;
   width: var(--search-clear);
-  text-align: center;
+  height: var(--search-clear);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
   color: var(--text-dim);
   cursor: pointer;
   font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1;
   transition: color 0.15s;
   &:hover {
     color: var(--text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
 }
 

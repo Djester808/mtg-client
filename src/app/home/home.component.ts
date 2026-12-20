@@ -86,6 +86,12 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
       this.setDropOpen = false;
   }
 
+  /** Empties the field and leaves the caret in it, so the next word can be typed at once. */
+  clearSearch(input: HTMLInputElement): void {
+    this.searchText.setValue('');
+    input.focus();
+  }
+
   ngOnInit(): void {
     // Reload set list whenever non-set filters change
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
