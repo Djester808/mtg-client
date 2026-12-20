@@ -317,6 +317,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** The empty result's way back: the bar's own Clear all, so both stay one behaviour. */
   clearFilters(): void {
+    // mutation-gate equivalent `this.gridFilters.clearToSearch`: the empty result and its Clear filters render only with the bar.
     this.gridFilters?.clearToSearch();
   }
 
