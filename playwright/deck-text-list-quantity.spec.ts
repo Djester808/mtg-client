@@ -93,7 +93,10 @@ test('by touch the - and + buttons are visible and --ctl-h square', async ({
     expect(b.h, 'button height').toBe(ctl);
   }
   if (hasTouch) {
-    expect(await drawnOpacity(page, '.list-row .list-btn'), 'drawn at rest on touch').toBe(1);
+    // Polled: the rows fade in (card-tile-in), and the drawn opacity counts the row's own.
+    await expect
+      .poll(() => drawnOpacity(page, '.list-row .list-btn'), { message: 'drawn at rest on touch' })
+      .toBe(1);
   } else {
     await page.mouse.move(0, 0);
     expect(await drawnOpacity(page, '.list-row .list-btn'), 'a mouse shows them on hover').toBe(0);
@@ -126,6 +129,26 @@ test('a key reaches the - and + buttons and they are drawn while focused', async
       }),
     )
     .toBe(1);
+});
+
+// A seven-symbol cost (Progenitus) at 375 px pushed the - / + onto a line of their own, a 44 px
+// row holding nothing else. The cost and the buttons wrap as one, so the buttons keep company.
+test('the - and + buttons never sit alone on a line', async ({ page, context }) => {
+  await openTextList(page, context);
+  const rows = await page.locator('.list-row').evaluateAll((els) =>
+    els.map((row) => {
+      const actions = row.querySelector('.list-actions')!.getBoundingClientRect();
+      const others = ['.list-qty', '.list-name', '.list-mana']
+        .map((s) => row.querySelector(s)?.getBoundingClientRect())
+        .filter((b): b is DOMRect => !!b);
+      return {
+        text: row.querySelector('.list-name')!.textContent!.trim(),
+        shared: others.some((b) => b.top < actions.bottom && b.bottom > actions.top),
+      };
+    }),
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  for (const r of rows) expect(r.shared, r.text + ' buttons share a line').toBe(true);
 });
 
 test('row type is at least 12 px', async ({ page, context }) => {

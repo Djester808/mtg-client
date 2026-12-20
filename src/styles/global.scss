@@ -3365,15 +3365,15 @@ app-deck-detail {
     // scrolling the whole board sideways (MtgEngine#586).
     min-width: 0;
     box-sizing: border-box;
-    padding: calc(2px * var(--card-zoom, 1)) calc(8px * var(--card-zoom, 1));
+    // No block padding: the --ctl-h buttons set the height, so a one-line row is exactly --ctl-h
+    // (36 px with a mouse, the 44 px tap target by touch). The name carries its own breathing room.
+    padding: 0 calc(8px * var(--card-zoom, 1));
     gap: calc(6px * var(--card-zoom, 1));
-    // The row holds the - / + buttons, --ctl-h square, so it is at least that tall (MtgEngine#586).
     min-height: max(var(--ctl-h), calc(24px * var(--card-zoom, 1)));
-    // At large text the mana cost and the buttons drop to a second line rather than crush the name.
+    // When the mana cost and the buttons do not fit beside the name, they drop to a second line.
     flex-wrap: wrap;
     row-gap: 0;
 
-    // The row is a tap target, 24 px tall by touch before (MtgEngine#551): --ctl-h is 44 px there.
     &:hover .list-actions {
       opacity: 1;
     }
@@ -3394,10 +3394,25 @@ app-deck-detail {
     font-family: var(--font-body);
     font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--card-zoom, 1)));
     color: var(--text-primary);
-    // A name wraps, and keeps room for twelve characters before the mana cost moves down.
-    flex: 1 1 12ch;
+    // A name wraps, and keeps room for eight characters before the mana cost moves down.
+    flex: 1 1 8ch;
     min-width: 0;
+    padding-block: calc(2px * var(--card-zoom, 1));
     overflow-wrap: anywhere;
+  }
+
+  // The mana cost and the buttons move as one: when they do not fit beside the name they drop
+  // to a second line together, at the right, so a button is never alone on a line (MtgEngine#586).
+  // Only when the cost alone is wider than the row (seven symbols at 200% text) do they part.
+  .list-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: calc(6px * var(--card-zoom, 1));
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
   }
 
   .list-mana {
@@ -3412,54 +3427,33 @@ app-deck-detail {
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
-    margin-left: auto;
     opacity: 0;
     transition: opacity 0.12s;
 
     // A touch screen has no hover, so the buttons are drawn at rest there; a mouse shows them on
-    // hover, and a key shows them whenever focus is anywhere in the row.
+    // hover, and a key shows them while focus is in the row (.list-row:focus-within, below).
     @include touch {
-      opacity: 1;
-    }
-
-    &:focus-within {
       opacity: 1;
     }
   }
 
+  // The same - / + as the tile strip's .ctrl-btn on this screen, at the --ctl-h size.
   .list-btn {
+    @include tile-ctrl-btn;
     @include ctl-square;
-    background: none;
-    border: 1px solid var(--border-subtle);
-    border-radius: 4px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: calc(13px * var(--text-scale, 1));
-    font-weight: 700;
-    line-height: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.12s;
 
     &:focus-visible {
       outline: 2px solid var(--focus);
       outline-offset: 2px;
     }
-
-    &:hover {
-      border-color: var(--border-lit);
-      color: var(--text-primary);
-      background: var(--bg-surface);
-    }
   }
 
-  .list-dec:hover {
-    color: var(--mana-R, #e74c3c) !important;
+  .list-dec {
+    @include tile-ctrl-btn-dec;
   }
 
-  .list-inc:hover {
-    color: var(--mana-G, #27ae60) !important;
+  .list-inc {
+    @include tile-ctrl-btn-inc;
   }
 
   // -------------------------------------------------------

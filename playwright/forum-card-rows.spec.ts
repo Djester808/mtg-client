@@ -10,7 +10,8 @@ import { noUnansweredApi, openRoute } from './support/open-route';
 // compact row is a deliberate density choice and stays as it was.
 
 const MOUSE_ROW_MAX = 30;
-const DECK_MOUSE_ROW_MAX = 40;
+// The deck's text row holds the --ctl-h (36 px) - and + buttons, and is no taller (MtgEngine#586).
+const DECK_MOUSE_ROW_MAX = 36;
 
 async function openPost(page: Page, context: Parameters<typeof openRoute>[1]) {
   await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
@@ -146,7 +147,6 @@ test('the deck text list rows follow the same floor', async ({ page, context }, 
     // Layout height: the rows animate in (a scale), which a bounding box would include.
     .evaluateAll((rows) => rows.map((r) => (r as HTMLElement).offsetHeight));
   for (const h of heights) {
-    // The deck's row also holds the --ctl-h (36 px) - and + buttons (MtgEngine#586).
     if (compact) expect(h, 'mouse row stays compact').toBeLessThanOrEqual(DECK_MOUSE_ROW_MAX);
     else expect(h, 'touch row height').toBeGreaterThanOrEqual(44);
   }

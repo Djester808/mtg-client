@@ -961,30 +961,34 @@
                   ></button>
                   <span class="list-qty">{{ cardCount(card) }}</span>
                   <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
-                  <app-mana-cost
-                    *ngIf="card.cardDetails?.manaCost"
-                    [cost]="card.cardDetails!.manaCost"
-                    class="list-mana"
-                  ></app-mana-cost>
-                  <div class="list-actions" (click)="$event.stopPropagation()">
-                    <button
-                      type="button"
-                      class="list-btn list-dec"
-                      appNeedsConnection
-                      [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
-                      (click)="decrement(card)"
-                    >
-                      −
-                    </button>
-                    <button
-                      type="button"
-                      class="list-btn list-inc"
-                      appNeedsConnection
-                      [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
-                      (click)="increment(card)"
-                    >
-                      +
-                    </button>
+                  <div class="list-end">
+                    <app-mana-cost
+                      *ngIf="card.cardDetails?.manaCost"
+                      [cost]="card.cardDetails!.manaCost"
+                      class="list-mana"
+                    ></app-mana-cost>
+                    <div class="list-actions" (click)="$event.stopPropagation()">
+                      <button
+                        type="button"
+                        class="list-btn list-dec"
+                        appNeedsConnection
+                        [attr.aria-label]="
+                          'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
+                        "
+                        (click)="decrement(card)"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        class="list-btn list-inc"
+                        appNeedsConnection
+                        [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+                        (click)="increment(card)"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 </div>
               </ng-container>
@@ -1206,30 +1210,34 @@
                   ></button>
                   <span class="list-qty">1</span>
                   <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
-                  <app-mana-cost
-                    *ngIf="card.cardDetails?.manaCost"
-                    [cost]="card.cardDetails!.manaCost"
-                    class="list-mana"
-                  ></app-mana-cost>
-                  <div class="list-actions" (click)="$event.stopPropagation()">
-                    <button
-                      type="button"
-                      class="list-btn list-dec"
-                      appNeedsConnection
-                      [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
-                      (click)="freeDecrement(card, col.id)"
-                    >
-                      −
-                    </button>
-                    <button
-                      type="button"
-                      class="list-btn list-inc"
-                      appNeedsConnection
-                      [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
-                      (click)="freeIncrement(card, col.id)"
-                    >
-                      +
-                    </button>
+                  <div class="list-end">
+                    <app-mana-cost
+                      *ngIf="card.cardDetails?.manaCost"
+                      [cost]="card.cardDetails!.manaCost"
+                      class="list-mana"
+                    ></app-mana-cost>
+                    <div class="list-actions" (click)="$event.stopPropagation()">
+                      <button
+                        type="button"
+                        class="list-btn list-dec"
+                        appNeedsConnection
+                        [attr.aria-label]="
+                          'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
+                        "
+                        (click)="freeDecrement(card, col.id)"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        class="list-btn list-inc"
+                        appNeedsConnection
+                        [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+                        (click)="freeIncrement(card, col.id)"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <div
