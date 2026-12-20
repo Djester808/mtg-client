@@ -2550,6 +2550,59 @@ describe('DeckDetailComponent — toggleSearchPanel', () => {
   });
 });
 
+// ── Add landing targets ───────────────────────────────────────────────────────
+
+describe('DeckDetailComponent — where an added card lands', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  // A drop from the search panel carries no flight, so the target only bumps.
+  const drop = { oracleId: 'new-card', scryfallId: 'scry-new' };
+
+  function bumped(fixture: ComponentFixture<DeckDetailComponent>, selector: string): string[] {
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    return Array.from(el.querySelectorAll(`${selector}.is-bumped`)).map(
+      (b) => b.textContent?.trim().split(/\s+/)[0] ?? '',
+    );
+  }
+
+  it('bumps the active board tab in the board view', async () => {
+    const { component, fixture } = await setup();
+    component.activeBoard = 'side';
+    fixture.detectChanges();
+
+    component.onPanelCardAdd(drop);
+
+    expect(bumped(fixture, '.board-tab')).toEqual(['Sideboard']);
+    fixture.destroy();
+  });
+
+  it('bumps the swap view tab when the card has no row in the list yet', async () => {
+    const { component, fixture } = await setup();
+    component.swapMode = true;
+    component.activeBoard = 'maybe';
+    fixture.detectChanges();
+
+    component.onPanelCardAdd(drop);
+
+    expect(bumped(fixture, '.swap-tab')).toEqual(['Maybeboard']);
+    fixture.destroy();
+  });
+
+  it('bumps the header Commander button when the commander portrait is not on screen', async () => {
+    const { component, fixture } = await setup();
+    component.commanderSearchMode = true;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.cp-portrait-wrap')).toBeNull();
+
+    component.onPanelCardAdd({ ...drop, isCommanderEligible: true });
+
+    expect(component.commanderBumped).toBeTrue();
+    expect(bumped(fixture, '.tool-btn--cmdr')).toEqual(['Commander']);
+    fixture.destroy();
+  });
+});
+
 // ── resetColWidth ─────────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — resetColWidth', () => {

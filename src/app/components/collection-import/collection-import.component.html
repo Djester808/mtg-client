@@ -95,6 +95,7 @@
               <h3>
                 Copy counts <span>{{ comparisons().length }}</span>
               </h3>
+              <i class="bi bi-chevron-down import-disclosure" aria-hidden="true"></i>
             </summary>
             <app-select-menu
               *ngIf="pageOptions().length > 1"
@@ -256,6 +257,7 @@
               <h3>
                 Ready to import <span>{{ matchedCount() }}</span>
               </h3>
+              <i class="bi bi-chevron-down import-disclosure" aria-hidden="true"></i>
             </summary>
             <ul>
               <li class="import-row" *ngFor="let row of readyShown(); trackBy: trackLine">
@@ -276,10 +278,18 @@
         <ng-container *ngSwitchCase="'done'">
           <ng-container *ngIf="result() as r">
             <p class="import-lead" role="status" tabindex="-1" data-step-focus>
+              <!-- Import replaces each listed finish's count, so "Imported 6" read as 6 added (MtgEngine#416). -->
               <ng-container *ngIf="!undone(); else undoneText"
-                >Imported {{ r.copies }} {{ r.copies === 1 ? 'card' : 'cards' }} into
+                >Saved {{ r.copies }} {{ r.copies === 1 ? 'card' : 'cards' }} into
                 <strong>{{ collectionName }}</strong
-                >.</ng-container
+                >.
+                <ng-container *ngIf="totals() as t; else noTotals"
+                  >Copies of these printings: {{ t.before }} before,
+                  {{ t.after }} now.</ng-container
+                >
+                <ng-template #noTotals
+                  >Each listed finish now holds the count from the file.</ng-template
+                ></ng-container
               >
               <ng-template #undoneText
                 >The import was undone. <strong>{{ collectionName }}</strong> is as it was

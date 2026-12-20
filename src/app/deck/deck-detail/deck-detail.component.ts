@@ -52,7 +52,7 @@ import { CardGridFiltersComponent } from '../../components/card-grid-filters/car
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { flyCardGhost, FlightSource } from '../../shared/fly-card';
+import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
 import { ReorderMotionDirective, motionReduced } from '../../shared/reorder-motion.directive';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
@@ -2537,17 +2537,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   /**
-   * A landing target must actually be laid out on screen. Elements inside a collapsed
-   * side panel stay in the DOM with a degenerate rect — flying a ghost "there" strands it
-   * mid-screen.
-   */
-  private visibleRect(el: Element | null): DOMRect | null {
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    return r.width > 4 && r.height > 4 ? r : null;
-  }
-
-  /**
    * Animates an add into the target board's tab. With a flight source the card's ghost
    * flies there and the tab bumps as it lands; without one — drag-and-drop, where the drag
    * itself was the motion — the tab just bumps. The tabs are hidden in free layout mode;
@@ -2563,12 +2552,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     // mini board tab in the list header when the row does not exist yet.
     if (this.swapMode) {
       const row = oracleId
-        ? this.visibleRect(
+        ? visibleRect(
             this.host.nativeElement.querySelector(`.side-list-row[data-oracle-id="${oracleId}"]`),
           )
         : null;
-      const to =
-        row ?? this.visibleRect(this.host.nativeElement.querySelectorAll('.swap-tab')[idx]);
+      const to = row ?? visibleRect(this.host.nativeElement.querySelectorAll('.swap-tab')[idx]);
       if (!to) return;
       const land = () => {
         if (row && oracleId) this.sideList?.pulse(oracleId);
@@ -2581,7 +2569,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       flyCardGhost({ from: flight.from, to, imageUrl: flight.imageUrl }).then(land);
       return;
     }
-    const to = this.visibleRect(this.host.nativeElement.querySelectorAll('.board-tab')[idx]);
+    const to = visibleRect(this.host.nativeElement.querySelectorAll('.board-tab')[idx]);
     if (!to) return;
     if (!flight) {
       this.bumpBoardTab(board);
@@ -2621,8 +2609,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
    */
   private flyToCommander(flight?: FlightSource): void {
     const to =
-      this.visibleRect(this.host.nativeElement.querySelector('.cp-portrait-wrap')) ??
-      this.visibleRect(this.host.nativeElement.querySelector('.tool-btn--cmdr'));
+      visibleRect(this.host.nativeElement.querySelector('.cp-portrait-wrap')) ??
+      visibleRect(this.host.nativeElement.querySelector('.tool-btn--cmdr'));
     if (!to) return;
     if (!flight) {
       this.bumpCommanderTarget();
