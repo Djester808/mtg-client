@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import {
   Component,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  ElementRef,
   Input,
   inject,
   DestroyRef,
@@ -9,7 +11,7 @@ import {
 } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { CollectionUndoService } from '../../services/collection-undo.service';
+import { CollectionUndoOffer, CollectionUndoService } from '../../services/collection-undo.service';
 import { selectUsername } from '../../store/auth/auth.selectors';
 import { selectActiveCollection } from '../../store/collection/collection.selectors';
 import { selectActiveDeck } from '../../store/deck/deck.selectors';
@@ -31,6 +33,26 @@ export class CollectionUndoComponent implements OnInit {
   readonly username = this.store.selectSignal(selectUsername);
   private readonly collection = this.store.selectSignal(selectActiveCollection);
   private readonly deck = this.store.selectSignal(selectActiveDeck);
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  /**
+   * Undoes the offer. When the keyboard was on Undo, the button is about to vanish, so focus
+   * goes to the page's marked control (Select mode's Done), else to the message saying what
+   * was undone, never to the document body.
+   */
+  revert(change: CollectionUndoOffer, button: HTMLElement): void {
+    const keyboard = document.activeElement === button;
+    this.undo.undo(change, (undone) => {
+      if (!undone || !keyboard) return;
+      const target = document.querySelector<HTMLElement>('[data-undo-focus]:not(:disabled)');
+      if (target) return target.focus();
+      this.cdr.detectChanges();
+      // The undone message is always drawn here: announce() set it before this callback ran.
+      this.host.querySelector<HTMLElement>('.collection-undo-banner.is-notice')!.focus();
+    });
+  }
+
   ngOnInit(): void {
     if (this.collectionId) return;
     this.undo.completed.pipe(takeUntilDestroyed(this.destroy)).subscribe((ids) => {

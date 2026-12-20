@@ -1,7 +1,8 @@
 import { ChangeDetectorRef, DestroyRef, ElementRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
-import { Observable, map, take } from 'rxjs';
+import { Actions, ofType } from '@ngrx/effects';
+import { Observable, filter, map, take } from 'rxjs';
 import { CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
@@ -13,6 +14,7 @@ import { selectCollections } from '../../store/collection/collection.selectors';
 @Injectable()
 export class CollectionMoveFlow {
   private readonly store = inject(Store<AppState>);
+  private readonly actions = inject(Actions);
   private readonly collectionApi = inject(CollectionApiService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -128,6 +130,7 @@ export class CollectionMoveFlow {
             : {}),
         },
         targetName: target.name,
+        cardName: entry.cardDetails?.name ?? 'Card',
       }),
     );
     this.closeMove();
@@ -166,6 +169,14 @@ export class CollectionMoveFlow {
     return this.selectedIds.has(card.id);
   }
 
+  /** A filtered-out or paged-away row must never be included in a bulk action. */
+  retainVisible(rows: readonly CollectionCardDto[]): void {
+    const visible = new Set(rows.map((row) => row.id));
+    for (const id of this.selectedIds) {
+      if (!visible.has(id)) this.selectedIds.delete(id);
+    }
+  }
+
   selectAll(rows: readonly CollectionCardDto[]): void {
     // Only what is on screen — selecting cards hidden by the filter would move things
     // the user cannot see.
@@ -180,23 +191,25 @@ export class CollectionMoveFlow {
 
   openBulkMove(): void {
     if (this.selectedIds.size === 0) return;
+    this.moveError = '';
     this.bulkMoveOpen = true;
     this.cdr.markForCheck();
   }
 
   closeBulkMove(): void {
+    if (this.moveBusy) return;
     this.bulkMoveOpen = false;
     this.cdr.markForCheck();
   }
 
-  get bulkMoveLead(): string {
+  get bulkMoveHeading(): string {
     const n = this.selectedIds.size;
-    return `Move ${n} selected ${n === 1 ? 'card' : 'cards'} to another collection. Each keeps when you added it and what it cost then.`;
+    return `Move ${n} ${n === 1 ? 'card' : 'cards'}`;
   }
 
   confirmBulkMove(targetId: string): void {
     const ids = [...this.selectedIds];
-    if (ids.length === 0) return;
+    if (ids.length === 0 || this.moveBusy) return;
 
     this.moveTargets$.pipe(take(1)).subscribe((targets) => {
       const target = targets.find((t) => t.id === targetId);
@@ -207,6 +220,29 @@ export class CollectionMoveFlow {
         .map((id) => ({ from: this.tileArtRect(id), img: this.tileImageFor(id) }))
         .filter((f): f is { from: DOMRect; img: string | null } => f.from !== null);
 
+      // The move is atomic. Keep the rows and the destination until the server accepts it.
+      const collectionId = this.collectionId;
+      this.moveBusy = true;
+      this.moveError = '';
+      this.cdr.markForCheck();
+      this.actions
+        .pipe(
+          ofType(CollectionActions.moveCardsSuccess, CollectionActions.moveCardsFailure),
+          filter((action) => action.collectionId === collectionId),
+          take(1),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((action) => {
+          this.moveBusy = false;
+          if (action.type === CollectionActions.moveCardsFailure.type) {
+            this.moveError = action.error;
+            this.cdr.markForCheck();
+            return;
+          }
+          this.selectedIds.clear();
+          this.closeBulkMove();
+          this.flyBatch(flights);
+        });
       this.store.dispatch(
         CollectionActions.moveCards({
           collectionId: this.collectionId,
@@ -215,16 +251,15 @@ export class CollectionMoveFlow {
           targetName: target.name,
         }),
       );
-      this.closeBulkMove();
-      this.selectMode = false;
-      this.selectedIds.clear();
+    });
+  }
 
-      const to = visibleRect(document.querySelector('.nav-link[href="/collection"], .nav-link'));
-      if (!to) return;
-      // Stagger so the batch reads as several cards travelling, not one blur.
-      flights.slice(0, 12).forEach((f, i) => {
-        setTimeout(() => void flyCardGhost({ from: f.from, to, imageUrl: f.img }), i * 70);
-      });
+  private flyBatch(flights: { from: DOMRect; img: string | null }[]): void {
+    const to = visibleRect(document.querySelector('.nav-link[href="/collection"], .nav-link'));
+    if (!to) return;
+    // Stagger so the batch reads as several cards travelling, not one blur.
+    flights.slice(0, 12).forEach((f, i) => {
+      setTimeout(() => void flyCardGhost({ from: f.from, to, imageUrl: f.img }), i * 70);
     });
   }
 

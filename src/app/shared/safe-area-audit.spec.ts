@@ -93,22 +93,17 @@ const CASES: Case[] = [
     gap: 16,
     edges: ['right', 'bottom'],
   },
+  // Bulk edit's Undo is the collection undo banner above (MtgEngine#441); its dialog is the
+  // shared dialog frame, with the actions pinned below a scrolling body.
   {
-    name: 'bulk tools undo notice',
+    name: 'bulk edit dialog',
     host: 'app-collection-bulk-tools',
     component: CollectionBulkToolsComponent,
-    html: '<div class="bulk-undo-notice">Deleted 3 <button>Undo</button></div>',
-    inside: '.bulk-undo-notice',
-    gap: 16,
-    edges: ['right', 'bottom'],
-  },
-  {
-    name: 'bulk tools sheet',
-    host: 'app-collection-bulk-tools',
-    component: CollectionBulkToolsComponent,
-    html: `<div class="bulk-tools-backdrop"><div class="bulk-tools"><header>Bulk</header>${TALL}
-      <p class="last-row">Delete</p></div></div>`,
-    inside: '.last-row',
+    html: `<div class="bulk-overlay"><section class="bulk-panel"><header class="bulk-header">
+      <h2>Edit</h2></header><form class="bulk-form"><div class="bulk-body">${TALL}</div>
+      <footer class="bulk-actions"><button class="bulk-cancel">Cancel</button></footer></form>
+      </section></div>`,
+    inside: '.bulk-cancel',
     gap: 16,
     edges: ['right', 'bottom', 'left'],
   },

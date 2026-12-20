@@ -30,6 +30,49 @@ describe('CollectionPickerDialogComponent', () => {
     component.targets = [col('a', 'Alpha'), col('b', 'Beta')];
   });
 
+  it('lists every bulk destination, names the choice and forgets hidden or removed targets', () => {
+    const render = (n: number) => {
+      fixture.componentRef.setInput('bulk', true);
+      fixture.componentRef.setInput('confirmLabel', 'Move');
+      fixture.componentRef.setInput(
+        'targets',
+        Array.from({ length: n }, (_, i) => col(String(i), 'Binder ' + i, i)),
+      );
+      fixture.detectChanges();
+    };
+    render(8);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.picker-search')).toBeNull();
+    const submit = el.querySelector<HTMLButtonElement>('.picker-confirm')!;
+    expect(submit.disabled).toBeTrue();
+    render(9);
+    expect(el.querySelector('.picker-search')).toBeTruthy();
+    const radios = el.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    expect(radios.length).toBe(9);
+    radios[8]?.click();
+    fixture.detectChanges();
+    expect(submit.disabled).toBeFalse();
+    expect(submit.textContent?.trim()).toBe('Move to Binder 8');
+    component.onSearch('Binder');
+    expect(component.selectedId).toBe('8');
+    component.onSearch('8');
+    expect(component.selectedId).toBe('8');
+    component.onSearch('7');
+    fixture.detectChanges();
+    expect(component.selectedId).toBeNull();
+    expect(submit.disabled).toBeTrue();
+    expect(submit.textContent?.trim()).toBe('Move');
+    component.select('7');
+    render(7);
+    expect(component.selectedId).toBeNull();
+    expect(component.search).toBe('');
+    expect(el.querySelectorAll('input[type=radio]').length).toBe(7);
+    const emit = spyOn(component.confirmed, 'emit');
+    component.select('6');
+    component.confirm();
+    expect(emit).toHaveBeenCalledOnceWith({ targetId: '6', checked: false });
+  });
+
   it('rejects invalid partial quantities and emits a valid partial move', () => {
     component.quantities = { quantity: 3, quantityFoil: 2 };
     component.normal = 4;
@@ -131,6 +174,31 @@ describe('CollectionPickerDialogComponent', () => {
   const many = (n: number): CollectionDto[] =>
     Array.from({ length: n }, (_, i) => col(`id-${i}`, `Binder ${i}`));
 
+  it('keeps a merge selection and its action label when narrowing the regular picker', () => {
+    component.confirmLabel = 'Merge';
+    component.targets = many(7);
+    expect(component.showSearch).toBeTrue();
+    component.select('id-0');
+    component.onSearch('Binder 3');
+    expect(component.selectedId).toBe('id-0');
+    expect(component.actionLabel).toBe('Merge');
+    component.targets = many(6);
+    expect(component.showSearch).toBeFalse();
+  });
+  it('preserves the search and refreshes the chosen bulk destination when a long list changes', () => {
+    fixture.componentRef.setInput('bulk', true);
+    fixture.componentRef.setInput('targets', many(9));
+    fixture.detectChanges();
+    component.select('id-3');
+    component.onSearch('Binder 3');
+    const rows = many(10);
+    rows[3].name = 'Binder 3 (new)';
+    fixture.componentRef.setInput('targets', rows);
+    fixture.detectChanges();
+    expect(component.actionLabel).toBe('Move to Binder 3 (new)');
+    expect(component.search).toBe('Binder 3');
+    expect(component.visibleTargets).toEqual([rows[3]]);
+  });
   it('hides the search box for a short list and shows it for a long one', () => {
     component.targets = many(4);
     expect(component.showSearch).toBeFalse();
@@ -169,6 +237,59 @@ describe('CollectionPickerDialogComponent', () => {
     expect(component.visibleTargets).toEqual(first);
     component.onSearch('Binder 1');
     expect(component.visibleTargets.length).toBeLessThan(10);
+  });
+
+  // MtgEngine#82: a modal dialog named by its visible title, with focus taken in and handed back.
+  it('is a modal dialog named by its title', () => {
+    fixture.componentRef.setInput('heading', 'Move 3 cards');
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('[role=dialog]') as HTMLElement;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.hasAttribute('aria-label')).toBeFalse();
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby')!);
+    expect(title?.tagName).toBe('H2');
+    expect(title?.id).toMatch(/^picker-title-\d+$/);
+    expect(title?.textContent?.trim()).toBe('Move 3 cards');
+    expect(dialog.contains(title)).toBeTrue();
+  });
+
+  it('takes focus to the first destination, not Close, and returns it to the opener', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    fixture.detectChanges();
+    const first = fixture.nativeElement.querySelector('.picker-target') as HTMLElement;
+    expect(document.activeElement).toBe(first);
+    fixture.destroy();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('starts in the search box when the list is long enough to search', () => {
+    fixture.componentRef.setInput('targets', many(9));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.picker-search input'),
+    );
+  });
+
+  it('wraps a long destination name instead of cutting it off, in every mode', () => {
+    const name = 'Long destination binder named so that it runs past every reasonable width';
+    for (const bulk of [false, true]) {
+      fixture.componentRef.setInput('bulk', bulk);
+      fixture.componentRef.setInput('targets', [col('a', name)]);
+      fixture.detectChanges();
+      const label = fixture.nativeElement.querySelector('.picker-target-name') as HTMLElement;
+      expect(label.textContent?.trim()).toBe(name);
+      expect(getComputedStyle(label).whiteSpace)
+        .withContext('bulk ' + bulk)
+        .toBe('normal');
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    }
+    (fixture.nativeElement.querySelector('input[type=radio]') as HTMLInputElement).click();
+    fixture.detectChanges();
+    const confirm = fixture.nativeElement.querySelector('.picker-confirm') as HTMLElement;
+    expect(confirm.title).toBe('Move to ' + name);
   });
 
   it('hides the checkbox unless a label is supplied', () => {
