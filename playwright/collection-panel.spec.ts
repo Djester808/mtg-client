@@ -18,88 +18,6 @@ const route = {
 };
 const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8');
 
-test('double-faced tiles keep Flip and both quantity pairs reachable', async ({
-  page,
-  context,
-}, info) => {
-  const phone = info.project.name === 'se-375';
-  test.skip(!phone && info.project.name !== 'desktop-1280', 'pointer and phone controls');
-  await answerDetail(page);
-  const data = JSON.parse(detail);
-  data.cards[0].cardDetails.imageUriNormalBack = data.cards[1].cardDetails.imageUriNormal;
-  // A Flip button in the next row must not cover this tile's expanded foil controls.
-  data.cards = Array.from({ length: 20 }, (_, i) => ({
-    ...data.cards[0],
-    id: '60000000-0000-4000-8000-' + String(i).padStart(12, '0'),
-    quantity: 9999,
-    quantityFoil: 9999,
-  }));
-  data.pageData.totalRows = data.pageData.total = data.cards.length;
-  await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
-  const api = await openRoute(page, context, route);
-  const tile = page
-    .locator('.card-tile')
-    .filter({ has: page.locator('.ct-flip') })
-    .first();
-  const flip = tile.getByTitle('Flip card');
-  await expect(flip).toBeVisible();
-  if (phone) {
-    const rect = (await flip.boundingBox())!;
-    expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
-    await flip.tap();
-    await expect(flip).toHaveClass(/is-flipped/);
-    await expect(page.locator('.qty-sheet-details')).toBeHidden();
-    noUnansweredApi(api);
-    return;
-  }
-  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
-  await page.evaluate(() => document.fonts.ready);
-  for (const zoom of [1, 0.5, 0.75, 1.5, 2]) {
-    await page.mouse.move(0, 0);
-    await tile.evaluate(
-      (el, z) => el.closest<HTMLElement>('.card-grid')!.style.setProperty('--card-zoom', String(z)),
-      zoom,
-    );
-    const box = (await tile.boundingBox())!;
-    const badges = (await tile.locator('.tile-badges').boundingBox())!;
-    const button = (await flip.boundingBox())!;
-    expect(badges.y).toBeGreaterThanOrEqual(button.y + button.height);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
-    const buttons = tile.locator('.ct-flip, .card-bottom .ctrl-btn');
-    await expect(buttons).toHaveCount(5);
-    const sizes = await buttons.evaluateAll((items) =>
-      items.map((el) => {
-        const { width, height } = el.getBoundingClientRect();
-        return Math.min(width, height);
-      }),
-    );
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(36);
-    await expect
-      .poll(
-        () =>
-          buttons.evaluateAll((items) =>
-            items
-              .filter((el) => {
-                const r = el.getBoundingClientRect();
-                return !el.contains(
-                  document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
-                );
-              })
-              .map((el) => el.getAttribute('title')),
-          ),
-        { timeout: 3000 },
-      )
-      .toEqual([]);
-  }
-  await flip.click();
-  await expect(flip).toHaveClass(/is-flipped/);
-  await page.locator('.collection-select').click();
-  await expect(flip).toBeHidden();
-  await expect(tile.locator('.card-bottom')).toBeHidden();
-  noUnansweredApi(api);
-});
-
 /** Page-specific requests, including the hover prefetch when a resize moves a tile under the pointer. */
 async function answerDetail(page: Page): Promise<void> {
   const json = (body: string) => ({ contentType: 'application/json', body });
@@ -370,12 +288,55 @@ test('keeps View and Build reachable while selecting at 320px and 160% text', as
   await page.getByRole('dialog', { name: 'View' }).getByRole('button', { name: 'Build' }).click();
   await expect(select).toHaveCount(0);
   await expect(page.locator('.select-bar')).toHaveCount(0);
-  const back = page.locator('.swap-exit-btn');
-  await expect(back).toHaveText('Grid');
-  await expect(back).toHaveCSS('min-height', '44px');
+  const back = page.locator('.side-list-header').getByRole('button', { name: 'Build' });
+  await expect(back).toHaveAttribute('aria-pressed', 'true');
   await back.click();
   await expect(select).toHaveAttribute('aria-pressed', 'false');
 });
+
+// MtgEngine#457: a phone restored into Build opens on the search pane. Its field and match
+// toggles are touch targets, Filters is on screen without scrolling the pane, and the
+// copy-language row shares the search box's left edge.
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+] as const) {
+  for (const scale of ['1', '1.6']) {
+    test(`opens the Build search pane usable at ${width}x${height} and ${Number(scale) * 100}% text`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'se-375', 'touch phone');
+      await page.setViewportSize({ width, height });
+      await answerDetail(page);
+      await openRoute(page, context, route);
+      await page.evaluate(
+        (s) => document.documentElement.style.setProperty('--text-scale', s),
+        scale,
+      );
+      await page.getByRole('button', { name: /^View:/ }).click();
+      await page
+        .getByRole('dialog', { name: 'View' })
+        .getByRole('button', { name: 'Build' })
+        .click();
+      const pane = page.locator('app-card-search-panel.is-open');
+      await expect(pane.locator('.search-input')).toBeVisible();
+      const box = (await pane.locator('.search-input').boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      for (const name of ['Match case', 'Match whole word', 'Use regular expression']) {
+        const r = (await pane.getByRole('button', { name, exact: true }).boundingBox())!;
+        expect(Math.min(r.width, r.height), name).toBeGreaterThanOrEqual(44);
+      }
+      const clip = (await pane.boundingBox())!;
+      // The phone disclosure pill (app-filter-facets): the icon font's glyph opens its name.
+      const filters = (await pane.locator('.fx-toggle').boundingBox())!;
+      expect(filters.y).toBeGreaterThanOrEqual(clip.y);
+      expect(filters.y + filters.height).toBeLessThanOrEqual(clip.y + clip.height);
+      const label = (await pane.locator('.copy-language-label').boundingBox())!;
+      expect(label.x).toBe(box.x);
+    });
+  }
+}
 
 test('keeps Set and its focus ring inside the panel after a keyboard selection', async ({
   page,

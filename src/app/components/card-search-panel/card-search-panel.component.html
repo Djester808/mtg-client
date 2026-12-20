@@ -42,6 +42,7 @@
       type="text"
       [formControl]="searchText"
       placeholder="Search cards…"
+      aria-label="Search cards"
       autocomplete="off"
       spellcheck="false"
       (focus)="histOpen = true"
@@ -61,33 +62,46 @@
     </div>
     <div class="search-flags">
       <button
+        type="button"
+        class="search-clear"
+        *ngIf="searchText.value"
+        aria-label="Clear search"
+        title="Clear search"
+        (click)="searchText.setValue('')"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+      <button
+        type="button"
         class="search-flag-btn"
-        [class.is-active]="matchCase"
+        [attr.aria-pressed]="matchCase"
         (click)="toggleMatchCase()"
+        aria-label="Match case"
         title="Match case"
       >
         Aa
       </button>
       <button
+        type="button"
         class="search-flag-btn"
-        [class.is-active]="matchWord"
+        [attr.aria-pressed]="matchWord"
         (click)="toggleMatchWord()"
+        aria-label="Match whole word"
         title="Match whole word"
       >
         \b
       </button>
       <button
+        type="button"
         class="search-flag-btn"
-        [class.is-active]="useRegex"
+        [attr.aria-pressed]="useRegex"
         (click)="toggleUseRegex()"
+        aria-label="Use regular expression"
         title="Use regular expression"
       >
         .*
       </button>
     </div>
-    <span class="search-clear" *ngIf="searchText.value" (click)="searchText.setValue('')"
-      ><i class="bi bi-x"></i
-    ></span>
   </div>
 </div>
 
