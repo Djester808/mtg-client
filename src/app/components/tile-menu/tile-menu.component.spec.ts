@@ -168,10 +168,33 @@ describe('TileMenuComponent', () => {
     expect(host.closed).toBe(1);
   });
 
-  it('closes when the list scrolls under it, but not when it scrolls itself', () => {
+  it('closes when the list scrolls its trigger away, but not when it scrolls itself', () => {
     const menu = openAt(100, 100);
     menu.dispatchEvent(new Event('scroll'));
     expect(host.closed).toBe(0);
+    host.y = 40;
+    fixture.detectChanges();
+    const list = document.createElement('div');
+    document.body.appendChild(list);
+    list.dispatchEvent(new Event('scroll'));
+    list.remove();
+    expect(host.closed).toBe(1);
+  });
+
+  it('stays open for a scroll event that left the trigger where the menu was placed', () => {
+    openAt(100, 100);
+    // A list scrolled its trigger into view just before the tap: the event lands a frame late.
+    const list = document.createElement('div');
+    document.body.appendChild(list);
+    list.dispatchEvent(new Event('scroll'));
+    list.remove();
+    expect(host.closed).toBe(0);
+  });
+
+  it('closes for a sideways scroll as for a vertical one', () => {
+    openAt(100, 100);
+    host.x = 60;
+    fixture.detectChanges();
     const list = document.createElement('div');
     document.body.appendChild(list);
     list.dispatchEvent(new Event('scroll'));

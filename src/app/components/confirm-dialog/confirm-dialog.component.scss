@@ -16,7 +16,9 @@
 
 .confirm-modal {
   @include dialog-panel;
-  width: min(400px, 92vw);
+  // 92vw at 100% text. Larger text asks for more room, up to the screen less an 8 px margin a
+  // side, so a two-word label ("Delete location") stays on one line where it can (MtgEngine#544).
+  width: min(400px, calc(100vw - 16px), max(92vw, calc(var(--text-scale, 1) * 190px)));
 }
 
 @include dialog-keyframes;
@@ -45,7 +47,7 @@
 }
 
 .confirm-actions {
-  @include dialog-actions;
+  @include dialog-actions-pair;
 }
 
 .confirm-cancel,

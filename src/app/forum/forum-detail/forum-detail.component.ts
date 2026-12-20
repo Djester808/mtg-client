@@ -43,7 +43,10 @@ import {
   SelectMenuOption,
 } from '../../components/select-menu/select-menu.component';
 import { CardFilters } from '../../models/card-filters';
-import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
+import {
+  BoardKey,
+  BoardSwitchComponent,
+} from '../../components/board-switch/board-switch.component';
 import {
   AvailableFacets,
   CARD_GROUP_OPTIONS,
@@ -51,19 +54,6 @@ import {
   CardGroupMode,
   CardSection,
 } from '../../services/card-grid-filter.service';
-
-/** One option of the board switch: the board, its label and the action its tooltip names. */
-export interface ForumBoard {
-  readonly key: 'main' | 'side' | 'maybe';
-  readonly label: string;
-  readonly title: string;
-}
-
-const FORUM_BOARDS: readonly ForumBoard[] = [
-  { key: 'main', label: 'Mainboard', title: 'View main deck cards' },
-  { key: 'side', label: 'Sideboard', title: 'View sideboard cards' },
-  { key: 'maybe', label: 'Maybeboard', title: 'View maybeboard cards' },
-];
 
 @Component({
   selector: 'app-forum-detail',
@@ -79,8 +69,8 @@ const FORUM_BOARDS: readonly ForumBoard[] = [
     CardGridFiltersComponent,
     SelectMenuComponent,
     ContentMenuComponent,
+    BoardSwitchComponent,
     ConfirmDialogComponent,
-    ScrollEdgesDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
@@ -318,14 +308,34 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     ].filter((e) => e.value > 0);
   }
 
-  /** The board switch's options, in its order: Mainboard always, the others once they hold a card. */
-  boards(post: ForumPostDetail): ForumBoard[] {
-    return FORUM_BOARDS.filter((b) => b.key === 'main' || this.totalCards(post, b.key) > 0);
+  private boardsMemo: {
+    post: ForumPostDetail;
+    boards: BoardKey[];
+    counts: Record<BoardKey, number>;
+  } | null = null;
+
+  /** Each board's count, and the boards that hold a card; memoized on the post. */
+  private boardSummary(post: ForumPostDetail) {
+    if (this.boardsMemo?.post !== post) {
+      const counts = {
+        main: this.totalCards(post, 'main'),
+        side: this.totalCards(post, 'side'),
+        maybe: this.totalCards(post, 'maybe'),
+      };
+      const boards = (['main', 'side', 'maybe'] as const).filter((b) => counts[b] > 0);
+      this.boardsMemo = { post, boards, counts };
+    }
+    return this.boardsMemo;
   }
 
-  /** Where the switch's thumb sits: the chosen board's place among the options shown. */
-  boardIndex(post: ForumPostDetail): number {
-    return this.boards(post).findIndex((b) => b.key === this.activeTab);
+  /** The boards the switch offers: Mainboard always (the switch adds it), the others once they hold a card. */
+  boards(post: ForumPostDetail): readonly BoardKey[] {
+    return this.boardSummary(post).boards;
+  }
+
+  /** Cards on each board, for the board switch. */
+  boardCounts(post: ForumPostDetail): Readonly<Record<BoardKey, number>> {
+    return this.boardSummary(post).counts;
   }
 
   totalCards(post: ForumPostDetail, board = 'main'): number {
@@ -540,8 +550,20 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(ForumActions.commentAuthorBlocked({ postId, username }));
   }
 
-  deletePost(postId: string): void {
-    if (!confirm('Delete this forum post? This cannot be undone.')) return;
+  /** The post waiting on the Delete confirmation, or null when it is closed. */
+  deletePostTarget: string | null = null;
+
+  /** Delete asks first, in the shared dialog: a deleted post cannot be brought back (MtgEngine#542). */
+  askDeletePost(postId: string): void {
+    this.deletePostTarget = postId;
+  }
+
+  confirmDeletePost(postId: string): void {
+    this.deletePostTarget = null;
     this.store.dispatch(ForumActions.deletePost({ id: postId }));
+  }
+
+  cancelDeletePost(): void {
+    this.deletePostTarget = null;
   }
 }

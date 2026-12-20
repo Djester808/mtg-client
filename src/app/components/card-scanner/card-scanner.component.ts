@@ -17,6 +17,7 @@ import { PrintingsService } from '../../services/printings.service';
 import { ScanFrameService } from '../../services/scan-frame.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
+import { SCAN_FINISH_INDEX, SCAN_FINISHES } from './scan-finishes';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -24,7 +25,7 @@ import { buildTypeLine, normalizeCollectorNumber } from '../../utils/card.utils'
 import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { LocationSelectComponent } from '../location-select/location-select.component';
-import { ScannerSession } from './scanner-session';
+import { ScanTarget, ScannerSession } from './scanner-session';
 
 type ScanState = 'idle' | 'previewing' | 'result' | 'error';
 
@@ -77,13 +78,13 @@ export class CardScannerComponent implements OnDestroy {
   @Output() cardFound = new EventEmitter<ScannedCard>();
   /** The target can hold a location (not a wishlist): the session offers "Filing into". */
   @Input() canFile = false;
+  /** What the page's list is called: names the add button and the session's "added" line. */
+  @Input() target: ScanTarget = 'collection';
   readonly session = inject(ScannerSession);
 
-  readonly finishes: readonly { value: CardFinish; label: string }[] = [
-    { value: 'nonfoil', label: 'Nonfoil' },
-    { value: 'foil', label: 'Foil' },
-    { value: 'etched', label: 'Etched' },
-  ];
+  readonly finishes = SCAN_FINISHES;
+  /** Where the segmented control's thumb sits for each finish. */
+  readonly finishIndex = SCAN_FINISH_INDEX;
   /** Finish of the copy in hand. Kept across Scan Again: it is usually the same card. */
   finish: CardFinish = 'nonfoil';
 
@@ -554,7 +555,7 @@ export class CardScannerComponent implements OnDestroy {
     const storageLocationId = this.session.location();
     this.cardFound.emit({ oracleId, scryfallId, finish: this.finish, storageLocationId });
     // The session goes on: back to the camera for the next card, into the same location.
-    this.session.sent(name);
+    this.session.sent(name, this.target);
     this.retry();
   }
 

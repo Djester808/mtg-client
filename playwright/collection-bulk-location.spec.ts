@@ -30,9 +30,15 @@ const SIZES = [
   { width: 1280, height: 800 },
 ];
 
+// Both tiles must have their checkboxes before the loop, and both must be selected before
+// Edit…: with none, Edit… is disabled and Enter falls through to Select, which turns
+// selection off again (MtgEngine#535).
 async function selectBoth(page: Page) {
   await page.locator('.collection-select').press('Enter');
-  for (const tile of await page.locator('.tile-select').all()) await tile.press('Space');
+  const checks = page.locator('.tile-select');
+  await expect(checks).toHaveCount(binder.cards.length);
+  for (const tile of await checks.all()) await tile.press('Space');
+  await expect(page.locator('.select-count')).toHaveText(`${binder.cards.length} selected`);
 }
 
 for (const size of SIZES) {
