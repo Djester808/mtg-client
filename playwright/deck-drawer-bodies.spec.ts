@@ -135,7 +135,9 @@ async function openDrawer(page: Page, context: BrowserContext, drawer: Drawer) {
   });
   await fonts(page, 'dejavu');
   await page.locator(drawer.button).first().click();
-  // The suite holds Date.now still, and the Mana drawer's debounce waits for it to move on.
+  // The suite holds Date.now still, and the Mana drawer's debounceTime(1200) reschedules until
+  // the clock passes its due time. One fixed step past it lets the timer that is already running
+  // emit; the clock then stays still again, so nothing else on the page moves on.
   const now = await page.evaluate(() => Date.now());
   await page.clock.setFixedTime(now + 5000);
   await expect(page.locator(`${drawer.host} ${drawer.ready}`)).toBeVisible();
@@ -184,3 +186,20 @@ for (const drawer of DRAWERS) {
     expect(failures.join('\n\n')).toBe('');
   });
 }
+
+// Generate was 26 px tall and the focus field 17 px, on touch as with a mouse (MtgEngine#614).
+test('suggestions drawer: Generate and the focus field are a whole control, 44 px with a finger and 36 with a mouse', async ({
+  page,
+  context,
+}, info) => {
+  const widths = WIDTHS[info.project.name];
+  test.skip(!widths, 'the SE and desktop');
+  await page.setViewportSize({ width: widths[widths.length - 1], height: 800 });
+  await openDrawer(page, context, DRAWERS[1]);
+  const control = info.project.use.hasTouch ? 44 : 36;
+  for (const name of ['.sugg-generate-btn', '.sugg-tag-input']) {
+    const box = (await page.locator(`${DRAWERS[1].host} ${name}`).boundingBox())!;
+    expect(Math.round(box.height), `${name} height`).toBe(control);
+    expect(box.width, `${name} width`).toBeGreaterThanOrEqual(control);
+  }
+});

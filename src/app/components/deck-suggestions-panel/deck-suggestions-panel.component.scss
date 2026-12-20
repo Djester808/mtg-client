@@ -1,5 +1,6 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/safe-area' as *;
 
@@ -83,32 +84,19 @@
 .sugg-cmdr-sub {
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
+  // Two even lines when it wraps: at 200% in the desktop drawer "deck" sat alone on the second.
+  text-wrap: balance;
 }
 
+// The drawer's primary action, in the shared control (MtgEngine#614): `--ctl-h` tall (44 px
+// with a finger, 36 with a mouse) where it was 26, and white on the accent where #1a1a1a on it
+// read at 3.4:1.
 .sugg-generate-btn {
+  @include ctl-button(primary);
+  @include ctl-wrap;
   // Grows only on a line of its own (see .sugg-cmdr-id): a full-width button under the
   // commander, in reach of the thumb.
   flex: 1 0 auto;
-  justify-content: center;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  background: var(--gold);
-  color: #1a1a1a;
-  border: none;
-  border-radius: 6px;
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 600;
-  cursor: pointer;
-  transition: filter 0.15s;
-  &:hover:not(:disabled) {
-    filter: brightness(1.1);
-  }
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
 }
 
 // ---- Fine-tuning tags ---------------------------------------------
@@ -166,27 +154,20 @@
   }
 }
 
+// The shared field (MtgEngine#614): `--ctl-h` tall where it was 17 px, with the field's own
+// focus ring. The dashed edge keeps it reading as "add one" beside the tags.
 .sugg-tag-input {
-  background: transparent;
-  border: 1px dashed var(--border-subtle);
-  border-radius: 10px;
-  color: var(--text-secondary);
-  font-size: calc(10px * var(--text-scale, 1));
-  padding: 2px 8px;
-  outline: none;
+  @include ctl-field;
+  border-style: dashed;
   // In characters, so "+ focus" fits at every text size: a 60 px field cut it to "+ foc" at
-  // 200% (MtgEngine#604). Focused, it opens by about 40 px at 100%, as it did.
-  width: calc(8ch + 18px);
+  // 200% (MtgEngine#604). Focused, it opens by six characters.
+  width: calc(8ch + 2 * var(--ctl-pad-x) + 2px);
   transition:
-    border-color 0.15s,
-    width 0.2s;
-  &::placeholder {
-    color: var(--text-dim);
-  }
+    border-color var(--dur-hover) var(--ease-out),
+    width 0.2s var(--ease-out);
   &:focus {
     border-color: var(--gold-dim);
-    color: var(--text-primary);
-    width: calc(14ch + 18px);
+    width: calc(14ch + 2 * var(--ctl-pad-x) + 2px);
   }
 }
 

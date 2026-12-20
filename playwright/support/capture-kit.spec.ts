@@ -233,7 +233,7 @@ test.describe('helpers', () => {
     await noClippedControls(page, 'main');
   });
 
-  test('noCutText names text past the edge, under an ellipsis and too wide for its field, and skips what it is told to', async ({
+  test('noCutText names text past the edge, under an ellipsis and too wide for its field, and passes a tooltipped ellipsis, hidden text, wrapping and textless fields and what it is told to skip', async ({
     page,
   }) => {
     await page.setContent(`
@@ -243,6 +243,12 @@ test.describe('helpers', () => {
         <p style="width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Ellipsis cut</p>
         <input style="width: 30px; padding: 0" placeholder="+ focus" />
         <div class="parked"><p style="white-space: nowrap">Parked line much wider than the sheet</p></div>
+        <table style="width: 80px; table-layout: fixed"><tr>
+          <td title="Kodama of the East Tree" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Kodama of the East Tree</td>
+        </tr></table>
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap">Read aloud, never drawn on the sheet</span>
+        <input type="checkbox" checked style="width: 8px; padding: 0" />
+        <textarea style="width: 40px">Notes that wrap inside their box</textarea>
       </main>`);
     const failure = await noCutText(page, 'main', { skip: ['.parked'] }).then(
       () => 'passed',
@@ -254,6 +260,12 @@ test.describe('helpers', () => {
     expect(failure).toMatch(/field \W+\+ focus\W+ needs \d+ > room 26/);
     expect(failure, 'a skipped line is not measured').not.toContain('Parked');
     expect(failure, 'a line that fits is not listed').not.toContain('Fits');
+    expect(failure, 'an ellipsis with the whole name as a tooltip is readable').not.toContain(
+      'Kodama',
+    );
+    expect(failure, 'visually hidden text is not drawn').not.toContain('Read aloud');
+    expect(failure, 'a checkbox draws no text').not.toContain('field "on"');
+    expect(failure, 'a textarea wraps its text').not.toContain('Notes that wrap');
     await page.setContent(
       '<main style="width: 200px"><p>Fits</p><input placeholder="ok" /></main>',
     );

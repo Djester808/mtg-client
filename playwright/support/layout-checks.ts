@@ -95,7 +95,13 @@ interface TextMeasure {
  * Every line of visible text in `scope`, measured as drawn (MtgEngine#604). Text is cut when a
  * line runs past the scope's box or the screen (a sheet clips it at its edge), when a box between
  * it and the scope clips it (an ellipsis, or `overflow: hidden` on a box narrower than its
- * content), or, for a field, when its value or placeholder is wider than the field.
+ * content), or, for a one-line text field, when its value or placeholder is wider than the field.
+ *
+ * Not cut: an ellipsis whose own box, or a box between it and the text, carries the whole text
+ * as a `title` tooltip (a table cell), which ui-strict accepts; visually hidden text (Tailwind's
+ * `sr-only`, a 1 px box that clips it); a textarea, whose text wraps; and a checkbox, radio,
+ * range or other field that draws no text. A box that pans on purpose (a chip rail) clips what
+ * is scrolled out of view: pass it in `skip`.
  */
 function measureText(page: Page, scope: string, skip: string[] = []): Promise<TextMeasure> {
   return page.evaluate(
@@ -106,9 +112,30 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       const right = Math.min(box.right, window.innerWidth);
       const cut = new Set<string>();
       const lines: TextLine[] = [];
-      const short = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 30);
+      const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+      const short = (s: string) => squash(s).slice(0, 30);
+      // A clipping box of 1 px or less hides its text from the eye and keeps it for a screen
+      // reader (`sr-only`): nothing is drawn, so nothing is cut or overlapped.
+      const srOnly = (el: Element) => {
+        for (let a: Element | null = el; a; a = a.parentElement) {
+          const r = a.getBoundingClientRect();
+          if (getComputedStyle(a).overflowX !== 'visible' && r.width <= 1 && r.height <= 1)
+            return true;
+        }
+        return false;
+      };
       const shown = (el: Element) =>
-        !ignore.some((sel) => el.closest(sel)) && el.checkVisibility({ checkVisibilityCSS: true });
+        !ignore.some((sel) => el.closest(sel)) &&
+        el.checkVisibility({ checkVisibilityCSS: true }) &&
+        !srOnly(el);
+      // The whole text is readable as a tooltip on the clipping box or on a box inside it.
+      const tooltipped = (el: HTMLElement, clip: HTMLElement, whole: string) => {
+        for (let a: HTMLElement | null = el; a; a = a.parentElement) {
+          if (squash(a.title).includes(whole)) return true;
+          if (a === clip) return false;
+        }
+        return false;
+      };
       const outside = (r: DOMRect, from: number, to: number) =>
         r.left < from - 0.5 || r.right > to + 0.5;
 
@@ -140,7 +167,10 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
             cut.add(`"${text}" ${Math.round(r.left)}..${Math.round(r.right)} runs past the edge`);
           for (const a of clips) {
             const inner = a.getBoundingClientRect().left + a.clientLeft;
-            if (outside(r, inner, inner + a.clientWidth))
+            if (
+              outside(r, inner, inner + a.clientWidth) &&
+              !tooltipped(node.parentElement!, a, squash(node.textContent ?? ''))
+            )
               cut.add(
                 `"${text}" cut by ${a.className} content ${a.scrollWidth} > box ${a.clientWidth}`,
               );
@@ -168,7 +198,11 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
       for (let i = 0, node = walker.nextNode(); node; i++, node = walker.nextNode())
         measureNode(node as Text, i);
-      host.querySelectorAll<HTMLInputElement>('input, textarea').forEach(measureField);
+      // One-line fields that draw their value as text; a textarea wraps it.
+      const drawsText = ['text', 'search', 'email', 'url', 'tel', 'number'];
+      host
+        .querySelectorAll<HTMLInputElement>('input')
+        .forEach((field) => drawsText.includes(field.type) && measureField(field));
       return { cut: Array.from(cut), lines };
     },
     [scope, skip] as const,
