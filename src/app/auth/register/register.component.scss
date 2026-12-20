@@ -4,7 +4,7 @@
 }
 
 .auth-terms {
-  color: var(--parchment-muted);
+  color: var(--text-secondary);
   min-width: 0;
   summary {
     cursor: pointer;
@@ -29,5 +29,5 @@
 .auth-strength,
 .confirm-label,
 .terms-choice {
-  color: var(--parchment-muted);
+  color: var(--text-secondary);
 }
