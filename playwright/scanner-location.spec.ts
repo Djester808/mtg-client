@@ -307,6 +307,7 @@ for (const size of SIZES.slice(0, 3)) {
       await page.evaluate((s) => {
         document.documentElement.style.setProperty('--text-scale', String(s));
         document.documentElement.style.setProperty('--font-body', "'DejaVu Sans'");
+        document.documentElement.style.setProperty('--font-display', "'DejaVu Sans'");
       }, scale);
       await page.getByRole('button', { name: 'Scan', exact: true }).click();
       const scanner = page.getByRole('dialog', { name: 'Scan Card' });
@@ -405,7 +406,7 @@ test('no text in the scanner is under the 12 px floor in the idle, camera and re
     timeout: 15000,
   });
   await expect(scanner.getByText('Select your printing:')).toBeVisible();
-  await expect(scanner.getByRole('button', { name: 'M11' })).toBeVisible();
+  await expect(scanner.getByRole('button', { name: 'M11, Magic 2011 #149' })).toBeVisible();
   expect(await textUnderFloor(page), 'review').toEqual([]);
   noUnansweredApi(api);
 });
@@ -446,4 +447,206 @@ test('the Filing into field is off while offline, and says why', async ({
   await page.screenshot({ path: info.outputPath('375-offline.png') });
   await context.setOffline(false);
   await expect(chip).toBeEnabled();
+});
+
+// MtgEngine#568: the camera frame is drawn on a canvas, so no stylesheet check sees its colour;
+// the printing thumbs were read twice by a screen reader; the review's spacing sat off the 4 px
+// scale. Measured on every project; the narrow widths and 200% text are photographed below in
+// DejaVu Sans, the face CI draws the system font in.
+const ART = 'https://cards.scryfall.io/small/front/e/7/e768c957-3a1f-42f5-853a-96942f645df5.jpg';
+const longSet = 'Commander Legends: Battle for Baldur’s Gate and the Whole Wide Realms';
+const printingsWithArt = [
+  { ...printings[0], imageUriSmall: ART },
+  {
+    scryfallId: 'scry-lea',
+    setCode: 'lea',
+    setName: 'Limited Edition Alpha',
+    collectorNumber: '161',
+    imageUriSmall: ART,
+  },
+  {
+    scryfallId: 'scry-clb',
+    setCode: 'clb',
+    setName: longSet,
+    collectorNumber: '1234',
+    imageUriSmall: ART,
+  },
+];
+
+/** From the open camera: every fully opaque pixel the frame drew, and how many are not the accent. */
+const framePixels = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.overlay-canvas')!;
+    const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    swatch.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+    swatch.fillRect(0, 0, 1, 1);
+    const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data;
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let opaque = 0;
+    let wrong = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] !== 255) continue;
+      opaque++;
+      if (data[i] !== r || data[i + 1] !== g || data[i + 2] !== b) wrong++;
+    }
+    return { opaque, wrong };
+  });
+
+test('draws the camera frame in the accent and names each printing once', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(fakeCamera);
+  const shutter = new Shutter();
+  await answer(page, [], shutter);
+  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printingsWithArt }));
+  const api = await openRoute(page, context, route);
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+  await scanner.getByRole('button', { name: 'Open Camera' }).click();
+
+  await expect.poll(async () => (await framePixels(page)).opaque).toBeGreaterThan(0);
+  // Forced colours draw the system highlight instead (the next test), so the accent check is for
+  // every other project.
+  const forced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
+  if (!forced) expect((await framePixels(page)).wrong, 'frame pixels not in --accent').toBe(0);
+
+  shutter.release();
+  const strip = scanner.getByRole('group', { name: 'Select your printing' });
+  const chosen = strip.getByRole('button', { name: 'M11, Magic 2011 #149' });
+  await expect(chosen).toHaveAccessibleName('M11, Magic 2011 #149');
+  await expect(chosen).toHaveAttribute('aria-pressed', 'true');
+  await expect(strip.getByRole('button', { name: `CLB, ${longSet} #1234` })).toBeVisible();
+  // WCAG 2.5.3 Label in Name: the set code each thumb shows is the start of its accessible name,
+  // so a speech-input user who says "click M11" reaches it. Checked on every thumb.
+  const thumbs = await strip.getByRole('button').all();
+  expect(thumbs.length).toBe(printingsWithArt.length);
+  for (const thumb of thumbs) {
+    const shown = ((await thumb.locator('.printing-set').innerText()) ?? '').trim();
+    expect(shown).toMatch(/^[A-Z0-9]+$/);
+    const name = await thumb.evaluate((b) => b.getAttribute('aria-label') ?? '');
+    expect(name.startsWith(shown), `"${name}" starts with the visible "${shown}"`).toBe(true);
+    await expect(thumb).toHaveAccessibleName(new RegExp('^' + shown));
+  }
+  noUnansweredApi(api);
+});
+
+for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[3]]) {
+  for (const scale of [1, 2]) {
+    test(`the review's printing strip fits and is tappable ${size.width} px${scale > 1 ? ' at 200% text' : ''}`, async ({
+      page,
+      context,
+    }, info) => {
+      const desktop = size.width >= 1280;
+      test.skip(
+        info.project.name !== (desktop ? 'desktop-1280' : 'se-375'),
+        'one phone project drives the narrow widths',
+      );
+      await page.setViewportSize(size);
+      await page.addInitScript(fakeCamera);
+      const shutter = new Shutter();
+      await answer(page, [], shutter);
+      await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printingsWithArt }));
+      await openRoute(page, context, route);
+      await page.evaluate(
+        ([s]) => {
+          const root = document.documentElement.style;
+          root.setProperty('--text-scale', String(s));
+          root.setProperty('--font-body', '"DejaVu Sans"');
+          root.setProperty('--font-display', '"DejaVu Sans"');
+        },
+        [scale],
+      );
+      const shot = (step: string) =>
+        page.screenshot({ path: info.outputPath(`${size.width}-x${scale}-${step}.png`) });
+
+      await page.getByRole('button', { name: 'Scan', exact: true }).click();
+      const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+      await scanner.getByRole('button', { name: 'Open Camera' }).click();
+      await expect.poll(async () => (await framePixels(page)).opaque).toBeGreaterThan(0);
+      await page.waitForTimeout(300); // not settle(): the camera badge pulses while it is open
+      await shot('camera');
+
+      shutter.release();
+      const strip = scanner.getByRole('group', { name: 'Select your printing' });
+      await expect(strip.getByRole('button')).toHaveCount(3);
+      await strip.scrollIntoViewIfNeeded();
+      await settle(page);
+      await shot('review');
+
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+      for (const thumb of await strip.getByRole('button').all()) {
+        const box = (await thumb.boundingBox())!;
+        expectAtLeastPx(box.width, 44, 'thumb width');
+        expectAtLeastPx(box.height, 44, 'thumb height');
+      }
+      // The chosen printing differs from the others by more than colour: a thicker edge.
+      const edge = (name: string) =>
+        strip
+          .getByRole('button', { name })
+          .evaluate(
+            (b) => getComputedStyle(b).boxShadow + '|' + getComputedStyle(b).borderTopWidth,
+          );
+      expect(await edge('M11, Magic 2011 #149')).not.toBe(
+        await edge('LEA, Limited Edition Alpha #161'),
+      );
+    });
+  }
+}
+
+// MtgEngine#568: a canvas is not recoloured by forced colours, so the frame asks for the system
+// highlight itself; and the chosen thumb's 2 px edge has to stay drawn when the shadow is dropped.
+test('in forced colours the camera frame is the system highlight and the chosen thumb keeps its edge', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.addInitScript(fakeCamera);
+  const shutter = new Shutter();
+  await answer(page, [], shutter);
+  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printingsWithArt }));
+  const api = await openRoute(page, context, route);
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+  await scanner.getByRole('button', { name: 'Open Camera' }).click();
+
+  await expect.poll(async () => (await framePixels(page)).opaque).toBeGreaterThan(0);
+  // framePixels counts pixels that are not --accent: in forced colours every one of them is the
+  // highlight instead, so none is the accent and all of them are one and the same colour.
+  const drawn = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.overlay-canvas')!;
+    const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    swatch.fillStyle = 'Highlight';
+    swatch.fillRect(0, 0, 1, 1);
+    const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data;
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let opaque = 0;
+    let highlight = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] !== 255) continue;
+      opaque++;
+      if (data[i] === r && data[i + 1] === g && data[i + 2] === b) highlight++;
+    }
+    return { opaque, highlight };
+  });
+  expect(drawn.opaque).toBeGreaterThan(0);
+  expect(drawn.highlight, 'opaque frame pixels in the system highlight').toBe(drawn.opaque);
+
+  shutter.release();
+  const chosen = scanner
+    .getByRole('group', { name: 'Select your printing' })
+    .getByRole('button', { name: 'M11, Magic 2011 #149' });
+  const edge = await chosen.evaluate((b) => {
+    const cs = getComputedStyle(b);
+    return {
+      border: parseFloat(cs.borderTopWidth),
+      outline: parseFloat(cs.outlineWidth),
+      outlineStyle: cs.outlineStyle,
+      borderColor: cs.borderTopColor,
+      outlineColor: cs.outlineColor,
+    };
+  });
+  expect(edge.border + (edge.outlineStyle === 'none' ? 0 : edge.outline)).toBeGreaterThanOrEqual(3);
+  expect(edge.borderColor).toBe(edge.outlineColor);
+  noUnansweredApi(api);
 });

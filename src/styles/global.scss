@@ -103,7 +103,12 @@
   --safe-left: env(safe-area-inset-left, 0px);
   // The fixed top bar's own row. Its box is taller by --safe-top on a notched phone; the
   // row of logo, links and toggle keeps this height under the notch.
-  --nav-h: 52px;
+  //
+  // The row's tallest control plus 4px above and below it: the 44px tap floor (52px), or,
+  // once the text outgrows that, Create Account, an 11px label at the body's 1.6 line height
+  // with 7px padding above and below. A fixed 52px left that button 0.4px from the bar's
+  // edge at 200% text (MtgEngine#561). It grows past 52px only above ~170% text.
+  --nav-h: calc(max(#{$tap-min}, 11px * 1.6 * var(--text-scale, 1) + 2 * 7px) + 2 * 4px);
   // The page column's side inset: page headers and the status line start at this x.
   --page-x: 32px;
   // The height of the status line pinned under the bar (the offline notice, MtgEngine#152);
@@ -7116,24 +7121,6 @@ html.reduce-motion *,
 html.reduce-motion *::before,
 html.reduce-motion *::after {
   transition-property: opacity !important;
-}
-@include from($bp-nav) {
-  html[data-large-text] app-navbar .nav-links {
-    display: none;
-  }
-  html[data-large-text] app-navbar .nav-toggle {
-    display: flex;
-    opacity: 1;
-    transform: none;
-  }
-  html[data-large-text] app-navbar .account-menu {
-    margin-right: 52px;
-  }
-  html[data-large-text] app-navbar .mobile-nav {
-    display: flex;
-    opacity: 1;
-    transform: none;
-  }
 }
 
 @include workspace-layouts;
