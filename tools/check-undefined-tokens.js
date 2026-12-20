@@ -22,16 +22,25 @@ const path = require('path');
 
 const SRC = path.join(__dirname, '..', 'src');
 
-/** Block comments become blanks of the same shape, so line numbers survive. */
+/**
+ * Comments become blanks of the same shape, so line numbers survive: block and HTML comments,
+ * and `//` line comments that open a line or follow whitespace (so `url(//cdn)` and `http://`
+ * stay). Without the line comments, `// Not --nav-top: …` counted as a definition and a
+ * commented-out `var(--x)` as a use.
+ */
 function stripComments(text) {
-  return text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  const blank = (c) => c.replace(/[^\n]/g, ' ');
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
+    .replace(/<!--[\s\S]*?-->/g, blank)
+    .replace(/(?<!\S)\/\/[^\n]*/g, blank);
 }
 
 /** Every custom property name the text defines. */
 function findDefinitions(text) {
   const names = new Set();
   const patterns = [
-    /(?<![\w-])--([\w-]+)['"]?\s*:/g, // declaration, inline style, quoted object key
+    /(?<![\w-])--([\w-]+)['"]?\]?\s*:/g, // declaration, inline style, quoted or computed key
     /setProperty\(\s*['"`]--([\w-]+)['"`]/g, // style.setProperty('--x', ...)
     /style\.--([\w-]+)/g, // [style.--x]="..." in a template
     /@property\s+--([\w-]+)/g, // @property --x

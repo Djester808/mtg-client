@@ -65,6 +65,25 @@ test('a commented-out use is ignored and does not shift line numbers', () => {
   assert.deepEqual(findUndefined(src(text)), [{ file: 'a.scss', name: 'real', line: 3 }]);
 });
 
+test('a // line comment is neither a use nor a definition', () => {
+  const text = '// was var(--ghost)\n// Not --gone: it counts the inset\n.a { top: var(--gone); }';
+  assert.deepEqual(findUndefined(src(text)), [{ file: 'a.scss', name: 'gone', line: 3 }]);
+});
+
+test('an HTML comment is not a definition', () => {
+  const sources = [...src('<!--gone: x -->', 'a.html'), ...src('.a { top: var(--gone); }')];
+  assert.deepEqual(names(sources), ['gone']);
+});
+
+test('a // that does not open a comment keeps the rest of the line', () => {
+  const text = '.a { background: url(//cdn.example/x.png); color: var(--real); }';
+  assert.deepEqual(names(src(text)), ['real']);
+});
+
+test('a computed TypeScript key is a definition', () => {
+  assert.deepEqual(findDefinitions("const s = { ['--w']: '4px' };"), new Set(['w']));
+});
+
 test('a name built by interpolation is not resolved, so it is not reported', () => {
   assert.deepEqual(names(src('.a { padding: var(--safe-#{$edge}); }')), []);
 });

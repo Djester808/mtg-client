@@ -1,3 +1,5 @@
+@use '../../../styles/controls' as *;
+
 :host {
   display: flex;
   flex-direction: column;
@@ -20,19 +22,11 @@
   opacity: 0.75;
 }
 
+// The shared button: 36 px with a mouse, 44 px on touch. Its hand-rolled 20 px copy only
+// showed once its undefined --text and --border tokens were fixed (MtgEngine#509).
 .history-retry {
+  @include ctl-button;
   margin-top: 4px;
-  padding: 3px 10px;
-  font-size: calc(11px * var(--text-scale, 1));
-  color: var(--text-primary);
-  background: var(--bg-raised);
-  border: 1px solid var(--ctl-border);
-  border-radius: 4px;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--bg-hover, var(--bg-raised));
-  }
 }
 
 // Timeline, lineless like the prices panel: the icon column reads as the spine, so no
