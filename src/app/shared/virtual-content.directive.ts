@@ -41,7 +41,10 @@ export class VirtualContentDirective implements AfterViewInit, OnDestroy {
             this.view = null;
           }
         }),
-      { rootMargin: '500px 0px' },
+      // A margin on the viewport does not reach past a scroll box's clip, so a card one row
+      // under the grid's edge was released and redrawn a frame late (MtgEngine#535). Measure
+      // against the scroll box itself.
+      { root: scrollBox(this.host), rootMargin: '500px 0px' },
     );
     this.observer.observe(this.host);
     this.resize = new ResizeObserver(() => {
@@ -62,4 +65,10 @@ export class VirtualContentDirective implements AfterViewInit, OnDestroy {
     this.observer?.disconnect();
     this.resize?.disconnect();
   }
+}
+/** The nearest ancestor that scrolls vertically, or null for the viewport. */
+function scrollBox(el: HTMLElement): HTMLElement | null {
+  for (let box = el.parentElement; box; box = box.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return box;
+  return null;
 }
