@@ -1,0 +1,102 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
+
+// Where the switch steps down, in `ch` of the option font. Measured over three boards with
+// three-digit counts in Segoe UI and DejaVu Sans (about 18% wider), at 100% and 200% text:
+// a row of full names is at most 51.4ch, a row of short names at most 37.0ch. Each step
+// adds 1.6-2ch for the frame and a rounding pixel.
+$full-row: 53ch;
+$short-row: 39ch;
+
+// The host is the size container the steps ask about. Its font is the option label's, so a
+// `ch` here is a `ch` of what the options draw: it grows with the text size and the face.
+// A page lays the host out like a block of $full-row (the deck page puts its drawer buttons
+// beside it only when both fit), never wider than its line.
+:host {
+  display: block;
+  container: board-switch / inline-size;
+  @include ctl-label;
+  flex: 1 1 $full-row;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.board-tabs {
+  @include ctl-segmented;
+  // Every option as wide as the widest, so each sits under its 1/N slice of the thumb.
+  width: max-content;
+  max-width: 100%;
+
+  > .board-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35em;
+    min-width: 0;
+    padding-inline: var(--ctl-pad-x-tight);
+    white-space: nowrap;
+
+    @include can-hover {
+      &:hover:not([aria-pressed='true']) {
+        color: var(--text-primary);
+      }
+    }
+
+    // Landing bump: a card just arrived on this board (deck page).
+    &.is-bumped {
+      animation: add-target-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+}
+
+.board-tab-count {
+  font-variant-numeric: tabular-nums;
+}
+
+// Step 1: the full names no longer fit in a row, so the row shows the short ones. The
+// suffix stays in the accessibility tree: the button is still named "Sideboard (12)".
+@container board-switch (width < #{$full-row}) {
+  .board-tab-suffix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+// Step 2: not even the short names fit in a row. The options stack, full names again, one
+// per line across the whole width; the thumb slides down instead of across.
+@container board-switch (width < #{$short-row}) {
+  .board-tab-suffix {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .board-tabs {
+    width: 100%;
+    grid-auto-flow: row;
+    grid-auto-rows: 1fr;
+
+    // Last resort at the narrowest widths and largest text: the count drops under the
+    // name rather than spilling past the frame. A word never breaks.
+    > .board-tab {
+      flex-wrap: wrap;
+      column-gap: 0.35em;
+      row-gap: 0;
+      padding-block: 4px;
+    }
+
+    > .ctl-seg-thumb {
+      right: 2px;
+      bottom: auto;
+      width: auto;
+      height: calc((100% - 4px) / var(--seg-count, 2));
+      transform: translateY(calc(100% * var(--seg-index, 0)));
+    }
+  }
+}

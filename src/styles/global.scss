@@ -2709,7 +2709,8 @@ app-deck-detail {
     color: var(--text-dim);
     cursor: pointer;
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    // The type floor, not below it: these were 10px, and 8.5px on a phone.
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -2933,7 +2934,7 @@ app-deck-detail {
     overflow-y: auto;
     // No top padding: it sits above the sticky filter bar and sticky pins to the content
     // box, so the bar would hold 20px low and card art would scroll through the strip.
-    // The board tabs carry that space instead (see .board-tabs).
+    // The board row carries that space instead (see .board-row).
     padding: 0 24px 64px;
 
     // With the search panel open beside it, that right-hand gutter is the strip of empty
@@ -3001,74 +3002,11 @@ app-deck-detail {
     }
   }
 
-  // ---- Board tabs ------------------------------------------
-
-  .board-tabs {
-    display: flex;
-    gap: 2px;
-    margin-bottom: 12px;
-    flex: 1;
-    min-width: 0;
-    border-bottom: 1px solid var(--border-dim);
-    padding-bottom: 0;
-  }
-
-  .board-tab {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    background: none;
-    border: none;
-    border-bottom: 2px solid transparent;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(11px * var(--text-scale, 1));
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    padding: 6px 14px 8px;
-    margin-bottom: -1px;
-    transition:
-      color 0.15s,
-      border-color 0.15s;
-
-    &:hover:not(.is-active) {
-      color: var(--text-secondary);
-      border-bottom-color: var(--border-subtle);
-    }
-
-    // Landing bump: a fly-to-deck ghost just arrived on this tab — answer with a quick
-    // scale-and-glow so the add reads as received by the board.
-    &.is-bumped {
-      animation: add-target-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    &.is-active {
-      color: #a78bfa;
-      border-bottom-color: #a78bfa;
-    }
-  }
-
+  // The board switch is app-board-switch (shared with the forum post); the commander
+  // drawer button and portrait play the same landing bump it does.
   .tool-btn--cmdr.is-bumped,
   .cp-portrait-wrap.is-bumped {
     animation: add-target-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .board-tab-count {
-    background: var(--bg-raised);
-    border-radius: 10px;
-    color: var(--text-dim);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0;
-    line-height: 1;
-    padding: 2px 6px;
-
-    .board-tab.is-active & {
-      background: rgba(167, 139, 250, 0.15);
-      color: #a78bfa;
-    }
   }
 
   // This is app-card-grid-filters' host. The bar's own layout, and the sticky/opaque
@@ -3078,8 +3016,9 @@ app-deck-detail {
   // page's own children; a single grid child made those inert and they are gone.
   .filter-bar {
     // Measured height of the sticky .board-row above it, so the two stack rather than
-    // overlap. The component pins the bar; this only says how far down.
-    --cgf-sticky-top: 63px;
+    // overlap. The component pins the bar; this only says how far down. 74px at 100% text:
+    // 20px above the board switch, its 42px frame, 12px below.
+    --cgf-sticky-top: 74px;
     margin-bottom: 0;
     // Full board width, controls inset by the gutter — see .board-row above.
     margin-inline: -24px;
@@ -5266,75 +5205,33 @@ app-deck-detail {
     // Same phantom token the filter bar had: `--bg-base` is defined nowhere, so this
     // always fell back to a shade off the page it sits on.
     background: var(--bg-void, #0a0a0a);
+    // The board switch and the drawer buttons share this line while both fit, and wrap
+    // as whole groups when they do not: the drawer buttons take the next line. Neither is
+    // ever squeezed under the other (MtgEngine#510: at 200% text they overlapped, and on a
+    // phone Commander sat over Stats and took its taps). The switch steps itself down
+    // inside its own line; see app-board-switch.
     display: flex;
-    align-items: flex-end;
-    gap: 16px;
-    padding-top: 20px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding-block: 20px 12px;
 
-    // The board tabs and the deck tools share this line, and neither yields: the tabs
-    // are flex:1 and the tools are flex-shrink:0 with margin-left:auto. At 375px the
-    // tools ran to x=434 AND painted across the tabs, because .board-tabs carries a
-    // 12px bottom margin that offsets the two by exactly enough to collide. The row
-    // wraps below the breakpoint so the tools take their own line.
     @include upto($bp-phone) {
-      flex-wrap: wrap;
-      align-items: stretch;
-      gap: 0;
       padding-top: 12px;
-
-      .board-tabs {
-        width: 100%;
-        flex: 1 1 100%;
-        margin-bottom: 0;
-      }
-
-      // Equal thirds, one line each — the same treatment as the community tabs. At their
-      // desktop size "MAIN DECK" broke to two lines beside one-line siblings, which read
-      // as a layout accident at the top of every deck screen.
-      .board-tab {
-        flex: 1 1 0;
-        min-width: 0;
-        justify-content: center;
-        padding: 10px 2px;
-        font-size: calc(9.5px * var(--text-scale, 1));
-        letter-spacing: 0.04em;
-        white-space: nowrap;
-      }
-
-      // The four tools share one line in equal parts rather than wrapping 3+1 with
-      // SUGGEST orphaned underneath.
-      .vbar-panel-btns {
-        width: 100%;
-        margin-left: 0;
-        padding: 6px 0;
-        flex-wrap: nowrap;
-        justify-content: center;
-        gap: 2px;
-
-        .tool-btn {
-          flex: 1 1 0;
-          min-width: 0;
-          justify-content: center;
-          padding: 7px 2px;
-          font-size: calc(8.5px * var(--text-scale, 1));
-          letter-spacing: 0.05em;
-          white-space: nowrap;
-
-          i {
-            font-size: calc(12px * var(--text-scale, 1));
-          }
-        }
-      }
     }
   }
 
+  // Right of the switch while there is room, whole buttons wrapping onto further lines
+  // when there is not. A button's label never breaks.
   .vbar-panel-btns {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
     margin-left: auto;
-    padding-bottom: 8px;
-    flex-shrink: 0;
   }
 
   // Sits at the right edge of the validation chips row.
@@ -7255,7 +7152,7 @@ app-collection-detail .card-tile {
   // margin-inline pair as .board-row (widen by the gutter, pad the controls back in).
   // The phone gutter is smaller than 24, so the bleed was pure overhang.
   app-deck-detail app-card-grid-filters.filter-bar {
-    // Not sticky on phones. The component pins itself at --cgf-sticky-top: 63px — the
+    // Not sticky on phones. The component pins itself at --cgf-sticky-top: 74px — the
     // measured height of the DESKTOP board-row — but the mobile board-row is taller, so
     // the bar tucked under the tools and the search box rendered half-hidden. Static
     // costs sticky filters while scrolling; it buys the whole bar actually visible.
@@ -7272,10 +7169,10 @@ app-collection-detail .card-tile {
     padding-inline: 8px;
   }
 
-  // Nothing: the tab row's underline is the divider between the deck's chrome and its
-  // board, and a divider that stops 32px short of each edge reads as a mis-sized panel.
+  // The board switch is a framed control, so it keeps the 8px gutter the filter bar and
+  // the card groups below it use: one left edge down the page.
   app-deck-detail .board-row {
-    padding-inline: 0;
+    padding-inline: 8px;
   }
 
   // Free view keeps its horizontal pan — the column positions are the user's own saved

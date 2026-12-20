@@ -351,28 +351,24 @@
         z-index: 1;
         position: relative;
         top: auto;
-        flex-wrap: wrap;
         gap: 6px;
         padding-top: 8px;
       }
-      .board-tabs {
-        flex: 1 1 100%;
-        display: flex;
-      }
-      .board-tab {
-        flex: 1;
-        min-width: 0;
-        padding-inline: 6px;
-        min-height: $tap-min;
+      // The switch has the whole first line and the drawer buttons the lines under it.
+      // Whole buttons wrap, each line's buttons share its width, and a label never breaks.
+      // At the 12px type floor five labels do not fit one phone line (Commander alone is
+      // 135px), so they take two; at 200% text, more.
+      app-board-switch {
+        flex-basis: 100%;
       }
       .vbar-panel-btns {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        width: 100%;
+        flex: 1 1 100%;
+        justify-content: stretch;
+        margin-left: 0;
       }
       .tool-btn {
         flex: 1 1 auto;
+        justify-content: center;
         min-height: $tap-min;
         padding: 6px 8px;
       }
