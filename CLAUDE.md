@@ -190,7 +190,11 @@ instead of hand-building a harness. `support/capture-kit.spec.ts` is the kit's o
 | `openScreen(page, context, 'binder' \| 'binders' \| 'decks')` | `routeFixtures` + `openRoute` for the signed-in screens the dialogs live on |
 | `openDialog(page, name)`, `openEveryDialog(page, context, each)` | the main dialogs and sheets (Import cards, Export collection, Filters, View, Card modal, Delete binder, New Deck, Import Deck), opened the way a reader opens them, visible and settled; `openEveryDialog` closes each with Escape and checks it went |
 
-`settle` skips endless animations (a spinner never finishes). A spec still decides its own
+`settle(page)` waits for every animation and transition on the page; `settle(locator)` for that
+element's subtree only. Both count a cancelled one as ended, wait out the reversal that replaces
+it, and skip endless animations (a spinner never finishes). Never hand-roll
+`Promise.all(getAnimations().map((a) => a.finished))`: it rejects on the first cancelled
+transition (MtgEngine#618). A spec still decides its own
 projects: touch is `info.project.use.hasTouch`, never a project name. Add a screen, dialog or
 worst-case shape to the kit rather than to one spec, and give it a line in `capture-kit.spec.ts`.
 For a live API (the Selenium harness in `e2e/`), `e2e/.env.example` lists the env overrides

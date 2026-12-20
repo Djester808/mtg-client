@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { openRoute } from './support/open-route';
 import { setLook } from './support/look';
 import { settle } from './support/settle';
@@ -34,10 +34,13 @@ const HOSTS: Host[] = [
 const open = (page: Page, context: BrowserContext, host: Host) =>
   openRoute(page, context, ROUTES.find((r) => r.id === host.route)!);
 
-/** The placeholder's width against the input's content box, and what is drawn over its right edge. */
-function read(page: Page, selector: string) {
-  return page.evaluate((sel) => {
-    const input = document.querySelector<HTMLInputElement>(sel)!;
+/**
+ * The placeholder's width against the input's content box, and what is drawn over its right edge.
+ * Read through the locator, which waits for the field: the commanders page draws it again after
+ * a fill, and a bare querySelector in that gap found nothing (MtgEngine#624).
+ */
+function read(field: Locator) {
+  return field.evaluate((input: HTMLInputElement) => {
     const style = getComputedStyle(input);
     const box = input.getBoundingClientRect();
     const px = (v: string) => parseFloat(v) || 0;
@@ -75,7 +78,7 @@ function read(page: Page, selector: string) {
       covers,
       overflow: document.documentElement.scrollWidth - window.innerWidth,
     };
-  }, selector);
+  });
 }
 
 for (const host of HOSTS) {
@@ -92,7 +95,7 @@ for (const host of HOSTS) {
       const at = `${host.name} at ${scale * 100}%`;
 
       await input.fill('');
-      const empty = await read(page, host.field);
+      const empty = await read(input);
       if (scale === 1) {
         expect(
           empty.text,
@@ -108,7 +111,7 @@ for (const host of HOSTS) {
       // With a value typed the clear button joins the buttons the text must stay clear of.
       await input.fill(LONG_VALUE);
       await settle(page);
-      const typed = await read(page, host.field);
+      const typed = await read(input);
       expect(typed.covers.length, `buttons drawn over the field at ${at}`).toBeGreaterThan(0);
       for (const c of typed.covers) {
         expect(
