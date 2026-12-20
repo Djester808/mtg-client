@@ -132,7 +132,7 @@
 }
 
 .report-actions {
-  @include dialog-actions;
+  @include dialog-actions-pair;
 }
 
 .report-cancel,

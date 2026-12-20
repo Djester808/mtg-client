@@ -83,10 +83,21 @@
               <button
                 class="delete-post-btn"
                 *ngIf="(username$ | async) === post.authorUsername"
-                (click)="deletePost(post.id)"
+                (click)="askDeletePost(post.id)"
               >
                 <i class="bi bi-trash3"></i> Delete Post
               </button>
+
+              <!-- Delete asks first: a deleted post cannot be brought back. -->
+              <app-confirm-dialog
+                *ngIf="deletePostTarget as target"
+                heading="Delete post?"
+                [subject]="post.deckName"
+                message="This post and its comments will be removed for everyone. This cannot be undone."
+                confirmLabel="Delete post"
+                (confirmed)="confirmDeletePost(target)"
+                (cancelled)="cancelDeletePost()"
+              ></app-confirm-dialog>
 
               <app-content-menu
                 *ngIf="(isLoggedIn$ | async) && (username$ | async) !== post.authorUsername"
