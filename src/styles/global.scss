@@ -2601,8 +2601,9 @@ app-deck-detail {
   .detail-header {
     @include detail-header;
     // Denser than the collection header: this one also hosts tags and the format menu.
+    // Its side inset stays the page gutter, the board's below it too (MtgEngine#599).
     gap: 16px;
-    padding: 14px 28px;
+    padding: 14px var(--page-x);
   }
 
   .header-spacer {
@@ -2996,14 +2997,16 @@ app-deck-detail {
     // No top padding: it sits above the sticky filter bar and sticky pins to the content
     // box, so the bar would hold 20px low and card art would scroll through the strip.
     // The board row carries that space instead (see .board-row).
-    padding: 0 24px 64px;
+    // The sides are the page gutter in every view and at every width, so the board tabs,
+    // the filter bar and the cards start where the header's back button does (MtgEngine#599).
+    padding: 0 var(--page-x) 64px;
 
     // With the search panel open beside it, that right-hand gutter is the strip of empty
     // board people read as a gap between the deck and the panel. Only the card groups
     // give it up: taking it off the area itself stripped the filter bar's padding too,
     // which left the bar's controls jammed against the panel.
     &.is-panel-open .groups-list {
-      margin-right: -24px;
+      margin-right: calc(-1 * var(--page-x));
     }
 
     // The last 6px of that strip is the scrollbar, which sits *outside* the scrollport
@@ -3039,23 +3042,6 @@ app-deck-detail {
       border-radius: 3px;
     }
 
-    &.is-list {
-      padding-inline: 0;
-
-      .filter-bar {
-        padding-inline: 24px;
-      }
-      .group-header {
-        padding-inline: 24px;
-      }
-      .empty-state {
-        padding-inline: 24px;
-      }
-      .loading-state {
-        padding-inline: 24px;
-      }
-    }
-
     &.is-search-drop {
       outline: 2px dashed rgba(184, 0, 224, 0.45);
       outline-offset: -4px;
@@ -3083,8 +3069,8 @@ app-deck-detail {
     --cgf-sticky-top: var(--deck-head-h, 74px);
     margin-bottom: 0;
     // Full board width, controls inset by the gutter — see .board-row above.
-    margin-inline: -24px;
-    padding: 10px 24px 12px;
+    margin-inline: calc(-1 * var(--page-x));
+    padding: 10px var(--page-x) 12px;
   }
 
   // ---- Swap mode (Arena-style: search fills the board, deck as a side list) ----
@@ -3306,7 +3292,9 @@ app-deck-detail {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 7px 24px;
+    // The board's padding is the page gutter, so a row insets only as far as the group
+    // heading above it: thumbnail and heading label share one edge (MtgEngine#599).
+    padding: 7px var(--space-2);
     border-radius: 0;
     transition:
       background 0.15s,
@@ -5249,8 +5237,8 @@ app-deck-detail {
   // The filter bar carries the same pair inside its own rule below — a class selector
   // there outranks an element one here, and its `padding` shorthand would win.
   .board-row {
-    margin-inline: -24px;
-    padding-inline: 24px;
+    margin-inline: calc(-1 * var(--page-x));
+    padding-inline: var(--page-x);
   }
 
   .board-row {
@@ -6797,12 +6785,8 @@ app-collection-detail .card-tile {
 
   // ---- Deck list view fits the screen ----
   //
-  // The full-bleed trick (-24px margins against a 24px page gutter) overflows once the
-  // phone gutter is smaller than 24.
-  app-deck-detail .board-row {
-    margin-inline: 0;
-    padding-inline: 0;
-  }
+  // The board's gutter is the page's `--page-x` at every width (MtgEngine#599), so the
+  // full-bleed bands bleed by exactly the phone gutter and nothing hangs past the screen.
 
   // Free view's toolbar sits AFTER the filter bar in the DOM, so its Save / Reset /
   // Display row rendered below the filter chips while list view keeps those controls
@@ -6813,17 +6797,6 @@ app-collection-detail .card-tile {
   app-deck-detail .groups-area {
     display: flex;
     flex-direction: column;
-
-    // The area kept the desktop's 24px-a-side gutter, and every child pads itself again
-    // inside it: the board tabs were 305px of a 375px screen and their divider stopped
-    // short of both edges, which is what reads as "not stretching". The area goes edge to
-    // edge and each child owns its inset — 0 for the tab row so its rule spans the
-    // screen, 8px for the bar and the card groups.
-    padding-inline: 0;
-
-    > .groups-list {
-      padding-inline: 8px;
-    }
 
     > .board-row {
       order: 1;
@@ -6941,9 +6914,6 @@ app-collection-detail .card-tile {
     }
   }
 
-  // The bar hung 24px off the left edge: the deck gives it the same full-bleed
-  // margin-inline pair as .board-row (widen by the gutter, pad the controls back in).
-  // The phone gutter is smaller than 24, so the bleed was pure overhang.
   app-deck-detail app-card-grid-filters.filter-bar {
     // Not sticky on phones. The component pins itself at --cgf-sticky-top: 74px — the
     // measured height of the DESKTOP board-row — but the mobile board-row is taller, so
@@ -6951,21 +6921,6 @@ app-collection-detail .card-tile {
     // costs sticky filters while scrolling; it buys the whole bar actually visible.
     position: static !important;
     top: auto !important;
-    margin-inline: 0;
-    // Matches the card groups below it, now that .groups-area no longer spends 24px a
-    // side of its own: the bar's outer edge and theirs line up.
-    padding-inline: 8px;
-    max-width: 100%;
-  }
-
-  app-deck-detail .grid-area {
-    padding-inline: 8px;
-  }
-
-  // The board switch is a framed control, so it keeps the 8px gutter the filter bar and
-  // the card groups below it use: one left edge down the page.
-  app-deck-detail .board-row {
-    padding-inline: 8px;
   }
 
   // Free view keeps its horizontal pan — the column positions are the user's own saved
@@ -6994,13 +6949,11 @@ app-collection-detail .card-tile {
 
   // List rows: one line per card. Applies to every .card-row, not just the text-mode
   // .list-row variant — the image-mode row (thumb + name/type + mana + qty) is the one
-  // list view actually renders, and it was left with the desktop's 48px of horizontal
-  // padding, so its name and type were crushed to a few characters while the quantity
-  // controls sat off the right edge.
+  // list view actually renders, and its name and type were crushed to a few characters
+  // while the quantity controls sat off the right edge.
   //
   // Only the text column gives; the thumb, mana and controls keep their size.
   app-deck-detail .card-row {
-    padding-inline: 12px;
     gap: 8px;
 
     .card-info {
