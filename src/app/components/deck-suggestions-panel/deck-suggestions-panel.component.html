@@ -116,7 +116,7 @@
 <!-- Results (rendered during streaming too: provisional cards appear before the final event) -->
 <div class="sugg-results" *ngIf="suggestions" [class.is-provisional]="provisional && loading">
   <div class="sugg-category" *ngFor="let cat of categories">
-    <div class="sugg-cat-header" [style.--accent]="cat.accent">
+    <div class="sugg-cat-header" [style.--accent]="cat.accent" [style.--cat-tint]="cat.tint">
       <i class="bi" [ngClass]="cat.icon"></i>
       <span>{{ cat.label }}</span>
       <span class="sugg-cat-count">{{ cardsFor(cat.key).length }}</span>
