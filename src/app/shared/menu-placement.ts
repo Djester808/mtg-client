@@ -70,3 +70,13 @@ export function placeMenu(
   const top = Math.max(safe.top + edge, anchor.bottom + gap);
   return { left, top, maxHeight: Math.max(0, safe.bottom - edge - top), maxWidth, bottom: null };
 }
+
+/**
+ * The top of a command-bar popover (Filters, View): `start`, under its trigger, when the whole
+ * panel fits below it; otherwise lifted only as far as keeps its foot `edge` above the bottom
+ * of the screen, and never above `edge`, where a panel taller than the screen scrolls.
+ * Sized by the viewport, not by the room under the trigger (MtgEngine#406, #451).
+ */
+export function fitTop(start: number, height: number, viewport: number, edge = 8): number {
+  return Math.max(edge, Math.min(start, viewport - height - edge));
+}

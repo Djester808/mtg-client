@@ -376,6 +376,7 @@ describe('CollectionEffects — one request per card change', () => {
   let out: Action[];
   let sub: Subscription;
   let state: BehaviorSubject<unknown>;
+  let toast: { error: jasmine.Spy; show: jasmine.Spy };
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -404,10 +405,11 @@ describe('CollectionEffects — one request per card change', () => {
       },
     });
     const store = { select: (selector: (s: unknown) => unknown) => state.pipe(map(selector)) };
+    toast = { error: jasmine.createSpy('error'), show: jasmine.createSpy('show') };
     const effects = new CollectionEffects(
       new Actions(actions),
       TestBed.inject(CollectionApiService),
-      { error: () => undefined, show: () => undefined } as never,
+      toast as never,
       store as never,
       { url: '/collection/col-1' } as never,
     );
@@ -429,6 +431,8 @@ describe('CollectionEffects — one request per card change', () => {
       out.push(a);
       actions.next(a);
     });
+    // A dispatch:false effect hands back what it heard, so it must not feed the stream.
+    sub.add(effects.notifyTransferSuccess$.subscribe());
   });
   afterEach(() => sub.unsubscribe());
 
@@ -467,6 +471,7 @@ describe('CollectionEffects — one request per card change', () => {
         cardId: 'a',
         request: { targetCollectionId: 'col-2' },
         targetName: 'Other',
+        cardName: 'Lightning Bolt',
       }),
       'POST',
       '/api/collections/col-1/cards/a/move',
@@ -538,12 +543,52 @@ describe('CollectionEffects — one request per card change', () => {
         cardId: 'a',
         request: { targetCollectionId },
         targetName: 'Other',
+        cardName: 'Lightning Bolt',
       }),
     );
     http
       .expectOne('/api/collections/col-1/cards/a/move')
       .flush({ target: row, sourceRemainder: null, summary });
   };
+
+  // MtgEngine#441: a move says what moved where once, in the undo banner, and never also in
+  // a toast that covers the header's way back to Collections.
+  it('names the card and destination of a single move in its undo banner, with no toast', () => {
+    const accept = spyOn(TestBed.inject(CollectionUndoService), 'accept');
+    move('col-2');
+    expect(accept.calls.mostRecent().args[2]).toBe('Moved Lightning Bolt to Other');
+    expect(out.some((a) => a.type === CollectionActions.moveCardSuccess.type)).toBeTrue();
+    expect(toast.show).not.toHaveBeenCalled();
+  });
+
+  it('shows no toast beside the undo banner after a bulk move', () => {
+    moveMany('col-2');
+    expect(out.some((a) => a.type === CollectionActions.moveCardsSuccess.type)).toBeTrue();
+    expect(toast.show).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('still confirms a merge in a toast', () => {
+    actions.next(
+      CollectionActions.mergeCollectionsSuccess({
+        sourceCollectionId: 'col-1',
+        targetName: 'Other',
+        result: { cardsMoved: 1, cardsFolded: 1, copiesTransferred: 3 } as never,
+      }),
+    );
+    expect(toast.show).toHaveBeenCalledOnceWith('Merged 3 copies (2 cards) into Other', 'success');
+    actions.next(
+      CollectionActions.mergeCollectionsSuccess({
+        sourceCollectionId: 'col-1',
+        targetName: 'Other',
+        result: { cardsMoved: 1, cardsFolded: 0, copiesTransferred: 1 } as never,
+      }),
+    );
+    expect(toast.show.calls.mostRecent().args).toEqual([
+      'Merged 1 copy (1 card) into Other',
+      'success',
+    ]);
+  });
 
   it('does not re-read the collection list after a move into a collection it lists', () => {
     move('col-2');
@@ -568,31 +613,59 @@ describe('CollectionEffects — one request per card change', () => {
   });
 
   // MtgEngine#339: a bulk move follows the single-move rule, so it is one request too.
-  const moveMany = (targetCollectionId: string) => {
+  const moveMany = (targetCollectionId: string, cardIds = ['a', 'b']) => {
     actions.next(
       CollectionActions.moveCards({
         collectionId: 'col-1',
-        cardIds: ['a', 'b'],
+        cardIds,
         targetCollectionId,
         targetName: 'Other',
       }),
     );
-    http.expectOne('/api/collections/col-1/cards/move').flush({
-      cardsMoved: 2,
+    const move = http.expectOne('/api/collections/col-1/cards/move');
+    expect(move.request.body).toEqual({ targetCollectionId, cardIds });
+    move.flush({
+      cardsMoved: cardIds.length,
       cardsFolded: 0,
-      copiesTransferred: 2,
-      removedCardIds: ['a', 'b'],
+      copiesTransferred: cardIds.length,
+      removedCardIds: cardIds,
       summary,
     });
   };
 
   it('sends one request for a bulk move into a collection it lists', () => {
+    const accept = spyOn(TestBed.inject(CollectionUndoService), 'accept');
     moveMany('col-2');
+    expect(accept.calls.mostRecent().args[2]).toBe('Moved 2 cards to Other');
     expect(listReads().length).toBe(0);
     expect(pageQueries().length).toBe(0);
     http.verify();
   });
 
+  it('identifies the affected binder and provides a readable reason on move failure', () => {
+    actions.next(
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        cardIds: ['a'],
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+      }),
+    );
+    http
+      .expectOne('/api/collections/col-1/cards/move')
+      .flush({ detail: 'Choose another destination.' }, { status: 409, statusText: 'Conflict' });
+    expect(out).toContain(
+      CollectionActions.moveCardsFailure({
+        collectionId: 'col-1',
+        error: 'Choose another destination.',
+      }),
+    );
+  });
+  it('uses a singular Undo label for one selected row', () => {
+    const accept = spyOn(TestBed.inject(CollectionUndoService), 'accept');
+    moveMany('col-2', ['a']);
+    expect(accept.calls.mostRecent().args[2]).toBe('Moved 1 card to Other');
+  });
   it('names the target of a bulk move on its success, for the list counts', () => {
     moveMany('col-2');
     const done = out.find((a) => a.type === CollectionActions.moveCardsSuccess.type);

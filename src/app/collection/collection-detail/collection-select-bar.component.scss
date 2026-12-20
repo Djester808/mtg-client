@@ -1,25 +1,92 @@
 @use '../../../styles/controls' as *;
 
+// Keep a real flex slot for the dock so the grid and pager end above it.
+:host {
+  position: sticky;
+  bottom: 0;
+  z-index: 60;
+  flex: none;
+  align-self: center;
+  width: min(820px, 100% - 16px);
+  max-height: 45dvh;
+  overflow: auto;
+  padding: 8px 8px max(8px, var(--safe-bottom));
+  background: var(--ctl-popover-bg);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--ctl-popover-radius);
+  box-shadow: var(--ctl-popover-shadow);
+  container: selection / inline-size;
+  font-size: calc(16px * var(--text-scale, 1));
+}
+
+// Rises from the bottom at every width, phones included; reduced motion shows it at once.
+@media (prefers-reduced-motion: no-preference) {
+  :host {
+    animation: dock-in var(--dur-bar) var(--ease-out);
+  }
+}
+
+@keyframes dock-in {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+.selection-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .select-count {
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(13px * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-text);
-  white-space: nowrap;
+  line-height: 1.2;
+  color: var(--text-primary);
 }
 
 .select-fill {
   flex: 1;
 }
 
-// A bar's actions are buttons, never borderless links: "Move to…" as bare text read as
-// nothing (MtgEngine#364). Quiet is for popovers and sheets only.
-.select-link {
+button {
   @include ctl-button;
+  &:disabled {
+    opacity: 0.62;
+  }
+}
+.select-done {
+  @include ctl-button(primary);
 }
 
-.select-move-btn {
-  @include ctl-button(primary);
+@container selection (max-width: 46em) {
+  .selection-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 0.75fr);
+  }
+  .select-fill {
+    display: none;
+  }
+  button,
+  .select-done {
+    min-width: 0;
+    padding: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.15;
+  }
+}
+
+@container selection (max-width: 20em) {
+  .selection-controls {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .select-count,
+  .select-done {
+    grid-column: 1 / -1;
+  }
+  .select-count {
+    text-align: center;
+  }
 }

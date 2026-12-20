@@ -18,6 +18,75 @@ const route = {
 };
 const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8');
 
+test('bulk picker keeps keyboard focus through Cancel, confirmation and named Undo', async ({
+  page,
+  context,
+}, info) => {
+  const phone = info.project.name === 'se-375';
+  test.skip(!phone && info.project.name !== 'desktop-1280', 'narrow phone and desktop');
+  if (phone) await page.setViewportSize({ width: 320, height: 568 });
+  await answerDetail(page);
+  await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
+  const destinations = Array.from({ length: 9 }, (_, i) => ({
+    id: 'target-' + i,
+    name: i === 8 ? 'Trade binder' : 'Box ' + i,
+    cardCount: i,
+  }));
+  await page.route('**/api/collections', (r) =>
+    r.fulfill({ json: [{ id: BINDER, name: 'Source' }, ...destinations] }),
+  );
+  await page.route('**/api/collections/*/cards/move', (r) =>
+    r.fulfill({
+      headers: {
+        'X-Compleat-Undo': 'restore',
+        'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
+        'X-Compleat-Undo-Collections': BINDER,
+        'X-Compleat-Undo-Kind': 'move',
+      },
+      json: { removedCardIds: r.request().postDataJSON().cardIds, copiesTransferred: 1 },
+    }),
+  );
+  const api = await openRoute(page, context, route);
+  if (phone)
+    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  const move = page.locator('.select-move-btn');
+  await move.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Move 1 card' });
+  // Nine destinations: focus starts in the search box, not on the icon-only Close (MtgEngine#82).
+  const search = dialog.getByRole('textbox', { name: 'Search collections' });
+  await expect(search).toBeFocused();
+  await search.press('Shift+Tab');
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await expect(close).toBeFocused();
+  await close.press('Shift+Tab');
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeFocused();
+  await cancel.press('Enter');
+  await expect(move).toBeFocused();
+  await move.press('Enter');
+  await search.press('Escape');
+  await expect(move).toBeFocused();
+  await move.press('Enter');
+  await expect(dialog.getByRole('radio')).toHaveCount(9);
+  await search.fill('trade');
+  await search.press('Tab');
+  await page.keyboard.press('Space');
+  const confirm = dialog.getByRole('button', { name: 'Move to Trade binder' });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await confirm.press('Enter');
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeFocused();
+  const undo = page.locator('.collection-undo-banner');
+  await expect(undo).toContainText('Moved 1 card to Trade binder');
+  await expect(undo.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
+  const banner = (await undo.boundingBox())!;
+  expect(banner.y + banner.height).toBeLessThan(
+    (await page.locator('.select-bar').boundingBox())!.y,
+  );
+  noUnansweredApi(api);
+});
+
 /** Page-specific requests, including the hover prefetch when a resize moves a tile under the pointer. */
 async function answerDetail(page: Page): Promise<void> {
   const json = (body: string) => ({ contentType: 'application/json', body });
@@ -241,10 +310,11 @@ test('summarizes View, keeps the sort while grouped and returns keyboard focus',
   await trigger.press('Enter');
   const view = page.getByRole('dialog', { name: 'View', exact: true });
   await expect(view.getByRole('button', { name: 'List', exact: true })).toBeFocused();
-  const sort = view.getByRole('combobox', { name: 'Sort by', exact: true });
+  const sort = view.getByRole('combobox', { name: /^Sort by:/ });
   const direction = view.getByRole('button', { name: /Sort direction/ });
-  await expect(sort.locator('option')).toHaveCount(7);
-  await sort.selectOption('rarity');
+  await sort.click();
+  await expect(view.getByRole('listbox').getByRole('option')).toHaveCount(7);
+  await view.getByRole('option', { name: 'Rarity', exact: true }).click();
   await direction.click();
   await expect(trigger).toContainText('Grid · Rarity ↓');
   const group = view.getByRole('combobox', { name: /^Group by:/ });

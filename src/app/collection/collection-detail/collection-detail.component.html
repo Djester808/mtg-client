@@ -102,6 +102,7 @@
     <!-- Card grid area -->
     <div
       class="grid-area"
+      (focusin)="revealSelection($event)"
       [class.is-panel-open]="showSearchPanel"
       *ngIf="!swapMode || (load$ | async)?.failure"
       [style.--card-zoom]="zoomLevel"
@@ -144,6 +145,7 @@
             [text]="textStyle"
             [zoom]="zoomLevel"
             [merged]="groupSameCard"
+            [building]="swapMode"
             (layoutChange)="setLayout($event)"
             (groupChange)="setGroupMode($event)"
             (sortChange)="filters.setSort($event); onFiltersChanged()"
@@ -157,6 +159,7 @@
           ></app-collection-view>
           <button
             cgfView
+            #selectToggle
             class="collection-select"
             type="button"
             [attr.aria-pressed]="moves.selectMode"
@@ -256,6 +259,7 @@
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [class.is-selectable]="moves.selectMode"
                   [class.is-selected]="moves.selectMode && moves.isSelected(card)"
+                  [attr.aria-pressed]="moves.selectMode ? moves.isSelected(card) : null"
                   (click)="moves.selectMode ? moves.toggleSelected(card, $event) : openCard(card)"
                   (mouseenter)="onCardHover(card)"
                   (mouseleave)="onCardLeave()"
@@ -478,18 +482,22 @@
     class="select-bar"
     *ngIf="moves.selectMode && collection() as selCol"
     [count]="moves.selectedIds.size"
+    [total]="filteredCards(selCol).length"
     (selectAll)="moves.selectAll(filteredCards(selCol))"
     (clear)="moves.clearSelection()"
     (move)="moves.openBulkMove()"
     (edit)="bulkDetailsOpen = true"
-    (done)="moves.toggleSelectMode()"
+    (done)="leaveSelection()"
   />
 
   <!-- Bulk move dialog — same picker as the single-card move. -->
   <app-collection-picker-dialog
     *ngIf="moves.bulkMoveOpen"
-    heading="Move Cards"
-    [lead]="moves.bulkMoveLead"
+    [bulk]="true"
+    [heading]="moves.bulkMoveHeading"
+    [busy]="moves.moveBusy"
+    [error]="moves.moveError"
+    lead="Choose where these copies go."
     [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"
     emptyText="You need another collection to move these cards to."
@@ -519,6 +527,8 @@
   [open]="bulkDetailsOpen"
   [collectionId]="toolsCollection.id"
   [selectedIds]="moves.selectedIds"
+  [cards]="toolsCollection.cards"
+  (applied)="moves.clearSelection()"
   (closed)="bulkDetailsOpen = false"
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />
