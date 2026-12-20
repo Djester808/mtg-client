@@ -52,17 +52,19 @@
       </div>
     </header>
     @if (p.variants.length) {
-      <nav class="page-links" aria-label="Explore views">
+      <nav class="view-links" aria-label="Explore views">
         <a
           [routerLink]="['/explore/commanders', p.subject.oracleId]"
           [queryParams]="{ variant: p.variant }"
           [class.selected]="p.kind === 'commander'"
+          [attr.aria-current]="p.kind === 'commander' ? 'page' : null"
           >Recommendations</a
         >
         <a
           [routerLink]="['/explore/commanders', p.subject.oracleId, 'average']"
           [queryParams]="{ variant: p.variant }"
           [class.selected]="p.kind === 'average'"
+          [attr.aria-current]="p.kind === 'average' ? 'page' : null"
           >Average deck</a
         >
       </nav>
