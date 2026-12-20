@@ -25,6 +25,6 @@
 .copy-language-counts {
   display: block;
   color: var(--text-secondary);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   margin-top: 6px;
 }

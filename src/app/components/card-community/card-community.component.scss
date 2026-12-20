@@ -1,4 +1,4 @@
-@use '../../../styles/preferences' as *;
+@use '../../../styles/controls' as *;
 :host {
   display: block;
   min-width: 0;
@@ -15,14 +15,16 @@ h4 {
   color: var(--text-primary);
   font-family: var(--font-display);
 }
+// The source drops under the title when both do not fit (320 px, large text, a wide face).
 h3 {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
   font-size: calc(13px * var(--text-scale, 1));
 }
 small {
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 400;
   color: var(--text-secondary);
 }
@@ -44,8 +46,10 @@ a {
 p {
   line-height: 1.5;
 }
+// The shared button, like the modal's other actions (MtgEngine#563): sentence case, the
+// control label, --ctl-h tall.
 button {
-  @include preferences-action;
+  @include ctl-button;
 }
 .community-open {
   justify-content: flex-start;

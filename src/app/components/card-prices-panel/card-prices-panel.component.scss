@@ -1,3 +1,4 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 
 :host {
@@ -14,26 +15,42 @@
   color: var(--text-dim);
 }
 
+// A printing's set code is a caption too; the number, foil price and footnotes sit at the
+// type floor, never under it (MtgEngine#556).
+.price-row-set {
+  @include ctl-caption;
+}
+
+.price-row-num,
+.price-row-foil,
+.prices-empty,
+.prices-source {
+  font-family: var(--font-body);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+
 // ---- Current prices ----------------------------------------
 
-// Top-down, lineless: one marketplace per row, label and value in shared columns
-// (subgrid keeps them aligned across rows) with no rules, boxes or dividers. Hover is a
-// soft wash rather than a border, so nothing draws a line.
+// Top-down, lineless: one marketplace per row with no rules, boxes or dividers. Every row is
+// as wide as the widest, so the values share one right edge. When a label and its value do
+// not fit beside each other in the sheet (320 px, large text, a wide face), the value wraps
+// under its label instead of running past the edge. Hover is a soft wash rather than a
+// border, so nothing draws a line.
 .price-grid {
   display: grid;
-  grid-template-columns: max-content max-content;
-  align-items: baseline;
+  grid-template-columns: minmax(0, max-content);
   row-gap: 1px;
-  column-gap: 20px;
 }
 
 .price-cell {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: baseline;
+  column-gap: 20px;
+  // The hover wash stays inside the panel, as History's rows do: a negative margin bled 6 px
+  // past its edge and the sheet scrolled sideways once a row took the full width.
   padding: 3px 6px;
-  margin: 0 -6px;
   border-radius: 4px;
   text-decoration: none;
   transition: background 0.12s;
@@ -58,51 +75,61 @@
   font-weight: 600;
   color: var(--accent-text);
   font-variant-numeric: tabular-nums;
-  justify-self: end;
 }
 
 // ---- Range filters -----------------------------------------
 
-.range-row {
+// The section title with the table toggle at its end, so the toggle never sits alone on a
+// line under a range that took the rest of it.
+.history-head {
   display: flex;
   align-items: center;
-  gap: 3px;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.range-btn {
-  background: none;
-  border: 1px solid var(--border-dim);
-  border-radius: 4px;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-family: var(--font-body);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 600;
-  padding: 2px 8px;
-  transition:
-    color 0.12s,
-    border-color 0.12s,
-    background 0.12s;
+// Where the range steps down, in `ch` of the option font: the widest label ("30D") is at most
+// 3.3ch in Segoe UI and DejaVu Sans, at 100% and 200% text, and each option adds its 12px of
+// padding. Never under five 44px targets and the frame. Measured, MtgEngine#556 review.
+$range-row: max(16.5ch + 70px, 226px);
 
-  &:hover:not(.is-active) {
-    color: var(--text-secondary);
-    border-color: var(--border-subtle);
-  }
+// The size container the step asks about. Its font is the option label's, so a `ch` here is
+// a `ch` of what the options draw.
+.range-box {
+  container: price-range / inline-size;
+  @include ctl-label;
+}
 
-  &.is-active {
-    color: var(--accent-text);
-    border-color: var(--gold-dim);
-    background: var(--gold-glow);
+.range-group {
+  @include ctl-segmented;
+  --seg-count: 5;
+  width: max-content;
+  max-width: 100%;
+
+  > button {
+    padding-inline: var(--ctl-pad-x-tight);
+    white-space: nowrap;
   }
 }
 
-.range-fill {
-  flex: 1;
+// On a line as narrow as a phone's the range fills it, as the board switch does.
+@container price-range (width < #{$bp-phone}) {
+  .range-group {
+    width: 100%;
+  }
+}
+
+// The five do not fit in a row (large text on a phone): one a line, never a pan.
+@container price-range (width < #{$range-row}) {
+  .range-group {
+    @include ctl-segmented-stacked;
+  }
 }
 
 .view-btn {
-  padding: 2px 7px;
-  font-size: calc(11px * var(--text-scale, 1));
+  @include ctl-button;
+  @include ctl-square;
+  font-size: var(--ctl-glyph-size);
 }
 
 // ---- All printings -----------------------------------------
@@ -113,10 +140,13 @@
   gap: 3px;
 }
 
+// Wraps at large text on a phone: the prices and the link move to a second line rather
+// than running past the sheet.
 .price-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   padding: 5px 10px;
   background: var(--bg-raised);
   border-radius: 5px;
@@ -140,17 +170,11 @@
 }
 
 .price-row-set {
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
 
 .price-row-num,
 .price-row-foil {
-  font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
@@ -186,14 +210,10 @@
 // ---- Footnotes ---------------------------------------------
 
 .prices-empty {
-  font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
   font-style: italic;
   color: var(--text-dim);
 }
 
 .prices-source {
-  font-family: var(--font-body);
-  font-size: calc(10px * var(--text-scale, 1));
   color: var(--text-dim);
 }
