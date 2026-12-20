@@ -1,4 +1,4 @@
-import { drawScanFrame, readAccent } from './scan-overlay';
+import { drawScanFrame, readAccent, watchAccent } from './scan-overlay';
 
 // MtgEngine#568: the frame drawn over the camera takes its colour from the stylesheet's `--accent`
 // instead of a gold of its own. These draw onto a real canvas and read the pixels back.
@@ -42,6 +42,70 @@ describe('scan frame overlay', () => {
     it('falls back to the system highlight when no --accent is defined', () => {
       host.style.setProperty('--accent', 'initial');
       expect(readAccent(host)).toBe('Highlight');
+    });
+
+    // Forced colours replace the app's palette with the user's system colours, but a canvas is not
+    // recoloured: the frame has to ask for the system colour itself.
+    it('is the system highlight in forced colours, whatever --accent says', () => {
+      host.style.setProperty('--accent', ACCENT);
+      spyOn(window, 'matchMedia').and.callFake(
+        (q: string) => ({ matches: q === '(forced-colors: active)' }) as MediaQueryList,
+      );
+      expect(readAccent(host)).toBe('Highlight');
+    });
+  });
+
+  describe('watchAccent', () => {
+    let host: HTMLElement;
+    let queries: Map<string, { matches: boolean; fire: () => void; listeners: Set<() => void> }>;
+    beforeEach(() => {
+      host = document.createElement('div');
+      host.style.setProperty('--accent', ACCENT);
+      document.body.appendChild(host);
+      queries = new Map();
+      spyOn(window, 'matchMedia').and.callFake((q: string) => {
+        if (!queries.has(q)) {
+          const listeners = new Set<() => void>();
+          queries.set(q, { matches: false, listeners, fire: () => listeners.forEach((l) => l()) });
+        }
+        const entry = queries.get(q)!;
+        return {
+          get matches() {
+            return entry.matches;
+          },
+          addEventListener: (_: string, l: () => void) => entry.listeners.add(l),
+          removeEventListener: (_: string, l: () => void) => entry.listeners.delete(l),
+        } as unknown as MediaQueryList;
+      });
+    });
+    afterEach(() => host.remove());
+
+    it('hands over the system highlight when forced colours switch on, and the accent when off', () => {
+      const seen: string[] = [];
+      watchAccent(host, (c) => seen.push(c));
+      const forced = queries.get('(forced-colors: active)')!;
+      forced.matches = true;
+      forced.fire();
+      forced.matches = false;
+      forced.fire();
+      expect(seen).toEqual(['Highlight', ACCENT]);
+    });
+
+    it('re-reads the accent when the colour scheme flips', () => {
+      const seen: string[] = [];
+      watchAccent(host, (c) => seen.push(c));
+      host.style.setProperty('--accent', 'rgb(1, 2, 3)');
+      queries.get('(prefers-color-scheme: dark)')!.fire();
+      expect(seen).toEqual(['rgb(1, 2, 3)']);
+    });
+
+    it('stops listening when told to, so a closed camera is not called back', () => {
+      const seen: string[] = [];
+      const stop = watchAccent(host, (c) => seen.push(c));
+      stop();
+      for (const q of queries.values()) q.fire();
+      expect(seen).toEqual([]);
+      for (const q of queries.values()) expect(q.listeners.size).toBe(0);
     });
   });
 

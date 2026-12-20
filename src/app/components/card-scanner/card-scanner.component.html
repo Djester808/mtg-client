@@ -142,7 +142,7 @@
             <img *ngIf="p.imageUriSmall" [src]="p.imageUriSmall" alt="" />
             <span class="printing-set">
               <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
-              {{ p.setCode | uppercase }}
+              {{ p | printingCode }}
             </span>
           </button>
         </div>

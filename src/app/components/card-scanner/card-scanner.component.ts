@@ -26,8 +26,8 @@ import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { LocationSelectComponent } from '../location-select/location-select.component';
 import { ScanTarget, ScannerSession } from './scanner-session';
-import { CardRegion, drawScanFrame, readAccent } from './scan-overlay';
-import { PrintingLabelPipe } from './printing-label.pipe';
+import { CardRegion, drawScanFrame, readAccent, watchAccent } from './scan-overlay';
+import { PrintingCodePipe, PrintingLabelPipe } from './printing-label.pipe';
 
 type ScanState = 'idle' | 'previewing' | 'result' | 'error';
 
@@ -63,6 +63,7 @@ const ALPHA = 0.25; // smoothing factor for bounding box
     DialogFocusDirective,
     LocationSelectComponent,
     PrintingLabelPipe,
+    PrintingCodePipe,
   ],
   providers: [ScannerSession],
   templateUrl: './card-scanner.component.html',
@@ -114,6 +115,7 @@ export class CardScannerComponent implements OnDestroy {
   private smoothed: CardRegion | null = null;
   /** The frame's colour: the stylesheet's `--accent`, read when the camera starts. */
   private accent = '';
+  private stopWatchingAccent: (() => void) | null = null;
   private stableCount = 0;
   private scanInFlight = false;
 
@@ -185,7 +187,10 @@ export class CardScannerComponent implements OnDestroy {
     this.detectCanvas.width = DW;
     this.detectCanvas.height = DH;
     this.detectCtx = this.detectCanvas.getContext('2d', { willReadFrequently: true })!;
-    this.accent = readAccent(this.overlayEl.nativeElement);
+    const overlay = this.overlayEl.nativeElement;
+    this.accent = readAccent(overlay);
+    this.stopWatchingAccent?.();
+    this.stopWatchingAccent = watchAccent(overlay, (accent) => (this.accent = accent));
   }
 
   private runDetectionLoop(): void {
@@ -556,6 +561,8 @@ export class CardScannerComponent implements OnDestroy {
 
   private stopCamera(): void {
     this.active = false;
+    this.stopWatchingAccent?.();
+    this.stopWatchingAccent = null;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

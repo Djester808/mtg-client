@@ -6,8 +6,9 @@ export interface CardRegion {
   h: number;
 }
 
-/** Drawn when the stylesheet defines no `--accent`: the user's own highlight colour. */
+/** Drawn when the stylesheet defines no `--accent`, and in forced colours: the user's own highlight colour. */
 const FALLBACK_ACCENT = 'Highlight';
+const FORCED_COLORS = '(forced-colors: active)';
 
 const PAD = 10; // room around the detected region
 const CORNER = 18; // length of each corner accent
@@ -19,7 +20,25 @@ const DASH = [10, 6];
  * in TypeScript, where it drifted from the app's palette once already (MtgEngine#568).
  */
 export function readAccent(el: Element): string {
+  // A canvas is not recoloured by forced colours, and `--accent` is the app's palette, which that
+  // mode replaces everywhere else with system colours: draw in the system highlight instead.
+  if (matchMedia(FORCED_COLORS).matches) return FALLBACK_ACCENT;
   return getComputedStyle(el).getPropertyValue('--accent').trim() || FALLBACK_ACCENT;
+}
+
+/**
+ * Calls `onChange` with the colour again when the user turns forced colours on or off, or flips the
+ * system light/dark scheme, while the camera is open. The frame loop never reads the style itself:
+ * it draws the colour handed to it, so a style read happens once per change, not once per frame.
+ * Returns the function that stops listening.
+ */
+export function watchAccent(el: Element, onChange: (accent: string) => void): () => void {
+  const queries = [matchMedia(FORCED_COLORS), matchMedia('(prefers-color-scheme: dark)')];
+  const update = () => onChange(readAccent(el));
+  for (const q of queries) q.addEventListener('change', update);
+  return () => {
+    for (const q of queries) q.removeEventListener('change', update);
+  };
 }
 
 /**

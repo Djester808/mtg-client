@@ -212,7 +212,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
   // MtgEngine#568: the thumb showed its set code as text and again as the picture's alt, so a
   // screen reader said "m11 M11". The picture is decorative; the button is named by the set's
   // name and the collector number, which are otherwise only in the tooltip.
-  it('names each printing by its set name and number, and hides the picture from a screen reader', fakeAsync(() => {
+  it('names each printing from its visible set code first (WCAG 2.5.3), and hides the picture from a screen reader', fakeAsync(() => {
     setup(() =>
       of([
         {
@@ -227,8 +227,12 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     scan();
 
     const thumb = el.querySelector<HTMLButtonElement>('.printing-thumb')!;
-    expect(thumb.getAttribute('aria-label')).toBe('Magic 2011 #149');
-    expect(thumb.title).toBe('Magic 2011 #149');
+    expect(thumb.getAttribute('aria-label')).toBe('M11, Magic 2011 #149');
+    expect(thumb.title).toBe('M11, Magic 2011 #149');
+    // Label in Name: the text the thumb shows starts its accessible name.
+    const shown = thumb.querySelector('.printing-set')!.textContent!.trim();
+    expect(shown).toBe('M11');
+    expect(thumb.getAttribute('aria-label')!.startsWith(shown)).toBeTrue();
     expect(thumb.querySelector('img:not(.set-icon)')!.getAttribute('alt')).toBe('');
   }));
 

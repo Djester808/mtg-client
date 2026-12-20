@@ -307,6 +307,7 @@ for (const size of SIZES.slice(0, 3)) {
       await page.evaluate((s) => {
         document.documentElement.style.setProperty('--text-scale', String(s));
         document.documentElement.style.setProperty('--font-body', "'DejaVu Sans'");
+        document.documentElement.style.setProperty('--font-display', "'DejaVu Sans'");
       }, scale);
       await page.getByRole('button', { name: 'Scan', exact: true }).click();
       const scanner = page.getByRole('dialog', { name: 'Scan Card' });
@@ -405,7 +406,7 @@ test('no text in the scanner is under the 12 px floor in the idle, camera and re
     timeout: 15000,
   });
   await expect(scanner.getByText('Select your printing:')).toBeVisible();
-  await expect(scanner.getByRole('button', { name: 'Magic 2011 #149' })).toBeVisible();
+  await expect(scanner.getByRole('button', { name: 'M11, Magic 2011 #149' })).toBeVisible();
   expect(await textUnderFloor(page), 'review').toEqual([]);
   noUnansweredApi(api);
 });
@@ -505,16 +506,28 @@ test('draws the camera frame in the accent and names each printing once', async 
   await scanner.getByRole('button', { name: 'Open Camera' }).click();
 
   await expect.poll(async () => (await framePixels(page)).opaque).toBeGreaterThan(0);
-  expect((await framePixels(page)).wrong, 'frame pixels not in --accent').toBe(0);
+  // Forced colours draw the system highlight instead (the next test), so the accent check is for
+  // every other project.
+  const forced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
+  if (!forced) expect((await framePixels(page)).wrong, 'frame pixels not in --accent').toBe(0);
 
   shutter.release();
   const strip = scanner.getByRole('group', { name: 'Select your printing' });
-  const chosen = strip.getByRole('button', { name: 'Magic 2011 #149' });
-  await expect(chosen).toHaveAccessibleName('Magic 2011 #149');
+  const chosen = strip.getByRole('button', { name: 'M11, Magic 2011 #149' });
+  await expect(chosen).toHaveAccessibleName('M11, Magic 2011 #149');
   await expect(chosen).toHaveAttribute('aria-pressed', 'true');
-  await expect(strip.getByRole('button', { name: `${longSet} #1234` })).toBeVisible();
-  // The set code is shown as text but never read out as well as the name.
-  await expect(strip.getByRole('button', { name: /m11/i })).toHaveCount(0);
+  await expect(strip.getByRole('button', { name: `CLB, ${longSet} #1234` })).toBeVisible();
+  // WCAG 2.5.3 Label in Name: the set code each thumb shows is the start of its accessible name,
+  // so a speech-input user who says "click M11" reaches it. Checked on every thumb.
+  const thumbs = await strip.getByRole('button').all();
+  expect(thumbs.length).toBe(printingsWithArt.length);
+  for (const thumb of thumbs) {
+    const shown = ((await thumb.locator('.printing-set').innerText()) ?? '').trim();
+    expect(shown).toMatch(/^[A-Z0-9]+$/);
+    const name = await thumb.evaluate((b) => b.getAttribute('aria-label') ?? '');
+    expect(name.startsWith(shown), `"${name}" starts with the visible "${shown}"`).toBe(true);
+    await expect(thumb).toHaveAccessibleName(new RegExp('^' + shown));
+  }
   noUnansweredApi(api);
 });
 
@@ -574,7 +587,66 @@ for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[3]]) {
           .evaluate(
             (b) => getComputedStyle(b).boxShadow + '|' + getComputedStyle(b).borderTopWidth,
           );
-      expect(await edge('Magic 2011 #149')).not.toBe(await edge('Limited Edition Alpha #161'));
+      expect(await edge('M11, Magic 2011 #149')).not.toBe(
+        await edge('LEA, Limited Edition Alpha #161'),
+      );
     });
   }
 }
+
+// MtgEngine#568: a canvas is not recoloured by forced colours, so the frame asks for the system
+// highlight itself; and the chosen thumb's 2 px edge has to stay drawn when the shadow is dropped.
+test('in forced colours the camera frame is the system highlight and the chosen thumb keeps its edge', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.addInitScript(fakeCamera);
+  const shutter = new Shutter();
+  await answer(page, [], shutter);
+  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printingsWithArt }));
+  const api = await openRoute(page, context, route);
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  const scanner = page.getByRole('dialog', { name: 'Scan Card' });
+  await scanner.getByRole('button', { name: 'Open Camera' }).click();
+
+  await expect.poll(async () => (await framePixels(page)).opaque).toBeGreaterThan(0);
+  // framePixels counts pixels that are not --accent: in forced colours every one of them is the
+  // highlight instead, so none is the accent and all of them are one and the same colour.
+  const drawn = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.overlay-canvas')!;
+    const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    swatch.fillStyle = 'Highlight';
+    swatch.fillRect(0, 0, 1, 1);
+    const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data;
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let opaque = 0;
+    let highlight = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] !== 255) continue;
+      opaque++;
+      if (data[i] === r && data[i + 1] === g && data[i + 2] === b) highlight++;
+    }
+    return { opaque, highlight };
+  });
+  expect(drawn.opaque).toBeGreaterThan(0);
+  expect(drawn.highlight, 'opaque frame pixels in the system highlight').toBe(drawn.opaque);
+
+  shutter.release();
+  const chosen = scanner
+    .getByRole('group', { name: 'Select your printing' })
+    .getByRole('button', { name: 'M11, Magic 2011 #149' });
+  const edge = await chosen.evaluate((b) => {
+    const cs = getComputedStyle(b);
+    return {
+      border: parseFloat(cs.borderTopWidth),
+      outline: parseFloat(cs.outlineWidth),
+      outlineStyle: cs.outlineStyle,
+      borderColor: cs.borderTopColor,
+      outlineColor: cs.outlineColor,
+    };
+  });
+  expect(edge.border + (edge.outlineStyle === 'none' ? 0 : edge.outline)).toBeGreaterThanOrEqual(3);
+  expect(edge.borderColor).toBe(edge.outlineColor);
+  noUnansweredApi(api);
+});
