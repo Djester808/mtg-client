@@ -128,6 +128,22 @@
   }
 }
 
+/// A bar pinned over content that scrolls under it, in forced colours (MtgEngine#576). The mode
+/// drops every `background-image` (a fade to clear) and keeps the alpha of a `background-color`
+/// (a 0.9 tint), so the bar stayed see-through and the list read through its controls. It is
+/// Canvas instead, opaque, with a one-pixel edge in the text colour on the side the content
+/// meets, the cue that needs no colour. A bar pinned under another one passes no edge. Include
+/// it in the bar's own rule, after its background; system colours only, so no opt-out.
+@mixin bar-opaque-forced($edge: null) {
+  @media (forced-colors: active) {
+    background: Canvas;
+
+    @if $edge {
+      border-#{$edge}: 1px solid CanvasText;
+    }
+  }
+}
+
 /// The on state: accent fill. A button reaches it through `aria-pressed='true'`; a control
 /// that marks its choice with a class of its own (the shared filter chips' `.is-active`)
 /// includes this under that class.
