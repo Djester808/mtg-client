@@ -52,10 +52,12 @@ $short-row: 39ch;
   font-variant-numeric: tabular-nums;
 }
 
-// On a line of its own as narrow as a phone's, the switch fills the line: a frame that
-// stops short of the edge reads as mis-sized. Wider than this it keeps its own width, so a
-// desktop board does not get a 1,000px switch.
-@container board-switch (width < 80ch) {
+// On a line as narrow as a phone's (a phone, or the swap view's side list), the switch fills
+// the line: a frame that stops short of the edge reads as mis-sized. Wider than this it keeps
+// its own width, so a desktop board does not get a 1,000px switch. In px, not ch: a ch
+// threshold tripped on the 1280px desktop line in DejaVu Sans or at 200% text, so the same
+// screen drew a content-width switch in one face and a stretched one in the other.
+@container board-switch (width < #{$bp-phone}) {
   .board-tabs {
     width: 100%;
   }

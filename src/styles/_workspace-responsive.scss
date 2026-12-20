@@ -445,7 +445,7 @@
   }
 
   // Short landscape windows scroll the header away instead of squeezing cards out.
-  @media (max-height: 540px) {
+  @include short {
     @include upto($bp-nav) {
       :is(app-collection-detail, app-deck-detail):has(> .detail-shell) {
         height: auto;

@@ -101,6 +101,10 @@ function sweepWidth(page: Page, looks: Look[], selector: string): Promise<string
     async ({ looks, selector }) => {
       // One frame, so anything that answers a resize from script has run.
       await new Promise((r) => requestAnimationFrame(r));
+      // The intro plays on every load and covers the whole page, so a reload mid-sweep (a dev
+      // server rebuilding after a saved edit) reads as every control covered. Say so instead.
+      if (document.querySelector('.brand-intro'))
+        return [`${innerWidth}px: the intro is on screen again; the page reloaded mid-sweep`];
       const root = document.documentElement.style;
       const name = (el: HTMLElement) => el.title || el.textContent!.trim().replace(/\s+/g, ' ');
       const found: string[] = [];
@@ -130,14 +134,17 @@ function sweepWidth(page: Page, looks: Look[], selector: string): Promise<string
           // A finger or a mouse at the centre of a control must land on that control. Large
           // text can push a control below the fold, or an earlier scroll can leave it under
           // the fixed navbar; the user scrolls to it, so the sweep does too before judging.
-          const lands = () => {
+          // What is on top at the control's centre: null when the control itself is.
+          const cover = () => {
             const b = el.getBoundingClientRect();
             const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-            return !!hit && el.contains(hit);
+            if (hit && el.contains(hit)) return null;
+            return hit ? `${hit.tagName.toLowerCase()}.${hit.classList[0] ?? ''}` : 'nothing';
           };
-          if (!lands()) {
+          if (cover()) {
             el.scrollIntoView({ block: 'center' });
-            if (!lands()) found.push(`${at}: ${name(el)} covered`);
+            const by = cover();
+            if (by) found.push(`${at}: ${name(el)} covered by ${by}`);
           }
         }
         const wider = document.documentElement.scrollWidth - innerWidth;
@@ -300,4 +307,29 @@ test('deck page: Stats opens with one click at 200% text in DejaVu Sans', async 
   await expect(page.locator('.side-panel .chart-type-group').first()).toBeVisible();
   await settle(page);
   await expect(page.locator('.tool-btn[title="Stats"]')).toHaveClass(/is-active/);
+});
+
+// The swap view's side list stacks its header in a column. The switch's host grows along a
+// row from a basis in ch, which a column reads as a height: 340px of empty list opened under
+// the switch, before the deck's first card.
+test('deck swap view: the board switch is only as tall as its options', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'the side list is the same at every width');
+  await openDeck(page, context);
+  // Build sits among the filter bar's controls, which fold into its menu on a narrow bar.
+  const build = page.locator('app-card-grid-filters app-build-toggle button');
+  if (!(await build.isVisible())) await page.getByTitle('Grid controls and filters').click();
+  await build.click();
+  const host = page.locator('app-board-switch.swap-board-switch');
+  await expect(host).toBeVisible();
+  for (const scale of SCALES) {
+    await setLook(page, { font: DEJAVU_200.font, scale });
+    const [hostH, groupH] = await host.evaluate((el) => [
+      el.getBoundingClientRect().height,
+      el.querySelector('.board-tabs')!.getBoundingClientRect().height,
+    ]);
+    expect(hostH, `${scale * 100}% text`).toBeCloseTo(groupH, 0);
+  }
 });

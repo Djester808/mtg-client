@@ -3085,7 +3085,13 @@ app-deck-detail {
 
   @include side-list-header-chrome;
 
-  // The side list's board switch is the shared app-board-switch, as on the board.
+  // The side list's board switch is the shared app-board-switch, as on the board. Its host
+  // grows along a row from a basis in ch; the side list's header is a column, where that
+  // basis became a height and left 340px of empty list under the switch. Here it takes
+  // its own height.
+  .swap-board-switch {
+    flex: none;
+  }
 
   // The controls this page projects into the filter bar use the shared `.cgf-group` /
   // `.cgf-label` at the top of this file — the same pair the bar's own columns use, so
@@ -5228,16 +5234,17 @@ app-deck-detail {
 
   // On a short screen the two pinned bands are most of it: a phone turned sideways, or a
   // laptop at 200% text, had 375px of height and 218px of it pinned, and the drawer
-  // buttons hung off the bottom with no way to scroll them up. Below this height both
-  // bands scroll away with the board.
-  @media (max-height: 599px) {
+  // buttons hung off the bottom with no way to scroll them up. On a short window both
+  // bands scroll away with the board: the app's one short-window line, $bp-short, which
+  // the collection and deck headers already use (_workspace-responsive.scss).
+  @include short {
     .board-row {
       position: static;
     }
 
     app-card-grid-filters.filter-bar {
-      position: relative !important;
-      top: auto !important;
+      position: relative;
+      top: auto;
     }
   }
 

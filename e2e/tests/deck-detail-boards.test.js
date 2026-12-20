@@ -94,7 +94,7 @@ describe('Deck Detail — sideboard and maybeboard tabs', () => {
     const tabs = await driver.findElements(By.css('.board-tab'));
     expect(tabs.length).toBe(3);
 
-    const labels = await Promise.all(tabs.map(t => t.getText()));
+    const labels = await Promise.all(tabs.map(t => page.boardTabText(t)));
     const upper = labels.map(l => l.toUpperCase());
     expect(upper.some(l => l.includes('MAINBOARD'))).toBe(true);
     expect(upper.some(l => l.includes('SIDEBOARD'))).toBe(true);
@@ -133,7 +133,7 @@ describe('Deck Detail — sideboard and maybeboard tabs', () => {
     expect(board).toBe('maybe');
   });
 
-  test('switching back to Main Deck shows cards', async () => {
+  test('switching back to Mainboard shows cards', async () => {
     await page.switchToBoard('Mainboard');
     const board = await page.getActiveBoardState();
     expect(board).toBe('main');

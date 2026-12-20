@@ -28,7 +28,9 @@ export class HeightVarDirective implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
-    this.zone.runOutsideAngular(() => this.ro.observe(this.host));
+    // The border box, the height written: a change to padding alone (the deck's board row
+    // pads less on a phone) leaves the content box as it was and would not be reported.
+    this.zone.runOutsideAngular(() => this.ro.observe(this.host, { box: 'border-box' }));
   }
 
   ngOnDestroy(): void {

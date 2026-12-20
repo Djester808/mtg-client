@@ -54,6 +54,14 @@ describe('HeightVarDirective', () => {
     expect(parentVar()).toBe('12px');
   });
 
+  it('follows a change to the element’s padding alone', async () => {
+    const row = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.row')!;
+    row.style.boxSizing = 'content-box';
+    row.style.paddingTop = '8px';
+    await frames();
+    expect(parentVar()).toBe('48px');
+  });
+
   it('stops writing once the element is gone', async () => {
     const row = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.row')!;
     fixture.componentInstance.shown = false;

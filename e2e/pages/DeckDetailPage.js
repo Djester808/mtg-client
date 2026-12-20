@@ -476,10 +476,18 @@ class DeckDetailPage extends BasePage {
 
   // ── Board tabs ────────────────────────────────────────────────────────────
 
-  /** Returns the label of the currently active board tab. */
+  /**
+   * A board tab's full name and count, "Mainboard (46)". Read from textContent, not getText:
+   * on a narrow switch the tab draws only "Main (46)" and getText returns what is drawn.
+   */
+  async boardTabText(tab) {
+    return (await tab.getAttribute('textContent')).replace(/\s+/g, ' ').trim();
+  }
+
+  /** Returns the name of the currently active board tab, without its count. */
   async getActiveBoard() {
     const active = await this.driver.findElement(By.css('.board-tab[aria-pressed="true"]'));
-    return (await active.getText()).split('\n')[0].trim();
+    return (await this.boardTabText(active)).replace(/\s*\(\d+\)$/, '');
   }
 
   /** Clicks the board tab with the given label: 'Mainboard', 'Sideboard', or 'Maybeboard'. */
@@ -487,12 +495,12 @@ class DeckDetailPage extends BasePage {
     const labelUpper = label.toUpperCase();
     const tabs = await this.driver.findElements(By.css('.board-tab'));
     for (const tab of tabs) {
-      const text = (await tab.getText()).toUpperCase();
+      const text = (await this.boardTabText(tab)).toUpperCase();
       if (text.includes(labelUpper)) {
         await this.driver.executeScript('arguments[0].click()', tab);
         await this.driver.wait(async () => {
           const active = await this.driver.findElement(By.css('.board-tab[aria-pressed="true"]'));
-          return (await active.getText()).toUpperCase().includes(labelUpper);
+          return (await this.boardTabText(active)).toUpperCase().includes(labelUpper);
         }, 3000, `Board tab "${label}" did not become active`);
         return;
       }
@@ -505,12 +513,10 @@ class DeckDetailPage extends BasePage {
     const labelUpper = label.toUpperCase();
     const tabs = await this.driver.findElements(By.css('.board-tab'));
     for (const tab of tabs) {
-      const text = (await tab.getText()).toUpperCase();
+      const text = (await this.boardTabText(tab)).toUpperCase();
       if (text.includes(labelUpper)) {
-        const counts = await tab.findElements(By.css('.board-tab-count'));
-        if (counts.length === 0) return 0;
-        const countText = await counts[0].getText();
-        return parseInt(countText.replace(/[()]/g, '').trim(), 10) || 0;
+        const count = text.match(/\((\d+)\)$/);
+        return count ? parseInt(count[1], 10) : 0;
       }
     }
     return 0;
