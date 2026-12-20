@@ -1,15 +1,13 @@
 @use '../../../styles/breakpoints' as *;
-@use '../../../styles/safe-area' as *;
+@use '../../../styles/dialog' as *;
 
+@include dialog-keyframes;
+
+// The shared dialog overlay: the dialog layer, so the "Filing into" picker and its manager open
+// over the scanner (it sat at 2000, above them), centred in the safe area. Darker and more
+// blurred than a form dialog: the page behind a camera is noise.
 .scanner-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  // Centres the modal inside the safe area, so a tall one stops short of the island.
-  @include safe-area-padding;
+  @include dialog-overlay;
   background: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -19,12 +17,28 @@
   position: relative;
   z-index: 1;
   width: min(680px, 96vw);
+  // It stops at the safe area and scrolls as one: with the title, the "Filing into" row and a
+  // large text size, a 568 px screen has no room for a review that scrolls on its own.
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(200, 160, 80, 0.3) transparent;
   background: #131210;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
+
+  > * {
+    flex: none;
+  }
+
+  // Focused only to hold focus in the dialog between steps; it is not a control, and the
+  // next Tab lands on the first one.
+  &:focus {
+    outline: none;
+  }
 }
 
 .scanner-header {
@@ -63,6 +77,47 @@
   &:hover {
     color: var(--text-primary);
     border-color: rgba(255, 255, 255, 0.25);
+  }
+}
+
+// "Filing into": the session's location, under the title (MtgEngine#438). The picker takes the
+// rest of the row; at a large text size it drops under its label rather than squeezing a name.
+.scanner-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--border-dim);
+
+  app-location-select {
+    flex: 1 1 12ch;
+    min-width: 0;
+  }
+}
+
+.session-label {
+  // The size of the control it names, so the two read as one line.
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.session-note {
+  margin: 0;
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  line-height: 1.45;
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
+
+  &.is-on {
+    padding: 8px 20px;
+    border-bottom: 1px solid var(--border-dim);
+  }
+
+  // A failed add reads as one, not in the colour of "added."
+  &.is-error {
+    color: var(--danger-text);
   }
 }
 
@@ -179,17 +234,21 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  // A narrow screen at a large text size puts Scan Now under the hint, whole, rather than
+  // past the modal's edge with the hint one word a line.
+  flex-wrap: wrap;
   gap: 12px;
   width: 100%;
 
   .scanner-hint {
-    flex: 1;
+    flex: 1 1 16ch;
     text-align: left;
   }
 }
 
 .scan-now-btn {
   flex-shrink: 0;
+  white-space: nowrap;
   padding: 7px 14px;
   font-size: calc(12px * var(--text-scale, 1));
 
@@ -253,13 +312,6 @@
 }
 
 // ── Result ────────────────────────────────────────────────────────────────────
-
-.result-body {
-  max-height: 80vh;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(200, 160, 80, 0.3) transparent;
-}
 
 .result-row {
   display: flex;

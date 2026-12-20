@@ -1,6 +1,9 @@
 <div class="scanner-overlay" (click)="close()">
+  <!-- tabindex -1: where focus goes when the step it was on goes (an add, Scan Again). -->
   <div
+    #modal
     class="scanner-modal"
+    tabindex="-1"
     role="dialog"
     aria-modal="true"
     aria-labelledby="scanner-title"
@@ -16,6 +19,29 @@
         <span aria-hidden="true">×</span>
       </button>
     </div>
+
+    <!-- MtgEngine#438: where every scan of this session goes. Not for a wishlist (the API refuses
+         a location there), and not once the camera has failed. -->
+    <div class="scanner-session" *ngIf="canFile && state !== 'error'">
+      <span class="session-label" aria-hidden="true">Filing into</span>
+      <app-location-select
+        name="Filing into"
+        [value]="session.location()"
+        (chosen)="session.location.set($event)"
+        (locationRemoved)="session.removed($event)"
+      />
+    </div>
+    <!-- Always in the page, so each change is announced: the last add's answer stays here
+         through the next scans (the page's own toasts are under this dialog). -->
+    <p
+      class="session-note"
+      role="status"
+      [class.is-on]="session.note()"
+      [class.is-error]="session.reason()"
+    >
+      {{ session.note()
+      }}<span *ngIf="session.reason() as reason" aria-hidden="true"> {{ reason }}</span>
+    </p>
 
     <!-- ── Idle ── -->
     <div class="scanner-body" *ngIf="state === 'idle'">

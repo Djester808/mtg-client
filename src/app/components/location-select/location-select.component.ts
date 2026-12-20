@@ -50,6 +50,8 @@ export class LocationSelectComponent implements OnInit {
   @Input() value: string | null | undefined = null;
   /** What the trigger says while value is undefined. */
   @Input() unsetLabel = 'Keep destination location';
+  /** What the field is, in the trigger's accessible name: the host's visible label for it. */
+  @Input() name = 'Location';
   @Input() disabled = false;
   @Output() readonly chosen = new EventEmitter<string | null>();
   /** A location was deleted (from this picker's manager or another): its cards now have none. */
