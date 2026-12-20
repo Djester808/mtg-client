@@ -69,6 +69,16 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   readonly costs = CMC_CHIPS;
   readonly rarities = RARITY_CHIPS;
   readonly options = SEARCH_OPTIONS;
+  readonly finishes: SelectMenuOption[] = [
+    { value: '', label: 'All finishes' },
+    { value: 'nonfoil', label: 'Nonfoil' },
+    { value: 'etched', label: 'Etched' },
+    { value: 'foil', label: 'Foil' },
+  ];
+  readonly conditions: SelectMenuOption[] = [
+    { value: '', label: 'All conditions' },
+    ...['NM', 'LP', 'MP', 'HP', 'DMG'].map((value) => ({ value, label: value })),
+  ];
   tokens: FilterToken[] = [];
   activeCost: ReadonlySet<string> = new Set();
   activeColors: ReadonlySet<string> = new Set();

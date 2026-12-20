@@ -1,5 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { openAddCardsPanel } from './support/add-cards-panel';
+import { forumPost } from './support/forum-post';
+import { openRoute } from './support/open-route';
 
 // MtgEngine#514: with the Add Cards panel open at 1280 px and 200% text, the collection search
 // field was 213 px wide and its placeholder was cut to "Se…" (DejaVu Sans, CI's system font) or
@@ -93,4 +95,137 @@ for (const [label, font, scale] of [
       expectRead(await measure(page), `at ${width}`);
     }
   });
+}
+
+// MtgEngine#522 and #525: the bar's field is already a full row on a phone, so a placeholder
+// that is cut there is copy too long for the room, not a layout that can be widened. Swept in
+// 20 px steps, because the cut was not a phone-only fault: at 200% text in DejaVu Sans the
+// collection's placeholder was cut in any bar up to 500 px wide (568 px with the Add Cards
+// panel open). The accessible name keeps the full words the short placeholder drops.
+
+const SWEEP = Array.from({ length: 34 }, (_, i) => 320 + i * 20); // 320 .. 980
+const FORUM_POST_ID = 'f0000000-0000-4000-8000-000000000001';
+
+interface Host {
+  name: string;
+  /** What the field's accessible name must say, in full. */
+  accessibleName: string;
+  open(
+    page: Page,
+    context: BrowserContext,
+    type: { font: string | null; scale: string },
+  ): Promise<void>;
+}
+
+async function setType(page: Page, { font, scale }: { font: string | null; scale: string }) {
+  await page.evaluate(
+    ([f, s]) => {
+      if (f) document.documentElement.style.setProperty('--font-body', f);
+      document.documentElement.style.setProperty('--text-scale', s ?? '1');
+    },
+    [font, scale],
+  );
+}
+
+const HOSTS: Host[] = [
+  {
+    name: 'collection',
+    accessibleName: 'Search this collection by name',
+    async open(page, context, t) {
+      await openAddCardsPanel(page, context, t);
+      await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+      await expect(page.locator('app-card-search-panel.is-open')).toHaveCount(0);
+    },
+  },
+  {
+    name: 'collection with the Add Cards panel open',
+    accessibleName: 'Search this collection by name',
+    async open(page, context, t) {
+      await openAddCardsPanel(page, context, t);
+    },
+  },
+  {
+    name: 'deck',
+    accessibleName: 'Search cards in this deck',
+    async open(page, context, t) {
+      await openRoute(page, context, {
+        id: 'deck-detail',
+        path: '/deck/d0000000-0000-4000-8000-000000000103',
+        ready: '.tool-btn',
+        signedIn: true,
+      });
+      await setType(page, t);
+    },
+  },
+  {
+    name: 'forum',
+    accessibleName: 'Filter cards in this deck',
+    async open(page, context, t) {
+      await page.route(`**/api/forum/${FORUM_POST_ID}*`, (r) =>
+        r.fulfill({ contentType: 'application/json', body: forumPost() }),
+      );
+      await openRoute(page, context, {
+        id: 'forum-post',
+        path: `/forum/${FORUM_POST_ID}`,
+        ready: '.copy-deck-btn',
+        signedIn: true,
+      });
+      await setType(page, t);
+    },
+  },
+];
+
+/** The bar's search field: what it says, what it is called, and the room its text has. */
+function field(page: Page) {
+  return page.evaluate(() => {
+    const input = Array.from(
+      document.querySelectorAll<HTMLInputElement>('app-card-grid-filters .filter-input'),
+    ).find((i) => i.getBoundingClientRect().width > 0)!;
+    const style = getComputedStyle(input);
+    const canvas = document.createElement('canvas').getContext('2d')!;
+    canvas.font = `400 ${style.fontSize} ${style.fontFamily}`;
+    const room =
+      input.getBoundingClientRect().width -
+      ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+        .map((side) => parseFloat(style[side as 'paddingLeft']))
+        .reduce((sum, px) => sum + px, 0);
+    return {
+      placeholder: input.placeholder,
+      name: input.getAttribute('aria-label'),
+      text: canvas.measureText(input.placeholder).width,
+      room,
+    };
+  });
+}
+
+for (const host of HOSTS) {
+  for (const [label, font, scale] of [
+    ['DejaVu Sans at 200% text', DEJAVU, '2'],
+    ['the system font at 200% text', null, '2'],
+    ['DejaVu Sans at 100% text', DEJAVU, '1'],
+    ['the system font at 100% text', null, '1'],
+  ] as const) {
+    test(`the ${host.name} search placeholder is read in full from 320 to 980 px (${label})`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'desktop-1280', 'one project sweeps the widths itself');
+      await host.open(page, context, { font, scale });
+      const first = await field(page);
+      expect.soft(first.name, `${host.name} field's accessible name`).toBe(host.accessibleName);
+      for (const width of SWEEP) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate(() =>
+          Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+        );
+        const m = await field(page);
+        expect
+          .soft(
+            m.text,
+            `"${m.placeholder}" needs ${m.text}px, the ${host.name} field has ${m.room}px at ${width}`,
+          )
+          .toBeLessThanOrEqual(m.room);
+      }
+    });
+  }
 }

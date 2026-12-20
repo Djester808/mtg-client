@@ -188,6 +188,42 @@ describe('Collection import sheet', () => {
     expect(button('Import 3 cards')?.disabled).toBeFalse();
   });
 
+  it('names the new locations the kept rows create, and sends each row’s location (MtgEngine#440)', () => {
+    const base = preview();
+    const rows = base.rows.map((row) =>
+      row.line === 2
+        ? { ...row, location: 'Garage box A' }
+        : row.line === 3
+          ? { ...row, location: 'Garage box B' }
+          : row,
+    );
+    readFile('', { ...base, rows, newLocations: ['Garage box A', 'Garage box B'] });
+    const notice = () =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('.import-locations')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim();
+
+    expect(notice()).toBe('Creates 1 new location: Garage box A.');
+    sheet.choose(rows[1], 'm11');
+    fixture.detectChanges();
+    expect(notice()).toBe('Creates 2 new locations: Garage box A, Garage box B.');
+
+    click('Import 5 cards');
+    const commit = http.expectOne('/api/collections/c1/import');
+    expect(
+      (commit.request.body as { lines: { location: string | null }[] }).lines.map(
+        (l) => l.location,
+      ),
+    ).toEqual(['Garage box A', 'Garage box B']);
+    commit.flush({ created: 2, updated: 0, unchanged: 0, copies: 5 });
+  });
+
+  it('shows no location notice when the file creates none', () => {
+    readFile('', preview({ newLocations: [] }));
+    expect((fixture.nativeElement as HTMLElement).querySelector('.import-locations')).toBeNull();
+  });
+
   /** The row names drawn in one section, by the id of its heading (or the ready list). */
   const section = (selector: string) =>
     Array.from(

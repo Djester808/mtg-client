@@ -247,6 +247,67 @@ describe('Collection filters in the binder', () => {
     expect(query('.binder-panel').matches(':popover-open')).toBeTrue();
     expect(query('.filters-trigger').getAttribute('aria-expanded')).toBe('true');
   });
+  it('filters by every finish and condition from the same select menu as Set and Language', () => {
+    expand();
+    let changes = 0;
+    fixture.componentInstance.changed.subscribe(() => changes++);
+    const trigger = (name: string) => query(`app-select-menu button[aria-label^="${name}: "]`);
+    const choose = (name: string, label: string) => {
+      trigger(name).click();
+      fixture.detectChanges();
+      const option = all('.binder-panel [role="option"]').find(
+        (o) => o.textContent?.trim() === label,
+      );
+      option!.click();
+      fixture.detectChanges();
+    };
+    for (const [name, key, rows] of [
+      [
+        'Finish',
+        'finish',
+        [
+          ['All finishes', ''],
+          ['Nonfoil', 'nonfoil'],
+          ['Etched', 'etched'],
+          ['Foil', 'foil'],
+        ],
+      ],
+      [
+        'Condition',
+        'condition',
+        [
+          ['All conditions', ''],
+          ['NM', 'NM'],
+          ['LP', 'LP'],
+          ['MP', 'MP'],
+          ['HP', 'HP'],
+          ['DMG', 'DMG'],
+        ],
+      ],
+    ] as const) {
+      trigger(name).click();
+      fixture.detectChanges();
+      expect(all('.binder-panel [role="option"]').map((o) => o.textContent?.trim())).toEqual(
+        rows.map(([label]) => label),
+      );
+      trigger(name).click();
+      fixture.detectChanges();
+      for (const [label, value] of rows.slice(1)) {
+        const before = changes;
+        choose(name, label);
+        expect(filters[key]).toBe(value);
+        expect(changes).toBe(before + 1);
+        expect(trigger(name).textContent).toContain(label);
+        expect(all('.filter-token').map((t) => t.getAttribute('aria-label'))).toContain(
+          `Remove ${name}: ${label[0].toUpperCase()}${label.slice(1)}`,
+        );
+      }
+      choose(name, rows[0][0]);
+      expect(filters[key]).toBe('');
+    }
+    expect(query('.owned-filters select')).toBeNull();
+  });
+
   it('toggles from the trigger, restores focus and notifies View only on opening', () => {
     const trigger = query('.filters-trigger');
     let opened = 0;

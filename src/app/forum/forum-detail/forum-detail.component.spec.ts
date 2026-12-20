@@ -156,6 +156,41 @@ describe('ForumDetailComponent — totalCards', () => {
   });
 });
 
+// ── board switch ──────────────────────────────────────────────────────────────
+
+describe('ForumDetailComponent — board switch', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const mainAndMaybe = () =>
+    makePost({
+      cards: [
+        makePublicCard({ id: 'c1', quantity: 3, board: 'main' }),
+        makePublicCard({ id: 'c2', quantity: 0, quantityFoil: 0, board: 'side' }),
+        makePublicCard({ id: 'c3', quantity: 2, board: 'maybe' }),
+      ],
+    });
+
+  it('offers Mainboard always and another board only once it holds a card', async () => {
+    const { component } = await setup();
+    expect(component.boards(mainAndMaybe()).map((b) => b.label)).toEqual([
+      'Mainboard',
+      'Maybeboard',
+    ]);
+    const mainOnly = makePost({ cards: [] });
+    expect(component.boards(mainOnly).map((b) => b.key)).toEqual(['main']);
+  });
+
+  it('puts the thumb at the chosen board’s place among the boards shown', async () => {
+    const { component } = await setup();
+    const post = mainAndMaybe();
+    component.activeTab = 'main';
+    expect(component.boardIndex(post)).toBe(0);
+    // Sideboard is empty, so Maybeboard is the second option, not the third.
+    component.activeTab = 'maybe';
+    expect(component.boardIndex(post)).toBe(1);
+  });
+});
+
 // ── getGroups ─────────────────────────────────────────────────────────────────
 
 describe('ForumDetailComponent — getGroups', () => {

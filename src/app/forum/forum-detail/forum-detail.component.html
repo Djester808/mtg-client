@@ -116,34 +116,28 @@
            what made the toolbar read as a black box. -->
       <div
         class="list-toolbar"
+        appScrollEdges
         *ngIf="totalCards(post, 'side') > 0 || totalCards(post, 'maybe') > 0"
       >
-        <div class="board-tabs">
+        <!-- One board of N: the app's segmented control (ctl-segmented), the accent thumb
+             under the board on show. -->
+        <div
+          class="board-tabs"
+          role="group"
+          aria-label="Board"
+          [style.--seg-count]="boards(post).length"
+          [style.--seg-index]="boardIndex(post)"
+        >
+          <span class="ctl-seg-thumb" aria-hidden="true"></span>
           <button
+            *ngFor="let board of boards(post)"
+            type="button"
             class="board-tab"
-            [class.active]="activeTab === 'main'"
-            title="View main deck cards"
-            (click)="activeTab = 'main'"
+            [attr.aria-pressed]="activeTab === board.key"
+            [title]="board.title"
+            (click)="activeTab = board.key"
           >
-            Mainboard ({{ totalCards(post) }})
-          </button>
-          <button
-            class="board-tab"
-            [class.active]="activeTab === 'side'"
-            *ngIf="totalCards(post, 'side') > 0"
-            title="View sideboard cards"
-            (click)="activeTab = 'side'"
-          >
-            Sideboard ({{ totalCards(post, 'side') }})
-          </button>
-          <button
-            class="board-tab"
-            [class.active]="activeTab === 'maybe'"
-            *ngIf="totalCards(post, 'maybe') > 0"
-            title="View maybeboard cards"
-            (click)="activeTab = 'maybe'"
-          >
-            Maybeboard ({{ totalCards(post, 'maybe') }})
+            {{ board.label }} ({{ totalCards(post, board.key) }})
           </button>
         </div>
       </div>
@@ -157,7 +151,8 @@
         [setOptions]="setFilterOptions(post)"
         [available]="availableFacets(post)"
         [suggestions]="filterSuggestions(post)"
-        placeholder="Filter cards in this deck…"
+        placeholder="Filter"
+        searchLabel="Filter cards in this deck"
         [zoomLabel]="zoomLabel"
         [canZoomIn]="zoomLevel < 2.0"
         [canZoomOut]="zoomLevel > 0.5"

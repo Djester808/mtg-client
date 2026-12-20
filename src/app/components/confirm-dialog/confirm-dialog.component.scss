@@ -7,6 +7,11 @@
 
 .confirm-overlay {
   @include dialog-overlay;
+
+  // Above the location picker and manager (1500, over the card modal).
+  &.is-raised {
+    z-index: 1600;
+  }
 }
 
 .confirm-modal {

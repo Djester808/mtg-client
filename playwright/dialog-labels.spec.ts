@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { FORUM_POST, forumPost } from './support/forum-post';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 
@@ -12,7 +13,6 @@ import { settle } from './support/settle';
 // Phone claims run on se-375, mouse claims on desktop-1280.
 
 const BINDER = 'c0000000-0000-4000-8000-000000000001';
-const FORUM_POST = 'f0000000-0000-4000-8000-000000000001';
 const json = (body: string) => ({ contentType: 'application/json', body });
 const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', name), 'utf8');
 
@@ -164,32 +164,6 @@ test('the deck New and Import modals draw the control label', async ({ page, con
     expect(await labelOf(tabs.nth(i)), `import tab ${i}`).toEqual(want);
   }
 });
-
-/** A published deck with a sideboard, so the board tabs show, and a post another player wrote. */
-function forumPost(): string {
-  const deck = JSON.parse(fixture('deck-detail.json')) as {
-    cards: { board: string; [k: string]: unknown }[];
-  };
-  const main = deck.cards.slice(0, 3).map((c) => ({ ...c, board: 'main' }));
-  const side = deck.cards.slice(0, 1).map((c) => ({ ...c, id: `${c['id']}-side`, board: 'side' }));
-  return JSON.stringify({
-    id: FORUM_POST,
-    deckId: 'd0000000-0000-4000-8000-000000000101',
-    authorUsername: 'stax-enjoyer',
-    deckName: 'Orb and Chill',
-    deckCoverUri: null,
-    deckFormat: 'commander',
-    commanderOracleId: null,
-    commanderImageUri: null,
-    commanderName: null,
-    description: 'Prison that actually wins.',
-    colorIdentity: ['W', 'U'],
-    publishedAt: '2026-06-12T18:00:00Z',
-    updatedAt: '2026-06-12T18:00:00Z',
-    cards: [...main, ...side],
-    comments: [],
-  });
-}
 
 test('the forum board tabs and the report dialog draw the control label', async ({
   page,
