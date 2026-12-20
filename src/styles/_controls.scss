@@ -128,6 +128,22 @@
   }
 }
 
+/// A bar pinned over content that scrolls under it, in forced colours (MtgEngine#576). The mode
+/// drops every `background-image` (a fade to clear) and keeps the alpha of a `background-color`
+/// (a 0.9 tint), so the bar stayed see-through and the list read through its controls. It is
+/// Canvas instead, opaque, with a one-pixel edge in the text colour on the side the content
+/// meets, the cue that needs no colour. A bar pinned under another one passes no edge. Include
+/// it in the bar's own rule, after its background; system colours only, so no opt-out.
+@mixin bar-opaque-forced($edge: null) {
+  @media (forced-colors: active) {
+    background: Canvas;
+
+    @if $edge {
+      border-#{$edge}: 1px solid CanvasText;
+    }
+  }
+}
+
 /// The on state: accent fill. A button reaches it through `aria-pressed='true'`; a control
 /// that marks its choice with a class of its own (the shared filter chips' `.is-active`)
 /// includes this under that class.
@@ -193,6 +209,26 @@
       animation: ctl-spin 0.7s linear infinite;
     }
   }
+}
+
+/// A button whose label may outgrow its box (MtgEngine#575). At 200% text a header's action
+/// is wider than a 320 px phone, and `ctl-button`'s one line then ran past the edge or was cut
+/// to "N..". The label wraps inside the box, balanced so no line is a lone word, and the box
+/// grows a line; at the normal size it is still `--ctl-h` tall. Include it after `ctl-button`.
+@mixin ctl-wrap {
+  min-width: 0;
+  // One line is centred in `--ctl-h` by this padding (the box stays 44 px with a phone, 36
+  // with a mouse); two lines grow the box evenly and keep it. Past about 160% text the padding
+  // settles at 2px, as the shared control beside it (the title's Show more toggle) does.
+  padding-block: max(2px, calc((var(--ctl-h) - 1.2em - 2px) / 2));
+  line-height: 1.2;
+  // The icon sits level with the label's first line, not between two lines of it.
+  > :is(i, svg, img) {
+    align-self: flex-start;
+  }
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
 }
 
 /// A button with no label but its glyph or image: `--ctl-h` on each side, centred. Include it

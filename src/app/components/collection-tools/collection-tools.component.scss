@@ -73,6 +73,11 @@
   }
 }
 
+// A label wider than its cell wraps in it, never past the screen's edge (MtgEngine#575).
+.header-actions > button {
+  @include ctl-wrap;
+}
+
 // The one icon-only control: a square, named by its aria-label.
 .value-toggle {
   min-width: var(--ctl-h);
