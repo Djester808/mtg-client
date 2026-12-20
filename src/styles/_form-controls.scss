@@ -1,20 +1,32 @@
+@use 'controls' as *;
+
 /// Use the shared control size, including phone and touch overrides.
 @mixin ctl-height {
   min-height: var(--ctl-h);
 }
 
+/// The edge every form control draws. The shared `--ctl-border` (#34343c) measures about
+/// 1.4:1 on `--bg-raised`, under the 3:1 WCAG 1.4.11 asks of a control edge (MtgEngine#454
+/// owns that token). Until it is fixed, a form field draws `--border-subtle` (3.2:1) and lifts
+/// to `--border-lit` on hover. The mixin sets the tokens, so include it on the element or on a
+/// form root: custom properties inherit, and every control under it takes the same edge.
+@mixin form-edge {
+  --ctl-border: var(--border-subtle);
+  --ctl-border-hover: var(--border-lit);
+}
+
 /// `app-select-menu` as a form field. Include it on the `app-select-menu` element. The select
 /// stretches its button to its host, so the host carries the height (the import sheet's
-/// pattern), and the button reads like the fields around it: their type, colour, radius and
-/// left-aligned value, not the compact centred trigger it is in a tile.
+/// pattern), and the button is the shared select trigger (`ctl-select`: surface, edge, label
+/// type, hover, press, disabled) with a left-aligned value, not the compact centred trigger it
+/// is in a tile. It then matches `app-location-select` and every field around it, wherever it
+/// sits, because the host carries the form edge itself.
 @mixin form-select {
+  @include form-edge;
   display: flex;
   @include ctl-height;
   ::ng-deep .asm-btn {
-    padding: 0 12px;
-    border-radius: 8px;
-    color: var(--text-primary);
-    font: inherit;
+    @include ctl-select;
     .asm-label {
       text-align: left;
     }
