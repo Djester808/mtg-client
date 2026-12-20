@@ -23,7 +23,9 @@
     </div>
     <div class="sugg-cmdr-info">
       <span class="sugg-cmdr-name">{{ commanderCard.name }}</span>
-      <span class="sugg-cmdr-sub">Commander · {{ deck?.cards?.length ?? 0 }} cards in deck</span>
+      <span class="sugg-cmdr-sub"
+        >Commander · {{ deckCardCount }} {{ deckCardCount === 1 ? 'card' : 'cards' }} in deck</span
+      >
     </div>
   </div>
   <button class="sugg-generate-btn" (click)="generate()" [disabled]="loading">
