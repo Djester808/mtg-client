@@ -43,6 +43,7 @@ import { SelectMenuComponent } from '../select-menu/select-menu.component';
 let nextTitleId = 0;
 
 type InfoTab = 'details' | 'rulings' | 'prices' | 'history' | 'extra';
+type InfoTabItem = { key: InfoTab; label: string };
 
 /** Today's price measured against what a copy cost when it was added. */
 export interface PriceDelta {
@@ -132,19 +133,16 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
     return `${this.titleId}-tab-${tab}`;
   }
 
-  private infoTabsMemo: {
-    rulings: number;
-    label: string | null;
-    value: { key: InfoTab; label: string }[];
-  } | null = null;
+  private infoTabsMemo: { rulings: number; label: string | null; value: InfoTabItem[] } | null =
+    null;
 
   /** The tab strip: the four card tabs, the ruling count, and the host's tab when it has one. */
-  get infoTabs(): { key: InfoTab; label: string }[] {
+  get infoTabs(): InfoTabItem[] {
     const rulings = this.rulings.length;
     const label = this.infoTabLabel;
     const m = this.infoTabsMemo;
     if (m && m.rulings === rulings && m.label === label) return m.value;
-    const value: { key: InfoTab; label: string }[] = [
+    const value: InfoTabItem[] = [
       { key: 'details', label: 'Details' },
       { key: 'rulings', label: rulings ? `Rulings (${rulings})` : 'Rulings' },
       { key: 'prices', label: 'Prices' },
@@ -225,6 +223,9 @@ export class CardModalComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    // The host drops its tab with the last copy. If that tab was selected, the strip would have
+    // no selected tab and so no Tab stop, and the panel would name a tab that is gone.
+    if (!this.infoTabLabel && this.infoTab === 'extra') this.infoTab = 'details';
     if (changes['card']) {
       this.rulingsRequest?.unsubscribe();
       this.rulingsLoading = false;

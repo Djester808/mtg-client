@@ -973,6 +973,33 @@ describe('CardModalComponent info tabs', () => {
     expect(labels()).toEqual(['Details', 'Rulings (1)', 'Prices', 'History']);
   });
 
+  it('selects Details when the host drops the tab that was selected, so the strip keeps a Tab stop', () => {
+    const { fixture, root, tabs } = render();
+    tabs()[4].click();
+    fixture.detectChanges();
+    // Removing the last copy drops the host's tab while it is the one showing.
+    fixture.componentRef.setInput('infoTabLabel', null);
+    fixture.detectChanges();
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    const panel = root.querySelector('[role="tabpanel"]')!;
+    expect(document.getElementById(panel.getAttribute('aria-labelledby')!)).toBe(tabs()[0]);
+  });
+
+  it('keeps the selected card tab when the host drops its own tab', () => {
+    const { fixture, tabs } = render();
+    tabs()[2].click();
+    fixture.detectChanges();
+    fixture.componentRef.setInput('infoTabLabel', null);
+    fixture.detectChanges();
+    expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'false',
+      'true',
+      'false',
+    ]);
+  });
+
   it('opens each tab’s own panel', () => {
     const { fixture, root, tabs } = render();
     const shows = (i: number, selector: string) => {
