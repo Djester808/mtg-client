@@ -11,6 +11,33 @@ surrounding code disagree, the rule wins — fix the code, don't copy it.
 - Unit tests: `ng test --watch=false --browsers=ChromeHeadless` (701+ specs).
 - **Stale Karma/node processes** cause "Found 1 load error" / port 9876 conflicts.
   Kill node processes older than ~2 min under this repo before re-running.
+- **One compile per test phase** (process audit P3, MtgEngine#595). A cold `ng test --include`
+  or a cold Playwright `ng serve` costs a full compile every run. Pay it once per phase and
+  reuse it. Phase = red, then green, for one change.
+  - **Karma:** start ONE watch-mode run for your specs and leave it running while you edit:
+    `node node_modules/@angular/cli/bin/ng.js test --include <spec> [--include <spec>] > <log> 2>&1`
+    (`ng test` watches by default; `--watch=false` is the cold single run). Record the PID when
+    you start it (`Start-Process -PassThru`, or find it by its command line) and stop it with
+    `taskkill /PID <pid> /T /F` from PowerShell when the phase ends. Each save of a `.ts`,
+    `.html` or `.scss` file rebuilds incrementally and reruns every spec in `--include`: measured
+    4 s for an SCSS edit and 8 s for a template edit, against 40-80 s cold. Read the result of
+    each rebuild from the log: strip the ANSI codes and split on `\r`, then take the last line
+    that starts with `TOTAL:` (`TOTAL: 146 SUCCESS` or `TOTAL: 6 FAILED, 140 SUCCESS`; failed
+    specs are listed above it). Count the `TOTAL:` lines before you save and wait for one more,
+    or you will read the previous run. **Never pass `--reporters`**: dropping `kjhtml` moved a
+    title-bar layout 2 px and made six card-modal specs fail that pass with the default reporters.
+  - **Playwright:** start ONE server per phase and run specs against it many times.
+    `PW_PORT=<port> npm run serve:pw` starts `ng serve` on that port, waits until it answers,
+    writes the PID to `node_modules/.cache/pw-serve/<port>.pid` and prints the PID (the log is
+    next to it). Then `PW_PORT=<port> npx playwright test <specs>` as often as you like, and
+    `PW_PORT=<port> npm run serve:pw:stop` at the end of the phase: it kills that PID and its
+    children only. Check that the PID listening on your port is the one the script printed before
+    you trust a run. `playwright.config.ts` reuses a server only when `PW_PORT` is set, `CI` is
+    not, and that PID file names a live process. Without that it starts a fresh `ng serve`, and
+    Playwright fails with "already used" if anything else holds the port, so a stranger's server
+    is never photographed. CI never reuses. A source edit shows in the running server on its own
+    (live rebuild); wait for the rebuild before the next run, and do not revert styles under a
+    server while a capture run is going.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly grouped npm PRs but never
   an Angular major: those go through `ng update`. TypeScript and zone.js stay inside
   the ranges Angular 17 accepts (`>=5.2 <5.5`, `~0.14`); move them with the upgrade.

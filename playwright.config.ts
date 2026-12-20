@@ -1,4 +1,6 @@
 import { defineConfig, type PlaywrightTestConfig } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // Visual regression suite (MtgEngine#98). Every /api call is answered from
 // playwright/fixtures, so the dev server's proxy target never matters and no account is
@@ -6,6 +8,24 @@ import { defineConfig, type PlaywrightTestConfig } from '@playwright/test';
 
 const port = Number(process.env['PW_PORT'] ?? 4280);
 const baseURL = `http://localhost:${port}`;
+
+/**
+ * Reuse a running server only when you asked for it: PW_PORT is set, this is not CI, and
+ * `node tools/pw-serve.js start` left a PID file for that port naming a live process.
+ * Anything else starts a fresh `ng serve`, and Playwright then fails if the port is already
+ * taken, so a stranger's server on 4280 is never photographed by accident.
+ */
+function reuseServer(): boolean {
+  if (process.env['CI'] || !process.env['PW_PORT']) return false;
+  const pidFile = join(__dirname, 'node_modules', '.cache', 'pw-serve', `${port}.pid`);
+  if (!existsSync(pidFile)) return false;
+  try {
+    process.kill(Number(readFileSync(pidFile, 'utf8')), 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 type Project = NonNullable<PlaywrightTestConfig['projects']>[number];
 type ProjectUse = NonNullable<Project['use']>;
@@ -71,7 +91,7 @@ export default defineConfig({
   webServer: {
     command: `npx ng serve --port ${port}`,
     url: baseURL,
-    reuseExistingServer: !process.env['CI'],
+    reuseExistingServer: reuseServer(),
     timeout: 300_000,
     stdout: 'ignore',
     stderr: 'pipe',
