@@ -24,6 +24,12 @@ $bp-phone: 640px;
 $bp-nav: 900px;
 $bp-wide: 1200px;
 
+// The one height line. A phone on its side is 320-430px tall: under the 52px navbar that
+// leaves 268-378px, less than a detail page's header alone, so a page laid out for a
+// portrait phone showed its header and no card at all (MtgEngine#534). Below this height,
+// in landscape, a page spends its spare width instead of its missing height.
+$bp-short: 540px;
+
 // The smallest comfortable touch target. 44px is Apple's HIG floor and near enough to
 // Android's 48dp to serve as one number for both.
 $tap-min: 44px;
@@ -87,6 +93,13 @@ $ctl-pointer: 36px;
 /// Styles that apply above a breakpoint (desktop-up).
 @mixin from($bp) {
   @media (min-width: $bp) {
+    @content;
+  }
+}
+
+/// A short landscape screen: a phone on its side, or a window as short. See $bp-short.
+@mixin short-landscape {
+  @media (max-height: #{$bp-short - 0.02px}) and (orientation: landscape) {
     @content;
   }
 }

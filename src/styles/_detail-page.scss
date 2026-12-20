@@ -79,6 +79,45 @@
   }
 }
 
+// ---- Short landscape: the header as a rail (MtgEngine#534) --------------------------
+//
+// A phone on its side leaves 268-378px under the navbar, and every detail page's portrait
+// header (back, title, meta, the action rows) is about that tall on its own, so the cards
+// started below the bottom edge: the binder, the deck and the forum post all opened on a
+// header and no card. That screen has width to spare, so below $bp-short in landscape the
+// header moves into a rail at the left and the cards take the column beside it from the top.
+// The rail's width is a third of a 667px phone's width upwards: room for the back button
+// and a two-word title on one row, and for two actions side by side under them.
+
+$detail-rail-w: clamp(240px, 40vw, 340px);
+
+/// The page as two columns: the rail, then the cards. Place the children with the two below.
+@mixin detail-rail-grid {
+  display: grid;
+  grid-template-columns: $detail-rail-w minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: start;
+}
+
+/// A header block in the rail. It keeps its own layout, at the rail's width.
+@mixin detail-rail {
+  grid-column: 1;
+  min-width: 0;
+  align-self: stretch;
+  align-content: start;
+  border-bottom: 0;
+  border-right: 1px solid var(--border-dim);
+}
+
+/// The cards' column: the height under the navbar, pinned there while a tall rail scrolls.
+@mixin detail-rail-content {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  height: calc(100dvh - var(--nav-top));
+  min-height: 0;
+}
+
 @mixin back-btn($hover: var(--gold)) {
   background: none;
   border: 1px solid var(--border-subtle);

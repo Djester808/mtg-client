@@ -1,5 +1,6 @@
 @use 'breakpoints' as *;
 @use 'safe-area' as *;
+@use 'detail-page' as *;
 
 @mixin workspace-layouts {
   // When a large title and Insights fill the viewport, scroll the shell to
@@ -448,23 +449,53 @@
     }
   }
 
-  // Short landscape windows scroll the header away instead of squeezing cards out.
-  @media (max-height: 540px) {
+  // A phone on its side (MtgEngine#534). Stacked above the cards, the portrait header filled
+  // the whole height and the page showed no card. The header becomes a rail beside them
+  // instead (styles/_detail-page `detail-rail`), and the cards keep the full height in the
+  // column next to it. A rail taller than the screen (long name, large text) scrolls the
+  // page; the cards stay pinned under the navbar while it does.
+  @include short-landscape {
     @include upto($bp-nav) {
       :is(app-collection-detail, app-deck-detail):has(> .detail-shell) {
         height: auto;
         min-height: 100%;
         overflow: visible;
       }
-      :is(app-collection-detail, app-deck-detail) .detail-shell {
+      // Two classes and an element, to outrank the shell's own `overflow-y: auto` above: a
+      // scrolling shell would be the cards' sticky container and they would never pin.
+      :is(app-collection-detail, app-deck-detail) > .detail-shell.detail-shell {
+        @include detail-rail-grid;
         height: auto;
         min-height: 100%;
         overflow: visible;
+        > .detail-header {
+          @include detail-rail;
+          grid-row: 1 / span 2;
+        }
+        // The deck's commander checks read as part of its header, so they join the rail.
+        &:has(> .validation-bar) > .detail-header {
+          grid-row: 1;
+        }
+        > .validation-bar {
+          @include detail-rail;
+          grid-row: 2;
+        }
+        > :is(.detail-body, app-collection-insights) {
+          grid-column: 2;
+        }
+        > .detail-body {
+          grid-row: 1 / span 2;
+          @include detail-rail-content;
+        }
       }
-      :is(app-collection-detail, app-deck-detail) .detail-body {
-        flex: 0 0 auto;
-        height: calc(100dvh - var(--nav-top));
-        min-height: 360px;
+      // Insights opens over the cards' column top, so the cards take the row under it.
+      app-collection-detail > .detail-shell.detail-shell:has(> app-collection-insights) {
+        > app-collection-insights {
+          grid-row: 1;
+        }
+        > .detail-body {
+          grid-row: 2;
+        }
       }
       :is(app-collection-detail, app-deck-detail)
         .detail-body:has(> app-card-search-panel.is-board.is-open) {
