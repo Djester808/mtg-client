@@ -1,6 +1,7 @@
 import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PieChartComponent, PieSlice } from './pie-chart.component';
+import { ChartType } from '../chart-type-toggle/chart-type-toggle.component';
 
 export interface ChartEntry {
   label: string;
@@ -19,7 +20,7 @@ export interface ChartEntry {
 })
 export class StatsChartComponent {
   @Input() data: ChartEntry[] = [];
-  @Input() type: 'bar' | 'vbar' | 'pie' = 'bar';
+  @Input() type: ChartType = 'bar';
 
   private readonly PALETTE = [
     '#f87171',

@@ -107,7 +107,21 @@ const STATES = [
   { id: 'deck-view-list', label: 'Deck — list view', run: (d) => setView(d, 0) },
   { id: 'deck-view-visual', label: 'Deck — visual view', run: (d) => setView(d, 1) },
   { id: 'deck-view-free', label: 'Deck — free view', run: (d) => setView(d, 2) },
-  { id: 'deck-stats', label: 'Deck — Stats panel', run: (d) => openTool(d, 'stats') },
+  {
+    id: 'deck-stats',
+    label: 'Deck — Stats panel',
+    // Waits on the drawn charts and their chart-type switch by name: `app-stats-chart` and
+    // `app-chart-type-toggle` are what register these surfaces with tools/check-ui-states.js.
+    run: async (d) => {
+      await openTool(d, 'stats');
+      await d.wait(
+        until.elementLocated(
+          By.css('.side-panel app-stats-chart, .side-panel app-chart-type-toggle'),
+        ),
+        10000,
+      );
+    },
+  },
   { id: 'deck-commander', label: 'Deck — Commander panel', run: (d) => openTool(d, 'commander') },
   { id: 'deck-mana', label: 'Deck — Mana analysis', run: (d) => openTool(d, 'mana') },
   {

@@ -1540,32 +1540,11 @@
 
               <div class="curve-header chart-section-header">
                 Card Types
-                <div class="chart-type-toggle">
-                  <button
-                    class="ctt-btn"
-                    [class.is-active]="getChartType('cardTypes') === 'bar'"
-                    (click)="setChartType('cardTypes', 'bar')"
-                    title="Horizontal bars"
-                  >
-                    <i class="bi bi-bar-chart-fill" style="transform: rotate(90deg)"></i>
-                  </button>
-                  <button
-                    class="ctt-btn"
-                    [class.is-active]="getChartType('cardTypes') === 'vbar'"
-                    (click)="setChartType('cardTypes', 'vbar')"
-                    title="Vertical bars"
-                  >
-                    <i class="bi bi-bar-chart-fill"></i>
-                  </button>
-                  <button
-                    class="ctt-btn"
-                    [class.is-active]="getChartType('cardTypes') === 'pie'"
-                    (click)="setChartType('cardTypes', 'pie')"
-                    title="Pie chart"
-                  >
-                    <i class="bi bi-pie-chart-fill"></i>
-                  </button>
-                </div>
+                <app-chart-type-toggle
+                  label="Card Types"
+                  [chart]="getChartType('cardTypes')"
+                  (chartChange)="setChartType('cardTypes', $event)"
+                />
               </div>
               <app-stats-chart
                 [data]="cardTypeData(stats)"
@@ -1592,32 +1571,11 @@
               <ng-container *ngIf="stats.manaPips.length > 0">
                 <div class="curve-header chart-section-header">
                   Mana Cost Pips
-                  <div class="chart-type-toggle">
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('manaPips') === 'bar'"
-                      (click)="setChartType('manaPips', 'bar')"
-                      title="Horizontal bars"
-                    >
-                      <i class="bi bi-bar-chart-fill" style="transform: rotate(90deg)"></i>
-                    </button>
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('manaPips') === 'vbar'"
-                      (click)="setChartType('manaPips', 'vbar')"
-                      title="Vertical bars"
-                    >
-                      <i class="bi bi-bar-chart-fill"></i>
-                    </button>
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('manaPips') === 'pie'"
-                      (click)="setChartType('manaPips', 'pie')"
-                      title="Pie chart"
-                    >
-                      <i class="bi bi-pie-chart-fill"></i>
-                    </button>
-                  </div>
+                  <app-chart-type-toggle
+                    label="Mana Cost Pips"
+                    [chart]="getChartType('manaPips')"
+                    (chartChange)="setChartType('manaPips', $event)"
+                  />
                 </div>
                 <app-stats-chart
                   [data]="manaPipData(stats)"
@@ -1628,32 +1586,11 @@
               <ng-container *ngIf="stats.manaProduction.length > 0">
                 <div class="curve-header chart-section-header">
                   Mana Production
-                  <div class="chart-type-toggle">
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('manaProduction') === 'bar'"
-                      (click)="setChartType('manaProduction', 'bar')"
-                      title="Horizontal bars"
-                    >
-                      <i class="bi bi-bar-chart-fill" style="transform: rotate(90deg)"></i>
-                    </button>
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('manaProduction') === 'vbar'"
-                      (click)="setChartType('manaProduction', 'vbar')"
-                      title="Vertical bars"
-                    >
-                      <i class="bi bi-bar-chart-fill"></i>
-                    </button>
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('manaProduction') === 'pie'"
-                      (click)="setChartType('manaProduction', 'pie')"
-                      title="Pie chart"
-                    >
-                      <i class="bi bi-pie-chart-fill"></i>
-                    </button>
-                  </div>
+                  <app-chart-type-toggle
+                    label="Mana Production"
+                    [chart]="getChartType('manaProduction')"
+                    (chartChange)="setChartType('manaProduction', $event)"
+                  />
                 </div>
                 <app-stats-chart
                   [data]="manaProductionData(stats)"
@@ -1664,32 +1601,11 @@
               <ng-container *ngIf="stats.creatureSubtypes.length > 0">
                 <div class="curve-header chart-section-header">
                   Creature Types
-                  <div class="chart-type-toggle">
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('subtypes') === 'bar'"
-                      (click)="setChartType('subtypes', 'bar')"
-                      title="Horizontal bars"
-                    >
-                      <i class="bi bi-bar-chart-fill" style="transform: rotate(90deg)"></i>
-                    </button>
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('subtypes') === 'vbar'"
-                      (click)="setChartType('subtypes', 'vbar')"
-                      title="Vertical bars"
-                    >
-                      <i class="bi bi-bar-chart-fill"></i>
-                    </button>
-                    <button
-                      class="ctt-btn"
-                      [class.is-active]="getChartType('subtypes') === 'pie'"
-                      (click)="setChartType('subtypes', 'pie')"
-                      title="Pie chart"
-                    >
-                      <i class="bi bi-pie-chart-fill"></i>
-                    </button>
-                  </div>
+                  <app-chart-type-toggle
+                    label="Creature Types"
+                    [chart]="getChartType('subtypes')"
+                    (chartChange)="setChartType('subtypes', $event)"
+                  />
                 </div>
                 <app-stats-chart
                   [data]="subtypeData(stats)"
