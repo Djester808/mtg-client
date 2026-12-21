@@ -403,7 +403,7 @@
 // The count and its word never break apart ("1234 / decks"), and it reads at the type floor.
 .deck-count {
   font-size: calc(var(--type-min) * var(--text-scale, 1));
-  color: rgba(230, 220, 195, 0.45);
+  color: var(--text-dim);
   display: flex;
   align-items: center;
   gap: 4px;
