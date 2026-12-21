@@ -105,4 +105,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { findLiteralZIndex, isNamed, SCALE };
+module.exports = { findLiteralZIndex, isNamed, walk, SCALE };

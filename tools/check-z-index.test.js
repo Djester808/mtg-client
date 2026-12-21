@@ -3,7 +3,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { findLiteralZIndex, SCALE } = require('./check-z-index');
+const os = require('node:os');
+const { findLiteralZIndex, walk, SCALE } = require('./check-z-index');
 
 const found = (text, file = 'app/a.component.scss') =>
   findLiteralZIndex([{ file, text }]).map((p) => p.text);
@@ -34,6 +35,7 @@ test('a layer, a layer with an offset, a local order and the keywords pass', () 
         'c { z-index: layers.local(2); }',
         'd { z-index: layers.$z-stack-lift !important; }',
         'e { z-index: auto; }',
+        'e2 { z-index: auto !important; }',
         'f { z-index: inherit; }',
         'g { z-index: unset; }',
       ].join('\n'),
@@ -117,21 +119,32 @@ test('problems come back by file, then by line', () => {
   const sources = [
     { file: 'b.scss', text: 'a { z-index: 1; }' },
     { file: 'a.scss', text: 'a { z-index: 1; }\nb { z-index: 2; }' },
+    // Rules are matched one after another: the Tailwind class on line 1 is found after the
+    // declaration on line 2, and still comes back first.
+    { file: 'c.html', text: '<div class="z-10"></div>\n<p style="z-index: 3"></p>' },
   ];
   assert.deepEqual(
     findLiteralZIndex(sources).map((p) => `${p.file}:${p.line}`),
-    ['a.scss:1', 'a.scss:2', 'b.scss:1'],
+    ['a.scss:1', 'a.scss:2', 'b.scss:1', 'c.html:1', 'c.html:2'],
   );
+});
+
+test('the walk reads stylesheets, templates and code, and skips specs', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-z-index-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'app'));
+    for (const name of ['a.scss', 'b.css', 'app/c.ts', 'app/c.html', 'app/c.spec.ts', 'd.md']) {
+      fs.writeFileSync(path.join(dir, name), '');
+    }
+    const files = walk(dir).map((f) => path.relative(dir, f).replace(/\\/g, '/'));
+    assert.deepEqual(files.sort(), ['a.scss', 'app/c.html', 'app/c.ts', 'b.css']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('src/ has no literal z-index today', () => {
   const src = path.join(__dirname, '..', 'src');
-  const walk = (dir) =>
-    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) return walk(full);
-      return /\.(scss|css|ts|html)$/.test(e.name) && !/\.spec\.ts$/.test(e.name) ? [full] : [];
-    });
   const sources = walk(src).map((full) => ({
     file: path.relative(src, full).replace(/\\/g, '/'),
     text: fs.readFileSync(full, 'utf8'),
