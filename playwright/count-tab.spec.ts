@@ -219,19 +219,17 @@ test('the tab is 18 px high, and grows at half the pace of the grid zoom', async
     await capture(page, `zoom-${zoom * 100}`);
     return size();
   };
-  const full = await at(1);
-  expect(full.height).toBeCloseTo(18, 1);
-  expect(full.pad).toBeLessThanOrEqual(6);
-  expect(full.gap).toBeLessThanOrEqual(3);
-  expect(full.number).toBeCloseTo(12, 1);
-  expect(full.glyph).toBeLessThan(full.number);
+  const [full, small, large] = [await at(1), await at(0.5), await at(2)];
+  expect.soft(full.height).toBeCloseTo(18, 1);
+  expect.soft(full.pad).toBeLessThanOrEqual(6);
+  expect.soft(full.gap).toBeLessThanOrEqual(3);
+  expect.soft(full.number).toBeCloseTo(12, 1);
+  expect.soft(full.glyph).toBeLessThan(full.number);
   // The number never goes under 12 px, and twice the card is one and a half times the tab.
-  const small = await at(0.5);
-  expect(small.height).toBeCloseTo(18, 1);
-  expect(small.number).toBeCloseTo(12, 1);
-  const large = await at(2);
-  expect(large.height).toBeCloseTo(27, 1);
-  expect(large.number).toBeCloseTo(18, 1);
+  expect.soft(small.height).toBeCloseTo(18, 1);
+  expect.soft(small.number).toBeCloseTo(12, 1);
+  expect.soft(large.height).toBeCloseTo(27, 1);
+  expect.soft(large.number).toBeCloseTo(18, 1);
 });
 
 test('select mode puts the checkbox clear of the tab', async ({ page, context }) => {
