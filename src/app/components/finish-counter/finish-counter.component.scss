@@ -61,8 +61,15 @@
   background: var(--bg-raised);
 }
 
-.fc-btn {
+// The counter's three buttons share one `ctl-button` rule; each adds only what differs. A
+// second full include repeats the whole frame and its states in the compiled sheet.
+.fc-btn,
+.fc-add,
+.fc-add-trigger {
   @include ctl-button;
+}
+
+.fc-btn {
   @include ctl-square;
   // The group draws the edge; each square draws only the divider on its inner side.
   height: 100%;
@@ -146,7 +153,7 @@
 }
 
 .fc-add {
-  @include ctl-button(primary);
+  @include ctl-button-variant(primary);
   @include ctl-wrap;
   flex: 1 0 auto;
 }
@@ -225,7 +232,6 @@
   }
 
   .fc-add-trigger {
-    @include ctl-button;
     // The stepper's geometry: the edge outside the control height, so the row lines up.
     box-sizing: content-box;
     width: calc(100% - 2px);

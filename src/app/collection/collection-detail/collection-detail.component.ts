@@ -874,7 +874,34 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** A press of a tile's finish counter (MtgEngine#637): the tile is a row the binder holds. */
   changeTileFinish(card: CollectionCardDto, change: FinishChange): void {
-    this.adjustCurrent(card, copyFinish(change.finish), change.delta);
+    const current = this.collection()?.cards.find((c) => c.id === card.id) ?? card;
+    if (change.delta < 0 && finishTotal(current) + change.delta <= 0) this.focusPastTile(card);
+    this.adjustCurrent(current, copyFinish(change.finish), change.delta);
+  }
+
+  /**
+   * The card's last copy takes its tile away, and with it the strip or sheet control that was
+   * pressed. Focus goes to the next tile's open button (the one before it at the grid's end),
+   * else to Add cards: never to the page.
+   */
+  private focusPastTile(card: CollectionCardDto): void {
+    const root = this.host.nativeElement;
+    const wraps = Array.from(root.querySelectorAll<HTMLElement>('.card-wrap[data-card-id]'));
+    const at = wraps.findIndex((w) => w.dataset['cardId'] === card.id);
+    const focused = document.activeElement;
+    // The touch sheet sits on <body>, outside the tile.
+    if (at < 0 || !(wraps[at].contains(focused) || focused?.closest('.qty-sheet'))) return;
+    const next = wraps[at + 1] ?? wraps[at - 1];
+    const target =
+      next?.querySelector<HTMLElement>('.card-open') ?? root.querySelector<HTMLElement>('.add-btn');
+    target?.focus();
+    // The sheet keeps focus inside itself until it closes, then lets it fall: catch it there.
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body) target?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** The finishes the tile's printing comes in, once its printings are loaded; else null. */

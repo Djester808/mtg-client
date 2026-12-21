@@ -1319,6 +1319,82 @@ describe('CollectionDetailComponent — tile strip cells (MtgEngine#637)', () =>
   });
 });
 
+// A strip's − on a card's last copy takes the tile, and the control pressed, off the page.
+describe('CollectionDetailComponent — focus when a tile’s last copy goes (MtgEngine#637)', () => {
+  const name = (n: string) => ({ name: n }) as CollectionCardDto['cardDetails'];
+  const bolt = makeCollectionCard({ id: 'bolt', cardDetails: name('Bolt'), quantity: 1 });
+  const elk = makeCollectionCard({ id: 'elk', oracleId: 'o-2', cardDetails: name('Elk') });
+
+  async function grid(cards: CollectionCardDto[]) {
+    await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    show(TestBed.inject(MockStore), pagedCollection(cards));
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const open = (id: string) =>
+      host.querySelector<HTMLElement>(`.card-wrap[data-card-id="${id}"] .card-open`)!;
+    return { fixture, host, open, page: fixture.componentInstance };
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('moves focus from the tile to the next tile', async () => {
+    const { open, page } = await grid([bolt, elk]);
+    open('bolt').focus();
+    page.changeTileFinish(bolt, { finish: 'nonfoil', delta: -1 });
+    expect(document.activeElement).toBe(open('elk'));
+  });
+
+  it('moves focus to the tile before it when the tile was the last', async () => {
+    const last = { ...elk, quantity: 0, quantityFoil: 1 };
+    const { open, page } = await grid([bolt, last]);
+    open('elk').focus();
+    page.changeTileFinish(last, { finish: 'foil', delta: -1 });
+    expect(document.activeElement).toBe(open('bolt'));
+  });
+
+  it('moves focus to Add cards when no tile is left', async () => {
+    const { host, open, page } = await grid([bolt]);
+    open('bolt').focus();
+    page.changeTileFinish(bolt, { finish: 'nonfoil', delta: -1 });
+    expect(document.activeElement).toBe(host.querySelector('.add-btn'));
+  });
+
+  it('moves focus from the touch sheet, which sits outside the tile', async () => {
+    const { open, page } = await grid([bolt, elk]);
+    const sheet = document.body.appendChild(document.createElement('div'));
+    sheet.className = 'qty-sheet';
+    const button = sheet.appendChild(document.createElement('button'));
+    button.focus();
+    page.changeTileFinish(bolt, { finish: 'nonfoil', delta: -1 });
+    expect(document.activeElement).toBe(open('elk'));
+    sheet.remove();
+  });
+
+  it('puts focus back on the next tile when the sheet lets it fall as it closes', async () => {
+    const { fixture, open, page } = await grid([bolt, elk]);
+    open('bolt').focus();
+    page.changeTileFinish(bolt, { finish: 'nonfoil', delta: -1 });
+    (document.activeElement as HTMLElement).blur();
+    TestBed.inject(ApplicationRef).tick();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(open('elk'));
+  });
+
+  it('leaves focus alone when a copy is left, or when focus is elsewhere', async () => {
+    const two = { ...bolt, quantity: 2 };
+    const { open, page } = await grid([two, elk]);
+    open('bolt').focus();
+    page.changeTileFinish(two, { finish: 'nonfoil', delta: -1 });
+    expect(document.activeElement).toBe(open('bolt'));
+    open('elk').focus();
+    page.changeTileFinish(bolt, { finish: 'nonfoil', delta: -1 });
+    expect(document.activeElement).toBe(open('elk'));
+    page.changeTileFinish(bolt, { finish: 'nonfoil', delta: 1 });
+    expect(document.activeElement).toBe(open('elk'));
+  });
+});
+
 // ── Detail cover picker ──────────────────────────────────────────────────────
 
 describe('CollectionDetailComponent — detail cover picker', () => {
