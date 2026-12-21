@@ -76,6 +76,15 @@ describe('StatsChartComponent vertical bar labels (MtgEngine#686)', () => {
     expect(labels().map((l) => l.mode)).toEqual(['horizontal-tb', 'horizontal-tb']);
   });
 
+  it('draws "No data" and no bars when given no data', () => {
+    const bare = TestBed.createComponent(StatsChartComponent);
+    bare.componentRef.setInput('type', 'vbar');
+    bare.detectChanges();
+    const el: HTMLElement = bare.nativeElement;
+    expect(el.querySelectorAll('.sc-vbar-col').length).toBe(0);
+    expect(el.querySelector('.sc-empty')?.textContent?.trim()).toBe('No data');
+  });
+
   it('keeps every bar one height whatever its turned label is', () => {
     draw(['Elf', 'Assembly-Worker']);
     const tracks = Array.from(

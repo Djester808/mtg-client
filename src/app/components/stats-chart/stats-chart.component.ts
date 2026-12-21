@@ -41,6 +41,7 @@ export class StatsChartComponent {
    * chart whose labels are all mana symbols or short numbers (the curve's `0`..`7+`) keeps them
    * upright, and one long label turns them all, so a chart's labels always read one way.
    */
+  // mutation-gate equivalent `true`: with no data the chart draws "No data" and no bars, and data arriving sets it.
   sidewaysLabels = false;
 
   private entries: ChartEntry[] = [];
