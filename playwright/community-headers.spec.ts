@@ -26,11 +26,6 @@ interface Surface {
   answer?: (page: Page) => Promise<unknown>;
   /** The header under test. */
   header: string;
-  /**
-   * A size at which something below the header, owned by another issue, still scrolls the page
-   * sideways. The header itself is measured there all the same.
-   */
-  scrollsBelowHeaderAt?: string;
   route: { id: string; path: string; ready: string; signedIn?: boolean };
 }
 
@@ -49,9 +44,6 @@ const PAGES: Surface[] = [
   {
     name: 'players',
     header: 'app-players-list .pl-header',
-    // The Sort control in the filter bar is 291 px wide in a 270 px bar; MtgEngine#638 redraws
-    // it and removes this exception.
-    scrollsBelowHeaderAt: '320 x 667 at 200% text',
     route: { id: 'players', path: '/community/players', ready: '.pl-card' },
   },
   {
@@ -114,8 +106,7 @@ for (const p of PAGES) {
       scales: [1, 1.6, 2],
       each: async ({ where }) => {
         await capture(page, `${p.name}-${where}`.replace(/\W+/g, '-'));
-        if (where !== p.scrollsBelowHeaderAt)
-          await check(() => noHorizontalScroll(page, `at ${where}`));
+        await check(() => noHorizontalScroll(page, `at ${where}`));
         await check(() => noCutText(page, p.header, { where }));
         await check(() => noClippedControls(page, p.header, { where }));
       },
