@@ -22,11 +22,12 @@ describe('ManaCostPipe', () => {
     expect(pipe.transform('')).toBe('');
   });
 
-  it('renders a cost as one glyph per symbol', () => {
+  it('renders a cost as one glyph per symbol, the first naming the whole cost', () => {
     expect(html('{2}{W/U}{G/U/P}')).toBe(
-      '<i class="ms ms-cost ms-shadow ms-2"></i>' +
-        '<i class="ms ms-cost ms-shadow ms-wu"></i>' +
-        '<i class="ms ms-cost ms-shadow ms-gup"></i>',
+      '<i class="ms ms-cost ms-shadow ms-2" role="img" ' +
+        'aria-label="2 generic, white or blue, Phyrexian green or blue"></i>' +
+        '<i class="ms ms-cost ms-shadow ms-wu" aria-hidden="true"></i>' +
+        '<i class="ms ms-cost ms-shadow ms-gup" aria-hidden="true"></i>',
     );
   });
 

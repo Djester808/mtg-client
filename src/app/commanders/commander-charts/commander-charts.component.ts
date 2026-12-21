@@ -16,7 +16,7 @@ import {
 } from '../../models/commander.models';
 import { CommandersApiService } from '../../services/commanders-api.service';
 import { CardType } from '../../models/card.models';
-import { ManaCostPipe } from '../../pipes/mana-cost.pipe';
+import { ManaLabelPipe } from '../../components/collection-insights/mana-label.pipe';
 
 type CurveMode = 'bar-v' | 'bar-h';
 type TypeMode = 'bar-h' | 'ring';
@@ -25,7 +25,7 @@ type HistoryMode = 'bar-v' | 'area';
 @Component({
   selector: 'app-commander-charts',
   standalone: true,
-  imports: [CommonModule, RouterModule, ManaCostPipe],
+  imports: [CommonModule, RouterModule, ManaLabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './commander-charts.component.html',
   styleUrls: ['./commander-charts.component.scss'],

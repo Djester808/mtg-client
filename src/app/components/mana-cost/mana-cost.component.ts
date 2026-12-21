@@ -1,7 +1,9 @@
 import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { symbolsToText } from '../../utils/mana.utils';
 
 interface Pip {
+  symbol: string;
   cls: string;
 }
 
@@ -10,8 +12,13 @@ interface Pip {
   standalone: true,
   imports: [CommonModule],
   template: `
-    <span class="mana-cost-row">
-      <i *ngFor="let p of pips" class="ms ms-cost ms-shadow" [ngClass]="p.cls"></i>
+    <span class="mana-cost-row" [attr.role]="text ? 'img' : null" [attr.aria-label]="text || null">
+      <i
+        *ngFor="let p of pips"
+        class="ms ms-cost ms-shadow"
+        [ngClass]="p.cls"
+        aria-hidden="true"
+      ></i>
     </span>
   `,
   styles: [
@@ -43,9 +50,12 @@ interface Pip {
 })
 export class ManaCostComponent {
   pips: Pip[] = [];
+  /** The cost in words, read in place of the glyphs. Empty for a card with no cost. */
+  text = '';
 
   @Input() set cost(val: string | null | undefined) {
     this.pips = val ? parseCost(val) : [];
+    this.text = symbolsToText(this.pips.map((p) => p.symbol));
   }
 }
 
@@ -76,11 +86,11 @@ function parseCost(cost: string): Pip[] {
     while ((m = re.exec(cost)) !== null) {
       const sym = m[1].toUpperCase();
       if (/^\d+$/.test(sym)) {
-        pips.push({ cls: `ms-${sym}` });
+        pips.push({ symbol: sym, cls: `ms-${sym}` });
       } else if (sym.includes('/')) {
-        pips.push({ cls: `ms-${sym.replace('/', '').toLowerCase()}` });
+        pips.push({ symbol: sym, cls: `ms-${sym.replace(/\//g, '').toLowerCase()}` });
       } else {
-        pips.push({ cls: COLOR_CLASS[sym] ?? `ms-${sym.toLowerCase()}` });
+        pips.push({ symbol: sym, cls: COLOR_CLASS[sym] ?? `ms-${sym.toLowerCase()}` });
       }
     }
     return pips;
@@ -92,10 +102,10 @@ function parseCost(cost: string): Pip[] {
     if (cost[i] >= '0' && cost[i] <= '9') {
       let num = '';
       while (i < cost.length && cost[i] >= '0' && cost[i] <= '9') num += cost[i++];
-      pips.push({ cls: `ms-${num}` });
+      pips.push({ symbol: num, cls: `ms-${num}` });
     } else {
       const sym = cost[i].toUpperCase();
-      pips.push({ cls: COLOR_CLASS[sym] ?? 'ms-c' });
+      pips.push({ symbol: sym, cls: COLOR_CLASS[sym] ?? 'ms-c' });
       i++;
     }
   }

@@ -29,10 +29,11 @@
         (click)="toggleFilters()"
         title="Filters"
       >
-        <i class="bi bi-sliders"></i>
+        <i class="bi bi-sliders" aria-hidden="true"></i>
         <span>Filters</span>
         <i
           class="bi"
+          aria-hidden="true"
           [class.bi-chevron-up]="filtersOpen"
           [class.bi-chevron-down]="!filtersOpen"
         ></i>
@@ -87,7 +88,7 @@
         (click)="clearFilters()"
         title="Clear all filters"
       >
-        <i class="bi bi-x-circle"></i> Clear
+        <i class="bi bi-x-circle" aria-hidden="true"></i> Clear
       </button>
     </div>
 

@@ -57,9 +57,11 @@ describe('Collection filters in the binder', () => {
     box.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     const rows = all('[role=option]');
-    expect(rows.map((row) => row.textContent?.trim())).toEqual(
+    expect(rows.map((row) => row.querySelector('.name')?.textContent)).toEqual(
       'ABCDEFGH'.split('').map((letter) => 'Bolt ' + letter),
     );
+    // The set is told by its icon, so its code is also there as text for a screen reader.
+    expect(rows[0].querySelector('.sr-only')?.textContent).toBe('m10');
     expect(rows[0].querySelector('img')?.getAttribute('src')).toBe('/assets/favicon.ico');
     expect(rows[0].querySelectorAll('.ms-cost').length).toBe(2);
     expect(rows[0].querySelector('app-set-icon img')?.getAttribute('src')).toContain('/m10.svg');

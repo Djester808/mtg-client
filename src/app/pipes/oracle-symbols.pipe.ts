@@ -29,15 +29,20 @@ export class OracleSymbolsPipe implements PipeTransform {
     if (!text) return '';
     const withSymbols = renderManaSymbols(escapeHtml(text)).replace(/\n/g, '<br>');
 
-    // Loyalty costs appear at the start of planeswalker ability lines: +1:, −2:, 0:
-    const withLoyalty = withSymbols.replace(/(^|<br>)([-+−]?)(\d+|X):/g, (_, prefix, sign, num) => {
-      const n = num.toLowerCase();
-      let cls: string;
-      if (sign === '+') cls = `ms-loyalty-up ms-loyalty-${n}`;
-      else if (sign === '-' || sign === '−') cls = `ms-loyalty-down ms-loyalty-${n}`;
-      else cls = 'ms-loyalty-zero';
-      return `${prefix}<i class="ms ${cls}"></i>:`;
-    });
+    // Loyalty costs appear at the start of planeswalker ability lines: +1:, −2:, 0:. The glyph
+    // takes the number's place, so it is named. Only 0 has no sign: "1: Sol Ring" is a list.
+    const withLoyalty = withSymbols.replace(
+      /(^|<br>)(?:([-+−])(\d+|X)|0):/g,
+      (_, prefix: string, sign?: string, num = '0') => {
+        const [shape, word] = !sign
+          ? ['zero', '']
+          : sign === '+'
+            ? ['up', 'plus ']
+            : ['down', 'minus '];
+        const cls = `ms-loyalty-${shape} ms-loyalty-${num.toLowerCase()}`;
+        return `${prefix}<i class="ms ${cls}" role="img" aria-label="${word}${num} loyalty"></i>:`;
+      },
+    );
 
     return this.sanitizer.bypassSecurityTrustHtml(this.keywords.linkify(withLoyalty));
   }
