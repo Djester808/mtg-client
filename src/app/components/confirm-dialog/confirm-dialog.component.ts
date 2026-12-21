@@ -42,10 +42,21 @@ export class ConfirmDialogComponent {
   /** What will happen, in a sentence or two. */
   @Input() message = '';
   @Input() confirmLabel = 'Delete';
+  /**
+   * How the confirm button is painted: `danger` (red) for an action that cannot be taken back,
+   * `primary` (the accent) for a question that only changes something, such as a layout reset.
+   */
+  @Input() confirmTone: 'danger' | 'primary' = 'danger';
+  /**
+   * A third answer, painted destructive, between Cancel and the confirm button: "Discard"
+   * beside "Save". Leave it null for the plain yes/no.
+   */
+  @Input() discardLabel: string | null = null;
   /** Asked from inside another sheet that sits above the page's dialogs (the location manager). */
   @Input() raised = false;
 
   @Output() confirmed = new EventEmitter<void>();
+  @Output() discarded = new EventEmitter<void>();
   @Output() cancelled = new EventEmitter<void>();
 
   readonly headingId = `confirm-dialog-heading-${++nextId}`;

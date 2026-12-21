@@ -139,13 +139,15 @@ jobs:
   # against fixtures (no API, no account). Baselines are per platform; the Linux ones
   # come from this job's artifact the first time it runs (see CLAUDE.md).
   #
-  # One runner per Playwright project (MtgEngine#571). The whole suite on one runner took
-  # about 51 CPU-minutes, which two workers turn into 27 minutes of wall time: past the 30-minute
-  # limit as soon as the suite grew. A shard is the longest project (desktop-1280, about 6
-  # minutes of tests) plus about 3 minutes of install. The `visual` job below is the required-name
-  # aggregate of these shards.
+  # One runner per Playwright project (MtgEngine#571), and a second runner per half for the two
+  # projects that outgrew one (MtgEngine#737). The whole suite on one runner took about 51
+  # CPU-minutes, which two workers turn into 27 minutes of wall time: past the 30-minute limit as
+  # soon as the suite grew. desktop-1280 and se-375 then ran 15 to 19 minutes of a 20-minute
+  # limit, and were cancelled with no failing test, so each now runs as two halves
+  # (`--shard=1/2`, `--shard=2/2`). A shard is about 3 minutes of install plus its tests. The
+  # `visual` job below is the required-name aggregate of these shards.
   visual-shard:
-    name: visual-shard (${{ matrix.project }})
+    name: visual-shard (${{ matrix.name }})
     # Pinned: fonts are the system stack, so a new runner image can move every linux baseline.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -153,17 +155,22 @@ jobs:
       # A red shard must not cancel the others: one run shows every project that moved.
       fail-fast: false
       matrix:
-        # The `visual` job fails if this list and the projects in playwright.config.ts differ.
-        project:
-          - se-375
-          - fold-344
-          - android-412
-          - ipad-744
-          - phone-landscape
-          - desktop-1280
-          - desktop-1920
-          - reduced-motion
-          - forced-colors
+        # `name` is the artifact and blob-report name: the project, plus `-1of2` / `-2of2` for a
+        # split project. `shard` is Playwright's --shard value, empty for a project that runs
+        # whole. The `visual` job fails if the projects here and in playwright.config.ts differ,
+        # or if a split project is missing one of its halves.
+        include:
+          - { name: se-375-1of2, project: se-375, shard: '1/2' }
+          - { name: se-375-2of2, project: se-375, shard: '2/2' }
+          - { name: fold-344, project: fold-344, shard: '' }
+          - { name: android-412, project: android-412, shard: '' }
+          - { name: ipad-744, project: ipad-744, shard: '' }
+          - { name: phone-landscape, project: phone-landscape, shard: '' }
+          - { name: desktop-1280-1of2, project: desktop-1280, shard: '1/2' }
+          - { name: desktop-1280-2of2, project: desktop-1280, shard: '2/2' }
+          - { name: desktop-1920, project: desktop-1920, shard: '' }
+          - { name: reduced-motion, project: reduced-motion, shard: '' }
+          - { name: forced-colors, project: forced-colors, shard: '' }
 
     steps:
       - uses: actions/checkout@v4
@@ -176,7 +183,7 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Nine runners hit the apt mirrors at once; one failed with exit 100 on the first run.
+      # Eleven runners hit the apt mirrors at once; one failed with exit 100 on the first run.
       - name: Install Chromium
         run: |
           for attempt in 1 2 3; do
@@ -193,14 +200,15 @@ jobs:
       # The blob reporter writes one zip per shard; the `visual` job merges them into the HTML report.
       - name: Visual snapshots
         env:
-          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/${{ matrix.project }}.zip
-        run: npx playwright test --project=${{ matrix.project }}
+          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/${{ matrix.name }}.zip
+          SHARD: ${{ matrix.shard }}
+        run: npx playwright test --project=${{ matrix.project }} ${SHARD:+--shard=$SHARD}
 
       - name: Upload blob report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: blob-report-${{ matrix.project }}
+          name: blob-report-${{ matrix.name }}
           path: blob-report/
           retention-days: 7
 
@@ -210,7 +218,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results-${{ matrix.project }}
+          name: playwright-results-${{ matrix.name }}
           path: |
             test-results/
             playwright/snapshots/
@@ -245,8 +253,16 @@ jobs:
       - name: Every configured project has a shard
         run: |
           npx playwright test --list --reporter=json | jq -r '.config.projects[].name' | sort > configured.txt
-          ls all-blob-reports | sed 's/\.zip$//' | sort > sharded.txt
+          ls all-blob-reports | sed 's/\.zip$//' > blobs.txt
+          # A split project uploads <project>-<n>of<m>: map it back to the project name.
+          sed -E 's/-[0-9]+of[0-9]+$//' blobs.txt | sort -u > sharded.txt
           diff configured.txt sharded.txt
+          # ...and every half of a split project must be there, not just one of them.
+          while read -r project total; do
+            for n in $(seq 1 "$total"); do
+              grep -qx -- "$project-${n}of$total" blobs.txt || { echo "missing $project shard $n of $total"; exit 1; }
+            done
+          done < <(grep -E -- '-[0-9]+of[0-9]+$' blobs.txt | sed -E 's/-[0-9]+of([0-9]+)$/ \1/' | sort -u)
 
       - name: Merge reports
         if: ${{ !cancelled() }}
