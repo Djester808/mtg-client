@@ -194,9 +194,10 @@ for (const seats of [2, 4, 6]) {
               await noOverlappingText(page, panel(n), { where }).catch((e: Error) =>
                 failures.push(e.message),
               );
-              // A long name ends in an ellipsis on purpose; the whole name is read from its tooltip, the
-              // menu and the sheet (life-counter-seat-name.spec.ts), so it is not measured here.
-              await noCutText(page, panel(n), { where, skip: ['.seat-name'] }).catch((e: Error) =>
+              // A long name ends in an ellipsis on purpose once it has wrapped as far as the face
+              // allows; it is marked `data-may-truncate`, and the menu and the sheet read it whole
+              // (life-counter-seat-name.spec.ts). Anything else about it is still measured.
+              await noCutText(page, panel(n), { where }).catch((e: Error) =>
                 failures.push(e.message),
               );
               await noClippedControls(page, panel(n)).catch((e: Error) =>

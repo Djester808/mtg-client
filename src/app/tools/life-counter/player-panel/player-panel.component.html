@@ -41,7 +41,7 @@
 
   <div class="panel-face">
     <header class="panel-head">
-      <span class="seat-name" [title]="seat.name">{{ seat.name }}</span>
+      <span class="seat-name" data-may-truncate [title]="seat.name">{{ seat.name }}</span>
       <span class="seat-account" *ngIf="seat.account" title="Signed in — this game counts">◆</span>
     </header>
 

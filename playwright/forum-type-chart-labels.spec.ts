@@ -65,19 +65,8 @@ test('forum post: every Card Types label and count is read whole at 320, 375, 66
     widths: [320, 375, { width: 667, height: 375 }, 1280],
     scales: [1, 1.6, 2],
     each: async ({ where }) => {
-      // noCutText passes an ellipsis whose box carries a `title`; the label has one, so also
-      // require that no label is narrower than its own text.
-      const clipped = await page
-        .locator(`${CHART} .sc-label`)
-        .evaluateAll((els) =>
-          els
-            .filter((el) => el.scrollWidth > el.clientWidth + 1)
-            .map(
-              (el) =>
-                `${el.textContent!.trim()}: text ${el.scrollWidth} px in ${el.clientWidth} px`,
-            ),
-        );
-      expect(clipped, `${where}: labels cut short`).toEqual([]);
+      // The label's `title` no longer excuses an ellipsis (MtgEngine#687), so noCutText alone
+      // names a label narrower than its own text.
       await noCutText(page, CHART, { where });
       await noOverlappingText(page, CHART, { where });
       await noHorizontalScroll(page, where);
