@@ -76,8 +76,21 @@ export class CommunityComponent implements OnDestroy {
     const active = el.querySelector<HTMLElement>('.community-tab.active');
     if (!active) return;
 
-    const target = active.offsetLeft - (el.clientWidth - active.clientWidth) / 2;
-    el.scrollLeft = Math.max(0, Math.min(target, el.scrollWidth - el.clientWidth));
+    this.centre(el, active);
     this.centred = true;
+  }
+
+  /**
+   * Keyboard focus has to bring its tab clear of the fade. Chrome scrolls a focused element
+   * only when none of it shows, so Tab could land on a tab still half under the fade, or
+   * half off the strip (MtgEngine#654). A focused tab is centred, as the active one is.
+   */
+  onFocusIn(event: FocusEvent): void {
+    this.centre(event.currentTarget as HTMLElement, event.target as HTMLElement);
+  }
+
+  /** The browser clamps scrollLeft to the strip's ends, so a first or last tab stops there. */
+  private centre(strip: HTMLElement, tab: HTMLElement): void {
+    strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.clientWidth) / 2;
   }
 }
