@@ -1,6 +1,5 @@
 <div class="account-page identity-controls">
   <p role="alert" class="account-error" *ngIf="error()">{{ error() }}</p>
-  <p role="status" class="account-notice" *ngIf="notice()">{{ notice() }}</p>
   <section>
     <h2>Change username</h2>
     <p>
@@ -71,5 +70,6 @@
         }}</span>
       </span>
     </button>
+    <p role="status" class="account-notice" *ngIf="notice()">{{ notice() }}</p>
   </section>
 </div>

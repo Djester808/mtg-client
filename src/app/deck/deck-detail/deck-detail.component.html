@@ -380,11 +380,18 @@
             [attr.aria-expanded]="showSearchPanel"
             (click)="onAddCardsClick()"
           >
-            <i class="bi" [class.bi-x]="showSearchPanel" [class.bi-plus]="!showSearchPanel"></i>
-            <span class="ctl-toggle-label" data-reserve="Add Cards">
-              <span>{{
-                showSearchPanel ? 'Close' : commanderSearchMode ? 'Add Commander' : 'Add Cards'
-              }}</span>
+            <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
+              <span>
+                <i
+                  class="bi"
+                  [class.bi-x]="showSearchPanel"
+                  [class.bi-plus]="!showSearchPanel"
+                  aria-hidden="true"
+                ></i>
+                {{
+                  showSearchPanel ? 'Close' : commanderSearchMode ? 'Add Commander' : 'Add Cards'
+                }}
+              </span>
             </span>
           </button>
         </div>

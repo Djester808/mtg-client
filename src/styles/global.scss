@@ -575,9 +575,10 @@ body.is-dragging-card * {
 @include ctl-open-states;
 
 // A toggle can change its wording without moving the controls beside it.
-// Both labels occupy the same grid cell. Only the current one is read.
+// Both labels share a row. Only the current one is read.
 .ctl-toggle-label {
   display: inline-grid;
+  place-items: center;
 
   > span,
   &::before {
@@ -587,6 +588,29 @@ body.is-dragging-card * {
   &::before {
     content: attr(data-reserve);
     visibility: hidden;
+  }
+
+  // Reserve one glyph and the button's gap beside the longer wording. Centre
+  // the current icon and text together across the full reserved width.
+  &.with-icon {
+    grid-template-columns: 1em auto;
+    column-gap: inherit;
+
+    &::before {
+      grid-column: 2;
+    }
+
+    > span {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      column-gap: inherit;
+
+      > i {
+        width: 1em;
+        flex-shrink: 0;
+      }
+    }
   }
 }
 
@@ -4894,7 +4918,6 @@ app-deck-detail {
   }
 
   .format-btn {
-    min-height: var(--ctl-h);
     display: flex;
     align-items: center;
     gap: 4px;
@@ -4904,7 +4927,7 @@ app-deck-detail {
     color: var(--text-dim);
     cursor: pointer;
     font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    font-size: calc(10px * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.12em;
     padding: 5px 9px;
@@ -5185,8 +5208,7 @@ app-deck-detail {
 
   // Sits at the right edge of the validation chips row.
   .vbar-add-btn {
-    min-height: var(--ctl-h);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    column-gap: 6px;
     padding: 7px 14px;
     margin-left: auto;
     flex-shrink: 0;
@@ -5941,10 +5963,8 @@ app-deck-detail {
 
   .cp-check.clickable {
     cursor: pointer;
-    min-height: var(--ctl-h);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    white-space: normal;
-    overflow-wrap: anywhere;
+    // A check that opens its violation list is a <button> (MtgEngine#243); these keep it
+    // drawn exactly like the passing checks beside it, which are text.
     margin: 0;
     line-height: inherit;
 

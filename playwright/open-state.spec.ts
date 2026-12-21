@@ -17,8 +17,10 @@ import {
   resize,
   routeFixtures,
   settle,
+  settleLayout,
   test,
   textScale,
+  tokenDump,
 } from './support/kit';
 
 // #776. Measure the painted control, including when the visible badge is smaller
@@ -30,6 +32,23 @@ async function measure(button: Locator) {
       ? b.querySelector('i')!
       : (b.querySelector('.fx-toggle-pill, .chip-dfc-glyph') ?? b);
     const s = getComputedStyle(face);
+    const label = b.querySelector('.ctl-toggle-label > span');
+    const icon = b.querySelector('i')?.getBoundingClientRect();
+    let group = null;
+    if (label && icon?.width) {
+      // Measure the word itself. Its grid cell also reserves the longer label.
+      const range = document.createRange();
+      range.selectNodeContents(Array.from(label.childNodes).find((n) => n.textContent?.trim())!);
+      const word = range.getBoundingClientRect();
+      const box = b.getBoundingClientRect();
+      const trailing = icon.left > word.left;
+      const left = trailing ? word.left : icon.left;
+      const right = trailing ? icon.right : word.right;
+      group = {
+        gap: trailing ? icon.left - word.right : word.left - icon.right,
+        offCentre: (left + right - box.left - box.right) / 2,
+      };
+    }
     const {
       offsetLeft: x,
       offsetTop: y,
@@ -55,6 +74,7 @@ async function measure(button: Locator) {
       ink: s.color,
       shadow: s.boxShadow,
       box: [x, y, width, height],
+      group,
       scrollers,
       clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1,
       hovered: b.matches(':hover'),
@@ -105,46 +125,27 @@ async function contrast(page: Page, edge: string) {
     expect.soft(ink.ratio, ink.what).toBeGreaterThanOrEqual(ink.what.startsWith('icon') ? 3 : 4.5);
 }
 
-async function check(button: Locator, name: string) {
-  const page = button.page();
-  const attr = await button.evaluate((b) =>
-    b.hasAttribute('aria-pressed') ? 'aria-pressed' : 'aria-expanded',
-  );
-  if (name === 'Keep') {
-    await expect(button).toHaveAttribute(attr, 'true');
-    await button.click();
-  }
-  await expect(button).toHaveAttribute(attr, 'false');
-  await button.scrollIntoViewIfNeeded();
-  await page.mouse.move(1, 1);
-  const closed = await measure(button);
-  await capture(page, name + '-closed');
-  const mouse = !test.info().project.use.hasTouch;
-  const forced = test.info().project.use.forcedColors === 'active';
-  if (mouse) await button.hover();
-  const hover = mouse ? await measure(button) : closed;
-  if (mouse) await capture(page, name + '-hover');
-  await button.click();
-  await expect(button).toHaveAttribute(attr, 'true');
-  await page.mouse.move(1, 1);
-  await button.evaluate((b) => b.setAttribute('data-open-probe', ''));
-  const open = await measure(button);
-  if (!forced) await contrast(page, open.edge);
-  await capture(page, name + '-open');
-  const session = mouse ? await hoverOpen(page, button) : undefined;
-  const openHover = mouse ? await measure(button) : open;
-  if (mouse) await capture(page, name + '-open-hover');
-  if (mouse) await contrast(page, openHover.edge);
-  const states = mouse ? { closed, hover, open, openHover } : { closed, open };
-  await test
-    .info()
-    .attach(name, { contentType: 'application/json', body: JSON.stringify(states, null, 2) });
+type Look = Awaited<ReturnType<typeof measure>>;
+
+function checkLayout(
+  name: string,
+  docks: boolean,
+  states: { closed: Look; open: Look; hover?: Look; openHover?: Look },
+) {
+  const { closed, open, hover, openHover } = states;
   expect.soft(closed.hovered).toBe(false);
   expect.soft(open.hovered).toBe(false);
   for (const [state, look] of Object.entries(states)) {
     expect.soft(look.clipped, name + ' ' + state).toBe(false);
+    // The compact binder header hides action icons together.
+    if (name === 'Add' && !hover && !closed.group) {
+      expect.soft(look.group, state).toBeNull();
+    } else if (['Add', 'AddCards', 'name'].includes(name)) {
+      expect.soft(Math.round(look.group!.gap), state).toBe(name === 'name' ? 4 : 6);
+      expect.soft(Math.abs(look.group!.offCentre), state).toBeLessThan(1);
+    }
   }
-  if (mouse) {
+  if (hover && openHover) {
     expect.soft(hover.hovered).toBe(true);
     for (const [before, after] of [
       [closed, hover],
@@ -156,14 +157,54 @@ async function check(button: Locator, name: string) {
     expect.soft(openHover.edge).toBe(open.edge);
     expect.soft(openHover.fill).not.toBe(open.fill);
   }
-  // Build replaces the workspace. The long name and the value eye follow
-  // text which expands or collapses before them.
+  // Build replaces the workspace. Docking a deck tool narrows the workspace
+  // and repositions its buttons, but must never resize the trigger. The long
+  // name and the value eye follow text that expands or collapses before them.
   if (name !== 'Build') {
-    expect.soft(open.scrollers, name).toEqual(closed.scrollers);
-    if (name === 'Value' || name === 'name' || name.endsWith('-empty'))
+    if (!docks) expect.soft(open.scrollers, name).toEqual(closed.scrollers);
+    if (docks || name === 'Value' || name === 'name' || name.endsWith('-empty'))
       expect.soft(open.box.slice(2), name).toEqual(closed.box.slice(2));
     else expect.soft(open.box, name).toEqual(closed.box);
   }
+}
+
+async function check(button: Locator, name: string, docks = false) {
+  const page = button.page();
+  // Include the screen even on case-insensitive filesystems (Grid/grid, Mana, Build).
+  const file = test.info().title;
+  const attr = await button.evaluate((b) =>
+    b.hasAttribute('aria-pressed') ? 'aria-pressed' : 'aria-expanded',
+  );
+  if (name === 'Keep') {
+    await expect(button).toHaveAttribute(attr, 'true');
+    await button.click();
+  }
+  await expect(button).toHaveAttribute(attr, 'false');
+  await button.scrollIntoViewIfNeeded();
+  await page.mouse.move(1, 1);
+  const closed = await measure(button);
+  await capture(page, file + '-closed');
+  const mouse = !test.info().project.use.hasTouch;
+  const forced = test.info().project.use.forcedColors === 'active';
+  if (mouse) await button.hover();
+  const hover = mouse ? await measure(button) : closed;
+  if (mouse) await capture(page, file + '-hover');
+  await button.click();
+  await expect(button).toHaveAttribute(attr, 'true');
+  await page.mouse.move(1, 1);
+  await button.evaluate((b) => b.setAttribute('data-open-probe', ''));
+  const open = await measure(button);
+  if (!forced) await contrast(page, open.edge);
+  await capture(page, file + '-open');
+  const session = mouse ? await hoverOpen(page, button) : undefined;
+  const openHover = mouse ? await measure(button) : open;
+  if (mouse) await capture(page, file + '-open-hover');
+  if (mouse) await contrast(page, openHover.edge);
+  const states = mouse ? { closed, hover, open, openHover } : { closed, open };
+  await test
+    .info()
+    .attach(file, { contentType: 'application/json', body: JSON.stringify(states, null, 2) });
+  checkLayout(name, docks, states);
   for (const active of mouse ? [open, openHover] : [open]) {
     expect.soft(active.fill, name + ' vs closed').not.toBe(closed.fill);
     if (mouse) expect.soft(active.fill, name + ' vs hovered').not.toBe(hover.fill);
@@ -292,16 +333,19 @@ test.describe('mouse including folded layouts', () => {
               pageData: { ...collection.pageData, total: 0, totalRows: 0 },
             };
       const path = '/' + kind + '/' + empty.id;
-      await page.route('**/api' + path + (kind === 'deck' ? '' : '/query'), (r) =>
-        r.fulfill({ json: empty }),
-      );
+      const api =
+        kind === 'deck' ? `**/api/decks/${deck.id}` : `**/api/collections/${collection.id}/query`;
+      await page.route(api, (r) => r.fulfill({ json: empty }));
       await openRoute(page, context, {
         id: kind + '-empty',
         path,
-        ready: '.add-btn-primary',
+        ready: '.detail-header .back-btn',
         signedIn: true,
       });
-      await check(page.locator('.add-btn-primary').first(), kind + '-empty');
+      const add = page.locator('.empty-state .add-btn-primary');
+      await expect(add).toBeVisible();
+      // The search panel it opens docks beside the list and narrows it.
+      await check(add, kind + '-empty', true);
     });
 
   test('post actions', async ({ page, context }) => {
@@ -437,6 +481,23 @@ test.describe('mouse including folded layouts', () => {
         signedIn: true,
       });
       if (name === 'Grid') await phone(page);
+      if (name === 'Singleton') {
+        const desktop = page.viewportSize()!;
+        await resize(page, { width: 320, height: 667 });
+        await settleLayout(page);
+        const row = page.locator('.vbar-checks');
+        const [sibling] = await tokenDump(row.locator('span.cp-check').first());
+        const chips = await tokenDump(row.locator('button.cp-check'), 'deck-validation-320');
+        const available = await row.evaluate((el) => el.clientWidth);
+        expect(chips).toHaveLength(3);
+        for (const chip of chips) {
+          expect.soft(chip.fontSize, chip.element).toBe(sibling.fontSize);
+          expect.soft(chip.box.height, chip.element).toBe(sibling.box.height);
+          expect.soft(chip.box.width, chip.element).toBeLessThanOrEqual(available);
+        }
+        await resize(page, desktop);
+        await settleLayout(page);
+      }
       if (
         name === 'Build' &&
         !(await page.locator('app-card-grid-filters .build-toggle').isVisible())
@@ -477,7 +538,11 @@ test.describe('mouse including folded layouts', () => {
         await page.locator('.sugg-generate-btn').click();
         await page.locator('.sugg-more-btn').first().click();
       }
-      await check(page.locator(selector + ':visible').first(), name);
+      await check(
+        page.locator(selector + ':visible').first(),
+        name,
+        selector.startsWith('.tool-btn'),
+      );
     });
 
   for (const findings of [false, true])

@@ -154,8 +154,12 @@
   // without icons, the icons go (labels and the carets stay), so a 320 px phone still
   // gets three over two rather than a lone button.
   @container header-actions (width < calc(4.7em + 19.3ch + 128px)) {
-    app-collection-detail .header-actions > button > i.bi:not(.action-caret) {
+    app-collection-detail .header-actions > button i.bi:not(.action-caret) {
       display: none;
+    }
+    app-collection-detail .header-actions .ctl-toggle-label.with-icon {
+      grid-template-columns: 0 auto;
+      column-gap: 0;
     }
   }
   @container header-actions (width < calc(1.7em + 19.3ch + 110px)) {

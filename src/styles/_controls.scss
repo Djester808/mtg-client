@@ -207,6 +207,14 @@
       color: inherit;
     }
 
+    // The avatar's inline username tint can be too light even for white ink.
+    @media (forced-colors: none) {
+      &.account-btn .ua-initial {
+        background: var(--bg-raised) !important;
+        color: inherit;
+      }
+    }
+
     // Paint the small face, never the transparent touch area over the picture.
     &.tile-select > i,
     &.chip-dfc-badge > .chip-dfc-glyph {

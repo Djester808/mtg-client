@@ -76,14 +76,16 @@
           [attr.aria-expanded]="showSearchPanel"
           (click)="toggleSearchPanel()"
         >
-          <i
-            class="bi"
-            [class.bi-x]="showSearchPanel"
-            [class.bi-plus]="!showSearchPanel"
-            aria-hidden="true"
-          ></i>
-          <span class="ctl-toggle-label" data-reserve="Add cards">
-            <span>{{ showSearchPanel ? 'Close' : 'Add cards' }}</span>
+          <span class="ctl-toggle-label with-icon" data-reserve="Add cards">
+            <span>
+              <i
+                class="bi"
+                [class.bi-x]="showSearchPanel"
+                [class.bi-plus]="!showSearchPanel"
+                aria-hidden="true"
+              ></i>
+              {{ showSearchPanel ? 'Close' : 'Add cards' }}
+            </span>
           </span>
         </button>
       </app-collection-tools>
