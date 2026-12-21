@@ -7,6 +7,7 @@ import {
   resize,
   routeFixtures,
   settle,
+  settleLayout,
   test,
   textScale,
 } from './support/kit';
@@ -250,24 +251,37 @@ test.describe('card window magnifier (mouse)', () => {
     await page.mouse.move(right + 4, y);
     await expect(lens(page)).toHaveCount(0);
 
-    await page.mouse.move(x, y);
-    await expect(lens(page)).toBeVisible();
-    // By keyboard, so the pointer stays on the art.
-    const art = await page.locator('.modal-card-img').getAttribute('src');
+    // By keyboard, so the pointer stays on the art. Focused first: that scrolls its column, and
+    // a scroll takes the lens away too.
     await page
       .locator('app-card-printings')
       .getByRole('list', { name: 'Printings' })
       .getByRole('button', { name: /^M3C #283,/i })
-      .press('Enter');
+      .focus();
+    await settleLayout(page);
+    await page.mouse.move(x, y);
+    await expect(lens(page)).toBeVisible();
+    const art = await page.locator('.modal-card-img').getAttribute('src');
+    await page.keyboard.press('Enter');
     await expect(page.locator('.modal-card-img')).not.toHaveAttribute('src', art!);
     await expect(lens(page)).toHaveCount(0);
 
+    await settleLayout(page);
     await page.mouse.move(x + 1, y);
     await expect(lens(page)).toBeVisible();
+    // Gone as the window starts its exit, not with it. Counted in the page, the moment the
+    // class lands: the exit lasts 240 ms, less than a slow machine may take to ask.
+    // Watching before the key is pressed: the handle resolves once the observer is attached.
+    const closing = await page.locator('.card-modal').evaluateHandle((modal) => ({
+      lenses: new Promise<number>((resolve) =>
+        new MutationObserver(() => {
+          if (modal.classList.contains('is-closing'))
+            resolve(document.querySelectorAll('.img-magnifier-lens').length);
+        }).observe(modal, { attributes: true, attributeFilter: ['class'] }),
+      ),
+    }));
     await page.keyboard.press('Escape');
-    // Gone while the window is still playing its exit, not with it.
-    await expect(page.locator('.card-modal.is-closing')).toHaveCount(1);
-    expect(await lens(page).count()).toBe(0);
+    expect(await closing.evaluate((c) => c.lenses)).toBe(0);
   });
 });
 
