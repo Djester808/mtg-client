@@ -245,6 +245,15 @@ describe('ConfirmDialogComponent — a third answer and a primary confirm', () =
     expect(fill(ok)).not.toBe(fill(button('confirm-discard')!));
   });
 
+  it('Discard draws the same 1 px edge as its neighbours, not the browser bevel', () => {
+    const discard = getComputedStyle(button('confirm-discard')!);
+    const cancel = getComputedStyle(button('confirm-cancel')!);
+    expect(`${discard.borderTopWidth} ${discard.borderTopStyle}`).toBe('1px solid');
+    expect(`${discard.borderTopWidth} ${discard.borderTopStyle}`).toBe(
+      `${cancel.borderTopWidth} ${cancel.borderTopStyle}`,
+    );
+  });
+
   it('a plain yes/no has no Discard button', () => {
     const plain = TestBed.createComponent(ConfirmDialogComponent);
     plain.componentRef.setInput('heading', 'Delete?');

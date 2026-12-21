@@ -14,6 +14,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
+import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
@@ -4690,5 +4691,103 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(fixture.componentInstance.showSidePanel).toBeTrue();
+  });
+});
+
+// ── Layout dialogs: each answer, and where focus goes after (MtgEngine#719, #734) ──
+
+describe('DeckDetailComponent — layout dialogs', () => {
+  let fixture: ComponentFixture<DeckDetailComponent>;
+  let component: DeckDetailComponent;
+  const style = document.createElement('style');
+
+  beforeEach(async () => {
+    ({ fixture, component } = await setup());
+    // On the page, so focus and layout are real.
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    style.remove();
+    fixture.destroy();
+    fixture.nativeElement.remove();
+    TestBed.resetTestingModule();
+  });
+
+  /** Free view with an unsaved layout, then List view: the Unsaved Layout dialog opens. */
+  const askUnsaved = () => {
+    component.setViewMode('free', makeDeck([makeDeckCard({ id: 'c1' })]));
+    component.freeLayoutDirty = true;
+    component.setViewMode('list');
+    fixture.detectChanges();
+    return document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  };
+  /** Closes the way the app renders: the page first, then its after-render work. */
+  const settle = () => {
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+  };
+  const answer = (dialog: HTMLElement, name: string) =>
+    Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === name)!
+      .click();
+  /**
+   * Cancel as the app renders it: the dialog closes, then the after-render work runs. (A DOM
+   * click here would tick the application before the fixture, which is not attached to it, had
+   * redrawn, as in the Build toggle cases.)
+   */
+  const cancelFromDialog = () => {
+    fixture.debugElement
+      .query(By.directive(ConfirmDialogComponent))
+      .triggerEventHandler('cancelled');
+    settle();
+  };
+  const menuButton = () => fixture.nativeElement.querySelector('.cgf-menu-btn') as HTMLElement;
+
+  it('Escape keeps the unsaved layout and stays in free view', () => {
+    const dialog = askUnsaved();
+    expect(dialog.contains(document.activeElement)).toBeTrue();
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    settle();
+    expect(component.showUnsavedLayoutModal).toBeFalse();
+    expect(component.viewMode).toBe('free');
+    expect(component.freeLayoutDirty).toBeTrue();
+  });
+
+  it('Cancel keeps the unsaved layout; Discard drops it and leaves free view', () => {
+    answer(askUnsaved(), 'Cancel');
+    settle();
+    expect(component.viewMode).toBe('free');
+    expect(component.freeLayoutDirty).toBeTrue();
+
+    answer(askUnsaved(), 'Discard');
+    settle();
+    expect(component.showUnsavedLayoutModal).toBeFalse();
+    expect(component.viewMode).toBe('list');
+    expect(component.freeLayoutDirty).toBeFalse();
+  });
+
+  it('gives focus to the bar menu when the control that opened the dialog is folded away', () => {
+    // A phone: the bar folds its controls into a closed menu, so nothing in it takes focus.
+    style.textContent =
+      '.cgf-clusters { display: none !important; } .cgf-menu-btn { display: flex !important; }';
+    document.head.appendChild(style);
+    askUnsaved();
+    cancelFromDialog();
+    expect(document.activeElement).toBe(menuButton());
+  });
+
+  it('leaves focus on the opener when it is still on screen', () => {
+    style.textContent = '.cgf-menu-btn { display: flex !important; }';
+    document.head.appendChild(style);
+    const opener = menuButton().ownerDocument.createElement('button');
+    fixture.nativeElement.appendChild(opener);
+    opener.focus();
+    askUnsaved();
+    cancelFromDialog();
+    expect(document.activeElement).toBe(opener);
   });
 });

@@ -1,5 +1,4 @@
 @use '../../../styles/breakpoints' as *;
-@use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/layers';
 
@@ -46,6 +45,8 @@
 .confirm-lead {
   @include dialog-lead;
   margin: 0;
+  // No last word alone on a line ("Save before / leaving?" at 1280).
+  text-wrap: pretty;
 }
 
 .confirm-actions {
@@ -58,11 +59,6 @@
   @include dialog-action-btn;
 }
 
-// The third answer ("Discard"): the controls' danger colours on the dialog's action geometry.
-.confirm-discard {
-  @include ctl-button-variant(danger);
-}
-
 .confirm-cancel {
   @include dialog-cancel;
 }
@@ -70,8 +66,10 @@
 // The destructive action: dialog-confirm's geometry and states on the red fill. Under the
 // mouse it darkens the red as the primary darkens the accent (MtgEngine#410). Without this
 // rule it took dialog-confirm's --accent-hover, so Delete and Block turned purple. The border
-// stays --red-accent, the 3:1 edge on the dark surfaces.
-.confirm-ok {
+// stays --red-accent, the 3:1 edge on the dark surfaces. The third answer ("Discard") is
+// destructive too and wears the same rule: one 1 px edge and one hover red for both.
+.confirm-ok,
+.confirm-discard {
   @include dialog-confirm;
   background: var(--red-accent);
   border-color: var(--red-accent);

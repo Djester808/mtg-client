@@ -66,6 +66,8 @@ function actions(dialog: Locator) {
       return {
         name: (b.textContent ?? '').replace(/\s+/g, ' ').trim(),
         height: box.height,
+        // One edge for every answer: Discard drew the browser's 2 px outset bevel.
+        edge: `${s.borderTopWidth} ${s.borderTopStyle}`,
         font: parseFloat(s.fontSize),
         lines: lines.size,
         // A label that fits the row is drawn on one line; a wider one wraps at its spaces.
@@ -115,6 +117,7 @@ for (const which of DIALOGS) {
         const buttons = await actions(dialog);
         expect(buttons, `buttons ${where}`).toHaveLength(expected);
         for (const b of buttons) {
+          expect(b.edge, `"${b.name}" edge ${where}`).toBe('1px solid');
           expect(b.height, `"${b.name}" tall ${where}`).toBeGreaterThanOrEqual(
             CONTROL_H(touch, width),
           );
@@ -167,14 +170,16 @@ for (const which of DIALOGS) {
       () => document.activeElement?.closest('[role="alertdialog"]') === null,
     );
     expect(where, 'focus left the dialog').toBe(true);
-    // Back on the control that opened it, where that control is on screen. Below the toolbar's
-    // breakpoint it sits in a folded panel that closes first, and focus has nowhere to land:
-    // that is its own defect, not this dialog's.
+    // Back on the control that opened it. Below the toolbar's breakpoint that control sits in
+    // the bar's folded menu, which has closed, so the menu button takes focus instead of the
+    // page body (MtgEngine#734).
     const opener =
       which === 'Reset Layout?'
         ? page.locator('app-select-menu.sort-select-menu button').first()
         : page.getByTitle('List view');
-    if (await opener.isVisible()) await expect(opener).toBeFocused();
+    const menu = page.locator('.cgf-menu-btn');
+    await expect((await opener.isVisible()) ? opener : menu).toBeFocused();
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
   });
 }
 
