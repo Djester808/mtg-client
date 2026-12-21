@@ -25,13 +25,18 @@ env:
   MUTATION_THRESHOLD: '80'
   # A change bigger than this is split, or raises the cap here with a reason in the PR.
   MUTATION_MAX_LINES: '400'
-  # Both StrykerJS passes together. The job's own timeout is the backstop.
-  MUTATION_TIMEOUT_MIN: '15'
+  # Both StrykerJS passes together. The job's own timeout is the backstop. Pass 2 runs every spec
+  # (about 35 s on the runner) against each mutant pass 1 left alive, so a change to code that many
+  # specs touch can need minutes per ten survivors; mtg-client#212 and #218 ran out at 15
+  # (MtgEngine#655). Pass 2 now skips the mutants pass 1 killed beside a survivor, but a survivor's
+  # span still takes in every mutant nested inside it (27 instead of 33 on #212's sample), so 30 is
+  # what fits #212's 20 survivors, not only a backstop.
+  MUTATION_TIMEOUT_MIN: '30'
 
 jobs:
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       # The test merge and its first parent, the target tip the change is measured against.
       - uses: actions/checkout@v4
@@ -46,6 +51,10 @@ jobs:
 
       - name: Install
         run: npm ci
+
+      # Pass 2's spans against real StrykerJS, which needs this job's Node 22 (build-test is on 20).
+      - name: Pass 2 span format
+        run: node --test tools/mutation/gate.stryker.test.js
 
       # The sandbox must be off to run Chrome as root on the runner (karma.conf.js).
       - name: Mutation gate
