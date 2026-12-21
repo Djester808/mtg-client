@@ -9,11 +9,15 @@ import {
   noHorizontalScroll,
   openDialog,
   openScreen,
+  resize,
   settle,
+  settleLayout,
   sweep,
   test,
+  textScale,
   WORST_CASE,
 } from './support/kit';
+import { answerWithLongList } from './support/long-list';
 
 // Every centred dialog with a title bar, on the smallest screens and at 200% text (MtgEngine#709).
 // New Collection's panel was narrower than its content at 320 px: Close sat off the screen, the
@@ -203,6 +207,71 @@ test.beforeEach(async ({ page }, info) => {
     'the sweep visits every size itself: a touch phone, a mouse and forced colours',
   );
   await fonts(page, 'dejavu');
+});
+
+for (const { screen, name, width, height, scale, action } of [
+  {
+    screen: 'binders',
+    name: 'New Collection',
+    width: 320,
+    height: 568,
+    scale: 2,
+    action: 'Create',
+  },
+  { screen: 'decks', name: 'Import Deck', width: 375, height: 667, scale: 1, action: 'Import' },
+] as const) {
+  test(`${name}: ${action} is in reach without scrolling at ${width}x${height} and ${scale * 100}% text`, async ({
+    page,
+    context,
+  }) => {
+    await resize(page, { width, height });
+    await openScreen(page, context, screen);
+    await textScale(page, scale);
+    const dialog = await openDialog(page, name);
+    const body = dialog.locator('.modal-body');
+    const { scrollHeight, clientHeight } = await body.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(scrollHeight).toBeLessThanOrEqual(clientHeight);
+
+    // Enable the action without scrolling it into view as a locator click would.
+    if (name === 'New Collection') await dialog.getByLabel('Name').fill('Modern');
+    else await dialog.getByLabel('Deck List').fill('1 Sol Ring');
+    const button = body.getByRole('button', { name: action, exact: true });
+    await expect(button).toBeEnabled();
+    expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+    expect(await pressable(button)).toBe(true);
+  });
+}
+
+test('Import Deck: wheeling over the title or backdrop leaves the deck list still', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!!info.project.use.hasTouch, 'mouse wheel only');
+  await answerWithLongList(page, '/api/decks', 'decks.json', 14);
+  await openScreen(page, context, 'decks');
+  const dialog = await openDialog(page, 'Import Deck');
+  const list = page.locator('.list-content');
+  expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+
+  const wheel = async (where: string) => {
+    await page.mouse.wheel(0, 200);
+    await settleLayout(page);
+    // Wheel scrolling is asynchronous. Watch several more frames for a late scroll.
+    const top = await list.evaluate(async (el) => {
+      for (let i = 0; i < 6 && el.scrollTop === 0; i++) {
+        await new Promise(requestAnimationFrame);
+      }
+      return el.scrollTop;
+    });
+    expect(top, where).toBe(0);
+  };
+  await dialog.locator('.modal-header').hover();
+  await wheel('title bar');
+  await page.mouse.move(8, page.viewportSize()!.height - 8);
+  await wheel('dimmed corner');
 });
 
 for (const host of HOSTS) {

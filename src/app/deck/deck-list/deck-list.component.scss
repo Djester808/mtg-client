@@ -330,6 +330,8 @@
 
 .modal {
   @include dialog-panel;
+  // Use the full safe area so Paste List fits on a short phone.
+  max-height: 100%;
 }
 
 .modal-header {

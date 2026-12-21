@@ -389,6 +389,8 @@
 
 .modal {
   @include dialog.dialog-panel;
+  // Use the full safe area to keep Create in view at 200% text.
+  max-height: 100%;
 }
 
 .modal-header {
