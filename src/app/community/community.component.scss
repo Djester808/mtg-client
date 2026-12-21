@@ -68,17 +68,20 @@
   scroll-snap-align: start;
 
   @include upto($bp-nav) {
-    // Equal thirds so all three are on screen at once and none is cut.
-    flex: 1 1 0;
-    min-width: 0;
+    // A tab is never narrower than its own label (MtgEngine#654: Commanders needs 94px and
+    // an equal share of 375px gave it 82). Spare width is shared out equally; when four
+    // labels are wider than the screen (a phone at 320, or at 160% and 200% text) the
+    // strip pans under its faded edge instead of drawing one label over the next.
+    flex: 1 0 auto;
+    white-space: nowrap;
     justify-content: center;
     text-align: center;
     padding: 12px 4px 10px;
 
     // Phone only: the labels run from the left edge of their third rather than being
     // centred in it, so the first tab starts on the page's content edge. Left of this
-    // breakpoint the thirds are ~110px and a label nearly fills one; at tablet width a
-    // third is ~290px and left-aligned labels would read as three stranded words.
+    // breakpoint a tab is about its label's width; at tablet width a tab is ~290px and
+    // left-aligned labels would read as stranded words.
     @include upto($bp-phone) {
       justify-content: flex-start;
       text-align: left;
