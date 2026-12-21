@@ -817,18 +817,31 @@ describe('CollectionCardModalComponent', () => {
       expect(modal.viewedEntry(col, row)?.id).toBe('c1');
     });
 
-    it('a removed row a later lookup no longer lists stays gone after an undo brings it back', () => {
+    it('a landed remove stops hiding its own row, not another still on its way', () => {
       const answers = new Subject<CollectionCardDto[]>();
       collectionApi.lookupRows.and.returnValue(answers);
       const row = makeCollectionCard({ id: 'c1', quantity: 1 });
-      openOn(pagedCollection([row]), row).press('Remove a regular copy');
-      // The remove landed: the next lookup has no such row. Undo then puts it back.
-      show(pagedCollection([]));
-      answers.next([]);
-      show(pagedCollection([row]));
-      answers.next([row]);
-
-      expect(modal.viewedEntry(pagedCollection([row]), row)?.id).toBe('c1');
+      const other = makeCollectionCard({
+        id: 'c2',
+        scryfallId: 'scry-2',
+        quantity: 0,
+        quantityFoil: 1,
+      });
+      const col = pagedCollection([row]);
+      const { fixture, press, shown } = openOn(col, row);
+      answers.next([row, other]);
+      press('Remove a regular copy');
+      shown()!.viewedScryfallIdChange.emit('scry-2');
+      fixture.detectChanges();
+      press('Remove a foil copy');
+      actions$.next(
+        CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'c1', summary: null }),
+      );
+      // A lookup read before c2's remove landed still lists both.
+      answers.next([row, other]);
+      expect(modal.viewedEntry(col, row)).toBeNull();
+      modal.modalViewScryfallId = 'scry-1';
+      expect(modal.viewedEntry(col, row)?.id).toBe('c1');
     });
 
     it('a paged row with a change in flight shows the store’s count, not a lookup read before it', () => {

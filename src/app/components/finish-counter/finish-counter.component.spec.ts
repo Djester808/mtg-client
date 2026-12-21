@@ -291,6 +291,22 @@ describe('FinishCounterComponent', () => {
     expect(document.activeElement).toBe(select());
   });
 
+  it('leaves focus in another counter alone when a row goes here', () => {
+    const elsewhere = document.createElement('div');
+    elsewhere.className = 'fc-row';
+    elsewhere.dataset['finish'] = 'foil';
+    elsewhere.innerHTML = '<button type="button">+</button>';
+    document.body.appendChild(elsewhere);
+    try {
+      show(counts(2, 1));
+      elsewhere.querySelector('button')!.focus();
+      show(counts(2, 0));
+      expect(document.activeElement).toBe(elsewhere.querySelector('button'));
+    } finally {
+      elsewhere.remove();
+    }
+  });
+
   it('leaves focus on another row when a row it is not on goes', () => {
     show(counts(2, 1));
     const regular = button('Add a regular copy');

@@ -89,7 +89,10 @@ export class CollectionCardModalComponent {
   private modalRows: CollectionCardDto[] = [];
   private modalRowsRequest = 0;
   private pendingAdd: PendingAdd | null = null;
-  /** Rows the counter took the last copy of, until a lookup no longer lists them. */
+  /**
+   * Rows the counter took the last copy of, hidden until the remove lands (a lookup read
+   * before it still lists them) or is refused (they show again).
+   */
   private removedIds: ReadonlySet<string> = new Set();
   /** The store's optimistic updates still in flight, counted per row id. */
   private inFlight: Readonly<Record<string, number>> = {};
@@ -213,11 +216,6 @@ export class CollectionCardModalComponent {
         next: (rows) => {
           if (this.selectedCard?.oracleId === card.oracleId && request === this.modalRowsRequest) {
             this.modalRows = rows;
-            // A removed row the server no longer lists is gone for good; one it still lists
-            // was read before the remove landed, and stays hidden.
-            this.removedIds = new Set(
-              [...this.removedIds].filter((id) => rows.some((r) => r.id === id)),
-            );
             this.dropSavedNoteDrafts(rows);
             this.cdr.markForCheck();
           }
