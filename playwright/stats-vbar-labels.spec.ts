@@ -149,3 +149,36 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
     },
   });
 });
+
+test('deck stats: in forced colours every bar is drawn in the text colour and every track has an edge', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openStats(page, context);
+  // Card Types back to horizontal bars, so both bar kinds are on screen.
+  await page
+    .getByRole('radiogroup', { name: 'Card Types chart type' })
+    .getByRole('radio', { name: 'Horizontal bars' })
+    .click();
+  await expect(page.locator(`${CARD_TYPES_CHART} .sc-fill`)).toHaveCount(CARD_TYPES.length);
+  const drawn = await page
+    .locator(`${CARD_TYPES_CHART} .sc-bar-row, ${CREATURE_TYPES_CHART} .sc-vbar-col`)
+    .evaluateAll((els) => {
+      // The system colours as this page resolves them.
+      const probe = document.body.appendChild(document.createElement('span'));
+      probe.style.cssText = 'color: CanvasText; background-color: Canvas';
+      const { color: text, backgroundColor: canvas } = getComputedStyle(probe);
+      probe.remove();
+      return els.map((el) => {
+        const fill = getComputedStyle(el.querySelector('.sc-fill, .sc-vbar-fill')!);
+        const track = getComputedStyle(el.querySelector('.sc-track, .sc-vbar-track')!);
+        return {
+          fill: fill.backgroundColor === text && text !== canvas,
+          edge: track.outlineStyle === 'solid' && track.outlineWidth === '1px',
+        };
+      });
+    });
+  expect(drawn).toHaveLength(CARD_TYPES.length + 10);
+  expect(drawn.filter((d) => !d.fill || !d.edge)).toEqual([]);
+});

@@ -214,6 +214,26 @@ $sc-stagger: 45ms;
   }
 }
 
+// ── Forced colours ────────────────────────────────────
+//
+// Windows High Contrast replaces every background with Canvas, the inline palette fills
+// included, so each bar and its track vanished and a chart read as bare counts and labels.
+// A fill is drawn in the text colour instead, kept as written (a system colour, so the
+// opt-out keeps it in step with the theme), and a track gets a one-pixel edge to measure it by.
+@media (forced-colors: active) {
+  .sc-fill,
+  .sc-vbar-fill {
+    forced-color-adjust: none;
+    background: CanvasText !important; // over the palette colour bound inline
+  }
+
+  .sc-track,
+  .sc-vbar-track {
+    outline: 1px solid GrayText;
+    outline-offset: -1px;
+  }
+}
+
 // ── Pie chart ─────────────────────────────────────────
 
 .sc-pie {
