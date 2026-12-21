@@ -383,5 +383,17 @@ describe('ScrollEdgesDirective', () => {
         done();
       });
     }
+
+    it('leaves a scroll it did not cause where it is, with no touch, wheel or press first', async () => {
+      // A screen reader stepping through the strip, find-in-page or scrollIntoView moves it
+      // with no event the directive hears: only a resize brings the chosen chip back.
+      const { el, done } = await chips({ on: 5 });
+      scrollTo(el, 40);
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(el.scrollLeft).toBe(40);
+      done();
+    });
   });
 });
