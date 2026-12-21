@@ -38,10 +38,8 @@ describe('CardModalComponent', () => {
 
   it('uses the existing placeholder after artwork fails without suppressing another face', () => {
     component.card = makeCard({ imageUriNormal: '/broken.jpg', imageUriNormalBack: '/back.jpg' });
-    component.lensVisible = true;
     component.onImageError();
     expect(component.modalImage).toBeNull();
-    expect(component.lensVisible).toBeFalse();
     component.flipped = true;
     expect(component.modalImage).toBe('/back.jpg');
     component.flipped = false;
@@ -95,6 +93,106 @@ describe('CardModalComponent', () => {
       root.style.removeProperty('--safe-top');
       root.style.removeProperty('--safe-bottom');
     }
+  });
+
+  // MtgEngine#740: the lens is placed on the screen, so it must go whenever the art under it
+  // moves or changes, and nothing may go on listening for that once it has.
+  describe('the magnifier lens', () => {
+    const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+    /** The document's scroll listeners now, with the phase each was added for. */
+    let listening: string[];
+    const root = (): HTMLElement => fixture.nativeElement;
+    const art = () => root().querySelector('.modal-card-img')!;
+    const lens = () => {
+      fixture.detectChanges();
+      return root().querySelector<HTMLElement>('.img-magnifier-lens');
+    };
+    const pointer = (type: string, pointerType: string) =>
+      art().dispatchEvent(
+        new PointerEvent(type, { pointerType, clientX: 300, clientY: 300, bubbles: true }),
+      );
+
+    beforeEach(() => {
+      listening = [];
+      const [add, remove] = [document.addEventListener, document.removeEventListener];
+      spyOn(document, 'addEventListener').and.callFake((...a: Parameters<typeof add>) => {
+        const key = `${a[0]} ${a[2]}`;
+        if (a[0] === 'scroll' && !listening.includes(key)) listening.push(key);
+        add.apply(document, a);
+      });
+      spyOn(document, 'removeEventListener').and.callFake((...a: Parameters<typeof remove>) => {
+        listening = listening.filter((key) => key !== `${a[0]} ${a[2]}`);
+        remove.apply(document, a);
+      });
+      document.body.appendChild(root());
+      fixture.componentRef.setInput(
+        'card',
+        makeCard({ imageUriNormal: PIXEL, imageUriNormalBack: PIXEL + '#back' }),
+      );
+      fixture.detectChanges();
+    });
+    afterEach(() => root().remove());
+
+    it('is outside the window, which clips, and draws the picture on show', () => {
+      pointer('pointermove', 'mouse');
+      expect(lens()!.closest('.card-modal')).toBeNull();
+      expect(lens()!.style.backgroundImage).toBe(`url("${PIXEL}")`);
+    });
+
+    it('does not come up for a finger', () => {
+      pointer('pointermove', 'touch');
+      expect(lens()).toBeNull();
+      expect(listening).toEqual([]);
+    });
+
+    const gone: [string, () => void][] = [
+      ['the pointer leaves the art', () => pointer('pointerleave', 'mouse')],
+      // Scroll does not bubble: the column's own event has to be heard.
+      [
+        'the art column scrolls',
+        () => root().querySelector('.modal-art-col')!.dispatchEvent(new Event('scroll')),
+      ],
+      ['the browser window is resized', () => window.dispatchEvent(new Event('resize'))],
+      ['the picture fails to load', () => art().dispatchEvent(new Event('error'))],
+      [
+        'another card is shown',
+        () => fixture.componentRef.setInput('card', makeCard({ imageUriNormal: PIXEL })),
+      ],
+      ['another printing is shown', () => fixture.componentRef.setInput('viewedScryfallId', 's2')],
+      ['the card is turned over', () => fixture.componentRef.setInput('flipped', true)],
+    ];
+    for (const [when, act] of gone) {
+      it(`goes when ${when}`, () => {
+        pointer('pointermove', 'mouse');
+        expect(lens()).withContext('up first').not.toBeNull();
+        expect(listening).toEqual(['scroll true']);
+        act();
+        expect(lens()).toBeNull();
+        expect(listening).withContext('listeners left behind').toEqual([]);
+      });
+    }
+
+    it('stays while the host changes something that is not the picture', () => {
+      pointer('pointermove', 'mouse');
+      fixture.componentRef.setInput('countRow', { quantity: 2, quantityFoil: 0 });
+      expect(lens()).not.toBeNull();
+    });
+
+    it('goes at once when the window starts to close, and a move does not bring it back', () => {
+      pointer('pointermove', 'mouse');
+      expect(lens()).not.toBeNull();
+      root().querySelector<HTMLElement>('.modal-close-btn')!.click();
+      expect(lens()).toBeNull();
+      pointer('pointermove', 'mouse');
+      expect(lens()).toBeNull();
+    });
+
+    it('stops listening when the window is taken away under it', () => {
+      pointer('pointermove', 'mouse');
+      expect(listening).toEqual(['scroll true']);
+      fixture.destroy();
+      expect(listening).toEqual([]);
+    });
   });
 
   // MtgEngine#423: the window re-fits when the browser window changes size, so its close

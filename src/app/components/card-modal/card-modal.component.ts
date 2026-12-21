@@ -43,6 +43,7 @@ import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
+import { CardLens, lensOver } from './card-lens';
 import {
   clampSize,
   currentViewport,
@@ -194,16 +195,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   private rulingsCache = new Map<string, RulingDto[]>();
   private rulingsRequest?: Subscription;
 
-  // Magnifier lens
-  lensVisible = false;
-  lensX = 0;
-  lensY = 0;
-  lensBgX = 0;
-  lensBgY = 0;
-  lensBgW = 0;
-  lensBgH = 0;
-  private readonly LENS_SIZE = 220;
-  private readonly ZOOM = 3;
+  /** The magnifier over the art; null while no mouse is on it. */
+  lens: CardLens | null = null;
 
   /**
    * True once a close has been requested: the template adds `.is-closing`, which plays the
@@ -252,6 +245,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     // The host drops its tab with the last copy. If that tab was selected, the strip would have
     // no selected tab and so no Tab stop, and the panel would name a tab that is gone.
     if (!this.infoTabLabel && this.infoTab === 'extra') this.infoTab = 'details';
+    // Another picture under a resting pointer: the lens waits for the next move.
+    if (changes['card'] || changes['viewedScryfallId'] || changes['flipped']) this.hideLens();
     if (changes['card']) {
       this.rulingsRequest?.unsubscribe();
       this.rulingsLoading = false;
@@ -289,6 +284,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    */
   @HostListener('window:resize')
   onWindowResize(): void {
+    this.hideLens();
     this.box = refitBox(currentViewport(), this.userGeometry);
   }
 
@@ -420,7 +416,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   onImageError(): void {
     const image = this.modalImage;
     if (image) this.failedImages.add(image);
-    this.lensVisible = false;
+    this.hideLens();
   }
 
   get modalImage(): string | null {
@@ -559,27 +555,21 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     this.flippedChange.emit(this.flipped);
   }
 
-  onImageMouseEnter(): void {
-    this.lensVisible = true;
-  }
-  onImageMouseLeave(): void {
-    this.lensVisible = false;
+  /** A finger covers what it points at, and its tap would leave the lens behind: mouse only. */
+  onArtPointerMove(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return;
+    const art = (e.target as HTMLImageElement).getBoundingClientRect();
+    this.lens = lensOver(e, art, currentViewport());
+    // Whatever scrolls moves the art from under a lens that is placed on the screen. Scroll
+    // does not bubble, so one capturing listener hears the column, the body and the sheet.
+    document.addEventListener('scroll', this.hideLens, true);
   }
 
-  onImageMouseMove(e: MouseEvent): void {
-    const img = e.target as HTMLImageElement;
-    const imgRect = img.getBoundingClientRect();
-    const artRect = img.parentElement!.getBoundingClientRect();
-    const half = this.LENS_SIZE / 2;
-    const x = e.clientX - imgRect.left;
-    const y = e.clientY - imgRect.top;
-    this.lensX = e.clientX - artRect.left - half;
-    this.lensY = e.clientY - artRect.top - half;
-    this.lensBgW = imgRect.width * this.ZOOM;
-    this.lensBgH = imgRect.height * this.ZOOM;
-    this.lensBgX = -(x * this.ZOOM - half);
-    this.lensBgY = -(y * this.ZOOM - half);
-  }
+  readonly hideLens = (): void => {
+    this.lens = null;
+    document.removeEventListener('scroll', this.hideLens, true);
+    this.cdr.markForCheck();
+  };
 
   // ---- Drag / resize --------------------------------------------------
 
@@ -638,6 +628,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.rulingsRequest?.unsubscribe();
+    this.hideLens();
     this.detachMoveListener();
   }
 
