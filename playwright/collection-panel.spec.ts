@@ -108,9 +108,7 @@ async function openPanel(page: Page): Promise<void> {
     .first()
     .click();
   await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
-  await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-  );
+  await settle(page);
 }
 
 /** Rows (distinct tops) of each facet group, the Set select's place, and any overflow. */
@@ -913,10 +911,8 @@ test('keeps the bar packed, View on one line and Filters unscrolled from 320 to 
 
     await trigger.click();
     await expect(panel).toBeVisible();
-    // A cancelled animation (a token leaving) rejects `finished`; only the settled box matters.
-    await page.evaluate(() =>
-      Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-    );
+    // A token leaving is outside the panel, and the panel's own reflow follows it: settle the page.
+    await settle(page);
     const fit = await panel.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const tag = el.querySelector('input[placeholder="Exact tag"]')!.getBoundingClientRect();
