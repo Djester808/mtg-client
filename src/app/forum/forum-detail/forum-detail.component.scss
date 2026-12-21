@@ -719,9 +719,11 @@ $fd-page-width: 1300px;
   margin-left: auto;
 }
 
-// The 44px target overhangs the header row instead of making every comment taller.
+// The `--ctl-h` target overhangs the header row instead of making every comment taller. Its
+// right edge is the comment's, where your own comment's Delete ends: it used to overhang that
+// edge by 10px into the panel's padding (MtgEngine#732).
 .comment-menu {
-  margin: -12px -10px -12px auto;
+  margin: -12px 0 -12px auto;
 }
 
 .comment-action-btn {

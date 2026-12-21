@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import {
   capture,
+  ctlHeight,
   expect,
   fonts,
   noClippedControls,
@@ -9,6 +10,7 @@ import {
   noHorizontalScroll,
   noOverlappingText,
   openRoute,
+  settle,
   sweep,
   test,
   type SweepStep,
@@ -23,7 +25,7 @@ import {
 // MtgEngine#717: the author's row was the other half. Copy to My Decks and a Delete Post button
 // wrapped, so Delete Post sat alone under Copy (two stacked buttons of different widths) up to
 // 620 px at 200% text. The author now has the same row as the reader: Copy and the More menu,
-// whose one item is Delete post, which still asks first.
+// which holds Edit deck (MtgEngine#733) and Delete post, which still asks first.
 
 const json = (body: string) => ({ contentType: 'application/json', body });
 const SCOPE = 'app-forum-detail .detail-header';
@@ -33,7 +35,11 @@ const SIZES = [320, 375, { width: 667, height: 375 }, 1280];
 // The second action: the More menu's trigger.
 const SECOND = '.header-actions .post-menu .content-menu-btn';
 
-async function onOneRow(page: Page, { where }: SweepStep): Promise<void> {
+async function onOneRow(
+  page: Page,
+  { where, width, scale }: SweepStep,
+  touch: boolean,
+): Promise<void> {
   const copy = await page.locator('.header-actions .copy-deck-btn').boundingBox();
   const more = await page.locator(SECOND).boundingBox();
   const header = await page.locator('.detail-header').boundingBox();
@@ -46,9 +52,22 @@ async function onOneRow(page: Page, { where }: SweepStep): Promise<void> {
     `More centred on Copy's row at ${where}`,
   ).toBeLessThanOrEqual(1);
   expect(more!.x, `More after Copy at ${where}`).toBeGreaterThan(copy!.x + copy!.width);
-  // The tap target keeps its floor.
-  expect(more!.width, `More width at ${where}`).toBeGreaterThanOrEqual(44);
-  expect(more!.height, `More height at ${where}`).toBeGreaterThanOrEqual(44);
+  // More is a control like Copy (MtgEngine#732): the `--ctl-h` square, 44 px on touch and below
+  // the 640 px phone breakpoint, 36 px with a mouse. At 100% text, while Copy's label is one line,
+  // both are the same height.
+  const ctl = ctlHeight(touch, width);
+  expect(more!.width, `More width at ${where}`).toBeCloseTo(ctl, 1);
+  expect(more!.height, `More height at ${where}`).toBeCloseTo(ctl, 1);
+  // The label's lines, counted from its text: a Copy that grew for any other reason still fails.
+  const lines = await page.locator('.header-actions .copy-deck-btn').evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(
+      Array.from(el.childNodes).find((n) => n.nodeType === 3 && n.textContent!.trim())!,
+    );
+    return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size;
+  });
+  if (scale === 1 && lines === 1)
+    expect(more!.height, `More as tall as Copy at ${where}`).toBeCloseTo(copy!.height, 1);
   // Both stay inside the header.
   expect(more!.x + more!.width, `More inside the header at ${where}`).toBeLessThanOrEqual(
     header!.x + header!.width,
@@ -81,7 +100,8 @@ for (const viewer of VIEWERS)
       test(`${viewer.as}: the More menu shares a row with Copy to My Decks at ${label}, ${scale * 100}% text`, async ({
         page,
         context,
-      }) => {
+      }, info) => {
+        const touch = !!info.project.use.hasTouch;
         await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
         await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
           r.fulfill(json(forumPost(viewer.author))),
@@ -103,17 +123,18 @@ for (const viewer of VIEWERS)
               `forum-post-more-${viewer.as.replace(/\W+/g, '-')}-${step.where.replace(/\W+/g, '-')}`,
               page.locator(SCOPE),
             );
-            await onOneRow(page, step);
+            await onOneRow(page, step, touch);
           },
         });
       });
     }
   }
 
-// Delete post is the menu's one item. It is reachable from the keyboard, asks before it deletes,
-// and gives focus back to the menu's trigger when the question is turned down.
-test.describe('the author deletes from the More menu', () => {
-  async function open(page: Page, context: Parameters<typeof openRoute>[1]) {
+// The author's menu holds Edit deck, then Delete post (MtgEngine#733). Both are reachable from the
+// keyboard; Delete post asks before it deletes and gives focus back to the menu's trigger when
+// the question is turned down.
+test.describe("the author's More menu", () => {
+  async function openMenu(page: Page, context: Parameters<typeof openRoute>[1]) {
     await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
     await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
       r.fulfill(json(forumPost('fixture-planeswalker'))),
@@ -127,11 +148,41 @@ test.describe('the author deletes from the More menu', () => {
     const trigger = page.locator(SECOND);
     await trigger.focus();
     await page.keyboard.press('Enter');
-    const item = page.getByRole('menuitem', { name: 'Delete post' });
-    await expect(item).toBeVisible();
+    const items = page.getByRole('menu').getByRole('menuitem');
+    await expect(items).toHaveText(['Edit deck', 'Delete post']);
+    // The keyboard starts on the first item.
+    await expect(items.first()).toBeFocused();
+    await settle(page);
+    await capture(page, 'author-menu-open');
+    return { trigger, items };
+  }
+
+  async function open(page: Page, context: Parameters<typeof openRoute>[1]) {
+    const { trigger, items } = await openMenu(page, context);
+    await page.keyboard.press('ArrowDown');
+    await expect(items.nth(1)).toBeFocused();
     await page.keyboard.press('Enter');
     return { trigger, dialog: page.getByRole('alertdialog') };
   }
+
+  test('Edit deck, from the keyboard, opens the deck in the deck builder', async ({
+    page,
+    context,
+  }) => {
+    const deckId = (JSON.parse(forumPost()) as { deckId: string }).deckId;
+    let asked = false;
+    // The deck builder is a different screen: that it asked for this deck shows the menu got
+    // there; the rest of its load is not this test's business.
+    await page.route(`**/api/decks/${deckId}*`, (r) => {
+      asked = true;
+      return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    });
+    await page.route('**/api/collections/owned-oracle-ids', (r) => r.fulfill(json('[]')));
+    await openMenu(page, context);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/deck/${deckId}$`));
+    await expect.poll(() => asked).toBe(true);
+  });
 
   test('keyboard opens the menu and asks first; Escape keeps the post and refocuses More', async ({
     page,

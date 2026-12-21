@@ -23,6 +23,7 @@ export const test = base.extend<{ api: ApiLedger }>({
 export { expect } from '@playwright/test';
 
 export { capture, tokenDump, type ElementTokens } from './capture';
+export { COMMANDER_PAGE, COMMANDER_ROUTE, routeCommanderPage } from './commander-page';
 export {
   DIALOG_NAMES,
   openDialog,
@@ -31,6 +32,7 @@ export {
   type DialogName,
   type Screen,
 } from './dialogs';
+export { faintInks, readInk, type Ink } from './ink';
 export {
   noClippedControls,
   noCutText,
@@ -38,7 +40,7 @@ export {
   noOverlappingText,
 } from './layout-checks';
 export { LIFE_TABLE, seedTable, type TableOptions } from './life-table';
-export { fonts, textScale, type Face, type TextScale } from './look';
+export { ctlHeight, fonts, textScale, type Face, type TextScale } from './look';
 export { openRoute } from './open-route';
 export { routeFixtures, WORST_CASE } from './route-fixtures';
 export { settle, settleLayout } from './settle';

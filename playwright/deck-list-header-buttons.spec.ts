@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEJAVU_200, setLook, type Look } from './support/look';
+import { ctlHeight, DEJAVU_200, setLook, type Look } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -14,10 +14,6 @@ import { resize } from './support/sweep';
 const route = { id: 'deck', path: '/deck', ready: '.deck-card', signedIn: true };
 const NAMES = ['Import', 'Build with AI', 'New Deck'];
 const LOOKS: Look[] = [{ font: '', scale: 1 }, { font: DEJAVU_200.font, scale: 1 }, DEJAVU_200];
-
-/** `--ctl-h`: 44 px on touch or below $bp-phone (640 px), 36 px with a mouse. */
-const wantHeight = (hasTouch: boolean | undefined, width: number) =>
-  hasTouch || width < 640 ? 44 : 36;
 
 function headerButtons(page: Page) {
   const actions = page.locator('.list-header .header-actions');
@@ -50,7 +46,7 @@ test('header buttons are control buttons: label, height, radius, primary New Dec
     await setLook(page, look);
     await settle(page);
     const at = `${look.scale * 100}% ${look.font ? 'dejavu' : 'system'}`;
-    const want = wantHeight(hasTouch, page.viewportSize()!.width);
+    const want = ctlHeight(hasTouch, page.viewportSize()!.width);
     const radius = await page.evaluate(() => {
       const probe = document.createElement('span');
       probe.style.borderRadius = 'var(--ctl-radius)';
@@ -119,7 +115,7 @@ test('header reflows by whole buttons every 20 px from 320 to 1920, 100% and 200
     for (let width = 320; width <= 1920; width += 20) {
       await resize(page, { width, height });
       await settle(page);
-      const want = wantHeight(hasTouch, width);
+      const want = ctlHeight(hasTouch, width);
       const found = await page.evaluate(
         ({ names, want: h }) => {
           const out: string[] = [];
@@ -219,7 +215,7 @@ test('empty state: its two buttons are control buttons and fit from 320 to 1920 
     for (let width = 320; width <= 1920; width += 160) {
       await resize(page, { width, height });
       await settle(page);
-      const want = wantHeight(hasTouch, width);
+      const want = ctlHeight(hasTouch, width);
       const at = `${width}px ${scale * 100}%`;
       const [c, b] = [await create.evaluate(readControl), await build.evaluate(readControl)];
       for (const [name, read] of [
