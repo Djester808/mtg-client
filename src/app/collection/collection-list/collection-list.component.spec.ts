@@ -733,7 +733,7 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     const desc = dialog.querySelector<HTMLTextAreaElement>('textarea')!;
     expect(name.labels![0].textContent!.trim()).toBe('Name');
     expect(desc.labels![0].textContent).toContain('Description');
-    expect(dialog.querySelector('.modal-close')!.getAttribute('aria-label')).toBe('Close');
+    expect(dialog.querySelector('.modal-close-btn')!.getAttribute('aria-label')).toBe('Close');
     expect(document.activeElement).toBe(name);
   });
 
