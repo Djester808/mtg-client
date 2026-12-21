@@ -65,6 +65,8 @@ describe('symbolToClass', () => {
   it('falls back to colorless for anything outside the symbol syntax', () => {
     expect(symbolToClass(`x/y" onmouseover="alert(1)`)).toBe('ms-c');
     expect(symbolToClass('javascript:alert(1)/x')).toBe('ms-c');
+    // Harmless letters, but no half of a symbol is this long.
+    expect(symbolToClass('W/ABCD')).toBe('ms-c');
   });
 
   it('draws only well-formed symbols', () => {
