@@ -156,9 +156,10 @@
 /// does not grow with the reader's text size.
 $pl-avatar: 44px;
 $pl-gap: 14px;
-/// The least the name takes beside the counts (about eight of its characters), and the most the
-/// two counts take ("1234" and "9876" with their glyphs). In `em` of the card's text, so both
-/// grow with the reader's text size.
+/// The least the name takes beside the counts (about twelve of its characters: the card's text
+/// is the 15 px body size and the name is 14 px), and the most the two counts take ("1234" and
+/// "9876" with their glyphs). In `em` of the card's text, so both grow with the reader's text
+/// size exactly as the name and the counts do.
 $pl-text-room: 8em;
 $pl-stats-room: 9em;
 
@@ -222,8 +223,10 @@ $pl-stats-room: 9em;
   // Two lines, then clamp. One line ellipsised almost every tagline written, and the
   // standard puts ellipsis last; two is enough for the great majority while still keeping
   // a row from taking its height from whoever wrote the longest one. The whole tagline is
-  // in its `title`.
+  // in its `title` and on the profile the card opens. `pretty` keeps a last character off a
+  // line of its own (a Japanese tagline at 200% text left "す" alone).
   @include name-clamp(2);
+  text-wrap: pretty;
 }
 
 .pl-username {
@@ -234,6 +237,7 @@ $pl-stats-room: 9em;
   // `title-box`: wrap before cut); only a word wider than its line breaks inside.
   white-space: normal;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .pl-joined {

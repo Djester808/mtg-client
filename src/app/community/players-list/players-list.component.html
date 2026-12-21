@@ -86,7 +86,11 @@
         <div class="pl-body">
           <div class="pl-info">
             <div class="pl-username">{{ p.displayName || p.username }}</div>
-            <div class="pl-tagline" *ngIf="p.tagline" [title]="p.tagline">{{ p.tagline }}</div>
+            <!-- may-truncate: the tagline wraps to two lines first, and the card opens the
+                 player's profile, which shows the whole tagline (MtgEngine#690). -->
+            <div class="pl-tagline" *ngIf="p.tagline" data-may-truncate [title]="p.tagline">
+              {{ p.tagline }}
+            </div>
             <div class="pl-joined">Since {{ formatDate(p.joinedAt) }}</div>
           </div>
           <div class="pl-stats">
