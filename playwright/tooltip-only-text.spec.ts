@@ -175,7 +175,9 @@ test(`every filter token and Clear all meets the control floor of its pointer at
       await noClippedControls(page, 'app-collection-filters', {
         where: step.where,
         // The search field holds the long query and scrolls it, as any input does.
-        skip: ['.filter-tokens', 'app-binder-search'],
+        // "Clear all" can sit past the edge of the panning row at 320 px (MtgEngine#716), so it
+        // alone is skipped; every token is still held to the screen.
+        skip: ['.filter-tokens .clear', 'app-binder-search'],
       });
       await capture(page, `710-tokens-${step.width}-${step.scale}`);
     },
