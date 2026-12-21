@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { DEJAVU_200, setLook, type Look } from './support/look';
+import { ctlHeight, DEJAVU_200, setLook, type Look } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -15,12 +15,12 @@ import { resize } from './support/sweep';
 const route = { id: 'deck', path: '/deck', ready: '.deck-card', signedIn: true };
 const LOOKS: Look[] = [{ font: '', scale: 1 }, { font: DEJAVU_200.font, scale: 1 }, DEJAVU_200];
 
-/** `--ctl-h`: 44 px on touch or below $bp-phone (640 px), 36 px with a mouse. */
+/** The control height at the project's own pointer and width. */
 function wantHeight(info: {
   project: { use: { hasTouch?: boolean; viewport?: { width: number } | null } };
 }) {
   const { hasTouch, viewport } = info.project.use;
-  return hasTouch || (viewport?.width ?? 1280) < 640 ? 44 : 36;
+  return ctlHeight(hasTouch, viewport?.width ?? 1280);
 }
 
 /**
