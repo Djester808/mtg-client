@@ -316,12 +316,12 @@
   margin: 0 auto;
   padding: 0 24px 48px;
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 24px;
   align-items: start;
 
   @include upto($bp-nav) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -644,14 +644,18 @@
 }
 
 .cd-card-list {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 .cd-card-row {
+  --art-width: calc(64px * var(--zoom, 1));
   display: grid;
-  grid-template-columns: calc(64px * var(--zoom, 1)) 1fr 180px 28px;
+  grid-template-columns: var(--art-width) minmax(0, 1fr) 180px 28px;
+  min-height: var(--ctl-h);
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 12px;
   padding: calc(6px * var(--zoom, 1)) 10px calc(6px * var(--zoom, 1)) 6px;
@@ -669,12 +673,11 @@
 }
 
 .cd-card-art-wrap {
-  width: calc(64px * var(--zoom, 1));
-  height: calc(36px * var(--zoom, 1));
+  width: 100%;
+  aspect-ratio: 16 / 9;
   border-radius: 5px;
   overflow: hidden;
   background: rgba(10, 8, 20, 0.5);
-  flex-shrink: 0;
 }
 
 .cd-card-art {
@@ -701,17 +704,26 @@
   font-size: 0.85rem;
   font-weight: 500;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  hyphens: auto;
+}
+
+.cd-card-meta {
+  display: contents;
 }
 
 .cd-card-types {
-  font-size: 0.72rem;
+  // Match the desktop line box (0.72rem at 1.6) at the 12px floor.
+  line-height: 1.54;
+}
+
+.cd-card-types,
+.cd-deck-count {
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
 .cd-card-stats {
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -727,6 +739,7 @@
 }
 
 .cd-inclusion-bar {
+  flex-shrink: 0;
   width: 80px;
   height: 5px;
   background: rgba(255, 255, 255, 0.07);
@@ -745,13 +758,30 @@
   font-size: 0.85rem;
   font-weight: 700;
   color: var(--accent-text);
-  min-width: 38px;
+  min-width: calc(38px * var(--text-scale, 1));
+  flex-shrink: 0;
   text-align: right;
 }
 
+// Size each column with its widest possible label in the actual font. The hidden
+// samples add no height and are excluded from the link's accessible name.
+.cd-inclusion-pct::before,
+.cd-deck-count::before {
+  display: block;
+  height: 0;
+  visibility: hidden;
+}
+
+.cd-inclusion-pct::before {
+  content: '100%';
+}
+
+// The API reports tenths. Keep the original desktop spacing for whole percentages.
+.cd-card-list:has(.has-tenths) .cd-inclusion-pct::before {
+  content: '99.9%';
+}
+
 .cd-deck-count {
-  font-size: 0.7rem;
-  color: var(--text-dim);
   text-align: right;
 }
 
@@ -788,10 +818,85 @@
 
 .cd-card-mana {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1px;
-  .ms {
-    font-size: 0.75rem;
+}
+
+// The list can be narrow even beside Community Decks on a wide screen.
+@include tile-upto(520px) {
+  .cd-card-row {
+    grid-template-columns: min(var(--art-width), 100% / 3) minmax(0, 1fr) auto;
+    gap: 2px 0;
+  }
+
+  .cd-card-art-wrap {
+    grid-row: 1 / 4;
+    align-self: start;
+  }
+
+  .cd-card-info {
+    display: contents;
+  }
+
+  .cd-card-name {
+    grid-column: 2;
+    align-self: start; // level with the badge when large art makes the row taller
+    margin-left: var(--space-2);
+  }
+
+  // Keep the badge last in the link's accessible name. Its empty track costs nothing.
+  .cd-badges {
+    grid-area: 1 / 3;
+    align-self: start;
+  }
+
+  .badge-gc {
+    margin-left: var(--space-2);
+  }
+
+  .cd-card-meta,
+  .cd-card-stats {
+    grid-column: 2 / -1;
+    margin-left: var(--space-2);
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px var(--space-2);
+  }
+
+  .cd-inclusion-bar-wrap {
+    width: auto;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 0 calc(var(--space-2) / 2);
+  }
+
+  .cd-inclusion-bar {
+    // Keep the 80px desktop track as the minimum when the count wraps.
+    flex: 1 0 auto;
+  }
+
+  .cd-deck-count {
+    margin-left: auto;
+    max-width: 100%;
+
+    &::before {
+      content: attr(data-total) '/' attr(data-total);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .cd-inclusion-bar {
+    forced-color-adjust: none;
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+
+  .cd-inclusion-fill {
+    background: CanvasText;
   }
 }
 

@@ -343,7 +343,7 @@ describe('CoverPickerModalComponent — keyboard and screen readers', () => {
     const search = el.querySelector<HTMLInputElement>('.cp-search-input')!;
     expect(search.getAttribute('aria-label')).toBe('Search any card by name');
     expect(document.activeElement).toBe(search);
-    expect(el.querySelector('.cp-close')!.getAttribute('aria-label')).toBe('Close');
+    expect(el.querySelector('.modal-close-btn')!.getAttribute('aria-label')).toBe('Close');
   });
 
   it('Escape closes it', async () => {
