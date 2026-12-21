@@ -232,10 +232,19 @@ test('forced colours distinguish the inclusion fill from its track', async ({ pa
   test.skip(info.project.use.forcedColors !== 'active');
   await openCards(page);
   const bar = page.locator('.cd-inclusion-bar').nth(1);
-  const [track, fill] = await bar.evaluate((el) =>
-    [el, el.firstElementChild!].map((part) => getComputedStyle(part).backgroundColor),
-  );
-  expect(fill).not.toBe('rgba(0, 0, 0, 0)');
-  expect(fill).not.toBe(track);
+  const drawn = await bar.evaluate((el) => {
+    const text = document.createElement('i');
+    text.style.color = 'CanvasText';
+    el.append(text);
+    const ink = getComputedStyle(text).color;
+    text.remove();
+    const track = getComputedStyle(el);
+    return {
+      fill: getComputedStyle(el.firstElementChild!).backgroundColor === ink,
+      edge: track.outlineStyle === 'solid' && track.outlineColor === ink,
+      open: track.backgroundColor !== ink,
+    };
+  });
+  expect(drawn).toEqual({ fill: true, edge: true, open: true });
   await capture(page, 'community-forced', page.locator(list));
 });

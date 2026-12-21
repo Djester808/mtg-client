@@ -841,6 +841,7 @@
 
   .cd-card-name {
     grid-column: 2;
+    align-self: start; // level with the badge when large art makes the row taller
     margin-left: var(--space-2);
   }
 
