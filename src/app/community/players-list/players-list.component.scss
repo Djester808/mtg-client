@@ -47,12 +47,14 @@
 }
 
 .pl-header {
+  // The title sizes itself against this box (title-fit), as every community header does.
+  @include title-box;
   margin-bottom: 28px;
 }
 
 .pl-title {
   font-family: var(--font-display);
-  font-size: calc(28px * var(--text-scale, 1));
+  @include title-fit(28px);
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--accent-text);
@@ -143,7 +145,9 @@
 
 .pl-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  // A column is never wider than the grid: on a 320 px phone the grid is 272 px, and a 300 px
+  // floor ran each card 4 px past the screen, so the page scrolled sideways (MtgEngine#669).
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 12px;
 }
 

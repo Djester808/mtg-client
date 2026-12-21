@@ -49,6 +49,9 @@
 }
 
 .forum-header {
+  // The title sizes itself against the header's whole width (title-fit), so "Community" never
+  // holds the header wider than the screen (MtgEngine#669: 389 px at 320 px, 200% text).
+  @include title-box;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -57,9 +60,13 @@
   flex-wrap: wrap;
 }
 
+.forum-header-left {
+  min-width: 0;
+}
+
 .forum-title {
   font-family: var(--font-display);
-  font-size: calc(28px * var(--text-scale, 1));
+  @include title-fit(28px);
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--accent-text);
