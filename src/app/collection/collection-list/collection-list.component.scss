@@ -1,5 +1,6 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/dialog' as dialog;
 @use '../../../styles/safe-area' as *;
 @use '../../../styles/tile-name' as *;
 
@@ -385,7 +386,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: dialog.$z-dialog;
   // Edge to edge, so the modal is centred in what the island, corners and indicator leave.
   @include safe-area-padding;
   animation: fade-in 0.15s ease;

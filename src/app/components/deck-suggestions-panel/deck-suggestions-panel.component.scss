@@ -2,6 +2,7 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/dialog' as dialog;
 @use '../../../styles/safe-area' as *;
 
 :host {
@@ -475,11 +476,12 @@
 }
 
 // Older than dialog-overlay in _dialog.scss and only alike in being a dimmed, centring
-// backdrop: this one sits under the bar (z 200), carries no blur and fades on its own curve.
+// backdrop: this one carries no blur and fades on its own curve. It sits on the same layer, over
+// the bar, so the header and Close are never under it (MtgEngine#700).
 .sugg-more-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: dialog.$z-dialog;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -532,7 +534,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 14px;
+  // The Close square is the tall item and sets the header's height, so the padding around it is
+  // small; the title keeps its 14 px left edge.
+  padding: 4px 4px 4px 14px;
   border-bottom: 1px solid var(--border-subtle);
   color: var(--accent, var(--text-primary));
   font-size: calc(12px * var(--text-scale, 1));
@@ -581,13 +585,13 @@
   color: var(--text-secondary);
 }
 
+// A whole control, 44 px with a finger and 36 with a mouse; it was a 21 x 19 px glyph.
 .sugg-more-close {
-  background: none;
-  border: none;
-  cursor: pointer;
+  @include ctl-button(quiet);
+  @include ctl-square;
+  flex-shrink: 0;
   color: var(--text-secondary);
   font-size: calc(13px * var(--text-scale, 1));
-  padding: 2px 4px;
 
   &:hover {
     color: var(--text-primary);
