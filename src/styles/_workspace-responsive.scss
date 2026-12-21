@@ -55,14 +55,15 @@
   }
 }
 
-/// The binder's five header actions as three over two, in equal columns (MtgEngine#429, #603).
+/// The binder's five header actions as three over two, in equal columns (MtgEngine#429, #603);
+/// where a button is wider than its third, its columns grow to it and the others give way.
 /// Six columns with every button spanning three draw the same two equal columns as two, so
 /// only a first child with four siblings after it narrows itself and the next two. Counted
 /// from the children, not with `:has(> :nth-child(5))`: that made Chromium restyle every drawn
 /// card tile on each tile the binder inserted (MtgEngine#552).
 @mixin actions-three-over-two {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(6, 1fr);
   > * {
     grid-column: span 3;
   }
@@ -130,39 +131,46 @@
     }
     .header-actions {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(2, 1fr);
+      // Columns are equal until a button is wider than its share: Insights, with its caret,
+      // is wider than a third of a 375 px phone (MtgEngine#742).
+      > button {
+        min-width: min-content;
+      }
     }
   }
   // The widths, measured at 85-160% text. The labels are system-ui, so their width depends
   // on the platform's face (Verdana-wide faces run 30% past Segoe UI); they are counted in
   // `ch`, which a container query reads from the container's own font, and the icons,
-  // caret, padding and gaps in em and px. Three equal buttons are as wide as Export:
-  // its icon, caret and gaps (2.7em), its label (up to 5.63ch, Arial and Roboto; Segoe
-  // 5.4ch), 2 x --ctl-pad-x and border; with two 8 px gaps, 5.3em + 16.9ch + 136px.
-  // Without the leading icons (1em + 6 px each) that is 2.3em + 16.9ch + 118px. Five are as
-  // wide as Add cards (label up to 8.8ch): 4.5em + 44ch + 200px. Where three fit only
-  // without icons, the icons go (labels and Export's caret stay), so a 320 px phone still
+  // carets, padding and gaps in em and px. Insights, Import and Export side by side are:
+  // - their labels, up to 19.3ch together (Verdana; DejaVu Sans and Roboto 18.9, Segoe 17.9);
+  // - three icons (1em each) and two carets (0.85em each), 4.7em;
+  // - 2 x --ctl-pad-x and the border of each, five 6 px gaps inside them and two of 8 px
+  //   between them, 124px, and 4px to spare.
+  // Without the icons (1em + 6 px each) that is 1.7em + 19.3ch + 110px. Five in equal columns
+  // are as wide as Add cards (label up to 8.8ch): 4.5em + 44ch + 200px. Where three fit only
+  // without icons, the icons go (labels and the carets stay), so a 320 px phone still
   // gets three over two rather than a lone button.
-  @container header-actions (width < calc(5.3em + 16.9ch + 136px)) {
-    app-collection-detail .header-actions > button > i.bi:not(.export-caret) {
+  @container header-actions (width < calc(4.7em + 19.3ch + 128px)) {
+    app-collection-detail .header-actions > button > i.bi:not(.action-caret) {
       display: none;
     }
   }
-  @container header-actions (width < calc(2.3em + 16.9ch + 122px)) {
+  @container header-actions (width < calc(1.7em + 19.3ch + 110px)) {
     app-collection-detail .detail-header .header-actions > :last-child:nth-child(odd) {
       grid-column: 1 / -1;
     }
   }
-  // Two columns need each to hold the widest label, Insights or Export with its caret (about
-  // 0.9em + 5.9ch + 34px a button): 1.8em + 11.8ch + 76px for the pair and the gap. Below that
-  // (the largest text on a 320 px phone) the actions stack one to a row, each whole
-  // (MtgEngine#575): in two columns Insights overflowed its cell on both sides and read "nsights".
-  @container header-actions (width < calc(1.8em + 11.8ch + 76px)) {
+  // Two columns hold the widest pair, Insights with its caret beside Import: 0.85em + 13.5ch +
+  // 66px with the gap, and 4px to spare. Below that (the largest text on a 320 px phone) the
+  // actions stack one to a row, each whole (MtgEngine#575): in two columns Insights overflowed
+  // its cell on both sides and read "nsights".
+  @container header-actions (width < calc(0.85em + 13.5ch + 70px)) {
     app-collection-detail .detail-shell > .detail-header .header-actions {
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
+  @container header-actions (calc(1.7em + 19.3ch + 110px) <= width < calc(4.5em + 44ch + 204px)) {
     app-collection-detail .detail-shell > .detail-header .header-actions {
       @include actions-three-over-two;
     }
@@ -171,7 +179,7 @@
     app-collection-detail .detail-shell > .detail-header .header-actions {
       grid-template-columns: none;
       grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-columns: 1fr;
     }
   }
 }
@@ -287,12 +295,12 @@
     }
   }
   // Where the five, each as wide as its label, are wider than the header (200% text from 900
-  // to 955 px, MtgEngine#603), they go three over two, as below $bp-nav: never four over a
+  // to 984 px, MtgEngine#603), they go three over two, as below $bp-nav: never four over a
   // lone Add cards. A header that narrow always has the actions on a row of their own, since
-  // sharing the title's row needs 20rem more. The five measure 21.25rem + 199px in DejaVu
-  // Sans, the widest system face (CI's): 539 px at 100% text, 879 px at 200%. 21.5rem + 204px
-  // keeps 2% over that. `rem` follows the text setting, as the control label (0.8125rem) does.
-  @container binder-header (width < calc(21.5rem + 204px)) {
+  // sharing the title's row needs 20rem more. The five measure 21.95rem + 205px in DejaVu
+  // Sans, the widest system face (CI's): 556 px at 100% text, 907 px at 200%. 22.2rem + 210px
+  // keeps 1% over that. `rem` follows the text setting, as the control label (0.8125rem) does.
+  @container binder-header (width < calc(22.2rem + 210px)) {
     app-collection-detail .detail-shell > .detail-header .header-actions {
       @include actions-three-over-two;
     }

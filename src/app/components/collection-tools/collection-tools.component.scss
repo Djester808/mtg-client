@@ -55,7 +55,7 @@
   font-size: calc(12px * var(--text-scale, 1));
 }
 
-// Insights, Import, Export ▾, then the page's Scan and Add cards: one row of --ctl-h controls
+// Insights ▾, Import, Export ▾, then the page's Scan and Add cards: one row of --ctl-h controls
 // in the control label, sentence case (MtgEngine#369's height rule, finished for the header).
 // The row's arrangement at each width is the page header's (styles/_workspace-responsive).
 .header-actions {
@@ -67,11 +67,33 @@
 .value-toggle {
   @include ctl-button;
 
-  // A disclosure that is open (Insights' panel, Export's menu) reads like an open select.
+  // Export with its menu open reads like an open select.
   &[aria-expanded='true'] {
     background: var(--ctl-hover);
     border-color: var(--ctl-border-hover);
   }
+}
+
+// Insights while its panel is open (MtgEngine#742): the accent tint and edge, which neither a
+// hovered button nor the solid Add cards wears, and two shapes that need no colour, the filled
+// chart icon and the caret turned up. The panel stays open while the reader works, so this
+// lasts, unlike Export's menu. A stronger tint is its hover. Forced colours drop both tints, so
+// the open button takes the system selection pair, kept under the mouse.
+.header-actions > .insights-btn[aria-expanded='true'] {
+  background: var(--accent-20);
+  border-color: var(--accent);
+  color: var(--on-accent);
+
+  @include can-hover {
+    &:hover:not(:disabled):not([aria-disabled='true']) {
+      background: var(--accent-30);
+      border-color: var(--accent);
+
+      @include ctl-chosen-forced;
+    }
+  }
+
+  @include ctl-chosen-forced;
 }
 
 // A label wider than its cell wraps in it, never past the screen's edge (MtgEngine#575).
@@ -85,7 +107,11 @@
   padding: 0;
 }
 
-.export-caret {
+// What says an action opens something here and whether it is open: down, then up.
+// It is smaller than the label, so `ctl-wrap`, which lines icons up by their top edge, set it
+// high; the auto margins centre it on the label's one line.
+.action-caret {
+  margin-block: auto;
   font-size: 0.85em;
   transition: transform var(--dur-thumb) var(--ease-out);
 
