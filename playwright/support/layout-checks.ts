@@ -99,11 +99,15 @@ interface TextMeasure {
  * it and the scope clips it (an ellipsis, or `overflow: hidden` on a box narrower than its
  * content), or, for a one-line text field, when its value or placeholder is wider than the field.
  *
- * Not cut: an ellipsis whose own box, or a box between it and the text, carries the whole text
- * as a `title` tooltip (a table cell), which ui-strict accepts; visually hidden text (Tailwind's
- * `sr-only`, a 1 px box that clips it); a textarea, whose text wraps; and a checkbox, radio,
- * range or other field that draws no text. A box that pans on purpose (a chip rail) clips what
- * is scrolled out of view: pass it in `skip`.
+ * Not cut: an ellipsis the design allows, marked `data-may-truncate` on the clipping box or on a
+ * box between it and the text (a name that has already wrapped as far as its box allows, as a
+ * title-box name does, and is cut on its last line); visually hidden text (Tailwind's `sr-only`,
+ * a 1 px box that clips it); a textarea, whose text wraps; and a checkbox, radio, range or other
+ * field that draws no text. A `title` tooltip is no excuse: it cannot be read on touch, and an
+ * ellipsis is the last resort (MtgEngine#687). The mark passes an ellipsis only: a box that cuts
+ * text with no ellipsis is still cut, and the marked box itself must still fit inside every box
+ * around it and the scope. A box that pans on purpose (a chip rail) clips what is
+ * scrolled out of view: pass it in `skip`.
  */
 function measureText(page: Page, scope: string, skip: string[] = []): Promise<TextMeasure> {
   return page.evaluate(
@@ -130,15 +134,26 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         !ignore.some((sel) => el.closest(sel)) &&
         el.checkVisibility({ checkVisibilityCSS: true }) &&
         !srOnly(el);
-      // The whole text is readable as a tooltip on the clipping box or on a box inside it.
-      const tooltipped = (el: HTMLElement, clip: HTMLElement, whole: string) => {
+      // `data-may-truncate` on the clipping box or on a box inside it that holds the text.
+      const marked = (el: HTMLElement, clip: HTMLElement) => {
         for (let a: HTMLElement | null = el; a; a = a.parentElement) {
-          if (squash(a.title).includes(whole)) return true;
+          if (a.hasAttribute('data-may-truncate')) return true;
           if (a === clip) return false;
         }
         return false;
       };
-      const outside = (r: DOMRect, from: number, to: number) =>
+      // The innermost clipping box whose ellipsis the design allows (MtgEngine#687): it draws an
+      // ellipsis and is marked. A `title` tooltip is no such mark.
+      const allowedEllipsis = (el: HTMLElement, clips: HTMLElement[]) =>
+        clips.find(
+          (clip) => getComputedStyle(clip).textOverflow === 'ellipsis' && marked(el, clip),
+        );
+      /** A box's content area across, where a line it clips has to stay. */
+      const innerOf = (a: HTMLElement) => {
+        const from = a.getBoundingClientRect().left + a.clientLeft;
+        return { from, to: from + a.clientWidth };
+      };
+      const outside = (r: { left: number; right: number }, from: number, to: number) =>
         r.left < from - 0.5 || r.right > to + 0.5;
 
       // The boxes between the text and the scope that clip what runs past them (an ellipsis is
@@ -176,6 +191,7 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         const range = document.createRange();
         range.selectNodeContents(node);
         const clips = clipsOf(node.parentElement!);
+        const allowed = allowedEllipsis(node.parentElement!, clips);
         for (const r of Array.from(range.getClientRects()).filter((x) => x.width > 0.5)) {
           // Only what is drawn can overlap: the part of a line a clipping box hides (past an
           // ellipsis) is not on screen, so it is cut to the box before the lines are paired. The
@@ -193,14 +209,21 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
           }
           if (drawn.right - drawn.left > 0.5 && drawn.bottom - drawn.top > 0.5)
             lines.push({ node: index, text, ...drawn, height: r.height });
-          if (outside(r, left, right))
-            cut.add(`"${text}" ${Math.round(r.left)}..${Math.round(r.right)} runs past the edge`);
+          // What an allowed ellipsis hides is not cut: the line is measured up to that box, so
+          // the box itself must still fit inside every box around it and the scope. An ellipsis
+          // hides the end of a line, never its start, so the left edge only guards a line
+          // scrolled left of its box.
+          const box = allowed && innerOf(allowed);
+          const seen = box
+            ? { left: Math.max(r.left, box.from), right: Math.min(r.right, box.to) }
+            : r;
+          if (outside(seen, left, right))
+            cut.add(
+              `"${text}" ${Math.round(seen.left)}..${Math.round(seen.right)} runs past the edge`,
+            );
           for (const a of clips) {
-            const inner = a.getBoundingClientRect().left + a.clientLeft;
-            if (
-              outside(r, inner, inner + a.clientWidth) &&
-              !tooltipped(node.parentElement!, a, squash(node.textContent ?? ''))
-            )
+            const inner = innerOf(a);
+            if (outside(seen, inner.from, inner.to))
               cut.add(
                 `"${text}" cut by ${a.className} content ${a.scrollWidth} > box ${a.clientWidth}`,
               );

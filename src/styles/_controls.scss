@@ -242,6 +242,20 @@
   }
 }
 
+/// A word chip in a row of many (a filter's types, sort fields, Clear): a `ctl-button` with the
+/// tight padding, never narrower than it is tall. The collection's filter panel and the
+/// suggestions pool both draw it (MtgEngine#369, #680). On through the button's `aria-pressed`
+/// or `aria-checked`, or the shared filter chips' `.is-active`.
+@mixin ctl-chip {
+  @include ctl-button;
+  min-width: var(--ctl-h);
+  padding: 0 var(--ctl-pad-x-tight);
+
+  &.is-active {
+    @include ctl-on;
+  }
+}
+
 /// A button whose label may outgrow its box (MtgEngine#575). At 200% text a header's action
 /// is wider than a 320 px phone, and `ctl-button`'s one line then ran past the edge or was cut
 /// to "N..". The label wraps inside the box, balanced so no line is a lone word, and the box
