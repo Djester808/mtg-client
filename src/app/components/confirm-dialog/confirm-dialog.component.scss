@@ -45,6 +45,8 @@
 .confirm-lead {
   @include dialog-lead;
   margin: 0;
+  // No last word alone on a line ("Save before / leaving?" at 1280).
+  text-wrap: pretty;
 }
 
 .confirm-actions {
@@ -52,6 +54,7 @@
 }
 
 .confirm-cancel,
+.confirm-discard,
 .confirm-ok {
   @include dialog-action-btn;
 }
@@ -63,8 +66,10 @@
 // The destructive action: dialog-confirm's geometry and states on the red fill. Under the
 // mouse it darkens the red as the primary darkens the accent (MtgEngine#410). Without this
 // rule it took dialog-confirm's --accent-hover, so Delete and Block turned purple. The border
-// stays --red-accent, the 3:1 edge on the dark surfaces.
-.confirm-ok {
+// stays --red-accent, the 3:1 edge on the dark surfaces. The third answer ("Discard") is
+// destructive too and wears the same rule: one 1 px edge and one hover red for both.
+.confirm-ok,
+.confirm-discard {
   @include dialog-confirm;
   background: var(--red-accent);
   border-color: var(--red-accent);
@@ -75,4 +80,9 @@
       background: var(--red-accent-pressed);
     }
   }
+}
+
+// A question that only changes something (a layout reset) is the accent primary, not red.
+.confirm-ok.is-primary {
+  @include dialog-confirm;
 }
