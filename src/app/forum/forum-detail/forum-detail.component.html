@@ -91,6 +91,9 @@
                 (cancelled)="cancelDeletePost()"
               ></app-confirm-dialog>
 
+              <!-- The author owns the deck the post shares: only its owner can publish it, a
+                   deck never changes owner, and deleting it takes the post down. So the menu
+                   offers Edit deck on the author's own post only (MtgEngine#733). -->
               <app-content-menu
                 *ngIf="isLoggedIn$ | async"
                 class="post-menu"
@@ -98,6 +101,7 @@
                 [targetId]="post.id"
                 [author]="post.authorUsername"
                 [own]="(username$ | async) === post.authorUsername"
+                [deckId]="post.deckId"
                 (removed)="leavePost()"
                 (deleteRequested)="askDeletePost(post.id)"
               />

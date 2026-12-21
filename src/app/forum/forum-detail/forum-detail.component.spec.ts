@@ -467,12 +467,48 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
     expect(page.commentMenus()).toEqual([true, false]);
   });
 
-  it("the deck's author gets the menu on the deck, for Delete post only", async () => {
+  it("the deck's author gets the menu on the deck, for their own deck", async () => {
     const page = await render('player1');
     expect(page.postMenu()!.querySelector('.content-menu-btn')!.getAttribute('aria-label')).toBe(
       'More actions for your deck',
     );
     expect(page.commentMenus()).toEqual([false, true]);
+  });
+
+  // MtgEngine#733: the author's menu opens their deck in the deck builder, then Delete post. The
+  // author keeps Copy to My Decks (a duplicate of their own deck is a legitimate copy), and their
+  // own comments keep inline Edit and Delete.
+  describe("the post's More menu", () => {
+    async function openPostMenu(viewer: string) {
+      const page = await render(viewer);
+      const el = page.fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLButtonElement>('.post-menu .content-menu-btn')!.click();
+      page.fixture.detectChanges();
+      const items = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('.content-menu [role=menuitem]'),
+      );
+      return { ...page, el, items, labels: items.map((b) => b.textContent!.trim()) };
+    }
+
+    it('offers the author Edit deck and then Delete post, beside Copy to My Decks', async () => {
+      const { el, labels } = await openPostMenu('player1');
+      expect(labels).toEqual(['Edit deck', 'Delete post']);
+      expect(el.querySelector('.header-actions .copy-deck-btn')).not.toBeNull();
+      expect(el.querySelectorAll('.comment-actions .comment-action-btn').length).toBe(2);
+    });
+
+    it("Edit deck opens the post's own deck in the deck builder", async () => {
+      const { items } = await openPostMenu('player1');
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      items.find((b) => b.textContent!.includes('Edit deck'))!.click();
+      expect(navigate).toHaveBeenCalledOnceWith(['/deck', 'deck-1']);
+    });
+
+    it('offers a reader no Edit deck', async () => {
+      const { labels } = await openPostMenu('bob');
+      expect(labels.some((l) => l.includes('Edit deck'))).toBeFalse();
+      expect(labels.length).toBe(3);
+    });
   });
 
   const commentMenu = (fixture: { debugElement: DebugElement }, index = 0) =>
@@ -586,7 +622,9 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
       button.focus();
       button.click();
       ctx.fixture.detectChanges();
-      document.querySelector<HTMLButtonElement>('.content-menu [role=menuitem]')!.click();
+      Array.from(document.querySelectorAll<HTMLButtonElement>('.content-menu [role=menuitem]'))
+        .find((b) => b.textContent!.includes('Delete post'))!
+        .click();
       ctx.fixture.detectChanges();
       const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
       return { ...ctx, dispatch, nativeConfirm, button, dialog };

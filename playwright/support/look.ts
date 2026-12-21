@@ -78,6 +78,15 @@ export async function fonts(page: Page, face: Face): Promise<void> {
   });
 }
 
+/**
+ * The control height `--ctl-h` should have, worked out on its own rather than read from the
+ * token: 44 px on touch or below `$bp-phone` (640 px), 36 px with a mouse. Pass the project's
+ * `hasTouch`, never a project name.
+ */
+export function ctlHeight(touch: boolean | undefined, width: number): number {
+  return touch || width < 640 ? 44 : 36;
+}
+
 /** The text sizes worth checking: 100%, the largest the settings offer, and 200% (WCAG 1.4.4). */
 export type TextScale = 1 | 1.6 | 2;
 

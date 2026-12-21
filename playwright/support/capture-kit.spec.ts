@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { ROUTES } from '../routes';
 import {
   capture,
+  ctlHeight,
   DIALOG_NAMES,
   expect,
   fonts,
@@ -464,6 +465,32 @@ test.describe('helpers', () => {
     await openRoute(page, context, home);
     await page.evaluate(() => fetch('/api/nothing-answers-this'));
   });
+});
+
+// On every project: the answer depends on the pointer, and this is where the app's own `--ctl-h`
+// rules (global.scss) meet a real mouse and a real touch screen, on both sides of the breakpoint.
+test("ctlHeight is the height the app's --ctl-h draws, either side of the phone breakpoint", async ({
+  page,
+  context,
+}, info) => {
+  const touch = info.project.use.hasTouch;
+  await openRoute(page, context, home);
+  for (const [width, mouse] of [
+    [639, 44],
+    [640, 36],
+  ]) {
+    await resize(page, { width, height: 800 });
+    const drawn = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.cssText = 'position: fixed; height: var(--ctl-h)';
+      document.body.append(probe);
+      const { height } = probe.getBoundingClientRect();
+      probe.remove();
+      return height;
+    });
+    expect(drawn, `--ctl-h at ${width} px`).toBe(touch ? 44 : mouse);
+    expect(ctlHeight(touch, width), `ctlHeight at ${width} px`).toBe(drawn);
+  }
 });
 
 test('openEveryDialog opens, settles and closes every main dialog and sheet', async ({
