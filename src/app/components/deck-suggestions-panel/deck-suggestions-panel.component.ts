@@ -31,6 +31,7 @@ import { SearchInputComponent } from '../search-input/search-input.component';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { FlightSource } from '../../shared/fly-card';
 
 /**
@@ -63,6 +64,7 @@ export interface SuggestionCategory {
     ToBodyDirective,
     DialogFocusDirective,
     TabKeysDirective,
+    ScrollEdgesDirective,
   ],
   templateUrl: './deck-suggestions-panel.component.html',
   styleUrls: ['./deck-suggestions-panel.component.scss'],

@@ -41,7 +41,10 @@
 
   <div class="panel-face">
     <header class="panel-head">
-      <span class="seat-name" [title]="seat.name">{{ seat.name }}</span>
+      <!-- may-truncate: the name wraps to two lines while the face has room and sits at the type
+           floor, so the fixed-height face cuts it last; the seat menu's name and the seat sheet's
+           title read it whole (life-counter-seat-name.spec.ts) -->
+      <span class="seat-name" data-may-truncate [title]="seat.name">{{ seat.name }}</span>
       <span class="seat-account" *ngIf="seat.account" title="Signed in — this game counts">◆</span>
     </header>
 
