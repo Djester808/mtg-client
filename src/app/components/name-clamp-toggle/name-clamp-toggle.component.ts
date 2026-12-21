@@ -18,7 +18,7 @@ import { NameClampDirective } from '../../shared/name-clamp.directive';
     >
       <span class="ctl-toggle-label with-icon" data-reserve="Show full name">
         <span>
-          {{ clamp.expanded() ? 'Show less' : 'Show full name' }}
+          <span>{{ clamp.expanded() ? 'Show less' : 'Show full name' }}</span>
           <i
             class="bi"
             [class.bi-chevron-up]="clamp.expanded()"

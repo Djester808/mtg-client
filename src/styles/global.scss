@@ -156,6 +156,7 @@
   --accent-hover: #9800ba;
   --ctl-font-size: 13px;
   --ctl-font-weight: 600;
+  --ctl-icon-gap: 6px;
   --ctl-pad-x: 12px;
   // Chips in a row of many (the filter panel's sort, type and CMC chips).
   --ctl-pad-x-tight: 6px;
@@ -598,8 +599,8 @@ body.is-dragging-card * {
     visibility: hidden;
   }
 
-  // Reserve one glyph and the button's gap beside the longer wording. Centre
-  // the current icon and text together across the full reserved width.
+  // Reserve one glyph and the button's gap beside the longer wording. Let the
+  // button's text-align position the current label across that whole area.
   &.with-icon {
     grid-template-columns: 1em auto;
     column-gap: inherit;
@@ -610,13 +611,20 @@ body.is-dragging-card * {
 
     > span {
       grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      column-gap: inherit;
+      justify-self: stretch;
 
-      > i {
-        width: 1em;
-        flex-shrink: 0;
+      // Keep the glyph inline with its neighbouring word when the label wraps.
+      > i::before {
+        display: inline;
+        letter-spacing: normal;
+      }
+
+      > i:first-child {
+        margin-inline-end: var(--ctl-icon-gap);
+      }
+
+      > i:last-child {
+        margin-inline-start: var(--ctl-icon-gap);
       }
     }
   }
@@ -5269,7 +5277,7 @@ app-deck-detail {
 
   // Sits at the right edge of the validation chips row.
   .vbar-add-btn {
-    column-gap: 6px;
+    column-gap: var(--ctl-icon-gap);
     padding: 7px 14px;
     margin-left: auto;
     flex-shrink: 0;

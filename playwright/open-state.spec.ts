@@ -9,6 +9,7 @@ import { ROUTES } from './routes';
 import {
   capture,
   expect,
+  fonts,
   noHorizontalScroll,
   openDialog,
   openRoute,
@@ -33,19 +34,29 @@ async function measure(button: Locator) {
       : (b.querySelector('.fx-toggle-pill, .chip-dfc-glyph') ?? b);
     const s = getComputedStyle(face);
     const label = b.querySelector('.ctl-toggle-label > span');
-    const icon = b.querySelector('i')?.getBoundingClientRect();
+    const glyph = label?.querySelector('i');
+    const icon = glyph?.getBoundingClientRect();
     let group = null;
-    if (label && icon?.width) {
-      // Measure the word itself. Its grid cell also reserves the longer label.
+    if (label && glyph && icon?.width) {
+      // Ignore template whitespace and measure the line next to the icon.
+      const text = document.createTreeWalker(label, NodeFilter.SHOW_TEXT).nextNode()!;
+      const value = text.textContent!;
       const range = document.createRange();
-      range.selectNodeContents(Array.from(label.childNodes).find((n) => n.textContent?.trim())!);
-      const word = range.getBoundingClientRect();
+      range.setStart(text, value.length - value.trimStart().length);
+      range.setEnd(text, value.trimEnd().length);
+      const lines = range.getClientRects();
+      const trailing = text.compareDocumentPosition(glyph) & Node.DOCUMENT_POSITION_FOLLOWING;
+      const word = trailing ? lines[lines.length - 1] : lines[0];
       const box = b.getBoundingClientRect();
-      const trailing = icon.left > word.left;
+      const style = getComputedStyle(b);
+      const contentLeft =
+        box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
       const left = trailing ? word.left : icon.left;
       const right = trailing ? icon.right : word.right;
       group = {
         gap: trailing ? icon.left - word.right : word.left - icon.right,
+        firstLeft: lines[0].left,
+        contentLeft,
         offCentre: (left + right - box.left - box.right) / 2,
       };
     }
@@ -142,7 +153,11 @@ function checkLayout(
       expect.soft(look.group, state).toBeNull();
     } else if (['Add', 'AddCards', 'name'].includes(name)) {
       expect.soft(Math.round(look.group!.gap), state).toBe(name === 'name' ? 4 : 6);
-      expect.soft(Math.abs(look.group!.offCentre), state).toBeLessThan(1);
+      if (name === 'name') {
+        expect.soft(look.group!.firstLeft, state).toBe(look.group!.contentLeft);
+      } else {
+        expect.soft(Math.abs(look.group!.offCentre), state).toBeLessThan(1);
+      }
     }
   }
   if (hover && openHover) {
@@ -585,6 +600,7 @@ test.describe('mouse including folded layouts', () => {
       await check(page.locator(ready).first(), findings ? 'findings' : 'builder-color');
     });
   test('long tile name', async ({ page, context }) => {
+    await fonts(page, 'dejavu');
     await openScreen(page, context, 'binders', { worstCase: true });
     await phone(page);
     await textScale(page, 2);

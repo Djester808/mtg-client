@@ -10,7 +10,8 @@
   z-index: layers.local(2);
   display: flex;
   align-items: center;
-  gap: 4px;
+  --ctl-icon-gap: 4px;
+  gap: var(--ctl-icon-gap);
   min-height: var(--ctl-h);
   margin: -4px 0;
   padding: 0;
