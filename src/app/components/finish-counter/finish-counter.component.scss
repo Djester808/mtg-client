@@ -15,8 +15,11 @@
 .fc-row {
   display: flex;
   align-items: center;
+  // A finish name is never broken mid-word: when it and the stepper cannot share the line
+  // (a phone at 200 % text), the stepper takes the next one, still on the right.
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   min-height: var(--ctl-h);
   padding: 4px 0;
   border-bottom: 1px solid var(--border-dim);
@@ -27,10 +30,12 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
   color: var(--text-primary);
   line-height: 1.25;
-  overflow-wrap: anywhere;
+}
+
+.fc-row .fc-stepper {
+  margin-left: auto;
 }
 
 .fc-glyph {

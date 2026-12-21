@@ -37,7 +37,10 @@
     color: var(--text-primary);
   }
 
+  // Beside the label while a language name fits (the narrow desktop art column included);
+  // under it only when the text is too large for one line.
   app-select-menu {
-    flex: 0 1 14em;
+    flex: 1 1 9em;
+    max-width: 14em;
   }
 }

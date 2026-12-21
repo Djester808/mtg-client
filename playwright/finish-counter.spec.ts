@@ -443,6 +443,16 @@ for (const [state, counts] of [
           .locator('button')
           .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height));
         for (const h of heights) expectAtLeastPx(h, touch ? 44 : 36, where, true);
+        // A finish name is one word on one line: never broken ("Regul / ar" at 320 px, 200 %).
+        const lines = await counter.locator('.fc-label').evaluateAll((labels) =>
+          labels.map((l) => {
+            const range = document.createRange();
+            range.selectNodeContents(l.lastChild!);
+            const tops = new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top)));
+            return `${l.textContent!.trim()}: ${tops.size}`;
+          }),
+        );
+        for (const line of lines) expect.soft(line, where).toMatch(/: 1$/);
         // Everything in the counter stays inside the modal's column.
         const [panel, inner] = await Promise.all([
           page.locator('app-card-modal .modal-counter').boundingBox(),

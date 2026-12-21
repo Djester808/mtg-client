@@ -101,6 +101,8 @@ describe('Card language picker', () => {
     f.detectChanges();
     const host: HTMLElement = f.nativeElement;
     expect(host.classList).toContain('is-row');
+    // Not a row unless asked: the Add cards panel's picker keeps its own layout.
+    expect(TestBed.createComponent(CopyLanguagePickerComponent).componentInstance.row).toBeFalse();
     expect(host.querySelector('.copy-language-label')!.textContent!.trim()).toBe('Language');
     expect(trigger(f).getAttribute('aria-label')).toBe('Language: English');
     expect(host.textContent).not.toContain('in this language');

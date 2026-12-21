@@ -631,8 +631,9 @@ describe('CollectionCardModalComponent', () => {
       );
     });
 
-    it('− on a card the collection does not hold adds nothing', () => {
+    it('− or no step on a card the collection does not hold adds nothing', () => {
       modal.changeFinish(notHeld, card, { finish: 'etched', delta: -1 });
+      modal.changeFinish(notHeld, card, { finish: 'etched', delta: 0 });
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
@@ -846,6 +847,35 @@ describe('CollectionCardModalComponent', () => {
       // Nothing in flight: the lookup is the truth, even where the page differs.
       show(pagedCollection([optimistic]), {});
       expect(modal.viewedEntry(pagedCollection([optimistic]), looked)?.quantity).toBe(2);
+    });
+
+    it('a step down that leaves copies keeps the paged row on screen', () => {
+      const row = makeCollectionCard({ id: 'c1', quantity: 3, quantityFoil: 1 });
+      collectionApi.lookupRows.and.returnValue(of([row]));
+      const col = pagedCollection([row]);
+      openOn(col, row).press('Remove a regular copy');
+      expect(modal.viewedEntry(col, row)?.id).toBe('c1');
+    });
+
+    it('a first copy answered twice is one row', () => {
+      const answers = new Subject<CollectionCardDto[]>();
+      collectionApi.lookupRows.and.returnValue(answers);
+      const opened = makeCollectionCard({ id: 'c1', scryfallId: 'scry-1', quantity: 1 });
+      const col = pagedCollection([opened]);
+      openOn(col, opened);
+      answers.next([opened]);
+      const added = makeCollectionCard({ id: 'c2', scryfallId: 'scry-2', quantityFoil: 1 });
+      for (const quantityFoil of [1, 2])
+        actions$.next(
+          CollectionActions.addCardSuccess({
+            collectionId: 'col-1',
+            card: { ...added, quantityFoil },
+            summary: null,
+          }),
+        );
+      modal.modalViewScryfallId = 'scry-2';
+      expect(modal.getAlsoOwnedIds(col)).toEqual(['scry-2']);
+      expect(modal.viewedEntry(col, opened)?.quantityFoil).toBe(2);
     });
 
     it('a change the server saved keeps its count until the next lookup reads it', () => {
