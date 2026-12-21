@@ -135,6 +135,15 @@ export class PlayerPanelComponent implements OnDestroy {
     return this.derived().chips;
   }
 
+  /**
+   * How many rows the chips are expected to take, two to a row, at most three: the name's
+   * second line is only allowed where the face holds them (`.seat-name` in the stylesheet).
+   */
+  get chipRows(): number {
+    const chips = this.chips.length + (this.worstCommanderDamage > 0 ? 1 : 0);
+    return Math.min(3, Math.max(1, Math.ceil(chips / 2)));
+  }
+
   /** The worst single commander's tally — the number CR 903.10a cares about. */
   get worstCommanderDamage(): number {
     return this.derived().worst;

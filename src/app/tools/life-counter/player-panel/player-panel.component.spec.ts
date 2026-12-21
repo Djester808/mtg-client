@@ -160,6 +160,23 @@ describe('PlayerPanelComponent', () => {
     expect(component.chips.map((c) => c.spec.kind)).toEqual(['poison', 'energy']);
   });
 
+  it('expects the chips on one row until a third needs a second, and never more than three rows', () => {
+    const rowsAt = (counters: object, commanderDamage: Record<string, number> = {}) => {
+      setSeat({
+        counters: { poison: 0, energy: 0, experience: 0, rad: 0, ticket: 0, ...counters },
+        commanderDamage,
+      });
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('.panel').getAttribute('data-chip-rows');
+    };
+
+    expect(rowsAt({})).toBe('1'); // poison alone
+    expect(rowsAt({ energy: 3 })).toBe('1'); // two chips
+    expect(rowsAt({ energy: 3 }, { 'a#0': 7 })).toBe('2'); // three: PSN, energy, CMD
+    expect(rowsAt({ energy: 3, rad: 1, ticket: 1 }, { 'a#0': 7 })).toBe('3'); // five
+    expect(rowsAt({ energy: 3, experience: 1, rad: 1, ticket: 1 }, { 'a#0': 7 })).toBe('3'); // six
+  });
+
   it('memoizes the chips on the seat object so a render pass does not rebuild them', () => {
     const first = component.chips;
     expect(component.chips).toBe(first);

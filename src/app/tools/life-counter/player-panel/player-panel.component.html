@@ -2,6 +2,7 @@
   class="panel"
   [class.is-flipped]="flipped"
   [class.is-dense]="dense"
+  [attr.data-chip-rows]="chipRows"
   [class.is-out]="out"
   [class.mood-gain]="mood === 'gain'"
   [class.mood-loss]="mood === 'loss'"
@@ -26,9 +27,7 @@
     (pointercancel)="onPointerUp()"
     (pointerleave)="onPointerUp()"
     (keydown)="onKey($event, -1)"
-  >
-    <span class="tap-hint" aria-hidden="true">−</span>
-  </button>
+  ></button>
   <button
     type="button"
     class="tap-zone tap-up"
@@ -38,9 +37,7 @@
     (pointercancel)="onPointerUp()"
     (pointerleave)="onPointerUp()"
     (keydown)="onKey($event, 1)"
-  >
-    <span class="tap-hint" aria-hidden="true">+</span>
-  </button>
+  ></button>
 
   <div class="panel-face">
     <header class="panel-head">
@@ -49,6 +46,8 @@
     </header>
 
     <div class="life-block">
+      <span class="tap-hint hint-down" aria-hidden="true">−</span>
+      <span class="tap-hint hint-up" aria-hidden="true">+</span>
       <!--
         aria-live so a screen reader hears the total change; the flying delta is decorative
         and stays out of the announcement.
