@@ -1,9 +1,15 @@
+const { spacing } = require('tailwindcss/defaultTheme');
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  // Specs never ship, and they spell mana-font classes (ms-0, ms-3, ms-20) that Tailwind reads as
-  // its margin-inline-start utility: every {3} symbol in the app drew 0.75rem of margin, so a cost
-  // that began with one started right of its row's text edge (MtgEngine#684).
+  // Specs never ship, so their class names are no reason to generate a utility.
   content: ['./src/**/*.{html,ts}', '!./src/**/*.spec.ts'],
+  // `ms-*` belongs to mana-font: ms-0 to ms-20 are the generic mana symbols. Tailwind reads the
+  // same names as its margin-inline-start utility, and once a source file spelled ms-3 every {3}
+  // symbol in the app drew 0.75rem of margin, so a cost that began with one started right of its
+  // row's text edge (MtgEngine#684). Nothing here uses Tailwind's ms-* margin, so no ms-<spacing>
+  // name is ever a utility. tools/check-mana-margins.js fails the build if one gets through.
+  blocklist: ['ms-auto', ...Object.keys(spacing).map((step) => `ms-${step}`)],
   corePlugins: {
     preflight: false, // keep our own reset in global.scss
   },
