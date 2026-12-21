@@ -118,8 +118,16 @@ describe('FinishCounterComponent at strip density (MtgEngine#637)', () => {
     expect(opened.getAttribute('aria-label')).toBe('Finish to add');
     expect(menuRows().map((r) => r.textContent!.trim())).toEqual(['✦Foil']);
     expect(trigger()!.getAttribute('aria-expanded')).toBe('true');
-    expect(trigger()!.getAttribute('aria-controls')).toBe(opened.id);
+    expect(document.getElementById(trigger()!.getAttribute('aria-controls')!)).toBe(opened);
     expect(counter().classList).toContain('fc-menu-open');
+  });
+
+  it('keeps the menu open while a step leaves a finish to add', () => {
+    show(counts(2, 0, 1));
+    openMenu();
+    show(counts(3, 0, 1));
+    expect(menuRows().map((r) => r.textContent!.trim())).toEqual(['✦Foil']);
+    expect(trigger()!.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('offers a regular copy with an empty glyph slot when only foil is owned', () => {

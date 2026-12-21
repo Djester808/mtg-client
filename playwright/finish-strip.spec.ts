@@ -403,17 +403,30 @@ test('forced colours keep the edge of every strip control', async ({ page, conte
   test.skip(info.project.name !== 'forced-colors', 'the forced-colours project');
   const { tile } = await openBinder(page, context, { ...NONE, quantity: 2, quantityEtched: 1 });
   const counter = await focusTile(page, tile);
-  await expect(counter).toBeVisible();
+  // A key into the strip raises it on this touch project too.
+  for (let i = 0; i < 8; i++) {
+    if (await counter.evaluate((c) => c.contains(document.activeElement))) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
+  const ink = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('span'));
+    probe.style.color = 'CanvasText';
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
   const edges = await counter.locator('.fc-stepper, .fc-add-trigger').evaluateAll((all) =>
     all.map((e) => {
       const s = getComputedStyle(e);
-      return `${e.className.split(' ')[0]} ${s.borderTopStyle} ${s.borderTopWidth}`;
+      return `${e.className.split(' ')[0]} ${s.borderTopStyle} ${s.borderTopWidth} ${s.borderTopColor}`;
     }),
   );
+  // Every control keeps a 1 px edge in the system's text colour.
   expect(edges).toEqual([
-    'fc-stepper solid 1px',
-    'fc-stepper solid 1px',
-    'fc-add-trigger solid 1px',
+    `fc-stepper solid 1px ${ink}`,
+    `fc-stepper solid 1px ${ink}`,
+    `fc-add-trigger solid 1px ${ink}`,
   ]);
   await capture(page, 'forced-colors-strip');
 });

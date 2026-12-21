@@ -644,6 +644,11 @@ describe('CardSearchPanelComponent — the preview modal’s finish counter (Mtg
     expect(emitted).toBeFalse();
   });
 
+  it('a collection’s add, with no finish named, waits busy on a regular copy', () => {
+    component.addPreviewCard();
+    expect(component.counterBusy('oracle-p', 'scry-p')).toEqual(['nonfoil']);
+  });
+
   it('the deck’s add still adds a regular copy', () => {
     component.collectionId = null;
     const emitted: Add[] = [];
@@ -771,6 +776,38 @@ describe('CardSearchPanelComponent — a result’s finish counter (MtgEngine#63
   it('offers every finish while the printings have not loaded', () => {
     expect(component.counterFinishes('oracle-unknown')).toBeNull();
     expect(component.counterRow('oracle-unknown')).toBeNull();
+    expect(component.counterFinishes(SIGNET, 'not-loaded')).toBeNull();
+  });
+
+  it('adds a regular copy by default and a foil copy when asked', () => {
+    const adds: { foil?: boolean; etched?: boolean }[] = [];
+    component.cardAdd.subscribe((e) => adds.push(e));
+    component.addCard(signet);
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    expect(adds.map((a) => [a.foil, a.etched])).toEqual([
+      [false, undefined],
+      [true, undefined],
+    ]);
+    expect(component.counterBusy(SIGNET)).toEqual(['nonfoil', 'foil']);
+  });
+
+  it('adds a card’s only printing when none is picked, and none of many', () => {
+    const adds: string[] = [];
+    component.cardAdd.subscribe((e) => adds.push(e.scryfallId));
+    printings.seed('oracle-one', [{ ...makePrinting('one-1', 'one'), finishes: ['foil'] }]);
+    printings.seed('oracle-two', [makePrinting('two-1', 'two'), makePrinting('two-2', 'two')]);
+    component.addCard(makeCard({ oracleId: 'oracle-one' }));
+    component.addCard(makeCard({ oracleId: 'oracle-two' }));
+    expect(adds).toEqual(['one-1']);
+    expect(component.counterFinishes('oracle-one')).toEqual(['foil']);
+  });
+
+  it('hears each answer once when the collection is set again', () => {
+    component.collectionId = 'col-1';
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    component.changeFinish(signet, { finish: 'etched', delta: 1 });
+    answers.next(CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'no' }));
+    expect(component.counterBusy(SIGNET)).toEqual(['etched']);
   });
 
   it('adds an etched copy through the panel’s add and takes one through the host', () => {
