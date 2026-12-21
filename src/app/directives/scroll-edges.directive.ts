@@ -1,4 +1,16 @@
-import { Directive, ElementRef, NgZone, OnDestroy, Renderer2, inject } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  Input,
+  NgZone,
+  OnDestroy,
+  Renderer2,
+  booleanAttribute,
+  inject,
+} from '@angular/core';
+
+/** What the reader does to move a strip themselves (MtgEngine#670 keeps the same three). */
+const READER_EVENTS = ['touchstart', 'wheel', 'pointerdown'] as const;
 
 /**
  * Marks a horizontal scroller with `can-scroll-left` / `can-scroll-right` while there is
@@ -13,17 +25,45 @@ import { Directive, ElementRef, NgZone, OnDestroy, Renderer2, inject } from '@an
  * Classes go on directly rather than through host bindings: the listener runs outside
  * Angular (scroll fires at frame rate) and this way a swipe costs no change detection at
  * all, only the two class writes on the frames where an edge actually flips.
+ *
+ * A strip of controls (the suggestions pool's filter chips) also asks for the two things the
+ * fade alone cannot give: its chosen item in view when it opens, and the item focus lands on
+ * clear of the fade. Both centre the item, as the community tabs do on their own (MtgEngine#654,
+ * #680); that strip can move onto these inputs once MtgEngine#670 has landed.
  */
 @Directive({
   selector: '[appScrollEdges]',
   standalone: true,
 })
 export class ScrollEdgesDirective implements OnDestroy {
+  /**
+   * The item the strip opens on (the active tab, a chosen chip), as a selector inside it. It is
+   * kept centred while the strip pans and its size changes (fonts landing, the reader's text
+   * size), until the reader moves the strip or focuses into it; after that the scroll position
+   * is theirs.
+   */
+  @Input() scrollEdgesChosen: string | null = null;
+
+  /**
+   * Centre an item when focus lands on it. Chrome scrolls a focused element into view only
+   * when none of it shows, so Tab and the arrow keys could stop on a chip half under the fade
+   * or half off the strip (MtgEngine#654, #680).
+   */
+  @Input({ transform: booleanAttribute }) scrollEdgesFollowFocus = false;
+
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
   private readonly zone = inject(NgZone);
   private readonly renderer = inject(Renderer2);
 
   private onScroll = () => this.update();
+  /** A swipe, a wheel turn, a press or focus on the strip: its position is the reader's now. */
+  private onReader = () => (this.moved = true);
+  private onFocusIn = (event: FocusEvent) => {
+    this.moved = true;
+    if (this.scrollEdgesFollowFocus && event.target !== this.host)
+      this.centre(event.target as HTMLElement);
+  };
+  private moved = false;
   private readonly observers: Array<ResizeObserver | MutationObserver> = [];
   private left = false;
   private right = false;
@@ -31,6 +71,10 @@ export class ScrollEdgesDirective implements OnDestroy {
   constructor() {
     this.zone.runOutsideAngular(() => {
       this.host.addEventListener('scroll', this.onScroll, { passive: true });
+      this.host.addEventListener('focusin', this.onFocusIn);
+      // Passive, so these never hold the browser's scroll back while they run.
+      for (const type of READER_EVENTS)
+        this.host.addEventListener(type, this.onReader, { passive: true });
 
       // The content is not its final width on first paint — card art and web fonts land
       // after — and a scroller only becomes scrollable once it is. Measuring once would
@@ -69,11 +113,19 @@ export class ScrollEdgesDirective implements OnDestroy {
 
   ngOnDestroy(): void {
     this.host.removeEventListener('scroll', this.onScroll);
+    this.host.removeEventListener('focusin', this.onFocusIn);
+    for (const type of READER_EVENTS) this.host.removeEventListener(type, this.onReader);
     for (const observer of this.observers) observer.disconnect();
   }
 
   private update(): void {
     const el = this.host;
+    // Not at the first paint: the strip only pans once its content has its final width, and
+    // the chosen item may be marked a render later (routerLinkActive stamps `.active` late).
+    if (!this.moved && this.scrollEdgesChosen && el.scrollWidth > el.clientWidth + 1) {
+      const chosen = el.querySelector<HTMLElement>(this.scrollEdgesChosen);
+      if (chosen) this.centre(chosen);
+    }
     // 2px: a fractional scrollLeft at either end must not leave a fade hanging over an
     // edge that has nothing past it.
     const left = el.scrollLeft > 2;
@@ -86,6 +138,22 @@ export class ScrollEdgesDirective implements OnDestroy {
       this.right = right;
       this.toggle('can-scroll-right', right);
     }
+  }
+
+  /**
+   * Centre an item in the strip; the browser clamps scrollLeft to the strip's ends, so a
+   * first or last item stops there. scrollLeft is set directly rather than through
+   * scrollIntoView, which also scrolls every scrollable ancestor and would jump the page or
+   * the dialog. Measured from the drawn boxes, since the item's offset parent need not be the
+   * strip; divided by the drawn scale, since a dialog may still be zooming in.
+   */
+  private centre(item: HTMLElement): void {
+    const strip = this.host;
+    const box = strip.getBoundingClientRect();
+    const scale = box.width / strip.offsetWidth || 1;
+    const at = item.getBoundingClientRect();
+    const middle = box.left + (strip.clientLeft + strip.clientWidth / 2) * scale;
+    strip.scrollLeft += (at.left + at.width / 2 - middle) / scale;
   }
 
   private toggle(cls: string, on: boolean): void {

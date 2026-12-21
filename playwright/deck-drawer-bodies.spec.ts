@@ -354,9 +354,9 @@ async function measureChips(page: Page) {
   });
 }
 
-/** The phone floor, the SE, the SE on its side, and desktop. */
+/** The phone floor, the SE, the SE on its side, a tablet the 640 px dialog nearly fills, and desktop. */
 const MORE_WIDTHS: Record<string, (number | { width: number; height: number })[]> = {
-  'se-375': [320, 375, { width: 667, height: 375 }],
+  'se-375': [320, 375, { width: 667, height: 375 }, { width: 768, height: 1024 }],
   'desktop-1280': [1280],
 };
 
@@ -388,6 +388,15 @@ test('Show more: every filter chip is a whole control with text at the 12 px flo
       // the header and the search field take the rest of a 375 px screen.
       if (list < control)
         failures.push(`${where}: the list under the filters is ${list.toFixed(0)} px tall`);
+      // The dialog is 640 px wide where there is room: it never runs past the screen.
+      const modal = (await page.locator('.sugg-more-modal').boundingBox())!;
+      if (
+        modal.x < 0 ||
+        modal.y < 0 ||
+        modal.x + modal.width > width ||
+        modal.y + modal.height > height
+      )
+        failures.push(`${where}: the dialog runs past the screen (${JSON.stringify(modal)})`);
       for (const chip of chips) {
         if (chip.cut) failures.push(`${where}: "${chip.label}" runs past its chip`);
         if (chip.squeezed) failures.push(`${where}: "${chip.label}" is cut by its row`);
@@ -411,6 +420,7 @@ test('Show more: every filter chip is a whole control with text at the 12 px flo
           `${where}: "${smallest.text}" in the filter rows is ${smallest.font} px, under ${12 * scale}`,
         );
       for (const check of [
+        () => noHorizontalScroll(page, where),
         // The rows pan on purpose, so a chip scrolled past the edge is not cut; the list is
         // content, and the search field's placeholder is MtgEngine#608.
         () => noClippedControls(page, '.sugg-more-modal', { where, skip: ['.sugg-more-filters'] }),
@@ -432,4 +442,115 @@ test('Show more: every filter chip is a whole control with text at the 12 px flo
     'Relevance',
   ]);
   expect(failures.join('\n')).toBe('');
+});
+
+// A row that pans must keep every chip reachable: a finger swipes it, and the keys bring the chip
+// they land on clear of the fade. Chrome scrolls a focused chip only when none of it shows, so at
+// 375 px Tab stopped on "Artifact" 17 px under the fade and on Clear 74 px under it, and an arrow
+// on "5+" 26 px under it.
+
+/** How far a chip (the focused one by default) sits inside its row's faded edges: negative is under a fade. */
+function clearance(page: Page, selector?: string) {
+  return page.evaluate((selector: string | null) => {
+    const chip = (
+      selector ? document.querySelector(selector) : document.activeElement
+    ) as HTMLElement;
+    const row = chip.closest('.sugg-more-filters')!;
+    const fade = (side: string) => (row.classList.contains(`can-scroll-${side}`) ? 28 : 0);
+    const r = row.getBoundingClientRect();
+    const b = chip.getBoundingClientRect();
+    return {
+      label: chip.textContent!.trim(),
+      clear: Math.min(b.left - (r.left + fade('left')), r.right - fade('right') - b.right),
+    };
+  }, selector ?? null);
+}
+
+test('Show more: a chip that Tab or an arrow key lands on is clear of the fade', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'the SE, where both rows pan');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openShowMore(page, context);
+  const missed: string[] = [];
+  const check = async (how: string) => {
+    const { label, clear } = await clearance(page);
+    if (clear < 0) missed.push(`${how} "${label}" is ${(-clear).toFixed(0)} px under the fade`);
+  };
+  // Tab through the seven types, then the mana value and sort groups and Clear.
+  await page.locator('.sugg-more-modal .sugg-chip').first().focus();
+  for (let i = 0; i < 9; i++) {
+    await page.keyboard.press('Tab');
+    await check('Tab to');
+  }
+  // The arrows move through a radio group, to "5+" at the far end of the mana values.
+  await page.locator('.sugg-more-modal [aria-label="Mana value"] [aria-checked="true"]').focus();
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('ArrowRight');
+    await check('ArrowRight to');
+  }
+  expect(missed.join('\n')).toBe('');
+});
+
+test('Show more: a sort chosen last time is in view when the dialog opens again', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'the SE, where the sort sits past the edge');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openShowMore(page, context);
+  const sort = page.locator('.sugg-more-modal [aria-label="Sort"] [role="radio"]').last();
+  await sort.click();
+  await page.locator('.sugg-more-close').click();
+  await expect(page.locator('.sugg-more-modal')).toHaveCount(0);
+
+  await page.locator('.sugg-more-btn').first().click();
+  await expect(page.locator('.sugg-more-modal .sugg-card').first()).toBeVisible();
+  await settle(page);
+
+  // The sort is kept between opens; the mana value and the types start over.
+  await expect(sort).toHaveAttribute('aria-checked', 'true');
+  // Measured where it opens, not focused: focus would bring it into view by itself.
+  const { label, clear } = await clearance(
+    page,
+    '.sugg-more-modal [aria-label="Sort"] [aria-checked="true"]',
+  );
+  expect(clear, `"${label}" in view and clear of the fade`).toBeGreaterThanOrEqual(0);
+});
+
+test('Show more: a swipe pans its filter row and moves neither the dialog nor the page', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!info.project.use.hasTouch || info.project.name !== 'se-375', 'a finger, on the SE');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openShowMore(page, context);
+  const row = page.locator('.sugg-more-modal .sugg-more-filters').first();
+  const modal = page.locator('.sugg-more-modal');
+  const before = (await modal.boundingBox())!;
+  const box = (await row.boundingBox())!;
+  // A real touch drag, as a finger draws it: Playwright's touchscreen only taps.
+  const cdp = await context.newCDPSession(page);
+  const swipe = async (dx: number) => {
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 12; i++)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: x + (dx * i) / 12, y }],
+      });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await settle(page);
+  };
+
+  await swipe(-600);
+  // Twice: the second swipe starts at the row's end, where an unchecked swipe moves on outward.
+  await swipe(-600);
+
+  const [left, end] = await row.evaluate((el) => [el.scrollLeft, el.scrollWidth - el.clientWidth]);
+  expect(end, 'the row pans').toBeGreaterThan(0);
+  expect(left, 'swiped to its end').toBeGreaterThanOrEqual(end - 1);
+  expect(await modal.boundingBox()).toEqual(before);
+  expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 0]);
 });
