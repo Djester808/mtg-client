@@ -29,6 +29,7 @@ const SRC = path.join(__dirname, '..', 'src');
 const TOKENISED = [
   'app/components/card-scanner/card-scanner.component.scss',
   'app/components/search-input/search-input.component.scss',
+  'app/community/players-list/players-list.component.scss',
 ];
 
 // A hex colour (not the `#{` of Sass interpolation) or a colour function.
