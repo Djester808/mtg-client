@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
-import { capture, expect, fonts, openRoute, routeFixtures, sweep, test } from './support/kit';
+import {
+  capture,
+  expect,
+  fonts,
+  openRoute,
+  routeFixtures,
+  settle,
+  sweep,
+  test,
+} from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
 
 // A forum post's card rows open the card modal from the keyboard (MtgEngine#587), through the
@@ -204,9 +213,7 @@ test.describe('forum post card rows from the keyboard', () => {
         await capture(page, `forum-row-focus-${width}-${scale! * 100}`, row);
         await page.keyboard.press('Enter');
         await expect(modal(page), `${where}: Enter opens the card`).toBeVisible();
-        await modal(page).evaluate((m) =>
-          Promise.all(m.getAnimations().map((animation) => animation.finished)),
-        );
+        await settle(modal(page));
         await capture(page, `forum-row-modal-${width}-${scale! * 100}`);
         await page.keyboard.press('Escape');
         await expect(stop, `${where}: focus returns on close`).toBeFocused();
