@@ -4614,6 +4614,55 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
     expect(document.activeElement).toBe(opener('.tool-btn--cmdr'));
   });
 
+  // The panels of these three are drawn by components of their own, so the page's close wiring
+  // is tried with a button standing in for focus inside each drawer's element.
+  const FLAGS = {
+    stats: 'showSidePanel',
+    commander: 'showSidePanel',
+    mana: 'showManaSuggestPanel',
+    suggest: 'showSuggestionsPanel',
+    refine: 'showRefinePanel',
+  } as const;
+  const REGIONS = {
+    stats: '.side-panel',
+    commander: '.side-panel',
+    mana: '.mana-panel-wrap',
+    suggest: '.suggestions-panel-wrap',
+    refine: '.refine-panel-wrap',
+  } as const;
+  const OPENER_OF = {
+    stats: '.tool-btn[title="Stats"]',
+    commander: '.tool-btn--cmdr',
+    mana: '.tool-btn--mana',
+    suggest: '.tool-btn--suggest',
+    refine: '.tool-btn--refine',
+  } as const;
+
+  for (const drawer of ['stats', 'commander', 'mana', 'suggest', 'refine'] as const) {
+    it(`closeDrawer(${drawer}) closes only that drawer and hands focus from inside it to its opener`, () => {
+      const component = fixture.componentInstance as unknown as Record<string, boolean>;
+      // The side drawer drawn open, so it is not inert; the three panels are only flagged, never
+      // drawn, since each is a component with services of its own.
+      opener(OPENER_OF.stats).click();
+      fixture.detectChanges();
+      for (const flag of new Set(Object.values(FLAGS))) component[flag] = true;
+      const inside = el
+        .querySelector(REGIONS[drawer])!
+        .appendChild(document.createElement('button'));
+      inside.focus();
+      expect(document.activeElement).withContext('focus starts in the drawer').toBe(inside);
+      const focus = spyOn(opener(OPENER_OF[drawer]), 'focus').and.callThrough();
+      fixture.componentInstance.closeDrawer(drawer);
+      for (const [name, flag] of Object.entries(FLAGS))
+        expect(component[flag])
+          .withContext(`${drawer} closed, ${name} flag`)
+          .toBe(FLAGS[name as keyof typeof FLAGS] !== FLAGS[drawer]);
+      expect(document.activeElement).toBe(opener(OPENER_OF[drawer]));
+      // A scroll jump to the button is not wanted: the page is where the user left it.
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+  }
+
   it('Escape in a field inside the drawer leaves the drawer open', () => {
     openFocused('.tool-btn[title="Stats"]');
     const field = close().parentElement!.appendChild(document.createElement('input'));

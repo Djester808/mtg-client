@@ -48,6 +48,7 @@ export function closesDrawer(event: Event): boolean {
 export function returnFocusFromDrawer(host: HTMLElement, drawer: DeckDrawer): void {
   const doc = host.ownerDocument;
   const take = (el: HTMLElement): boolean => {
+    // mutation-gate equivalent `false`: a hidden element cannot take focus, so the check below rejects it either way.
     if (!el.getClientRects().length) return false;
     el.focus({ preventScroll: true });
     return doc.activeElement === el;
