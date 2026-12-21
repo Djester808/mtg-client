@@ -94,6 +94,7 @@ export class ScrollEdgesDirective implements OnDestroy {
           // view switch would keep the whole replaced board alive until the page closes.
           for (const { target } of entries)
             if (target !== this.host && target.parentNode !== this.host) ro.unobserve(target);
+          this.keepChosen();
           this.update();
         });
         // Observing an element twice is a no-op, so this can run over the whole child list.
@@ -121,15 +122,21 @@ export class ScrollEdgesDirective implements OnDestroy {
     for (const observer of this.observers) observer.disconnect();
   }
 
+  /**
+   * On every resize, not once: the strip only pans once its content has its final width, and
+   * the chosen item may be marked a render later. Never on a scroll: a scroll the reader did
+   * not start with a touch, wheel or press (a screen reader moving through the tabs,
+   * find-in-page, scrollIntoView) would be pulled straight back (MtgEngine#670 review). A strip
+   * that does not pan clamps the centring to where it is.
+   */
+  private keepChosen(): void {
+    if (this.moved || !this.scrollEdgesChosen) return;
+    const chosen = this.host.querySelector<HTMLElement>(this.scrollEdgesChosen);
+    if (chosen) this.centre(chosen);
+  }
+
   private update(): void {
     const el = this.host;
-    // On every measure, not once: the strip only pans once its content has its final width,
-    // and the chosen item may be marked a render later. A strip that does not pan clamps the
-    // centring to where it is.
-    if (!this.moved && this.scrollEdgesChosen) {
-      const chosen = el.querySelector<HTMLElement>(this.scrollEdgesChosen);
-      if (chosen) this.centre(chosen);
-    }
     // 2px: a fractional scrollLeft at either end must not leave a fade hanging over an
     // edge that has nothing past it.
     const left = el.scrollLeft > 2;
