@@ -177,6 +177,24 @@
   @include ctl-chosen-forced;
 }
 
+/// `ctl-on` on a `ctl-button`, kept under the mouse. The frame's hover surface would hide the
+/// state the click just set (the collection's Select, MtgEngine#367). The darker accent marks
+/// the hover, with the edge kept at --accent for 3:1, as in the primary variant. A button's
+/// `aria-pressed` wears it; a framed `role='switch'` (the life counter's Face across) includes
+/// it under its own on-state.
+@mixin ctl-on-kept {
+  @include ctl-on;
+
+  @include can-hover {
+    &:hover:not(:disabled):not([aria-disabled='true']) {
+      background: var(--accent-hover);
+      border-color: var(--accent);
+
+      @include ctl-chosen-forced;
+    }
+  }
+}
+
 /// A button. `$variant`: default, primary (accent fill), danger, or quiet (text only —
 /// allowed only inside a popover, sheet or dialog, never as the action in a bar).
 /// On: `aria-pressed='true'`. Loading: `.is-loading` hides the label's icon behind a
@@ -196,19 +214,7 @@
   @include ctl-button-variant($variant);
 
   &[aria-pressed='true'] {
-    @include ctl-on;
-
-    // On stays on under the mouse. The frame's hover surface would hide the state the click
-    // just set (the collection's Select, MtgEngine#367). The darker accent marks the hover,
-    // with the edge kept at --accent for 3:1, as in the primary variant.
-    @include can-hover {
-      &:hover:not(:disabled):not([aria-disabled='true']) {
-        background: var(--accent-hover);
-        border-color: var(--accent);
-
-        @include ctl-chosen-forced;
-      }
-    }
+    @include ctl-on-kept;
   }
 
   &.is-loading {
