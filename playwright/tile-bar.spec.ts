@@ -81,10 +81,8 @@ const middle = (bar: Locator) => bar.locator('button[aria-haspopup=menu]');
 /** Raises the bar as this project's reader does: a pointer over the card, or a key into it. */
 async function raise(page: Page, tile: Locator, touch: boolean): Promise<Locator> {
   await page.mouse.move(0, 0);
-  // A card taller than a short window: its foot, where the bar is.
-  await tile.evaluate((e) =>
-    e.scrollIntoView({ block: e.clientHeight > innerHeight * 0.8 ? 'end' : 'center' }),
-  );
+  // The card's foot, where the bar is: a large card can be taller than what is left for the grid.
+  await tile.evaluate((e) => e.scrollIntoView({ block: 'end' }));
   if (touch) {
     await tile.locator('.card-open').focus();
     for (let i = 0; i < 6; i++) {
