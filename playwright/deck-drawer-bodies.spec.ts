@@ -11,6 +11,7 @@ import {
   noOverlappingText,
   openRoute,
   settle,
+  settleLayout,
   sweep,
   test,
 } from './support/kit';
@@ -458,8 +459,16 @@ test('Show more: every filter chip is a whole control with text at the 12 px flo
 // 375 px Tab stopped on "Artifact" 17 px under the fade and on Clear 74 px under it, and an arrow
 // on "5+" 26 px under it.
 
-/** How far a chip (the focused one by default) sits inside its row's faded edges: negative is under a fade. */
-function clearance(page: Page, selector?: string) {
+/**
+ * How far a chip (the focused one by default) sits inside its row's faded edges: negative is under a fade.
+ *
+ * Measured once the layout has settled: `appScrollEdges` moves the fade from the row's `scroll`
+ * event, which Chrome dispatches in the next frame, not when scrollLeft changes. Read straight
+ * after the key, the row was already at its end with Clear 14 px clear of it, but the right fade
+ * was still on, so Clear read 14 px under it (MtgEngine#708).
+ */
+async function clearance(page: Page, selector?: string) {
+  await settleLayout(page);
   return page.evaluate((selector: string | null) => {
     const chip = (
       selector ? document.querySelector(selector) : document.activeElement
