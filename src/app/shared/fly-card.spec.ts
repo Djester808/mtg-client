@@ -113,7 +113,7 @@ describe('flyCardGhost', () => {
   });
 
   // A card added from a row in Suggestions' Show more flies out of a dialog on the dialog layer
-  // ($z-dialog in styles/_dialog.scss, 1200, and the card modal raised over it at 1202). At 320
+  // ($z-dialog in styles/_layers.scss, 1200, and the card modal raised over it at 1202). At 320
   // the ghost flew under the dialog's backdrop, out of sight (MtgEngine#700).
   it('flies over the dialog layer, so a card added inside a dialog is seen leaving it', async () => {
     const pending = flyCardGhost({ from: new DOMRect(10, 20, 64, 48), to, imageUrl: 'art.jpg' });

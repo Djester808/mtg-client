@@ -1,5 +1,5 @@
 @use '../../../styles/breakpoints' as *;
-@use '../../../styles/dialog' as dialog;
+@use '../../../styles/layers';
 
 :host {
   position: fixed;
@@ -8,7 +8,7 @@
   right: calc(16px + var(--safe-right));
   // Over every dialog: a card added from Show more that fails says so here, and at 600 the
   // message was drawn under the dialog's backdrop (MtgEngine#700).
-  z-index: dialog.$z-toast;
+  z-index: layers.$z-toast;
   pointer-events: none;
 }
 
@@ -38,7 +38,7 @@
   top: calc(var(--nav-h) + var(--safe-top));
   left: 0;
   right: 0;
-  z-index: 999;
+  z-index: layers.$z-status-line;
 
   // The page column's inset, so the icon starts where the page header's back button does.
   // Pixel padding, not rem: --status-h follows the box whatever the text size.

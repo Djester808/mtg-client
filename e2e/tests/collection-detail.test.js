@@ -108,13 +108,14 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
     expect(badges.length).toBeGreaterThan(0);
   });
 
-  test('every tile exposes labelled regular and foil quantity controls', async () => {
+  test('every tile exposes a labelled − and + for each finish it holds', async () => {
     const tiles = await driver.findElements(page.cardTiles);
     expect(tiles.length).toBe(2);
     for (const tile of tiles) {
-      expect((await tile.findElements(By.css('[title="Add regular"]'))).length).toBe(1);
-      expect((await tile.findElements(By.css('[title="Remove regular"]'))).length).toBe(1);
-      expect((await tile.findElements(By.css('[title="Add foil"]'))).length).toBe(1);
+      const adds = await tile.findElements(By.css('.fc-inc[aria-label^="Add a"]'));
+      const removes = await tile.findElements(By.css('.fc-dec[aria-label^="Remove a"]'));
+      expect(adds.length).toBeGreaterThan(0);
+      expect(removes.length).toBe(adds.length);
     }
   });
   // ── Filter bar ──────────────────────────────────────────────────────────────────

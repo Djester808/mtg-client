@@ -1236,7 +1236,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     ghost.style.position = 'fixed';
     ghost.style.left = '0';
     ghost.style.top = '0';
-    ghost.style.zIndex = '9999';
+    ghost.classList.add('drag-ghost');
     ghost.style.pointerEvents = 'none';
     ghost.style.opacity = '0.92';
 
@@ -1396,7 +1396,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         ghost.style.backgroundColor = '#1a1728';
         ghost.style.borderRadius = '6px';
         ghost.style.opacity = '0.9';
-        ghost.style.zIndex = '9999';
+        ghost.classList.add('drag-ghost');
         ghost.style.pointerEvents = 'none';
         ghost.style.boxShadow = '0 24px 48px rgba(0,0,0,0.6), 0 0 0 2px rgba(184,0,224,0.4)';
         ghost.style.transform = `translate3d(${startX - grabOffsetX}px,${startY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;

@@ -1,4 +1,5 @@
 @use '../../../styles/controls' as *;
+@use '../../../styles/layers';
 @use '../../../styles/breakpoints' as *;
 
 :host {
@@ -115,7 +116,7 @@ button:not(.ctl-switch, .search-mode) {
   position: fixed;
   inset: auto;
   margin: 0;
-  z-index: 365;
+  z-index: layers.$z-binder-panel;
   // --top is set by place(): under the trigger, lifted when the panel would run off the
   // bottom. Sized by the viewport, so it scrolls inside itself only when it is taller than
   // the screen (MtgEngine#406: the Tag field was cut off at 640-780 px with room to spare).
@@ -304,7 +305,7 @@ small {
   header {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: layers.local(2);
     padding: 12px 0;
     background: var(--bg-surface);
     font-size: 1.4em;

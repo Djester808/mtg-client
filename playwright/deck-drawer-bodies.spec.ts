@@ -43,7 +43,7 @@ const LAND = {
 const json = (body: unknown) => ({ contentType: 'application/json', body: JSON.stringify(body) });
 
 /** The deck: the commander, and the fixture's blue cards for the Mana drawer to count. */
-function commanderDeck() {
+function commanderDeck(tags: string[] = []) {
   const base = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'deck-detail.json'), 'utf8'));
   const [first] = base.cards;
   const commander = {
@@ -66,6 +66,7 @@ function commanderDeck() {
   return {
     ...base,
     id: DECK,
+    tags,
     format: 'commander',
     commanderOracleId: COMMANDER.oracleId,
     cards: [commander, ...base.cards],
@@ -100,8 +101,13 @@ const DRAWERS: Drawer[] = [
   },
 ];
 
-async function openDrawer(page: Page, context: BrowserContext, drawer: Drawer) {
-  await page.route(`**/api/decks/${DECK}`, (r) => r.fulfill(json(commanderDeck())));
+async function openDrawer(
+  page: Page,
+  context: BrowserContext,
+  drawer: Drawer,
+  tags: string[] = [],
+) {
+  await page.route(`**/api/decks/${DECK}`, (r) => r.fulfill(json(commanderDeck(tags))));
   await page.route('**/api/collections/owned-oracle-ids', (r) => r.fulfill(json([])));
   await page.route('**/api/preferences', (r) => r.fulfill(json({})));
   await page.route('**/api/cards/by-name*', (r) => r.fulfill({ status: 404, body: '' }));
@@ -252,7 +258,7 @@ function pool() {
 }
 
 /** The suggestions drawer, generated, with Show more open on its first list. */
-async function openShowMore(page: Page, context: BrowserContext) {
+async function openShowMore(page: Page, context: BrowserContext, tags: string[] = []) {
   const [, sprite] = commanderDeck().cards;
   const suggested = {
     name: sprite.cardDetails.name,
@@ -279,7 +285,7 @@ async function openShowMore(page: Page, context: BrowserContext) {
       ),
     ),
   );
-  await openDrawer(page, context, DRAWERS[1]);
+  await openDrawer(page, context, DRAWERS[1], tags);
   await page.locator('.sugg-generate-btn').click();
   await page.locator('.sugg-more-btn').first().click();
   await expect(page.locator('.sugg-more-modal .sugg-card').first()).toBeVisible();
@@ -454,6 +460,66 @@ test('Show more: every filter chip is a whole control with text at the 12 px flo
     'Any',
     'Relevance',
   ]);
+  expect(failures.join('\n')).toBe('');
+});
+
+// ---- The Suggestions drawer and Show more: every text role at the 12 px floor (MtgEngine#693) ----
+//
+// Eleven roles drew at 9-11 px: the commander caption, the focus tags and their icon and remove
+// glyph, "Show more", the dialog's card total, a pool row's set code, a list's count, the score,
+// the type line and the reason. The floor is `--type-min` on the reader's text size.
+
+/** Every drawn text node and icon glyph under `scope` whose type is under the floor at `scale`. */
+async function underFloor(page: Page, scope: string, scale: number) {
+  return page.locator(scope).evaluate((root, floor) => {
+    const drawn = Array.from(root.querySelectorAll<HTMLElement>('*')).filter(
+      (el) =>
+        Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent!.trim()) ||
+        (el.matches('i.bi') && getComputedStyle(el, '::before').content !== 'none'),
+    );
+    return drawn
+      .map((el) => ({
+        what: `${el.tagName.toLowerCase()}.${el.className} "${(el.textContent ?? '').trim().slice(0, 24)}"`,
+        font: parseFloat(getComputedStyle(el).fontSize),
+      }))
+      .filter((n) => n.font < floor - 0.01)
+      .map((n) => `${n.what} is ${n.font} px`);
+  }, 12 * scale);
+}
+
+test('Suggestions drawer and Show more: no text is under the 12 px floor, at 100 and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  const widths = WIDTHS[info.project.name];
+  test.skip(!widths, 'the phone floor, the SE and desktop');
+  await page.setViewportSize({ width: widths[0], height: 800 });
+  await openShowMore(page, context, ['ramp']);
+  // A focus tag, so its remove glyph is drawn.
+  await page.locator('.sugg-tag-input').fill('draw');
+  await page.locator('.sugg-tag-input').press('Enter');
+  await expect(page.locator('.sugg-tag--focus')).toHaveCount(1);
+  const failures: string[] = [];
+  await sweep(page, {
+    widths,
+    scales: [1, 2],
+    each: async ({ width, scale = 1, where }) => {
+      await capture(page, `sugg-type-floor-${width}-x${scale}`);
+      for (const scope of ['app-deck-suggestions-panel', '.sugg-more-modal'])
+        for (const line of await underFloor(page, scope, scale)) failures.push(`${where}: ${line}`);
+      for (const check of [
+        () => noCutText(page, 'app-deck-suggestions-panel', { where }),
+        () => noOverlappingText(page, 'app-deck-suggestions-panel', { where }),
+        () =>
+          noCutText(page, '.sugg-more-modal', {
+            where,
+            skip: ['.sugg-more-filters', '.sugg-more-list', '.sugg-more-search'],
+          }),
+        () => noOverlappingText(page, '.sugg-more-modal', { where }),
+      ])
+        await check().catch((e: Error) => failures.push(e.message));
+    },
+  });
   expect(failures.join('\n')).toBe('');
 });
 

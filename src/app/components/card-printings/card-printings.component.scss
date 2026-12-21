@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
 @use '../../../styles/controls' as *;
 
 // The card modal's Printings strip. Where it sits (the foot of the information column in the
@@ -215,7 +216,7 @@
   background: none;
   color: var(--text-primary);
   cursor: pointer;
-  z-index: 1;
+  z-index: layers.local(1);
 
   // The ring goes round the badge the reader sees, not the larger box around it.
   &:focus-visible {

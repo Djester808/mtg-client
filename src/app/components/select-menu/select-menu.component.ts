@@ -320,9 +320,14 @@ export class SelectMenuComponent implements OnDestroy {
     // On <body> the menu leaves its opener's stacking context, so a picker inside a modal
     // (the CSV import sheet, at 1450) opened its menu *under* the modal. It takes the layer
     // of the highest layered ancestor instead, one above it. It only ever rises: on the page
-    // the global .app-menu layer (400) still applies.
+    // the global .app-menu layer ($z-drawer in styles/_layers.scss) still applies, read from
+    // the stylesheet so the two cannot drift apart.
     const layer = SelectMenuComponent.layerOf(this.host.nativeElement);
-    menu.style.zIndex = layer !== null && layer >= 400 ? String(layer + 1) : '';
+    // The *ngIf'd menu is new on every open, so it carries no inline layer from a last one.
+    const own = parseInt(getComputedStyle(menu).zIndex, 10);
+    // mutation-gate equivalent `true`: a null layer compares as 0, never >= the page menu layer.
+    // mutation-gate equivalent `"Stryker was here!"`: the browser drops an invalid z-index, as ''.
+    menu.style.zIndex = layer !== null && layer >= own ? String(layer + 1) : '';
     // A native popover is in the browser's top layer. A menu on body would sit behind it.
     (this.host.nativeElement.closest('[popover]') ?? document.body).appendChild(menu);
   }

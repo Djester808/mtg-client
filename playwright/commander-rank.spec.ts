@@ -1,0 +1,207 @@
+import type { Page } from '@playwright/test';
+import {
+  capture,
+  expect,
+  fonts,
+  noCutText,
+  noOverlappingText,
+  openRoute,
+  routeFixtures,
+  sweep,
+  test,
+} from './support/kit';
+
+// MtgEngine#696: on /community/commanders the rank ("#1") sat on the card image's top-left
+// corner, which is where the card prints its name, so "Atraxa" read "…xa, Praetors' Voice",
+// and at 200% text the badge covered the start of the name bar and its full height. The rank
+// must never sit on the art, must stay on the card, and must lead the link's accessible name
+// as it leads the drawn title, with the card's name read once, at every width and text size,
+// in DejaVu Sans (CI's face) on both font tokens.
+
+const route = {
+  id: 'commanders',
+  path: '/community/commanders',
+  ready: '.commander-card',
+};
+
+const SCRYFALL = 'https://cards.scryfall.io/normal/front';
+/**
+ * Real commanders with Scryfall's own image URLs, on every frame a commander is printed in:
+ * the modern frame (2015), the 2003 frame, and the old frame (1993), plus the longest
+ * unbroken name in the game. A capture run lets cards.scryfall.io through for the real art;
+ * otherwise the kit draws its placeholder, and the image box is the same size either way
+ * (object-fit: cover).
+ */
+const COMMANDERS = [
+  {
+    name: "Atraxa, Praetors' Voice",
+    frame: 2015,
+    image: `${SCRYFALL}/d/0/d0d33d52-3d28-4635-b985-51e126289259.jpg?1783930136`,
+    manaCost: '{G}{W}{U}{B}',
+    colorIdentity: ['W', 'U', 'B', 'G'],
+  },
+  {
+    name: 'Nicol Bolas',
+    frame: 1993,
+    image: `${SCRYFALL}/7/2/729feb73-4581-4f9d-ba47-bece72481b86.jpg?1783948035`,
+    manaCost: '{2}{U}{U}{B}{B}{R}{R}',
+    colorIdentity: ['U', 'B', 'R'],
+  },
+  {
+    name: 'Krenko, Mob Boss',
+    frame: 2003,
+    image: `${SCRYFALL}/a/a/aa078518-0ce2-4c6f-9061-aa7e22ed7493.jpg?1783940482`,
+    manaCost: '{2}{R}{R}',
+    colorIdentity: ['R'],
+  },
+  {
+    name: 'Rasputin Dreamweaver',
+    frame: 1993,
+    image: `${SCRYFALL}/5/0/503256f8-3aab-49d0-b78b-6502aa29ce52.jpg?1783948034`,
+    manaCost: '{4}{W}{U}',
+    colorIdentity: ['W', 'U'],
+  },
+  {
+    name: 'Asmoranomardicadaistinaculdacar',
+    frame: 2015,
+    image: `${SCRYFALL}/d/9/d99a9a7d-d9ca-4c11-80ab-e39d5943a315.jpg?1783926821`,
+    manaCost: '',
+    colorIdentity: ['B', 'R'],
+  },
+].map((c, i) => ({
+  oracleId: `0000aaaa-0000-4000-8000-00000000069${i}`,
+  name: c.name,
+  imageUri: c.image,
+  imageUriArtCrop: c.image.replace('/normal/', '/art_crop/'),
+  colorIdentity: c.colorIdentity,
+  manaCost: c.manaCost,
+  // 1, 12 and 1234 decks; ranks up to four digits, the widest a badge has to hold.
+  deckCount: [12, 1, 1234, 0, 7][i],
+  rank: [1, 2, 10, 999, 1234][i],
+}));
+
+/**
+ * The badge must stay off the whole card image, not only its printed name band.
+ *
+ * The issue's acceptance names the top 12 % of the image. The image box is 2:3 and the art
+ * fills it with `object-fit: cover`; a Scryfall card is 488 x 680, wider than 2:3, so the
+ * card's top edge is the box's top edge. Its name bar ends about 52 px down on the 1993 frame
+ * (Nicol Bolas, LEG: 7.6 %) and 70 px on the modern frame (10.3 %), but about 80 px on a
+ * showcase frame (Peregrin Took, LTR scroll; Mondrak, ONE: 11.8 %), so 12 % holds with almost
+ * no margin, and some showcase frames print the name lower still. Every corner of every frame
+ * holds card text, so the only safe place is off the art: the badge box must not meet the
+ * image box at all, which covers the 12 % band and any frame.
+ */
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const intersects = (a: Box, b: Box) =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+
+const inside = (a: Box, b: Box) =>
+  a.left >= b.left - 0.5 &&
+  a.right <= b.right + 0.5 &&
+  a.top >= b.top - 0.5 &&
+  a.bottom <= b.bottom + 0.5;
+
+/** Each card's link, image box, meta row and rank badge, as drawn. */
+function cards(page: Page) {
+  return page.locator('.commander-card').evaluateAll((links) =>
+    links.map((link) => {
+      const box = (e: Element) => {
+        const r = e.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      };
+      const rank = link.querySelector('.commander-rank');
+      return {
+        name: link.querySelector('.commander-name')!.textContent!.trim(),
+        card: box(link),
+        image: box(link.querySelector('.commander-card-img-wrap')!),
+        meta: box(link.querySelector('.commander-meta')!),
+        rank: rank ? box(rank) : null,
+      };
+    }),
+  );
+}
+
+async function open(page: Page, context: Parameters<typeof openRoute>[1]) {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await page.route(/\/api\/commanders(\?.*)?$/, (r) => r.fulfill({ json: COMMANDERS }));
+  // The real art, so a capture shows the badge against real card frames.
+  if (process.env['CAPTURE_DIR'])
+    await page.route('https://cards.scryfall.io/**', (r) => r.continue());
+  await openRoute(page, context, route);
+  await expect(page.locator('.commander-card')).toHaveCount(COMMANDERS.length);
+}
+
+test('the rank badge stays off every card’s art and on its card, the name is never cut, and each grid row’s meta lines up, 320 to 1280 px, 100% and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  await open(page, context);
+  await sweep(page, {
+    // A phone at the narrowest width the app supports, the SE, and held sideways; a desktop.
+    widths: info.project.use.hasTouch ? [320, 375, { width: 667, height: 375 }] : [1280],
+    scales: [1, 2],
+    height: info.project.use.viewport!.height,
+    each: async ({ where }) => {
+      const all = await cards(page);
+      for (const c of all) {
+        const at = `${c.name} at ${where}`;
+        expect(c.rank, `${at}: a rank badge`).not.toBeNull();
+        expect
+          .soft(
+            intersects(c.rank!, c.image),
+            `${at}: badge ${JSON.stringify(c.rank)} on the art ${JSON.stringify(c.image)}`,
+          )
+          .toBe(false);
+        expect.soft(inside(c.rank!, c.card), `${at}: badge on its own card`).toBe(true);
+      }
+      // The cards of one grid row are as tall as its longest name, and each meta row keeps to
+      // its card's foot, so a one-line name does not leave its deck count floating mid-card.
+      const rows = new Map<number, number[]>();
+      for (const c of all) {
+        const row = Math.round(c.card.top);
+        rows.set(row, [...(rows.get(row) ?? []), Math.round(c.meta.bottom)]);
+      }
+      for (const [top, feet] of rows)
+        expect
+          .soft(new Set(feet).size, `${where}: meta rows of the grid row at y ${top}: ${feet}`)
+          .toBe(1);
+      await noOverlappingText(page, '.commander-grid', { where });
+      // Names wrap whole, a long one-word name breaking inside; the meta row's large-text
+      // clipping is MtgEngine#703's.
+      await noCutText(page, '.commander-grid', { where, skip: ['.commander-meta'] });
+      // A modern-frame and an old-frame card, each whole, for the reader to look at.
+      for (const i of [0, 1])
+        await capture(
+          page,
+          `commander-rank-${i}-${where.replace(/\W+/g, '-')}`,
+          page.locator('.commander-card').nth(i),
+        );
+    },
+  });
+});
+
+test('each card link is named as it is drawn: the rank, then the card’s name once, then its deck count', async ({
+  page,
+  context,
+}) => {
+  await open(page, context);
+  for (const c of COMMANDERS) {
+    const link = page.locator('.commander-card', { has: page.getByText(c.name, { exact: true }) });
+    const name = c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // The art's alt used to repeat the name ahead of the rank ("Atraxa… #1 Atraxa…"), and the
+    // stack icon's glyph (U+F585) sat between the name and the deck count.
+    await expect(link).toHaveAccessibleName(
+      new RegExp(`^#${c.rank}\\s+${name}\\s+${c.deckCount} decks?\\b`),
+    );
+  }
+});

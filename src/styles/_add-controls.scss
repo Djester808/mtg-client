@@ -3,6 +3,7 @@
 // from the deck-suggestions panel's row buttons, which set the look.
 
 @use 'breakpoints' as *;
+@use 'layers';
 
 @mixin icon-action-btn {
   flex-shrink: 0;
@@ -157,20 +158,9 @@
   }
 }
 
-/// The tile strip's quantity controls: − count + pairs (normal, and foil where the
-/// host tracks it). Emits .ctrl-strip-row / .ctrl-row / .ctrl-btn / .ctrl-label and
-/// the foil accents — previously copied into three components.
+/// The deck tile strip's quantity control: one − count + row. Emits .ctrl-row / .ctrl-btn /
+/// .ctrl-label. A collection's tiles count per finish with app-finish-counter (MtgEngine#637).
 @mixin tile-ctrl-family {
-  .ctrl-strip-row {
-    display: flex;
-    align-items: center;
-    gap: calc(2 * var(--tile-gap));
-
-    .ctrl-row {
-      flex: 1;
-    }
-  }
-
   .ctrl-row {
     display: flex;
     align-items: center;
@@ -199,13 +189,6 @@
     padding: 0 3px;
     min-width: 28px;
     user-select: none;
-  }
-
-  .ctrl-label-foil {
-    color: var(--text-dim);
-  }
-  .ctrl-row-foil.has-foil .ctrl-label-foil {
-    color: var(--accent-text);
   }
 }
 
@@ -306,7 +289,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 6;
+  z-index: layers.local(6);
   display: flex;
   flex-direction: column;
   gap: 4px;

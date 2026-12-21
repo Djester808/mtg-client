@@ -1,4 +1,5 @@
 @use 'breakpoints' as *;
+@use 'layers';
 
 // One control system (MtgEngine#369; mtg-client CLAUDE.md "Controls, motion and card assets").
 //
@@ -432,7 +433,7 @@
 
   > button {
     position: relative;
-    z-index: 1;
+    z-index: layers.local(1);
     min-height: var(--ctl-h);
     padding: 0 12px;
     border: 0;

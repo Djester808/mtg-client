@@ -71,21 +71,21 @@ test("a collection's cards open offline after one online visit", async ({
   await openRoute(page, context, list);
   await page.locator(list.ready).first().click();
   await expect(page.getByRole('heading', { name: 'Binder' })).toBeVisible();
-  await expect(page.getByLabel('Add regular Acorn Stash').first()).toBeAttached();
+  await expect(page.getByLabel('Add a regular copy of Acorn Stash').first()).toBeAttached();
 
   await reloadOffline(page, context);
 
   await expect(page.getByRole('heading', { name: 'Binder' })).toBeVisible();
-  await expect(page.getByLabel('Add regular Acorn Stash').first()).toBeAttached();
+  await expect(page.getByLabel('Add a regular copy of Acorn Stash').first()).toBeAttached();
   await expect(
-    page.getByLabel('Add regular Acornelia, Fashionable Filcher').first(),
+    page.getByLabel('Add a regular copy of Acornelia, Fashionable Filcher').first(),
   ).toBeAttached();
   await expect(page.getByText(/This collection didn.t load/)).toHaveCount(0);
   await expectNoticeClearOfThePage(page);
   for (const name of ['Add cards', 'Scan', 'Import', 'Export']) {
     await expect.soft(page.getByRole('button', { name, exact: true })).toBeDisabled();
   }
-  await expect(page.getByLabel('Add regular Acorn Stash').first()).toBeDisabled();
+  await expect(page.getByLabel('Add a regular copy of Acorn Stash').first()).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath('collection-cards-offline.png') });
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'onLine', { value: true });

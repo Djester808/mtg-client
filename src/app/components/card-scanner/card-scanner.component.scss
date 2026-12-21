@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
 @use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 
@@ -20,7 +21,7 @@
   --scan-text: calc(var(--ctl-font-size) * var(--text-scale, 1));
   --scan-small: calc(var(--type-min) * var(--text-scale, 1));
   position: relative;
-  z-index: 1;
+  z-index: layers.local(1);
   width: min(680px, 96vw);
   // It stops at the safe area and scrolls as one: with the title, the "Filing into" row and a
   // large text size, a 568 px screen has no room for a review that scrolls on its own.

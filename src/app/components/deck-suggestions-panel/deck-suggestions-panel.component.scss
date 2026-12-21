@@ -2,7 +2,7 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
-@use '../../../styles/dialog' as dialog;
+@use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
 
 :host {
@@ -83,7 +83,7 @@
 }
 
 .sugg-cmdr-sub {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   // Two even lines when it wraps: at 200% in the desktop drawer "deck" sat alone on the second.
   text-wrap: balance;
@@ -122,7 +122,7 @@
   gap: 4px;
   padding: 2px 8px;
   border-radius: 10px;
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.04em;
   background: var(--text-dim-10);
@@ -130,7 +130,7 @@
   color: var(--text-dim);
 
   i {
-    font-size: calc(9px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 
   &--focus {
@@ -149,7 +149,7 @@
   padding: 0;
   line-height: 1;
   opacity: 0.7;
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   &:hover {
     opacity: 1;
   }
@@ -430,7 +430,7 @@
   position: sticky;
   top: 0;
   background: var(--bg-surface);
-  z-index: 1;
+  z-index: layers.local(1);
   border-bottom: 1px solid var(--border-subtle);
 
   i {
@@ -452,7 +452,7 @@
   border: 1px dashed var(--border-subtle);
   border-radius: 6px;
   color: var(--text-secondary);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   cursor: pointer;
   text-transform: capitalize;
   // Fades in on the same slow curve as the cards when the result resolves.
@@ -481,7 +481,7 @@
 .sugg-more-backdrop {
   position: fixed;
   inset: 0;
-  z-index: dialog.$z-dialog;
+  z-index: layers.$z-dialog;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -578,7 +578,7 @@
 
 .sugg-more-total {
   margin-left: auto;
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -623,7 +623,7 @@
   padding: 0 4px;
   border: 1px solid var(--border-subtle);
   border-radius: 3px;
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--text-secondary);
@@ -745,7 +745,7 @@
   position: relative;
   isolation: isolate;
   margin-left: auto;
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--accent);
   padding: 2px 6px;
   border-radius: 10px;
@@ -755,7 +755,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    z-index: -1;
+    z-index: layers.local(-1);
     border-radius: inherit;
     background: var(--accent);
     opacity: 0.15;
@@ -914,7 +914,7 @@
 }
 
 .sugg-mana {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
 }
 
 .sugg-score {
@@ -924,7 +924,7 @@
   // happens to rows you are scrolling past.
   min-width: 34px;
   text-align: center;
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 8px;
@@ -943,13 +943,13 @@
 }
 
 .sugg-card-type {
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   font-style: italic;
 }
 
 .sugg-card-reason {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   line-height: 1.45;
   color: var(--text-secondary);
 }

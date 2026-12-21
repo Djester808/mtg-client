@@ -252,6 +252,24 @@ describe('TileMenuComponent', () => {
     ]);
   });
 
+  it('draws a row’s glyph in a slot of its own, hidden from assistive tech, and no icon', () => {
+    host.items = [
+      { id: 'regular', label: 'Regular', glyph: '' },
+      { id: 'foil', label: 'Foil', glyph: '✦' },
+    ];
+    const menu = openAt(100, 100);
+    const glyphs = rows(menu).map((r) => r.querySelector('.menu-glyph'));
+    expect(glyphs.map((g) => g?.textContent)).toEqual(['', '✦']);
+    expect(glyphs.map((g) => g?.getAttribute('aria-hidden'))).toEqual(['true', 'true']);
+    expect(rows(menu).map((r) => r.querySelector('i'))).toEqual([null, null]);
+    expect(rows(menu).map((r) => r.textContent!.trim())).toEqual(['Regular', '✦Foil']);
+  });
+
+  it('draws no glyph slot on a row that has none', () => {
+    const menu = openAt(100, 100);
+    expect(menu.querySelector('.menu-glyph')).toBeNull();
+  });
+
   it('hands focus back without scrolling the list to the trigger', () => {
     const pane = document.createElement('div');
     pane.style.cssText =

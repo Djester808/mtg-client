@@ -64,18 +64,23 @@ test('the Add cards preview names each finish button by its action and finish', 
     r.fulfill({ json: [owned.cardDetails] }),
   );
   await page.route('**/api/cards/*/rulings', (r) => r.fulfill({ json: [] }));
+  // The binder row's own printing: the counter counts copies of a printing, so it waits for one.
+  await page.route(`**/api/cards/${owned.oracleId}/printings`, (r) =>
+    r.fulfill({ json: [{ ...owned.cardDetails, scryfallId: owned.scryfallId }] }),
+  );
   await pane.locator('.search-input').fill(owned.cardDetails.name);
   // The search waits out a 350 ms debounce measured on Date.now, which openRoute fixed: move
   // the fixed clock past it.
   await page.clock.setFixedTime(new Date('2026-06-15T17:00:05Z'));
   // The desktop result is a list row; its thumbnail opens the preview.
   await pane.getByTitle('Preview card').first().click();
-  const modal = page.locator('.card-modal');
-  await expect(modal.locator('.modal-btn-pair')).toHaveCount(2);
-  expectDistinctNames(await buttonNames(modal.locator('.modal-btn-pair')), [
+  // In a binder the preview holds the finish counter (MtgEngine#637): the row held in regular,
+  // then the add row's button for the finish its menu has chosen.
+  const counter = page.locator('.card-modal app-finish-counter');
+  await expect(counter.locator('.fc-stepper')).toHaveCount(1);
+  expectDistinctNames(await buttonNames(counter), [
+    'Remove a regular copy',
     'Add a regular copy',
     'Add a foil copy',
-    'Remove a regular copy',
-    'Remove a foil copy',
   ]);
 });
