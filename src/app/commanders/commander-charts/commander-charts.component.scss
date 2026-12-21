@@ -71,7 +71,7 @@
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 6px;
-  color: rgba(230, 220, 195, 0.4);
+  color: var(--text-dim);
   font-size: 0.7rem;
   cursor: pointer;
   transition:
@@ -80,7 +80,7 @@
     border-color 0.12s;
 
   &:hover {
-    color: rgba(230, 220, 195, 0.8);
+    color: var(--text-secondary);
     border-color: rgba(255, 255, 255, 0.16);
   }
   &.active {
@@ -105,9 +105,9 @@
 
 .chart-sub {
   font-size: 0.73rem;
-  color: rgba(230, 220, 195, 0.4);
+  color: var(--text-dim);
   strong {
-    color: rgba(230, 220, 195, 0.7);
+    color: var(--text-secondary);
   }
 }
 
@@ -148,13 +148,18 @@
 .bar-value {
   font-size: 0.65rem;
   font-weight: 700;
-  color: rgba(8, 8, 8, 0.8);
+  color: var(--text-primary);
+  // The bar behind it runs light to dark, so no ink holds 4.5:1 across it: the figure sits on a
+  // void chip of its own.
+  background: var(--bg-void);
+  padding: 2px 3px;
+  border-radius: 3px;
   line-height: 1;
 }
 
 .bar-label {
   font-size: 0.68rem;
-  color: rgba(230, 220, 195, 0.45);
+  color: var(--text-dim);
   margin-top: 5px;
   text-align: center;
 }
@@ -181,7 +186,7 @@
 
 .type-name {
   font-size: 0.75rem;
-  color: rgba(230, 220, 195, 0.7);
+  color: var(--text-secondary);
 }
 
 .type-count {
@@ -240,7 +245,7 @@
 
 .history-label {
   font-size: 0.6rem;
-  color: rgba(230, 220, 195, 0.35);
+  color: var(--text-dim);
   margin-top: 4px;
   text-align: center;
   white-space: nowrap;
@@ -287,7 +292,7 @@
 
 .ring-label-text {
   font-size: 0.73rem;
-  color: rgba(230, 220, 195, 0.7);
+  color: var(--text-secondary);
   flex: 1;
 }
 
@@ -318,13 +323,13 @@
 
 .area-label {
   font-size: 0.6rem;
-  color: rgba(230, 220, 195, 0.35);
+  color: var(--text-dim);
   text-align: center;
   flex: 1;
 }
 
 .type-pct {
-  color: rgba(230, 220, 195, 0.4);
+  color: var(--text-dim);
   font-weight: 400;
   font-size: 0.65rem;
 }
@@ -336,7 +341,7 @@
   align-items: center;
   gap: 12px;
   padding: 24px 0 4px;
-  color: rgba(230, 220, 195, 0.45);
+  color: var(--text-dim);
   font-size: 0.875rem;
 }
 
@@ -400,7 +405,7 @@
   justify-content: center;
   font-size: 1.2rem;
   font-weight: 700;
-  color: rgba(184, 0, 224, 0.4);
+  color: var(--accent-text);
 }
 
 .similar-info {
@@ -413,7 +418,7 @@
 .similar-name {
   font-size: 0.78rem;
   font-weight: 600;
-  color: rgba(230, 220, 195, 0.9);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
