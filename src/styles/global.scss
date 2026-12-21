@@ -3449,12 +3449,19 @@ app-deck-detail {
   //   cost all sit beside it;
   // - at least 5.5rem (a type line's longest word, Planeswalker, whole): the name takes the whole
   //   width above, and the type and cost sit beside it;
-  // - less: the name and type take the whole width, and the control shares the cost's line. A
-  //   card with no cost has nothing narrow enough to share it with, so it sits under the type.
+  // - less: the name and type take the whole width, and the control shares the cost's line when
+  //   the whole cost fits beside it. A cost that does not fit takes the line itself and the
+  //   control goes under it: squeezed beside the control, a five-pip cost stood one pip a line
+  //   at 320 px, 200% text and zoom 2. A card with no cost puts the control under the type.
+  // .card-body is the container and .card-layout inside it the grid, because a container query
+  // styles only what is inside the container, and the last layout is a wrapping row, not a grid.
   .card-body {
     flex: 1 1 auto;
     min-width: 0;
     container: card-body / inline-size;
+  }
+
+  .card-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -3487,11 +3494,16 @@ app-deck-detail {
       }
     }
     @container card-body (width < calc(5.5rem + 8px + #{$control})) {
+      .card-layout {
+        display: flex;
+        flex-wrap: wrap;
+      }
+      .card-name,
       .card-type {
-        grid-column: 1 / -1;
+        flex-basis: 100%;
       }
       .card-actions {
-        grid-row: auto;
+        margin-left: auto;
       }
     }
   }

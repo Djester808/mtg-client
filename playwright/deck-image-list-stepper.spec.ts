@@ -62,8 +62,10 @@ async function openDeck100(page: Page, context: BrowserContext) {
 interface ListShape {
   /** Sum of the 100 rows' heights. */
   total: number;
-  /** Rows with a mana cost whose - / + is not on the cost's line. */
+  /** Rows whose - / + is not on the cost's line although the whole cost fits beside it. */
   ownLine: string[];
+  /** Rows whose cost of two or more pips stands one pip a line. */
+  pipColumns: string[];
   /** Type-line words drawn across two lines. */
   splitWords: string[];
   /** Distinct sizes (w x h) of the image rows' - / + buttons. */
@@ -78,6 +80,7 @@ const shape = (page: Page) =>
     const buttons = new Set<string>();
     const rightEdges = new Set<number>();
     const ownLine: string[] = [];
+    const pipColumns: string[] = [];
     const splitWords: string[] = [];
     let total = 0;
     for (const row of rows) {
@@ -89,10 +92,21 @@ const shape = (page: Page) =>
         buttons.add(`${Math.round(r.width)}x${Math.round(r.height)}`);
       }
       const name = row.querySelector('.card-name')!.textContent!.trim();
-      // A card with a cost: the control and the cost share a line.
-      const mana = row.querySelector('.card-mana')?.getBoundingClientRect();
-      if (mana && (ctl.top >= mana.bottom - 0.5 || ctl.bottom <= mana.top + 0.5))
-        ownLine.push(name);
+      // A card with a cost: the control shares the cost's line whenever the whole cost fits
+      // beside it, after the 8 px gap. A cost on one line is as wide as it needs (the pips and
+      // their margins); one that wraps on a line of its own could not fit beside the control.
+      const manaEl = row.querySelector('.card-mana');
+      if (manaEl) {
+        const mana = manaEl.getBoundingClientRect();
+        const pips = Array.from(manaEl.querySelectorAll('i')).map((p) => p.getBoundingClientRect());
+        const lines = new Set(pips.map((p) => Math.round(p.top))).size;
+        const body = row.querySelector('.card-body')!.getBoundingClientRect().width;
+        const beside = ctl.top < mana.bottom - 0.5 && ctl.bottom > mana.top + 0.5;
+        if (!beside && lines === 1 && mana.width + 8 + ctl.width <= body - 0.5) ownLine.push(name);
+        // A cost of two or more pips never stands one pip a line (a cell squeezed beside the
+        // control at 320 px, 200% text and zoom 2 did that to Nicol Bolas' five).
+        if (pips.length > 1 && lines === pips.length) pipColumns.push(name);
+      }
       // No type word is split across two lines (a type column too narrow for "Planeswalker").
       const type = row.querySelector('.card-type span')!;
       const text = type.firstChild!;
@@ -109,6 +123,7 @@ const shape = (page: Page) =>
     return {
       total: Math.round(total),
       ownLine,
+      pipColumns,
       splitWords,
       buttons: [...buttons],
       rightEdges: [...rightEdges],
@@ -142,7 +157,7 @@ test('deck image list: the - / + buttons are the 44 px tap target on touch or a 
   }
 });
 
-test('deck image list: the - / + shares the mana cost line instead of a line of its own, no type word splits, and a 100-card deck stays within its height budget', async ({
+test('deck image list: the - / + shares the mana cost line when the cost fits beside it, no cost stands one pip a line, no type word splits, and a 100-card deck stays within its height budget', async ({
   page,
   context,
 }, info) => {
@@ -157,12 +172,16 @@ test('deck image list: the - / + shares the mana cost line instead of a line of 
       scales: [1, 1.6, 2],
       each: async ({ where, width, scale }) => {
         const at = `${width}-t${scale}-z${zoom}`;
-        const { total, ownLine, splitWords } = await shape(page);
+        const { total, ownLine, pipColumns, splitWords } = await shape(page);
         totals[at] = total;
         await capture(page, `deck100-${at}`, page.locator('.card-list').first());
         expect
-          .soft(ownLine, `${where}, zoom ${zoom}: rows whose - / + is off the cost's line`)
+          .soft(
+            ownLine,
+            `${where}, zoom ${zoom}: rows whose - / + is off a cost that fits beside it`,
+          )
           .toEqual([]);
+        expect.soft(pipColumns, `${where}, zoom ${zoom}: costs drawn one pip a line`).toEqual([]);
         expect
           .soft(splitWords, `${where}, zoom ${zoom}: type words split across lines`)
           .toEqual([]);
