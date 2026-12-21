@@ -607,10 +607,10 @@
     html[data-large-text] app-collection-detail > .detail-shell > .detail-header .header-title {
       @include title-own-row;
     }
-    // The filter bar joins the rail under the actions (collection-detail `filtersInRail`,
-    // MtgEngine#573), across its full width. It does not pin there: the rail scrolls with the
-    // page.
-    app-collection-detail > .detail-shell > .detail-header > app-card-grid-filters.grid-filters {
+    // The filter bar joins the rail under the binder's name (collection-detail `filtersInRail`,
+    // MtgEngine#573), across its full width, so search is on screen as the page opens. It does
+    // not pin there: the rail scrolls with the page.
+    app-collection-detail > .detail-shell > .detail-header app-card-grid-filters.grid-filters {
       grid-column: 1 / -1;
       flex: 1 1 100%;
       position: relative;

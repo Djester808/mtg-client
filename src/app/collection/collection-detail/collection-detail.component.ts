@@ -323,26 +323,40 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
 
   /**
-   * On a short landscape screen the filter bar (search, Filters, View, Select) renders at the
-   * foot of the header rail instead of above the cards, so the column beside the rail holds
-   * only cards. Above them the search and Filters rows left 189 px at 667 x 375, under a
-   * 226 px tile, and at 200% text the binder opened on no card at all (MtgEngine#573). CSS
-   * cannot reparent it; the deck moves its board tools the same way (MtgEngine#555).
+   * On a short landscape screen the filter bar (search, Filters, View, Select) renders in the
+   * header rail under the binder's name instead of above the cards, so the column beside the
+   * rail holds only cards and search is on screen as the page opens. Above the cards the
+   * search and Filters rows left 189 px at 667 x 375, under a 226 px tile, and at 200% text
+   * the binder opened on no card at all (MtgEngine#573). CSS cannot reparent it; the deck moves
+   * its board tools the same way (MtgEngine#555).
    */
   get filtersInRail(): boolean {
     return this.breakpoints.isShortLandscape();
   }
 
-  /** When the screen turns, the focused bar control moves; focus goes to its twin. */
+  /**
+   * When the screen turns, the focused bar control moves; focus goes to its twin. The twins
+   * are the bar's own controls, not what an open popup holds: the turn closes the popup with
+   * the old bar, and the new bar's is closed.
+   */
   private readonly movedFocus = new FocusFollowsMove(
     this.host.nativeElement,
-    'app-card-grid-filters :is(button, input)',
+    'app-card-grid-filters :is(button, input):not(:is([role="dialog"], [role="listbox"]) *)',
     inject(NgZone),
   );
 
+  /**
+   * Focus in the Filters or View panel stands for the button that opened it (each panel's
+   * trigger is its sibling): after a turn that button's twin takes focus, where it fell to the
+   * page before.
+   */
   @HostListener('focusin', ['$event.target'])
   noteFocus(el: HTMLElement): void {
-    this.movedFocus.note(el);
+    const panel = el.closest('app-card-grid-filters [role="dialog"]');
+    const opener = panel?.parentElement?.querySelector<HTMLElement>(
+      ':scope > [aria-haspopup="dialog"]',
+    );
+    this.movedFocus.note(el, opener ?? el);
   }
 
   @HostListener('focusout', ['$event.target'])

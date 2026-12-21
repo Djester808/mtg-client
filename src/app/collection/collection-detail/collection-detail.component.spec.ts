@@ -3075,13 +3075,14 @@ describe('CollectionDetailComponent — filter bar on a short landscape screen',
     expect(bars('.detail-header').length).toBe(0);
   });
 
-  it('moves the filter bar to the foot of the header rail on a short landscape screen', async () => {
+  it('moves the filter bar into the header rail under the name on a short landscape screen', async () => {
     await render(true);
     expect(bars('.grid-area').length).toBe(0);
-    // After the binder's own name, meta line and actions: the header's last child.
-    expect(el.querySelector('.detail-header')!.lastElementChild!.tagName).toBe(
-      'APP-CARD-GRID-FILTERS',
-    );
+    // Straight after the binder's name, before its meta line and actions, so search is on
+    // screen as the page opens.
+    const bar = el.querySelector('.detail-header app-card-grid-filters')!;
+    expect(bar.previousElementSibling!.classList).toContain('header-title');
+    expect(bar.nextElementSibling!.classList).toContain('tools-meta');
     expect(searchField('.detail-header')!.getAttribute('aria-label')).toBe(
       'Search this collection by name',
     );
@@ -3114,6 +3115,15 @@ describe('CollectionDetailComponent — filter bar on a short landscape screen',
     await frame();
     turn(false);
     expect(document.activeElement).toBe(el.querySelector('.grid-area .collection-select'));
+  });
+
+  it('gives focus in the open Filters panel to the Filters button as the bar moves', async () => {
+    await render(false);
+    el.querySelector<HTMLElement>('.grid-area .filters-trigger')!.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLElement>('.grid-area .binder-panel header button')!.focus();
+    turn(true);
+    expect(document.activeElement).toBe(el.querySelector('.detail-header .filters-trigger'));
   });
 
   it('does not pull focus back to a bar control the user had left', async () => {

@@ -43,6 +43,14 @@
           <h1 class="header-name">{{ col.name }}</h1>
           <app-name-clamp-toggle *ngIf="titleClamp.clamped()" [clamp]="titleClamp" />
         </div>
+        <!-- On a short landscape screen the filter bar sits in the rail under the name, so
+             search is on screen as the page opens, before the meta line and the actions. -->
+        <ng-container
+          ngProjectAs="[toolsBar]"
+          *ngIf="filtersInRail && !swapMode"
+          [ngTemplateOutlet]="filterBar"
+          [ngTemplateOutletContext]="{ $implicit: col }"
+        ></ng-container>
         <p class="header-desc" toolsDescription *ngIf="col.description">
           {{ col.description }}
         </p>
@@ -77,11 +85,6 @@
           {{ showSearchPanel ? 'Close' : 'Add cards' }}
         </button>
       </app-collection-tools>
-      <ng-container
-        *ngIf="filtersInRail && !swapMode"
-        [ngTemplateOutlet]="filterBar"
-        [ngTemplateOutletContext]="{ $implicit: col }"
-      ></ng-container>
     </ng-container>
 
     <!-- Only while it is actually loading. Once the load has failed there is no name to show,
@@ -486,8 +489,8 @@
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />
 
-<!-- The filter bar: above the cards, or at the foot of the header rail on a short landscape
-     screen (filtersInRail, MtgEngine#573). Declared at the top level so both places reach it.
+<!-- The filter bar: above the cards, or in the header rail under the binder's name on a short
+     landscape screen (filtersInRail, MtgEngine#573). Declared at the top level so both places reach it.
 
      The bar itself is app-card-grid-filters, shared with the deck grid. What is projected into
      it is what only this page has: the select / group / display cluster on the right.

@@ -24,11 +24,13 @@ export class FocusFollowsMove {
   ) {}
 
   /**
-   * Focus came to `el`. Anything else on the page is remembered too, at index -1, which names
-   * no twin: focus that moved off the group is never pulled back to it.
+   * Focus came to `el`, which stands for the control `at`: itself, or the control that opened
+   * the popup `el` is in, which closes when the group moves. Anything else on the page is
+   * remembered too, at index -1, which names no twin: focus that moved off the group is never
+   * pulled back to it.
    */
-  note(el: HTMLElement): void {
-    this.focused = { el, index: this.controls().indexOf(el) };
+  note(el: HTMLElement, at: HTMLElement = el): void {
+    this.focused = { el, index: this.controls().indexOf(at) };
   }
 
   /**

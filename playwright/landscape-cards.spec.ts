@@ -77,6 +77,9 @@ interface Host {
   /** A whole card that must be on screen as the page opens: the binder's tiles stand side by
    * side, so one shows whole or the page opened on the header (MtgEngine#573). */
   wholeCard?: string;
+  /** A control that must be wholly on screen and uncovered as the page opens, nothing
+   * scrolled: the binder's search, its first way to a card (MtgEngine#573 review). */
+  onArrival?: string;
 }
 
 const HOSTS: Host[] = [
@@ -93,6 +96,7 @@ const HOSTS: Host[] = [
     // At 932 x 430 and 200% text its desktop header filled the screen (MtgEngine#573).
     looks: LARGE_TEXT_LOOKS,
     wholeCard: 'app-card-tile',
+    onArrival: 'app-collection-detail app-card-grid-filters input.filter-input',
     // The search field, Filters, View and Select, wherever the page puts the bar.
     controls: {
       selector:
@@ -163,6 +167,18 @@ async function firstCardShows(page: Page, host: Host, where: string) {
   ).toBeGreaterThanOrEqual(Math.min(TAP_MIN, height));
   expect(await covering(card), `${host.name}'s first card is covered at ${where}`).toBeNull();
   if (host.wholeCard) await wholeCardShows(page, host.wholeCard, where);
+  if (host.onArrival) {
+    const box = await page
+      .locator(host.onArrival)
+      .first()
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        const whole = r.top >= 0 && r.bottom <= innerHeight && !!hit && el.contains(hit);
+        return whole ? null : `${Math.round(r.top)}..${Math.round(r.bottom)} of ${innerHeight}`;
+      });
+    expect.soft(box, `${host.onArrival} on screen as the page opens at ${where}`).toBeNull();
+  }
 }
 
 /**
