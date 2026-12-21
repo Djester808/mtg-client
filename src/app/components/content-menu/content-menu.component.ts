@@ -12,6 +12,7 @@ import {
   inject,
 } from '@angular/core';
 import { DOCUMENT, NgIf } from '@angular/common';
+import { Router } from '@angular/router';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { ReportDialogComponent } from '../report-dialog/report-dialog.component';
@@ -34,7 +35,8 @@ const NOUN: Record<ContentKind, string> = { Post: 'deck', Comment: 'comment', Pr
 /**
  * The "⋯" menu a signed-in member opens on someone else's deck post, comment or profile:
  * Report, Hide (posts and comments) and Block / Unblock the author (MtgEngine#139). On the
- * member's own deck post (`own`) it holds Delete post alone (MtgEngine#717).
+ * member's own deck post (`own`) it holds Edit deck, when given the `deckId`, then Delete post
+ * (MtgEngine#717, MtgEngine#733).
  *
  * It runs the whole action itself — the report dialog, the block confirmation, the request,
  * the toast — and tells the host only what changed, so the three hosts cannot drift apart.
@@ -64,10 +66,17 @@ export class ContentMenuComponent implements OnDestroy {
   /** Profile only: whether the member already blocks this player. */
   @Input() blocked = false;
   /**
-   * Post only: the post is the member's own. The menu offers only Delete post, and the host
-   * asks and deletes. A member's own comment keeps its inline Edit and Delete.
+   * Post only: the post is the member's own. The menu offers Delete post, and the host asks
+   * and deletes. A member's own comment keeps its inline Edit and Delete: its row has the room,
+   * and a menu would add a click to both (MtgEngine#733).
    */
   @Input() own = false;
+  /**
+   * Post only: the deck the post shares. On the member's own post it adds Edit deck, which
+   * opens the deck in the deck builder; ignored unless `own`, because the author of a post is
+   * the owner of its deck (MtgEngine#733).
+   */
+  @Input() deckId: string | null = null;
 
   @Output() readonly removed = new EventEmitter<void>();
   @Output() readonly blockedChange = new EventEmitter<boolean>();
@@ -77,6 +86,7 @@ export class ContentMenuComponent implements OnDestroy {
   @ViewChild('menu') private menu?: ElementRef<HTMLElement>;
 
   private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
 
   readonly menuId = `content-menu-${++nextId}`;
   open = false;
@@ -106,6 +116,17 @@ export class ContentMenuComponent implements OnDestroy {
   get subject(): string {
     if (this.own) return `your ${this.noun}`;
     return this.kind === 'Profile' ? `${this.author}'s profile` : `${this.noun} by ${this.author}`;
+  }
+
+  /** The deck Edit deck opens, on the member's own post only. */
+  get editDeck(): string | null {
+    return this.own ? this.deckId : null;
+  }
+
+  /** How many rows the open menu holds, for placing it before it is drawn. */
+  private get itemCount(): number {
+    if (this.own) return this.editDeck ? 2 : 1;
+    return this.kind === 'Profile' ? 2 : 3;
   }
 
   get reportTarget(): string {
@@ -172,7 +193,7 @@ export class ContentMenuComponent implements OnDestroy {
     const safe = safeAreaBox(this.document);
     this.align = rect.left + rect.width / 2 >= (safe.left + safe.right) / 2 ? 'end' : 'start';
     // Each item is a 44px row; the panel adds a 1px border top and bottom.
-    const height = (this.own ? 1 : this.kind === 'Profile' ? 2 : 3) * 44 + 2;
+    const height = this.itemCount * 44 + 2;
     // The width grows with the reader's text size (the root font size follows it), so "Delete
     // post" or "Report deck" stays on one line at 200% text wherever the screen has the room
     // (MtgEngine#717).
@@ -201,6 +222,12 @@ export class ContentMenuComponent implements OnDestroy {
   /** The corner the open animation grows from: the one touching the trigger. */
   get origin(): string {
     return `${this.top === null ? 'bottom' : 'top'} ${this.align === 'end' ? 'right' : 'left'}`;
+  }
+
+  /** Leaves the post for the deck builder, so focus does not go back to the trigger. */
+  openDeck(deckId: string): void {
+    this.close(false);
+    void this.router.navigate(['/deck', deckId]);
   }
 
   requestDelete(): void {

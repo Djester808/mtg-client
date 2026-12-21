@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
-import { DEJAVU_200, setLook } from './support/look';
+import { ctlHeight, DEJAVU_200, setLook } from './support/look';
 
 // The deck's text list (MtgEngine#586): the - / + buttons were 20 x 20 and sat at opacity 0
 // until hover, so a phone had no visible control and a keyboard could not see the one it
@@ -78,11 +78,10 @@ test('by touch the - and + buttons are visible and --ctl-h square', async ({
 }, info) => {
   const api = await openTextList(page, context);
   const { hasTouch, viewport } = info.project.use;
-  const big = hasTouch || (viewport?.width ?? 1280) < 640;
   const ctl = await page.evaluate(() =>
     parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h')),
   );
-  expect(ctl).toBe(big ? 44 : 36);
+  expect(ctl).toBe(ctlHeight(hasTouch, viewport?.width ?? 1280));
   const boxes = await page.locator('.list-row .list-btn').evaluateAll((els) =>
     // Layout size: the rows animate in (a scale), which a bounding box would include.
     els.map((e) => ({ w: (e as HTMLElement).offsetWidth, h: (e as HTMLElement).offsetHeight })),

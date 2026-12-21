@@ -1,5 +1,6 @@
 import {
   capture,
+  ctlHeight,
   expect,
   fonts,
   noHorizontalScroll,
@@ -18,9 +19,6 @@ import { ROUTES } from './routes';
 // and at every text size.
 
 const home = ROUTES.find((r) => r.id === 'home')!;
-const TAP = 44;
-/** `--ctl-h` with a mouse. */
-const MOUSE = 36;
 const FLAGS = ['Match case', 'Match whole word', 'Use regular expression'];
 
 /** Widths either side of $bp-phone (640), a tablet, and a desktop pane held by a touch screen. */
@@ -82,7 +80,7 @@ test('the clear control and every flag are a 44 x 44 target on touch or a phone 
 }, info) => {
   // MtgEngine#615: a mouse drew them at 28 x 20 and 14 x 14. They are the shared `--ctl-h`
   // squares now: 36 px with a mouse from $bp-phone, 44 px on touch or below it.
-  const target = (width: number) => (info.project.use.hasTouch || width < 640 ? TAP : MOUSE);
+  const target = (width: number) => ctlHeight(info.project.use.hasTouch, width);
   await field(page).fill('Kodama of the West Tree');
 
   await sweep(page, {

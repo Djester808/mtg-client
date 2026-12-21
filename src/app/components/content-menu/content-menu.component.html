@@ -29,15 +29,25 @@
   appMenuKeys
   (menuClose)="close()"
 >
-  <button
-    *ngIf="own; else others"
-    type="button"
-    role="menuitem"
-    class="menu-item menu-item-danger"
-    (click)="requestDelete()"
-  >
-    <i class="bi bi-trash3" aria-hidden="true"></i> Delete post
-  </button>
+  <ng-container *ngIf="own; else others">
+    <button
+      *ngIf="editDeck as deck"
+      type="button"
+      role="menuitem"
+      class="menu-item"
+      (click)="openDeck(deck)"
+    >
+      <i class="bi bi-pencil" aria-hidden="true"></i> Edit deck
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item menu-item-danger"
+      (click)="requestDelete()"
+    >
+      <i class="bi bi-trash3" aria-hidden="true"></i> Delete post
+    </button>
+  </ng-container>
   <ng-template #others>
     <button type="button" role="menuitem" class="menu-item" (click)="startReport()">
       <i class="bi bi-flag" aria-hidden="true"></i> Report {{ noun }}

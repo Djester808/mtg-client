@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
+import { ctlHeight } from './support/look';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -13,12 +14,12 @@ import { resize } from './support/sweep';
 const json = (body: string) => ({ contentType: 'application/json', body });
 type Context = Parameters<typeof openRoute>[1];
 
-/** 44 px on touch or below $bp-phone (640 px), 36 px with a mouse. */
+/** The control height at the project's own pointer and width. */
 function wantHeight(info: {
   project: { use: { hasTouch?: boolean; viewport?: { width: number } | null } };
 }) {
   const { hasTouch, viewport } = info.project.use;
-  return hasTouch || (viewport?.width ?? 1280) < 640 ? 44 : 36;
+  return ctlHeight(hasTouch, viewport?.width ?? 1280);
 }
 
 async function expectActionHeights(page: Page, want: number) {
