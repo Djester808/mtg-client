@@ -462,12 +462,7 @@
 >
   <!-- Adds ride above the art; counts sit beside the name; removes below. -->
   <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
-    <app-copy-language-picker
-      *ngIf="collectionId && previewCard"
-      [(value)]="addLanguage"
-      [normalCount]="ownedEntry(previewCard.oracleId, previewScryfallId)?.quantity ?? 0"
-      [foilCount]="ownedEntry(previewCard.oracleId, previewScryfallId)?.quantityFoil ?? 0"
-    />
+    <app-copy-language-picker *ngIf="collectionId && previewCard" [(value)]="addLanguage" />
     <!-- Icons and the foil mark stay out of the names: a Bootstrap Icons glyph is a
          private-use character, and it made the add and remove of one finish sound alike
          (MtgEngine#453). Each finish button says what it does; the label stays in the name. -->

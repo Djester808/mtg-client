@@ -273,6 +273,15 @@
     // The bar is a drag handle; claim the horizontal swipe for the name itself.
     touch-action: pan-x;
 
+    // Here the name is a focus stop, and the first one a keyboard open lands on: it wears the
+    // app's ring, not the browser's 1 px one. Inset, so the bar's edge never cuts it. A mouse
+    // or touch open does not match :focus-visible, so no ring shows there.
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
+      border-radius: var(--ctl-radius);
+    }
+
     &::-webkit-scrollbar {
       display: none;
     }

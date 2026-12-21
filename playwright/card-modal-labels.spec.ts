@@ -302,8 +302,8 @@ test('Community Retry is the shared button and loads the usage again', async ({
   await expect(modal.locator('app-card-community')).toContainText('41,234 decks');
 });
 
-// MtgEngine#471: the collection's add and remove copy buttons wear the control label, like
-// every other button in the modal, at either text size.
+// MtgEngine#471: the collection's copy controls wear the control label, like every other
+// button in the modal, at either text size. Since MtgEngine#636 they are the finish counter.
 for (const scale of [1, 2]) {
   test(`the copy buttons wear the control label at ${scale * 100}% text`, async ({
     page,
@@ -315,7 +315,7 @@ for (const scale of [1, 2]) {
     const label = await modal
       .getByRole('tab', { name: 'Details', exact: true })
       .evaluate((t) => getComputedStyle(t).fontSize);
-    const copies = modal.locator('.modal-action-btn');
+    const copies = modal.locator('app-finish-counter .fc-label, app-finish-counter .fc-add');
     await expect(copies.first()).toBeVisible();
     // The buttons transition `all` for 0.15 s, so a busy machine read the size mid-way
     // ("Normal 22.6348px" on the way to 26px).
