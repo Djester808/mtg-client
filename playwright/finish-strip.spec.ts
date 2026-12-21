@@ -376,7 +376,7 @@ test('in Build, a result tile’s strip adds an etched copy from its + and remov
     body: expect.objectContaining({ quantity: 2, quantityEtched: 0 }),
   });
   // At 1280 and 1920 with 100 % and 200 % text, the panel's counter holds its controls whole
-  // inside the strip. (The printing picker above it is not this counter's: MtgEngine#ISSUE.)
+  // inside the strip. (The printing picker above it cuts its label at 200 %: MtgEngine#704.)
   const scope = 'app-card-search-panel .result-tile .card-bottom app-finish-counter';
   for (const scale of [1, 2] as const) {
     await page.evaluate(
