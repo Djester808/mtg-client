@@ -9,7 +9,7 @@ import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { selectCollections } from '../../store/collection/collection.selectors';
-import { finishSplit } from '../../models/card-finishes';
+import { finishSplit, finishTotal } from '../../models/card-finishes';
 
 /** One instance per collection detail page, anchored to that page's tile grid. */
 @Injectable()
@@ -61,10 +61,7 @@ export class CollectionMoveFlow {
   /** The dialog's explanatory line, naming the card and how many copies travel. */
   moveLead(entry: CollectionCardDto): string {
     const name = entry.cardDetails?.name ?? 'this card';
-    const copies =
-      entry.quantity + entry.quantityFoil + (entry.quantityEtched ?? 0) > 1
-        ? ` (${finishSplit(entry)})`
-        : '';
+    const copies = finishTotal(entry) > 1 ? ` (${finishSplit(entry)})` : '';
     return `Move ${name}${copies} to another collection. It keeps when you added it and what it cost then.`;
   }
 

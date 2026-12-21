@@ -102,6 +102,7 @@ import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { CardOpenDirective } from '../../shared/card-open.directive';
 import { isTouchTap } from '../../shared/touch-tap';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
+import { finishTotal } from '../../models/card-finishes';
 
 export type ViewMode = 'list' | 'visual' | 'free';
 
@@ -1848,11 +1849,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   totalCount(deck: DeckDetailDto): number {
     return deck.cards
       .filter((c) => (c.board ?? 'main') === 'main')
-      .reduce((s, c) => s + c.quantity + c.quantityFoil + (c.quantityEtched ?? 0), 0);
+      .reduce((s, c) => s + finishTotal(c), 0);
   }
 
   cardCount(card: CollectionCardDto): number {
-    return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
+    return finishTotal(card);
   }
 
   /**
@@ -2312,7 +2313,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   boardCount(deck: DeckDetailDto, board: 'main' | 'side' | 'maybe'): number {
     return deck.cards
       .filter((c) => (c.board ?? 'main') === board)
-      .reduce((s, c) => s + c.quantity + c.quantityFoil + (c.quantityEtched ?? 0), 0);
+      .reduce((s, c) => s + finishTotal(c), 0);
   }
 
   /** The board switch offers every board here, empty ones too: they are where cards go. */

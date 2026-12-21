@@ -662,18 +662,16 @@ describe('CardModalComponent', () => {
   // the only thing that tells it a change happened.
 
   it('historyReloadKey changes when the copy count changes', () => {
-    component.countBadge = 2;
-    component.foilCountBadge = 0;
+    component.countRow = { quantity: 2, quantityFoil: 0 };
     const before = component.historyReloadKey;
-    component.countBadge = 3;
+    component.countRow = { quantity: 3, quantityFoil: 0 };
     expect(component.historyReloadKey).not.toBe(before);
   });
 
   it('historyReloadKey changes when the foil count changes', () => {
-    component.countBadge = 2;
-    component.foilCountBadge = 0;
+    component.countRow = { quantity: 2, quantityFoil: 0 };
     const before = component.historyReloadKey;
-    component.foilCountBadge = 1;
+    component.countRow = { quantity: 2, quantityFoil: 1 };
     expect(component.historyReloadKey).not.toBe(before);
   });
 
@@ -685,8 +683,7 @@ describe('CardModalComponent', () => {
   });
 
   it('historyReloadKey is stable while nothing about the card moves', () => {
-    component.countBadge = 2;
-    component.foilCountBadge = 1;
+    component.countRow = { quantity: 2, quantityFoil: 1 };
     // Must be value-equal across reads, or the child would refetch every change detection.
     expect(component.historyReloadKey).toBe(component.historyReloadKey);
   });

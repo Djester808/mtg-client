@@ -114,16 +114,14 @@
       <div class="modal-name-row">
         <span class="modal-card-name"
           >{{ displayName
-          }}<span class="modal-count-badge" *ngIf="countBadge" [title]="countBadge + ' owned'"
-            >×{{ countBadge }}</span
-          ><span
-            class="modal-count-badge modal-count-badge--foil"
-            *ngIf="foilCountBadge"
-            [title]="foilCountBadge + ' foil owned'"
-            ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span> ×{{ foilCountBadge
-            }}<span class="sr-only"> {{ ('foil' | finish).short }}</span></span
-          ></span
-        >
+          }}<app-count-tab
+            class="modal-count"
+            *ngIf="countRow"
+            [row]="countRow"
+            [where]="countWhere"
+            [compact]="true"
+          ></app-count-tab
+        ></span>
         <div class="modal-cost-col">
           <app-mana-cost
             *ngIf="effectiveCard?.manaCost"

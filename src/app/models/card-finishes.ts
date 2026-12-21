@@ -72,3 +72,22 @@ export function finishSplit(row: FinishCounts): string {
     .map((f) => `${finishQuantity(row, f.value)} ${f.short}`)
     .join(' · ');
 }
+
+/** Copies of every finish together: the one place the client adds a row's counts up. */
+export function finishTotal(row: FinishCounts): number {
+  return CARD_FINISHES.reduce((sum, f) => sum + finishQuantity(row, f.value), 0);
+}
+
+/** The most finish glyphs a count tab draws before it counts the rest as `+N`. */
+const MARKS_SHOWN = 2;
+
+/**
+ * The glyphs a count tab draws for the owned finishes it is given, in the order given: the
+ * finishes that have a glyph, at most two, and how many more there are. Regular has no
+ * glyph, so a card owned only in regular draws none. It takes the list rather than a row
+ * so that a finish the registry does not have yet is drawn by the same rule (MtgEngine#635).
+ */
+export function finishMarks(owned: readonly FinishInfo[]): { shown: FinishInfo[]; more: number } {
+  const marked = owned.filter((f) => f.glyph);
+  return { shown: marked.slice(0, MARKS_SHOWN), more: Math.max(0, marked.length - MARKS_SHOWN) };
+}

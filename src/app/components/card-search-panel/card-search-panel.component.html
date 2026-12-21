@@ -221,92 +221,86 @@
 
   <div class="results-list">
     <ng-container *ngFor="let card of results; let i = index; trackBy: trackResult">
-      <!-- Board mode: full card tile, controls slide up on hover (same language as the deck grid) -->
-      <div
-        class="result-tile"
-        *ngIf="boardMode && !breakpoints.isNavCollapsed()"
-        [style.--i]="i"
-        [class.has-info]="tileInfoId === card.oracleId"
-        [attr.data-tile-key]="card.oracleId"
-        draggable="true"
-        (dragstart)="onDragStart(card, $event)"
-      >
+      <!-- Board mode: full card tile, controls slide up on hover (same language as the deck grid).
+           The cell holds the count tab, which hangs off the card's top-left corner (MtgEngine#635). -->
+      <div class="result-cell count-tab-cell" *ngIf="boardMode && !breakpoints.isNavCollapsed()">
+        <app-count-tab
+          class="tile-count"
+          *ngIf="countRow(card.oracleId) as row"
+          [row]="row"
+          [where]="isDeckContext ? 'in deck' : ''"
+        ></app-count-tab>
         <div
-          class="tile-art"
-          [style.backgroundImage]="tileImage(card) ? 'url(' + tileImage(card) + ')' : 'none'"
-          (click)="onTileClick(card, $event)"
+          class="result-tile"
+          [style.--i]="i"
+          [class.has-info]="tileInfoId === card.oracleId"
+          [attr.data-tile-key]="card.oracleId"
+          draggable="true"
+          (dragstart)="onDragStart(card, $event)"
         >
-          <div class="art-placeholder" *ngIf="!tileImage(card)">◈</div>
-          <!-- The tile's one keyboard stop: a key opens the preview -->
-          <button [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
-          <!-- Click-toggled description overlay (double click opens the preview modal) -->
-          <div class="card-info-panel" *ngIf="tileInfoId === card.oracleId">
-            <div class="info-top">
-              <div class="info-header">
-                <span class="info-name">{{ card.name }}</span>
-                <app-mana-cost *ngIf="card.manaCost" [cost]="card.manaCost"></app-mana-cost>
-              </div>
-              <div class="info-type">{{ typeLine(card) }}</div>
-            </div>
-            <div class="info-oracle" *ngIf="card.oracleText">
-              <div [innerHTML]="card.oracleText | oracleSymbols"></div>
-            </div>
-            <div class="info-bottom">
-              <div class="info-stats" *ngIf="card.power != null || card.startingLoyalty != null">
-                <span class="info-pt" *ngIf="card.power != null">
-                  {{ card.power }}/{{ card.toughness }}
-                </span>
-                <span class="info-loyalty" *ngIf="card.startingLoyalty != null">
-                  <i class="ms ms-loyalty-start ms-loyalty-{{ card.startingLoyalty }}"></i>
-                </span>
-              </div>
-              <div class="info-artist" *ngIf="card.artist">Illus. {{ card.artist }}</div>
-            </div>
-          </div>
-          <button
-            *ngIf="card.imageUriNormalBack"
-            class="result-flip-btn tile-flip-btn"
-            [class.is-flipped]="flippedIds.has(card.oracleId)"
-            (click)="toggleFlip(card.oracleId, $event)"
-            title="Flip card"
+          <div
+            class="tile-art"
+            [style.backgroundImage]="tileImage(card) ? 'url(' + tileImage(card) + ')' : 'none'"
+            (click)="onTileClick(card, $event)"
           >
-            ⟲
-          </button>
-          <div class="tile-badges">
-            <span
-              class="qty-pill"
-              *ngIf="isDeckContext && !commanderFilter && deckCount(card.oracleId) as n"
-              [title]="n + ' in deck'"
-              >×{{ n }}</span
+            <div class="art-placeholder" *ngIf="!tileImage(card)">◈</div>
+            <!-- The tile's one keyboard stop: a key opens the preview -->
+            <button [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
+            <!-- Click-toggled description overlay (double click opens the preview modal) -->
+            <div class="card-info-panel" *ngIf="tileInfoId === card.oracleId">
+              <div class="info-top">
+                <div class="info-header">
+                  <span class="info-name">{{ card.name }}</span>
+                  <app-mana-cost *ngIf="card.manaCost" [cost]="card.manaCost"></app-mana-cost>
+                </div>
+                <div class="info-type">{{ typeLine(card) }}</div>
+              </div>
+              <div class="info-oracle" *ngIf="card.oracleText">
+                <div [innerHTML]="card.oracleText | oracleSymbols"></div>
+              </div>
+              <div class="info-bottom">
+                <div class="info-stats" *ngIf="card.power != null || card.startingLoyalty != null">
+                  <span class="info-pt" *ngIf="card.power != null">
+                    {{ card.power }}/{{ card.toughness }}
+                  </span>
+                  <span class="info-loyalty" *ngIf="card.startingLoyalty != null">
+                    <i class="ms ms-loyalty-start ms-loyalty-{{ card.startingLoyalty }}"></i>
+                  </span>
+                </div>
+                <div class="info-artist" *ngIf="card.artist">Illus. {{ card.artist }}</div>
+              </div>
+            </div>
+            <button
+              *ngIf="card.imageUriNormalBack"
+              class="result-flip-btn tile-flip-btn"
+              [class.is-flipped]="flippedIds.has(card.oracleId)"
+              (click)="toggleFlip(card.oracleId, $event)"
+              title="Flip card"
             >
-            <span
-              class="qty-pill"
-              *ngIf="!isDeckContext && ownedEntry(card.oracleId) as owned"
-              [title]="owned.quantity + owned.quantityFoil + (owned.quantityEtched ?? 0) + ' owned'"
-              >×{{ owned.quantity + owned.quantityFoil + (owned.quantityEtched ?? 0) }}</span
-            >
+              ⟲
+            </button>
+            <div class="tile-flags">
+              <span
+                class="violation-badge color-violation"
+                *ngIf="isColorViolation(card)"
+                title="Outside commander color identity"
+                >⬡ Color</span
+              >
+              <span
+                class="violation-badge singleton-violation"
+                *ngIf="isSingletonViolation(card)"
+                title="Already in deck (singleton)"
+                >⊕ Copy</span
+              >
+            </div>
           </div>
-          <div class="tile-flags">
-            <span
-              class="violation-badge color-violation"
-              *ngIf="isColorViolation(card)"
-              title="Outside commander color identity"
-              >⬡ Color</span
-            >
-            <span
-              class="violation-badge singleton-violation"
-              *ngIf="isSingletonViolation(card)"
-              title="Already in deck (singleton)"
-              >⊕ Copy</span
-            >
-          </div>
-        </div>
-        <!-- Hover strip. A touch tap has no hover, so it raises the same controls in the
+          <!-- Hover strip. A touch tap has no hover, so it raises the same controls in the
              quantity sheet instead (MtgEngine#244). -->
-        <div class="card-bottom" (click)="$event.stopPropagation()">
-          <ng-container
-            *ngTemplateOutlet="resultControls; context: { $implicit: card }"
-          ></ng-container>
+          <div class="card-bottom" (click)="$event.stopPropagation()">
+            <ng-container
+              *ngTemplateOutlet="resultControls; context: { $implicit: card }"
+            ></ng-container>
+          </div>
         </div>
       </div>
 
@@ -409,19 +403,15 @@
           <!-- Add / remove -->
           <app-owned-card-badge [oracleId]="card.oracleId" />
           <div class="result-action">
-            <!-- Collection context: show owned count -->
-            <span class="owned-qty" *ngIf="!isDeckContext && ownedEntry(card.oracleId) as owned">
-              ×{{ owned.quantity + owned.quantityFoil + (owned.quantityEtched ?? 0) }}
-            </span>
-            <!-- Deck context: show in-deck count + remove. Hidden while picking a commander —
-               they crowd the row, and removing deck cards is not what that mode is for. -->
-            <span
-              class="deck-qty-badge"
-              *ngIf="isDeckContext && !commanderFilter && deckCount(card.oracleId) as n"
-              [title]="n + ' in deck'"
-            >
-              ×{{ n }}
-            </span>
+            <!-- Copies owned here, or in the deck. The deck's count and remove are hidden
+               while picking a commander: they crowd the row, and removing deck cards is not
+               what that mode is for. -->
+            <app-count-tab
+              *ngIf="countRow(card.oracleId) as row"
+              [row]="row"
+              [where]="isDeckContext ? 'in deck' : ''"
+              [compact]="true"
+            ></app-count-tab>
             <button
               class="add-result-btn"
               [class.is-labeled]="commanderFilter"
@@ -464,14 +454,10 @@
   [(viewedScryfallId)]="previewScryfallId"
   [(flipped)]="previewFlipped"
   [showOverlay]="false"
-  [countBadge]="
-    isDeckContext
-      ? deckCount(previewCard!.oracleId)
-      : (ownedEntry(previewCard!.oracleId)?.quantity ?? null)
+  [countRow]="
+    isDeckContext ? deckRow(previewCard!.oracleId) : (ownedEntry(previewCard!.oracleId) ?? null)
   "
-  [foilCountBadge]="
-    isDeckContext ? null : (ownedEntry(previewCard!.oracleId)?.quantityFoil ?? null)
-  "
+  [countWhere]="isDeckContext ? 'in deck' : ''"
   (closed)="closePreview()"
 >
   <!-- Adds ride above the art; counts sit beside the name; removes below. -->

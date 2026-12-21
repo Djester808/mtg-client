@@ -58,6 +58,8 @@ import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-men
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { FilterFacetsComponent } from '../filter-facets/filter-facets.component';
 import { FilterChipsComponent } from '../filter-chips/filter-chips.component';
+import { CountTabComponent } from '../count-tab/count-tab.component';
+import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { printingOptions as buildPrintingOptions } from '../../utils/printing-options';
 import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase } from '../card-search-base';
@@ -110,6 +112,7 @@ export function setMenuPlacement(
     CopyLanguagePickerComponent,
     CollectionUndoComponent,
     OwnedCardBadgeComponent,
+    CountTabComponent,
     CommonModule,
     ReactiveFormsModule,
     FormsModule,
@@ -711,9 +714,26 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
 
   deckCount(oracleId: string): number {
-    return this.deckCards
-      .filter((c) => c.oracleId === oracleId)
-      .reduce((sum, c) => sum + c.quantity + c.quantityFoil + (c.quantityEtched ?? 0), 0);
+    return finishTotal(this.deckRow(oracleId));
+  }
+
+  /** The deck's copies of a card, per finish, across every board it is on. */
+  deckRow(oracleId: string): FinishCounts {
+    const rows = this.deckCards.filter((c) => c.oracleId === oracleId);
+    return {
+      quantity: rows.reduce((n, c) => n + c.quantity, 0),
+      quantityFoil: rows.reduce((n, c) => n + c.quantityFoil, 0),
+      quantityEtched: rows.reduce((n, c) => n + (c.quantityEtched ?? 0), 0),
+    };
+  }
+
+  /**
+   * The copies a result's count tab shows (MtgEngine#635): in the deck, or owned in the
+   * collection. None while picking a commander, where the deck's count only crowds the row.
+   */
+  countRow(oracleId: string): FinishCounts | null {
+    if (!this.isDeckContext) return this.ownedEntry(oracleId) ?? null;
+    return this.commanderFilter ? null : this.deckRow(oracleId);
   }
 
   removeFromDeck(card: CardDto): void {

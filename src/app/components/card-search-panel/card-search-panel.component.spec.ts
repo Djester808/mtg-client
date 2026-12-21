@@ -1134,6 +1134,39 @@ describe('CardSearchPanelComponent — deck copies after a card change', () => {
     TestBed.inject(HttpTestingController).expectNone(() => true);
     TestBed.resetTestingModule();
   });
+
+  // The count tab on a result (MtgEngine#635) counts the deck's copies per finish, across
+  // boards, and the owned copies outside a deck.
+  it("gives a result's count tab the deck's copies of each finish across its boards", async () => {
+    const { gameApi, printings } = makeSpies();
+    await buildModule(gameApi, printings);
+    const c = TestBed.createComponent(CardSearchPanelComponent).componentInstance;
+    c.isDeckContext = true;
+    c.deckCards = [
+      { ...row('m', 'a', 2), quantityFoil: 1, quantityEtched: 3, board: 'main' },
+      { ...row('s', 'a', 1), quantityFoil: 4, board: 'side' },
+      row('x', 'b', 9),
+    ];
+    expect(c.countRow('a')).toEqual({ quantity: 3, quantityFoil: 5, quantityEtched: 3 });
+    expect(c.deckCount('a')).toBe(11);
+    expect(c.countRow('z')).toEqual({ quantity: 0, quantityFoil: 0, quantityEtched: 0 });
+    // Picking a commander, the deck's count only crowds the row.
+    c.commanderFilter = true;
+    expect(c.countRow('a')).toBeNull();
+    TestBed.resetTestingModule();
+  });
+
+  it("gives a result's count tab the owned row outside a deck, and none for a card not owned", async () => {
+    const { gameApi, printings } = makeSpies();
+    await buildModule(gameApi, printings);
+    const c = TestBed.createComponent(CardSearchPanelComponent).componentInstance;
+    c.deckCards = [row('m', 'a', 2)];
+    c.ownedCards = [{ ...row('o', 'a', 7), quantityFoil: 1 }];
+    expect(c.countRow('a')).toEqual(jasmine.objectContaining({ quantity: 7, quantityFoil: 1 }));
+    expect(c.countRow('b')).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone(() => true);
+    TestBed.resetTestingModule();
+  });
 });
 
 // ── A search that failed is not an empty result (MtgEngine#443) ───────────────

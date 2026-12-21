@@ -238,7 +238,7 @@
 
               <div class="card-grid" *ngIf="!textStyle">
                 <div
-                  class="card-wrap"
+                  class="card-wrap count-tab-cell"
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [attr.data-card-id]="card.id"
                   [attr.data-tile-key]="card.id"
@@ -247,6 +247,8 @@
                   (mouseleave)="onCardLeave()"
                 >
                   <ng-container *appVirtualContent>
+                    <!-- Copies owned, on the card's top-left corner, half off it (MtgEngine#635) -->
+                    <app-count-tab class="tile-count" [row]="card"></app-count-tab>
                     <!-- Selection checkbox, only while picking cards for a bulk move -->
                     <button
                       class="tile-select"
@@ -273,19 +275,6 @@
                       (artClick)="onTileClick(card, $event)"
                       (details)="openCard(card)"
                     >
-                      <div class="tile-badges" tileBadges>
-                        <span class="qty-pill" *ngIf="card.quantity > 0">×{{ card.quantity }}</span>
-                        <span class="qty-pill qty-pill--foil" *ngIf="card.quantityFoil > 0"
-                          ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span
-                          >{{ card.quantityFoil
-                          }}<span class="sr-only"> {{ ('foil' | finish).short }}</span></span
-                        ><span
-                          class="qty-pill qty-pill--foil"
-                          *ngIf="(card.quantityEtched ?? 0) > 0"
-                          >{{ card.quantityEtched }} {{ ('etched' | finish).short }}</span
-                        >
-                      </div>
-
                       <!-- Hover strip: set picker + normal/foil quantities. A touch tap has
                            no hover, so it raises the same controls in a sheet instead. -->
                       <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">

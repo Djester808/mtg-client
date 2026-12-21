@@ -271,6 +271,7 @@ app-collection-insights {
 
 // ---- Card wrapper (positioning context for hover panel) --
 
+// The count tab's room comes from the global .count-tab-cell (MtgEngine#635).
 .card-wrap {
   position: relative;
   overflow: hidden;
@@ -315,7 +316,6 @@ app-collection-insights {
 
 // The art surface, its placeholder and the flip button belong to app-card-tile now —
 // .ct-art in that component's sheet, .ct-flip at the top level of global.scss.
-// Count pills come from the global .tile-badges / .qty-pill styles.
 
 // ---- Set selector dropdown ------------------------------
 
@@ -500,38 +500,6 @@ app-collection-insights {
   display: none;
 }
 
-// The pills start under the printed name line, which holds the mana cost on the right, and
-// wrap leftwards. Flip sits low at rest; the strip that covers them repeats the counts.
-.card-tile .tile-badges {
-  top: calc(#{$tile-name-line} + var(--tile-gap));
-  left: var(--tile-gap);
-  right: var(--tile-gap);
-  flex-wrap: wrap;
-  justify-content: flex-end;
-
-  // At 12 px a pill can be wider than a 56 px tile ("12 etched"): it breaks between words.
-  .qty-pill {
-    max-width: 100%;
-    white-space: normal;
-    text-align: center;
-  }
-
-  // Three pills fill a 56 px tile's 80 px art: they start on the name line's edge, so the
-  // last one ends inside the art (8 + 22 + 2 + 22 + 2 + 22 = 78 px).
-  // There each pill is a full-width bar with its text centred, so "etched" and "×9999" fit in
-  // the widest system face too (46 px at 12 px bold in DejaVu Sans, on Linux, in 56 px).
-  @include tile-upto($tile-strip-pair) {
-    top: $tile-name-line;
-    left: 0;
-    right: 0;
-
-    .qty-pill {
-      flex: 1 1 100%;
-      padding-inline: 0;
-    }
-  }
-}
-
 .card-tile:hover .card-bottom,
 .card-tile:focus-within .card-bottom {
   @include tile-hover-strip-visible;
@@ -592,7 +560,9 @@ app-collection-insights {
 
 .tile-select {
   position: absolute;
-  inset: 0 auto auto 0;
+  // The tile's top-right corner, under the count tab's foot: the tab can be as wide as the
+  // tile, so beside it there is no room (MtgEngine#635).
+  inset: calc(var(--count-tab-h) * var(--count-tab-scale) + var(--count-tab-on-card)) 0 auto auto;
   z-index: 4;
   // A 22 px box inside a control-height target: 36 px with a mouse, 44 px by touch.
   width: var(--ctl-h);

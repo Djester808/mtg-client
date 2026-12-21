@@ -1,0 +1,159 @@
+@use '../../../styles/breakpoints' as *;
+
+// The owned-count tab (MtgEngine#635). Every value is a token from global.scss (--count-tab-*).
+//
+// --count-tab-scale sizes it. On a tile it follows the grid zoom and never goes under its
+// 100 % size, as the count pills did (MtgEngine#413); compact, beside a title or in a row,
+// it follows the reader's text size like the words next to it.
+
+:host {
+  --count-tab-scale: max(1, var(--card-zoom, 1));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: calc(var(--count-tab-h) * var(--count-tab-scale));
+  padding: 0 calc(2 * var(--tile-gap) * var(--count-tab-scale));
+  border-radius: calc(var(--count-tab-h) / 2 * var(--count-tab-scale));
+  background: var(--count-tab-bg);
+  // The ring is drawn, not laid out: the tab's offsets are those of its fill.
+  box-shadow: 0 0 0 2px var(--count-tab-ring);
+  color: var(--count-tab-ink);
+  font-family: var(--font-body);
+  font-size: calc(var(--type-min) * var(--count-tab-scale));
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+  // A held finger shows the split; it must not select the number or call up the OS menu.
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+:host(.compact) {
+  --count-tab-scale: var(--text-scale, 1);
+  vertical-align: middle;
+}
+
+.count-tab-face {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--tile-gap) * var(--count-tab-scale));
+}
+
+// On a tile under 100 px (the Name density, small zooms) the worst real count, "1234 ✦ ◆",
+// would run past the tile's cell at full padding; there the tab draws tighter, never smaller.
+@container (max-width: 99.98px) {
+  :host(:not(.compact)) {
+    padding: 0 calc(var(--tile-gap) * var(--count-tab-scale));
+  }
+
+  :host(:not(.compact)) .count-tab-face {
+    gap: calc(var(--tile-gap) / 2 * var(--count-tab-scale));
+  }
+}
+
+.count-tab-glyph[data-finish='foil'] {
+  color: var(--count-tab-foil);
+}
+
+.count-tab-glyph[data-finish='etched'] {
+  color: var(--count-tab-etched);
+}
+
+// The exact split. It shows while the tile is hovered or holds keyboard focus (the page sets
+// --count-tab-tip to `visible` on the tab), while the pointer is on the tab, and after a long
+// press. Hidden, it is not drawn at all, so it never counts as text over the card.
+.count-tab-tip {
+  position: absolute;
+  top: calc(100% + var(--tile-gap));
+  left: 0;
+  z-index: 1;
+  width: max-content;
+  // It wraps between words inside the tile (the card-wrap is the size container).
+  max-width: min(calc(100cqi + var(--count-tab-reach)), 20em);
+  padding: var(--tile-gap) calc(2 * var(--tile-gap));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--ctl-radius);
+  background: var(--bg-raised);
+  box-shadow: var(--ctl-popover-shadow);
+  color: var(--text-primary);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: normal;
+  visibility: var(--count-tab-tip, hidden);
+  pointer-events: none;
+}
+
+:host(.compact) .count-tab-tip {
+  left: auto;
+  right: 0;
+}
+
+:host(.is-pressed) {
+  --count-tab-tip: visible;
+}
+
+@include can-hover {
+  :host(:hover) {
+    --count-tab-tip: visible;
+  }
+}
+
+// A count that changes settles in: the tab grows from 96 % and the number fades up. Two
+// keyframes of one shape, so swapping is-bump-a and is-bump-b restarts it on every change.
+@mixin bump($name) {
+  :host(.is-#{$name}) {
+    animation: count-tab-#{$name} var(--dur-hover) var(--ease-out);
+  }
+
+  :host(.is-#{$name}) .count-tab-total {
+    animation: count-tab-#{$name}-fade var(--dur-hover) var(--ease-out);
+  }
+
+  @keyframes count-tab-#{$name} {
+    from {
+      transform: scale(0.96);
+    }
+  }
+
+  @keyframes count-tab-#{$name}-fade {
+    from {
+      opacity: 0.4;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @include bump(bump-a);
+  @include bump(bump-b);
+}
+
+@media (forced-colors: active) {
+  :host {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    outline: 1px solid CanvasText;
+  }
+
+  .count-tab-glyph[data-finish] {
+    color: CanvasText;
+  }
+
+  .count-tab-tip {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+}

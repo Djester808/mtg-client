@@ -18,7 +18,7 @@ class CollectionDetailPage extends BasePage {
     this.ctrlInc       = By.css('.ctrl-btn.ctrl-inc');
     this.ctrlDec       = By.css('.ctrl-btn.ctrl-dec');
     this.setSelect     = By.css('.set-select-menu .asm-btn, .set-single-label');
-    this.qtyBadge      = By.css('.qty-pill');
+    this.qtyBadge      = By.css('.tile-count .count-tab-total');
     this.searchInput   = By.css('.search-input');
     this.resultRow     = By.css('.result-row');
     this.addResultBtn  = By.css('.add-result-btn');
@@ -26,7 +26,7 @@ class CollectionDetailPage extends BasePage {
     this.emptyState    = By.css('.empty-state');
     this.cardModal     = By.css('.card-modal');
     this.modalCloseBtn = By.css('.modal-close-btn');
-    this.deckQtyBadge  = By.css('.deck-qty-badge');
+    this.deckQtyBadge  = By.css('.result-action app-count-tab');
   }
 
   async waitForCards(timeoutMs = 8000) {
