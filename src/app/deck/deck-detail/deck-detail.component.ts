@@ -3,6 +3,12 @@ import { SecondaryCommanderComponent } from '../secondary-commander/secondary-co
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { FocusFollowsMove } from '../../shared/focus-follows-move';
 import {
+  closesDrawer,
+  DeckDrawer,
+  focusIsInDrawer,
+  returnFocusFromDrawer,
+} from './deck-drawer-focus';
+import {
   AfterViewChecked,
   Component,
   ElementRef,
@@ -2375,9 +2381,26 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   // ---- Side panel / Search panel ----------------------------
 
-  toggleSidePanel(): void {
-    this.showSidePanel = !this.showSidePanel;
+  /**
+   * Closes a drawer from inside it (its close button, Escape). Focus that was in the drawer
+   * goes back to the button that opened it: the drawer leaves the page at once, and focus
+   * that was in it fell to `<body>` (MtgEngine#660). Closed from its own button, or while
+   * focus is elsewhere, nothing moves.
+   */
+  closeDrawer(drawer: DeckDrawer): void {
+    const host = this.host.nativeElement;
+    const hadFocus = focusIsInDrawer(host, drawer);
+    if (drawer === 'stats' || drawer === 'commander') this.showSidePanel = false;
+    else if (drawer === 'mana') this.showManaSuggestPanel = false;
+    else if (drawer === 'suggest') this.showSuggestionsPanel = false;
+    else this.showRefinePanel = false;
     this.cdr.markForCheck();
+    if (hadFocus) returnFocusFromDrawer(host, drawer);
+  }
+
+  /** Escape inside a drawer closes it, unless something inside it already took the key. */
+  onDrawerKeydown(event: Event, drawer: DeckDrawer): void {
+    if (closesDrawer(event)) this.closeDrawer(drawer);
   }
 
   openSidePanel(tab: 'stats' | 'commander'): void {
