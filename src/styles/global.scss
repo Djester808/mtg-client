@@ -4608,19 +4608,34 @@ app-deck-detail {
     display: flex;
     flex-direction: column;
     // Closed, the drawer is out of the accessibility tree and the tab order, so its h2 and
-    // its fields are not announced or tabbed to from behind the board (MtgEngine#533). The
-    // visibility step waits out the width transition, so the slide still plays on close.
+    // its fields are not announced or tabbed to from behind the board (MtgEngine#533).
     visibility: hidden;
+    // The drawer slides on transform only, always laid out at its open width (MtgEngine#645).
+    // Its width used to tween from 0, so each frame laid the header and body out again at a
+    // few px and the close button sat outside the drawer. Now the board gives up the room in
+    // one step as the drawer opens, and takes it back in one step once the slide out is over:
+    // width, border and visibility change at the end of the close, never in between. The
+    // slide starts and ends one open width to the right (the 100% resolves against the
+    // 300 px the drawer is laid out at), past `.detail-body`'s clipped edge.
+    // Reduced motion needs nothing here: `html.reduce-motion` lets only opacity tween.
+    transform: translateX(100%);
     transition:
-      width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.3s,
-      visibility 0s 0.3s;
+      transform var(--dur-sheet) var(--ease-out),
+      width 0s var(--dur-sheet),
+      border-left 0s var(--dur-sheet),
+      visibility 0s var(--dur-sheet);
+    // Below $bp-nav the open drawer is a full-screen sheet that shows and goes at once
+    // (styles/_workspace-responsive). Closing it plays nothing either.
+    @include upto($bp-nav) {
+      transition: none;
+    }
     // Zero-width when closed: a transparent 1px border still occupies a column, and
     // three closed drawers side by side read as a broken seam beside the board.
     border-left: 0 solid transparent;
 
     &.is-open {
       visibility: visible;
+      transform: none;
       transition-delay: 0s;
       width: 300px;
       border-left: 1px solid var(--border-dim);
