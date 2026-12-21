@@ -90,6 +90,33 @@ test.describe('modal layers (MtgEngine#706)', () => {
     expect(hit.inToast, `a tap on the toast lands on ${hit.what}`).toBe(true);
   });
 
+  test('the phone menu drops over an open sheet, which stays under the navbar', async ({
+    page,
+    context,
+  }) => {
+    // The scale keeps drawers under the bar on purpose: a phone sheet is inset under it, and
+    // the menu has to open over the sheet. A drawer raised over the bar would hide the menu.
+    await routeFixtures(page);
+    await openRoute(page, context, { id: 'deck', path: DECK, ready: '.tool-btn', signedIn: true });
+    const toggle = page.locator('app-navbar [aria-controls="mobile-nav"]');
+    test.skip(!(await toggle.isVisible()), 'the bar has no menu button at this width');
+    await page.getByRole('button', { name: /Mana$/ }).first().click();
+    await expect(page.locator('.mana-panel-wrap.is-open')).toBeVisible();
+    await settle(page);
+    const onToggle = await hitAtCentre(page, toggle);
+    expect(onToggle.inNavbar, `a tap on the menu button lands on ${onToggle.what}`).toBe(true);
+    await toggle.click();
+    const item = page.locator('.mobile-nav a').first();
+    await expect(item).toBeVisible();
+    await settle(page);
+    await capture(page, 'phone-menu-over-sheet');
+    // The open menu makes the page inert, and an inert page is skipped by a hit test whatever
+    // it paints. Lifting it for the test leaves the paint order, which is what is measured.
+    await page.locator('main.app-content').evaluate((m) => m.removeAttribute('inert'));
+    const onItem = await hitAtCentre(page, item);
+    expect(onItem.inNavbar, `a tap on the menu's first link lands on ${onItem.what}`).toBe(true);
+  });
+
   for (const which of ['Reset Layout?', 'Unsaved Layout'] as const) {
     test(`the deck page's "${which}" dialog covers the navbar, centred on the screen`, async ({
       page,
@@ -113,6 +140,19 @@ test.describe('modal layers (MtgEngine#706)', () => {
       const vp = page.viewportSize()!;
       expect(Math.abs(box.x + box.width / 2 - vp.width / 2), 'horizontal centre').toBeLessThan(2);
       expect(Math.abs(box.y + box.height / 2 - vp.height / 2), 'vertical centre').toBeLessThan(2);
+
+      // It wears the shared centred-dialog overlay: the motion table's backdrop fade and the
+      // panel's pop-in, like every other alertdialog (they used to appear in one frame).
+      const motion = await page
+        .locator('.unsaved-backdrop')
+        .evaluate((b) => [
+          getComputedStyle(b).animationName,
+          getComputedStyle(b.firstElementChild!).animationName,
+        ]);
+      expect(motion, 'backdrop and panel animations').toEqual([
+        'dialog-fade-in',
+        'dialog-panel-in',
+      ]);
     });
   }
 });

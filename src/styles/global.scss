@@ -8,11 +8,16 @@
 @use 'controls' as *;
 @use 'filter-bar' as *;
 @use 'detail-page' as *;
+@use 'dialog';
 @use 'layers';
 @use 'list-row' as *;
 @use 'safe-area' as *;
 @tailwind components;
 @tailwind utilities;
+
+// The centred dialog's fade and pop-in, for the global dialogs that wear `dialog-overlay` (the
+// deck's Reset Layout and Unsaved Layout). A component emits its own scoped copy.
+@include dialog.dialog-keyframes;
 
 // One disabled look on every screen, online and offline (mtg-client#92 "Every control draws
 // every state": 40 % opacity). Offline had a second, dashed one of its own (MtgEngine#449).
@@ -4934,18 +4939,14 @@ app-deck-detail {
   // The deck's Reset Layout and Unsaved Layout alertdialogs. On the screen and on the dialog
   // layer, like every other modal: absolute at 200 they were centred in the page box and drawn
   // under the navbar, which stayed lit and live beside an `aria-modal` dialog (MtgEngine#706).
+  // The shared overlay, so they also fade in on the motion table's backdrop curve and centre
+  // inside the safe area like every other centred dialog.
   .unsaved-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: layers.$z-dialog;
-    background: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    backdrop-filter: blur(4px);
+    @include dialog.dialog-overlay;
   }
 
   .unsaved-modal {
+    animation: dialog-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     background: var(--bg-raised);
     border: 1px solid var(--border-lit);
     border-radius: 12px;

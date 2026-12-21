@@ -81,6 +81,37 @@ test('a style binding with a number is reported; an index expression is not', ()
   );
 });
 
+test('a camelCase or host style binding with a number is reported; an expression is not', () => {
+  assert.deepEqual(
+    found(
+      [
+        '<div [style.zIndex]="5"></div>',
+        `<div [style.z-index]="'7'"></div>`,
+        `host: { '[style.z-index]': '3', '[style.zIndex]': 'layer + 1' },`,
+      ].join('\n'),
+      'app/a.component.ts',
+    ),
+    [`[style.zIndex]="5"`, `[style.z-index]="'7'"`, `[style.z-index]': '3'`],
+  );
+});
+
+test('a quoted z-index key, setProperty and a HostBinding with a number are reported', () => {
+  assert.deepEqual(
+    found(
+      [
+        `<div [ngStyle]="{'z-index': 5}"></div>`,
+        "el.style.setProperty('z-index', '9');",
+        "@HostBinding('style.z-index') z = 2;",
+        "el.style.setProperty('z-index', String(layer + 1));",
+        "@HostBinding('style.z-index') get z() { return this.i; }",
+        `const s = { 'z-index': this.order };`,
+      ].join('\n'),
+      'app/a.component.ts',
+    ),
+    [`'z-index': 5`, `'z-index', '9'`, `'style.z-index') z = 2`],
+  );
+});
+
 test('a style attribute with a number is reported', () => {
   assert.deepEqual(found('<div style="position: fixed; z-index: 40"></div>', 'app/a.html'), [
     'z-index: 40',

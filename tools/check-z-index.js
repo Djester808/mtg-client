@@ -14,7 +14,10 @@
 // - a `z-index:` declaration with any other value, in a stylesheet, an inline `style`, a
 //   component's `styles` or a TypeScript string (`'z-index: 1250'`);
 // - `el.style.zIndex = '9999'` and `zIndex: 9999` with a number;
-// - `[style.z-index]="5"` with a number (`[style.z-index]="i + 1"` is an order, and passes);
+// - `[style.z-index]="5"` / `[style.zIndex]="5"` with a number, in a template or a `host`
+//   object (`[style.z-index]="i + 1"` is an order, and passes);
+// - a quoted `'z-index'` with a number: `[ngStyle]="{'z-index': 5}"`,
+//   `setProperty('z-index', '5')`, `@HostBinding('style.z-index') z = 5`;
 // - a Tailwind z class in a template (`z-[1000]`, `z-50`): it writes a literal too.
 // `_layers.scss` is where the numbers live, so it is not scanned. Comments are ignored, and spec
 // files are skipped: a test measures the numbers this check keeps out of the source.
@@ -46,11 +49,19 @@ const RULES = [
     re: /\bzIndex\s*(?:=(?!=)|:)\s*([^;,}\n]*)/g,
     bad: (v) => /^['"`]?-?\d+['"`]?$/.test(v.trim()),
   },
-  // An Angular style binding with a number.
+  // An Angular style binding with a number, in a template (`[style.z-index]="5"`,
+  // `[style.zIndex]="5"`) or a `host` object (`'[style.z-index]': '5'`).
   {
     kind: '[style.z-index]',
-    re: /\[style\.z-index\]\s*=\s*"([^"]*)"/g,
-    bad: (v) => /^'?-?\d+'?$/.test(v.trim()),
+    re: /\[style\.(?:z-index|zIndex)\]['"]?\s*[=:]\s*("[^"]*"|'[^']*')/g,
+    bad: (v) => /^'?-?\d+'?$/.test(v.slice(1, -1).trim()),
+  },
+  // A quoted `'z-index'` key or property name with a number: `[ngStyle]="{'z-index': 5}"`,
+  // `style.setProperty('z-index', '5')`, `@HostBinding('style.z-index') z = 5`.
+  {
+    kind: "'z-index'",
+    re: /['"](?:style\.)?z-index['"]\s*(?:[:,]|\)\s*[\w$]+\s*=)\s*([^;,)}\n]*)/g,
+    bad: (v) => /^['"`]?-?\d+['"`]?$/.test(v.trim()),
   },
   // A Tailwind z class: `z-10`, `-z-10`, `z-[1000]`, with any variant prefix (`md:z-10`).
   { kind: 'tailwind', re: /(?<=[\s"':])-?z-(\[[^\]\s]+\]|\d+)(?=[\s"'])/g, bad: () => true },
