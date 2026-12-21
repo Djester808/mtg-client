@@ -18,7 +18,20 @@
       </div>
       <div class="confirm-actions">
         <button type="button" class="confirm-cancel" (click)="cancelled.emit()">Cancel</button>
-        <button type="button" class="confirm-ok" (click)="confirm()">
+        <button
+          *ngIf="discardLabel"
+          type="button"
+          class="confirm-discard"
+          (click)="discarded.emit()"
+        >
+          {{ discardLabel }}
+        </button>
+        <button
+          type="button"
+          class="confirm-ok"
+          [class.is-primary]="confirmTone !== 'danger'"
+          (click)="confirm()"
+        >
           {{ confirmLabel }}
         </button>
       </div>

@@ -4004,14 +4004,15 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   });
 
   it('the sort reset warning is an alert dialog that Escape cancels', async () => {
-    const { el, fixture, component } = await page();
+    const { fixture, component } = await page();
     component.showSortResetModal = true;
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
-    const dialog = el.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    // The shared confirm dialog re-parents itself to <body>.
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(
-      el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
+      document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent!.trim(),
     ).toBe('Reset Layout?');
     expect(dialog.contains(document.activeElement)).toBeTrue();
     press(document.activeElement!, 'Escape');

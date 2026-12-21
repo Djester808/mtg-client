@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/layers';
 
@@ -52,8 +53,14 @@
 }
 
 .confirm-cancel,
+.confirm-discard,
 .confirm-ok {
   @include dialog-action-btn;
+}
+
+// The third answer ("Discard"): the controls' danger colours on the dialog's action geometry.
+.confirm-discard {
+  @include ctl-button-variant(danger);
 }
 
 .confirm-cancel {
@@ -75,4 +82,9 @@
       background: var(--red-accent-pressed);
     }
   }
+}
+
+// A question that only changes something (a layout reset) is the accent primary, not red.
+.confirm-ok.is-primary {
+  @include dialog-confirm;
 }
