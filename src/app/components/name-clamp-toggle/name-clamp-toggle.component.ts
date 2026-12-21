@@ -16,7 +16,9 @@ import { NameClampDirective } from '../../shared/name-clamp.directive';
       [attr.aria-expanded]="clamp.expanded()"
       (click)="clamp.toggle()"
     >
-      {{ clamp.expanded() ? 'Show less' : 'Show full name' }}
+      <span class="ctl-toggle-label" data-reserve="Show full name">
+        <span>{{ clamp.expanded() ? 'Show less' : 'Show full name' }}</span>
+      </span>
       <i
         class="bi"
         [class.bi-chevron-up]="clamp.expanded()"

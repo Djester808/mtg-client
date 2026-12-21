@@ -1,0 +1,544 @@
+﻿import { BINDER, NONE, serve, servePrintings, signetRow } from './support/arcane-signet';
+import { FIXTURE_USER } from './support/session';
+import { FORUM_POST, forumPost } from './support/forum-post';
+import { openFirstCard } from './support/open-card-modal';
+import { type Locator, type Page } from '@playwright/test';
+import collection from './fixtures/collection-detail.json';
+import deck from './fixtures/deck-detail.json';
+import { ROUTES } from './routes';
+import {
+  capture,
+  expect,
+  noHorizontalScroll,
+  openDialog,
+  openRoute,
+  openScreen,
+  readInk,
+  resize,
+  routeFixtures,
+  settle,
+  test,
+  textScale,
+} from './support/kit';
+
+// #776. Measure the painted control, including when the visible badge is smaller
+// than the hit target. Neither the accessible state nor an icon change alone passes.
+async function measure(button: Locator) {
+  await settle(button.page());
+  return button.evaluate((b) => {
+    const face = b.matches('.tile-select')
+      ? b.querySelector('i')!
+      : (b.querySelector('.fx-toggle-pill, .chip-dfc-glyph') ?? b);
+    const s = getComputedStyle(face);
+    const {
+      offsetLeft: x,
+      offsetTop: y,
+      offsetWidth: width,
+      offsetHeight: height,
+    } = b as HTMLElement;
+    const scrollers = [];
+    for (let p = b.parentElement; p; p = p.parentElement) {
+      const style = getComputedStyle(p);
+      if (/auto|scroll/.test(style.overflow)) {
+        scrollers.push([
+          p.tagName,
+          p.clientWidth,
+          p.scrollWidth,
+          p.offsetWidth - p.clientWidth,
+          p.offsetHeight - p.clientHeight,
+        ]);
+      }
+    }
+    return {
+      fill: s.backgroundColor + ' ' + s.backgroundImage,
+      edge: s.borderTopColor,
+      ink: s.color,
+      shadow: s.boxShadow,
+      box: [x, y, width, height],
+      scrollers,
+      clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1,
+      hovered: b.matches(':hover'),
+      caret: b.querySelector('.cp-check-caret')
+        ? new DOMMatrix(getComputedStyle(b.querySelector('.cp-check-caret')!).transform).a < 0
+          ? 'up'
+          : 'down'
+        : null,
+    };
+  });
+}
+
+// Native dialogs and menu backdrops intercept the mouse. Ask Chromium to keep
+// :hover on the real trigger in that case, without removing or restyling the overlay.
+async function hoverOpen(page: Page, button: Locator) {
+  await button.hover({ force: true });
+  if (await button.evaluate((b) => b.matches(':hover'))) return;
+  const session = await page.context().newCDPSession(page);
+  await session.send('DOM.enable');
+  await session.send('CSS.enable');
+  const { root } = await session.send('DOM.getDocument');
+  const { nodeId } = await session.send('DOM.querySelector', {
+    nodeId: root.nodeId,
+    selector: '[data-open-probe]',
+  });
+  await session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+  return session;
+}
+
+// Use the kit's contrast calculation for both the label and a sample of
+// the visible edge against the surface around the button.
+async function contrast(page: Page, edge: string) {
+  await page.evaluate((color) => {
+    const b = document.querySelector('[data-open-probe]')!;
+    const sample = document.createElement('span');
+    sample.id = 'edge-sample';
+    sample.textContent = 'I';
+    sample.style.cssText =
+      'position:fixed;left:0;top:0;font-size:12px;pointer-events:none;color:' + color;
+    b.parentElement!.append(sample);
+  }, edge);
+  const label = await readInk(page, '[data-open-probe]');
+  const border = await readInk(page, '#edge-sample');
+  await page.locator('#edge-sample').evaluate((e) => e.remove());
+  expect.soft([...border.unread, ...label.unread]).toEqual([]);
+  expect.soft(border.inks[0]?.ratio).toBeGreaterThanOrEqual(3);
+  for (const ink of label.inks)
+    expect.soft(ink.ratio, ink.what).toBeGreaterThanOrEqual(ink.what.startsWith('icon') ? 3 : 4.5);
+}
+
+async function check(button: Locator, name: string) {
+  const page = button.page();
+  const attr = await button.evaluate((b) =>
+    b.hasAttribute('aria-pressed') ? 'aria-pressed' : 'aria-expanded',
+  );
+  if (name === 'Keep') {
+    await expect(button).toHaveAttribute(attr, 'true');
+    await button.click();
+  }
+  await expect(button).toHaveAttribute(attr, 'false');
+  await button.scrollIntoViewIfNeeded();
+  await page.mouse.move(1, 1);
+  const closed = await measure(button);
+  await capture(page, name + '-closed');
+  const mouse = !test.info().project.use.hasTouch;
+  const forced = test.info().project.use.forcedColors === 'active';
+  if (mouse) await button.hover();
+  const hover = mouse ? await measure(button) : closed;
+  if (mouse) await capture(page, name + '-hover');
+  await button.click();
+  await expect(button).toHaveAttribute(attr, 'true');
+  await page.mouse.move(1, 1);
+  await button.evaluate((b) => b.setAttribute('data-open-probe', ''));
+  const open = await measure(button);
+  if (!forced) await contrast(page, open.edge);
+  await capture(page, name + '-open');
+  const session = mouse ? await hoverOpen(page, button) : undefined;
+  const openHover = mouse ? await measure(button) : open;
+  if (mouse) await capture(page, name + '-open-hover');
+  if (mouse) await contrast(page, openHover.edge);
+  const states = mouse ? { closed, hover, open, openHover } : { closed, open };
+  await test
+    .info()
+    .attach(name, { contentType: 'application/json', body: JSON.stringify(states, null, 2) });
+  expect.soft(closed.hovered).toBe(false);
+  expect.soft(open.hovered).toBe(false);
+  for (const [state, look] of Object.entries(states)) {
+    expect.soft(look.clipped, name + ' ' + state).toBe(false);
+  }
+  if (mouse) {
+    expect.soft(hover.hovered).toBe(true);
+    for (const [before, after] of [
+      [closed, hover],
+      [open, openHover],
+    ]) {
+      expect.soft(after.box, name + ' on hover').toEqual(before.box);
+      expect.soft(after.scrollers, name + ' on hover').toEqual(before.scrollers);
+    }
+    expect.soft(openHover.edge).toBe(open.edge);
+    expect.soft(openHover.fill).not.toBe(open.fill);
+  }
+  // Build replaces the workspace. The long name and the value eye follow
+  // text which expands or collapses before them.
+  if (name !== 'Build') {
+    expect.soft(open.scrollers, name).toEqual(closed.scrollers);
+    if (name === 'Value' || name === 'name' || name.endsWith('-empty'))
+      expect.soft(open.box.slice(2), name).toEqual(closed.box.slice(2));
+    else expect.soft(open.box, name).toEqual(closed.box);
+  }
+  for (const active of mouse ? [open, openHover] : [open]) {
+    expect.soft(active.fill, name + ' vs closed').not.toBe(closed.fill);
+    if (mouse) expect.soft(active.fill, name + ' vs hovered').not.toBe(hover.fill);
+    if (!forced) {
+      expect.soft(active.shadow, name + ' stronger edge').toContain('inset');
+      expect.soft(active.shadow, name + ' edge colour').toContain(active.edge);
+      expect.soft(active.shadow).not.toBe(closed.shadow);
+    }
+    if (['Singleton', 'Identity', 'Legality'].includes(name)) {
+      expect.soft(active.ink).toBe(closed.ink);
+      expect.soft(active.edge).toBe(closed.ink);
+      expect.soft(active.caret).toBe('up');
+      expect.soft(closed.caret).toBe('down');
+    }
+  }
+  await session?.detach();
+  await button.evaluate((b) => b.removeAttribute('data-open-probe'));
+  await noHorizontalScroll(page, name);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/value-history*', (r) => r.fulfill({ json: [] }));
+});
+
+// Every entry gets its own page, so menus, focus and persisted toggles start clean.
+const binder = {
+  Filters: '.filters-trigger',
+  View: '.view-trigger',
+  Insights: '.insights-btn',
+  Export: '.export-btn',
+  Add: '.header-actions .add-btn',
+  Select: '.collection-select',
+  Value: '.value-toggle',
+};
+for (const [name, selector] of Object.entries(binder)) {
+  test(
+    'binder ' + name + ' stays visibly active with and without hover',
+    async ({ page, context }, info) => {
+      test.skip(
+        !['se-375', 'fold-344', 'desktop-1280', 'desktop-1920', 'forced-colors'].includes(
+          info.project.name,
+        ),
+      );
+      await openScreen(page, context, 'binder');
+      if (info.project.name === 'desktop-1920') await textScale(page, 2);
+      if (info.project.name === 'fold-344') {
+        await resize(page, { width: 320, height: 667 });
+        await textScale(page, 2);
+      }
+      await check(page.locator(selector), name);
+    },
+  );
+}
+
+test.describe('mouse including folded layouts', () => {
+  test.beforeEach(async ({}, info) => test.skip(info.project.name !== 'desktop-1280'));
+  const phone = (page: Page) => resize(page, { width: 375, height: 667 });
+  for (const screen of ['binders', 'decks'] as const) {
+    test(screen + ' tile options', async ({ page, context }) => {
+      await openScreen(page, context, screen);
+      await check(page.locator('.menu-btn').first(), screen);
+    });
+  }
+  for (const [name, selector] of Object.entries({
+    Account: '.account-btn',
+    Navigation: '.nav-toggle',
+  })) {
+    test(name + ' menu', async ({ page, context }) => {
+      await openScreen(page, context, 'binders');
+      if (name === 'Navigation') await phone(page);
+      await check(page.locator(selector).first(), name);
+    });
+  }
+  for (const [id, prefix] of [
+    ['forum', 'ff'],
+    ['commanders', 'clf'],
+  ]) {
+    for (const kind of ['menu', 'color']) {
+      test(id + ' ' + kind, async ({ page, context }) => {
+        await openRoute(page, context, ROUTES.find((r) => r.id === id)!);
+        await phone(page);
+        if (kind === 'color') await page.locator('.' + prefix + '-menu-btn').click();
+        await check(page.locator('.' + prefix + '-' + kind + '-btn').first(), id + '-' + kind);
+      });
+    }
+  }
+  for (const [name, selector] of Object.entries({
+    Set: '.set-field .asm-btn',
+    Type: '.text-chip',
+    Color: '.color-chip',
+    Rarity: '.rarity-badge',
+    Mana: '[data-chips="cmc"] button',
+  })) {
+    test('binder filter ' + name, async ({ page, context }) => {
+      await openScreen(page, context, 'binder');
+      const dialog = await openDialog(page, 'Filters');
+      await check(dialog.locator(selector).first(), name);
+    });
+  }
+  for (const screen of ['home', 'binder']) {
+    for (const i of [0, 1, 2])
+      test(screen + ' search flag ' + i, async ({ page, context }) => {
+        if (screen === 'home') await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
+        else await openScreen(page, context, 'binder');
+        await check(
+          page.locator(screen === 'home' ? '.search-flag-btn' : '.search-mode').nth(i),
+          screen + '-flag-' + i,
+        );
+      });
+  }
+  test('home filter sections', async ({ page, context }) => {
+    await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
+    await phone(page);
+    await check(page.locator('.fx-toggle'), 'facets');
+  });
+
+  for (const kind of ['deck', 'collection'])
+    test('empty ' + kind + ' Add cards', async ({ page, context }) => {
+      await routeFixtures(page);
+      const empty =
+        kind === 'deck'
+          ? { ...deck, cards: [] }
+          : {
+              ...collection,
+              cards: [],
+              pageData: { ...collection.pageData, total: 0, totalRows: 0 },
+            };
+      const path = '/' + kind + '/' + empty.id;
+      await page.route('**/api' + path + (kind === 'deck' ? '' : '/query'), (r) =>
+        r.fulfill({ json: empty }),
+      );
+      await openRoute(page, context, {
+        id: kind + '-empty',
+        path,
+        ready: '.add-btn-primary',
+        signedIn: true,
+      });
+      await check(page.locator('.add-btn-primary').first(), kind + '-empty');
+    });
+
+  test('post actions', async ({ page, context }) => {
+    await routeFixtures(page);
+    await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
+      r.fulfill({ contentType: 'application/json', body: forumPost('fixture-planeswalker') }),
+    );
+    await openRoute(page, context, {
+      id: 'forum-post',
+      path: '/forum/' + FORUM_POST,
+      ready: '.post-menu .content-menu-btn',
+      signedIn: true,
+    });
+    await check(page.locator('.post-menu .content-menu-btn'), 'post');
+  });
+
+  for (const mode of ['grid', 'text'])
+    test(mode + ' card selection', async ({ page, context }) => {
+      await openScreen(page, context, 'binder');
+      if (mode === 'text') {
+        const view = await openDialog(page, 'View');
+        await view.getByRole('radio', { name: 'Text' }).click();
+        await view.getByRole('button', { name: 'Done' }).click();
+      }
+      await page.locator('.collection-select').click();
+      await check(page.locator(mode === 'grid' ? '.tile-select' : '.col-text-row').first(), mode);
+    });
+
+  test('binder Build moves to the list and stays pressed', async ({ page, context }) => {
+    await openScreen(page, context, 'binder');
+    await openDialog(page, 'View');
+    await check(page.locator('.build-toggle:visible').first(), 'Build');
+  });
+
+  test('binder grouping select', async ({ page, context }) => {
+    await openScreen(page, context, 'binder');
+    const view = await openDialog(page, 'View');
+    await check(view.locator('.asm-btn').first(), 'group');
+  });
+  test('collection history table', async ({ page, context }) => {
+    await openScreen(page, context, 'binder');
+    await page.locator('.insights-btn').click();
+    await check(page.locator('app-collection-value-chart .view-btn'), 'value-table');
+  });
+  test('printing price table', async ({ page, context }) => {
+    await openScreen(page, context, 'binder');
+    const modal = await openDialog(page, 'Card modal');
+    await modal.getByRole('tab', { name: 'Prices' }).click();
+    await check(modal.locator('app-card-prices-panel .view-btn'), 'price-table');
+  });
+  test('printing flip', async ({ page, context }) => {
+    await routeFixtures(page);
+    await openFirstCard(page, context, 'collection', (own) => [
+      { ...own, imageUriNormalBack: own['imageUriNormal'] },
+      { ...own, scryfallId: deck.cards[0].scryfallId },
+    ]);
+    await check(page.locator('.chip-dfc-badge').first(), 'printing');
+  });
+  test('tile finish menu', async ({ page, context }) => {
+    await routeFixtures(page);
+    await serve(page, { rows: [signetRow({ ...NONE, quantity: 1 })], writes: [] });
+    await servePrintings(page);
+    await openRoute(page, context, {
+      id: 'binder',
+      path: '/collection/' + BINDER,
+      ready: '.card-wrap',
+      signedIn: true,
+    });
+    await page.locator('.card-open').first().focus();
+    await check(page.locator('.card-bottom .fc-add-trigger').first(), 'finish');
+  });
+
+  const deckButtons = {
+    Format: '.format-btn',
+    Singleton: '.cp-check.bad-singleton',
+    Legality: '.cp-check.bad-banned',
+    Identity: '.cp-check.bad-color-id',
+    Bracket: '.cp-bracket',
+    Grid: '.cgf-menu-btn',
+    AddCards: '.vbar-add-btn',
+    Stats: '.tool-btn[title="Stats"]',
+    Commander: '.tool-btn--cmdr',
+    Mana: '.tool-btn--mana',
+    Refine: '.tool-btn--refine',
+    Suggest: '.tool-btn--suggest',
+    Keep: '.rf-keep',
+    Suggestions: '.sugg-chip[aria-pressed]',
+    Build: '.build-toggle',
+  };
+  for (const [name, selector] of Object.entries(deckButtons))
+    test('deck ' + name, async ({ page, context }) => {
+      await routeFixtures(page);
+      const [sprite, land] = deck.cards;
+      const legality = {
+        isLegal: false,
+        issues: [],
+        cards: [
+          {
+            oracleId: sprite.oracleId,
+            issues: ['TooManyCopies', 'Banned', 'ColorIdentity'],
+            outsideColors: ['U'],
+          },
+        ],
+      };
+      const commander = {
+        ...land,
+        quantity: 1,
+        cardDetails: {
+          ...land.cardDetails,
+          name: 'Tymna the Weaver',
+          cardTypes: ['Creature'],
+          supertypes: ['Legendary'],
+        },
+      };
+      await page.route('**/api/decks/' + deck.id, (r) =>
+        r.fulfill({
+          json: {
+            ...deck,
+            format: 'commander',
+            commanderOracleId: commander.oracleId,
+            cards: [commander, sprite],
+            legality,
+          },
+        }),
+      );
+      await page.route('**/api/decks/mana-tune', (r) =>
+        r.fulfill({ json: { advice: [], landSuggestions: [] } }),
+      );
+      await openRoute(page, context, {
+        id: 'commander-deck',
+        path: '/deck/' + deck.id,
+        ready: '.tool-btn--cmdr',
+        signedIn: true,
+      });
+      if (name === 'Grid') await phone(page);
+      if (
+        name === 'Build' &&
+        !(await page.locator('app-card-grid-filters .build-toggle').isVisible())
+      )
+        await page.locator('.cgf-menu-btn').click();
+      if (name === 'Bracket') await page.locator('.tool-btn--cmdr:visible').first().click();
+      if (name === 'Keep') {
+        await page.route('**/api/decks/*/ai-refine', (r) =>
+          r.fulfill({
+            json: { deckSizeBefore: 5, swaps: [{ out: 'Island', in: 'Swamp', why: 'Mana' }] },
+          }),
+        );
+        await page.locator('.tool-btn--refine:visible').first().click();
+        await page.locator('.rf-intro button').click();
+      }
+      if (name === 'Suggestions') {
+        const row = {
+          card: sprite.cardDetails,
+          scryfallId: sprite.scryfallId,
+          name: sprite.cardDetails.name,
+          score: 82,
+          reason: 'Flash',
+        };
+        const lists = { latestSet: [row], topSynergy: [row], gameChangers: [row] };
+        await page.route('**/api/decks/suggestions/stream', (r) =>
+          r.fulfill({
+            contentType: 'text/event-stream',
+            body: 'event: final\ndata: ' + JSON.stringify(lists) + '\n\n',
+          }),
+        );
+        await page.route('**/api/cards/candidates*', (r) =>
+          r.fulfill({
+            json: { total: 1, cards: [{ ...row, setCode: 'dsk', setName: 'Duskmourn' }] },
+          }),
+        );
+        await page.route('**/api/decks/synergy/batch', (r) => r.fulfill({ json: [] }));
+        await page.locator('.tool-btn--suggest:visible').first().click();
+        await page.locator('.sugg-generate-btn').click();
+        await page.locator('.sugg-more-btn').first().click();
+      }
+      await check(page.locator(selector + ':visible').first(), name);
+    });
+
+  for (const findings of [false, true])
+    test(findings ? 'builder findings' : 'builder colour', async ({ page, context }) => {
+      await routeFixtures(page);
+      if (findings)
+        await page.addInitScript((user) => {
+          const assessment = {
+            verdict: 'Review',
+            facts: { colorSources: [] },
+            findings: [{ area: 'Mana', severity: 'low', finding: 'Add lands' }],
+          };
+          const plan = {
+            commanderName: 'Tymna',
+            commanderOracleId: 'tymna',
+            cards: [],
+            assessment,
+          };
+          const draft = {
+            version: 1,
+            brief: '',
+            colors: [],
+            bracket: 2,
+            ownedOnly: false,
+            step: 'plan',
+            suggestions: [],
+            picked: null,
+            plan,
+            saveAttemptDeckId: null,
+            stageLabel: '',
+            stageStep: 0,
+          };
+          localStorage.setItem(
+            'compleat.draft.v1.' + user + '.builder.current',
+            JSON.stringify(draft),
+          );
+        }, FIXTURE_USER);
+      const ready = findings ? '.ab-assess-toggle' : '.ab-color';
+      await openRoute(page, context, { id: 'builder', path: '/deck/build', ready, signedIn: true });
+      await check(page.locator(ready).first(), findings ? 'findings' : 'builder-color');
+    });
+  test('long tile name', async ({ page, context }) => {
+    await openScreen(page, context, 'binders', { worstCase: true });
+    await phone(page);
+    await textScale(page, 2);
+    await check(page.locator('.name-toggle').first(), 'name');
+  });
+
+  test('deck privacy', async ({ page, context }) => {
+    await routeFixtures(page);
+    for (const path of ['account/sessions', 'safety/hidden', 'safety/blocks'])
+      await page.route('**/api/' + path, (r) => r.fulfill({ json: [] }));
+    await page.route('**/api/account/deck-privacy', (r) =>
+      r.fulfill({ json: { hideProfileDecks: r.request().method() === 'PUT' } }),
+    );
+    await openRoute(page, context, {
+      id: 'privacy',
+      path: '/account/security',
+      ready: '#deck-privacy',
+      signedIn: true,
+    });
+    await check(page.locator('#deck-privacy'), 'privacy');
+  });
+});

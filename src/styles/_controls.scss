@@ -89,12 +89,12 @@
 /// system selection pair marks it instead. Its colours are all system ones, so they are kept
 /// as written: left to forced colours the label gets a Canvas backplate and reads as a white
 /// block on the Highlight fill. Include it under the class or attribute that marks the choice.
-@mixin ctl-chosen-forced {
+@mixin ctl-chosen-forced($priority: null) {
   @media (forced-colors: active) {
     forced-color-adjust: none;
-    background: Highlight;
-    border-color: Highlight;
-    color: HighlightText;
+    background: Highlight #{$priority};
+    border-color: Highlight #{$priority};
+    color: HighlightText #{$priority};
 
     @include ctl-chosen-forced-kept;
   }
@@ -167,10 +167,77 @@
   }
 }
 
-/// The on state: accent fill. A button reaches it through `aria-pressed='true'` (or, as a
-/// radio, `aria-checked='true'`); a control
-/// that marks its choice with a class of its own (the shared filter chips' `.is-active`)
-/// includes this under that class.
+/// Open disclosures and independent toggles (#776). Emit once globally, including
+/// buttons outside ctl-button. The state must beat component-scoped hover and
+/// primary variants regardless of Angular's style injection order. Only paint
+/// is important. The inset stroke also marks borderless buttons without reflow.
+@mixin ctl-open-states {
+  button:is([aria-expanded='true'], [aria-pressed='true']) {
+    --open-tint: var(--accent-20);
+    --open-edge: var(--accent);
+    --open-ink: var(--on-accent);
+
+    @include can-hover {
+      &:hover:not(:disabled):not([aria-disabled='true']) {
+        --open-tint: var(--accent-30);
+      }
+    }
+
+    // The violation's own ink identifies the problem even while its list is open.
+    &.cp-check {
+      --open-ink: var(--check-ink);
+      --open-edge: var(--check-ink);
+      --open-tint: var(--bg-void);
+
+      @include can-hover {
+        &:hover:not(:disabled):not([aria-disabled='true']) {
+          --open-tint: var(--bg-raised);
+        }
+      }
+    }
+
+    > :is(.format-caret, .cp-check-caret) {
+      transform: rotate(180deg);
+    }
+
+    // Dim secondary ink is too faint on the stronger hover tint.
+    > .asm-label,
+    > .col-text-qty,
+    > .account-caret {
+      color: inherit;
+    }
+
+    // Paint the small face, never the transparent touch area over the picture.
+    &.tile-select > i,
+    &.chip-dfc-badge > .chip-dfc-glyph {
+      --open-surface: linear-gradient(var(--open-tint), var(--open-tint)) var(--bg-void);
+    }
+
+    &:not(.tile-select, .chip-dfc-badge, .fx-toggle),
+    &.tile-select > i,
+    &.chip-dfc-badge > .chip-dfc-glyph,
+    &.fx-toggle > .fx-toggle-pill {
+      background: var(--open-surface, var(--open-tint)) !important;
+      border-color: var(--open-edge) !important;
+      color: var(--open-ink) !important;
+      box-shadow: inset 0 0 0 2px var(--open-edge) !important;
+
+      @include ctl-chosen-forced('!important');
+      @media (forced-colors: active) {
+        box-shadow: none !important;
+      }
+    }
+
+    @media (forced-colors: active) {
+      // The selection reset clears child fills. These bars draw the menu's X.
+      > .nav-toggle-bar {
+        background: HighlightText;
+      }
+    }
+  }
+}
+
+/// Solid selection for radios and switches.
 @mixin ctl-on {
   background: var(--accent);
   border-color: var(--accent);
@@ -179,11 +246,7 @@
   @include ctl-chosen-forced;
 }
 
-/// `ctl-on` on a `ctl-button`, kept under the mouse. The frame's hover surface would hide the
-/// state the click just set (the collection's Select, MtgEngine#367). The darker accent marks
-/// the hover, with the edge kept at --accent for 3:1, as in the primary variant. A button's
-/// `aria-pressed` wears it; a framed `role='switch'` (the life counter's Face across) includes
-/// it under its own on-state.
+/// Keep a solid selection visible under the pointer.
 @mixin ctl-on-kept {
   @include ctl-on;
 
@@ -199,7 +262,7 @@
 
 /// A button. `$variant`: default, primary (accent fill), danger, or quiet (text only —
 /// allowed only inside a popover, sheet or dialog, never as the action in a bar).
-/// On: `aria-pressed='true'` for a toggle, or `aria-checked='true'` for a `role='radio'`
+/// On: ctl-open-states for a toggle, or `aria-checked='true'` for a `role='radio'`
 /// option in a one-of-N group (MtgEngine#588). Loading: `.is-loading` hides the label's icon
 /// behind a spinner and keeps the width (the content stays in flow, only invisible).
 @mixin ctl-button($variant: default) {
@@ -216,7 +279,6 @@
 
   @include ctl-button-variant($variant);
 
-  &[aria-pressed='true'],
   &[role='radio'][aria-checked='true'] {
     @include ctl-on-kept;
   }
@@ -423,10 +485,6 @@
   // The label clips its overflow to an ellipsis, so at the frame's line-height of 1 it cut
   // the descenders off "No grouping". A taller line box keeps them inside the clip.
   line-height: 1.25;
-
-  &.is-open {
-    border-color: var(--ctl-border-hover);
-  }
 }
 
 /// A segmented control. Markup: a `role='radiogroup'` (or tablist) host holding the option

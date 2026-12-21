@@ -22,11 +22,6 @@
       color: var(--text-primary);
     }
   }
-
-  &[aria-expanded='true'] {
-    background: var(--ctl-hover);
-    color: var(--text-primary);
-  }
 }
 
 // Re-parented to <body>; the component places and sizes it in viewport coordinates.

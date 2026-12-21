@@ -63,9 +63,13 @@
       [disabled]="busy()"
       (click)="togglePrivacy()"
     >
-      {{
-        privacy() ? 'Decks hidden from profile — show decks' : 'Decks shown on profile — hide decks'
-      }}
+      <span class="ctl-toggle-label" data-reserve="Decks hidden from profile — show decks">
+        <span>{{
+          privacy()
+            ? 'Decks hidden from profile — show decks'
+            : 'Decks shown on profile — hide decks'
+        }}</span>
+      </span>
     </button>
   </section>
 </div>

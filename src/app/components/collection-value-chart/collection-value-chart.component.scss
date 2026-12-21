@@ -33,10 +33,6 @@
   font-size: calc(14px * var(--text-scale, 1));
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
-
-  &[aria-pressed='true'] {
-    color: var(--accent-text);
-  }
 }
 
 .value-error,

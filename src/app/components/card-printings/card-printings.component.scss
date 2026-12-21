@@ -243,11 +243,6 @@
     color var(--dur-hover) var(--ease-out),
     border-color var(--dur-hover) var(--ease-out);
 
-  [aria-pressed='true'] > & {
-    color: var(--accent-text);
-    border-color: var(--gold);
-  }
-
   @include can-hover {
     .chip-dfc-badge:hover > & {
       border-color: var(--gold);

@@ -356,6 +356,7 @@
             >
               <span class="cp-check-icon"><i class="bi bi-x-lg" aria-hidden="true"></i></span>
               {{ check.label }} ({{ check.count }})
+              <i class="bi bi-chevron-down cp-check-caret" aria-hidden="true"></i>
             </button>
             <ng-template #passingCheck>
               <span class="cp-check ok">
@@ -376,10 +377,15 @@
             class="add-btn vbar-add-btn"
             appNeedsConnection
             [class.is-active]="showSearchPanel"
+            [attr.aria-expanded]="showSearchPanel"
             (click)="onAddCardsClick()"
           >
             <i class="bi" [class.bi-x]="showSearchPanel" [class.bi-plus]="!showSearchPanel"></i>
-            {{ showSearchPanel ? 'Close' : commanderSearchMode ? 'Add Commander' : 'Add Cards' }}
+            <span class="ctl-toggle-label" data-reserve="Add Cards">
+              <span>{{
+                showSearchPanel ? 'Close' : commanderSearchMode ? 'Add Commander' : 'Add Cards'
+              }}</span>
+            </span>
           </button>
         </div>
         <div class="vbar-row vbar-legend-row" *ngIf="hasCommanderViolations(deck)">
@@ -755,7 +761,12 @@
         <p class="empty-sub" *ngIf="activeBoard === 'maybe'">
           Switch to the Maybeboard tab in the search panel to add cards here.
         </p>
-        <button class="add-btn-primary" appNeedsConnection (click)="toggleSearchPanel()">
+        <button
+          class="add-btn-primary"
+          appNeedsConnection
+          [attr.aria-expanded]="showSearchPanel"
+          (click)="toggleSearchPanel()"
+        >
           + Add Cards
         </button>
       </div>
@@ -1848,6 +1859,7 @@
     <button
       class="tool-btn"
       [class.is-active]="showSidePanel && sideTab === 'stats'"
+      [attr.aria-expanded]="showSidePanel && sideTab === 'stats'"
       (click)="openSidePanel('stats')"
       title="Stats"
     >
@@ -1856,6 +1868,7 @@
     <button
       class="tool-btn tool-btn--cmdr"
       [class.is-active]="showSidePanel && sideTab === 'commander'"
+      [attr.aria-expanded]="showSidePanel && sideTab === 'commander'"
       [class.is-bumped]="commanderBumped"
       (click)="openSidePanel('commander')"
       title="Commander"
@@ -1865,6 +1878,7 @@
     <button
       class="tool-btn tool-btn--mana"
       [class.is-active]="showManaSuggestPanel"
+      [attr.aria-expanded]="showManaSuggestPanel"
       (click)="toggleManaSuggestPanel()"
       title="Mana analysis"
     >
@@ -1874,6 +1888,7 @@
       class="tool-btn tool-btn--suggest"
       appNeedsConnection
       [class.is-active]="showSuggestionsPanel"
+      [attr.aria-expanded]="showSuggestionsPanel"
       (click)="toggleSuggestionsPanel()"
       title="Card suggestions"
     >
@@ -1883,6 +1898,7 @@
       class="tool-btn tool-btn--refine"
       appNeedsConnection
       [class.is-active]="showRefinePanel"
+      [attr.aria-expanded]="showRefinePanel"
       (click)="toggleRefinePanel()"
       title="Refine deck"
     >

@@ -27,10 +27,6 @@ button:not(.ctl-switch, .search-mode) {
   &:hover {
     background: var(--bg-hover);
   }
-  &[aria-pressed='true'] {
-    background: rgb(184 0 224 / 20%);
-    color: var(--accent-text);
-  }
 }
 // Icon, word and badge on one line: Filters' own look.
 @mixin filters-whole {
