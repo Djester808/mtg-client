@@ -163,12 +163,29 @@ describe('deck drawer focus', () => {
       ['a select', '<select></select>'],
       ['a dialog opened from the drawer', '<div role="dialog"><button>ok</button></div>'],
       ['a menu', '<div role="menu"><button>item</button></div>'],
+      ['a confirm (alertdialog)', '<div role="alertdialog"><button>cancel</button></div>'],
+      ['a list box', '<div role="listbox"><button role="option">one</button></div>'],
+      [
+        'an open select menu, on its trigger',
+        '<button role="combobox" aria-haspopup="listbox" aria-expanded="true">x</button>',
+      ],
     ] as const)
       it(`is false for Escape in ${name}`, () => {
         const holder = q('.side-panel').appendChild(document.createElement('div'));
         holder.innerHTML = html;
         const target = holder.querySelector<HTMLElement>('input,textarea,select,button')!;
         expect(closesDrawer(key('Escape', target))).toBeFalse();
+      });
+
+    // An expanded section is not a popup: only a trigger whose popup is open keeps Escape.
+    for (const [name, attrs] of [
+      ['a closed select menu', 'aria-haspopup="listbox" aria-expanded="false"'],
+      ['an expanded disclosure', 'aria-expanded="true"'],
+    ] as const)
+      it(`is true for Escape on ${name}`, () => {
+        const holder = q('.side-panel').appendChild(document.createElement('div'));
+        holder.innerHTML = `<button ${attrs}>x</button>`;
+        expect(closesDrawer(key('Escape', holder.querySelector('button')!))).toBeTrue();
       });
 
     it('is true when the target is not an element', () => {

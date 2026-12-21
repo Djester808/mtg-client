@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, fonts, openRoute, settle, test } from './support/kit';
+import { expect, fonts, openRoute, routeFixtures, settle, test } from './support/kit';
 
 // MtgEngine#660: closing a deck drawer dropped keyboard focus on <body>, so the person who closed
 // Stats with its close button had to Tab in from the top of the page. Focus now goes back to the
@@ -127,4 +127,53 @@ test('Escape in a field inside a drawer leaves the drawer open', async ({ page, 
   await page.keyboard.press('Escape');
   await expect(page.locator('.tool-btn--suggest:visible').first()).toHaveClass(/is-active/);
   expect(await focused(page)).toBe('INPUT');
+});
+
+// Escape closes the innermost layer only. Each layer below opens inside or over a drawer and
+// closes on Escape itself; the drawer under it stays open.
+test.describe('Escape in a layer over a drawer closes that layer, not the drawer', () => {
+  const commander = DRAWERS[1];
+  const drawerOpen = (page: Page) =>
+    expect(page.locator(`${commander.opener}:visible`).first()).toHaveClass(/is-active/);
+
+  test('an open select menu (Second commander)', async ({ page, context }) => {
+    await openDeck(page, context);
+    await open(page, commander);
+    const combo = page.locator('app-secondary-commander [role="combobox"]:visible');
+    await combo.focus();
+    await page.keyboard.press('ArrowDown');
+    // The list is lifted out to <body> while it is open; focus stays on the combobox.
+    const list = page.locator('[role="listbox"]');
+    await expect(list).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await drawerOpen(page);
+    await expect(combo).toBeFocused();
+  });
+
+  test('the Remove commander confirm', async ({ page, context }) => {
+    await openDeck(page, context);
+    await open(page, commander);
+    await page.locator('button[title="Remove commander"]:visible').first().click();
+    const confirm = page.locator('[role="alertdialog"]');
+    await expect(confirm).toBeVisible();
+    await expect.poll(() => confirm.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(confirm).toHaveCount(0);
+    await drawerOpen(page);
+  });
+
+  test('the card modal opened from the drawer', async ({ page, context }) => {
+    await routeFixtures(page);
+    await page.route('**/api/explore/commanders/**', (r) => r.fulfill({ status: 404, body: '' }));
+    await openDeck(page, context);
+    await open(page, commander);
+    await page.locator('.cp-detail-btn-overlay:visible').first().click();
+    const modal = page.locator('app-card-modal [role="dialog"]');
+    await expect(modal).toBeVisible();
+    await expect.poll(() => modal.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+    await drawerOpen(page);
+  });
 });

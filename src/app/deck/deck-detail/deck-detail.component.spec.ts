@@ -4663,6 +4663,20 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
     });
   }
 
+  it('Escape that closes a drawer keeps the free board selection; Escape on the board clears it', () => {
+    openFocused('.tool-btn[title="Stats"]');
+    const component = fixture.componentInstance;
+    component.viewMode = 'free';
+    component.selectedFreeColId = 'col';
+    const escape = () =>
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    close().dispatchEvent(escape());
+    expect(component.showSidePanel).toBeFalse();
+    expect(component.selectedFreeColId).withContext('after Escape in the drawer').toBe('col');
+    document.body.dispatchEvent(escape());
+    expect(component.selectedFreeColId).withContext('after Escape on the board').toBeNull();
+  });
+
   it('Escape in a field inside the drawer leaves the drawer open', () => {
     openFocused('.tool-btn[title="Stats"]');
     const field = close().parentElement!.appendChild(document.createElement('input'));

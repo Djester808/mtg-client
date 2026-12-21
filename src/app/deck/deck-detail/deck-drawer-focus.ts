@@ -31,14 +31,30 @@ export function focusIsInDrawer(host: HTMLElement, drawer: DeckDrawer): boolean 
 }
 
 /**
+ * Where Escape belongs to something inside the drawer: a field clears or cancels with it, and a
+ * dialog, menu or list closes with it. An open select menu keeps focus on its trigger
+ * (`aria-expanded`) and lifts its list out to `<body>`, and it hears Escape on the document,
+ * after the drawer, so the trigger is what says the key is the menu's.
+ */
+const OWNS_ESCAPE = [
+  'input',
+  'textarea',
+  'select',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[aria-haspopup][aria-expanded="true"]',
+].join(', ');
+
+/**
  * Whether this key press, inside a drawer, is the user asking to close it. Escape that
- * something inside already used (a menu, a dialog opened from the drawer) is not, and neither
- * is Escape in a field, where it is the field's to clear or cancel.
+ * something inside already used, or that belongs to a field or an open popup inside it, is not.
  */
 export function closesDrawer(event: Event): boolean {
   if ((event as KeyboardEvent).key !== 'Escape' || event.defaultPrevented) return false;
   const target = event.target instanceof Element ? event.target : null;
-  return !target?.closest('input, textarea, select, [role="dialog"], [role="menu"]');
+  return !target?.closest(OWNS_ESCAPE);
 }
 
 /**

@@ -900,7 +900,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (this.viewMode !== 'free') return;
     if (event.key === 'Escape') {
-      this.clearFreeColSelection();
+      // A drawer that closed on this Escape used it (onDrawerKeydown).
+      if (!event.defaultPrevented) this.clearFreeColSelection();
       return;
     }
     if (event.key !== 'Delete' && event.key !== 'Backspace') return;
@@ -2399,9 +2400,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     if (hadFocus) returnFocusFromDrawer(host, drawer);
   }
 
-  /** Escape inside a drawer closes it, unless something inside it already took the key. */
+  /**
+   * Escape inside a drawer closes it, unless something inside it owns the key. The drawer marks
+   * the key used, so the board's own Escape (free view's selection) leaves it be.
+   */
   onDrawerKeydown(event: Event, drawer: DeckDrawer): void {
-    if (closesDrawer(event)) this.closeDrawer(drawer);
+    if (!closesDrawer(event)) return;
+    event.preventDefault();
+    this.closeDrawer(drawer);
   }
 
   openSidePanel(tab: 'stats' | 'commander'): void {
