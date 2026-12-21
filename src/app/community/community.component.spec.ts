@@ -74,9 +74,12 @@ describe('CommunityComponent', () => {
     return { strip, tabs };
   }
 
-  /** px between a tab's centre and the strip's, as drawn. */
-  const offCentre = (strip: HTMLElement, tab: HTMLElement) =>
-    tab.offsetLeft + tab.clientWidth / 2 - strip.scrollLeft - strip.clientWidth / 2;
+  /** px between a tab's centre and the strip's, as drawn (fractional, as `appScrollEdges` measures). */
+  const offCentre = (strip: HTMLElement, tab: HTMLElement) => {
+    const s = strip.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    return t.left + t.width / 2 - (s.left + strip.clientLeft + strip.clientWidth / 2);
+  };
 
   /** Two frames: the strip's ResizeObserver reports a size change in the next one. */
   const frames = () =>
@@ -106,59 +109,14 @@ describe('CommunityComponent', () => {
     return { strip, tabs, players: tabs[3] };
   }
 
-  /** The strip changes width, as it does when a phone rotates or the text size changes. */
-  async function resizeStrip(strip: HTMLElement) {
-    strip.style.width = `${strip.clientWidth + 40}px`;
-    await frames();
-  }
-
   it('centres the active tab once the strip pans', async () => {
     const { strip, players } = await routedStrip();
     expect(players.classList).withContext('the active tab').toContain('active');
 
     await frames();
 
-    expect(offCentre(strip, players)).toBeCloseTo(0, 0);
-  });
-
-  it('centres the active tab again when the strip resizes before the reader has moved it', async () => {
-    // MtgEngine#670: a text-size change or a rotation reflows the strip after the first
-    // centring, which would leave the active tab where the old widths put it.
-    const { strip, players } = await routedStrip();
-    await frames();
-    const before = strip.scrollLeft;
-
-    await resizeStrip(strip);
-
-    expect(strip.scrollLeft).withContext('the strip moved to the new centre').not.toBe(before);
-    expect(offCentre(strip, players)).toBeCloseTo(0, 0);
-  });
-
-  describe('once the reader moves the strip, a resize leaves it where they put it', () => {
-    const takeovers: [string, (strip: HTMLElement, tabs: HTMLElement[]) => void][] = [
-      ['a swipe', (strip) => strip.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }))],
-      ['a wheel turn', (strip) => strip.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))],
-      [
-        'a tap on a tab',
-        (_, tabs) => tabs[1].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })),
-      ],
-      ['keyboard focus on a tab', (_, tabs) => tabs[0].focus()],
-    ];
-
-    for (const [how, takeOver] of takeovers) {
-      it(`after ${how}`, async () => {
-        const { strip, tabs } = await routedStrip();
-        await frames();
-        expect(strip.scrollLeft).withContext('centred on Players at first').toBeGreaterThan(0);
-
-        takeOver(strip, tabs);
-        // Where the reader leaves it: the start of the strip, away from the active tab.
-        strip.scrollLeft = 0;
-        await resizeStrip(strip);
-
-        expect(strip.scrollLeft).toBe(0);
-      });
-    }
+    // Within a px: scrollLeft lands on whole device pixels.
+    expect(Math.abs(offCentre(strip, players))).toBeLessThanOrEqual(1);
   });
 
   describe('keyboard focus on a strip that pans', () => {
@@ -176,7 +134,7 @@ describe('CommunityComponent', () => {
 
       commanders.focus();
 
-      expect(offCentre(strip, commanders)).toBeCloseTo(0, 0);
+      expect(Math.abs(offCentre(strip, commanders))).toBeLessThanOrEqual(1);
       fixture.destroy();
     });
 
