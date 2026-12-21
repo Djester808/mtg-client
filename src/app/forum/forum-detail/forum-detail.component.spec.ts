@@ -119,6 +119,19 @@ describe('ForumDetailComponent — cardCount', () => {
   });
 });
 
+// ── getCurveData ──────────────────────────────────────────────────────────────
+
+describe('ForumDetailComponent — getCurveData', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  // The chart's palette is for categories; the curve's bars are one series (MtgEngine#730).
+  it('draws every bar of the curve in the accent', async () => {
+    const { component } = await setup();
+    const colours = component.getCurveData(makePost()).map((bar) => bar.color);
+    expect(colours).toEqual(Array(7).fill('var(--accent)'));
+  });
+});
+
 // ── totalCards ────────────────────────────────────────────────────────────────
 
 describe('ForumDetailComponent — totalCards', () => {

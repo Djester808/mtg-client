@@ -23,6 +23,7 @@ export const test = base.extend<{ api: ApiLedger }>({
 export { expect } from '@playwright/test';
 
 export { capture, tokenDump, type ElementTokens } from './capture';
+export { COMMANDER_PAGE, COMMANDER_ROUTE, routeCommanderPage } from './commander-page';
 export {
   DIALOG_NAMES,
   openDialog,
@@ -31,6 +32,7 @@ export {
   type DialogName,
   type Screen,
 } from './dialogs';
+export { faintInks, readInk, type Ink } from './ink';
 export {
   noClippedControls,
   noCutText,

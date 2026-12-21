@@ -7,8 +7,10 @@ import {
   OnChanges,
   OnDestroy,
   SimpleChanges,
+  inject,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, DOCUMENT } from '@angular/common';
+import { motionReduced } from '../../shared/reorder-motion.directive';
 import {
   Chart,
   DoughnutController,
@@ -73,9 +75,10 @@ export interface PieSlice {
       }
       .pc-legend-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 7px;
-        font-size: calc(11px * var(--text-scale, 1));
+        gap: 0 var(--space-2);
+        font-size: calc(var(--type-min) * var(--text-scale, 1));
         animation: pc-fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
         animation-delay: calc(var(--i, 0) * 45ms);
       }
@@ -90,22 +93,26 @@ export interface PieSlice {
         height: 8px;
         border-radius: 2px;
         flex-shrink: 0;
+        /* Forced colours leave the canvas's arcs as painted, so their key keeps its colours too. */
+        forced-color-adjust: none;
       }
       .pc-ms {
         font-size: calc(14px * var(--text-scale, 1));
         flex-shrink: 0;
       }
       .pc-label {
+        /* Read whole: a long label wraps between words. Where one word and the share do not fit
+           a line together ("Planeswalkers" at 200% text), the share drops under it, and only a
+           word wider than the legend, less its dot and the gap, breaks. */
         flex: 1;
+        max-width: calc(100% - 8px - var(--space-2));
+        overflow-wrap: break-word;
         color: var(--text-dim);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: calc(10px * var(--text-scale, 1));
       }
       .pc-pct {
-        font-size: calc(10px * var(--text-scale, 1));
+        margin-left: auto;
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
         color: var(--text-primary);
       }
     `,
@@ -115,6 +122,7 @@ export class PieChartComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() slices: PieSlice[] = [];
   @ViewChild('canvas') canvasRef!: ElementRef<HTMLCanvasElement>;
 
+  private readonly document = inject(DOCUMENT);
   private chart: Chart | null = null;
   /** Content signature of the last-rendered slices; see ngOnChanges. */
   private renderedSig = '';
@@ -191,13 +199,11 @@ export class PieChartComponent implements AfterViewInit, OnChanges, OnDestroy {
       responsive: true,
       maintainAspectRatio: true,
       cutout: '40%',
-      // Sweep the arcs in on creation, close to the app's shared decelerating ease.
-      animation: {
-        animateRotate: true,
-        animateScale: false,
-        duration: 650,
-        easing: 'easeOutQuint',
-      },
+      // Sweep the arcs in on creation, close to the app's shared decelerating ease. The canvas is
+      // out of reach of the stylesheet's reduced-motion rule, so it asks for itself.
+      animation: motionReduced(this.document)
+        ? false
+        : { animateRotate: true, animateScale: false, duration: 650, easing: 'easeOutQuint' },
       plugins: {
         legend: { display: false },
         tooltip: {
