@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fonts, sweep as sweepSettled } from './support/kit';
 import { DEJAVU_200, setLook, type Look } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
@@ -426,6 +427,43 @@ for (const { step, width, scale, shown } of STEPS)
     ]);
   });
 
+/**
+ * Scrolls the board until the row and the bar pin, and measures both as the next painted frame
+ * draws them: inside the first ResizeObserver delivery for the row. The row's own
+ * HeightVarDirective observer is older, and observers are notified in the order they were made,
+ * so by then it has written `--deck-head-h` for this layout; the frame paints after both.
+ * Counting frames was not enough: on CI the row had wrapped to 118.6 px and `--deck-head-h`
+ * still said 74 px two frames later, and it caught up only after the measurement
+ * (MtgEngine#620). Returns the row's height and the offset beside the gap, so a failure says
+ * which of the two was wrong.
+ */
+function pinnedBands(page: Page): Promise<{ row: number; offset: string; gap: number }> {
+  return page.evaluate(() => {
+    const area = document.querySelector<HTMLElement>('.groups-area')!;
+    const row = document.querySelector<HTMLElement>('.board-row')!;
+    // Enough board to scroll the bands to their pinned places.
+    area.style.paddingBottom = '3000px';
+    area.scrollTop = 800;
+    return new Promise((done, fail) => {
+      const observer = new ResizeObserver(() => {
+        clearTimeout(timer);
+        observer.disconnect();
+        const box = row.getBoundingClientRect();
+        const bar = document.querySelector('app-card-grid-filters')!.getBoundingClientRect();
+        const offset = row.parentElement!.style.getPropertyValue('--deck-head-h') || 'unset';
+        area.scrollTop = 0;
+        area.style.paddingBottom = '';
+        done({ row: box.height, offset, gap: bar.top - box.bottom });
+      });
+      const timer = setTimeout(() => {
+        observer.disconnect();
+        fail(new Error('the board row got no ResizeObserver delivery in 5 s'));
+      }, 5_000);
+      observer.observe(row);
+    });
+  });
+}
+
 // From $bp-nav up the row and the filter bar both pin while the board scrolls. The bar's offset
 // is the row's measured height, so a row wrapped by large text is never slid under the bar.
 test('deck page: scrolled, the pinned filter bar sits below the pinned board row', async ({
@@ -435,28 +473,21 @@ test('deck page: scrolled, the pinned filter bar sits below the pinned board row
   test.skip(info.project.name !== 'desktop-1280', 'the pinned layout is a desktop one');
   await openDeck(page, context);
   const failures: string[] = [];
-  for (const width of [900, 1100, 1280, 1920])
-    for (const font of FONTS)
-      for (const scale of SCALES) {
-        await resize(page, { width, height: 800 });
-        await setLook(page, { font, scale });
-        const gap = await page.evaluate(async () => {
-          const area = document.querySelector<HTMLElement>('.groups-area')!;
-          // Enough board to scroll the bands to their pinned places.
-          area.style.paddingBottom = '3000px';
-          area.scrollTop = 800;
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          const row = document.querySelector('.board-row')!.getBoundingClientRect();
-          const bar = document.querySelector('app-card-grid-filters')!.getBoundingClientRect();
-          area.scrollTop = 0;
-          area.style.paddingBottom = '';
-          return bar.top - row.bottom;
-        });
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    await sweepSettled(page, {
+      widths: [900, 1100, 1280, 1920],
+      scales: [1, 2],
+      height: 800,
+      each: async ({ where }) => {
+        const { row, offset, gap } = await pinnedBands(page);
         if (gap < -0.5)
           failures.push(
-            `${width}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: bar ${-gap}px over the row`,
+            `${where}, ${face}: bar ${-gap}px over the row (row ${row}px, --deck-head-h ${offset})`,
           );
-      }
+      },
+    });
+  }
   expect(failures).toEqual([]);
 });
 
