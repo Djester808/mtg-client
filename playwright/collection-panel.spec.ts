@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 import { resize } from './support/sweep';
 
 // The collection's filter panel on a phone (MtgEngine#369, mtg-client#95). Its controls are
@@ -685,7 +686,7 @@ async function expectSelectedColourMarked(page: Page): Promise<void> {
   await green.click();
   await expect(green).toHaveAttribute('aria-pressed', 'true');
   // Read the settled colours, not a frame of the 150 ms border and fill transition.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settle(panel);
   // The ring and the fill are drawn by the chip's disc, its ::after.
   const disc = (name: string) =>
     panel.getByRole('button', { name, exact: true }).evaluate((e) => {
@@ -718,7 +719,7 @@ async function expectSelectedColourMarked(page: Page): Promise<void> {
   const three = panel.getByRole('button', { name: '3', exact: true });
   await three.click();
   await expect(three).toHaveAttribute('aria-pressed', 'true');
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settle(panel);
   const [value, rest] = [await disc('3'), await disc('4')];
   const ink = await three.evaluate((e) => getComputedStyle(e).color);
   expect

@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { openRoute } from './support/open-route';
 import { setLook } from './support/look';
 import { settle } from './support/settle';
@@ -21,12 +21,31 @@ interface Host {
   route: string;
   /** The field this page must draw, so a selector that finds none cannot pass. */
   field: string;
+  /**
+   * Whether a request is the one a typed value sends once its debounce runs out, on a page that
+   * takes the field away until the answer lands (the commanders list hides its filter row while
+   * it reloads). The field is measured after that answer, not in the gap (MtgEngine#624). The
+   * match names the value, so an earlier reload still in flight is not taken for this one.
+   */
+  reloads?: (url: URL, value: string) => boolean;
 }
+
+/** How long a typed value's reload may take to answer before the test fails on it. */
+const RELOAD_MS = 10_000;
 
 const HOSTS: Host[] = [
   { name: 'home', route: 'home', field: 'app-home .search-input' },
   { name: 'community decks', route: 'forum', field: 'app-forum-list .si-input' },
-  { name: 'commanders', route: 'commanders', field: 'app-commander-list .si-input' },
+  {
+    name: 'commanders',
+    route: 'commanders',
+    field: 'app-commander-list .si-input',
+    // An empty field reloads the ranking; a typed name searches (commanders-api.service.ts).
+    reloads: (url, value) =>
+      value.trim()
+        ? url.pathname === '/api/commanders/search' && url.searchParams.get('q') === value.trim()
+        : url.pathname === '/api/commanders',
+  },
   { name: 'players', route: 'players', field: 'app-players-list .si-input' },
   { name: 'knowledge base', route: 'kb', field: 'app-kb .si-input' },
 ];
@@ -34,10 +53,13 @@ const HOSTS: Host[] = [
 const open = (page: Page, context: BrowserContext, host: Host) =>
   openRoute(page, context, ROUTES.find((r) => r.id === host.route)!);
 
-/** The placeholder's width against the input's content box, and what is drawn over its right edge. */
-function read(page: Page, selector: string) {
-  return page.evaluate((sel) => {
-    const input = document.querySelector<HTMLInputElement>(sel)!;
+/**
+ * The placeholder's width against the input's content box, and what is drawn over its right edge.
+ * Read through the locator, which waits for the field: the commanders page draws it again after
+ * a fill, and a bare querySelector in that gap found nothing (MtgEngine#624).
+ */
+function read(field: Locator) {
+  return field.evaluate((input: HTMLInputElement) => {
     const style = getComputedStyle(input);
     const box = input.getBoundingClientRect();
     const px = (v: string) => parseFloat(v) || 0;
@@ -75,7 +97,7 @@ function read(page: Page, selector: string) {
       covers,
       overflow: document.documentElement.scrollWidth - window.innerWidth,
     };
-  }, selector);
+  });
 }
 
 for (const host of HOSTS) {
@@ -86,13 +108,34 @@ for (const host of HOSTS) {
     await open(page, context, host);
     const input = page.locator(host.field);
     await expect(input).toBeVisible();
+    /**
+     * Types a value and, on a page that reloads for a new one, waits for the answer to that
+     * value. An unchanged value is not typed again: a fill with the same text still fires
+     * `input`, and the reload it starts would not be waited for. The wait is bounded, so a
+     * reload that never comes fails here by name instead of running out the test's time.
+     */
+    const type = async (value: string) => {
+      if ((await input.inputValue()) === value) return;
+      const reloads = host.reloads;
+      const answered = reloads
+        ? page
+            .waitForResponse((r) => reloads(new URL(r.url()), value), { timeout: RELOAD_MS })
+            .catch(() => {
+              throw new Error(
+                `${host.name}: no reload answered "${value}" within ${RELOAD_MS} ms of typing it`,
+              );
+            })
+        : undefined;
+      await input.fill(value);
+      await answered;
+    };
     for (const scale of [1, 2]) {
       await setLook(page, { font: DEJAVU, scale });
       await settle(page);
       const at = `${host.name} at ${scale * 100}%`;
 
-      await input.fill('');
-      const empty = await read(page, host.field);
+      await type('');
+      const empty = await read(input);
       if (scale === 1) {
         expect(
           empty.text,
@@ -107,14 +150,10 @@ for (const host of HOSTS) {
 
       // With a value typed the clear button joins the buttons the text must stay clear of.
       // The Commander Hub searches as you type and redraws its search field when the search
-      // lands (MtgEngine#630), so the clear button is measured after that.
-      const searched =
-        host.route === 'commanders'
-          ? page.waitForResponse((r) => r.url().includes('/api/commanders/search'))
-          : Promise.resolve(null);
-      await input.fill(LONG_VALUE);
+      // lands (MtgEngine#624, #630), so `type` waits for that search before anything is measured.
+      await type(LONG_VALUE);
       await settle(page);
-      const typed = await read(page, host.field);
+      const typed = await read(input);
       expect(typed.covers.length, `buttons drawn over the field at ${at}`).toBeGreaterThan(0);
       for (const c of typed.covers) {
         expect(
@@ -126,8 +165,6 @@ for (const host of HOSTS) {
 
       // #616: the clear button is the shared `--ctl-h` square on every host: 44 px on touch
       // or a phone, 36 px with a mouse, inside its field, with a ring when the keyboard reaches it.
-      await searched;
-      await settle(page);
       await expect(input).toHaveValue(LONG_VALUE);
       const clear = input.locator('xpath=..').getByRole('button', { name: 'Clear search' });
       const side = info.project.use.hasTouch || page.viewportSize()!.width < 640 ? 44 : 36;

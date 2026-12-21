@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { openRoute } from './open-route';
+import { settle } from './settle';
 
 type Row = Record<string, unknown> & { scryfallId: string; cardDetails: Record<string, unknown> };
 
@@ -37,7 +38,8 @@ export async function openFirstCard(
     ready: '.ct-art',
   });
   await page.locator('.ct-art .card-open').first().press('Enter');
-  await page
-    .locator('.card-modal')
-    .evaluate((modal) => Promise.all(modal.getAnimations().map((animation) => animation.finished)));
+  await page.locator('.card-modal').waitFor();
+  // The whole page, not the modal's own animations: a chip's border is still fading in when
+  // the window has arrived, and a colour read then is the transparent start (MtgEngine#618).
+  await settle(page);
 }

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openFirstCard } from './support/open-card-modal';
 import { setLook } from './support/look';
+import { settle as settleAnimations } from './support/settle';
 
 // The card modal's compact title bar (MtgEngine#490). On the full-screen sheet at large text the
 // three-row title bar scrolls away with the art, and once the art has left the sheet a one-row
@@ -51,7 +52,7 @@ const settle = (page: Page) =>
 /** Waits for the bar to show and its slide to end, so it is measured where it comes to rest. */
 async function barIn(page: Page) {
   await expect(bar(page)).toBeVisible();
-  await bar(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await settleAnimations(bar(page));
   await settle(page);
 }
 

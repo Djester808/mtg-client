@@ -375,6 +375,8 @@ test('the also-owned banner and edge keep their contrast', async ({ page, contex
   await openSerraAngel(page, context);
   const chip = page.locator('.card-modal .is-also-owned');
   await expect(chip).toHaveCount(1);
+  // The edge fades in from transparent (150 ms): read it settled, not at its start (#618).
+  await settle(chip);
   const ratios = await chip.evaluate((li) => {
     const rgba = (c: string) => {
       const m = c.match(/[\d.]+/g)!.map(Number);

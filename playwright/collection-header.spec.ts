@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { capture, fonts, noClippedControls, noHorizontalScroll, sweep } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 import { resize } from './support/sweep';
 
 // The collection header (MtgEngine#366): one row of labelled actions, Insights, Import,
@@ -29,9 +30,6 @@ async function answerDetail(page: Page): Promise<void> {
   await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
   await page.route('**/api/cards/sets', (r) => r.fulfill(json('[]')));
 }
-
-const settle = (page: Page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 
 /** Each header control on screen: its label, box and type, top to bottom, left to right. */
 function headerControls(page: Page) {
