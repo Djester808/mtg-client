@@ -693,6 +693,16 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 
 // The copies the host counts, riding beside the name as a compact count tab (MtgEngine#635).
 // Its ring needs 2 px of room from the name's last letter.
+// The name's last word and the tab move to the next line as one piece. Only a word too long
+// for the whole line still breaks, and then the tab goes under it.
+.modal-name-tail {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .modal-count {
   margin-left: var(--space-2);
   letter-spacing: 0;

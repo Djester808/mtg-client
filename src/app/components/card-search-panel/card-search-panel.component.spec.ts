@@ -1150,6 +1150,11 @@ describe('CardSearchPanelComponent — deck copies after a card change', () => {
     expect(c.countRow('a')).toEqual({ quantity: 3, quantityFoil: 5, quantityEtched: 3 });
     expect(c.deckCount('a')).toBe(11);
     expect(c.countRow('z')).toEqual({ quantity: 0, quantityFoil: 0, quantityEtched: 0 });
+    // One answer per card while the deck stands, so the tab is not handed a new row each check.
+    expect(c.deckRow('a')).toBe(c.deckRow('a'));
+    // A new deck is summed again.
+    c.deckCards = [{ ...row('m', 'a', 6), board: 'main' }];
+    expect(c.countRow('a')).toEqual({ quantity: 6, quantityFoil: 0, quantityEtched: 0 });
     // Picking a commander, the deck's count only crowds the row.
     c.commanderFilter = true;
     expect(c.countRow('a')).toBeNull();

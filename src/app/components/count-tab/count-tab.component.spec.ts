@@ -171,6 +171,64 @@ describe('CountTabComponent', () => {
       expect(tab().classList).not.toContain('is-pressed');
     }));
 
+    describe('Escape', () => {
+      const tip = () => tab().querySelector<HTMLElement>('.count-tab-tip')!;
+      const shown = () => getComputedStyle(tip()).visibility === 'visible';
+      const escape = () =>
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const tile = () => tab().parentElement!;
+
+      function holdUntilShown(): void {
+        show(counts(2, 1));
+        press('pointerdown');
+        tick(500);
+        fixture.detectChanges();
+        expect(shown()).toBeTrue();
+      }
+
+      it('puts a showing split away without moving the pointer or focus', fakeAsync(() => {
+        holdUntilShown();
+        escape();
+        fixture.detectChanges();
+        expect(shown()).toBeFalse();
+        // The hover or focus rules alone do not bring it back while the reader stays put.
+        tab().style.setProperty('--count-tab-tip', 'visible');
+        expect(shown()).toBeFalse();
+      }));
+
+      it('brings the split back once the pointer leaves the tile and returns', fakeAsync(() => {
+        holdUntilShown();
+        escape();
+        fixture.detectChanges();
+        tile().dispatchEvent(new MouseEvent('mouseleave'));
+        fixture.detectChanges();
+        tab().style.setProperty('--count-tab-tip', 'visible');
+        expect(shown()).toBeTrue();
+      }));
+
+      it('keeps the split away while focus moves inside the tile, and back once it leaves', fakeAsync(() => {
+        holdUntilShown();
+        escape();
+        fixture.detectChanges();
+        tab().style.setProperty('--count-tab-tip', 'visible');
+        tile().dispatchEvent(new FocusEvent('focusout', { relatedTarget: tab() }));
+        fixture.detectChanges();
+        expect(shown()).toBeFalse();
+        tile().dispatchEvent(new FocusEvent('focusout', { relatedTarget: document.body }));
+        fixture.detectChanges();
+        expect(shown()).toBeTrue();
+      }));
+
+      it('leaves a hidden split alone, so a later hover still shows it', fakeAsync(() => {
+        show(counts(2, 1));
+        escape();
+        fixture.detectChanges();
+        expect(tab().classList).not.toContain('is-dismissed');
+        tab().style.setProperty('--count-tab-tip', 'visible');
+        expect(shown()).toBeTrue();
+      }));
+    });
+
     it('keeps the long press from raising the context menu while the split shows', fakeAsync(() => {
       show(counts(2, 1));
       const early = new MouseEvent('contextmenu', { cancelable: true, bubbles: true });

@@ -168,6 +168,7 @@
   // Its size at 100 %, and how it hangs off the card's top-left corner: at most 8 px of its
   // 22 px sit on the card (it rises 14 px above it) and it reaches 10 px left of it.
   --count-tab-h: 22px;
+  --count-tab-ring-w: 2px;
   --count-tab-sink: 8px;
   --count-tab-reach: 10px;
   // The gap inside and around a tile's overlaid controls (strip padding, Flip's inset).
@@ -614,12 +615,20 @@ body.is-dragging-card * {
 .count-tab-cell {
   // The tab's own scale: it follows the grid zoom and never shrinks under 100 %.
   --count-tab-scale: max(1, var(--card-zoom, 1));
-  // How far the tab sits on the card: 8 px, but never more than 4 % of the card's width, so
-  // it stays on the frame above the title bar (the printed name starts 42 px down Scryfall's
-  // 488 x 680 art, 8.6 % of its width). Under a 200 px tile the tab rises further (cqi is the
-  // cell's width where the cell is a size container, as the collection's card-wrap is;
-  // elsewhere it is the viewport's, and a wide fixed tile keeps the full 8 px).
-  --count-tab-on-card: min(var(--count-tab-sink) * var(--count-tab-scale), 4cqi);
+  // How far the tab's fill sits on the card: 8 px, but its ring must end above the printed
+  // name on every frame. The old frame (Alpha to 8th Edition) prints its name highest: its
+  // capitals start 3.4 % of the card's width down (Scryfall's Llanowar Elves, LEA), where the
+  // modern frame's start at 8.6 %. So fill and ring together take at most 3 % of the width,
+  // and the fill keeps 1 px on the card at the smallest tile. The card's width is
+  // --count-tab-card-w where the host fixes it (Add Cards), else 100cqi: the collection's
+  // card-wrap is a size container, and the tab and select box read this inside it.
+  --count-tab-on-card: max(
+    1px,
+    min(
+      var(--count-tab-sink) * var(--count-tab-scale),
+      var(--count-tab-card-w, 100cqi) * 0.03 - var(--count-tab-ring-w)
+    )
+  );
   position: relative;
   padding: calc(var(--count-tab-h) * var(--count-tab-scale)) 0 0
     calc(var(--count-tab-reach) * var(--count-tab-scale));
@@ -1594,6 +1603,7 @@ app-card-search-panel {
 
   // The flex item: the tile and the count tab's room (.count-tab-cell).
   .result-cell {
+    --count-tab-card-w: 220px;
     flex: 0 0 auto;
   }
 
@@ -1601,7 +1611,7 @@ app-card-search-panel {
     @include card-surface;
     border: 1px solid var(--border-dim);
     flex: 0 0 auto;
-    width: 220px;
+    width: var(--count-tab-card-w);
     cursor: grab;
     animation: card-tile-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: min(calc(var(--i, 0) * 18ms), 350ms);

@@ -44,8 +44,13 @@ const OTHERS = [
 ];
 const WIDTHS = [320, 375, { width: 667, height: 375 }, 1280, 1920];
 const SCALES = [1, 1.6, 2] as const;
-/** The printed name's capitals start 42 px down Scryfall's 488 x 680 art (measured). */
-const NAME_TEXT = 42 / 680;
+/**
+ * The printed name's capitals start 3.4 % of the card's width down on the old frame (Scryfall's
+ * Llanowar Elves, LEA, measured), the highest of any frame; the modern frame's start at 8.6 %.
+ */
+const NAME_TEXT = 0.034;
+/** The tab's ring (--count-tab-ring-w), drawn around its box. */
+const RING = 2;
 /**
  * Not drawn at rest: the tile's quick-control strip is transparent until hover or focus, and
  * under a 112 px tile it runs down over the row below by design, over that row's tabs too
@@ -130,9 +135,11 @@ async function expectTabsPlaced(page: Page, where: string) {
     expect(tab.bottom, `${at}: on the card`).toBeGreaterThan(c.card.top + 0.5);
     expect(inside(tab, c.cell), `${at}: in its own cell`).toBe(true);
     for (const other of c.others) expect(overlap(tab, other), `${at}: off other tiles`).toBe(false);
+    // The ring is drawn outside the box, so it counts: it must end above the old frame's name.
     if (c.art)
-      expect(tab.bottom - c.art.top, `${at}: above the printed name`).toBeLessThanOrEqual(
-        (c.art.bottom - c.art.top) * NAME_TEXT + 0.5,
+      expect(tab.bottom + RING - c.art.top, `${at}: above the printed name`).toBeLessThanOrEqual(
+        // Under an 88 px card the fill keeps 1 px on it, the least that still reads as its corner.
+        Math.max((c.art.right - c.art.left) * NAME_TEXT, 1 + RING) + 0.5,
       );
     if (c.select) expect(overlap(tab, c.select), `${at}: off the select box`).toBe(false);
   }
@@ -208,12 +215,20 @@ test('the tile shows the split on hover and keyboard focus', async ({ page, cont
   await tile.hover();
   await expect(tip).toBeVisible();
   await capture(page, 'tip-hover', page.locator('.card-wrap').first());
+  // WCAG 1.4.13: Escape puts it away with the pointer still on the tile, until it comes back.
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await page.mouse.move(0, 0);
+  await tile.hover();
+  await expect(tip).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(tip).toBeHidden();
   await tile.locator('.card-open').focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await expect(tip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
 });
 
 test('a tap on the tab opens nothing', async ({ page, context }) => {

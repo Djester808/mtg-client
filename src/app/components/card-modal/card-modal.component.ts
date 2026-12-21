@@ -444,6 +444,20 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     return this.flipped && parts.length > 1 ? parts[1] : parts[0];
   }
 
+  /**
+   * The name up to its last word, and that word. The title draws the last word and the count
+   * tab together, so a long name wraps a word down with the tab, never the tab alone.
+   */
+  get nameLead(): string {
+    const name = this.displayName;
+    return name.slice(0, name.lastIndexOf(' ') + 1);
+  }
+
+  get nameTail(): string {
+    const name = this.displayName;
+    return name.slice(name.lastIndexOf(' ') + 1);
+  }
+
   /** Active face oracle text — handles DFC split. */
   get displayOracleText(): string | null {
     const text = this.effectiveCard?.oracleText ?? null;

@@ -227,6 +227,38 @@ describe('CardModalComponent', () => {
 
   // ---- displayName ----------------------------------------
 
+  // A long name wraps its last word down with the count tab, never the tab alone (MtgEngine#635).
+  it('draws the count tab on one unbroken line with the last word of the name', () => {
+    fixture.componentRef.setInput('card', makeCard({ name: "Atraxa, Praetors' Voice" }));
+    fixture.componentRef.setInput('countRow', { quantity: 1, quantityFoil: 0 });
+    fixture.detectChanges();
+    const doc = (fixture.nativeElement as HTMLElement).ownerDocument;
+    const name = doc.querySelector('.modal-card-name')!;
+    const tail = name.querySelector('.modal-name-tail')!;
+    expect(name.firstChild!.textContent).toBe("Atraxa, Praetors' ");
+    expect(tail.firstChild!.textContent).toBe('Voice');
+    // Squeezed until the tab no longer fits after "Voice": the word goes down with it.
+    const tab = tail.querySelector('app-count-tab')!;
+    (name as HTMLElement).style.display = 'block';
+    for (const width of [180, 220, 260]) {
+      (name as HTMLElement).style.width = `${width}px`;
+      const word = document.createRange();
+      word.selectNodeContents(tail.firstChild!);
+      const [w, t] = [word.getBoundingClientRect(), tab.getBoundingClientRect()];
+      expect(w.width * t.width)
+        .withContext('both drawn')
+        .toBeGreaterThan(0);
+      expect(Math.abs((w.top + w.bottom) / 2 - (t.top + t.bottom) / 2))
+        .withContext(`${width} px: the tab shares the last word's line`)
+        .toBeLessThan(4);
+    }
+  });
+
+  it('keeps a one-word name whole beside the count tab', () => {
+    component.card = makeCard({ name: 'Ornithopter' });
+    expect([component.nameLead, component.nameTail]).toEqual(['', 'Ornithopter']);
+  });
+
   it('displayName returns full name for non-DFC card', () => {
     component.card = makeCard({ name: 'Lightning Bolt' });
     expect(component.displayName).toBe('Lightning Bolt');

@@ -17,7 +17,7 @@
   border-radius: calc(var(--count-tab-h) / 2 * var(--count-tab-scale));
   background: var(--count-tab-bg);
   // The ring is drawn, not laid out: the tab's offsets are those of its fill.
-  box-shadow: 0 0 0 2px var(--count-tab-ring);
+  box-shadow: 0 0 0 var(--count-tab-ring-w) var(--count-tab-ring);
   color: var(--count-tab-ink);
   font-family: var(--font-body);
   font-size: calc(var(--type-min) * var(--count-tab-scale));
@@ -115,6 +115,12 @@
   :host(:hover) {
     --count-tab-tip: visible;
   }
+}
+
+// Escape put the tip away (WCAG 1.4.13): it stays away until the pointer or focus leaves the
+// tile and comes back, whatever the hover or focus rules above say.
+:host(.is-dismissed) .count-tab-tip {
+  visibility: hidden;
 }
 
 // A count that changes settles in: the tab grows from 96 % and the number fades up. Two

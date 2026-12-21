@@ -113,14 +113,16 @@
     <div class="modal-info-col">
       <div class="modal-name-row">
         <span class="modal-card-name"
-          >{{ displayName
-          }}<app-count-tab
-            class="modal-count"
-            *ngIf="countRow"
-            [row]="countRow"
-            [where]="countWhere"
-            [compact]="true"
-          ></app-count-tab
+          >{{ nameLead
+          }}<span class="modal-name-tail"
+            >{{ nameTail
+            }}<app-count-tab
+              class="modal-count"
+              *ngIf="countRow"
+              [row]="countRow"
+              [where]="countWhere"
+              [compact]="true"
+            ></app-count-tab></span
         ></span>
         <div class="modal-cost-col">
           <app-mana-cost

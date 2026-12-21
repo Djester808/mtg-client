@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  ElementRef,
   HostBinding,
   HostListener,
   Input,
@@ -48,6 +49,7 @@ export class CountTabComponent implements OnChanges, OnDestroy {
   @Input() where = '';
 
   private cdr = inject(ChangeDetectorRef);
+  private host: ElementRef<HTMLElement> = inject(ElementRef);
 
   total = 0;
   split = '';
@@ -123,8 +125,43 @@ export class CountTabComponent implements OnChanges, OnDestroy {
     if (this.pressed) e.preventDefault();
   }
 
+  /**
+   * Escape puts a showing tip away without moving the pointer or focus (WCAG 1.4.13). It
+   * stays away until the pointer leaves the tab's tile, or focus leaves it, and comes back.
+   */
+  @HostBinding('class.is-dismissed') dismissed = false;
+
+  @HostListener('document:keydown.escape') onEscape(): void {
+    const tip = this.host.nativeElement.querySelector('.count-tab-tip');
+    if (this.dismissed || !tip || getComputedStyle(tip).visibility !== 'visible') return;
+    this.dismissed = true;
+    this.pressed = false;
+    this.clearPress();
+    this.cdr.markForCheck();
+    // The tile is the tab's parent: the cell on a grid, the title beside the modal's name.
+    const tile = this.host.nativeElement.parentElement!;
+    const back = (e: Event) => {
+      const to = (e as FocusEvent).relatedTarget as Node | null;
+      if (e.type === 'focusout' && to && tile.contains(to)) return;
+      this.undismiss?.();
+      this.undismiss = null;
+      this.dismissed = false;
+      this.cdr.markForCheck();
+    };
+    tile.addEventListener('mouseleave', back);
+    tile.addEventListener('focusout', back);
+    this.undismiss = () => {
+      tile.removeEventListener('mouseleave', back);
+      tile.removeEventListener('focusout', back);
+    };
+  }
+
+  /** Takes the listeners that bring a dismissed tip back off its tile. */
+  private undismiss: (() => void) | null = null;
+
   ngOnDestroy(): void {
     this.clearPress();
+    this.undismiss?.();
   }
 
   private clearPress(): void {

@@ -719,13 +719,28 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** The deck's copies of a card, per finish, across every board it is on. */
   deckRow(oracleId: string): FinishCounts {
-    const rows = this.deckCards.filter((c) => c.oracleId === oracleId);
-    return {
-      quantity: rows.reduce((n, c) => n + c.quantity, 0),
-      quantityFoil: rows.reduce((n, c) => n + c.quantityFoil, 0),
-      quantityEtched: rows.reduce((n, c) => n + (c.quantityEtched ?? 0), 0),
-    };
+    // Every result's tab reads it on every check: one object per card while the deck stands,
+    // so the tab sees no change and nothing is summed again.
+    if (this.deckRows.cards !== this.deckCards)
+      this.deckRows = { cards: this.deckCards, rows: new Map() };
+    let row = this.deckRows.rows.get(oracleId);
+    if (!row) {
+      const rows = this.deckCards.filter((c) => c.oracleId === oracleId);
+      row = {
+        quantity: rows.reduce((n, c) => n + c.quantity, 0),
+        quantityFoil: rows.reduce((n, c) => n + c.quantityFoil, 0),
+        quantityEtched: rows.reduce((n, c) => n + (c.quantityEtched ?? 0), 0),
+      };
+      this.deckRows.rows.set(oracleId, row);
+    }
+    return row;
   }
+
+  /** deckRow's answers for the deck they were summed from. */
+  private deckRows: { cards: CollectionCardDto[]; rows: Map<string, FinishCounts> } = {
+    cards: [],
+    rows: new Map(),
+  };
 
   /**
    * The copies a result's count tab shows (MtgEngine#635): in the deck, or owned in the
