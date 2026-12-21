@@ -138,11 +138,15 @@
         <div class="commander-card-placeholder" *ngIf="!cmd.imageUri">
           <span>{{ cmd.name[0] }}</span>
         </div>
-        <span class="commander-rank">#{{ cmd.rank }}</span>
       </div>
 
       <div class="commander-card-body">
-        <div class="commander-name">{{ cmd.name }}</div>
+        <!-- The rank leads the name below the art, never over it: every corner of a printed
+             card holds card text, and the top-left one is the name (MtgEngine#696). -->
+        <div class="commander-title">
+          <span class="commander-rank">#{{ cmd.rank }}</span>
+          <span class="commander-name">{{ cmd.name }}</span>
+        </div>
         <div class="commander-meta">
           <span class="deck-count">
             <i class="bi bi-stack"></i>
