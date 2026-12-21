@@ -1056,6 +1056,26 @@ describe('DeckDetailComponent — side panel', () => {
     expect(panel.classList.contains('is-open')).toBeFalse();
   });
 
+  // MtgEngine#645: a closed drawer still slides out for 300 ms. It is inert from the first
+  // frame, so neither Tab nor a click can land in it; an open one takes focus as usual.
+  for (const [state, side, search, swap, open] of [
+    ['chosen, search closed', true, false, false, true],
+    ['chosen, search open', true, true, false, false],
+    ['chosen, search open in Build mode', true, true, true, true],
+    ['not chosen, search closed', false, false, false, false],
+    ['not chosen in Build mode', false, true, true, false],
+  ] as const)
+    it(`side-panel ${state}: ${open ? 'open and focusable' : 'closed and inert'}`, async () => {
+      const { component, fixture } = await setup();
+      component.showSidePanel = side;
+      component.showSearchPanel = search;
+      component.swapMode = swap;
+      fixture.detectChanges();
+      const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
+      expect(panel.classList.contains('is-open')).toBe(open);
+      expect(panel.hasAttribute('inert')).toBe(!open);
+    });
+
   it('stats tool-btn has is-active class when showSidePanel is true', async () => {
     const { component, fixture, store } = await setup();
     store.setState({
