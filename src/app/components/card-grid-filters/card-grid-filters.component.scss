@@ -626,17 +626,27 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   }
 }
 
+/// View on a row of its own under Filters and Select, which share the one above it in halves.
+/// Each half is sized by the row, not by its control, so `--cgf-cell` tells the two controls
+/// they may measure their own box: each keeps its icon while its half holds it, whatever the
+/// bar's width (MtgEngine#646). Both rows' controls stretch to the row's height.
+@mixin view-row {
+  .cgf-row {
+    grid-template-areas: 'center center' 'facets select' 'view view';
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    --cgf-cell: inline-size;
+  }
+}
+
 /// Filters, View and Select share a phone's row only while View keeps its whole label
 /// (MtgEngine#575: at 200% text it read "N.." squeezed between the other two). In em, so the
 /// text size moves the point: Filters and Select at about 2.7em + 28px, View at up to
 /// 8.8em + 14px (icon, "by Location"), and three 8 px gaps' worth of room. Narrower, View
-/// takes a row of its own under Filters and Select, which share the one above it.
-@mixin view-own-row {
-  @container (max-width: calc(14.2em + 86px)) {
-    .cgf-row {
-      grid-template-areas: 'center center' 'facets select' 'view view';
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
+/// takes a row of its own.
+@mixin view-own-row($room: calc(14.2em + 86px)) {
+  @container (max-width: #{$room}) {
+    @include view-row;
   }
 }
 
@@ -673,10 +683,15 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     }
     // On a short landscape screen the bar sits in the header rail, a phone's width, so it
     // takes a phone's rows (MtgEngine#573). With the packed row at 200% text "Grid · Name"
-    // broke a letter a line between Filters and Select.
+    // broke a letter a line between Filters and Select. There the three share a row only while
+    // Filters and Select keep their icons beside View's whole label: Filters at about
+    // 6.4em + 26px, Select at 4.6em + 20px (icon, word, badge, tight insets), View at up to
+    // 8.8em + 14px, and two 6 px gaps. The rail (--detail-rail-w, at most 340 px) is always
+    // narrower, so View has its own row: in one row at 932 x 430 "Name" broke inside the word
+    // and Filters dropped its icon (MtgEngine#646).
     @include short-landscape {
       @include phone-rows;
-      @include view-own-row;
+      @include view-own-row(calc(19.8em + 72px));
     }
   }
 }

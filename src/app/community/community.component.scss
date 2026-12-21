@@ -19,12 +19,11 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   @include bar-opaque-forced(bottom);
 
-  // Three tabs needed ~486px and ran off every phone. Scrolling them was the first fix
-  // and it was the wrong one: a strip of THREE peers that slices the first label to
-  // "TY DECKS" reads as a broken layout no matter how well it scrolls, and hides a
-  // whole section behind a gesture nothing advertises. They are made to fit instead —
-  // equal thirds, no icons, and the longest label drops its redundant first word. The
-  // scroll and fade below stay as a safety net for anything narrower than we target.
+  // The tabs once ran off every phone, and scrolling them was the first fix and the wrong
+  // one: a strip of peers that slices the first label to "TY DECKS" reads as a broken
+  // layout no matter how well it scrolls. They are made to fit instead (no icons, and the
+  // longest label drops its redundant first word): the four fit from 320px at 100% text.
+  // Larger text cannot fit, so there the strip pans under its faded edge.
   @include upto($bp-nav) {
     padding: 0 8px;
     overflow-x: auto;
@@ -37,8 +36,14 @@
     }
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
-    // Snap so a swipe lands on a tab boundary rather than halfway through a label.
+    // Snap so a swipe lands with a tab centred rather than halfway through a label.
+    // Centre, not start: the active tab is centred on load, and a start snap pulled it
+    // back to a tab's edge. It also parked the strip at scrollLeft 20 (the first tab's
+    // start against the box edge), which put the first label under the left fade.
     scroll-snap-type: x proximity;
+    // Keyboard focus scrolls a tab in only as far as the snapport, so keep the snapport
+    // clear of the 28px fade (`scroll-edge-fade`'s width): a focused tab is never faded.
+    scroll-padding-inline: 28px;
 
     &::-webkit-scrollbar {
       display: none;
@@ -51,7 +56,7 @@
   }
 }
 
-// Dropped below $bp-nav so "Community Decks" becomes "Decks" and the three tabs fit.
+// Dropped below $bp-nav so "Community Decks" becomes "Decks" and the four tabs fit.
 .tab-word-optional {
   @include upto($bp-nav) {
     display: none;
@@ -68,17 +73,21 @@
   scroll-snap-align: start;
 
   @include upto($bp-nav) {
-    // Equal thirds so all three are on screen at once and none is cut.
-    flex: 1 1 0;
-    min-width: 0;
+    // A tab is never narrower than its own label (MtgEngine#654: Commanders needs 94px and
+    // an equal share of 375px gave it 82). Spare width is shared out equally; when four
+    // labels are wider than the screen (a phone at 320, or at 160% and 200% text) the
+    // strip pans under its faded edge instead of drawing one label over the next.
+    flex: 1 0 auto;
+    white-space: nowrap;
+    scroll-snap-align: center;
     justify-content: center;
     text-align: center;
     padding: 12px 4px 10px;
 
-    // Phone only: the labels run from the left edge of their third rather than being
+    // Phone only: the labels run from the left edge of their tab rather than being
     // centred in it, so the first tab starts on the page's content edge. Left of this
-    // breakpoint the thirds are ~110px and a label nearly fills one; at tablet width a
-    // third is ~290px and left-aligned labels would read as three stranded words.
+    // breakpoint a tab is about its label's width; at tablet width a tab is ~290px and
+    // left-aligned labels would read as stranded words.
     @include upto($bp-phone) {
       justify-content: flex-start;
       text-align: left;
