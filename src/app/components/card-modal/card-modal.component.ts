@@ -197,6 +197,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   /** The magnifier over the art; null while no mouse is on it. */
   lens: CardLens | null = null;
+  private lensArt: HTMLImageElement | null = null;
 
   /**
    * True once a close has been requested: the template adds `.is-closing`, which plays the
@@ -558,18 +559,25 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   /** A finger covers what it points at, and its tap would leave the lens behind: mouse only. */
   onArtPointerMove(e: PointerEvent): void {
     if (e.pointerType === 'touch') return;
-    const art = (e.target as HTMLImageElement).getBoundingClientRect();
-    this.lens = lensOver(e, art, currentViewport());
-    // Whatever scrolls moves the art from under a lens that is placed on the screen. Scroll
-    // does not bubble, so one capturing listener hears the column, the body and the sheet.
-    document.addEventListener('scroll', this.hideLens, true);
+    this.lensArt = e.target as HTMLImageElement;
+    this.lens = lensOver(e, this.lensArt.getBoundingClientRect(), currentViewport());
+    // Scroll does not bubble, so one capturing listener hears the column, the body and the sheet.
+    document.addEventListener('scroll', this.onScrollUnderLens, true);
   }
 
-  readonly hideLens = (): void => {
-    this.lens = null;
-    document.removeEventListener('scroll', this.hideLens, true);
-    this.cdr.markForCheck();
+  /**
+   * A scroll that carries the art moves it from under a lens placed on the screen. The
+   * information column beside it does not, and its event can come 100 ms after a focus call.
+   */
+  private readonly onScrollUnderLens = (e: Event): void => {
+    if ((e.target as Node).contains(this.lensArt)) this.hideLens();
   };
+
+  hideLens(): void {
+    this.lens = null;
+    document.removeEventListener('scroll', this.onScrollUnderLens, true);
+    this.cdr.markForCheck();
+  }
 
   // ---- Drag / resize --------------------------------------------------
 

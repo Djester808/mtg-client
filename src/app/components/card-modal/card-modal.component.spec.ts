@@ -178,6 +178,12 @@ describe('CardModalComponent', () => {
       expect(lens()).not.toBeNull();
     });
 
+    it('stays while the information column scrolls: the art does not move with it', () => {
+      pointer('pointermove', 'mouse');
+      root().querySelector('.modal-info-col')!.dispatchEvent(new Event('scroll'));
+      expect(lens()).not.toBeNull();
+    });
+
     it('goes at once when the window starts to close, and a move does not bring it back', () => {
       pointer('pointermove', 'mouse');
       expect(lens()).not.toBeNull();

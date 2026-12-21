@@ -251,22 +251,29 @@ test.describe('card window magnifier (mouse)', () => {
     await page.mouse.move(right + 4, y);
     await expect(lens(page)).toHaveCount(0);
 
-    // By keyboard, so the pointer stays on the art. Focused first: that scrolls its column, and
-    // a scroll takes the lens away too.
+    // By keyboard, so the pointer stays on the art. Focus scrolls the information column, which
+    // does not carry the art, so the lens stays however late that scroll is reported.
+    await page.mouse.move(x, y);
+    await expect(lens(page)).toBeVisible();
+    const info = page.locator('.modal-info-col');
+    const scrolled = await info.evaluateHandle((col) => ({
+      once: new Promise<void>((done) =>
+        col.addEventListener('scroll', () => done(), { once: true }),
+      ),
+    }));
     await page
       .locator('app-card-printings')
       .getByRole('list', { name: 'Printings' })
       .getByRole('button', { name: /^M3C #283,/i })
       .focus();
+    await scrolled.evaluate((s) => s.once);
     await settleLayout(page);
-    await page.mouse.move(x, y);
     await expect(lens(page)).toBeVisible();
     const art = await page.locator('.modal-card-img').getAttribute('src');
     await page.keyboard.press('Enter');
     await expect(page.locator('.modal-card-img')).not.toHaveAttribute('src', art!);
     await expect(lens(page)).toHaveCount(0);
 
-    await settleLayout(page);
     await page.mouse.move(x + 1, y);
     await expect(lens(page)).toBeVisible();
     // Gone as the window starts its exit, not with it. Counted in the page, the moment the
