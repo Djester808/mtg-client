@@ -68,12 +68,16 @@
                 selectedTags.length ? 'Choose a tag to remove' : 'The selected cards have no tags.'
               }}
             </p>
-            <div class="choices" role="group" aria-label="Tags on selected cards">
+            <!-- One tag to remove, so a radio group (MtgEngine#588). Until one is chosen the
+                 first tag is the group's Tab stop. -->
+            <div class="choices" role="radiogroup" aria-label="Tags on selected cards" appTabKeys>
               <button
                 type="button"
-                *ngFor="let item of selectedTags"
+                role="radio"
+                *ngFor="let item of selectedTags; let first = first"
                 [disabled]="busy()"
-                [attr.aria-pressed]="item === tag"
+                [attr.aria-checked]="item === tag"
+                [attr.tabindex]="item === tag || (first && !selectedTags.includes(tag)) ? 0 : -1"
                 (click)="tag = item"
               >
                 {{ item }}

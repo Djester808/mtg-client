@@ -30,7 +30,7 @@ async function capture(page: Page, name: string): Promise<void> {
     .screenshot({ path: `${dir}/${name}-section.png` });
 }
 
-test('every toggle is a named, pressed-state button of the control height', async ({
+test('every toggle is a named radio group of control-height options, one checked', async ({
   page,
   context,
 }, info) => {
@@ -43,38 +43,43 @@ test('every toggle is a named, pressed-state button of the control height', asyn
   const count = await sections(page).count();
   expect(count, 'sections with a chart switch').toBeGreaterThan(0);
   for (let i = 0; i < count; i++) {
-    const group = sections(page).nth(i).getByRole('group');
+    const group = sections(page).nth(i).getByRole('radiogroup');
     await expect(group).toHaveAttribute('aria-label', /chart type$/);
     for (const name of NAMES) {
-      const button = group.getByRole('button', { name, exact: true });
+      const button = group.getByRole('radio', { name, exact: true });
       const box = (await button.boundingBox())!;
       expect({ name, w: box.width, h: box.height }).toEqual({ name, w: want, h: want });
     }
-    await expect(group.getByRole('button', { pressed: true })).toHaveCount(1);
+    await expect(group.getByRole('radio', { checked: true })).toHaveCount(1);
   }
   await capture(page, `${info.project.name}-default`);
 });
 
-test('pressing a chart type presses it and draws it, and the ring shows on the keyboard', async ({
+test('clicking a chart type checks it, Tab comes back to it, and the ring shows on the keyboard', async ({
   page,
   context,
 }, info) => {
   await openRoute(page, context, route);
   await openStats(page);
-  const group = sections(page).first().getByRole('group');
-  const pie = group.getByRole('button', { name: 'Pie chart', exact: true });
+  const group = sections(page).first().getByRole('radiogroup');
+  const pie = group.getByRole('radio', { name: 'Pie chart', exact: true });
   await pie.click();
-  await expect(pie).toHaveAttribute('aria-pressed', 'true');
-  await expect(group.getByRole('button', { name: 'Horizontal bars' })).toHaveAttribute(
-    'aria-pressed',
+  await expect(pie).toHaveAttribute('aria-checked', 'true');
+  await expect(group.getByRole('radio', { name: 'Horizontal bars' })).toHaveAttribute(
+    'aria-checked',
     'false',
   );
 
-  const bars = group.getByRole('button', { name: 'Vertical bars', exact: true });
-  await bars.focus();
+  // MtgEngine#588: one Tab stop, on the checked chart, even after a mouse choice.
+  await pie.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
+  await expect(pie).toBeFocused();
+  // The arrows choose and wrap: Right from the last option lands on the first.
+  await page.keyboard.press('ArrowRight');
+  const bars = group.getByRole('radio', { name: 'Horizontal bars', exact: true });
   await expect(bars).toBeFocused();
+  await expect(bars).toHaveAttribute('aria-checked', 'true');
   const ring = await bars.evaluate((n) => {
     const s = getComputedStyle(n);
     return { style: s.outlineStyle, width: s.outlineWidth };
