@@ -197,13 +197,17 @@ $cp-pad-x: 24px;
 }
 
 // Set cover writes the checked card; a pick alone only checks it (MtgEngine#648). The pair
-// sits under the scrolling results, so it stays on screen however long the list is.
-.cp-actions {
-  @include dialog-actions-pair;
+// sits under the scrolling results, so it stays on screen however long the list is. The
+// footer takes the edge across the whole dialog; the pair inside is as wide as its buttons.
+.cp-footer {
   flex-shrink: 0;
-  margin-top: 0;
   padding: 12px $cp-pad-x 16px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.cp-actions {
+  @include dialog-actions-pair;
+  margin-top: 0;
 }
 
 .cp-cancel {

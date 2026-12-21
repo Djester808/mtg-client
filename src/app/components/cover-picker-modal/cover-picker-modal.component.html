@@ -105,11 +105,13 @@
       </div>
     </div>
 
-    <div class="cp-actions" *ngIf="results.length > 0">
-      <button type="button" class="cp-cancel" (click)="close()">Cancel</button>
-      <button type="button" class="cp-confirm" [disabled]="checked < 0" (click)="confirm()">
-        Set cover
-      </button>
+    <div class="cp-footer" *ngIf="results.length > 0">
+      <div class="cp-actions">
+        <button type="button" class="cp-cancel" (click)="close()">Cancel</button>
+        <button type="button" class="cp-confirm" [disabled]="checked < 0" (click)="confirm()">
+          Set cover
+        </button>
+      </div>
     </div>
   </div>
 </div>

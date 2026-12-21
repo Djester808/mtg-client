@@ -43,8 +43,10 @@ export class CoverPickerModalComponent implements OnDestroy {
   /**
    * The result checked in the radio group (MtgEngine#648): the current cover when a search
    * finds it, then whatever the reader picks; -1 while none is. A radio checks as focus moves,
-   * so picking only checks: Set cover is what writes it.
+   * so picking only checks: Set cover is what writes it. An emptied search leaves the index
+   * as it was: with no results it names no card, and the next results set it afresh.
    */
+  // mutation-gate equivalent `+1`: before the first search there are no results, so index 1 names no card either.
   checked = -1;
 
   private search$ = new Subject<string>();
@@ -63,7 +65,6 @@ export class CoverPickerModalComponent implements OnDestroy {
             this.loading = false;
             this.searched = false;
             this.results = [];
-            this.checked = -1;
             this.cdr.markForCheck();
             return of(null);
           }

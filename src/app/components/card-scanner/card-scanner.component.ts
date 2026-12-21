@@ -486,29 +486,6 @@ export class CardScannerComponent implements OnDestroy {
     }
   }
 
-  private tabStopFor: {
-    printings: PrintingDto[] | null;
-    selected: PrintingDto | null;
-    index: number;
-  } = { printings: null, selected: null, index: 0 };
-
-  /**
-   * The printing Tab reaches in the radio group (MtgEngine#648): the chosen one, or the first
-   * while none is. Every thumb reads it on every check, and a card can have hundreds of
-   * printings, so it is worked out again only when the list or the choice changes.
-   */
-  get printingTabStop(): number {
-    const memo = this.tabStopFor;
-    if (memo.printings !== this.printings || memo.selected !== this.selectedPrinting) {
-      this.tabStopFor = {
-        printings: this.printings,
-        selected: this.selectedPrinting,
-        index: Math.max(this.printings.indexOf(this.selectedPrinting!), 0),
-      };
-    }
-    return this.tabStopFor.index;
-  }
-
   selectPrinting(p: PrintingDto): void {
     this.selectedPrinting = p;
     this.cdr.markForCheck();

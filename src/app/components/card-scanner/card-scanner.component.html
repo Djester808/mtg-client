@@ -124,7 +124,8 @@
         <div class="printing-loading" *ngIf="printingsLoading">
           <i class="bi bi-hourglass-split"></i> Loading printings…
         </div>
-        <!-- One printing of N, so a radio group (MtgEngine#648). -->
+        <!-- One printing of N, so a radio group (MtgEngine#648). The Tab stop is the chosen
+             printing, or the first while none is; the choice is always one of this list. -->
         <div
           class="printing-strip"
           role="radiogroup"
@@ -139,7 +140,7 @@
             class="printing-thumb"
             [class.selected]="selectedPrinting === p"
             [attr.aria-checked]="selectedPrinting === p"
-            [attr.tabindex]="i === printingTabStop ? 0 : -1"
+            [attr.tabindex]="selectedPrinting === p || (!selectedPrinting && i === 0) ? 0 : -1"
             (click)="selectPrinting(p)"
             [attr.aria-label]="p | printingLabel"
             [title]="p | printingLabel"
