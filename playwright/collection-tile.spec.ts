@@ -6,14 +6,13 @@ import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle as settleAnimations } from './support/settle';
 import { resize } from './support/sweep';
 
-// The collection tile's quick controls (MtgEngine#411, MtgEngine#413). With a mouse the
-// strip (Flip, the printing, the normal and foil counts) rises on hover or focus; on touch a
-// tap opens a sheet instead. The strip may cover the count pills, which it repeats. It may
-// never cover the card's name line or a tile beside it, and a count in it is never cut off.
-// Tiles under 112 px (50 % and 75 % zoom) cannot hold 36 px controls inside the art, so their
-// strip runs down over the row below, within the tile's own width. Controls are 36 px with a
-// mouse and 44 px on touch, with their centres hittable. Karma cannot see any of that: it is
-// geometry in the real page, so it is measured here, with the most copies a card can hold.
+// The collection tile's quick controls (MtgEngine#411, #413, #741). With a mouse one bar (−, the
+// finish shown with its count, +) rises on the card's bottom edge on hover or focus, with Flip
+// above it; on touch a tap opens a sheet instead. They never cover the card's name line, the
+// count is never cut off, and only a bar too wide for its tile runs past the tile's right side.
+// Controls are 36 px with a mouse and 44 px on touch, with their centres hittable. Karma cannot
+// see any of that: it is geometry in the real page, so it is measured here, with the most
+// copies a card can hold.
 
 const BINDER = 'c0000000-0000-4000-8000-000000000001';
 const route = {
@@ -31,27 +30,21 @@ const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'
 const NAME_LINE = 70 / 680;
 /** The printed name's capitals start 42 px down the 680 px art: the frame above them is free. */
 const NAME_TEXT = 42 / 70;
-/**
- * Whether the strip fits inside the art. Two counter rows (one finish and the add, or two
- * finishes) fit from 112 px (`$tile-strip-min`) with 36 px controls, and 16 px wider when the
- * two buttons of a row are 44 px. Three rows need 140 px (`$tile-strip-set`), 24 px wider at
- * 44 px (MtgEngine#637).
- */
-const stripFits = (g: { tileWidth: number; cells: number }, min: number) =>
-  g.cells > 2 ? g.tileWidth >= 140 + 3 * (min - 36) : g.tileWidth >= 112 + 2 * (min - 36);
-/**
- * The most copies of one finish a card can hold (the API's `[Range(0, 9999)]`), in all three
- * finishes: one counter row each, and nothing left to add.
- */
-const MOST = { quantity: 9999, quantityFoil: 9999, quantityEtched: 9999 };
-/** The steppers of all three finishes, in registry order. */
-const ALL_STEPS = ['regular', 'foil', 'etched'].flatMap((f) => [
-  `Remove a${f === 'etched' ? 'n' : ''} ${f} copy of Acorn Stash`,
-  `Add a${f === 'etched' ? 'n' : ''} ${f} copy of Acorn Stash`,
-]);
+/** Flip sits on the art at rest from 112 px (`$tile-flip-rest`), 16 px wider with 44 px controls. */
+const flipRests = (g: { tileWidth: number }, min: number) => g.tileWidth >= 112 + 2 * (min - 36);
+/** The bar with its worst count fits its tile from 148 px (`$tile-bar-min`), likewise. */
+const barFits = (g: { tileWidth: number }, min: number) => g.tileWidth >= 148 + 2 * (min - 36);
+/** The most copies of one finish a card can hold (the API's `[Range(0, 9999)]`), foil shown. */
+const MOST = { quantity: 0, quantityFoil: 9999, quantityEtched: 9999 };
+/** The bar's three buttons, left to right. */
+const BAR = [
+  'Remove a foil copy of Acorn Stash',
+  'Foil, 9999 copies of Acorn Stash. Change finish or printing',
+  'Add a foil copy of Acorn Stash',
+];
 const ZOOMS = [0.5, 0.75, 1, 1.5, 2];
 
-test('quick controls never cover the name line or a tile beside them, and no count cuts off', async ({
+test('quick controls never cover the name line, and no count cuts off', async ({
   page,
   context,
 }, info) => {
@@ -92,21 +85,19 @@ test('quick controls never cover the name line or a tile beside them, and no cou
     for (const zoom of ZOOMS) {
       await setZoom(page, tile, zoom);
       const at = `zoom ${zoom}, text ${scale}`;
-      // At rest: Flip alone, low on the art, where the strip fits; a thumbnail shows none.
       await expectAllStates(page, tile, min, at);
     }
   }
   noUnansweredApi(api);
 });
 
-test('a mouse at phone width gets 44 px controls and a strip shape that holds them', async ({
+test('a mouse at phone width gets a bar of 44 px controls', async ({
   page,
   context,
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'pointer controls');
-  // 320 px leaves a 123 px tile, which holds the 36 px strip but not the 44 px one. The page
-  // header takes most of a 568 px screen (all of it at 200 % text), and the grid's sticky
-  // filter bar would sit over the tile, so the window is taller to show the strip whole.
+  // The page header takes most of a 568 px screen (all of it at 200 % text), and the grid's
+  // sticky filter bar would sit over the tile, so the window is taller to show the bar whole.
   await resize(page, { width: 320, height: 1600 });
   const api = await openTiles(page, context, MOST);
   const tile = flipTile(page);
@@ -119,12 +110,12 @@ test('a mouse at phone width gets 44 px controls and a strip shape that holds th
 
 /** At rest, hovered and keyboard-focused, the tile's controls keep every rule. */
 async function expectAllStates(page: Page, tile: Locator, min: number, at: string) {
-  // At rest: Flip alone, low on the art, where the strip fits; a thumbnail shows none.
+  // At rest: Flip alone, low on the art, where there is room; a thumbnail shows none.
   const rest = await geometry(tile);
   expectClear(rest, min, `${at}, at rest`);
-  expect(rest.controls.length, `${at}, at rest: Flip`).toBe(stripFits(rest, min) ? 1 : 0);
+  expect(rest.controls.length, `${at}, at rest: Flip`).toBe(flipRests(rest, min) ? 1 : 0);
 
-  // Hovered and keyboard-focused: Flip, the printing (where the strip fits) and every count.
+  // Hovered and keyboard-focused: Flip and the one bar, one control high.
   for (const state of ['hovered', 'focused'] as const) {
     if (state === 'hovered') {
       const box = (await tile.boundingBox())!;
@@ -136,19 +127,14 @@ async function expectAllStates(page: Page, tile: Locator, min: number, at: strin
     await settle(page);
     const g = await geometry(tile);
     expectClear(g, min, `${at}, ${state}`);
-    expect(g.controls.map((c) => c.name)).toEqual(['Flip card', ...ALL_STEPS]);
-    expect(g.counts, `${at}, ${state}: the strip shows every count`).toEqual([
-      '9999',
-      '9999',
-      '9999',
-    ]);
-    expect(!!g.printing, `${at}, ${state}: the printing row`).toBe(stripFits(g, min));
-    if (g.printing) expect(inside(g.printing, g.strip!), `${at}: printing in the strip`).toBe(true);
+    expect(g.controls.map((c) => c.name)).toEqual(['Flip card', ...BAR]);
+    expect(g.counts, `${at}, ${state}: the bar's count`).toEqual(['9999']);
+    expect(g.bar!.bottom - g.bar!.top, `${at}, ${state}: the bar's height`).toBeCloseTo(min, 0);
   }
   await tile.locator('.card-open').blur();
 }
 
-test('real clicks write the count they were clicked for at every zoom, and select mode puts the strip away', async ({
+test('real clicks write the count they were clicked for at every zoom, and select mode puts the bar away', async ({
   page,
   context,
 }, info) => {
@@ -194,6 +180,10 @@ test('real clicks write the count they were clicked for at every zoom, and selec
       body: expect.objectContaining({ quantity: 3, quantityFoil: 1 }),
     });
     // The answer to the first write holds 3 regular, and the page keeps it.
+    await click(page, tile.getByRole('button', { name: /Change finish or printing$/ }));
+    await click(page, page.getByRole('menuitemradio', { name: 'Foil, 1 copy' }));
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+    await settle(page);
     await click(page, tile.getByRole('button', { name: /^Remove a foil copy/ }));
     await expect.poll(() => writes.length, `zoom ${zoom}: Remove foil`).toBe(2 * i + 2);
     expect(writes[2 * i + 1]).toEqual({
@@ -220,7 +210,7 @@ test('real clicks write the count they were clicked for at every zoom, and selec
   noUnansweredApi(api);
 });
 
-test('the count tab and strip labels read at 12 px or more', async ({ page, context }, info) => {
+test('the count tab, the bar and Flip read at 12 px or more', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'type is the same at every size');
   const api = await openTiles(page, context, { quantity: 2, quantityFoil: 1, quantityEtched: 0 });
   const tile = flipTile(page);
@@ -230,15 +220,13 @@ test('the count tab and strip labels read at 12 px or more', async ({ page, cont
     Array.from(
       el
         .closest('.card-wrap')!
-        .querySelectorAll<HTMLElement>(
-          'app-count-tab, .fc-name, .fc-num, .set-single-label, .ct-flip',
-        ),
+        .querySelectorAll<HTMLElement>('app-count-tab, .fc-num, .ct-flip'),
     ).map(
       (e) =>
         `${e.tagName.toLowerCase()}.${e.className.split(' ')[0]} ${getComputedStyle(e).fontSize}`,
     ),
   );
-  expect(type.length).toBeGreaterThanOrEqual(5);
+  expect(type).toHaveLength(3);
   expect(type[0]).toMatch(/^app-count-tab/);
   for (const row of type) expect(parseFloat(row.split(' ')[1]), row).toBeGreaterThanOrEqual(12);
   noUnansweredApi(api);
@@ -255,8 +243,7 @@ interface Box {
 
 interface Geometry {
   tileWidth: number;
-  /** The strip's counter rows (`--strip-cells`). */
-  cells: number;
+  pageWidth: number;
   tile: Box;
   neighbours: Box[];
   nameLine: Box;
@@ -265,13 +252,12 @@ interface Geometry {
   /** The tile's grid cell, which holds the tab where it hangs off the card. */
   cell: Box;
   controls: Box[];
-  strip: Box | null;
-  printing: Box | null;
+  bar: Box | null;
   counts: string[];
   clipped: string[];
 }
 
-/** Every visible control of the tile, the strip, its neighbours, its name line and its pills. */
+/** Every visible control of the tile, the bar, its neighbours, its name line and its tab. */
 async function geometry(tile: Locator): Promise<Geometry> {
   // A hit test only answers inside the viewport, and large text pushes the grid down.
   await tile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -294,14 +280,13 @@ async function geometry(tile: Locator): Promise<Geometry> {
       );
     };
     const art = el.querySelector('.ct-art')!.getBoundingClientRect();
-    const strip = el.querySelector('.card-bottom');
-    const printing = el.querySelector('.card-bottom > :is(.set-single-label, .set-select-menu)');
+    const bar = el.querySelector('.fc-bar');
     const labels = Array.from(
-      el.querySelectorAll<HTMLElement>('.card-bottom :is(.fc-name, .fc-num)'),
+      el.querySelectorAll<HTMLElement>('.card-bottom :is(.fc-pick, .fc-num)'),
     ).filter(shown);
     return {
       tileWidth: el.getBoundingClientRect().width,
-      cells: Number((el as HTMLElement).style.getPropertyValue('--strip-cells') || 1),
+      pageWidth: document.documentElement.clientWidth,
       tile: box(el, 'tile'),
       neighbours: Array.from(document.querySelectorAll('.card-tile'))
         .filter((n) => n !== el)
@@ -321,8 +306,7 @@ async function geometry(tile: Locator): Promise<Geometry> {
       controls: Array.from(el.querySelectorAll('.ct-flip, .card-bottom button'))
         .filter(shown)
         .map((c) => box(c, c.getAttribute('aria-label') ?? c.getAttribute('title') ?? '')),
-      strip: strip && shown(strip) ? box(strip, 'strip') : null,
-      printing: printing && shown(printing) ? box(printing, 'printing') : null,
+      bar: bar && shown(bar) ? box(bar, 'bar') : null,
       counts: labels.filter((l) => l.matches('.fc-num')).map((l) => l.textContent!.trim()),
       clipped: [
         ...labels
@@ -353,9 +337,6 @@ const inside = (a: Box, b: Box) =>
 
 function expectClear(g: Geometry, min: number, at: string): void {
   expect(g.clipped, `${at}: counts cut off`).toEqual([]);
-  // A tile too narrow for the strip may have it run down over the row below; never sideways.
-  const fits = stripFits(g, min);
-  const beside = (n: Box) => n.top < g.tile.bottom - 0.5 && n.bottom > g.tile.top + 0.5;
   // The count tab hangs off the card's top-left corner into its cell's own margin: it stays in
   // that cell, off every other tile, and over the frame above the printed name (MtgEngine#635).
   expect(g.pills.length, `${at}: one count tab`).toBe(1);
@@ -368,21 +349,20 @@ function expectClear(g: Geometry, min: number, at: string): void {
     for (const n of g.neighbours)
       expect(overlap(p, n), `${at}: tab ${p.name} covers a neighbour`).toBe(false);
   }
-  const covering = [...g.controls, ...(g.strip ? [g.strip] : [])];
-  for (const c of covering) {
-    const column = { ...g.tile, top: c.top, bottom: c.bottom };
-    expect(inside(c, fits ? g.tile : column), `${at}: ${c.name} stays on its tile`).toBe(true);
+  for (const c of [...g.controls, ...(g.bar ? [g.bar] : [])]) {
+    // A tile too narrow for the bar has it run past the tile's right side, on the screen; a
+    // thumbnail's bar, under Flip, may also end a few pixels under the tile.
+    const room = barFits(g, min)
+      ? g.tile
+      : { ...g.tile, right: g.pageWidth, bottom: g.tile.bottom + min / 2 };
+    expect(inside(c, room), `${at}: ${c.name} stays on its tile`).toBe(true);
     expect(overlap(c, g.nameLine), `${at}: ${c.name} covers the name line`).toBe(false);
-    for (const n of g.neighbours.filter((n) => fits || beside(n)))
-      expect(overlap(c, n), `${at}: ${c.name} covers a neighbour`).toBe(false);
   }
   for (const [i, c] of g.controls.entries()) {
     expectAtLeastPx(Math.min(c.right - c.left, c.bottom - c.top), min, `${at}: ${c.name} size`);
     expect(c.hit, `${at}: ${c.name} takes a click at its centre`).toBe(true);
     for (const d of g.controls.slice(i + 1))
       expect(overlap(c, d), `${at}: ${c.name} covers ${d.name}`).toBe(false);
-    if (g.printing)
-      expect(overlap(c, g.printing), `${at}: ${c.name} covers the printing`).toBe(false);
   }
 }
 
@@ -452,7 +432,7 @@ async function setTextScale(page: Page, scale: string): Promise<void> {
   await revealFlipTile(page);
 }
 
-/** Waits out the strip's slide and Flip's ride, so boxes are measured where they come to rest. */
+/** Waits out the bar's slide and Flip's ride, so boxes are measured where they come to rest. */
 async function settle(page: Page): Promise<void> {
   await page.evaluate(() => new Promise(requestAnimationFrame));
   await settleAnimations(page);

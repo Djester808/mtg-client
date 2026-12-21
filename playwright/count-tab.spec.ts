@@ -191,6 +191,48 @@ test('on every width and text size the tab sits on the corner and covers nothing
   });
 });
 
+test('the tab is 18 px high, and grows at half the pace of the grid zoom', async ({
+  page,
+  context,
+}) => {
+  await openBinder(page, context);
+  const area = page.locator('.grid-area');
+  const size = () =>
+    splitTab(page).evaluate((el) => {
+      const px = (e: Element, p: string) => parseFloat(getComputedStyle(e).getPropertyValue(p));
+      const [total, glyph] = ['.count-tab-total', '.count-tab-glyph'].map(
+        (s) => el.querySelector(s)!,
+      );
+      return {
+        height: px(el, 'height'),
+        pad: px(el, 'padding-left'),
+        gap: px(el.querySelector('.count-tab-face')!, 'column-gap'),
+        number: px(total, 'font-size'),
+        glyph: px(glyph, 'font-size'),
+      };
+    });
+  const at = async (zoom: number) => {
+    await area.evaluate((el, z) => el.style.setProperty('--card-zoom', String(z)), zoom);
+    await settle(page);
+    await expectTabsPlaced(page, `zoom ${zoom}`);
+    await capture(page, `zoom-${zoom * 100}`);
+    return size();
+  };
+  const full = await at(1);
+  expect(full.height).toBeCloseTo(18, 1);
+  expect(full.pad).toBeLessThanOrEqual(6);
+  expect(full.gap).toBeLessThanOrEqual(3);
+  expect(full.number).toBeCloseTo(12, 1);
+  expect(full.glyph).toBeLessThan(full.number);
+  // The number never goes under 12 px, and twice the card is one and a half times the tab.
+  const small = await at(0.5);
+  expect(small.height).toBeCloseTo(18, 1);
+  expect(small.number).toBeCloseTo(12, 1);
+  const large = await at(2);
+  expect(large.height).toBeCloseTo(27, 1);
+  expect(large.number).toBeCloseTo(18, 1);
+});
+
 test('select mode puts the checkbox clear of the tab', async ({ page, context }) => {
   await openBinder(page, context);
   await page.locator('.collection-select').click();

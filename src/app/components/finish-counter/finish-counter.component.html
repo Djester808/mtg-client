@@ -1,96 +1,126 @@
-<div class="fc" [@.disabled]="reducedMotion">
-  <!-- One row per owned finish, in registry order. The glyph is drawn beside the label; the
-       label carries the meaning, so the glyph is hidden from assistive tech. -->
-  <div
-    class="fc-row"
-    *ngFor="let info of owned; trackBy: trackFinish"
-    [attr.data-finish]="info.value"
-    @collapse
+<!-- Strip density: a tile's one-row bar (MtgEngine#741). − and + act on the finish shown; the
+     middle opens the menu of every finish the printing comes in, then its printing. -->
+<div
+  *ngIf="strip; else rows"
+  #bar
+  class="fc-bar"
+  role="group"
+  [attr.aria-label]="'Copies' + of"
+  [attr.data-finish]="shown.value"
+>
+  <button
+    type="button"
+    class="fc-btn fc-dec"
+    [appNeedsConnection]="isBusy(shown.value) || !count(shown.value)"
+    [attr.aria-label]="stepName(shown, 'Remove')"
+    (click)="step(shown.value, -1)"
   >
-    <!-- On a narrow strip the name gives way to the glyph (MtgEngine#637); the stepper's group
-         keeps it as its accessible name. -->
-    <span class="fc-label"
-      ><span class="fc-glyph" *ngIf="info.glyph" aria-hidden="true">{{ info.glyph }}</span
-      ><span class="fc-name">{{ info.label }}</span></span
+    <i class="bi bi-dash-lg" aria-hidden="true"></i>
+  </button>
+  <!-- Never disabled: offline the count stays readable, and the menu says why it is off. -->
+  <button
+    #middle
+    type="button"
+    class="fc-pick"
+    [class.has-error]="printingError"
+    aria-haspopup="menu"
+    [attr.aria-expanded]="menuOpen"
+    [attr.aria-controls]="menuOpen ? menuId : null"
+    [attr.aria-label]="pickName"
+    (click)="toggleMenu()"
+  >
+    <span class="fc-glyph" *ngIf="shown.glyph" aria-hidden="true">{{ shown.glyph }}</span
+    ><span class="fc-count" [class.is-busy]="isBusy(shown.value)"
+      ><span class="fc-num">{{ count(shown.value) }}</span></span
+    ><i class="bi bi-caret-down-fill fc-caret" aria-hidden="true"></i>
+  </button>
+  <output class="sr-only" aria-live="polite">{{ spoken(shown) }}</output>
+  <button
+    type="button"
+    class="fc-btn fc-inc"
+    [appNeedsConnection]="isBusy(shown.value)"
+    [attr.aria-label]="stepName(shown, 'Add')"
+    (click)="step(shown.value, 1)"
+  >
+    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+  </button>
+  <!-- One menu at a time: the finishes, or the printings its last row opens. -->
+  <app-tile-menu
+    *ngFor="let menu of menus; trackBy: trackMenu"
+    [anchor]="middle"
+    [bar]="bar"
+    [menuId]="menuId"
+    [label]="(menu === 'finishes' ? 'Finish and printing' : 'Printing') + of"
+    [items]="menu === 'finishes' ? finishItems : printingItems"
+    (pick)="menu === 'finishes' ? pickItem($event) : pickPrinting($event)"
+    (closed)="closeMenu()"
+  ></app-tile-menu>
+</div>
+
+<ng-template #rows>
+  <div class="fc" [@.disabled]="reducedMotion">
+    <!-- One row per owned finish, in registry order. The glyph is drawn beside the label; the
+         label carries the meaning, so the glyph is hidden from assistive tech. Regular has none
+         and keeps its slot, so the names share one left edge. -->
+    <div
+      class="fc-row"
+      *ngFor="let info of owned; trackBy: trackFinish"
+      [attr.data-finish]="info.value"
+      @collapse
     >
-    <div class="fc-stepper" role="group" [attr.aria-label]="info.label">
+      <span class="fc-label"
+        ><span class="fc-glyph" aria-hidden="true">{{ info.glyph }}</span
+        >{{ info.label }}</span
+      >
+      <div class="fc-stepper" role="group" [attr.aria-label]="info.label">
+        <button
+          type="button"
+          class="fc-btn fc-dec"
+          [appNeedsConnection]="isBusy(info.value)"
+          [attr.aria-label]="stepName(info, 'Remove')"
+          (click)="step(info.value, -1)"
+        >
+          <i class="bi bi-dash-lg" aria-hidden="true"></i>
+        </button>
+        <output class="fc-count" [class.is-busy]="isBusy(info.value)" aria-live="polite"
+          ><span class="fc-num" aria-hidden="true">{{ count(info.value) }}</span
+          ><span class="sr-only">{{ spoken(info) }}</span></output
+        >
+        <button
+          type="button"
+          class="fc-btn fc-inc"
+          [appNeedsConnection]="isBusy(info.value)"
+          [attr.aria-label]="stepName(info, 'Add')"
+          (click)="step(info.value, 1)"
+        >
+          <i class="bi bi-plus-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+
+    <p class="fc-empty" *ngIf="!owned.length">Not in this binder yet</p>
+
+    <!-- The finishes this printing comes in that are not held yet. One left: the button names
+         it and there is nothing to choose. -->
+    <div class="fc-add-row" *ngIf="addable.length">
+      <app-select-menu
+        *ngIf="addable.length > 1"
+        class="fc-select"
+        ariaLabel="Finish to add"
+        [options]="options"
+        [value]="choice"
+        (valueChange)="pick($event)"
+      ></app-select-menu>
       <button
         type="button"
-        class="fc-btn fc-dec"
-        [appNeedsConnection]="isBusy(info.value)"
-        [attr.aria-label]="stepName(info, 'Remove')"
-        (click)="step(info.value, -1)"
-      >
-        <i class="bi bi-dash-lg" aria-hidden="true"></i>
-      </button>
-      <output
-        class="fc-count"
-        [class.is-busy]="isBusy(info.value)"
-        [attr.data-glyph]="info.glyph || null"
-        aria-live="polite"
-        ><span class="fc-num" aria-hidden="true">{{ count(info.value) }}</span
-        ><span class="sr-only">{{ spoken(info) }}</span></output
-      >
-      <button
-        type="button"
-        class="fc-btn fc-inc"
-        [appNeedsConnection]="isBusy(info.value)"
-        [attr.aria-label]="stepName(info, 'Add')"
-        (click)="step(info.value, 1)"
+        class="fc-add"
+        appNeedsConnection
+        [attr.aria-label]="choice && stepName(info(choice), 'Add')"
+        (click)="add()"
       >
         <i class="bi bi-plus-lg" aria-hidden="true"></i>
+        <span>{{ addable.length > 1 ? 'Add' : 'Add ' + options[0].label.toLowerCase() }}</span>
       </button>
     </div>
   </div>
-
-  <p class="fc-empty" *ngIf="!owned.length && !strip">Not in this binder yet</p>
-
-  <!-- The strip's add row: one + whose menu lists the finishes left to add (MtgEngine#637). -->
-  <div class="fc-add-row" *ngIf="strip && addable.length">
-    <button
-      #addTrigger
-      type="button"
-      class="fc-add-trigger"
-      appNeedsConnection
-      aria-haspopup="menu"
-      [attr.aria-expanded]="menuOpen"
-      [attr.aria-controls]="menuOpen ? menuId : null"
-      [attr.aria-label]="addName"
-      (click)="toggleMenu()"
-    >
-      <i class="bi bi-plus-lg" aria-hidden="true"></i>
-    </button>
-    <app-tile-menu
-      *ngIf="menuOpen"
-      [anchor]="addTrigger"
-      [menuId]="menuId"
-      label="Finish to add"
-      [items]="menuItems"
-      (pick)="pickFinish($event)"
-      (closed)="closeMenu()"
-    ></app-tile-menu>
-  </div>
-
-  <!-- The finishes this printing comes in that are not held yet. One left: the button names
-       it and there is nothing to choose. -->
-  <div class="fc-add-row" *ngIf="!strip && addable.length">
-    <app-select-menu
-      *ngIf="addable.length > 1"
-      class="fc-select"
-      ariaLabel="Finish to add"
-      [options]="options"
-      [value]="choice"
-      (valueChange)="pick($event)"
-    ></app-select-menu>
-    <button
-      type="button"
-      class="fc-add"
-      appNeedsConnection
-      [attr.aria-label]="choice && stepName(info(choice), 'Add')"
-      (click)="add()"
-    >
-      <i class="bi bi-plus-lg" aria-hidden="true"></i>
-      <span>{{ addable.length > 1 ? 'Add' : 'Add ' + options[0].label.toLowerCase() }}</span>
-    </button>
-  </div>
-</div>
+</ng-template>

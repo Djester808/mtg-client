@@ -15,10 +15,11 @@ class CollectionDetailPage extends BasePage {
     this.zoomLabel     = By.css('.view-panel output');
     this.cardTiles     = By.css('.card-tile');
     this.cardWraps     = By.css('.card-wrap');
-    // The tile strip's finish counter (MtgEngine#637): + and − of each owned finish.
+    // The tile's bar (MtgEngine#741): + and − of the finish shown, and its menu's button.
     this.ctrlInc       = By.css('.card-bottom app-finish-counter .fc-inc');
     this.ctrlDec       = By.css('.card-bottom app-finish-counter .fc-dec');
-    this.setSelect     = By.css('.set-select-menu .asm-btn, .set-single-label');
+    this.ctrlPick      = By.css('.card-bottom app-finish-counter .fc-pick');
+    this.printingRow   = By.css('.tile-menu [data-id="printing"]');
     this.qtyBadge      = By.css('.tile-count .count-tab-total');
     this.searchInput   = By.css('.search-input');
     this.resultRow     = By.css('.result-row');

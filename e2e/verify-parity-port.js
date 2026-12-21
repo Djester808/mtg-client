@@ -39,9 +39,8 @@ async function save(d,device,state){await d.executeAsyncScript('document.fonts.r
   await save(d,device.id,'move-undone');
   await d.findElement(By.css('app-collection-detail .add-btn')).click();const search=await d.wait(until.elementLocated(By.css('app-card-search-panel .search-input')),5000);await search.sendKeys('Sol Ring');await pickLanguage(d,'app-card-search-panel','Japanese');
   const menu=await d.wait(until.elementLocated(By.css('app-card-search-panel .result-set-menu .asm-btn')),15000);await menu.click();await d.wait(until.elementLocated(By.css('.asm-menu .app-menu-item')),10000);await d.findElement(By.css('.asm-menu .app-menu-item')).click();
-  // The result's finish counter (MtgEngine#637): its + opens the finishes left to add.
-  const addButtons=await d.findElements(By.css('app-card-search-panel app-finish-counter .fc-add-trigger,app-card-search-panel .add-result-btn'));let add;for(const button of addButtons)if(await button.isDisplayed()){add=button;break;}assert(add);await add.click();
-  if(await add.getAttribute('aria-haspopup')){const regular=await d.wait(until.elementLocated(By.xpath('//*[@role="menuitem"][contains(normalize-space(.),"Regular")]')),5000);await regular.click();}
+  // A result row's add button, or the + of a result tile's bar (MtgEngine#741).
+  const addButtons=await d.findElements(By.css('app-card-search-panel app-finish-counter .fc-inc,app-card-search-panel .add-result-btn'));let add;for(const button of addButtons)if(await button.isDisplayed()){add=button;break;}assert(add);await add.click();
   const copies=async()=> (await ok('collections/'+col.id)).cards.reduce((n,c)=>n+c.quantity+c.quantityFoil,0);
   await d.wait(async()=>await copies()===6,10000);assert.equal((await ok('collections/'+col.id)).cards.find(c=>c.language==='ja')?.quantity,1);await d.wait(until.elementLocated(By.css('app-card-search-panel .undo-add')),5000);await save(d,device.id,'undo-last-add');await d.findElement(By.css('app-card-search-panel .undo-add')).click();await d.wait(async()=>await copies()===5,10000);
   await ok('collections/'+col.id+'/cards',{oracleId:sol.oracleId,quantity:4,quantityFoil:0,language:'ja'});

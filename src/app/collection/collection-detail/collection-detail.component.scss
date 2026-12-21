@@ -282,7 +282,7 @@ app-collection-insights {
   // content up and slid the count tab off its corner (MtgEngine#635).
   overflow: clip;
   container-type: inline-size;
-  // Keep a neighboring Flip button below the active tile's expanded strip.
+  // Keep a neighboring Flip button below the active tile's bar.
   isolation: isolate;
 }
 
@@ -298,9 +298,10 @@ app-collection-insights {
     transform var(--dur-strip) var(--ease-out),
     box-shadow var(--dur-strip);
 
-  // A pointer lifts the tile. A tap does not, so a touched tile never keeps a stuck lift.
+  // The tile lifts while its bar is up, and stays lifted under the bar's open menu, so the menu
+  // keeps its gap to the bar. A tap does not lift it: a touched tile never keeps a stuck lift.
   @include can-hover {
-    &:hover {
+    &:is(:hover, :focus-within, :has(.fc-menu-open)) {
       transform: translateY(-3px);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
@@ -309,7 +310,7 @@ app-collection-insights {
   @media (prefers-reduced-motion: reduce) {
     transition: box-shadow var(--dur-strip);
 
-    &:hover {
+    &:is(:hover, :focus-within, :has(.fc-menu-open)) {
       transform: none;
     }
   }
@@ -325,118 +326,44 @@ app-collection-insights {
 
 // ---- Set selector dropdown ------------------------------
 
-// ---- Quick controls: printing and the finish counter, with Flip (MtgEngine#411, #637) ----
+// ---- The tile's bar: the finish counter, with Flip (MtgEngine#411, #637, #741) ----------
 //
-// The strip rises over the lower art on hover or keyboard focus. It repeats the counts, so it
-// may cover the count tab, but never the printed name line and never a tile beside it.
-// Flip rides with it (global.scss). Under the printing, the card modal's finish counter at
-// strip density: one row per owned finish, then a `+` while a finish is left to add
-// (`--strip-cells` rows, set per tile). The counter shapes its own rows from the strip's width
-// (finish-counter.component.scss). The strip's shape follows the tile's width:
-//
-//   from $tile-strip-min   [Flip][printing] / one counter row per cell, inside the art
-//   narrower               Flip, then the counter's + / n / − columns, under the name line
-//
-// Inside the art from 112 px: at 112 px the art is 156 px tall and its name line ends at
-// 16 px, and the printing and two counter rows take 128 px. Three counter rows need 140 px
-// (164 px with 44 px controls), so a tile narrower than that with three cells takes the narrow
-// shape (`.strip-tall`). The narrow shape (50 % and 75 % zoom, the Name density) cannot hold
-// 36 px controls inside a 56 to 111 px tile: it starts under the name line, below Flip, and
-// runs down past the tile's foot over the tile below, within the tile's own width. It carries
-// no printing picker; the card dialog does.
-// The narrow shape: under the name line and Flip, down past the tile's foot, no printing.
-@mixin strip-under-name {
-  top: calc(#{$tile-name-line} + 2 * var(--tile-gap) + var(--ctl-h));
-  bottom: auto;
-  // Over the tile's 1 px border, so 84 px holds two 36 px columns.
-  left: -1px;
-  right: -1px;
-  border-bottom: 1px solid var(--border-dim);
-  border-radius: 0 0 var(--ctl-radius) var(--ctl-radius);
-  // It covers the tile below, so it rises a step rather than the strip's full height.
-  transform: translateY(calc(2 * var(--tile-gap)));
-  padding-inline: var(--tile-gap);
-
-  // A tile one control wide (a 320 px phone at 50 % zoom is 47 px): the column and its edges
-  // take the strip's whole width, or a 44 px column runs past it.
-  @include tile-strip-upto(44px, 1) {
-    padding-inline: 0;
-  }
-
-  > :is(.set-single-label, .set-select-menu) {
-    display: none;
-  }
-}
+// One bar, one control high, rises on the card's bottom edge on hover or keyboard focus, and
+// Flip rides up on it (global.scss). The counter draws it (finish-counter.component.scss).
+// Under $tile-bar-min the bar is wider than the tile and runs past its right side, over the
+// tile beside it; at the grid's right edge the counter moves it back onto the screen.
 
 .card-tile {
-  // Flip's ride from the art's foot to the strip's first row: every counter row and its gap.
-  // A counter row is `--ctl-h` with its 1 px edge outside it.
-  --flip-rise: calc(var(--strip-cells, 1) * (var(--ctl-h) + 2px + var(--tile-gap)));
-
-  @include tile-strip-upto($tile-strip-set) {
-    // The rows reach the strip's sides; Flip moves the same step left as it rises.
-    --flip-shift: calc(-1 * var(--tile-gap));
-  }
+  // Flip's ride from the art's foot to just over the bar.
+  --flip-rise: var(--ctl-h);
 }
 
 .card-bottom {
-  @include tile-hover-strip;
+  @include tile-strip-rise;
   z-index: layers.$z-tile-strip;
-  box-sizing: border-box;
-  height: auto;
-  padding: var(--tile-gap);
-  gap: var(--tile-gap);
 
-  // The first row: the printing, after Flip's slot when the card has a back.
-  > :is(.set-single-label, .set-select-menu) {
-    box-sizing: border-box;
-    width: auto;
-    min-height: var(--ctl-h);
-  }
-
-  // A lone printing ("PLST #2XM-1234") breaks between words and steps down like a count, so
-  // its longest word, about four capitals, fits beside Flip.
-  > .set-single-label {
-    height: var(--ctl-h);
-    font-size: min(
-      calc(var(--type-min) * var(--text-scale, 1)),
-      max(var(--type-min), calc((100cqi - var(--ctl-h) - 11 * var(--tile-gap)) / 3))
-    );
-    line-height: 1.15;
-    white-space: normal;
-    text-align: center;
-    text-overflow: clip;
-  }
-
-  // The rows reach the strip's sides, so four digits fit between 36 px buttons on a 112 px
-  // tile in the widest system face (33 px at 12 px bold in DejaVu Sans, in 38 px). Flip
-  // moves the same step left as it rises (--flip-shift), so the block keeps one left edge.
-  @include tile-strip-upto($tile-strip-set) {
-    padding-inline: 0;
-  }
-
-  @include tile-strip-upto($tile-strip-min) {
-    @include strip-under-name;
+  // Here it shows past the tile, so it rises a step rather than its full height.
+  @include tile-strip-upto($tile-bar-min) {
+    transform: translateY(calc(2 * var(--tile-gap)));
   }
 }
 
-// Three counter rows do not fit the art of a tile under 140 px (164 px with 44 px controls).
-.card-tile.strip-tall .card-bottom {
-  @include tile-strip-upto($tile-strip-set, 3) {
-    @include strip-under-name;
-  }
-}
-
-.card-tile.has-back .card-bottom > :is(.set-single-label, .set-select-menu) {
-  margin-left: calc(var(--ctl-h) + var(--tile-gap));
+// A thumbnail of a card with a back is too short for its name line, Flip and the bar: there the
+// bar starts under Flip and runs a few pixels past the tile's foot.
+.card-tile.has-back .card-bottom {
+  top: max(
+    calc(100% - var(--ctl-h)),
+    calc(#{$tile-name-line} + 2 * var(--tile-gap) + var(--ctl-h))
+  );
+  bottom: auto;
 }
 
 .card-tile.is-selectable .card-bottom {
   display: none;
 }
 
-// The counter's add menu sits on <body>, so focus leaves the tile while it is open: the strip
-// stays up under it (`.fc-menu-open`), and so does the tile's lift.
+// The bar's menu sits on <body>, so focus leaves the tile while it is open: the bar stays up
+// under it (`.fc-menu-open`).
 .card-tile:hover .card-bottom,
 .card-tile:focus-within .card-bottom,
 .card-tile:has(.fc-menu-open) .card-bottom {
@@ -444,36 +371,38 @@ app-collection-insights {
 }
 
 @include can-hover {
-  // The raised tile sits over its neighbours, so a narrow strip can run down over the next row.
+  // The raised tile sits over its neighbours, so a bar wider than its tile runs over them.
   .card-wrap:is(:hover, :focus-within, :has(.fc-menu-open)) {
     overflow: visible;
     z-index: layers.local(8);
   }
 
-  @include tile-strip-upto($tile-strip-min) {
+  @include tile-strip-upto($tile-bar-min) {
     .card-tile:is(:hover, :focus-within, :has(.fc-menu-open)) {
-      overflow: visible;
-    }
-  }
-
-  @include tile-strip-upto($tile-strip-set, 3) {
-    .card-tile.strip-tall:is(:hover, :focus-within, :has(.fc-menu-open)) {
       overflow: visible;
     }
   }
 }
 
-// A tap leaves a sticky :hover behind on a touch screen, which would slide up the
-// 22 px strip under the finger, and the sheet hands focus back to the card when it closes.
-// Touch gets the sheet below; the strip rises only for a key on one of its own controls,
-// as on the deck's tiles.
+// A tap leaves a sticky :hover behind on a touch screen, which would slide up the bar under the
+// finger, and the sheet hands focus back to the card when it closes. Touch gets the sheet
+// below; the bar rises only for a key on one of its own controls, as on the deck's tiles. A
+// finger on a bar a key raised takes `:focus-visible` away as it lands: `:active` holds the bar
+// until the press is done.
 @include touch {
-  .card-tile:hover {
-    transform: none;
+  .card-tile .card-bottom:not(:has(:focus-visible, :active, .fc-menu-open)) {
+    @include tile-hover-strip-hidden;
   }
 
-  .card-tile .card-bottom:not(:has(:focus-visible, .fc-menu-open)) {
-    @include tile-hover-strip-hidden;
+  .card-wrap:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) {
+    overflow: visible;
+    z-index: layers.local(8);
+  }
+
+  @include tile-strip-upto($tile-bar-min) {
+    .card-tile:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) {
+      overflow: visible;
+    }
   }
 }
 
@@ -484,7 +413,7 @@ app-collection-insights {
   gap: 12px;
 }
 
-// Printing picker (app-select-menu) — the strip's first row.
+// Printing picker (app-select-menu): the sheet's first row.
 .set-select-menu {
   width: 100%;
   min-width: 0;
@@ -591,7 +520,7 @@ app-collection-insights {
 }
 
 // A card with exactly one printing shows the set as a label, not a picker. Matches the
-// dropdown's metrics so the strip does not shift when one collapses into the other.
+// dropdown's metrics so the sheet does not shift when one collapses into the other.
 .set-single-label {
   @include header-count;
   display: flex;

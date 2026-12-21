@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/layers';
 @use '../../../styles/popup-menu' as *;
 
@@ -42,6 +43,76 @@
   flex: none;
   width: 1em;
   text-align: center;
+}
+
+// What the row's label is worth, at its right end.
+.menu-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 16px;
+  font-variant-numeric: tabular-nums;
+
+  .bi {
+    font-size: 0.75em;
+  }
+}
+
+// The menu of a card tile's finish bar (MtgEngine#741): over the card, its rows one control
+// high like the bar's own buttons, the finish in use filled.
+.tile-menu.on-bar {
+  min-width: 206px;
+  padding: 4px;
+  border-color: var(--ctl-border);
+  background: var(--bg-raised);
+
+  .menu-item {
+    gap: 8px;
+    min-height: var(--ctl-h);
+    padding: 0 10px;
+    border-radius: calc(var(--ctl-radius) - 2px);
+    color: var(--text-primary);
+
+    @include can-hover {
+      &:hover:not([aria-disabled='true']) {
+        background: var(--bg-hover);
+      }
+    }
+  }
+
+  .menu-item[role='menuitemradio'] .menu-value {
+    font-weight: 700;
+  }
+
+  .menu-item[role='menuitem'] {
+    color: var(--text-secondary);
+  }
+
+  // The choice stays filled under the pointer too.
+  .menu-item.menu-item[aria-checked='true'] {
+    background: var(--accent-20);
+
+    @include ctl-chosen-forced;
+  }
+
+  .menu-item.is-plain {
+    opacity: 1;
+    cursor: default;
+  }
+
+  .menu-glyph {
+    color: var(--text-secondary);
+  }
+
+  .menu-item[data-id='foil'] .menu-glyph {
+    color: var(--accent-text);
+  }
+
+  .menu-divider {
+    margin: 4px 0;
+    background: var(--ctl-border);
+  }
 }
 
 // The shared row tints on :hover everywhere; on a touch screen :hover sticks to the last

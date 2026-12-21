@@ -5,53 +5,79 @@ import { FinishChange, FinishCounterComponent } from './finish-counter.component
 import { FinishCounts } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
-import { PHONE_QUERY } from '../../shared/breakpoints.service';
+import { SelectMenuOption } from '../select-menu/select-menu.component';
 
-/** A tile's hover strip: the counter at strip density, in a strip as wide as a test sets. */
+/** A card tile as wide as a test sets, with the counter on its bottom edge. */
 @Component({
   standalone: true,
   imports: [FinishCounterComponent],
-  template: `<div class="strip" [style.width.px]="width">
-    <app-finish-counter
-      density="strip"
-      subject="Arcane Signet"
-      [row]="row"
-      [finishes]="finishes"
-      [busy]="busy"
-      (countChange)="pressed.push($event)"
-    />
+  template: `<div class="grid" style="display: flex; justify-content: flex-end; overflow: hidden">
+    <div class="cell" style="container-type: inline-size" [style.width.px]="width">
+      <div class="tile" tabindex="0">
+        <div class="card-bottom">
+          @if (rendered) {
+            <app-finish-counter
+              density="strip"
+              subject="Arcane Signet"
+              [card]="card"
+              [row]="row"
+              [finishes]="finishes"
+              [busy]="busy"
+              [printings]="printings"
+              [printing]="printing"
+              [printingError]="printingError"
+              (countChange)="pressed.push($event)"
+              (menuOpened)="opened = opened + 1"
+              (printingChange)="picked.push($event)"
+            />
+          }
+        </div>
+      </div>
+    </div>
   </div>`,
 })
-class StripHostComponent {
-  width = 300;
+class TileHostComponent {
+  rendered = true;
+  width = 180;
+  card = 'signet';
   row: FinishCounts | null = null;
   finishes: readonly CardFinish[] | null = ['nonfoil', 'foil', 'etched'];
   busy: readonly CardFinish[] = [];
+  printings: SelectMenuOption[] = [{ value: 'sld', label: 'SLD #589', iconCode: 'sld' }];
+  printing: string | null = 'sld';
+  printingError = false;
   pressed: FinishChange[] = [];
+  picked: string[] = [];
+  opened = 0;
 }
 
-const counts = (quantity: number, quantityFoil: number, quantityEtched = 0): FinishCounts => ({
+const counts = (quantity: number, quantityFoil = 0, quantityEtched = 0): FinishCounts => ({
   quantity,
   quantityFoil,
   quantityEtched,
 });
 
-describe('FinishCounterComponent at strip density (MtgEngine#637)', () => {
+const TWO_PRINTINGS: SelectMenuOption[] = [
+  { value: 'sld', label: 'SLD #589', title: 'Secret Lair Drop', iconCode: 'sld' },
+  { value: 'm3c', label: 'M3C #283', title: 'Modern Horizons 3 Commander', iconCode: 'm3c' },
+];
+
+describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
   const offline = signal(false);
-  let fixture: ComponentFixture<StripHostComponent>;
-  let host: StripHostComponent;
+  let fixture: ComponentFixture<TileHostComponent>;
+  let host: TileHostComponent;
   let el: HTMLElement;
 
   beforeEach(() => {
     offline.set(false);
     TestBed.configureTestingModule({
-      imports: [StripHostComponent],
+      imports: [TileHostComponent],
       providers: [
         provideNoopAnimations(),
         { provide: OfflineNoticeService, useValue: { offline } },
       ],
     });
-    fixture = TestBed.createComponent(StripHostComponent);
+    fixture = TestBed.createComponent(TileHostComponent);
     host = fixture.componentInstance;
     el = fixture.nativeElement;
     document.body.appendChild(el);
@@ -60,194 +86,375 @@ describe('FinishCounterComponent at strip density (MtgEngine#637)', () => {
   afterEach(() => {
     fixture.destroy();
     el.remove();
-    document.querySelectorAll('.tile-menu').forEach((m) => m.remove());
   });
 
-  function show(row: FinishCounts | null, finishes: readonly CardFinish[] | null = host.finishes) {
+  function show(row: FinishCounts | null): void {
     host.row = row;
-    host.finishes = finishes;
     fixture.detectChanges();
   }
 
   const counter = () => el.querySelector<HTMLElement>('app-finish-counter')!;
-  const trigger = () => el.querySelector<HTMLButtonElement>('.fc-add-trigger');
+  const bar = () => el.querySelector<HTMLElement>('.fc-bar')!;
+  const middle = () => bar().querySelector<HTMLButtonElement>('[aria-haspopup=menu]')!;
+  const minus = () => bar().querySelector<HTMLButtonElement>('.fc-dec')!;
+  const plus = () => bar().querySelector<HTMLButtonElement>('.fc-inc')!;
+  const tile = () => el.querySelector<HTMLElement>('.tile')!;
   const menu = () => document.querySelector<HTMLElement>('.tile-menu');
-  const menuRows = () => Array.from(menu()?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
-  const button = (name: string) =>
-    el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
-  const steppers = () =>
-    Array.from(el.querySelectorAll('.fc-row .fc-stepper')).map((s) => s.getAttribute('aria-label'));
+  const items = () => Array.from(menu()?.querySelectorAll<HTMLElement>('[role^=menuitem]') ?? []);
+  /** The finish and count drawn between − and +. */
+  const shown = () => middle().textContent!.trim();
+  const names = () => items().map((i) => i.getAttribute('aria-label') ?? i.textContent!.trim());
 
-  function openMenu(): HTMLElement {
-    trigger()!.focus();
-    trigger()!.click();
+  function click(target: HTMLElement): void {
+    target.focus();
+    target.click();
     fixture.detectChanges();
-    return menu()!;
   }
-
+  const open = () => click(middle());
+  const choose = (name: string) => click(items()[names().findIndex((n) => n.startsWith(name))]);
+  function enterTile(): void {
+    tile().dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+  }
   function escape(): void {
-    menuRows()[0].dispatchEvent(
+    items()[0].dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
     );
     fixture.detectChanges();
   }
 
-  it('shows the owned finishes, then one + named for the card, and no select or empty note', () => {
-    show(counts(2, 0, 1));
-    expect(steppers()).toEqual(['Regular', 'Etched']);
-    expect(counter().classList).toContain('fc-strip');
-    expect(trigger()!.getAttribute('aria-label')).toBe('Add a copy of Arcane Signet');
-    expect(trigger()!.getAttribute('aria-haspopup')).toBe('menu');
-    expect(trigger()!.getAttribute('aria-expanded')).toBe('false');
-    expect(trigger()!.getAttribute('aria-controls')).toBeNull();
-    expect(el.querySelector('app-select-menu')).toBeNull();
-    expect(el.querySelector('.fc-add')).toBeNull();
+  it('is one group for the card: −, the finish shown with its count, and +', () => {
+    show(counts(0, 1, 2));
+    expect(bar().getAttribute('role')).toBe('group');
+    expect(bar().getAttribute('aria-label')).toBe('Copies of Arcane Signet');
+    expect(shown()).toBe('✦1');
+    expect(Array.from(bar().querySelectorAll('button')).map((b) => b.ariaLabel)).toEqual([
+      'Remove a foil copy of Arcane Signet',
+      'Foil, 1 copy of Arcane Signet. Change finish or printing',
+      'Add a foil copy of Arcane Signet',
+    ]);
+    expect(bar().querySelector('output')!.textContent).toBe('Foil, 1 copy');
+    expect(el.querySelector('.fc-row, app-select-menu')).toBeNull();
+  });
+
+  it('is one control high, each button a whole target, however many finishes are held', () => {
+    show(counts(2, 1, 2));
+    const ctl = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'));
+    expect(ctl).toBeGreaterThan(0);
+    expect(counter().getBoundingClientRect().height).toBe(ctl);
+    for (const b of Array.from(bar().querySelectorAll('button'))) {
+      expect(b.getBoundingClientRect().height).toBe(ctl);
+      expect(b.getBoundingClientRect().width).toBeGreaterThanOrEqual(ctl);
+    }
+  });
+
+  it('opens on the first held finish in registry order, or the first the printing offers', () => {
+    show(counts(0, 0, 3));
+    expect(shown()).toBe('◆3');
+    host.card = 'unowned';
+    host.finishes = ['etched', 'foil'];
     show(null);
-    expect(el.querySelector('.fc-empty')).toBeNull();
-    expect(trigger()).not.toBeNull();
+    expect(shown()).toBe('✦0');
   });
 
-  it('names each step for its finish and the card', () => {
-    show(counts(2, 0, 1));
-    expect(button('Add a regular copy of Arcane Signet')).not.toBeNull();
-    expect(button('Remove an etched copy of Arcane Signet')).not.toBeNull();
+  it('− and + act on the finish shown', () => {
+    show(counts(2, 3));
+    open();
+    choose('Foil');
+    click(plus());
+    click(minus());
+    expect(host.pressed).toEqual([
+      { finish: 'foil', delta: 1 },
+      { finish: 'foil', delta: -1 },
+    ]);
   });
 
-  it('opens a menu of only the finishes left to add, each with its glyph', () => {
+  it('lists every finish the printing comes in with its count, the current one marked', () => {
     show(counts(2, 0, 1));
-    const opened = openMenu();
-    expect(opened.getAttribute('aria-label')).toBe('Finish to add');
-    expect(menuRows().map((r) => r.textContent!.trim())).toEqual(['✦Foil']);
-    expect(trigger()!.getAttribute('aria-expanded')).toBe('true');
-    expect(document.getElementById(trigger()!.getAttribute('aria-controls')!)).toBe(opened);
+    expect(middle().getAttribute('aria-controls')).toBeNull();
+    open();
+    expect(menu()!.getAttribute('aria-label')).toBe('Finish and printing of Arcane Signet');
+    expect(names()).toEqual([
+      'Regular, 2 copies',
+      'Foil, 0 copies',
+      'Etched, 1 copy',
+      'Printing: SLD #589',
+    ]);
+    expect(items().map((i) => i.getAttribute('aria-checked'))).toEqual([
+      'true',
+      'false',
+      'false',
+      null,
+    ]);
+    expect(items()[1].textContent!.trim()).toBe('✦Foil0');
+    expect(middle().getAttribute('aria-expanded')).toBe('true');
+    expect(middle().getAttribute('aria-controls')).toBe(menu()!.id);
+    // The host keeps the bar up on this class while focus is in the menu on <body>.
     expect(counter().classList).toContain('fc-menu-open');
   });
 
-  it('keeps the menu open while a step leaves a finish to add', () => {
-    show(counts(2, 0, 1));
-    openMenu();
-    show(counts(3, 0, 1));
-    expect(menuRows().map((r) => r.textContent!.trim())).toEqual(['✦Foil']);
-    expect(trigger()!.getAttribute('aria-expanded')).toBe('true');
+  it('leaves out a finish the printing does not come in, unless copies of it are held', () => {
+    host.finishes = ['nonfoil', 'foil'];
+    show(counts(1));
+    open();
+    expect(names().slice(0, -1)).toEqual(['Regular, 1 copy', 'Foil, 0 copies']);
+    show(counts(1, 0, 1));
+    expect(names().slice(0, -1)).toEqual(['Regular, 1 copy', 'Foil, 0 copies', 'Etched, 1 copy']);
   });
 
-  it('offers a regular copy with an empty glyph slot when only foil is owned', () => {
-    show(counts(0, 1), ['nonfoil', 'foil']);
-    openMenu();
-    expect(menuRows().map((r) => r.querySelector('.menu-glyph')?.textContent)).toEqual(['']);
-    expect(menuRows().map((r) => r.textContent!.trim())).toEqual(['Regular']);
+  it('puts focus on the current finish when the menu opens', () => {
+    show(counts(0, 0, 2));
+    open();
+    expect(document.activeElement!.getAttribute('aria-label')).toBe('Etched, 2 copies');
   });
 
-  it('closes the menu on a second press of +', () => {
-    show(counts(1, 0));
-    openMenu();
-    trigger()!.click();
-    fixture.detectChanges();
+  it('shows a finish picked at zero without adding one: − is off and + adds it', () => {
+    show(counts(2));
+    open();
+    choose('Foil');
     expect(menu()).toBeNull();
-    expect(trigger()!.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  it('closes on Escape, onto its trigger, and lets the strip go', () => {
-    show(counts(1, 0));
-    openMenu();
-    escape();
-    expect(menu()).toBeNull();
-    expect(document.activeElement).toBe(trigger());
-    expect(counter().classList).not.toContain('fc-menu-open');
-  });
-
-  it('reports the finish picked, closes, and moves focus to its + once it shows', () => {
-    show(counts(2, 0, 1));
-    openMenu();
-    menuRows()[0].click();
-    fixture.detectChanges();
+    expect(host.pressed).toEqual([]);
+    expect(shown()).toBe('✦0');
+    expect(document.activeElement).toBe(middle());
+    expect(minus().disabled).toBeTrue();
+    click(plus());
     expect(host.pressed).toEqual([{ finish: 'foil', delta: 1 }]);
-    expect(menu()).toBeNull();
+  });
+
+  it('opens again on the finish last used on that card, each card its own', () => {
     show(counts(2, 1, 1));
-    expect(document.activeElement).toBe(button('Add a foil copy of Arcane Signet'));
+    open();
+    choose('Etched');
+    click(plus());
+    const again = () => {
+      host.rendered = false;
+      fixture.detectChanges();
+      host.rendered = true;
+      fixture.detectChanges();
+    };
+    // The virtual scroller destroys a tile that leaves the screen.
+    again();
+    expect(shown()).toBe('◆1');
+    host.card = 'another';
+    fixture.detectChanges();
+    expect(shown()).toBe('2');
+    host.card = 'signet';
+    fixture.detectChanges();
+    expect(shown()).toBe('◆1');
   });
 
-  it('moves focus to + when the last copy of a finish goes', () => {
-    show(counts(2, 0, 1));
-    button('Remove an etched copy of Arcane Signet').click();
-    show(counts(2, 0, 0));
-    expect(document.activeElement).toBe(trigger());
+  it('a step alone makes the finish the last one used', () => {
+    show(counts(0, 1));
+    click(plus());
+    show(counts(2, 2));
+    host.card = 'another';
+    fixture.detectChanges();
+    host.card = 'signet';
+    fixture.detectChanges();
+    expect(shown()).toBe('✦2');
   });
 
-  it('sends focus to + when the server refuses a first copy', () => {
+  it('comes back to a held finish when the pointer returns after a look at one at zero', () => {
+    show(counts(2));
+    open();
+    choose('Foil');
+    // Still in use: the pointer moving back from the menu changes nothing.
+    enterTile();
+    expect(shown()).toBe('✦0');
+    middle().blur();
+    enterTile();
+    expect(shown()).toBe('2');
+  });
+
+  it('comes back to a held finish when focus returns to the tile, not when it moves inside', () => {
+    show(counts(2));
+    open();
+    choose('Foil');
+    plus().focus();
+    fixture.detectChanges();
+    expect(shown()).toBe('✦0');
+    plus().blur();
+    tile().focus();
+    fixture.detectChanges();
+    expect(shown()).toBe('2');
+  });
+
+  it('keeps the finish shown while its menu is open under the pointer', () => {
+    show(counts(2));
+    open();
+    choose('Foil');
+    open();
+    enterTile();
+    expect(shown()).toBe('✦0');
+  });
+
+  it('moves to a held finish when the last copy goes, focus on +', () => {
+    show(counts(2, 1));
+    open();
+    choose('Foil');
+    click(minus());
     show(counts(2, 0));
-    openMenu();
-    menuRows()[0].click();
+    expect(shown()).toBe('2');
+    expect(document.activeElement).toBe(plus());
+  });
+
+  it('stays on the finish when no other is held, focus on +', () => {
+    show(counts(0, 0, 1));
+    click(minus());
+    show(null);
+    expect(shown()).toBe('◆0');
+    expect(document.activeElement).toBe(plus());
+  });
+
+  it('keeps focus on + through a first copy that waits, and through its refusal', () => {
+    show(counts(2));
+    open();
+    choose('Foil');
+    click(plus());
     host.busy = ['foil'];
     show(counts(2, 1));
+    expect(bar().querySelector('.fc-count')!.classList).toContain('is-busy');
     host.busy = [];
-    show(counts(2, 0));
-    expect(document.activeElement).toBe(trigger());
+    show(counts(2));
+    expect(shown()).toBe('2');
+    expect(document.activeElement).toBe(plus());
   });
 
-  it('leaves focus where it is when a step keeps the row', () => {
-    show(counts(2, 0));
-    const add = button('Add a regular copy of Arcane Signet');
-    add.focus();
-    add.click();
-    show(counts(3, 0));
-    expect(document.activeElement).toBe(add);
-    expect(host.pressed).toEqual([{ finish: 'nonfoil', delta: 1 }]);
+  it('does not take focus back from where the reader went while a copy waited', () => {
+    show(counts(2));
+    click(plus());
+    host.busy = ['nonfoil'];
+    fixture.detectChanges();
+    tile().focus();
+    host.busy = [];
+    show(counts(3));
+    expect(document.activeElement).toBe(tile());
   });
 
-  it('takes the menu and its + away once nothing is left to add', () => {
-    show(counts(1, 0), ['nonfoil', 'foil']);
-    openMenu();
-    show(counts(1, 1), ['nonfoil', 'foil']);
+  it('leaves focus on − while copies are left', () => {
+    show(counts(3));
+    click(minus());
+    show(counts(2));
+    expect(document.activeElement).toBe(minus());
+  });
+
+  it('does nothing for a finish whose write is still out', () => {
+    show(counts(2));
+    host.busy = ['nonfoil'];
+    fixture.detectChanges();
+    expect(plus().disabled).toBeTrue();
+    expect(minus().disabled).toBeTrue();
+  });
+
+  it('closes on Escape onto the middle button, and on a second press of it', () => {
+    show(counts(1));
+    open();
+    escape();
     expect(menu()).toBeNull();
-    expect(trigger()).toBeNull();
+    expect(document.activeElement).toBe(middle());
+    expect(middle().getAttribute('aria-expanded')).toBe('false');
     expect(counter().classList).not.toContain('fc-menu-open');
+    open();
+    click(middle());
+    expect(menu()).toBeNull();
   });
 
-  it('draws the finish name from 14 text widths, the glyph alone below, the name kept', () => {
-    show(counts(2, 1));
-    const name = () => getComputedStyle(el.querySelector('.fc-row[data-finish=foil] .fc-name')!);
-    const glyph = () => getComputedStyle(el.querySelector('.fc-row[data-finish=foil] .fc-glyph')!);
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    host.width = 14 * rem;
-    fixture.detectChanges();
-    expect(name().display).not.toBe('none');
-    host.width = 14 * rem - 2;
-    fixture.detectChanges();
-    expect(name().display).toBe('none');
-    expect(glyph().display).not.toBe('none');
-    // The name stays the stepper's, for a screen reader and for voice control.
-    expect(steppers()).toEqual(['Regular', 'Foil']);
+  it('tells the host when the menu opens, so it can load the printings, not when it closes', () => {
+    show(counts(1));
+    open();
+    escape();
+    expect(host.opened).toBe(1);
   });
 
-  it('too narrow for a label, draws each glyph over its count, as a picture only', () => {
-    show(counts(2, 1));
-    const over = (finish: string) =>
-      getComputedStyle(el.querySelector(`.fc-row[data-finish=${finish}] .fc-count`)!, '::before');
-    // On a phone or a touch screen the 124 px shape starts 16 px wider, for 44 px targets.
-    // The Karma window picks which: CI's headless Chrome on Linux cannot hover.
-    const tap = window.matchMedia(`${PHONE_QUERY}, (hover: none)`).matches;
-    host.width = tap ? 140 : 124;
+  it('shows one printing as text that does nothing', () => {
+    show(counts(1));
+    open();
+    const row = items().at(-1)!;
+    expect(row.textContent!.trim()).toBe('PrintingSLD #589');
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    row.click();
     fixture.detectChanges();
-    expect(over('foil').content).toBe('none');
-    host.width = 100;
-    fixture.detectChanges();
-    expect(getComputedStyle(el.querySelector('.fc-label')!).display).toBe('none');
-    // The glyph, with empty alt text: the label stays the name a screen reader hears.
-    expect(over('foil').content).toBe('"✦" / ""');
-    // Regular has no glyph, so nothing is drawn over its count.
-    expect(over('nonfoil').content).toBe('none');
+    expect(names().at(-1)).toBe('Printing: SLD #589');
+    expect(host.picked).toEqual([]);
   });
 
-  it('keeps every target a whole control: − and + and the add button --ctl-h square', () => {
+  it('opens the printings from the printing row, the current one marked, and reports a pick', () => {
+    host.printings = TWO_PRINTINGS;
+    host.printing = 'm3c';
+    show(counts(1));
+    open();
+    choose('Printing: M3C #283');
+    expect(menu()!.getAttribute('aria-label')).toBe('Printing of Arcane Signet');
+    expect(items().map((i) => [i.textContent!.trim(), i.getAttribute('aria-checked')])).toEqual([
+      ['SLD #589', 'false'],
+      ['M3C #283', 'true'],
+    ]);
+    expect(document.activeElement).toBe(items()[1]);
+    // The bar is still in use: one menu gave way to the other.
+    expect(counter().classList).toContain('fc-menu-open');
+    items()[0].click();
+    fixture.detectChanges();
+    expect(host.picked).toEqual(['sld']);
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(middle());
+  });
+
+  it('says the printings are loading until they come, and takes them in the open menu', () => {
+    host.printings = [];
+    host.printing = null;
+    show(counts(1));
+    open();
+    expect(names().at(-1)).toBe('Printing: Loading…');
+    expect(items().at(-1)!.getAttribute('aria-disabled')).toBe('true');
+    host.printings = TWO_PRINTINGS;
+    fixture.detectChanges();
+    expect(names().at(-1)).toBe('Printing: Choose one');
+    expect(items().at(-1)!.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('marks the middle button when an add needs a printing first', () => {
+    show(null);
+    expect(middle().classList).not.toContain('has-error');
+    host.printingError = true;
+    fixture.detectChanges();
+    expect(middle().classList).toContain('has-error');
+    expect(middle().getAttribute('aria-label')).toContain('Choose a printing first');
+  });
+
+  it('offline, − and + are off, and the menu still opens to show the counts', () => {
     show(counts(2, 1));
-    const ctl = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'));
-    const sizes = [
-      button('Remove a foil copy of Arcane Signet'),
-      button('Add a foil copy of Arcane Signet'),
-      trigger()!,
-    ].map((b) => b.getBoundingClientRect().height);
-    expect(ctl).toBeGreaterThan(0);
-    sizes.forEach((h) => expect(h).toBeGreaterThanOrEqual(ctl));
+    offline.set(true);
+    fixture.detectChanges();
+    expect([minus().disabled, plus().disabled, middle().disabled]).toEqual([true, true, false]);
+    open();
+    expect(names()[1]).toBe('Foil, 1 copy');
+    expect(menu()!.textContent).toContain('Needs a connection');
+  });
+
+  it('steps a long count down so it stays between − and +', () => {
+    host.width = 150;
+    const size = () => parseFloat(getComputedStyle(bar().querySelector('.fc-num')!).fontSize);
+    show(counts(2));
+    const one = size();
+    show(counts(9999));
+    expect(size()).toBeLessThan(one);
+    expect(size()).toBeGreaterThanOrEqual(12);
+    const [m, p] = [minus().getBoundingClientRect(), plus().getBoundingClientRect()];
+    const n = bar().querySelector('.fc-num')!.getBoundingClientRect();
+    expect(n.left).toBeGreaterThanOrEqual(m.right);
+    expect(n.right).toBeLessThanOrEqual(p.left);
+  });
+
+  it('on a tile narrower than its controls, moves back so + stays on the page', () => {
+    host.width = 56;
+    show(counts(2));
+    const page = el.querySelector('.grid')!.getBoundingClientRect().right;
+    enterTile();
+    expect(bar().getBoundingClientRect().width).toBeGreaterThan(56);
+    expect(plus().getBoundingClientRect().right).toBeCloseTo(page, 0);
+    // A count that grows while the bar is up moves it again.
+    tile().focus();
+    show(counts(9999));
+    expect(plus().getBoundingClientRect().right).toBeCloseTo(page, 0);
   });
 });

@@ -108,14 +108,14 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
     expect(badges.length).toBeGreaterThan(0);
   });
 
-  test('every tile exposes a labelled − and + for each finish it holds', async () => {
+  test('every tile exposes one labelled − and + for the finish it shows', async () => {
     const tiles = await driver.findElements(page.cardTiles);
     expect(tiles.length).toBe(2);
     for (const tile of tiles) {
       const adds = await tile.findElements(By.css('.fc-inc[aria-label^="Add a"]'));
       const removes = await tile.findElements(By.css('.fc-dec[aria-label^="Remove a"]'));
-      expect(adds.length).toBeGreaterThan(0);
-      expect(removes.length).toBe(adds.length);
+      expect(adds.length).toBe(1);
+      expect(removes.length).toBe(1);
     }
   });
   // ── Filter bar ──────────────────────────────────────────────────────────────────
@@ -199,11 +199,15 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
     expect(textAfter).not.toBe(textBefore);
   });
 
-  // ── Set select ────────────────────────────────────────────────────────────────────
+  // ── Printing ──────────────────────────────────────────────────────────────────────
 
-  test('each card bottom row has a printing control', async () => {
-    const selects = await driver.findElements(page.setSelect);
-    expect(selects.length).toBe(await page.getCardCount());
+  test('the menu of a tile’s bar ends in its printing', async () => {
+    const pick = await driver.findElement(page.ctrlPick);
+    await driver.executeScript('arguments[0].click()', pick);
+    const row = await page.waitForVisible(page.printingRow, 5000);
+    expect(await row.getText()).toMatch(/^Printing/);
+    await driver.executeScript('arguments[0].click()', pick);
+    await driver.wait(async () => (await driver.findElements(page.printingRow)).length === 0, 3000);
   });
 
   // ── Card modal ────────────────────────────────────────────────────────────────────

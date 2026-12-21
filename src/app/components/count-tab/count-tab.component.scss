@@ -3,18 +3,18 @@
 
 // The owned-count tab (MtgEngine#635). Every value is a token from global.scss (--count-tab-*).
 //
-// --count-tab-scale sizes it. On a tile it follows the grid zoom and never goes under its
-// 100 % size, as the count pills did (MtgEngine#413); compact, beside a title or in a row,
-// it follows the reader's text size like the words next to it.
+// --count-tab-scale sizes it. On a tile it is the cell's own (.count-tab-cell, global.scss),
+// which follows the grid zoom at half its pace and never goes under 100 % (MtgEngine#741);
+// compact, beside a title or in a row, it follows the reader's text size like the words next
+// to it.
 
 :host {
-  --count-tab-scale: max(1, var(--card-zoom, 1));
   position: relative;
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
   height: calc(var(--count-tab-h) * var(--count-tab-scale));
-  padding: 0 calc(2 * var(--tile-gap) * var(--count-tab-scale));
+  padding: 0 calc(var(--count-tab-pad) * var(--count-tab-scale));
   border-radius: calc(var(--count-tab-h) / 2 * var(--count-tab-scale));
   background: var(--count-tab-bg);
   // The ring is drawn, not laid out: the tab's offsets are those of its fill.
@@ -46,18 +46,23 @@
 .count-tab-face {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--tile-gap) * var(--count-tab-scale));
+  gap: calc(var(--count-tab-gap) * var(--count-tab-scale));
+}
+
+// The marks stand a touch under the number, which is what the tab is read for.
+.count-tab-glyph {
+  font-size: 0.9em;
 }
 
 // On a tile under 100 px (the Name density, small zooms) the worst real count, "1234 ✦ ◆",
 // would run past the tile's cell at full padding; there the tab draws tighter, never smaller.
 @container (max-width: 99.98px) {
   :host(:not(.compact)) {
-    padding: 0 calc(var(--tile-gap) * var(--count-tab-scale));
+    padding: 0 calc(var(--count-tab-pad) * 2 / 3 * var(--count-tab-scale));
   }
 
   :host(:not(.compact)) .count-tab-face {
-    gap: calc(var(--tile-gap) / 2 * var(--count-tab-scale));
+    gap: calc(var(--count-tab-gap) * 2 / 3 * var(--count-tab-scale));
   }
 }
 
