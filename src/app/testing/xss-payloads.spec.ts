@@ -1,4 +1,4 @@
-import { scriptSurface } from './xss-payloads';
+import { HOSTILE_SYMBOLS, scriptSurface } from './xss-payloads';
 
 // The pipe specs trust this check to notice an attribute a hostile symbol opened, so what it
 // lets through for a glyph's spoken name is pinned here.
@@ -16,6 +16,14 @@ describe('scriptSurface', () => {
     expect(scriptSurface('<i aria-label="(white"></i>')).toEqual(['aria-label "(white" on <i>']);
     expect(scriptSurface('<i aria-label="white;"></i>')).toEqual(['aria-label "white;" on <i>']);
     expect(scriptSurface('<i aria-label=""></i>')).toEqual(['aria-label "" on <i>']);
+  });
+
+  it('reports every hostile symbol written into an attribute unescaped', () => {
+    for (const symbol of HOSTILE_SYMBOLS) {
+      expect(scriptSurface(`<i class="${symbol.slice(1, -1)}"></i>`))
+        .withContext(symbol)
+        .not.toEqual([]);
+    }
   });
 
   it('reports a glyph’s attributes on any other element', () => {
