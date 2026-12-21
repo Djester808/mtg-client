@@ -92,7 +92,10 @@
       justify-content: flex-start;
       text-align: left;
     }
-    font-size: 0.66rem;
+    // The type floor on the reader's text setting, not a rem on a small base: 0.66rem drew at
+    // 10.56px (MtgEngine#670). The four tabs fit at 375px at this size; at 320px and at larger
+    // text the strip pans under its fade.
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     letter-spacing: 0.03em;
     // Tap target: the row is 44px tall including its padding.
     min-height: $tap-min;

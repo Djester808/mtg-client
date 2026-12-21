@@ -34,8 +34,14 @@ export class CommunityComponent implements OnDestroy {
    */
   private ro?: ResizeObserver;
 
-  /** Auto-centring happens once. After that the scroll position is the user's. */
-  private centred = false;
+  /**
+   * The active tab is kept centred while the strip's size changes (the fonts landing, the
+   * reader's text size) until the reader moves the strip themselves. After that the scroll
+   * position is theirs. At 12 px labels the strip is already scrollable at 320 px and 100%
+   * text, so it is centred before a larger text size reflows it (MtgEngine#670); centring
+   * once would leave the tab where the old widths put it.
+   */
+  private moved = false;
 
   constructor(injector: Injector) {
     // Not ngAfterViewInit: routerLinkActive has not stamped `.active` onto a tab by
@@ -53,6 +59,10 @@ export class CommunityComponent implements OnDestroy {
     if (!el) return;
 
     this.tryCentre();
+    // A swipe, a wheel turn or a tap on the strip hands the position to the reader.
+    for (const type of ['touchstart', 'wheel', 'pointerdown']) {
+      el.addEventListener(type, () => (this.moved = true), { passive: true, once: true });
+    }
 
     // The strip is not its final width on first paint — the icon font and the tab labels
     // land after, and it only becomes scrollable once they do. Without watching for that,
@@ -70,14 +80,13 @@ export class CommunityComponent implements OnDestroy {
    * scrollable ancestor and would jump the page body.
    */
   private tryCentre(): void {
-    if (this.centred) return;
+    if (this.moved) return;
     const el = this.tabsRef?.nativeElement;
     if (!el || el.scrollWidth <= el.clientWidth + 1) return;
     const active = el.querySelector<HTMLElement>('.community-tab.active');
     if (!active) return;
 
     this.centre(el, active);
-    this.centred = true;
   }
 
   /**
@@ -86,6 +95,7 @@ export class CommunityComponent implements OnDestroy {
    * half off the strip (MtgEngine#654). A focused tab is centred, as the active one is.
    */
   onFocusIn(event: FocusEvent): void {
+    this.moved = true;
     this.centre(event.currentTarget as HTMLElement, event.target as HTMLElement);
   }
 
