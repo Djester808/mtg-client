@@ -38,6 +38,8 @@ async function open(page: Page, context: Context, answers: Answers = {}, ready =
 
 /** Every ink in `scope` holds its contrast, and `scope` drew at least `least` of them. */
 async function holds(page: Page, where: string, least: number, scope = '.commander-detail-page') {
+  // A colour or the card's glyph halfway through its fade is not what anyone reads.
+  await settle(page);
   const { inks, unread } = await readInk(page, scope, { pictures: HERO_ART });
   expect(inks.length, `${where}: texts and icons read`).toBeGreaterThanOrEqual(least);
   expect.soft(unread, `${where}: drawn over a picture nobody measured`).toEqual([]);
@@ -150,7 +152,6 @@ test('a control under the pointer changes, and holds its contrast', async ({
     const rest = await look();
     await control.hover();
     await expect.poll(look, `${sel}: hover looks like rest`).not.toBe(rest);
-    await settle(control);
     await holds(page, `${sel} hovered`, 1, `[data-probe="${i}"]`);
   }
 });
