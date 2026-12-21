@@ -67,7 +67,7 @@
       </div>
 
       <!-- One cover of the results, so a radio group (MtgEngine#648). A radio checks as focus
-           moves, so a pick only checks; Set cover writes it. -->
+           moves, so a pick only checks; Set cover, or Enter on a card, writes it. -->
       <div
         class="grid gap-2.5"
         style="grid-template-columns: repeat(auto-fill, minmax(100px, 1fr))"
@@ -85,6 +85,7 @@
           [attr.aria-checked]="checked === i"
           [attr.tabindex]="i === tabStop ? 0 : -1"
           (click)="choose(i)"
+          (keydown.enter)="commit(i, $event)"
           [title]="card.name"
           [attr.aria-label]="card.name"
         >

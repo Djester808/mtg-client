@@ -100,7 +100,8 @@ drag interactions, empty and error states. A feature that works at 1440px is not
   label may also be `role="switch"` with `aria-checked`. `ctl-segmented` draws either state.
   MtgEngine#588 and #648 moved every one-of-N host over; do not add another. When choosing
   must not act at once (the cover picker writes the cover), the radios only check, as focus
-  moves, and a button beside them acts. Specs read a group with `src/app/testing/radio-group.ts`.
+  moves, and a button beside them acts; Enter on a radio acts too, as it submits a native
+  form. Specs read a group with `src/app/testing/radio-group.ts`.
 - **Nothing may overflow the document.** `document.scrollWidth === innerWidth` at 375px.
   A layout wider than the screen is a defect even when it scrolls.
 - **Derived layouts reflow; authored layouts pan.** A grid the app computed (visual view's

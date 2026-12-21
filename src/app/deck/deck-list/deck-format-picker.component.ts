@@ -40,8 +40,11 @@ const FORMATS: readonly { value: string | null; label: string }[] = [
 })
 export class DeckFormatPickerComponent {
   readonly formats = FORMATS;
-  /** The format on now; `null` (or nothing) is None. */
-  @Input() value: string | null = null;
+  /**
+   * The format on now; `null`, or nothing at all, is None. An empty string is None too: the
+   * three dialogs' pickers checked None on any falsy format before they became this one.
+   */
+  @Input({ transform: (v: string | null | undefined) => v || null }) value: string | null = null;
   /** The id of the dialog's Format label, which names the group. */
   @Input({ required: true }) labelledBy!: string;
   @Input() disabled = false;

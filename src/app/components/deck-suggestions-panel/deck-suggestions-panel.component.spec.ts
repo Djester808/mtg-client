@@ -188,6 +188,36 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
       expect(document.activeElement).toBe(radios(group())[0]);
       expect(lastQuery().rank).toBe('relevance');
     });
+
+    // #234 review: Sort stays live while a list loads, so a second order can be chosen before
+    // the first answers. The first query is dropped, and its late answer never reaches the list.
+    it('a sort chosen mid-load cancels the first query, and its late answer is not shown', () => {
+      const candidate = (name: string) => ({
+        card: makeCard({ oracleId: `oracle-${name}`, name }),
+        scryfallId: null,
+        setCode: null,
+        setName: null,
+        score: 50,
+      });
+      const synergy = new Subject<{ cards: ReturnType<typeof candidate>[]; total: number }>();
+      api.getCandidates.and.returnValue(synergy as never);
+      const relevance = pages;
+      radios(radioGroup(dialog(), 'Sort'))[0].focus();
+      pressKey('ArrowRight');
+      fixture.detectChanges();
+      expect(relevance.observed)
+        .withContext('the relevance query is still listened to')
+        .toBeFalse();
+
+      // The delayed first answer lands after the switch, before the new one.
+      (relevance as Subject<unknown>).next({ cards: [candidate('Stale Relevance')], total: 9 });
+      synergy.next({ cards: [candidate('Synergy Pick')], total: 1 });
+      fixture.detectChanges();
+      const names = () =>
+        Array.from(dialog().querySelectorAll('.sugg-card-name')).map((n) => n.textContent!.trim());
+      expect(names()).toEqual(['Synergy Pick']);
+      expect(component.moreTotal).toBe(1);
+    });
   });
 
   it('points at Generate only when the commander bar that carries it is on screen', () => {

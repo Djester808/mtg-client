@@ -119,6 +119,17 @@ export class CoverPickerModalComponent implements OnDestroy {
     this.checked = index;
   }
 
+  /**
+   * Enter on a card sets it as the cover at once, as Enter on a native radio submits its form
+   * (#234 review): the keyboard path is the arrows then Enter, not a Tab past Cancel. The
+   * keydown's default would click the card, which only checks it; that is not wanted here.
+   */
+  commit(index: number, event: Event): void {
+    event.preventDefault();
+    this.checked = index;
+    this.confirm();
+  }
+
   /** Set cover: writes the checked card's art crop (or its image) as the cover. */
   confirm(): void {
     const card = this.results[this.checked];

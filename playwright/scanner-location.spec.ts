@@ -407,7 +407,7 @@ test('no text in the scanner is under the 12 px floor in the idle, camera and re
     timeout: 15000,
   });
   await expect(scanner.getByText('Select your printing:')).toBeVisible();
-  await expect(scanner.getByRole('button', { name: 'M11, Magic 2011 #149' })).toBeVisible();
+  await expect(scanner.getByRole('radio', { name: 'M11, Magic 2011 #149' })).toBeVisible();
   expect(await textUnderFloor(page), 'review').toEqual([]);
   noUnansweredApi(api);
 });
@@ -513,14 +513,15 @@ test('draws the camera frame in the accent and names each printing once', async 
   if (!forced) expect((await framePixels(page)).wrong, 'frame pixels not in --accent').toBe(0);
 
   shutter.release();
-  const strip = scanner.getByRole('group', { name: 'Select your printing' });
-  const chosen = strip.getByRole('button', { name: 'M11, Magic 2011 #149' });
+  // One printing of N, a radio group (MtgEngine#648).
+  const strip = scanner.getByRole('radiogroup', { name: 'Select your printing' });
+  const chosen = strip.getByRole('radio', { name: 'M11, Magic 2011 #149' });
   await expect(chosen).toHaveAccessibleName('M11, Magic 2011 #149');
-  await expect(chosen).toHaveAttribute('aria-pressed', 'true');
-  await expect(strip.getByRole('button', { name: `CLB, ${longSet} #1234` })).toBeVisible();
+  await expect(chosen).toBeChecked();
+  await expect(strip.getByRole('radio', { name: `CLB, ${longSet} #1234` })).toBeVisible();
   // WCAG 2.5.3 Label in Name: the set code each thumb shows is the start of its accessible name,
   // so a speech-input user who says "click M11" reaches it. Checked on every thumb.
-  const thumbs = await strip.getByRole('button').all();
+  const thumbs = await strip.getByRole('radio').all();
   expect(thumbs.length).toBe(printingsWithArt.length);
   for (const thumb of thumbs) {
     const shown = ((await thumb.locator('.printing-set').innerText()) ?? '').trim();
@@ -569,14 +570,14 @@ for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[3]]) {
       await shot('camera');
 
       shutter.release();
-      const strip = scanner.getByRole('group', { name: 'Select your printing' });
-      await expect(strip.getByRole('button')).toHaveCount(3);
+      const strip = scanner.getByRole('radiogroup', { name: 'Select your printing' });
+      await expect(strip.getByRole('radio')).toHaveCount(3);
       await strip.scrollIntoViewIfNeeded();
       await settle(page);
       await shot('review');
 
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
-      for (const thumb of await strip.getByRole('button').all()) {
+      for (const thumb of await strip.getByRole('radio').all()) {
         const box = (await thumb.boundingBox())!;
         expectAtLeastPx(box.width, 44, 'thumb width');
         expectAtLeastPx(box.height, 44, 'thumb height');
@@ -584,7 +585,7 @@ for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[3]]) {
       // The chosen printing differs from the others by more than colour: a thicker edge.
       const edge = (name: string) =>
         strip
-          .getByRole('button', { name })
+          .getByRole('radio', { name })
           .evaluate(
             (b) => getComputedStyle(b).boxShadow + '|' + getComputedStyle(b).borderTopWidth,
           );
@@ -635,8 +636,8 @@ test('in forced colours the camera frame is the system highlight and the chosen 
 
   shutter.release();
   const chosen = scanner
-    .getByRole('group', { name: 'Select your printing' })
-    .getByRole('button', { name: 'M11, Magic 2011 #149' });
+    .getByRole('radiogroup', { name: 'Select your printing' })
+    .getByRole('radio', { name: 'M11, Magic 2011 #149' });
   const edge = await chosen.evaluate((b) => {
     const cs = getComputedStyle(b);
     return {

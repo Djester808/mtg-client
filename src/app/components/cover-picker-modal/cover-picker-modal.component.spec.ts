@@ -255,6 +255,27 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
     expect(setCover(el)).toBeUndefined();
   }));
 
+  // #234 review: the keyboard path is the arrows then Enter, as in a form of native radios.
+  it('Enter on a card sets that card as the cover at once', fakeAsync(() => {
+    const ctx = make('art.jpg');
+    const el = search(ctx, [ELVES, FOREST, SWAMP]);
+    document.body.appendChild(el);
+    const emitted = spyOn(ctx.component.coverSelected, 'emit');
+    try {
+      radios(group(el))[0].focus();
+      pressKey('ArrowLeft');
+      ctx.fixture.detectChanges();
+      expect(emitted).not.toHaveBeenCalled();
+      const enter = pressKey('Enter');
+      expect(enter.defaultPrevented)
+        .withContext('the default would only click the card')
+        .toBeTrue();
+      expect(emitted).toHaveBeenCalledOnceWith('swamp.jpg');
+    } finally {
+      el.remove();
+    }
+  }));
+
   it('Cancel closes without setting a cover', fakeAsync(() => {
     const ctx = make('art.jpg');
     const el = search(ctx, [ELVES, FOREST]);

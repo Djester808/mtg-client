@@ -1004,6 +1004,14 @@ describe('DeckListComponent — Format radio group', () => {
     ]);
   });
 
+  // #234 review: the three copies checked None on any falsy format; one stored as '' still does.
+  it('Set Format on an empty format checks None, as before the pickers became one', async () => {
+    const { component, fixture } = await setup();
+    component.openFormatModal(makeDeck({ format: '' }));
+    fixture.detectChanges();
+    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual(checkedAt(0, 2));
+  });
+
   it('Import Deck: the format is out of reach while the import runs', async () => {
     const { component, fixture } = await setup();
     component.openImportModal();
