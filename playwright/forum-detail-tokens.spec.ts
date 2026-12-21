@@ -160,7 +160,7 @@ test.describe('board switch', () => {
         return [r.left, r.top, r.width, r.height].map(Math.round);
       };
       const thumb = group.querySelector('.ctl-seg-thumb')!;
-      const on = group.querySelector('[aria-pressed="true"]')!;
+      const on = group.querySelector('[aria-checked="true"]')!;
       return {
         thumb: box(thumb),
         thumbFill: getComputedStyle(thumb).backgroundColor,
@@ -181,9 +181,9 @@ test.describe('board switch', () => {
     expect(first.onLabel).toMatch(/^Mainboard/);
     expect(first).toMatchObject({ thumbFill: accent, ink: onAccent, thumb: first.on });
 
-    await page.getByRole('button', { name: /^Sideboard/ }).click();
-    await expect(page.getByRole('button', { name: /^Mainboard/ })).toHaveAttribute(
-      'aria-pressed',
+    await page.getByRole('radio', { name: /^Sideboard/ }).click();
+    await expect(page.getByRole('radio', { name: /^Mainboard/ })).toHaveAttribute(
+      'aria-checked',
       'false',
     );
     await page.waitForTimeout(400); // the thumb's 220 ms slide

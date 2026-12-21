@@ -1,6 +1,7 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/controls' as *;
 
 .commander-list-page {
   min-height: 100vh;
@@ -233,6 +234,10 @@
   &.is-active {
     background: rgba(184, 0, 224, 0.15);
     color: rgba(184, 0, 224, 0.95);
+
+    // Forced colours replace the tint and the accent text, so the checked period looked like
+    // the rest; it takes the system selection pair (MtgEngine#567, #588).
+    @include ctl-chosen-forced;
   }
 
   @include touch {

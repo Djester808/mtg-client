@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { ChartType, ChartTypeToggleComponent } from './chart-type-toggle.component';
 
 @Component({
@@ -29,9 +30,10 @@ describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
 
   afterEach(() => fixture.nativeElement.remove());
 
-  it('is a group named for its section', () => {
-    const group: HTMLElement = fixture.nativeElement.querySelector('[role="group"]');
-    expect(group.getAttribute('aria-label')).toBe('Card Types chart type');
+  const group = (): HTMLElement => radioGroup(fixture.nativeElement, 'Card Types chart type');
+
+  it('is a radio group named for its section, every option a radio in it', () => {
+    expect(radios(group())).toEqual(buttons());
   });
 
   it('names each button by the chart it draws, not by a title alone', () => {
@@ -59,32 +61,35 @@ describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
     const bare = TestBed.createComponent(ChartTypeToggleComponent);
     bare.componentRef.setInput('label', 'Mana Curve');
     bare.detectChanges();
-    const pressed = bare.nativeElement.querySelectorAll('button[aria-pressed="true"]');
-    expect(pressed.length).toBe(1);
-    expect(pressed[0].getAttribute('aria-label')).toBe('Horizontal bars');
+    const checked = bare.nativeElement.querySelectorAll('[role="radio"][aria-checked="true"]');
+    expect(checked.length).toBe(1);
+    expect(checked[0].getAttribute('aria-label')).toBe('Horizontal bars');
   });
 
-  it('presses only the chart drawn now', () => {
-    expect(buttons().map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'true',
-      'false',
-      'false',
-    ]);
+  it('checks only the chart drawn now, and only it is a Tab stop', () => {
+    expect(radioStates(group())).toEqual(checkedAt(0, 3));
     host.chart = 'pie';
     fixture.detectChanges();
-    expect(buttons().map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'false',
-      'true',
-    ]);
+    expect(radioStates(group())).toEqual(checkedAt(2, 3));
   });
 
-  it('reports the chart a press picks and moves the pressed state to it', () => {
+  it('reports the chart a click picks and moves the check and the Tab stop to it', () => {
     buttons()[1].click();
     fixture.detectChanges();
     expect(host.chart).toBe('vbar');
-    expect(buttons()[1].getAttribute('aria-pressed')).toBe('true');
-    expect(buttons()[0].getAttribute('aria-pressed')).toBe('false');
+    expect(radioStates(group())).toEqual(checkedAt(1, 3));
+  });
+
+  it('chooses with the arrow keys, wrapping at both ends', () => {
+    buttons()[0].focus();
+    pressKey('ArrowLeft');
+    fixture.detectChanges();
+    expect(host.chart).toBe('pie');
+    expect(document.activeElement).toBe(buttons()[2]);
+    pressKey('ArrowDown');
+    fixture.detectChanges();
+    expect(host.chart).toBe('bar');
+    expect(radioStates(group())).toEqual(checkedAt(0, 3));
   });
 
   it('slides the accent thumb under the chart drawn now', () => {
@@ -105,7 +110,7 @@ describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
     for (const button of buttons()) {
       expect(getComputedStyle(button).borderTopWidth).toBe('0px');
     }
-    const frame = getComputedStyle(fixture.nativeElement.querySelector('[role="group"]'));
+    const frame = getComputedStyle(group());
     expect(frame.borderTopWidth).toBe('1px');
   });
 

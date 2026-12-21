@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
+import { settle } from './support/settle';
 import { resize } from './support/sweep';
 
 // MtgEngine#514: with the Add Cards panel open at 1280 px and 200% text, the collection search
@@ -74,9 +75,7 @@ for (const [label, font, scale] of [
   }, info) => {
     test.skip(info.project.name !== 'desktop-1280', 'one project owns the 1280 px claim');
     await openAddCardsPanel(page, context, { font, scale });
-    await page.evaluate(() =>
-      Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-    );
+    await settle(page);
     expectRead(await measure(page), 'with the panel open at 1280');
   });
 
@@ -90,9 +89,7 @@ for (const [label, font, scale] of [
     await expect(page.locator('app-card-search-panel.is-open')).toHaveCount(0);
     for (const width of WIDTHS) {
       await resize(page, { width, height: 800 });
-      await page.evaluate(() =>
-        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-      );
+      await settle(page);
       expectRead(await measure(page), `at ${width}`);
     }
   });
@@ -216,9 +213,7 @@ for (const host of HOSTS) {
       expect.soft(first.name, `${host.name} field's accessible name`).toBe(host.accessibleName);
       for (const width of SWEEP) {
         await resize(page, { width, height: 800 });
-        await page.evaluate(() =>
-          Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-        );
+        await settle(page);
         const m = await field(page);
         expect
           .soft(
@@ -279,9 +274,7 @@ for (const [label, font, scale] of [
     let beside = 0;
     for (const width of PANEL_SWEEP) {
       await resize(page, { width, height: 800 });
-      await page.evaluate(() =>
-        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-      );
+      await settle(page);
       const m = await gapToPanel(page);
       if (m.beside) {
         beside++;

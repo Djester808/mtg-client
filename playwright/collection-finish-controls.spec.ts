@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 import { resize } from './support/sweep';
 
 // MtgEngine#384. A third finish can push both Etched buttons over the adjacent form.
@@ -50,10 +51,7 @@ test('finish actions stay in the art column and leave Save reachable at large te
       );
       await page.evaluate(() => document.fonts.ready);
       // The shared buttons transition their font size when text scale changes.
-      await actions.evaluateAll(async (buttons) => {
-        const transitions = buttons.flatMap((button) => button.getAnimations());
-        await Promise.allSettled(transitions.map((transition) => transition.finished));
-      });
+      await settle(page.locator('app-card-modal'));
       const edges = await actions.evaluateAll((buttons) =>
         buttons.map((button) => {
           const row = button.parentElement!.getBoundingClientRect();

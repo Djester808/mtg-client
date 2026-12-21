@@ -213,9 +213,9 @@ test('no segment option breaks inside a word at 320 px and 200% text', async ({
   expect(sizes.noteWidth).toBeGreaterThan(200);
   await page
     .getByRole('dialog', { name: 'View', exact: true })
-    .getByRole('button', { name: 'List', exact: true })
+    .getByRole('radio', { name: 'List', exact: true })
     .click();
-  await expect(page.getByRole('button', { name: 'Thumbnail' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Thumbnail' })).toBeVisible();
   expect(await brokenWords()).toEqual([]);
 });
 
@@ -229,8 +229,8 @@ test('Build is its own toggle, not a third layout, and Layout has two options', 
   const trigger = page.getByRole('button', { name: /^View:/ });
   await trigger.press('Enter');
   const view = page.getByRole('dialog', { name: 'View', exact: true });
-  const layout = view.getByRole('group', { name: 'Layout' });
-  await expect(layout.getByRole('button')).toHaveText(['List', 'Grid']);
+  const layout = view.getByRole('radiogroup', { name: 'Layout' });
+  await expect(layout.getByRole('radio')).toHaveText(['List', 'Grid']);
   // The panel grows .98 -> 1 (ctl-popover-in) and boundingBox() reads the transformed box, so two
   // reads on different frames differ by a fraction of a pixel (MtgEngine#553). Measure at rest.
   await settle(page);

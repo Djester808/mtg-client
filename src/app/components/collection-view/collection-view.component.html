@@ -27,23 +27,28 @@
     Layout
     <div class="layout-line">
       <div
+        #layoutGroup
         class="display-toggle"
-        role="group"
+        role="radiogroup"
         aria-label="Layout"
+        appTabKeys
         [style.--seg-index]="layout === 'list' ? 0 : 1"
       >
         <span class="ctl-seg-thumb" aria-hidden="true"></span>
         <button
-          #first
           type="button"
-          [attr.aria-pressed]="layout === 'list'"
+          role="radio"
+          [attr.aria-checked]="layout === 'list'"
+          [attr.tabindex]="layout === 'list' ? 0 : -1"
           (click)="layoutChange.emit('list')"
         >
           List
         </button>
         <button
           type="button"
-          [attr.aria-pressed]="layout === 'visual'"
+          role="radio"
+          [attr.aria-checked]="layout === 'visual'"
+          [attr.tabindex]="layout === 'visual' ? 0 : -1"
           (click)="layoutChange.emit('visual')"
         >
           Grid
@@ -92,16 +97,19 @@
     Show
     <div
       class="display-toggle show-toggle"
-      role="group"
+      role="radiogroup"
       aria-label="Show"
+      appTabKeys
       [style.--seg-count]="layout === 'list' ? 2 : 4"
       [style.--seg-index]="displayIndex"
     >
       <span class="ctl-seg-thumb" aria-hidden="true"></span>
       <button
         type="button"
+        role="radio"
         *ngIf="layout === 'list'; else grid"
-        [attr.aria-pressed]="!text"
+        [attr.aria-checked]="!text"
+        [attr.tabindex]="text ? -1 : 0"
         (click)="textChange.emit(false)"
       >
         Thumbnail
@@ -109,14 +117,24 @@
       <ng-template #grid>
         <button
           type="button"
-          *ngFor="let value of densities"
-          [attr.aria-pressed]="!text && density === value"
+          role="radio"
+          *ngFor="let value of densities; let i = index"
+          [attr.aria-checked]="!text && density === value"
+          [attr.tabindex]="displayIndex === i ? 0 : -1"
           (click)="densityChange.emit(value)"
         >
           {{ value === 'full' ? 'Full card' : value === 'half' ? 'Half' : 'Name' }}
         </button>
       </ng-template>
-      <button type="button" [attr.aria-pressed]="text" (click)="textChange.emit(true)">Text</button>
+      <button
+        type="button"
+        role="radio"
+        [attr.aria-checked]="text"
+        [attr.tabindex]="text ? 0 : -1"
+        (click)="textChange.emit(true)"
+      >
+        Text
+      </button>
     </div>
   </div>
   <div>

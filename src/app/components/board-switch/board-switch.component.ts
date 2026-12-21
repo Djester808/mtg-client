@@ -1,5 +1,6 @@
 import { NgFor } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 /** The three boards a deck's cards sit on. */
 export type BoardKey = 'main' | 'side' | 'maybe';
@@ -22,7 +23,8 @@ const BOARDS: readonly Board[] = [
  * The board switch on the deck page and the forum post (MtgEngine#510, #530): Mainboard,
  * Sideboard, Maybeboard, each with its card count. One of N, so it is the app's segmented
  * control (`ctl-segmented`): one frame, the accent thumb under the board on show, an option
- * `--ctl-h` tall, `aria-pressed` on the board on show, in a group named "Board".
+ * `--ctl-h` tall. It is a radio group named "Board" (MtgEngine#588): the board on show is the
+ * checked radio and the group's one Tab stop, and `appTabKeys` lets all four arrows choose.
  *
  * It reflows rather than overlapping or panning when the text outgrows its width: full names
  * in a row, then short names ("Main (60)") in a row, then full names stacked, then short names
@@ -33,13 +35,14 @@ const BOARDS: readonly Board[] = [
 @Component({
   selector: 'app-board-switch',
   standalone: true,
-  imports: [NgFor],
+  imports: [NgFor, TabKeysDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
       class="board-tabs"
-      role="group"
+      role="radiogroup"
       aria-label="Board"
+      appTabKeys
       [style.--seg-count]="shown.length"
       [style.--seg-index]="index"
     >
@@ -47,9 +50,11 @@ const BOARDS: readonly Board[] = [
       <button
         *ngFor="let board of shown"
         type="button"
+        role="radio"
         class="board-tab"
         [class.is-bumped]="bumped === board.key"
-        [attr.aria-pressed]="active === board.key"
+        [attr.aria-checked]="active === board.key"
+        [attr.tabindex]="active === board.key ? 0 : -1"
         [title]="board.title"
         (click)="activeChange.emit(board.key)"
       >

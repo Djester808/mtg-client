@@ -6,6 +6,7 @@ import { CollectionPickerDialogComponent } from '../collection-picker-dialog/col
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { saveAuth, clearAuth } from '../../services/auth-storage';
 import { CollectionCardDto } from '../../models/collection.models';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 // mtg-client#125 review: the Edit dialog is one of the page's dialogs (the Move picker's
 // frame), its Undo is the page's one undo banner, and it says when it is working.
@@ -313,6 +314,35 @@ describe('CollectionBulkToolsComponent dialog', () => {
     expect(cancel.bottom).toBeLessThanOrEqual(panel.bottom);
     expect(cancel.top).toBeGreaterThanOrEqual(panel.top);
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  });
+
+  // MtgEngine#588: the tag to remove is one of N, so the tags are a radio group.
+  it('offers the tags to remove as a radio group, one Tab stop, arrows choosing', async () => {
+    await open(['r1'], [row('r1', ['alpha', 'beta', 'gamma'])]);
+    await choose('untag');
+    const group = radioGroup(el(), 'Tags on selected cards');
+    const options = () => radios(group);
+    // Nothing chosen yet: the first tag is the way in.
+    expect(radioStates(group)).toEqual([
+      { checked: 'false', tabStop: true },
+      { checked: 'false', tabStop: false },
+      { checked: 'false', tabStop: false },
+    ]);
+    options()[1].click();
+    await settle();
+    expect(radioStates(group)).toEqual(checkedAt(1, 3));
+    expect(submit().disabled).toBeFalse();
+    // The checked tag wears the control's on state, the others do not.
+    const fill = (k: number) => getComputedStyle(options()[k]).backgroundColor;
+    expect(fill(1)).not.toBe(fill(0));
+    expect(fill(0)).toBe(fill(2));
+    options()[1].focus();
+    pressKey('ArrowDown');
+    await settle();
+    pressKey('ArrowRight');
+    await settle();
+    expect(document.activeElement).toBe(options()[0]);
+    expect(radioStates(group)).toEqual(checkedAt(0, 3));
   });
 
   it('gives a one-letter tag chip a square target at least the control height', async () => {

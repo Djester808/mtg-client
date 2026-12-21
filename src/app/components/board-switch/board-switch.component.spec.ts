@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { BoardKey, BoardSwitchComponent } from './board-switch.component';
 
 describe('BoardSwitchComponent', () => {
@@ -25,13 +26,16 @@ describe('BoardSwitchComponent', () => {
 
   const options = () => Array.from(el.querySelectorAll<HTMLButtonElement>('button.board-tab'));
   const names = () => options().map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
-  const group = () => el.querySelector<HTMLElement>('[role="group"]')!;
+  const group = () => radioGroup(el, 'Board');
 
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    el?.remove();
+    TestBed.resetTestingModule();
+  });
 
-  it('names each board with its count, in board order, inside a group named Board', async () => {
+  it('names each board with its count, in board order, inside a radio group named Board', async () => {
     await render({ boards: ['maybe', 'side', 'main'] });
-    expect(group().getAttribute('aria-label')).toBe('Board');
+    expect(radios(group())).toEqual(options());
     expect(names()).toEqual(['Mainboard (60)', 'Sideboard (15)', 'Maybeboard (4)']);
     expect(options().map((b) => b.title)).toEqual([
       'View main deck cards',
@@ -46,13 +50,21 @@ describe('BoardSwitchComponent', () => {
     expect(group().style.getPropertyValue('--seg-count')).toBe('2');
   });
 
-  it('presses the board on show and only that one', async () => {
+  it('checks the board on show, and only it is a Tab stop', async () => {
     await render({ active: 'side' });
-    expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'true',
-      'false',
-    ]);
+    expect(radioStates(group())).toEqual(checkedAt(1, 3));
+  });
+
+  it('moves to the next board with the arrow keys, wrapping from the last to the first', async () => {
+    await render({ active: 'maybe' });
+    document.body.appendChild(el);
+    const picked: BoardKey[] = [];
+    fixture.componentInstance.activeChange.subscribe((b) => picked.push(b));
+    options()[2].focus();
+    expect(pressKey('ArrowRight').defaultPrevented).toBeTrue();
+    expect(document.activeElement).toBe(options()[0]);
+    pressKey('ArrowUp');
+    expect(picked).toEqual(['main', 'maybe']);
   });
 
   it('puts the thumb at the board on show’s place among the boards offered', async () => {

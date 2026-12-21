@@ -1,9 +1,10 @@
 import { Subject, of } from 'rxjs';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CommanderListComponent } from './commander-list.component';
 import { CommandersApiService } from '../../services/commanders-api.service';
 import { CommanderSummary } from '../../models/commander.models';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 describe('CommanderListComponent request ordering', () => {
   it('cancels an old search when another starts', () => {
@@ -85,16 +86,24 @@ describe('CommanderListComponent filter bar', () => {
     expect(qa('.commander-name').map((n) => n.textContent!.trim())).toEqual(['mono-red']);
   });
 
-  it('marks the pressed period preset and only that one', () => {
-    const periods = qa('.clf-date-btn');
-    click(periods[2]);
-    expect(periods.map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'false',
-      'true',
-      'false',
-      'false',
-    ]);
+  // MtgEngine#588: the period is one of N, so a radio group with one Tab stop.
+  it('checks the period chosen and only that one, and only it is a Tab stop', () => {
+    const period = radioGroup(el, 'Period');
+    expect(radioStates(period)).toEqual(checkedAt(0, 5));
+    click(radios(period)[2]);
+    expect(radioStates(period)).toEqual(checkedAt(2, 5));
+  });
+
+  it('chooses a period with the arrow keys, wrapping from All to the last', () => {
+    const period = radioGroup(el, 'Period');
+    radios(period)[0].focus();
+    pressKey('ArrowLeft');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.dateMonths).toBe(24);
+    expect(document.activeElement).toBe(radios(period)[4]);
+    pressKey('ArrowDown');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.dateMonths).toBe(0);
   });
 
   it('the Filters pill opens and closes the collapsible panel it controls', () => {
@@ -130,4 +139,160 @@ describe('CommanderListComponent filter bar', () => {
     fixture.detectChanges();
     expect(q('.clf-menu-btn').classList).not.toContain('has-filters');
   });
+});
+
+// MtgEngine#588: choosing a period reloads the list. The filter bar stays through the reload,
+// so focus stays on the period just chosen, and stays when that period has no commanders, so
+// the reader can choose another.
+describe('CommanderListComponent filter bar while a period loads', () => {
+  it('keeps the period group and its focus through the reload and an empty answer', () => {
+    const answers = new Map<number, Subject<CommanderSummary[]>>();
+    const api = {
+      getTopCommanders: (_: number, months: number) => {
+        const answer = new Subject<CommanderSummary[]>();
+        answers.set(months, answer);
+        return answer;
+      },
+      searchCommanders: () => of([]),
+    };
+    TestBed.configureTestingModule({
+      imports: [CommanderListComponent],
+      providers: [provideRouter([]), { provide: CommandersApiService, useValue: api }],
+    });
+    const fixture = TestBed.createComponent(CommanderListComponent);
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+    expect(el.querySelector('[role="radiogroup"]')).toBeNull();
+    const one = { oracleId: 'a', name: 'a', imageUri: null, imageUriArtCrop: null };
+    answers
+      .get(0)!
+      .next([
+        { ...one, colorIdentity: [], manaCost: null, deckCount: 1, rank: 1 } as CommanderSummary,
+      ]);
+    fixture.detectChanges();
+
+    radios(radioGroup(el, 'Period'))[0].focus();
+    pressKey('ArrowRight');
+    fixture.detectChanges();
+    expect(el.querySelector('.cl-loading')).not.toBeNull();
+    expect(document.activeElement).toBe(radios(radioGroup(el, 'Period'))[1]);
+
+    answers.get(3)!.next([]);
+    fixture.detectChanges();
+    expect(el.querySelector('.commander-grid')).toBeNull();
+    expect(document.activeElement).toBe(radios(radioGroup(el, 'Period'))[1]);
+    expect(radioStates(radioGroup(el, 'Period'))).toEqual(checkedAt(1, 5));
+  });
+});
+
+// MtgEngine#630, #643: a search reloads the list. The field, its text and its focus stay through
+// the reload, through an answer with no match, and through clearing that query again.
+describe('CommanderListComponent search field while a search loads', () => {
+  const kenrith = {
+    oracleId: 'k',
+    name: 'Kenrith',
+    imageUri: null,
+    imageUriArtCrop: null,
+    colorIdentity: [],
+    manaCost: null,
+    deckCount: 1,
+    rank: 1,
+  } as CommanderSummary;
+  let ranked: Subject<CommanderSummary[]>[];
+  let searched: Subject<CommanderSummary[]>[];
+  let fixture: ComponentFixture<CommanderListComponent>;
+  let el: HTMLElement;
+
+  const field = () => el.querySelector<HTMLInputElement>('.cl-filters .si-input');
+  const empty = () => Array.from(el.querySelectorAll('.cl-empty'), (e) => e.textContent!.trim());
+  const type = (text: string) => {
+    // ngModel writes the field's first value in a microtask; let it land before typing over it.
+    tick();
+    const input = field()!;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    tick(250);
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    ranked = [];
+    searched = [];
+    const answer = (list: Subject<CommanderSummary[]>[]) => () => {
+      const next = new Subject<CommanderSummary[]>();
+      list.push(next);
+      return next;
+    };
+    TestBed.configureTestingModule({
+      imports: [CommanderListComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: CommandersApiService,
+          useValue: { getTopCommanders: answer(ranked), searchCommanders: answer(searched) },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(CommanderListComponent);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+  });
+
+  it('draws no filter bar, and says the hub is empty, when the unfiltered list is empty', () => {
+    expect(el.querySelector('.cl-filters')).toBeNull();
+    ranked[0].next([]);
+    fixture.detectChanges();
+    expect(el.querySelector('.cl-filters')).toBeNull();
+    expect(empty().length).toBe(1);
+    expect(empty()[0]).toContain('No commanders found yet');
+  });
+
+  it('keeps the field, its text and its focus while a search loads', fakeAsync(() => {
+    ranked[0].next([kenrith]);
+    fixture.detectChanges();
+    const input = field()!;
+    input.focus();
+    type('ken');
+    expect(el.querySelector('.cl-loading')).not.toBeNull();
+    expect(field()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    type('kenrith');
+    expect(searched.length).toBe(2);
+    expect(field()).toBe(input);
+    expect(input.value).toBe('kenrith');
+    expect(document.activeElement).toBe(input);
+  }));
+
+  it('keeps the field and its clear button when a search matches nothing, and says so', fakeAsync(() => {
+    ranked[0].next([kenrith]);
+    fixture.detectChanges();
+    const input = field()!;
+    input.focus();
+    type('zzzz');
+    searched[0].next([]);
+    fixture.detectChanges();
+    expect(field()).toBe(input);
+    expect(input.value).toBe('zzzz');
+    expect(el.querySelector('.cl-filters app-search-clear button')).not.toBeNull();
+    expect(empty()).toEqual(['No commanders match your filters.']);
+  }));
+
+  it('keeps the field focused while clearing a query that matched nothing reloads', fakeAsync(() => {
+    ranked[0].next([kenrith]);
+    fixture.detectChanges();
+    const input = field()!;
+    input.focus();
+    type('zzzz');
+    searched[0].next([]);
+    fixture.detectChanges();
+    type('');
+    expect(ranked.length).toBe(2);
+    expect(el.querySelector('.cl-loading')).not.toBeNull();
+    expect(field()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    ranked[1].next([kenrith]);
+    fixture.detectChanges();
+    expect(field()).toBe(input);
+    expect(el.querySelectorAll('.commander-card').length).toBe(1);
+  }));
 });

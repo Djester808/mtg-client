@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { noUnansweredApi } from './support/open-route';
 import { openAddCardsPanel } from './support/add-cards-panel';
+import { settle } from './support/settle';
 import { resize } from './support/sweep';
 
 // The Add Cards panel's search field and language row, measured at the widths and text sizes
@@ -45,9 +46,7 @@ for (const [label, font, scale, offline] of [
 
     for (const width of WIDTHS) {
       await resize(page, { width, height: 667 });
-      await page.evaluate(() =>
-        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-      );
+      await settle(page);
       const m = await pane.evaluate((el) => {
         const edges = (e: Element) => {
           const r = e.getBoundingClientRect();

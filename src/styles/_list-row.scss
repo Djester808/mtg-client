@@ -1,0 +1,10 @@
+// A card list row's type, shared by the deck's text list and a forum post's list and text
+// views, so the two screens cannot drift apart again: the forum's name sat at 13 px on the zoom
+// slider alone while the deck's followed the reader's text size (MtgEngine#640).
+
+/// The type floor (`--type-min`, 12 px) on the reader's text setting. The view's zoom slider
+/// only grows it, never below the floor. `$zoom` names the view's zoom property: the deck's
+/// `--card-zoom`, the forum's `--zoom`.
+@mixin row-type($zoom) {
+  font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(#{$zoom}, 1)));
+}

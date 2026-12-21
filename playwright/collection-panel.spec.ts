@@ -108,9 +108,7 @@ async function openPanel(page: Page): Promise<void> {
     .first()
     .click();
   await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
-  await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-  );
+  await settle(page);
 }
 
 /** Rows (distinct tops) of each facet group, the Set select's place, and any overflow. */
@@ -311,7 +309,8 @@ test('summarizes View, keeps the sort while grouped and returns keyboard focus',
   );
   await trigger.press('Enter');
   const view = page.getByRole('dialog', { name: 'View', exact: true });
-  await expect(view.getByRole('button', { name: 'List', exact: true })).toBeFocused();
+  // Focus enters on the checked layout, the Layout radio group's one Tab stop (MtgEngine#588).
+  await expect(view.getByRole('radio', { name: 'Grid', exact: true })).toBeFocused();
   const sort = view.getByRole('combobox', { name: /^Sort by:/ });
   const direction = view.getByRole('button', { name: /Sort direction/ });
   await sort.click();
@@ -332,9 +331,9 @@ test('summarizes View, keeps the sort while grouped and returns keyboard focus',
   await view.getByRole('option', { name: 'No grouping' }).click();
   await expect(trigger).toContainText('Grid · Rarity ↓');
   await expect(sort).toBeEnabled();
-  await view.getByRole('button', { name: 'List', exact: true }).click();
-  await expect(view.getByRole('button', { name: 'Thumbnail' })).toHaveAttribute(
-    'aria-pressed',
+  await view.getByRole('radio', { name: 'List', exact: true }).click();
+  await expect(view.getByRole('radio', { name: 'Thumbnail' })).toHaveAttribute(
+    'aria-checked',
     'true',
   );
   await view.getByRole('button', { name: 'Zoom in' }).click();
@@ -913,10 +912,8 @@ test('keeps the bar packed, View on one line and Filters unscrolled from 320 to 
 
     await trigger.click();
     await expect(panel).toBeVisible();
-    // A cancelled animation (a token leaving) rejects `finished`; only the settled box matters.
-    await page.evaluate(() =>
-      Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-    );
+    // A token leaving is outside the panel, and the panel's own reflow follows it: settle the page.
+    await settle(page);
     const fit = await panel.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const tag = el.querySelector('input[placeholder="Exact tag"]')!.getBoundingClientRect();

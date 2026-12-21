@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CollectionValueChartComponent } from './collection-value-chart.component';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { CollectionValuePointDto } from '../../models/collection.models';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 // The owner's value-over-time chart (MtgEngine#118). Only the network is faked: the real
 // CollectionApiService builds the request, the real preferences service decides visibility,
@@ -21,10 +22,9 @@ describe('CollectionValueChartComponent', () => {
 
   const text = (): string => (fixture.nativeElement as HTMLElement).textContent ?? '';
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  const rangeButton = (label: string): HTMLButtonElement =>
-    Array.from(el().querySelectorAll<HTMLButtonElement>('[role="group"] button')).find(
-      (b) => b.textContent?.trim() === label,
-    )!;
+  const range = (): HTMLElement => radioGroup(el(), 'Value history range');
+  const rangeButton = (label: string): HTMLElement =>
+    radios(range()).find((b) => b.textContent?.trim() === label)!;
   const expectDays = (days: number) =>
     http.expectOne((r) => r.url === url && r.params.get('days') === String(days));
 
@@ -53,8 +53,28 @@ describe('CollectionValueChartComponent', () => {
 
     expect(el().querySelector('svg[aria-label="Collection value over time"]')).not.toBeNull();
     expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
-    expect(rangeButton('90D').getAttribute('aria-pressed')).toBe('true');
-    expect(rangeButton('30D').getAttribute('aria-pressed')).toBe('false');
+    expect(radioStates(range())).toEqual(checkedAt(1, 3));
+  });
+
+  // MtgEngine#588: the range is one of N, so a radio group the arrows move through, wrapping.
+  it('chooses a range with the arrow keys, wrapping from the first to the last', () => {
+    expectDays(90).flush(rows);
+    fixture.detectChanges();
+    document.body.appendChild(el());
+    try {
+      rangeButton('30D').click();
+      fixture.detectChanges();
+      expectDays(30).flush(rows);
+      rangeButton('30D').focus();
+      pressKey('ArrowUp');
+      fixture.detectChanges();
+      expectDays(365).flush(rows);
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(rangeButton('1Y'));
+      expect(radioStates(range())).toEqual(checkedAt(2, 3));
+    } finally {
+      el().remove();
+    }
   });
 
   it('labels the range buttons at the 13 px control size, above the 12 px floor (MtgEngine#435)', () => {
@@ -72,7 +92,7 @@ describe('CollectionValueChartComponent', () => {
     fixture.detectChanges();
     expectDays(30).flush([rows[1]]);
     fixture.detectChanges();
-    expect(rangeButton('30D').getAttribute('aria-pressed')).toBe('true');
+    expect(radioStates(range())).toEqual(checkedAt(0, 3));
     expect(text()).toContain('Only today has been recorded so far');
 
     rangeButton('90D').click();
@@ -125,12 +145,12 @@ describe('CollectionValueChartComponent', () => {
 
     expect(text()).toContain('Show collection value to see this chart.');
     expect(text()).not.toContain('$');
-    expect(el().querySelector('[role="group"]')).toBeNull();
+    expect(el().querySelector('[role="radiogroup"]')).toBeNull();
   });
 
   it('names each range button for a screen reader', () => {
     expectDays(90).flush(rows);
-    const buttons = Array.from(el().querySelectorAll<HTMLButtonElement>('[role="group"] button'));
+    const buttons = radios(range());
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(['30D', '90D', '1Y']);
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
       '30 days',

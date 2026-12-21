@@ -8,6 +8,7 @@
 @use 'controls' as *;
 @use 'filter-bar' as *;
 @use 'detail-page' as *;
+@use 'list-row' as *;
 @use 'safe-area' as *;
 @tailwind components;
 @tailwind utilities;
@@ -3306,10 +3307,10 @@ app-deck-detail {
     }
   }
 
-  // Row type is the type floor (--type-min, 12 px) on the text setting; the card zoom only grows it.
+  // Row type and name come from styles/_list-row.scss, which the forum's rows share.
   .list-qty {
     font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--card-zoom, 1)));
+    @include row-type(--card-zoom);
     font-weight: 700;
     color: var(--text-dim);
     min-width: 2ch;
@@ -3319,7 +3320,7 @@ app-deck-detail {
 
   .list-name {
     font-family: var(--font-body);
-    font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--card-zoom, 1)));
+    @include row-type(--card-zoom);
     color: var(--text-primary);
     // A name wraps, and keeps room for eight characters before the mana cost moves down.
     flex: 1 1 8ch;

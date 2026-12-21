@@ -34,6 +34,7 @@ import { CardFinish } from '../../models/collection.models';
 import { ScannedCard } from '../../components/card-scanner/card-scanner.component';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { SCRIM_GUARD_MS } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
+import { radioGroup, radios } from '../../testing/radio-group';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -2230,9 +2231,10 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
   it('the view toggles are named and say which one is on', async () => {
     // The toolbar only draws for a collection with cards in it.
     const { el } = await render([makeCollectionCard()]);
-    const layouts = Array.from(el.querySelectorAll('[aria-label="Layout"] button'));
+    // Layout is one of two, so a radio group (MtgEngine#588).
+    const layouts = radios(radioGroup(el, 'Layout'));
     expect(layouts.map((button) => button.textContent?.trim())).toEqual(['List', 'Grid']);
-    expect(layouts.map((button) => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(layouts.map((button) => button.getAttribute('aria-checked'))).toEqual(['false', 'true']);
     // Build is a mode, not a third layout: its own toggle, off while the grid is drawn.
     const build = el.querySelector('app-collection-view app-build-toggle button')!;
     expect(build.textContent?.trim()).toBe('Build');
