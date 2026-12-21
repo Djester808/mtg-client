@@ -2,11 +2,25 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/dialog' as dialog;
 @use '../../../styles/form-controls' as *;
 @use '../../../styles/safe-area' as *;
 
 :host {
   display: contents;
+}
+
+// Opened from a row inside a centred dialog (Suggestions' Show more), the card is a modal over
+// that modal: over its layer at every width, or it opens under the dialog that opened it
+// (MtgEngine#700). The host class beats the width rules below on specificity.
+:host(.over-dialog) {
+  .modal-overlay {
+    z-index: dialog.$z-over-dialog;
+  }
+
+  .card-modal {
+    z-index: dialog.$z-over-dialog + 1;
+  }
 }
 
 // ---- Overlay -----------------------------------------------

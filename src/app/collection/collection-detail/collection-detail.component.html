@@ -326,7 +326,9 @@
                 <!-- One line. A search too long for it ellipsizes in place of the closing quote,
                    so no clipped space is left between the ellipsis and a quote. -->
                 <ng-template #quotedSearch>
-                  <span class="no-results-query" [title]="filters.query"
+                  <!-- may-truncate: one line keeps the button and "with these filters" on screen;
+                       the Search token right above wraps the whole query (MtgEngine#701) -->
+                  <span class="no-results-query" data-may-truncate [title]="filters.query"
                     >"{{ filters.query }}"</span
                   >
                 </ng-template>

@@ -1,11 +1,14 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/dialog' as dialog;
 
 :host {
   position: fixed;
   // Above the undo banner, which rises by the same inset, and off a landscape corner.
   bottom: calc(130px + var(--safe-bottom));
   right: calc(16px + var(--safe-right));
-  z-index: 600;
+  // Over every dialog: a card added from Show more that fails says so here, and at 600 the
+  // message was drawn under the dialog's backdrop (MtgEngine#700).
+  z-index: dialog.$z-toast;
   pointer-events: none;
 }
 
