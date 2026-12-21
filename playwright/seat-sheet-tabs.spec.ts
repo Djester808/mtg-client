@@ -57,11 +57,8 @@ test('seat sheet tabs: every tab is whole and inside the sheet, at 100%, 160% an
     scales: [1, 1.6, 2],
     each: async ({ width, height, scale, where }) => {
       await capture(page, `seat-sheet-tabs-${width}x${height}-x${scale}`);
-      // The table bar under the sheet pans the page on a phone with large text, sheet or no
-      // sheet: MtgEngine#627, its own fix. The sheet itself must never pan.
-      const barOverflows = width < 640 && scale !== 1;
       for (const check of [
-        ...(barOverflows ? [] : [() => noHorizontalScroll(page, where)]),
+        () => noHorizontalScroll(page, where),
         () => noSheetPan(page, where),
         () => noClippedControls(page, TABS, { where }),
         () => noCutText(page, TABS, { where }),

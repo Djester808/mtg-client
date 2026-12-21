@@ -156,6 +156,8 @@
   font-weight: 400;
   color: var(--text-dim);
   margin-left: 6px;
+  // "CR" and its number are one reference: it moves to the next line whole (MtgEngine#629).
+  white-space: nowrap;
 }
 
 .row-note {
@@ -423,6 +425,7 @@
   display: block;
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--text-dim);
+  white-space: nowrap;
 }
 
 .primary-btn {
