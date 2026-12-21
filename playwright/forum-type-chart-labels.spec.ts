@@ -33,13 +33,14 @@ async function openPost(page: Page, context: BrowserContext) {
   await routeFixtures(page);
   const body = JSON.parse(forumPost()) as { cards: { cardDetails: Record<string, unknown> }[] };
   const [first] = body.cards;
-  // One card of each type the chart lists, so every label draws.
+  // One card of each type the chart lists, so every label draws. The lands are a three-digit
+  // count: the count column was 22 px wide, and "120" at 200% text ran 24 px past the chart.
   body.cards = TYPES.map((type, i) => ({
     ...first,
     id: `f0000000-0000-4000-8000-00000000066${i}`,
     oracleId: `0000aaaa-0000-4000-8000-00000000066${i}`,
     board: 'main',
-    quantity: i + 1,
+    quantity: type === 'Land' ? 120 : i + 1,
     cardDetails: { ...first.cardDetails, name: `Probe ${type}`, cardTypes: [type] },
   }));
   await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill({ json: body }));
@@ -53,7 +54,7 @@ async function openPost(page: Page, context: BrowserContext) {
   });
 }
 
-test('forum post: every Card Types label is read whole at 320, 375, 667 x 375 and 1280, text 100%, 160% and 200%', async ({
+test('forum post: every Card Types label and count is read whole at 320, 375, 667 x 375 and 1280, text 100%, 160% and 200%', async ({
   page,
   context,
 }) => {
@@ -103,6 +104,30 @@ test('forum post: the Card Types bars start at one left edge and their counts en
       }));
       expect(new Set(edges.trackLeft).size, `${where}: bar left edges ${edges.trackLeft}`).toBe(1);
       expect(new Set(edges.valRight).size, `${where}: count right edges ${edges.valRight}`).toBe(1);
+    },
+  });
+});
+
+// Beside a 200% label and a three-digit count, the 320 px sidebar's bars were 28 px: a row of
+// dots, not a chart. Where the row is that narrow the label goes on its own line above its bar.
+test('forum post: every Card Types bar keeps a third of the chart, the label going above it where the row is narrow', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await openPost(page, context);
+  await sweep(page, {
+    widths: [320, 375, { width: 667, height: 375 }, 1280],
+    scales: [1, 1.6, 2],
+    each: async ({ where }) => {
+      const chart = (await page.locator(CHART).boundingBox())!.width;
+      const bars = await page
+        .locator(`${CHART} .sc-track`)
+        .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
+      expect(
+        Math.min(...bars),
+        `${where}: bars ${bars} in a ${chart} px chart`,
+      ).toBeGreaterThanOrEqual(chart / 3);
     },
   });
 });
