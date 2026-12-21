@@ -222,12 +222,6 @@ $fd-page-width: 1300px;
   color: var(--text-secondary);
   margin: 10px 0 0;
   max-width: 600px;
-  // The global `.header-desc` (the binder's and deck's one-line caption) is `nowrap` with an
-  // ellipsis. A post's description is the author's paragraph: it wraps and is read whole
-  // (MtgEngine#669 cut "Prison that actually wins." at 320 px, 200% text).
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: anywhere;
 }
 
 .header-actions {

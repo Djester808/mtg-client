@@ -857,9 +857,10 @@ body.is-dragging-card * {
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-dim);
   margin: 3px 0 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  // A description is the author's paragraph, on a binder, a deck or a forum post: it wraps and is
+  // read whole, never cut to one line with an ellipsis (MtgEngine#669 cut "Prison that actually
+  // wins." at 320 px, 200% text). A word wider than the line breaks inside it.
+  overflow-wrap: anywhere;
 }
 
 .header-right {
