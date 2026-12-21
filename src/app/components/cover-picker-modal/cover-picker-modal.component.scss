@@ -1,4 +1,6 @@
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/controls' as *;
+@use '../../../styles/dialog' as *;
 
 // The search row's side padding: the glyph is placed from it.
 $cp-pad-x: 24px;
@@ -185,5 +187,29 @@ $cp-pad-x: 24px;
   &.is-selected {
     border-color: #a78bfa;
     box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.4);
+
+    // Forced colours drop the tint and the shadow; the checked card keeps a Highlight edge
+    // beside its check mark (MtgEngine#567, #648).
+    @media (forced-colors: active) {
+      border-color: Highlight;
+    }
   }
+}
+
+// Set cover writes the checked card; a pick alone only checks it (MtgEngine#648). The pair
+// sits under the scrolling results, so it stays on screen however long the list is.
+.cp-actions {
+  @include dialog-actions-pair;
+  flex-shrink: 0;
+  margin-top: 0;
+  padding: 12px $cp-pad-x 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cp-cancel {
+  @include ctl-button;
+}
+
+.cp-confirm {
+  @include ctl-button(primary);
 }

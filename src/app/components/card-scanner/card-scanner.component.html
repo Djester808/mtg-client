@@ -124,17 +124,22 @@
         <div class="printing-loading" *ngIf="printingsLoading">
           <i class="bi bi-hourglass-split"></i> Loading printings…
         </div>
+        <!-- One printing of N, so a radio group (MtgEngine#648). -->
         <div
           class="printing-strip"
-          role="group"
+          role="radiogroup"
           aria-labelledby="scan-printing-label"
+          appTabKeys
           *ngIf="!printingsLoading && printings.length > 0"
         >
           <button
-            *ngFor="let p of printings"
+            *ngFor="let p of printings; let i = index"
+            type="button"
+            role="radio"
             class="printing-thumb"
             [class.selected]="selectedPrinting === p"
-            [attr.aria-pressed]="selectedPrinting === p"
+            [attr.aria-checked]="selectedPrinting === p"
+            [attr.tabindex]="i === printingTabStop ? 0 : -1"
             (click)="selectPrinting(p)"
             [attr.aria-label]="p | printingLabel"
             [title]="p | printingLabel"
@@ -152,15 +157,18 @@
         <p class="printing-label" id="scan-finish-label">Finish</p>
         <div
           class="finish-options"
-          role="group"
+          role="radiogroup"
           aria-labelledby="scan-finish-label"
+          appTabKeys
           [style.--seg-index]="finishIndex[finish]"
         >
           <span class="ctl-seg-thumb" aria-hidden="true"></span>
           <button
             *ngFor="let f of finishes"
             type="button"
-            [attr.aria-pressed]="finish === f.value"
+            role="radio"
+            [attr.aria-checked]="finish === f.value"
+            [attr.tabindex]="finish === f.value ? 0 : -1"
             (click)="selectFinish(f.value)"
           >
             {{ f.label }}

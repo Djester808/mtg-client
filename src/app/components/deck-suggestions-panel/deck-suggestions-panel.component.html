@@ -265,33 +265,44 @@
     </div>
 
     <div class="sugg-more-filters sugg-more-filters--secondary">
-      <span class="sugg-filter-label">MV</span>
-      <button
-        type="button"
-        class="sugg-chip sugg-chip--cmc"
-        *ngFor="let c of cmcFilters; let i = index"
-        [class.is-active]="cmcIndex === i"
-        [attr.aria-pressed]="cmcIndex === i"
-        (click)="setCmcFilter(i)"
-      >
-        {{ c.label }}
-      </button>
+      <!-- Mana value and sort are each one of N, so radio groups (MtgEngine#648). -->
+      <div class="sugg-filter-group" role="radiogroup" aria-label="Mana value" appTabKeys>
+        <span class="sugg-filter-label" aria-hidden="true">MV</span>
+        <button
+          type="button"
+          role="radio"
+          class="sugg-chip sugg-chip--cmc"
+          *ngFor="let c of cmcFilters; let i = index"
+          [class.is-active]="cmcIndex === i"
+          [attr.aria-checked]="cmcIndex === i"
+          [attr.tabindex]="cmcIndex === i ? 0 : -1"
+          (click)="setCmcFilter(i)"
+        >
+          {{ c.label }}
+        </button>
+      </div>
 
       <span class="sugg-filter-sep"></span>
 
-      <span class="sugg-filter-label">Sort</span>
-      <button
-        type="button"
-        class="sugg-chip"
-        *ngFor="let s of sortOptions"
-        [class.is-active]="moreSort === s.value"
-        [attr.aria-pressed]="moreSort === s.value"
-        [disabled]="moreReloading"
-        (click)="setMoreSort(s.value)"
-        [title]="s.hint"
-      >
-        {{ s.label }}
-      </button>
+      <!-- Not disabled while the reordered list loads: the arrows choose as they move, and a
+           disabled radio would drop the focus each one lands on. A new order cancels the old
+           query (reloadMore), so nothing races. -->
+      <div class="sugg-filter-group" role="radiogroup" aria-label="Sort" appTabKeys>
+        <span class="sugg-filter-label" aria-hidden="true">Sort</span>
+        <button
+          type="button"
+          role="radio"
+          class="sugg-chip"
+          *ngFor="let s of sortOptions"
+          [class.is-active]="moreSort === s.value"
+          [attr.aria-checked]="moreSort === s.value"
+          [attr.tabindex]="moreSort === s.value ? 0 : -1"
+          (click)="setMoreSort(s.value)"
+          [title]="s.hint"
+        >
+          {{ s.label }}
+        </button>
+      </div>
 
       <button
         class="sugg-chip sugg-chip--clear"

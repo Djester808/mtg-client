@@ -21,11 +21,12 @@ import { of } from 'rxjs';
 import { CardDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 @Component({
   selector: 'app-cover-picker-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogFocusDirective],
+  imports: [CommonModule, FormsModule, DialogFocusDirective, TabKeysDirective],
   templateUrl: './cover-picker-modal.component.html',
   styleUrls: ['./cover-picker-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -39,6 +40,12 @@ export class CoverPickerModalComponent implements OnDestroy {
   results: CardDto[] = [];
   loading = false;
   searched = false;
+  /**
+   * The result checked in the radio group (MtgEngine#648): the current cover when a search
+   * finds it, then whatever the reader picks; -1 while none is. A radio checks as focus moves,
+   * so picking only checks: Set cover is what writes it.
+   */
+  checked = -1;
 
   private search$ = new Subject<string>();
   private destroy$ = new Subject<void>();
@@ -56,6 +63,7 @@ export class CoverPickerModalComponent implements OnDestroy {
             this.loading = false;
             this.searched = false;
             this.results = [];
+            this.checked = -1;
             this.cdr.markForCheck();
             return of(null);
           }
@@ -71,6 +79,8 @@ export class CoverPickerModalComponent implements OnDestroy {
       .subscribe((res) => {
         if (res !== null) {
           this.results = res;
+          // A new search starts the choice again, from the current cover if it is here.
+          this.checked = res.findIndex((card) => this.isSelected(card));
           this.loading = false;
         }
         this.cdr.markForCheck();
@@ -90,15 +100,29 @@ export class CoverPickerModalComponent implements OnDestroy {
     return card.imageUriNormal ?? card.imageUriSmall ?? null;
   }
 
+  /**
+   * The card is the cover the deck or binder has now. With no cover there is nothing to match:
+   * a card with no art crop would otherwise match `null` and open checked.
+   */
   isSelected(card: CardDto): boolean {
-    const artCrop = card.imageUriArtCrop;
-    const normal = card.imageUriNormal;
-    return this.currentCoverUri === artCrop || this.currentCoverUri === normal;
+    const cover = this.currentCoverUri;
+    return cover !== null && (cover === card.imageUriArtCrop || cover === card.imageUriNormal);
   }
 
-  selectCard(card: CardDto): void {
-    const uri = card.imageUriArtCrop ?? card.imageUriNormal ?? null;
-    this.coverSelected.emit(uri);
+  /** The result Tab reaches: the checked one, or the first while none is. */
+  get tabStop(): number {
+    return Math.max(this.checked, 0);
+  }
+
+  choose(index: number): void {
+    this.checked = index;
+  }
+
+  /** Set cover: writes the checked card's art crop (or its image) as the cover. */
+  confirm(): void {
+    const card = this.results[this.checked];
+    if (!card) return;
+    this.coverSelected.emit(card.imageUriArtCrop ?? card.imageUriNormal ?? null);
   }
 
   close(): void {

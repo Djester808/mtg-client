@@ -66,18 +66,25 @@
         >
       </div>
 
+      <!-- One cover of the results, so a radio group (MtgEngine#648). A radio checks as focus
+           moves, so a pick only checks; Set cover writes it. -->
       <div
         class="grid gap-2.5"
         style="grid-template-columns: repeat(auto-fill, minmax(100px, 1fr))"
+        role="radiogroup"
+        aria-label="Cards found"
+        appTabKeys
         *ngIf="results.length > 0"
       >
         <button
           type="button"
+          role="radio"
           class="cp-thumb"
-          *ngFor="let card of results"
-          [class.is-selected]="isSelected(card)"
-          [attr.aria-pressed]="isSelected(card)"
-          (click)="selectCard(card)"
+          *ngFor="let card of results; let i = index"
+          [class.is-selected]="checked === i"
+          [attr.aria-checked]="checked === i"
+          [attr.tabindex]="i === tabStop ? 0 : -1"
+          (click)="choose(i)"
           [title]="card.name"
           [attr.aria-label]="card.name"
         >
@@ -89,13 +96,20 @@
             <i class="bi bi-image" aria-hidden="true"></i>
           </div>
           <div
-            class="absolute top-1 right-1 bg-[#a78bfa] text-white text-[length:calc(10px*var(--text-scale,1))] font-bold w-[18px] h-[18px] rounded-full flex items-center justify-center"
-            *ngIf="isSelected(card)"
+            class="cp-check absolute top-1 right-1 bg-[#a78bfa] text-white text-[length:calc(10px*var(--text-scale,1))] font-bold w-[18px] h-[18px] rounded-full flex items-center justify-center"
+            *ngIf="checked === i"
           >
             <i class="bi bi-check-lg" aria-hidden="true"></i>
           </div>
         </button>
       </div>
+    </div>
+
+    <div class="cp-actions" *ngIf="results.length > 0">
+      <button type="button" class="cp-cancel" (click)="close()">Cancel</button>
+      <button type="button" class="cp-confirm" [disabled]="checked < 0" (click)="confirm()">
+        Set cover
+      </button>
     </div>
   </div>
 </div>

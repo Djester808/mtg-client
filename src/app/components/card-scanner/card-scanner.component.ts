@@ -28,6 +28,7 @@ import { LocationSelectComponent } from '../location-select/location-select.comp
 import { ScanTarget, ScannerSession } from './scanner-session';
 import { CardRegion, drawScanFrame, readAccent, watchAccent } from './scan-overlay';
 import { PrintingCodePipe, PrintingLabelPipe } from './printing-label.pipe';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type ScanState = 'idle' | 'previewing' | 'result' | 'error';
 
@@ -64,6 +65,7 @@ const ALPHA = 0.25; // smoothing factor for bounding box
     LocationSelectComponent,
     PrintingLabelPipe,
     PrintingCodePipe,
+    TabKeysDirective,
   ],
   providers: [ScannerSession],
   templateUrl: './card-scanner.component.html',
@@ -482,6 +484,29 @@ export class CardScannerComponent implements OnDestroy {
         this.scrollSelectedIntoView();
       }, 50);
     }
+  }
+
+  private tabStopFor: {
+    printings: PrintingDto[] | null;
+    selected: PrintingDto | null;
+    index: number;
+  } = { printings: null, selected: null, index: 0 };
+
+  /**
+   * The printing Tab reaches in the radio group (MtgEngine#648): the chosen one, or the first
+   * while none is. Every thumb reads it on every check, and a card can have hundreds of
+   * printings, so it is worked out again only when the list or the choice changes.
+   */
+  get printingTabStop(): number {
+    const memo = this.tabStopFor;
+    if (memo.printings !== this.printings || memo.selected !== this.selectedPrinting) {
+      this.tabStopFor = {
+        printings: this.printings,
+        selected: this.selectedPrinting,
+        index: Math.max(this.printings.indexOf(this.selectedPrinting!), 0),
+      };
+    }
+    return this.tabStopFor.index;
   }
 
   selectPrinting(p: PrintingDto): void {
