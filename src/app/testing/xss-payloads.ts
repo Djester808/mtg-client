@@ -30,6 +30,10 @@ export function scriptSurface(html: string): string[] {
         }
       } else if (name === 'href') {
         if (!attr.value.startsWith('/kb?kw=')) problems.push(`href "${attr.value}"`);
+      } else if (name === 'role' || name === 'aria-hidden' || name === 'aria-label') {
+        // What a glyph needs to be read as words; the label is only a symbol's own words.
+        if (tag !== 'i' || !/^[\w∞½ ,]+$/.test(attr.value))
+          problems.push(`${name} "${attr.value}" on <${tag}>`);
       } else problems.push(`attribute ${name} on <${tag}>`);
     }
   });

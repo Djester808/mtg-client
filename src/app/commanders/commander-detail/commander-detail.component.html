@@ -39,7 +39,7 @@
       <div class="cd-hero-info">
         <div class="cd-back">
           <a routerLink="/community/commanders" class="back-link">
-            <i class="bi bi-arrow-left"></i> Commander Hub
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Commander Hub
           </a>
         </div>
 
@@ -81,7 +81,7 @@
         ></p>
 
         <button class="ai-suggest-btn" (click)="loadSuggestions()" *ngIf="!showSuggestions">
-          <i class="bi bi-stars"></i> Get AI Recommendations
+          <i class="bi bi-stars" aria-hidden="true"></i> Get AI Recommendations
         </button>
       </div>
     </div>
@@ -90,7 +90,9 @@
   <!-- ── AI Suggestions ──────────────────────────────────────────────────── -->
   <div class="cd-suggestions" *ngIf="showSuggestions">
     <div class="cd-section-header">
-      <h2 class="cd-section-title"><i class="bi bi-stars"></i> AI Recommendations</h2>
+      <h2 class="cd-section-title">
+        <i class="bi bi-stars" aria-hidden="true"></i> AI Recommendations
+      </h2>
       <span class="cd-section-sub">Powered by Claude · Based on commander's abilities</span>
     </div>
 
@@ -158,7 +160,9 @@
     <!-- Cards column -->
     <div class="cd-cards-section">
       <div class="cd-section-header">
-        <h2 class="cd-section-title"><i class="bi bi-people-fill"></i> Community Cards</h2>
+        <h2 class="cd-section-title">
+          <i class="bi bi-people-fill" aria-hidden="true"></i> Community Cards
+        </h2>
         <span class="cd-section-sub">{{ totalDecks }} deck{{ totalDecks === 1 ? '' : 's' }}</span>
       </div>
 
@@ -286,7 +290,7 @@
 
           <div class="cd-badges">
             <span class="badge-gc" *ngIf="entry.isGameChanger" title="Game Changer">
-              <i class="bi bi-lightning-fill"></i>
+              <i class="bi bi-lightning-fill" aria-hidden="true"></i>
             </span>
           </div>
         </a>
@@ -296,7 +300,9 @@
     <!-- Decks column -->
     <div class="cd-decks-section">
       <div class="cd-section-header">
-        <h2 class="cd-section-title"><i class="bi bi-collection-fill"></i> Community Decks</h2>
+        <h2 class="cd-section-title">
+          <i class="bi bi-collection-fill" aria-hidden="true"></i> Community Decks
+        </h2>
         <span class="cd-section-sub">{{ filteredDecks.length }}/{{ decks.length }}</span>
       </div>
 
@@ -312,8 +318,13 @@
             [value]="deckSearch"
             (input)="setDeckSearch($any($event.target).value)"
           />
-          <button class="deck-search-clear" *ngIf="deckSearch" (click)="setDeckSearch('')">
-            <i class="bi bi-x"></i>
+          <button
+            class="deck-search-clear"
+            *ngIf="deckSearch"
+            aria-label="Clear deck search"
+            (click)="setDeckSearch('')"
+          >
+            <i class="bi bi-x" aria-hidden="true"></i>
           </button>
         </div>
 

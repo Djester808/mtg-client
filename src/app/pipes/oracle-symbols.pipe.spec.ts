@@ -213,7 +213,14 @@ describe('OracleSymbolsPipe', () => {
   ];
   for (const [sym, cls] of REAL) {
     it(`renders ${sym} as ${cls}`, () => {
-      expect(html(sym)).toBe(`<i class="ms ms-cost ms-shadow ${cls}"></i>`);
+      expect(html(sym)).toContain(`<i class="ms ms-cost ms-shadow ${cls}" `);
     });
   }
+
+  it('does not link a keyword inside a symbol’s spoken name', () => {
+    // {flying} is symbol-shaped, so the word goes into the glyph's aria-label.
+    const out = html('{flying} Flying');
+    expect(out).toContain('aria-label="flying"');
+    expect(out.match(/class="kw-link"/g)?.length).toBe(1);
+  });
 });

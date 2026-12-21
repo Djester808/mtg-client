@@ -1,4 +1,4 @@
-import { isManaSymbol, renderManaSymbols, symbolToClass } from './mana.utils';
+import { renderManaSymbols, symbolToClass } from './mana.utils';
 
 describe('symbolToClass', () => {
   it('maps action symbols by name, not by letter', () => {
@@ -67,21 +67,79 @@ describe('symbolToClass', () => {
     expect(symbolToClass('javascript:alert(1)/x')).toBe('ms-c');
   });
 
-  it('recognises only well-formed symbols', () => {
+  it('draws only well-formed symbols', () => {
     for (const s of ['W', 'w', '2/W', 'G/U/P', '∞', '½', 'CHAOS', '1000000']) {
-      expect(isManaSymbol(s)).withContext(s).toBeTrue();
+      expect(renderManaSymbols(`{${s}}`))
+        .withContext(s)
+        .toContain(symbolToClass(s));
     }
     for (const s of HOSTILE) {
-      expect(isManaSymbol(s)).withContext(s).toBeFalse();
+      expect(renderManaSymbols(`{${s}}`))
+        .withContext(s)
+        .toBe(`{${s}}`);
     }
   });
 });
 
 describe('renderManaSymbols', () => {
+  /** The text a screen reader is given: plain text, and each image's name in brackets. */
+  function spoken(text: string): string {
+    const box = document.createElement('div');
+    box.innerHTML = renderManaSymbols(text);
+    for (const hidden of Array.from(box.querySelectorAll('[aria-hidden="true"]'))) hidden.remove();
+    for (const glyph of Array.from(box.querySelectorAll('i')))
+      glyph.replaceWith(`[${glyph.role} ${glyph.getAttribute('aria-label')}]`);
+    return box.textContent!;
+  }
+
   it('turns symbols into glyphs and leaves other brace pairs as text', () => {
-    expect(renderManaSymbols('{T}: Add {G/U/P}. {not a symbol}')).toBe(
-      '<i class="ms ms-cost ms-shadow ms-tap"></i>: Add ' +
-        '<i class="ms ms-cost ms-shadow ms-gup"></i>. {not a symbol}',
+    expect(renderManaSymbols('{T}: Add {G/U/P}{2}. {not a symbol}')).toBe(
+      '<i class="ms ms-cost ms-shadow ms-tap" role="img" aria-label="tap"></i>: Add ' +
+        '<i class="ms ms-cost ms-shadow ms-gup" role="img" aria-label="Phyrexian green or blue, 2 generic"></i>' +
+        '<i class="ms ms-cost ms-shadow ms-2" aria-hidden="true"></i>. {not a symbol}',
     );
+  });
+
+  const WORDS: [string, string][] = [
+    ['2', '2 generic'],
+    ['0', '0 generic'],
+    ['1000000', '1000000 generic'],
+    ['X', 'X'],
+    ['Y', 'Y'],
+    ['Z', 'Z'],
+    ['W', 'white'],
+    ['U', 'blue'],
+    ['B', 'black'],
+    ['R', 'red'],
+    ['G', 'green'],
+    ['C', 'colorless'],
+    ['w', 'white'],
+    ['S', 'snow'],
+    ['T', 'tap'],
+    ['Q', 'untap'],
+    ['E', 'energy'],
+    ['CHAOS', 'chaos'],
+    ['PW', 'planeswalker'],
+    ['∞', 'infinite'],
+    ['½', 'one half'],
+    ['W/U', 'white or blue'],
+    ['2/W', '2 generic or white'],
+    ['C/R', 'colorless or red'],
+    ['W/P', 'Phyrexian white'],
+    ['g/u/p', 'Phyrexian green or blue'],
+  ];
+  for (const [sym, words] of WORDS) {
+    it(`reads {${sym}} as "${words}"`, () => {
+      expect(spoken(`{${sym}}`)).toBe(`[img ${words}]`);
+    });
+  }
+
+  it('reads a word it draws as an unknown symbol as the word the user wrote', () => {
+    expect(spoken('{hello}')).toBe('[img hello]');
+  });
+
+  it('gives neighbouring symbols one name, and symbols with text between them their own', () => {
+    expect(spoken('{2}{W}{U}')).toBe('[img 2 generic, white, blue]');
+    expect(spoken('{1}{R} // {T}, {G}')).toBe('[img 1 generic, red] // [img tap], [img green]');
   });
 });
