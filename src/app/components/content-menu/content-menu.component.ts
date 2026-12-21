@@ -35,8 +35,8 @@ const NOUN: Record<ContentKind, string> = { Post: 'deck', Comment: 'comment', Pr
 /**
  * The "⋯" menu a signed-in member opens on someone else's deck post, comment or profile:
  * Report, Hide (posts and comments) and Block / Unblock the author (MtgEngine#139). On the
- * member's own deck post (`own`) it holds Edit deck, when the member owns the deck, then
- * Delete post (MtgEngine#717, MtgEngine#733).
+ * member's own deck post (`own`) it holds Edit deck, when given the `deckId`, then Delete post
+ * (MtgEngine#717, MtgEngine#733).
  *
  * It runs the whole action itself — the report dialog, the block confirmation, the request,
  * the toast — and tells the host only what changed, so the three hosts cannot drift apart.
@@ -72,8 +72,9 @@ export class ContentMenuComponent implements OnDestroy {
    */
   @Input() own = false;
   /**
-   * Own post only: the deck the post shares, given only when the member owns that deck. It
-   * adds Edit deck, which opens the deck in the deck builder. Ignored unless `own`.
+   * Post only: the deck the post shares. On the member's own post it adds Edit deck, which
+   * opens the deck in the deck builder; ignored unless `own`, because the author of a post is
+   * the owner of its deck (MtgEngine#733).
    */
   @Input() deckId: string | null = null;
 
@@ -117,7 +118,7 @@ export class ContentMenuComponent implements OnDestroy {
     return this.kind === 'Profile' ? `${this.author}'s profile` : `${this.noun} by ${this.author}`;
   }
 
-  /** The deck Edit deck opens: only on the member's own post, and only when they own the deck. */
+  /** The deck Edit deck opens, on the member's own post only. */
   get editDeck(): string | null {
     return this.own ? this.deckId : null;
   }

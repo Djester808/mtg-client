@@ -10,6 +10,7 @@ import {
   noClippedControls,
   noHorizontalScroll,
   openRoute,
+  settle,
   sweep,
   test,
   type SweepStep,
@@ -44,6 +45,33 @@ async function expectFocusRing(page: Page, trigger: Locator, where: string) {
   expect(ring.style, `focus ring at ${where}`).not.toBe('none');
   expect(parseFloat(ring.width), `focus ring width at ${where}`).toBeGreaterThanOrEqual(2);
   await trigger.blur();
+}
+
+const fill = (trigger: Locator) => trigger.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+/**
+ * The trigger stays lit while its menu is open, and goes back when Escape closes it. A tap must
+ * not leave it lit: a touch screen has no hover to end. The mouse is moved off it, so hover is
+ * not what lights it. Forced colours replaces every fill with the system's, so there it shows
+ * nothing but the open menu.
+ */
+async function expectLitWhileOpen(page: Page, trigger: Locator, touch: boolean, where: string) {
+  const forced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
+  const rest = await fill(trigger);
+  if (touch) await trigger.tap();
+  else {
+    await trigger.click();
+    await page.mouse.move(0, 0);
+  }
+  await expect(page.getByRole('menu')).toBeVisible();
+  await settle(page);
+  await capture(page, `open-${where.replace(/\W+/g, '-')}`);
+  if (!forced) expect(await fill(trigger), `More's fill while open at ${where}`).not.toBe(rest);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await settle(page);
+  expect(await fill(trigger), `More's fill once closed at ${where}`).toBe(rest);
 }
 
 const comment = (id: string, authorUsername: string) => ({
@@ -114,6 +142,7 @@ test("a comment by someone else: More is the control height, on the time's line,
     },
   });
   await expectFocusRing(page, trigger, 'a comment');
+  await expectLitWhileOpen(page, trigger, touch, 'a comment');
 });
 
 test("a player's profile: More is the control height, at the top of the hero, inside it", async ({
@@ -165,4 +194,5 @@ test("a player's profile: More is the control height, at the top of the hero, in
     },
   });
   await expectFocusRing(page, trigger, 'a profile');
+  await expectLitWhileOpen(page, trigger, touch, 'a profile');
 });

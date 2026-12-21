@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { openRoute } from './support/open-route';
-import { setLook } from './support/look';
+import { ctlHeight, setLook } from './support/look';
 import { settle } from './support/settle';
 import { ROUTES } from './routes';
 
@@ -167,7 +167,7 @@ for (const host of HOSTS) {
       // or a phone, 36 px with a mouse, inside its field, with a ring when the keyboard reaches it.
       await expect(input).toHaveValue(LONG_VALUE);
       const clear = input.locator('xpath=..').getByRole('button', { name: 'Clear search' });
-      const side = info.project.use.hasTouch || page.viewportSize()!.width < 640 ? 44 : 36;
+      const side = ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width);
       const [btn, box] = await Promise.all([clear.boundingBox(), input.boundingBox()]);
       expect([btn!.width, btn!.height], `clear button size at ${at}`).toEqual([side, side]);
       expect(btn!.y, `clear button inside the field at ${at}`).toBeGreaterThanOrEqual(box!.y - 0.5);

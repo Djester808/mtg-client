@@ -1,3 +1,4 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/layers';
 @use '../../../styles/popup-menu' as *;
@@ -8,36 +9,23 @@
 }
 
 // A control like the buttons beside it (Copy to My Decks, a comment's Edit and Delete):
-// `--ctl-h` on each side, 36px with a mouse and the 44px target on touch and on a phone
-// (MtgEngine#732).
+// `--ctl-h` on each side, 36px with a mouse and the 44px target on touch and on a phone, and
+// the shared quiet button's states (MtgEngine#732). It stays lit while its menu is open.
 .content-menu-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  @include ctl-button(quiet);
   @include ctl-square;
-  background: none;
-  border: none;
-  border-radius: var(--ctl-radius);
   color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(18px * var(--text-scale, 1));
-  transition:
-    color 0.15s,
-    background 0.15s;
+  font-size: calc(var(--ctl-glyph-size) * var(--text-scale, 1));
 
-  &:hover:not([aria-disabled='true']) {
+  @include can-hover {
+    &:hover:not([aria-disabled='true']) {
+      color: var(--text-primary);
+    }
+  }
+
+  &[aria-expanded='true'] {
+    background: var(--ctl-hover);
     color: var(--text-primary);
-    background: var(--bg-raised);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-
-  &[aria-disabled='true'] {
-    opacity: 0.5;
-    cursor: default;
   }
 }
 

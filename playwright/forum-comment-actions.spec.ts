@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { ctlHeight } from './support/look';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 // A comment's own Edit and Delete are tap targets (MtgEngine#532): `--ctl-h` tall and wide,
@@ -67,9 +68,8 @@ test('Edit and Delete are control-height tap targets, Edit before Delete', async
   context,
 }, info) => {
   const api = await openPost(page, context);
-  // 44 px on touch or at phone width (below $bp-phone, 640 px), 36 px with a mouse.
   const { hasTouch, viewport } = info.project.use;
-  const want = hasTouch || (viewport?.width ?? 1280) < 640 ? 44 : 36;
+  const want = ctlHeight(hasTouch, viewport?.width ?? 1280);
 
   const edit = page.locator('.comment-actions').getByRole('button', { name: 'Edit', exact: true });
   const del = page.locator('.comment-actions').getByRole('button', { name: 'Delete', exact: true });

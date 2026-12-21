@@ -83,7 +83,7 @@ export async function fonts(page: Page, face: Face): Promise<void> {
  * token: 44 px on touch or below `$bp-phone` (640 px), 36 px with a mouse. Pass the project's
  * `hasTouch`, never a project name.
  */
-export function ctlHeight(touch: boolean, width: number): number {
+export function ctlHeight(touch: boolean | undefined, width: number): number {
   return touch || width < 640 ? 44 : 36;
 }
 

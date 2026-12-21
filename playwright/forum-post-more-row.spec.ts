@@ -25,7 +25,7 @@ import {
 // MtgEngine#717: the author's row was the other half. Copy to My Decks and a Delete Post button
 // wrapped, so Delete Post sat alone under Copy (two stacked buttons of different widths) up to
 // 620 px at 200% text. The author now has the same row as the reader: Copy and the More menu,
-// whose one item is Delete post, which still asks first.
+// which holds Edit deck (MtgEngine#733) and Delete post, which still asks first.
 
 const json = (body: string) => ({ contentType: 'application/json', body });
 const SCOPE = 'app-forum-detail .detail-header';
@@ -58,7 +58,15 @@ async function onOneRow(
   const ctl = ctlHeight(touch, width);
   expect(more!.width, `More width at ${where}`).toBeCloseTo(ctl, 1);
   expect(more!.height, `More height at ${where}`).toBeCloseTo(ctl, 1);
-  if (scale === 1 && copy!.height <= ctl + 1)
+  // The label's lines, counted from its text: a Copy that grew for any other reason still fails.
+  const lines = await page.locator('.header-actions .copy-deck-btn').evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(
+      Array.from(el.childNodes).find((n) => n.nodeType === 3 && n.textContent!.trim())!,
+    );
+    return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size;
+  });
+  if (scale === 1 && lines === 1)
     expect(more!.height, `More as tall as Copy at ${where}`).toBeCloseTo(copy!.height, 1);
   // Both stay inside the header.
   expect(more!.x + more!.width, `More inside the header at ${where}`).toBeLessThanOrEqual(
