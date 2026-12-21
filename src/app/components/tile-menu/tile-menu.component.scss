@@ -63,6 +63,9 @@
 // high like the bar's own buttons, the finish in use filled.
 .tile-menu.on-bar {
   min-width: 206px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
   padding: 4px;
   border-color: var(--ctl-border);
   background: var(--bg-raised);
@@ -81,6 +84,43 @@
     }
   }
 
+  // The widest stepper sets the right column for all the finishes. The printing,
+  // divider and offline note still take the whole width.
+  &:has(> .menu-row) {
+    display: grid;
+    grid-template-columns: 1fr max-content;
+
+    > * {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .menu-row {
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
+    border-radius: calc(var(--ctl-radius) - 2px);
+
+    .menu-item {
+      width: auto;
+      min-width: max-content;
+    }
+  }
+
+  &.stack-steps {
+    width: 100%;
+
+    .menu-row .menu-item {
+      grid-column: 1 / -1;
+    }
+  }
+
+  // Let the printing value take a second line at large text sizes too.
+  .menu-item[data-id='printing'] {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
   .menu-item[role='menuitemradio'] .menu-value {
     font-weight: 700;
   }
@@ -90,10 +130,24 @@
   }
 
   // The choice stays filled under the pointer too.
-  .menu-item.menu-item[aria-checked='true'] {
+  > .menu-item.menu-item[aria-checked='true'],
+  .menu-row:has(> .menu-item[aria-checked='true']) {
     background: var(--accent-20);
 
     @include ctl-chosen-forced;
+  }
+
+  .menu-row > .menu-item[aria-checked='true'] {
+    background: none;
+  }
+
+  @media (forced-colors: active) {
+    // The counter supplies the stepper, so it takes the row's colours through its tokens.
+    .menu-row:has(> .menu-item[aria-checked='true']) {
+      --text-primary: HighlightText;
+      --focus: HighlightText;
+      --ctl-hover: transparent;
+    }
   }
 
   .menu-item.is-plain {
@@ -112,6 +166,10 @@
   .menu-divider {
     margin: 4px 0;
     background: var(--ctl-border);
+
+    @media (forced-colors: active) {
+      border-top: 1px solid CanvasText;
+    }
   }
 }
 

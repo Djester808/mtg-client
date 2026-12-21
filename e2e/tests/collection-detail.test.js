@@ -108,14 +108,12 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
     expect(badges.length).toBeGreaterThan(0);
   });
 
-  test('every tile exposes one labelled − and + for the finish it shows', async () => {
+  test('every tile exposes its copies menu', async () => {
     const tiles = await driver.findElements(page.cardTiles);
     expect(tiles.length).toBe(2);
     for (const tile of tiles) {
-      const adds = await tile.findElements(By.css('.fc-inc[aria-label^="Add a"]'));
-      const removes = await tile.findElements(By.css('.fc-dec[aria-label^="Remove a"]'));
-      expect(adds.length).toBe(1);
-      expect(removes.length).toBe(1);
+      const pick = await tile.findElement(page.ctrlPick);
+      expect(await pick.getAttribute('aria-haspopup')).toBe('menu');
     }
   });
   // ── Filter bar ──────────────────────────────────────────────────────────────────
@@ -167,37 +165,17 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
   });
   // ── Qty controls ────────────────────────────────────────────────────────────────
 
-  test('ctrl-inc increments normal qty', async () => {
-    const qtyBefore = await driver.findElements(page.ctrlInc);
-    expect(qtyBefore.length).toBeGreaterThan(0);
-
-    // Get count before
-    const badges = await driver.findElements(page.qtyBadge);
-    const textBefore = await badges[0].getText();
-
-    await driver.executeScript('arguments[0].click()', qtyBefore[0]);
-    await driver.sleep(500);
-
-    const badgesAfter = await driver.findElements(page.qtyBadge);
-    const textAfter = await badgesAfter[0].getText();
-    // Badge should have changed
-    expect(textAfter).not.toBe(textBefore);
-  });
-
-  test('ctrl-dec decrements normal qty', async () => {
-    const decBtns = await driver.findElements(page.ctrlDec);
-    expect(decBtns.length).toBeGreaterThan(0);
-
-    const badges = await driver.findElements(page.qtyBadge);
-    const textBefore = await badges[0].getText();
-
-    await driver.executeScript('arguments[0].click()', decBtns[0]);
-    await driver.sleep(500);
-
-    const badgesAfter = await driver.findElements(page.qtyBadge);
-    const textAfter = await badgesAfter[0].getText();
-    expect(textAfter).not.toBe(textBefore);
-  });
+  for (const [direction, delta] of [
+    ['inc', 1],
+    ['dec', -1],
+  ]) {
+    test('ctrl-' + direction + ' changes the regular count by one', async () => {
+      const count = async () => Number(await (await driver.findElement(page.qtyBadge)).getText());
+      const before = await count();
+      await page.stepRegular(direction);
+      await driver.wait(async () => (await count()) === before + delta, 5000);
+    });
+  }
 
   // ── Printing ──────────────────────────────────────────────────────────────────────
 

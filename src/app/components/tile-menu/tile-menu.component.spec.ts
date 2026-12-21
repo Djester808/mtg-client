@@ -392,6 +392,29 @@ describe('TileMenuComponent', () => {
       expect(menu.style.transformOrigin).toBe('left top');
     });
 
+    it('fits a printing that wraps only at the safe width above the bar without scrolling', () => {
+      const style = document.body.style;
+      const right = style.getPropertyValue('--safe-right');
+      const scale = style.getPropertyValue('--text-scale');
+      try {
+        // Leave 220 px for the menu after its two 8 px insets.
+        style.setProperty('--safe-right', 'calc(100% - 236px)');
+        style.setProperty('--text-scale', '2');
+        host.items = [{ id: 'printing', label: 'Printing', value: 'SLD #589' }];
+        const menu = openAt(140, 300);
+        const row = rows(menu)[0];
+        const label = row.firstElementChild!.getBoundingClientRect();
+        const value = row.querySelector('.menu-value')!.getBoundingClientRect();
+        expect(value.top).toBeGreaterThanOrEqual(label.bottom);
+        expect(menu.scrollHeight).toBe(menu.clientHeight);
+        expect(menu.getBoundingClientRect().bottom).toBe(294);
+        expect(value.bottom).toBeLessThanOrEqual(294);
+      } finally {
+        style.setProperty('--safe-right', right);
+        style.setProperty('--text-scale', scale);
+      }
+    });
+
     it('marks the chosen row as a checked radio and gives it focus, one control high', () => {
       openAt(140, 300);
       expect(all().map((r) => [r.getAttribute('role'), r.getAttribute('aria-checked')])).toEqual([

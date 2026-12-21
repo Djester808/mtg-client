@@ -52,10 +52,7 @@ const NAME_TEXT = 0.034;
 /** The tab's ring (--count-tab-ring-w), drawn around its box. */
 const RING = 2;
 /**
- * Not drawn at rest: the tile's finish bar is transparent until hover or focus, and under a
- * 148 px tile it runs past the tile's right side by design (the hovered cell is raised above its
- * neighbours, and the bar is moved back onto the screen as it rises). tile-bar.spec.ts measures
- * it raised.
+ * The finish bar slides out of the tile at rest. tile-bar.spec.ts measures it raised.
  */
 const AT_REST = ['.card-bottom'];
 
@@ -268,7 +265,7 @@ test('the tab shows the split on its hover, and the raised strip takes its place
   await expect(tip).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(tip).toBeHidden();
-  // Hover or keyboard focus on the card raises its strip, a row per finish with its count:
+  // Hover or keyboard focus on the card raises its strip with the finish and count:
   // the tip yields to it (MtgEngine#715). count-tab-strip.spec.ts measures the overlap.
   await tile.hover();
   await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');

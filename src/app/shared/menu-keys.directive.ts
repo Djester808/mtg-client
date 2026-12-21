@@ -16,7 +16,8 @@ import {
  * never starts from an item that is about to be removed.
  * Items are the enabled `menuitem`, `menuitemradio` and `menuitemcheckbox` descendants (a
  * menu that picks one value, like a deck's format, uses radios), read on every key so menus
- * whose items come and go need no wiring.
+ * whose items come and go need no wiring. Only explicit data-menu-row groups add columns.
+ * Moving to a single item (Printing) lands on its only column.
  */
 @Directive({ selector: '[appMenuKeys]', standalone: true })
 export class MenuKeysDirective implements AfterViewInit {
@@ -30,21 +31,38 @@ export class MenuKeysDirective implements AfterViewInit {
   }
 
   @HostListener('keydown', ['$event']) keydown(event: KeyboardEvent): void {
-    const items = this.items();
-    const i = items.indexOf(this.document.activeElement as HTMLElement);
+    const rows: HTMLElement[][] = [];
+    for (const item of this.items()) {
+      const group = item.closest('[data-menu-row]');
+      const last = rows.at(-1);
+      if (group && last && group.contains(last[0])) last.push(item);
+      else rows.push([item]);
+    }
+    const active = this.document.activeElement as HTMLElement;
+    const i = rows.findIndex((row) => row.includes(active));
+    const row = rows[i];
+    const column = row?.indexOf(active) ?? 0;
     const move = (n: number): void => {
       event.preventDefault();
-      items[(n + items.length) % items.length]?.focus();
+      const target = rows[(n + rows.length) % rows.length];
+      (target?.[column] ?? target?.[0])?.focus();
     };
     switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        if (row?.length > 1) {
+          event.preventDefault();
+          row[column + (event.key === 'ArrowRight' ? 1 : -1)]?.focus();
+        }
+        return;
       case 'ArrowDown':
         return move(i + 1);
       case 'ArrowUp':
-        return move(i < 0 ? items.length - 1 : i - 1);
+        return move(i < 0 ? rows.length - 1 : i - 1);
       case 'Home':
         return move(0);
       case 'End':
-        return move(items.length - 1);
+        return move(rows.length - 1);
       case 'Escape':
         event.preventDefault();
         event.stopPropagation();

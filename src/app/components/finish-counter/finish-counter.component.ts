@@ -26,12 +26,13 @@ import {
   finishInfo,
   finishQuantity,
   ownedFinishes,
+  shortCount,
 } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { TileMenuComponent, TileMenuItem } from '../tile-menu/tile-menu.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
-import { overRight } from '../../shared/over-right';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { motionReduced } from '../../shared/reorder-motion.directive';
 import { LastFinishService } from './last-finish.service';
 
@@ -58,10 +59,11 @@ const PRINTING_ROW = 'printing';
  * that offers only the finishes the printing comes in and the row does not hold yet. It only
  * reports presses: the host writes them, and hands the new counts back through `row`.
  *
- * `density="strip"` (MtgEngine#741) is the same counter as a tile's one-row bar: `−`, the
- * finish shown with its count, `+`. The middle opens a menu of every finish the printing comes
- * in, then its printing. The bar opens on the finish last used on the card if it is held, else
- * on the first held one. The host puts it in a `.card-bottom` on the card's tile.
+ * `density="strip"` (MtgEngine#741) is the same counter as a tile's one-row bar. On the full
+ * bar, − and + change the count of the finish shown in the middle. The middle opens a menu
+ * of finishes and the printing. A narrow bar is one button that opens the same menu with
+ * − and + beside each finish. The bar opens on the finish last used on the card if it is
+ * held, else on the first held one. The host puts it in a `.card-bottom` on the card's tile.
  */
 @Component({
   selector: 'app-finish-counter',
@@ -124,7 +126,7 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   menus: BarMenu[] = [];
   finishItems!: TileMenuItem[];
   printingItems!: TileMenuItem[];
-  /** The finish between the bar's − and +. */
+  /** The finish the bar shows and the menu marks as in use. */
   shown: FinishInfo = CARD_FINISHES[0];
 
   private host: ElementRef<HTMLElement> = inject(ElementRef);
@@ -171,24 +173,33 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   private shownCount = 0;
   /** The bar's − or + went off under focus: focus waits for `+`. */
   private focusPlus = false;
-  /** The bar is up and has changed: it is placed again once it is drawn. */
-  private place = false;
+  private checkFocus = false;
+  readonly offline = inject(OfflineNoticeService).offline;
+  withSteps = false;
+  displayCount = '';
   private tile: HTMLElement | null = null;
 
   private updateBar(changes: SimpleChanges): void {
     const lost = this.shownCount > 0 && !this.count(this.shown.value);
-    const stays = !changes['card'] && !lost && this.listed.includes(this.shown);
+    const stays =
+      !changes['card'] && (this.withSteps || (!lost && this.listed.includes(this.shown)));
     this.show(stays ? this.shown : this.opening());
-    // A focused button that goes off (the last copy went, or a write is out) drops focus to
-    // the page: `+` takes it as soon as it can.
+    // A hidden step hands focus to the picker. A disabled one waits for +.
     const off = lost || !this.shownCount || this.isBusy(this.shown.value);
-    if (off && this.host.nativeElement.querySelector('.fc-btn:focus')) this.focusPlus = true;
-    this.place = this.menuOpen || !!this.tile?.matches(':hover, :focus-within');
+    if (this.host.nativeElement.querySelector('.fc-btn:focus')) {
+      this.checkFocus = true;
+      this.focusPlus = off;
+    }
   }
 
   /** Every finish the menu lists: those the printing comes in, and any held besides. */
   private get listed(): FinishInfo[] {
-    return CARD_FINISHES.filter((f) => this.addable.includes(f.value) || this.owned.includes(f));
+    return CARD_FINISHES.filter(
+      (f) =>
+        this.addable.includes(f.value) ||
+        this.owned.includes(f) ||
+        (this.withSteps && this.finishItems.some((item) => item.id === f.value)),
+    );
   }
 
   /** The finish the bar opens on: the last one used if held, else the first held one. */
@@ -198,10 +209,10 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
     return choices.find((f) => f.value === last) ?? choices[0] ?? this.shown;
   }
 
-  /** Puts `finish` between − and +, and writes the menus' rows for it. */
   private show(finish: FinishInfo): void {
     this.shown = finish;
     this.shownCount = this.count(finish.value);
+    this.displayCount = shortCount(this.shownCount);
     const now = this.printings.find((p) => p.value === this.printing);
     this.finishItems = [
       ...this.listed.map((f) => ({
@@ -239,25 +250,25 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
     };
   }
 
-  /** The room the count needs, in digits: the bar steps its text down as it grows. */
-  @HostBinding('style.--fc-digits') get digits(): number {
-    return `${this.count(this.shown.value)}`.length;
-  }
-
-  /** "Foil, 1 copy of Arcane Signet. Change finish or printing": the middle button's name. */
-  get pickName(): string {
-    const error = this.printingError ? '. Choose a printing first' : '';
-    return `${this.spoken(this.shown)}${this.of}. Change finish or printing${error}`;
+  /** CSS chooses the form. Read its result only on open or when a step may lose focus. */
+  private stepsHidden(): boolean {
+    return getComputedStyle(this.host.nativeElement.querySelector('.fc-inc')!).display === 'none';
   }
 
   toggleMenu(): void {
-    this.menus = this.menuOpen ? [] : ['finishes'];
-    if (this.menuOpen) this.menuOpened.emit();
+    if (this.menuOpen) return this.closeMenu();
+    this.withSteps = this.stepsHidden();
+    this.menus = ['finishes'];
+    this.menuOpened.emit();
+    this.cdr.markForCheck();
   }
 
-  /** Escape, Tab or a press elsewhere: the menu has already handed focus back. */
+  /** On dismissal, go back to a held finish if a step took the last copy of the one shown. */
   closeMenu(): void {
     this.menus = [];
+    this.withSteps = false;
+    if (!this.shownCount && this.owned.length) this.show(this.opening());
+    this.cdr.markForCheck();
   }
 
   /** A row of the menu: a finish to show, or the way to the printings. */
@@ -294,19 +305,7 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
         ? ((event as FocusEvent).relatedTarget as Node | null)
         : this.document.activeElement;
     if (!this.menuOpen && !this.tile!.contains(from)) this.show(this.opening());
-    this.place = true;
     this.cdr.markForCheck();
-  }
-
-  /**
-   * The bar is wider than a very small tile. In the grid's last column it would then leave the
-   * screen, so it moves back by as much as it runs past the room outside its cell.
-   */
-  private keepOnScreen(): void {
-    const el = this.host.nativeElement;
-    el.style.removeProperty('--fc-back');
-    const over = overRight(el.firstElementChild!, this.tile!.parentElement!.parentElement);
-    el.style.setProperty('--fc-back', `${-over}px`);
   }
 
   // ---- Both densities --------------------------------------------------------------------
@@ -341,11 +340,15 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   }
 
   step(finish: CardFinish, delta: number): void {
-    if (this.isBusy(finish)) return;
-    if (this.strip) this.lastFinish.set(this.card, finish);
+    if (this.offline() || this.isBusy(finish) || (delta < 0 && !this.count(finish))) return;
+    if (this.strip) {
+      this.lastFinish.set(this.card, finish);
+      if (this.withSteps) this.show(finishInfo(finish));
+    }
     // The last copy of a finish takes its row away: the add row is where focus can go.
     else this.focusNext = this.count(finish) + delta <= 0 ? 'add' : null;
     this.countChange.emit({ finish, delta });
+    this.cdr.markForCheck();
   }
 
   pick(value: string): void {
@@ -365,16 +368,16 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
 
   /** Moves focus once the control it belongs to is on screen and can take it. */
   ngAfterViewChecked(): void {
-    if (this.place) {
-      this.place = false;
-      this.keepOnScreen();
-    }
-    if (this.focusPlus) {
+    if (this.checkFocus || this.focusPlus) {
+      this.checkFocus = false;
       const focused = this.document.activeElement;
       // The reader went elsewhere while the write was out: focus stays with them.
       if (focused !== this.document.body && !this.host.nativeElement.contains(focused))
         this.focusPlus = false;
-      else if (this.focusOn('.fc-inc:not(:disabled)')) this.focusPlus = false;
+      else if (this.stepsHidden()) {
+        this.focusPlus = false;
+        this.focusOn('.fc-pick');
+      } else if (this.focusPlus && this.focusOn('.fc-inc:not(:disabled)')) this.focusPlus = false;
     }
     if (this.focusNext) {
       const target =

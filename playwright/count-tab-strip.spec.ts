@@ -139,9 +139,7 @@ async function expectTipClearOfStrip(page: Page, scope: string, at: string, cutT
           false,
         );
   await noOverlappingText(page, scope, { where: at });
-  // A bar wider than a very small tile runs past its cell on purpose: it is measured by itself.
-  if (cutText) await noCutText(page, scope, { where: at, skip: ['.fc-bar'] });
-  if (cutText) await noCutText(page, `${scope} .fc-bar`, { where: at });
+  if (cutText) await noCutText(page, scope, { where: at });
 }
 
 test('with the strip raised by hover, the tip never covers a strip control', async ({

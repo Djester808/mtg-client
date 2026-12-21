@@ -1,5 +1,5 @@
 <!-- Strip density: a tile's one-row bar (MtgEngine#741). − and + act on the finish shown; the
-     middle opens the menu of every finish the printing comes in, then its printing. -->
+     middle opens the menu. When the bar is narrow the steps move into each finish row. -->
 <div
   *ngIf="strip; else rows"
   #bar
@@ -7,6 +7,7 @@
   role="group"
   [attr.aria-label]="'Copies' + of"
   [attr.data-finish]="shown.value"
+  [attr.data-length]="displayCount.length + (displayCount.endsWith('K') ? 'K' : '')"
 >
   <button
     type="button"
@@ -26,12 +27,15 @@
     aria-haspopup="menu"
     [attr.aria-expanded]="menuOpen"
     [attr.aria-controls]="menuOpen ? menuId : null"
-    [attr.aria-label]="pickName"
     (click)="toggleMenu()"
   >
+    <span class="sr-only"
+      >{{ spoken(shown) }}{{ of }}. Change<span class="fc-copies"> copies,</span> finish or
+      printing{{ printingError ? '. Choose a printing first' : '' }}</span
+    >
     <span class="fc-glyph" *ngIf="shown.glyph" aria-hidden="true">{{ shown.glyph }}</span
-    ><span class="fc-count" [class.is-busy]="isBusy(shown.value)"
-      ><span class="fc-num">{{ count(shown.value) }}</span></span
+    ><span class="fc-count" aria-hidden="true" [class.is-busy]="isBusy(shown.value)"
+      ><span class="fc-num">{{ displayCount }}</span></span
     ><i class="bi bi-caret-down-fill fc-caret" aria-hidden="true"></i>
   </button>
   <output class="sr-only" aria-live="polite">{{ spoken(shown) }}</output>
@@ -49,6 +53,7 @@
     *ngFor="let menu of menus; trackBy: trackMenu"
     [anchor]="middle"
     [bar]="bar"
+    [stepper]="menu === 'finishes' && withSteps ? menuSteps : null"
     [menuId]="menuId"
     [label]="(menu === 'finishes' ? 'Finish and printing' : 'Printing') + of"
     [items]="menu === 'finishes' ? finishItems : printingItems"
@@ -56,6 +61,35 @@
     (closed)="closeMenu()"
   ></app-tile-menu>
 </div>
+
+<!-- The same plain stepper as the sheet, with focusable menu items even while off. -->
+<ng-template #menuSteps let-finish>
+  <div class="fc-stepper">
+    <button
+      type="button"
+      role="menuitem"
+      class="fc-btn fc-dec"
+      [attr.aria-label]="stepName(info(finish), 'Remove')"
+      [attr.aria-disabled]="offline() || isBusy(finish) || !count(finish) || null"
+      (click)="step(finish, -1)"
+    >
+      <i class="bi bi-dash-lg" aria-hidden="true"></i>
+    </button>
+    <span class="fc-count" aria-hidden="true" [class.is-busy]="isBusy(finish)">
+      <span class="fc-num">{{ count(finish) }}</span>
+    </span>
+    <button
+      type="button"
+      role="menuitem"
+      class="fc-btn fc-inc"
+      [attr.aria-label]="stepName(info(finish), 'Add')"
+      [attr.aria-disabled]="offline() || isBusy(finish) || null"
+      (click)="step(finish, 1)"
+    >
+      <i class="bi bi-plus-lg" aria-hidden="true"></i>
+    </button>
+  </div>
+</ng-template>
 
 <ng-template #rows>
   <div class="fc" [@.disabled]="reducedMotion">

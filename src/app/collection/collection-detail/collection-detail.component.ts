@@ -898,9 +898,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     const wraps = Array.from(root.querySelectorAll<HTMLElement>('.card-wrap[data-card-id]'));
     const at = wraps.findIndex((w) => w.dataset['cardId'] === card.id);
     const focused = document.activeElement;
-    // The touch sheet sits on <body>, outside the tile.
+    if (at < 0) return;
+    // The touch sheet and the tile's open menu both sit on <body>.
+    const onTile = wraps[at].contains(focused) || wraps[at].querySelector('.fc-menu-open');
     // mutation-gate equivalent `focused.closest`: a document always has an active element (<body> at least).
-    if (at < 0 || !(wraps[at].contains(focused) || focused?.closest('.qty-sheet'))) return;
+    if (!onTile && !focused?.closest('.qty-sheet')) return;
     const next = wraps[at + 1] ?? wraps[at - 1];
     const target =
       next?.querySelector<HTMLElement>('.card-open') ?? root.querySelector<HTMLElement>('.add-btn');

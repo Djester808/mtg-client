@@ -22,7 +22,6 @@ import {
   finishSplitParts,
   finishTotal,
 } from '../../models/card-finishes';
-import { overRight } from '../../shared/over-right';
 
 /** How long a finger holds the tab before it shows the split (MtgEngine#635). */
 const LONG_PRESS_MS = 500;
@@ -89,7 +88,12 @@ export class CountTabComponent implements OnInit, OnChanges, OnDestroy {
     const tip = host.querySelector('.count-tab-tip');
     if (!tip) return;
     host.style.removeProperty('--count-tab-tip-back');
-    const over = overRight(tip, host.parentElement!.parentElement);
+    let right = document.documentElement.clientWidth;
+    for (let e = host.parentElement!.parentElement; e; e = e.parentElement) {
+      if (getComputedStyle(e).overflowX !== 'visible')
+        right = Math.min(right, e.getBoundingClientRect().right);
+    }
+    const over = Math.max(0, tip.getBoundingClientRect().right - right);
     host.style.setProperty('--count-tab-tip-back', `${-over}px`);
   };
 

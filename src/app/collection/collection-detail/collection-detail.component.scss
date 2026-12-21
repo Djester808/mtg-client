@@ -282,7 +282,7 @@ app-collection-insights {
   // content up and slid the count tab off its corner (MtgEngine#635).
   overflow: clip;
   container-type: inline-size;
-  // Keep a neighboring Flip button below the active tile's bar.
+  // Keep a neighboring Flip button below the active tile's expanded strip.
   isolation: isolate;
 }
 
@@ -292,7 +292,9 @@ app-collection-insights {
   position: relative;
   background: var(--bg-surface);
   border: 1px solid var(--border-dim);
-  overflow: hidden;
+  // Clip, not hidden: a hidden box still scrolls, and focus on the bar while it is still below
+  // the card scrolled the art up and closed the bar's menu (MtgEngine#741).
+  overflow: clip;
   @include card-corners;
   transition:
     transform var(--dur-strip) var(--ease-out),
@@ -330,8 +332,7 @@ app-collection-insights {
 //
 // One bar, one control high, rises on the card's bottom edge on hover or keyboard focus, and
 // Flip rides up on it (global.scss). The counter draws it (finish-counter.component.scss).
-// Under $tile-bar-min the bar is wider than the tile and runs past its right side, over the
-// tile beside it; at the grid's right edge the counter moves it back onto the screen.
+// On small tiles the menu holds the steps, so the bar always fits.
 
 .card-tile {
   // Flip's ride from the art's foot to just over the bar.
@@ -341,21 +342,6 @@ app-collection-insights {
 .card-bottom {
   @include tile-strip-rise;
   z-index: layers.$z-tile-strip;
-
-  // Here it shows past the tile, so it rises a step rather than its full height.
-  @include tile-strip-upto($tile-bar-min) {
-    transform: translateY(calc(2 * var(--tile-gap)));
-  }
-}
-
-// A thumbnail of a card with a back is too short for its name line, Flip and the bar: there the
-// bar starts under Flip and runs past the tile's foot.
-.card-tile.has-back .card-bottom {
-  top: max(
-    calc(100% - var(--ctl-h)),
-    calc(#{$tile-name-line} + 2 * var(--tile-gap) + var(--ctl-h))
-  );
-  bottom: auto;
 }
 
 .card-tile.is-selectable .card-bottom {
@@ -371,16 +357,10 @@ app-collection-insights {
 }
 
 @include can-hover {
-  // The raised tile sits over its neighbours, so a bar wider than its tile runs over them.
+  // Keep the hover shadow and count tip outside the cell. The tile clips the bar.
   .card-wrap:is(:hover, :focus-within, :has(.fc-menu-open)) {
     overflow: visible;
     z-index: layers.local(8);
-  }
-
-  @include tile-strip-upto($tile-bar-min) {
-    .card-tile:is(:hover, :focus-within, :has(.fc-menu-open)) {
-      overflow: visible;
-    }
   }
 }
 
@@ -388,7 +368,7 @@ app-collection-insights {
 // finger, and the sheet hands focus back to the card when it closes. Touch gets the sheet
 // below; the bar rises only for a key on one of its own controls, as on the deck's tiles. A
 // finger on a bar a key raised takes `:focus-visible` away as it lands: `:active` holds the bar
-// until the press is done. (global.scss shows such a bar past its tile.)
+// until the press is done.
 @include touch {
   .card-tile .card-bottom:not(:has(:focus-visible, :active, .fc-menu-open)) {
     @include tile-hover-strip-hidden;

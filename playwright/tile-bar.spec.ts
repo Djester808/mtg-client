@@ -18,6 +18,9 @@ import {
   fonts,
   noClippedControls,
   noCutText,
+  noHorizontalScroll,
+  textScale,
+  ctlHeight,
   noOverlappingText,
   openRoute,
   resize,
@@ -49,14 +52,19 @@ async function openBinder(
   context: BrowserContext,
   counts: Counts,
   copies = 1,
+  back = false,
 ): Promise<{ server: Server; tile: Locator }> {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   // More than one: the same card in rows of its own, to fill a grid.
-  const rows = Array.from({ length: copies }, (_, i) => ({
+  const rows: Server['rows'] = Array.from({ length: copies }, (_, i) => ({
     ...signetRow(counts),
     ...(i ? { id: `63600000-0000-4000-8000-${String(1000 + i).padStart(12, '0')}` } : {}),
   }));
+  if (back)
+    Object.assign(rows[0]['cardDetails'] as object, {
+      imageUriNormalBack: OLD_FRAME.imageUriNormal,
+    });
   const server: Server = { rows, writes: [] };
   await serve(page, server);
   await servePrintings(page);
@@ -104,7 +112,9 @@ const press = (control: Locator, touch: boolean) =>
 
 /** The finish and count a reader sees between − and +. */
 const shown = (bar: Locator) =>
-  middle(bar).evaluate((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+  middle(bar).evaluate((b) =>
+    Array.from(b.querySelectorAll('.fc-glyph, .fc-num'), (e) => e.textContent).join(''),
+  );
 
 const menuRows = (page: Page) =>
   menuOf(page)
@@ -147,12 +157,20 @@ test('three finishes take one bar, one control high, on the card’s bottom edge
   const border = await tile.evaluate((e) => parseFloat(getComputedStyle(e).borderBottomWidth));
   expect(card.y + card.height - (strip.y + strip.height)).toBeLessThanOrEqual(border + 0.5);
   expect(strip.width).toBeGreaterThanOrEqual(card.width - 2 * border - 0.5);
-  await expect(tile.locator('.card-bottom')).toMatchAriaSnapshot(`
+  const bar = barOf(tile);
+  if (await bar.locator('.fc-inc').isVisible())
+    await expect(tile.locator('.card-bottom')).toMatchAriaSnapshot(`
     - group "Copies of Arcane Signet":
       - button "Remove a regular copy of Arcane Signet"
       - button "Regular, 2 copies of Arcane Signet. Change finish or printing"
       - status: Regular, 2 copies
       - button "Add a regular copy of Arcane Signet"
+  `);
+  else
+    await expect(bar).toMatchAriaSnapshot(`
+    - group "Copies of Arcane Signet":
+      - button "Regular, 2 copies of Arcane Signet. Change copies, finish or printing"
+      - status: Regular, 2 copies
   `);
   await capture(page, 'tile-bar');
 });
@@ -163,6 +181,7 @@ test('the menu picks the finish − and + act on, one the binder does not hold i
 }, info) => {
   const touch = isTouch(info);
   const { server, tile } = await openBinder(page, context, { ...NONE, quantity: 2 });
+  await setTileWidth(tile, 200);
   const bar = await raise(page, tile, touch);
   await press(middle(bar), touch);
   await settle(page);
@@ -313,13 +332,14 @@ for (const [copies, counts] of [
   }, info) => {
     test.setTimeout(240_000);
     const touch = isTouch(info);
-    const { tile } = await openBinder(page, context, counts);
+    const { tile } = await openBinder(page, context, counts, 8, true);
+    await expect(tile.locator('.ct-flip')).toHaveCount(1);
     await page.addStyleTag({ content: 'app-card-grid-filters { position: static !important; }' });
     await sweep(page, {
       widths: WIDTHS,
       scales: [1, 2],
       each: async ({ where, width, scale }) => {
-        // The grid's first column, and its last, where a bar wider than its tile moves back.
+        // Both edges of a populated grid, including a double-faced card.
         for (const [zoom, column] of [
           ...ZOOMS.map((z) => [z, 'auto'] as const),
           ...[0.5, 1].map((z) => [z, '-2 / -1'] as const),
@@ -339,48 +359,10 @@ for (const [copies, counts] of [
           const bar = await raise(page, tile, touch);
           const at = `${where}, zoom ${zoom}, column ${column}, ${copies} copies`;
           await noClippedControls(page, STRIP, { where: at });
-          // The bar's own box: on a tile narrower than its controls it runs past the strip's.
           await noCutText(page, `${STRIP} .fc-bar`, { where: at });
           await noOverlappingText(page, STRIP, { where: at });
-          const ctl = await page.evaluate(() =>
-            parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h')),
-          );
-          const seen = await bar.evaluate((b) => {
-            const box = (e: Element) => e.getBoundingClientRect();
-            return {
-              left: box(b).left,
-              right: box(b).right,
-              height: box(b).height,
-              page: document.documentElement.clientWidth,
-              // `seen`: painted and hittable just inside its left and right sides, where a tile
-              // that clips its bar would cut it.
-              buttons: Array.from(b.querySelectorAll('button')).map((e) => ({
-                w: box(e).width,
-                h: box(e).height,
-                seen: [box(e).left + 3, box(e).right - 3].every((x) =>
-                  e.contains(document.elementFromPoint(x, box(e).top + box(e).height / 2)),
-                ),
-              })),
-              // Glyph, count and caret, in the middle button without touching its neighbours.
-              parts: Array.from(b.querySelectorAll('.fc-pick > *')).map((e) => [
-                box(e).left - box(b.querySelector('.fc-pick')!).left,
-                box(b.querySelector('.fc-pick')!).right - box(e).right,
-              ]),
-            };
-          });
-          expect(seen.height, at).toBeCloseTo(ctl, 0);
-          expect(seen.left, at).toBeGreaterThanOrEqual(-0.5);
-          expect(seen.right, at).toBeLessThanOrEqual(seen.page + 0.5);
-          expect(seen.buttons, at).toHaveLength(3);
-          for (const b of seen.buttons) {
-            expectAtLeastPx(b.h, ctl, at, true);
-            expectAtLeastPx(b.w, ctl, at, true);
-            expect(b.seen, `${at}: each button whole`).toBe(true);
-          }
-          for (const [l, r] of seen.parts) {
-            expect(l, at).toBeGreaterThanOrEqual(-0.5);
-            expect(r, at).toBeGreaterThanOrEqual(-0.5);
-          }
+          await expectBarFits(bar, ctlHeight(touch, width), copies, at);
+          await noHorizontalScroll(page, at);
           if ((zoom === 0.5 || zoom === 1) && column === 'auto')
             await capture(page, `bar-${copies}-${width}-${scale! * 100}-z${zoom * 100}`);
         }
@@ -447,7 +429,9 @@ test('forced colours draw the edge of the bar and of its buttons', async ({
 }, info) => {
   test.skip(info.project.name !== 'forced-colors', 'the forced-colours project');
   const { tile } = await openBinder(page, context, THREE);
+  await setTileWidth(tile, 80);
   const bar = await raise(page, tile, true);
+  await expect(bar.getByRole('button')).toHaveCount(1);
   const edges = await tile.locator('.card-bottom').evaluate((strip) => {
     const probe = document.body.appendChild(document.createElement('span'));
     const system = (c: string) => {
@@ -468,10 +452,29 @@ test('forced colours draw the edge of the bar and of its buttons', async ({
     probe.remove();
     return all;
   });
-  // The three stand side by side from end to end, so theirs is the bar's edge too.
+  // Every button has an edge, including the one that fills the narrow bar.
   expect(edges).toEqual({ 'fc-dec': true, 'fc-pick': true, 'fc-inc': true });
   await press(middle(bar), true);
   await settle(page);
+  const divider = menuOf(page).getByRole('separator');
+  await expect(divider).toHaveCSS('border-top-style', 'solid');
+  await expect(divider).toHaveCSS('border-top-width', '1px');
+  const chosen = menuOf(page).getByRole('group', { name: 'Regular' });
+  const highlight = await chosen.evaluate((row) => {
+    const probe = document.body.appendChild(document.createElement('span'));
+    probe.style.forcedColorAdjust = 'none';
+    probe.style.background = 'Highlight';
+    probe.style.color = 'HighlightText';
+    const { backgroundColor, color } = getComputedStyle(probe);
+    probe.remove();
+    return {
+      filled: getComputedStyle(row).backgroundColor === backgroundColor,
+      legible: Array.from(row.querySelectorAll('button, .fc-num')).every(
+        (part) => getComputedStyle(part).color === color,
+      ),
+    };
+  });
+  expect(highlight).toEqual({ filled: true, legible: true });
   await capture(page, 'forced-colors-menu');
 });
 
@@ -611,6 +614,8 @@ test('in Build, a result tile’s bar adds a finish, and its menu changes the pr
     parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h')),
   );
   expect((await tile.locator('.card-bottom').boundingBox())!.height).toBeCloseTo(ctl, 0);
+  await expectBarFits(bar, ctl, 2, 'Add Cards');
+  await expect(bar.getByRole('button')).toHaveCount(3);
   await capture(page, 'panel-bar');
 
   await middle(bar).click();
@@ -645,9 +650,267 @@ test('in Build, a result tile’s bar adds a finish, and its menu changes the pr
     );
     await settle(page);
     const at = `${info.project.name} at ${scale * 100}% text`;
+    await tile.evaluate((e) => e.scrollIntoView({ block: 'end' }));
+    await middle(bar).focus();
+    await settle(page);
+    await expectBarFits(bar, ctl, 0, at);
+    await expect(bar.getByRole('button')).toHaveCount(3);
     await noClippedControls(page, scope, { where: at });
     await noCutText(page, scope, { where: at });
     await noOverlappingText(page, scope, { where: at });
     await capture(page, `panel-bar-${scale * 100}`);
+  }
+});
+
+async function setTileWidth(tile: Locator, width: number) {
+  await tile.evaluate((el, w) => {
+    el.closest<HTMLElement>('.card-grid')!.style.gridTemplateColumns = '1fr';
+    (el as HTMLElement).style.width = w + 'px';
+  }, width);
+}
+
+// Measure a copy at the reader's size, with room for all three controls. The test never
+// needs the container thresholds, text widths, gaps or padding from the stylesheet.
+async function expectBarFits(bar: Locator, ctl: number, copies: number, at: string) {
+  const seen = await bar.evaluate((b, h) => {
+    const tile = b.closest('.card-tile, .result-tile')!;
+    const t = tile.getBoundingClientRect(),
+      r = b.getBoundingClientRect();
+    const border = parseFloat(getComputedStyle(tile).borderLeftWidth);
+    const pick = b.querySelector('.fc-pick')!;
+    const p = pick.getBoundingClientRect();
+    const num = pick.querySelector('.fc-num')!;
+    const host = b.parentElement!;
+    const probe = host.cloneNode(true) as HTMLElement;
+    probe.style.cssText = 'position:fixed;visibility:hidden;width:1000px;left:0;top:0';
+    host.after(probe);
+    const full = probe.querySelector<HTMLElement>('.fc-pick')!;
+    full.style.flex = 'none';
+    full.style.width = 'max-content';
+    const needed = 2 * h + Math.max(h, full.getBoundingClientRect().width);
+    const style = getComputedStyle(document.documentElement);
+    const reader =
+      parseFloat(style.getPropertyValue('--ctl-font-size')) *
+      (parseFloat(style.getPropertyValue('--text-scale')) || 1);
+    probe.remove();
+    const inside = (box: DOMRect) =>
+      box.left >= p.left - 0.5 &&
+      box.right <= p.right + 0.5 &&
+      box.top >= p.top - 0.5 &&
+      box.bottom <= p.bottom + 0.5;
+    const range = document.createRange();
+    range.selectNodeContents(num);
+    const buttons = Array.from(b.querySelectorAll('button'))
+      .filter((e) => e.getClientRects().length)
+      .map((e) => {
+        const box = e.getBoundingClientRect();
+        return {
+          w: box.width,
+          h: box.height,
+          hit: e.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
+        };
+      });
+    const overlap = Array.from(
+      document.querySelectorAll(
+        tile.matches('.card-tile') ? '.card-wrap .card-tile' : '.result-tile',
+      ),
+    ).some((e) => {
+      if (e === tile) return false;
+      const box = e.getBoundingClientRect();
+      return (
+        box.left < r.right - 0.5 &&
+        box.right > r.left + 0.5 &&
+        box.top < r.bottom - 0.5 &&
+        box.bottom > r.top + 0.5
+      );
+    });
+    return {
+      edges: [r.left - t.left - border, t.right - border - r.right, t.bottom - border - r.bottom],
+      top: r.top - t.top - border,
+      overlap,
+      buttons,
+      width: r.width,
+      height: r.height,
+      needed,
+      reader,
+      size: parseFloat(getComputedStyle(num).fontSize),
+      text: num.textContent,
+      whole:
+        inside(range.getBoundingClientRect()) &&
+        Array.from(pick.querySelectorAll('.fc-glyph,.fc-count,.fc-caret')).every(
+          (e) => !e.getClientRects().length || inside(e.getBoundingClientRect()),
+        ),
+    };
+  }, ctl);
+  for (const edge of seen.edges) expect(Math.abs(edge), at).toBeLessThanOrEqual(0.5);
+  expect(seen.top, at).toBeGreaterThanOrEqual(-0.5);
+  expect(seen.overlap, at).toBe(false);
+  expect(seen.height, at).toBeCloseTo(ctl, 0);
+  const full = seen.width >= seen.needed;
+  expect(seen.buttons, at + ' needs ' + seen.needed + ' of ' + seen.width).toHaveLength(
+    full ? 3 : 1,
+  );
+  if (full) expect(seen.size, at).toBe(seen.reader);
+  else expect(seen.buttons[0].w, at).toBeCloseTo(seen.width, 1);
+  for (const b of seen.buttons) {
+    expectAtLeastPx(b.h, ctl, at, true);
+    expectAtLeastPx(b.w, ctl, at, true);
+    expect(b.hit, at).toBe(true);
+  }
+  expect(seen.text, at).toBe(copies === 9999 ? '9.9K' : String(copies));
+  expect(seen.whole, at).toBe(true);
+  expect(seen.size, at).toBeGreaterThanOrEqual(12);
+  await expect(middle(bar)).toHaveAccessibleName(
+    new RegExp(
+      copies +
+        ' copies of Arcane Signet. Change ' +
+        (full ? '' : 'copies, ') +
+        'finish or printing$',
+    ),
+  );
+}
+
+for (const keys of [false, true]) {
+  test(
+    'one-button menu changes copies repeatedly by ' + (keys ? 'keyboard' : 'mouse'),
+    async ({ page, context }, info) => {
+      test.skip(info.project.name !== 'desktop-1280', 'default one-button grid');
+      const { server, tile } = await openBinder(page, context, THREE);
+      const bar = await raise(page, tile, keys);
+      await press(middle(bar), keys);
+      const menu = menuOf(page);
+      await expect(menu.getByRole('group')).toHaveCount(3);
+      for (const label of ['Regular', 'Foil', 'Etched']) {
+        await expect(menu.getByRole('group', { name: label }).getByRole('menuitem')).toHaveCount(2);
+      }
+      const foil = menu.getByRole('group', { name: 'Foil' });
+      const add = foil.getByRole('menuitem', { name: 'Add a foil copy of Arcane Signet' });
+      const remove = foil.getByRole('menuitem', { name: 'Remove a foil copy of Arcane Signet' });
+      if (keys) {
+        for (const key of ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowRight'])
+          await page.keyboard.press(key);
+        await expect(add).toBeFocused();
+      }
+      for (const [i, n] of [2, 3, 2].entries()) {
+        const button = i === 2 ? remove : add;
+        if (keys) {
+          if (i === 2) await page.keyboard.press('ArrowLeft');
+          await expect(button).toBeFocused();
+          await page.keyboard.press(i === 1 ? 'Space' : 'Enter');
+        } else await button.click();
+        await expect
+          .poll(() => server.writes[i])
+          .toEqual({ method: 'PUT', body: { quantity: 2, quantityFoil: n } });
+        await expect(button).toBeFocused();
+        await expect(foil.getByRole('menuitemradio')).toHaveAccessibleName(
+          'Foil, ' + n + ' copies',
+        );
+        await expect(bar.getByRole('status')).toHaveText('Foil, ' + n + ' copies');
+        await expect.poll(() => shown(bar)).toBe('✦' + n);
+      }
+      await page.keyboard.press('End');
+      await expect(menu.locator('[data-id=printing]')).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(menu.locator('[data-id=nonfoil]')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(middle(bar)).toBeFocused();
+      await press(middle(bar), keys);
+      await press(menu.getByRole('menuitemradio', { name: /^Etched/ }), keys);
+      await expect(menu).toHaveCount(0);
+      expect(await shown(bar)).toBe('◆2');
+      expect(server.writes).toHaveLength(3);
+    },
+  );
+}
+
+test('a ninth foil becomes ten without losing keyboard focus', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'mouse size');
+  const { tile } = await openBinder(page, context, { ...NONE, quantityFoil: 9 });
+  await setTileWidth(tile, 129);
+  const bar = await raise(page, tile, true);
+  await bar.getByRole('button', { name: /Add a foil/ }).press('Enter');
+  await expect(middle(bar)).toHaveAccessibleName(/10 copies .*Change copies,/);
+  await expect(middle(bar)).toBeFocused();
+});
+
+test('removing the last copy from the menu takes the menu away with its tile', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'default one-button grid');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const { tile, server } = await openBinder(page, context, { ...NONE, quantity: 1 }, 2);
+  const bar = await raise(page, tile, true);
+  await middle(bar).press('Enter');
+  await menuOf(page)
+    .getByRole('menuitem', { name: /Remove a regular/ })
+    .press('Enter');
+  await expect(tile).toHaveCount(0);
+  await expect(menuOf(page)).toHaveCount(0);
+  await expect(page.locator('.card-wrap .card-open').first()).toBeFocused();
+  expect(server.writes[0].method).toBe('DELETE');
+  expect(errors).toEqual([]);
+});
+
+test('at 320 px and double text both menus keep four digits and every control on screen', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'phone');
+  await resize(page, { width: 320, height: 667 });
+  const { tile } = await openBinder(page, context, { ...NONE, quantityFoil: 9999 });
+  await page.addStyleTag({ content: 'app-card-grid-filters {position:static !important}' });
+  await textScale(page, 2);
+  for (const width of [80, 270]) {
+    await setTileWidth(tile, width);
+    const bar = await raise(page, tile, true);
+    await middle(bar).press('Enter');
+    const menu = menuOf(page);
+    await settle(page);
+    await expect(menu.getByRole('group')).toHaveCount(width === 80 ? 3 : 0);
+    await expect(menu.getByText('9999', { exact: true })).toBeVisible();
+    const printing = menu.locator('[data-id=printing] .menu-value');
+    await expect(printing).toHaveText('SLD #589');
+    const value = (await printing.boundingBox())!;
+    const panel = (await menu.boundingBox())!;
+    expect(value.y + value.height).toBeLessThanOrEqual(panel.y + panel.height);
+    if (width === 80) {
+      const rows = await menu.getByRole('group').evaluateAll((groups) =>
+        groups.map((group) => {
+          const box = (selector: string) => group.querySelector(selector)!.getBoundingClientRect();
+          const label = box('[role=menuitemradio]');
+          const dec = box('.fc-dec');
+          const count = box('.fc-count');
+          const inc = box('.fc-inc');
+          return {
+            columns: [dec.x, count.x, count.width, inc.x],
+            below: dec.top - label.bottom,
+            right: group.getBoundingClientRect().right - inc.right,
+            targets: [dec.width, dec.height, inc.width, inc.height],
+          };
+        }),
+      );
+      for (const row of rows) {
+        expect(row.columns).toEqual(rows[1].columns);
+        expect(row.below).toBeGreaterThanOrEqual(-0.5);
+        expect(row.right).toBeCloseTo(0, 1);
+        expect(row.targets).toEqual([44, 44, 44, 44]);
+      }
+    }
+    await noClippedControls(page, '.tile-menu');
+    await noCutText(page, '.tile-menu');
+    await noOverlappingText(page, '.tile-menu');
+    expect(
+      await menu.evaluate(
+        (e) =>
+          e.scrollWidth === e.clientWidth &&
+          e.scrollHeight === e.clientHeight &&
+          e.getBoundingClientRect().bottom <= innerHeight &&
+          e.getBoundingClientRect().top >= 0,
+      ),
+    ).toBe(true);
+    await capture(page, 'menu-320-double-' + width);
+    await page.keyboard.press('Escape');
   }
 });

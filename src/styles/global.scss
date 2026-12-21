@@ -1725,12 +1725,11 @@ app-card-search-panel {
   }
 
   // For a deck, a strip of rows. For a collection, the finish counter's one bar, bare
-  // (MtgEngine#741); this panel's tile is no size container, so it is told the tile's width.
+  // (MtgEngine#741).
   .result-tile .card-bottom {
     @include tile-hover-strip;
 
     &.is-bar {
-      --fc-tile: var(--count-tab-card-w);
       display: block;
       padding: 0;
       border: 0;
@@ -6508,22 +6507,21 @@ app-collection-detail .card-tile {
         translate: none;
       }
     }
+  }
 
-    // A bar wider than its tile shows past it, over the tiles beside it, as with a pointer. Here
-    // and not in the grid's own sheet: the buttons are the finish counter's, and Angular scopes
-    // what follows a space inside `:has()` to the grid's own elements.
-    @include tile-strip-upto($tile-bar-min) {
-      &:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) {
-        overflow: visible;
-      }
+  // Below this size Flip would meet the bar or cover the printed name.
+  // The card window still offers both faces.
+  @include tile-upto(tile-flip-min($ctl-pointer)) {
+    .ct-flip {
+      display: none;
     }
   }
-}
-
-@include touch {
-  app-collection-detail .card-wrap:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) {
-    overflow: visible;
-    z-index: layers.local(8);
+  @include upto($bp-phone) {
+    @include tile-upto(tile-flip-min($tap-min)) {
+      .ct-flip {
+        display: none;
+      }
+    }
   }
 }
 

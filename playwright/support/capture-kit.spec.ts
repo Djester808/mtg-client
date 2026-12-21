@@ -296,7 +296,7 @@ test.describe('helpers', () => {
     const cut = 'width: 40px; overflow: hidden; white-space: nowrap';
     await page.setContent(`
       <main>
-        <button>Fits</button>
+        <button>Fits<span class="sr-only" style="position:absolute; width:1px; height:1px; overflow:hidden; white-space:nowrap">Full accessible name</span></button>
         <a href="#" style="display: inline-block; ${cut}">A label far too long</a>
         <button style="position: absolute; left: -30px">Off</button>
         <div class="parked"><button style="${cut}">Hidden drawer</button></div>

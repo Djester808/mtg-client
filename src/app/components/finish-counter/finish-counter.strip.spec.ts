@@ -102,7 +102,8 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
   const menu = () => document.querySelector<HTMLElement>('.tile-menu');
   const items = () => Array.from(menu()?.querySelectorAll<HTMLElement>('[role^=menuitem]') ?? []);
   /** The finish and count drawn between − and +. */
-  const shown = () => middle().textContent!.trim();
+  const shown = () =>
+    Array.from(middle().querySelectorAll('.fc-glyph, .fc-num'), (e) => e.textContent).join('');
   const names = () => items().map((i) => i.getAttribute('aria-label') ?? i.textContent!.trim());
 
   function click(target: HTMLElement): void {
@@ -128,7 +129,11 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     expect(bar().getAttribute('role')).toBe('group');
     expect(bar().getAttribute('aria-label')).toBe('Copies of Arcane Signet');
     expect(shown()).toBe('✦1');
-    expect(Array.from(bar().querySelectorAll('button')).map((b) => b.ariaLabel)).toEqual([
+    expect(
+      Array.from(bar().querySelectorAll('button')).map(
+        (b) => b.ariaLabel ?? b.querySelector<HTMLElement>('.sr-only')!.innerText,
+      ),
+    ).toEqual([
       'Remove a foil copy of Arcane Signet',
       'Foil, 1 copy of Arcane Signet. Change finish or printing',
       'Add a foil copy of Arcane Signet',
@@ -215,6 +220,31 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     show(counts(0, 0, 2));
     open();
     expect(document.activeElement!.getAttribute('aria-label')).toBe('Etched, 2 copies');
+  });
+
+  it('gives every stepper the widest count and fills the whole chosen row', () => {
+    host.width = 80;
+    show(counts(2, 9999, 1));
+    open();
+    const panel = menu()!;
+    panel.getAnimations({ subtree: true }).forEach((a) => a.finish());
+    const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-menu-row]'));
+    const columns = rows.map((row) => {
+      const box = (selector: string) => row.querySelector(selector)!.getBoundingClientRect();
+      const label = box('[role=menuitemradio]');
+      const dec = box('.fc-dec');
+      const count = box('.fc-count');
+      expect(dec.top).toBe(label.top);
+      return [dec.x, count.x, count.width, box('.fc-inc').x];
+    });
+    expect(columns).toEqual([columns[1], columns[1], columns[1]]);
+    const probe = panel.appendChild(document.createElement('span'));
+    probe.style.background = 'var(--accent-20)';
+    const fill = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(getComputedStyle(rows[0]).backgroundColor).toBe(fill);
+    expect(getComputedStyle(rows[1]).backgroundColor).not.toBe(fill);
+    expect(getComputedStyle(items()[0]).backgroundColor).not.toBe(fill);
   });
 
   it('shows a finish picked at zero without adding one: − is off and + adds it', () => {
@@ -458,7 +488,7 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     host.printingError = true;
     fixture.detectChanges();
     expect(middle().classList).toContain('has-error');
-    expect(middle().getAttribute('aria-label')).toContain('Choose a printing first');
+    expect(middle().innerText).toContain('Choose a printing first');
   });
 
   it('offline, − and + are off, and the menu still opens to show the counts', () => {
@@ -471,30 +501,143 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     expect(menu()!.textContent).toContain('Needs a connection');
   });
 
-  it('steps a long count down so it stays between − and +', () => {
-    host.width = 150;
-    const size = () => parseFloat(getComputedStyle(bar().querySelector('.fc-num')!).fontSize);
-    show(counts(2));
-    const one = size();
-    show(counts(9999));
-    expect(size()).toBeLessThan(one);
-    expect(size()).toBeGreaterThanOrEqual(12);
-    const [m, p] = [minus().getBoundingClientRect(), plus().getBoundingClientRect()];
-    const n = bar().querySelector('.fc-num')!.getBoundingClientRect();
-    expect(n.left).toBeGreaterThanOrEqual(m.right);
-    expect(n.right).toBeLessThanOrEqual(p.left);
+  it('fits the mark and short count on the smallest tile and speaks the full count', () => {
+    host.width = 44.5;
+    show(counts(0, 9999));
+    expect(shown()).toBe('✦9.9K');
+    expect(middle().querySelector<HTMLElement>('.sr-only')!.innerText).toBe(
+      'Foil, 9999 copies of Arcane Signet. Change copies, finish or printing',
+    );
+    expect(bar().querySelector('output')!.textContent).toBe('Foil, 9999 copies');
+    expect([minus().offsetWidth, middle().offsetWidth, plus().offsetWidth]).toEqual([0, 45, 0]);
+    expect(getComputedStyle(middle().querySelector('.fc-caret')!).display).toBe('none');
+    expect(middle().scrollWidth).toBe(middle().clientWidth);
+    open();
+    expect(names()[3]).toBe('Foil, 9999 copies');
+
+    // The space inside a 320 px viewport with the menu's safe margins.
+    const popup = menu()!;
+    popup.style.cssText =
+      'width:304px;--ctl-h:44px;--ctl-font-size:14px;--text-scale:2;--font-body:"DejaVu Sans"';
+    window.dispatchEvent(new Event('resize'));
+    popup.getAnimations().forEach((a) => a.finish());
+    expect(popup.scrollWidth).toBe(popup.clientWidth);
+    expect(items()[2].getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      items()[0].getBoundingClientRect().bottom,
+    );
+    for (const button of [items()[4], items()[5]]) {
+      expect([button.offsetWidth, button.offsetHeight]).toEqual([44, 44]);
+      expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+        popup.getBoundingClientRect().right,
+      );
+    }
   });
 
-  it('on a tile narrower than its controls, moves back so + stays on the page', () => {
-    host.width = 56;
+  it('holds the open menu form, step focus and a zero until dismissal, then returns to a held finish', () => {
+    host.width = 72;
+    host.finishes = ['nonfoil', 'etched']; // A held finish outside the printing must stay too.
+    show(counts(2, 1));
+    open();
+    const foil = menu()!.querySelector('[role=group][aria-label="Foil"]')!;
+    expect(names().slice(3, 6)).toEqual([
+      'Foil, 1 copy',
+      'Remove a foil copy of Arcane Signet',
+      'Add a foil copy of Arcane Signet',
+    ]);
+    const remove = items()[4];
+    click(remove);
+    host.width = 200;
     show(counts(2));
-    const page = el.querySelector('.grid')!.getBoundingClientRect().right;
+    expect(document.activeElement).toBe(remove);
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    expect(foil.querySelector('.fc-num')!.textContent).toBe('0');
+    expect(items()[5].getAttribute('aria-disabled')).toBeNull();
+    expect(shown()).toBe('✦0');
+    expect(bar().querySelector('output')!.textContent).toBe('Foil, 0 copies');
+    click(remove);
+    expect(host.pressed).toEqual([{ finish: 'foil', delta: -1 }]);
+    escape();
+    expect(shown()).toBe('2');
+    expect(document.activeElement).toBe(middle());
+    open();
+    expect(names()).toEqual(['Regular, 2 copies', 'Etched, 0 copies', 'Printing: SLD #589']);
+  });
+
+  it('steps repeatedly, remembers the finish and blocks only the unavailable writes', () => {
+    host.width = 90;
+    show(counts(1));
+    open();
+    const add = items()[5];
+    click(add);
+    host.busy = ['foil'];
+    show(counts(1, 1));
+    expect(document.activeElement).toBe(add);
+    expect(shown()).toBe('✦1');
+    expect(items()[3].getAttribute('aria-checked')).toBe('true');
+    expect(items()[2].getAttribute('aria-disabled')).toBeNull();
+    expect(add.parentElement!.querySelector('.fc-count')!.classList).toContain('is-busy');
+    const blocked = () => {
+      for (const b of [items()[4], add]) {
+        expect(b.getAttribute('aria-disabled')).toBe('true');
+        click(b);
+        expect(document.activeElement).toBe(b);
+      }
+    };
+    blocked();
+    host.busy = [];
+    offline.set(true);
+    fixture.detectChanges();
+    blocked();
+    offline.set(false);
+    fixture.detectChanges();
+    expect(add.getAttribute('aria-disabled')).toBeNull();
+    expect(add.parentElement!.querySelector('.fc-count')!.classList).not.toContain('is-busy');
+    click(add);
+    show(counts(1, 2));
+    expect(host.pressed).toEqual([
+      { finish: 'foil', delta: 1 },
+      { finish: 'foil', delta: 1 },
+    ]);
+    expect(document.activeElement).toBe(add);
+    escape();
+    middle().blur();
     enterTile();
-    expect(bar().getBoundingClientRect().width).toBeGreaterThan(56);
-    expect(plus().getBoundingClientRect().right).toBeCloseTo(page, 0);
-    // A count that grows while the bar is up moves it again.
-    tile().focus();
-    show(counts(9999));
-    expect(plus().getBoundingClientRect().right).toBeCloseTo(page, 0);
+    expect(shown()).toBe('✦2');
+    open();
+    choose('Regular,');
+    expect(shown()).toBe('1');
+    expect(menu()).toBeNull();
+  });
+
+  it('changes form at the width needed by the marked count, with focus on the same bar', () => {
+    show(counts(0, 9));
+    const ctl = plus().offsetWidth;
+    const size = parseFloat(getComputedStyle(counter()).fontSize);
+    host.width = 2 * ctl + 10 + 3.5 * size;
+    fixture.detectChanges();
+    expect(plus().offsetWidth).toBe(ctl);
+    click(plus());
+    show(counts(0, 10));
+    expect(plus().offsetWidth).toBe(0);
+    expect(document.activeElement).toBe(middle());
+    show(counts(0, 9));
+    expect(plus().offsetWidth).toBe(ctl);
+    expect(document.activeElement).toBe(middle());
+  });
+
+  it('moves focus from a disappearing step to the picker and keeps it there on widening', () => {
+    show(counts(9));
+    click(plus());
+    host.width = 80;
+    show(counts(10));
+    expect(document.activeElement).toBe(middle());
+    host.width = 180;
+    show(counts(11));
+    expect(document.activeElement).toBe(middle());
+    click(minus());
+    host.width = 80;
+    show(counts(0, 2));
+    expect(document.activeElement).toBe(middle());
+    expect(shown()).toBe('✦2');
   });
 });

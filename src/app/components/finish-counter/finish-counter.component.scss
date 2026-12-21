@@ -55,7 +55,18 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  margin-left: auto;
+
+  // In the menu the stepper fills the second column. Give the count the space
+  // between the two squares, even when another finish has more digits.
+  grid-column: 2;
+
+  .fc-row & {
+    margin-left: auto;
+  }
+
+  .fc-count {
+    flex: auto;
+  }
 }
 
 // The counter's buttons share one `ctl-button` rule; each adds only what differs. A second full
@@ -148,24 +159,70 @@
 //
 //   [ −      ✦ 1 ▾      + ]
 //
-// One `--ctl-h` row on the card's bottom edge, however many finishes the card has. − and + are
-// squares at its ends; the middle takes the rest. Its text steps down from the text setting
-// towards `--type-min` as the count grows, so the mark, the count (`--fc-digits` of them, 0.73em
-// each in bold DejaVu Sans, the widest system face) and the caret stay between them. A tile
-// narrower than its controls gets the bar at the width the controls need: the host lets it
-// show past the tile, and `--fc-back` keeps it on the screen.
-//
-// `--fc-tile` is the tile's width where the tile is no size container (Add Cards).
+:host(.fc-strip) {
+  container: fc-tile / inline-size;
+  @include ctl-label;
+}
+
+// The side buttons need one square each. The middle needs at least a square and
+// enough room for its content at the reader's size, including 4 px padding and
+// a 1 px edge on each side. Container em follows the strip, even in Add Cards.
+@mixin one-button($h, $ems) {
+  @container fc-tile (width < #{3 * $h}) or (width < calc(#{2 * $h + 10px} + #{$ems}em)) {
+    --fc-steps: none;
+    --fc-copies: inline;
+  }
+}
+
+// Bold DejaVu Sans: a digit 0.70em, K 0.77em, dot 0.38em. The caret takes
+// 0.75em, the optional finish mark 1em and each gap 0.4em.
+@mixin count-room($count, $mark) {
+  $ink: $count + $mark;
+  $ems: $ink + 0.75 + 0.4 * (1 + $mark);
+  --fc-ems: #{$ems};
+  @include one-button($ctl-pointer, $ems);
+  @include upto($bp-phone) {
+    @include one-button($tap-min, $ems);
+  }
+  @include touch {
+    @include one-button($tap-min, $ems);
+  }
+
+  // At the type floor lose the caret first, then close up the remaining space.
+  @container fc-tile (width < #{10px + 12px * $ems}) {
+    --fc-arrow: none;
+    --fc-ems: #{$ink + 0.4 * $mark};
+    --fc-spare: max(0px, 100cqi - 2px - #{$ink} * var(--type-min));
+  }
+}
+
 .fc-bar {
-  --fc-corner: calc(var(--fc-tile, 100cqi) * 0.0475);
+  --fc-corner: 4.75cqi;
   box-sizing: border-box;
   display: flex;
   width: 100%;
-  min-width: max-content;
   height: var(--ctl-h);
   background: var(--scrim-90);
   border-radius: 0 0 var(--fc-corner) var(--fc-corner);
-  translate: var(--fc-back, 0);
+
+  @each $length, $count in (1: 0.7, 2: 1.4, 3: 2.1, '2K': 1.47, '3K': 2.17, '4K': 2.55) {
+    &[data-length='#{$length}'] {
+      &[data-finish='nonfoil'] {
+        @include count-room($count, 0);
+      }
+      &:not([data-finish='nonfoil']) {
+        @include count-room($count, 1);
+      }
+    }
+  }
+
+  .fc-btn {
+    display: var(--fc-steps, inline-flex);
+  }
+
+  .fc-copies {
+    display: var(--fc-copies, none);
+  }
 
   .fc-btn,
   .fc-pick {
@@ -195,18 +252,12 @@
 }
 
 .fc-pick {
-  flex: 1 0 auto;
-  min-width: var(--ctl-h);
+  flex: 1 1 0;
+  min-width: 0;
   height: var(--ctl-h);
-  gap: 0.4em;
-  padding: 0 4px;
-  font-size: min(
-    calc(var(--ctl-font-size) * var(--text-scale, 1)),
-    max(
-      var(--type-min),
-      calc((var(--fc-tile, 100cqi) - 2 * var(--ctl-h) - 12px) / (2.6 + 0.73 * var(--fc-digits, 1)))
-    )
-  );
+  gap: min(0.4em, var(--fc-spare, 100cqi) / 3);
+  padding: 0 min(4px, var(--fc-spare, 100cqi) / 3);
+  font-size: clamp(var(--type-min), (100cqi - 10px) / var(--fc-ems), 1em);
 
   &.has-error {
     box-shadow: inset 0 0 0 2px var(--danger-text);
@@ -214,6 +265,7 @@
 }
 
 .fc-caret {
+  display: var(--fc-arrow, inline-block);
   font-size: 0.75em;
   color: var(--text-secondary);
   transition: transform var(--dur-hover) var(--ease-out);
@@ -227,8 +279,7 @@
   }
 }
 
-// Forced colours take every fill away: an edge is all that says button. The bar's three stand
-// side by side from end to end, so theirs is its edge too.
+// In forced colours each button draws its edge, including a single full-width picker.
 @media (forced-colors: active) {
   .fc-btn,
   .fc-pick {

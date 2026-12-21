@@ -1,4 +1,4 @@
-import { NgFor, NgIf } from '@angular/common';
+import { NgFor, NgIf, NgTemplateOutlet } from '@angular/common';
 import {
   AfterViewChecked,
   AfterViewInit,
@@ -12,11 +12,12 @@ import {
   OnChanges,
   OnDestroy,
   Output,
+  TemplateRef,
   ViewChild,
 } from '@angular/core';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
-import { placeMenu } from '../../shared/menu-placement';
+import { placeMenu, PlaceMenuOptions } from '../../shared/menu-placement';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
@@ -70,7 +71,7 @@ export interface TileMenuItem {
 @Component({
   selector: 'app-tile-menu',
   standalone: true,
-  imports: [NgFor, NgIf, MenuKeysDirective, SetIconComponent, ToBodyDirective],
+  imports: [NgFor, NgIf, NgTemplateOutlet, MenuKeysDirective, SetIconComponent, ToBodyDirective],
   template: `<div
     #menu
     class="tile-menu"
@@ -95,30 +96,43 @@ export interface TileMenuItem {
         class="menu-divider"
         role="separator"
       ></div>
-      <button
-        type="button"
-        [attr.role]="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
-        class="menu-item"
-        [class.menu-item-danger]="item.danger"
-        [class.is-plain]="item.plain"
-        [attr.data-id]="item.id"
-        [attr.aria-label]="item.name"
-        [attr.aria-checked]="item.checked"
-        [attr.aria-disabled]="offline() || item.plain || null"
-        [attr.aria-describedby]="offline() ? needsConnectionId : null"
-        [attr.title]="offline() ? needsConnection : item.title"
-        (click)="choose(item)"
-      >
-        <i *ngIf="item.icon" class="bi" [class]="item.icon" aria-hidden="true"></i
-        ><span *ngIf="item.glyph !== undefined" class="menu-glyph" aria-hidden="true">{{
-          item.glyph
-        }}</span
-        ><app-set-icon *ngIf="item.setCode" [setCode]="item.setCode"></app-set-icon
-        ><span>{{ item.label }}</span
-        ><span *ngIf="item.value !== undefined" class="menu-value"
-          >{{ item.value }}<i *ngIf="item.opens" class="bi bi-chevron-right" aria-hidden="true"></i
-        ></span>
-      </button>
+      @if (stepper && item.checked !== undefined) {
+        <div class="menu-row" role="group" data-menu-row [attr.aria-label]="item.label">
+          <ng-container *ngTemplateOutlet="button"></ng-container>
+          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: item.id }"></ng-container>
+        </div>
+      } @else {
+        <ng-container *ngTemplateOutlet="button"></ng-container>
+      }
+      <ng-template #button>
+        <button
+          type="button"
+          [attr.role]="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
+          class="menu-item"
+          [class.menu-item-danger]="item.danger"
+          [class.is-plain]="item.plain"
+          [attr.data-id]="item.id"
+          [attr.aria-label]="item.name"
+          [attr.aria-checked]="item.checked"
+          [attr.aria-disabled]="offline() || item.plain || null"
+          [attr.aria-describedby]="offline() ? needsConnectionId : null"
+          [attr.title]="offline() ? needsConnection : item.title"
+          (click)="choose(item)"
+        >
+          <i *ngIf="item.icon" class="bi" [class]="item.icon" aria-hidden="true"></i
+          ><span *ngIf="item.glyph !== undefined" class="menu-glyph" aria-hidden="true">{{
+            item.glyph
+          }}</span
+          ><app-set-icon *ngIf="item.setCode" [setCode]="item.setCode"></app-set-icon
+          ><span>{{ item.label }}</span
+          ><span
+            *ngIf="item.value !== undefined && (!stepper || item.checked === undefined)"
+            class="menu-value"
+            >{{ item.value
+            }}<i *ngIf="item.opens" class="bi bi-chevron-right" aria-hidden="true"></i
+          ></span>
+        </button>
+      </ng-template>
     </ng-container>
   </div>`,
   styleUrls: ['./tile-menu.component.scss'],
@@ -133,6 +147,8 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
   /** The menu's accessible name, e.g. "Options for Goblin Avalanche". */
   @Input({ required: true }) label!: string;
   @Input({ required: true }) items!: readonly TileMenuItem[];
+  /** A narrow bar supplies its own count controls for each radio row. */
+  @Input() stepper: TemplateRef<{ $implicit: string }> | null = null;
   /** An item was chosen; focus is already back on the trigger. */
   @Output() readonly pick = new EventEmitter<string>();
   /** Escape, Tab, a press outside it or a scroll: the menu should go. */
@@ -188,19 +204,27 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     const el = this.menu.nativeElement;
     const anchorBox = this.anchor.getBoundingClientRect();
     this.placedAt = { top: anchorBox.top, left: anchorBox.left };
-    // Measured at its own height, not at the cap an earlier placing left on it.
+    const anchor = this.bar?.getBoundingClientRect() ?? anchorBox;
+    const safe = safeAreaBox(document);
+    // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
+    const options: PlaceMenuOptions = this.bar
+      ? { align: 'start', gap: BAR_GAP, prefer: 'above' }
+      : { align: 'end' };
+
+    // Start fresh on resize or a change of count. The printing can wrap at the safe width.
     el.style.maxHeight = '';
-    const at = placeMenu(
-      this.bar?.getBoundingClientRect() ?? anchorBox,
-      { width: el.offsetWidth, height: el.offsetHeight },
-      safeAreaBox(document),
-      // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
-      this.bar ? { align: 'start', gap: BAR_GAP, prefer: 'above' } : { align: 'end' },
-    );
-    el.style.left = `${at.left}px`;
+    el.style.maxWidth = '';
+    el.classList.remove('stack-steps');
+    const width = el.offsetWidth;
+    const { left, maxWidth } = placeMenu(anchor, { width }, safe, options);
+    el.style.left = `${left}px`;
+    el.style.maxWidth = `${maxWidth}px`;
+    // The finishes share two columns. If they don't fit, every stepper goes below its label.
+    if (this.stepper && el.scrollWidth > el.clientWidth) el.classList.add('stack-steps');
+
+    const at = placeMenu(anchor, { width, height: el.offsetHeight }, safe, options);
     el.style.top = `${at.top}px`;
     el.style.maxHeight = `${at.maxHeight}px`;
-    el.style.maxWidth = `${at.maxWidth}px`;
     // It grows from the trigger's corner, whichever side of the trigger it opened on.
     const side = this.bar ? 'left' : 'right';
     el.style.transformOrigin = `${at.bottom === null ? 'top' : 'bottom'} ${side}`;

@@ -9,7 +9,7 @@ import { resize } from './support/sweep';
 // The collection tile's quick controls (MtgEngine#411, #413, #741). With a mouse one bar (−, the
 // finish shown with its count, +) rises on the card's bottom edge on hover or focus, with Flip
 // above it; on touch a tap opens a sheet instead. They never cover the card's name line, the
-// count is never cut off, and only a bar too wide for its tile runs past the tile's right side.
+// count is never cut off, and the bar stays on its own tile.
 // Controls are 36 px with a mouse and 44 px on touch, with their centres hittable. Karma cannot
 // see any of that: it is geometry in the real page, so it is measured here, with the most
 // copies a card can hold.
@@ -32,8 +32,6 @@ const NAME_LINE = 70 / 680;
 const NAME_TEXT = 42 / 70;
 /** Flip sits on the art at rest from 112 px (`$tile-flip-rest`), 16 px wider with 44 px controls. */
 const flipRests = (g: { tileWidth: number }, min: number) => g.tileWidth >= 112 + 2 * (min - 36);
-/** The bar with its worst count fits its tile from 148 px (`$tile-bar-min`), likewise. */
-const barFits = (g: { tileWidth: number }, min: number) => g.tileWidth >= 148 + 2 * (min - 36);
 /** The most copies of one finish a card can hold (the API's `[Range(0, 9999)]`), foil shown. */
 const MOST = { quantity: 0, quantityFoil: 9999, quantityEtched: 9999 };
 /** The bar's three buttons, left to right. */
@@ -116,7 +114,7 @@ async function expectAllStates(page: Page, tile: Locator, min: number, at: strin
   for (const state of ['hovered', 'focused'] as const) {
     if (state === 'hovered') {
       const box = (await tile.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height - 12);
     } else {
       await page.mouse.move(0, 0);
       await tile.locator('.card-open').focus();
@@ -124,8 +122,13 @@ async function expectAllStates(page: Page, tile: Locator, min: number, at: strin
     await settle(page);
     const g = await geometry(tile);
     expectClear(g, min, `${at}, ${state}`);
-    expect(g.controls.map((c) => c.name)).toEqual(['Flip card', ...BAR]);
-    expect(g.counts, `${at}, ${state}: the bar's count`).toEqual(['9999']);
+    const flipFits = g.nameLine.bottom + 8 + min <= g.bar!.top + 0.5;
+    const steps = g.controls.some((c) => c.name === BAR[0]);
+    const names = steps
+      ? BAR
+      : ['Foil, 9999 copies of Acorn Stash. Change copies, finish or printing'];
+    expect(g.controls.map((c) => c.name)).toEqual(flipFits ? ['Flip card', ...names] : names);
+    expect(g.counts, `${at}, ${state}: the bar's count`).toEqual(['9.9K']);
     expect(g.bar!.bottom - g.bar!.top, `${at}, ${state}: the bar's height`).toBeCloseTo(min, 0);
   }
   await tile.locator('.card-open').blur();
@@ -168,20 +171,20 @@ test('real clicks write the count they were clicked for at every zoom, and selec
       el.closest('.card-wrap')!.getAttribute('data-card-id'),
     ))!;
     const box = (await tile.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 12);
     await settle(page);
-    await click(page, tile.getByRole('button', { name: /^Add a regular copy/ }));
+    await stepCopy(page, tile, /^Add a regular copy/);
     await expect.poll(() => writes.length, `zoom ${zoom}: Add regular`).toBe(2 * i + 1);
     expect(writes[2 * i]).toEqual({
       id,
       body: expect.objectContaining({ quantity: 3, quantityFoil: 1 }),
     });
     // The answer to the first write holds 3 regular, and the page keeps it.
-    await click(page, tile.getByRole('button', { name: /Change finish or printing$/ }));
+    await click(page, tile.getByRole('button', { name: /Change (copies, )?finish or printing$/ }));
     await click(page, page.getByRole('menuitemradio', { name: 'Foil, 1 copy' }));
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 12);
     await settle(page);
-    await click(page, tile.getByRole('button', { name: /^Remove a foil copy/ }));
+    await stepCopy(page, tile, /^Remove a foil copy/);
     await expect.poll(() => writes.length, `zoom ${zoom}: Remove foil`).toBe(2 * i + 2);
     expect(writes[2 * i + 1]).toEqual({
       id,
@@ -195,7 +198,7 @@ test('real clicks write the count they were clicked for at every zoom, and selec
   await setZoom(page, tile, 1);
   const flip = tile.getByTitle('Flip card');
   const box = (await tile.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 12);
   await settle(page);
   await click(page, flip);
   await expect(flip).toHaveClass(/is-flipped/);
@@ -300,7 +303,14 @@ async function geometry(tile: Locator): Promise<Geometry> {
       cell: box(el.closest('.card-wrap')!, 'cell'),
       controls: Array.from(el.querySelectorAll('.ct-flip, .card-bottom button'))
         .filter(shown)
-        .map((c) => box(c, c.getAttribute('aria-label') ?? c.getAttribute('title') ?? '')),
+        .map((c) =>
+          box(
+            c,
+            c.getAttribute('aria-label') ??
+              c.getAttribute('title') ??
+              c.querySelector<HTMLElement>('.sr-only')!.innerText,
+          ),
+        ),
       bar: bar && shown(bar) ? box(bar, 'bar') : null,
       counts: labels.filter((l) => l.matches('.fc-num')).map((l) => l.textContent!.trim()),
       clipped: [
@@ -345,12 +355,8 @@ function expectClear(g: Geometry, min: number, at: string): void {
       expect(overlap(p, n), `${at}: tab ${p.name} covers a neighbour`).toBe(false);
   }
   for (const c of [...g.controls, ...(g.bar ? [g.bar] : [])]) {
-    // A tile too narrow for the bar has it run past the tile's right side, or moved back where
-    // that would leave the screen; a thumbnail's bar, under Flip, also ends under the tile.
-    const room = barFits(g, min)
-      ? g.tile
-      : { ...g.tile, left: 0, right: g.pageWidth, bottom: g.tile.bottom + min };
-    expect(inside(c, room), `${at}: ${c.name} stays on its tile`).toBe(true);
+    expect(inside(c, g.tile), `${at}: ${c.name} stays on its tile`).toBe(true);
+    for (const n of g.neighbours) expect(overlap(c, n), at).toBe(false);
     expect(overlap(c, g.nameLine), `${at}: ${c.name} covers the name line`).toBe(false);
   }
   for (const [i, c] of g.controls.entries()) {
@@ -403,6 +409,15 @@ async function revealFlipTile(page: Page): Promise<void> {
     .nth(1)
     .evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await settle(page);
+}
+
+async function stepCopy(page: Page, tile: Locator, name: RegExp) {
+  const button = tile.getByRole('button', { name });
+  if (await button.isVisible()) return click(page, button);
+  await click(page, tile.locator('.fc-pick'));
+  await settle(page);
+  await click(page, page.getByRole('menuitem', { name }));
+  await page.keyboard.press('Escape');
 }
 
 /** A real pointer press on the visible centre of a control. */

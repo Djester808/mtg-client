@@ -1362,6 +1362,20 @@ describe('CollectionDetailComponent — focus when a tile’s last copy goes (Mt
     expect(document.activeElement).toBe(host.querySelector('.add-btn'));
   });
 
+  it('moves focus from the open menu of the removed tile to the next card', async () => {
+    const { fixture, host, open } = await grid([bolt, elk]);
+    const pick = host.querySelector<HTMLButtonElement>('.card-wrap .fc-pick')!;
+    pick.closest<HTMLElement>('app-finish-counter')!.style.width = '80px';
+    pick.click();
+    fixture.detectChanges();
+    const remove = document.querySelector<HTMLButtonElement>('.tile-menu .fc-dec')!;
+    remove.focus();
+    remove.click();
+    expect(document.activeElement).toBe(open('elk'));
+    fixture.destroy();
+    expect(document.querySelector('.tile-menu')).toBeNull();
+  });
+
   it('moves focus from the touch sheet, which sits outside the tile', async () => {
     const { open, page } = await grid([bolt, elk]);
     const sheet = document.body.appendChild(document.createElement('div'));
@@ -2464,8 +2478,10 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     });
     const { el } = await render([card]);
     // Two finishes held, one bar: the printing picker is in its menu too (MtgEngine#741).
-    const labels = Array.from(el.querySelectorAll('.card-bottom button')).map((b) =>
-      b.getAttribute('aria-label'),
+    const counter = el.querySelector<HTMLElement>('.card-bottom app-finish-counter')!;
+    counter.style.width = '180px';
+    const labels = Array.from(counter.querySelectorAll('button')).map(
+      (b) => b.getAttribute('aria-label') ?? b.querySelector<HTMLElement>('.sr-only')!.innerText,
     );
     expect(labels).toEqual([
       'Remove a regular copy of Lightning Bolt',
