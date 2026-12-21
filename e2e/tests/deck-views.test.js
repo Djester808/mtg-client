@@ -86,9 +86,12 @@ describe('Deck View Modes', () => {
     expect(rows.length).toBeGreaterThan(0);
   });
 
-  test('text style shows list-dec buttons instead of qty-btn', async () => {
-    const listDecBtns = await driver.findElements(By.css('.list-btn.list-dec'));
+  // The image rows draw the same .list-btn inside .qty-ctrl (MtgEngine#682), so only a text row's
+  // button proves the text style is on, and no image row may remain.
+  test('text style shows list-row buttons instead of image rows', async () => {
+    const listDecBtns = await driver.findElements(By.css('.list-row .list-btn.list-dec'));
     expect(listDecBtns.length).toBeGreaterThan(0);
+    expect(await driver.findElements(page.qtyDec)).toHaveLength(0);
   });
 
   test('card count unchanged after enabling text style', async () => {
