@@ -29,6 +29,8 @@ const SIZES: Record<string, (number | { width: number; height: number })[]> = {
 /** `$tap-min` on touch; `--ctl-h` with a mouse. */
 const TAP_MIN = 44;
 const CTL_MOUSE = 36;
+/** The space between two targets side by side. */
+const TAP_GAP = 8;
 
 test('the table bar reflows inside the screen, two controls a line at least, at 100%, 160% and 200% text', async ({
   page,
@@ -60,7 +62,14 @@ test('the table bar reflows inside the screen, two controls a line at least, at 
       const boxes = await controls.evaluateAll((els) =>
         els.map((el) => {
           const r = el.getBoundingClientRect();
-          return { name: el.textContent!.trim(), top: r.top, bottom: r.bottom, height: r.height };
+          return {
+            name: el.textContent!.trim(),
+            top: r.top,
+            bottom: r.bottom,
+            left: r.left,
+            right: r.right,
+            height: r.height,
+          };
         }),
       );
       for (const box of boxes)
@@ -73,6 +82,17 @@ test('the table bar reflows inside the screen, two controls a line at least, at 
         );
         if (beside.length === 0) failures.push(`${box.name} sits alone on its line, ${where}`);
       }
+      // Side by side, targets keep 8 px between them, so a finger takes the one it meant.
+      for (const [left, right] of boxes.slice(1).map((box, i) => [boxes[i], box]))
+        if (right.top < left.bottom - 1 && right.left - left.right < TAP_GAP)
+          failures.push(
+            `${left.name} and ${right.name} are ${right.left - left.right} px apart, ${where}`,
+          );
+      // From the SE up at the reader's default size the four fit on one line: a second line
+      // there takes a row of the table's height for nothing.
+      const lines = new Set(boxes.map((box) => Math.round(box.top))).size;
+      if (width >= 375 && scale === 1 && lines > 1)
+        failures.push(`the bar takes ${lines} lines where one fits, ${where}`);
     },
   });
   expect(failures.join('\n\n')).toBe('');

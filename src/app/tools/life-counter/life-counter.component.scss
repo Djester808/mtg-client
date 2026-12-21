@@ -145,13 +145,20 @@
   }
 }
 
+// On a phone the tight padding of a row of many keeps the four on one line at 375 px and 100%
+// text; with `--ctl-pad-x` they wrapped there too, and the table lost a 52 px row of height.
 .bar-btn {
   @include ctl-button;
   @include ctl-wrap;
   text-decoration: none;
+
+  @include upto($bp-phone) {
+    padding-inline: var(--ctl-pad-x-tight);
+  }
 }
 
-.bar-toggle.active {
+// Drawn from the state the switch announces, so the two cannot drift apart.
+.bar-toggle[aria-checked='true'] {
   @include ctl-on-kept;
 }
 
