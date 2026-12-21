@@ -833,42 +833,44 @@
                       ↻
                     </button>
                   </div>
-                  <div class="card-info">
-                    <div class="card-name">
-                      <span>{{ card.cardDetails?.name ?? card.oracleId }}</span>
+                  <div class="card-body">
+                    <div class="card-info">
+                      <div class="card-name">
+                        <span>{{ card.cardDetails?.name ?? card.oracleId }}</span>
+                      </div>
+                      <div class="card-type">
+                        <span>{{ typeLine(card) }}</span>
+                      </div>
+                      <app-mana-cost
+                        *ngIf="card.cardDetails?.manaCost"
+                        [cost]="card.cardDetails!.manaCost"
+                        class="card-mana"
+                      ></app-mana-cost>
                     </div>
-                    <div class="card-type">
-                      <span>{{ typeLine(card) }}</span>
-                    </div>
-                    <app-mana-cost
-                      *ngIf="card.cardDetails?.manaCost"
-                      [cost]="card.cardDetails!.manaCost"
-                      class="card-mana"
-                    ></app-mana-cost>
-                  </div>
-                  <div class="card-actions" (click)="$event.stopPropagation()">
-                    <div class="qty-ctrl">
-                      <button
-                        type="button"
-                        class="qty-btn qty-dec"
-                        appNeedsConnection
-                        [attr.aria-label]="
-                          'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
-                        "
-                        (click)="decrement(card)"
-                      >
-                        −
-                      </button>
-                      <span class="qty-num">{{ cardCount(card) }}</span>
-                      <button
-                        type="button"
-                        class="qty-btn qty-inc"
-                        appNeedsConnection
-                        [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
-                        (click)="increment(card)"
-                      >
-                        +
-                      </button>
+                    <div class="card-actions" (click)="$event.stopPropagation()">
+                      <div class="qty-ctrl">
+                        <button
+                          type="button"
+                          class="qty-btn qty-dec"
+                          appNeedsConnection
+                          [attr.aria-label]="
+                            'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
+                          "
+                          (click)="decrement(card)"
+                        >
+                          −
+                        </button>
+                        <span class="qty-num">{{ cardCount(card) }}</span>
+                        <button
+                          type="button"
+                          class="qty-btn qty-inc"
+                          appNeedsConnection
+                          [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
+                          (click)="increment(card)"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

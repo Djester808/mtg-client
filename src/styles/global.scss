@@ -3441,16 +3441,27 @@ app-deck-detail {
     opacity: 0.3;
   }
 
+  // The image row's name, type and cost beside its - / + control. The name gets the width first
+  // (MtgEngine#664): the info asks for twelve name-widths of 12 px at the reader's text size, and
+  // when the row cannot give it that beside the control, the control wraps under the info (a
+  // 320 px phone at 200% text, or at zoom 2), sharing the info's left edge.
+  .card-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px var(--space-2);
+  }
+
   .card-info {
-    flex: 1;
+    flex: 1 1 calc(144px * var(--text-scale, 1));
     min-width: 0;
     cursor: pointer;
   }
 
-  // The name and its admission badge share the row. The ellipsis moves onto the name's own
-  // span rather than the line: with it on the line, the badge is what the overflow eats, and a
-  // badge that disappears on a long card name is worse than no badge — the row then reads as
-  // "the engine plays this" for exactly the cards whose names are too long to check.
+  // A card name and its type line wrap between words, and break inside a word only when one word
+  // is wider than the line (Asmoranomardicadaistinaculdacar): never cut to "Prog…" (MtgEngine#664).
   .card-name {
     display: flex;
     align-items: center;
@@ -3463,9 +3474,7 @@ app-deck-detail {
 
     > span {
       min-width: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      overflow-wrap: anywhere;
     }
   }
 
@@ -3473,9 +3482,7 @@ app-deck-detail {
     font-family: var(--font-body);
     font-size: calc(11px * var(--text-scale, 1));
     color: var(--text-dim);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .card-mana {
@@ -6922,21 +6929,10 @@ app-collection-detail .card-tile {
   // list view actually renders, and its name and type were crushed to a few characters
   // while the quantity controls sat off the right edge.
   //
-  // Only the text column gives; the thumb, mana and controls keep their size.
+  // Only the text column gives; the thumb, mana and controls keep their size. The image row's
+  // name and type wrap rather than cut, and its controls move under them (.card-body above).
   app-deck-detail .card-row {
     gap: 8px;
-
-    .card-info {
-      flex: 1 1 auto;
-      min-width: 0;
-    }
-
-    .card-name,
-    .card-type {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
 
     .card-thumb,
     .card-mana,
