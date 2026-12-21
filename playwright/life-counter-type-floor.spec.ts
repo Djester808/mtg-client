@@ -1,16 +1,17 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   capture,
   expect,
   fonts,
+  LIFE_TABLE,
   noClippedControls,
   noCutText,
   noHorizontalScroll,
   noOverlappingText,
   openRoute,
+  seedTable,
   sweep,
   test,
-  WORST_CASE,
 } from './support/kit';
 
 // MtgEngine#668. Three texts on a player panel drew at 9 px, under the app's 12 px floor
@@ -20,8 +21,6 @@ import {
 // without one text drawn over another. #650 made the face a size container that decides how
 // many lines the name may take from the chip row's height, so a taller chip row is checked here
 // at the sizes where that budget is tightest.
-
-const LIFE_COUNTER = { id: 'life-counter', path: '/tools/life-counter', ready: '.lc-grid' };
 
 /** The floor in `global.scss` (`--type-min`). Read from the page too, so the two cannot drift. */
 const TYPE_MIN = 12;
@@ -35,55 +34,6 @@ const SIZES: Record<string, (number | { width: number; height: number })[]> = {
 };
 
 const panel = (n: number) => `app-player-panel:nth-of-type(${n})`;
-
-/**
- * A table the way a game leaves one. Rich: seat 1 is signed in and holds poison, energy and a
- * commander's damage (three chips), seat 2 is out on life, seat 3 is out on poison, and the rest
- * are plain. Lean: seat 1 is signed in with poison, and nobody is out. Written where the app reads it, before the page loads.
- */
-async function seedTable(context: BrowserContext, seats: number, rich = true) {
-  await context.addInitScript(
-    ({ seats: n, names, rich }) => {
-      const id = (i: number) => `seat-${i + 1}`;
-      const state = {
-        startingLife: 40,
-        startedAt: '2026-06-15T16:00:00.000Z',
-        recorded: false,
-        clientMatchId: 'type-floor',
-        seats: Array.from({ length: n }, (_, i) => ({
-          id: id(i),
-          name: i === 0 ? names[0] : i === 1 ? names[1] : `Player ${i + 1}`,
-          life: rich && i === 1 ? 0 : 40 - i,
-          counters: {
-            poison: i === 0 ? 3 : rich && i === 2 ? 10 : 0,
-            energy: rich && i === 0 ? 12 : 0,
-            experience: 0,
-            rad: 0,
-            ticket: 0,
-          },
-          commanderDamage: rich && i === 0 ? { [`${id(1)}#0`]: 7 } : {},
-          commanders: 1,
-          hue: [42, 205, 145, 0, 275, 25][i % 6],
-          out: false,
-          lossReason: 'Unspecified',
-        })),
-      };
-      localStorage.setItem('mtg.life-counter.state.v1', JSON.stringify(state));
-      sessionStorage.setItem(
-        'mtg.life-counter.seat-sign-ins.v1',
-        JSON.stringify({
-          [id(0)]: {
-            username: names[0],
-            token: 'test-token',
-            expiresAt: '2099-01-01T00:00:00.000Z',
-            record: { games: 0, wins: 0 },
-          },
-        }),
-      );
-    },
-    { seats, names: WORST_CASE.seatNames, rich },
-  );
-}
 
 /** Every element in the panel that draws text of its own, with the size it draws it at. */
 const textSizes = (page: Page, scope: string) =>
@@ -113,7 +63,7 @@ for (const seats of [2, 4, 6]) {
     test.skip(!sizes, 'the phone floor, the SE, a phone sideways, desktop and forced colours');
     test.setTimeout(240_000);
     await seedTable(context, seats);
-    await openRoute(page, context, LIFE_COUNTER);
+    await openRoute(page, context, LIFE_TABLE);
     await fonts(page, 'dejavu');
     await expect(page.locator('app-player-panel')).toHaveCount(seats);
     const failures: string[] = [];
@@ -171,7 +121,7 @@ for (const seats of [2, 4, 6]) {
       );
       test.setTimeout(240_000);
       await seedTable(context, seats, rich);
-      await openRoute(page, context, LIFE_COUNTER);
+      await openRoute(page, context, LIFE_TABLE);
       await fonts(page, 'dejavu');
       await expect(page.locator('app-player-panel')).toHaveCount(seats);
       const toggle = page.getByRole('switch', { name: 'Face across' });
@@ -194,9 +144,10 @@ for (const seats of [2, 4, 6]) {
               await noOverlappingText(page, panel(n), { where }).catch((e: Error) =>
                 failures.push(e.message),
               );
-              // A long name ends in an ellipsis on purpose; the whole name is read from its tooltip, the
-              // menu and the sheet (life-counter-seat-name.spec.ts), so it is not measured here.
-              await noCutText(page, panel(n), { where, skip: ['.seat-name'] }).catch((e: Error) =>
+              // A long name ends in an ellipsis on purpose once it has wrapped as far as the face
+              // allows; it is marked `data-may-truncate`, and the menu and the sheet read it whole
+              // (life-counter-seat-name.spec.ts). Anything else about it is still measured.
+              await noCutText(page, panel(n), { where }).catch((e: Error) =>
                 failures.push(e.message),
               );
               await noClippedControls(page, panel(n)).catch((e: Error) =>
@@ -236,7 +187,7 @@ test('a phone held sideways at four seats keeps the − and + hints on every pan
 }, info) => {
   test.skip(info.project.name !== 'phone-landscape', 'a phone held sideways');
   await seedTable(context, 4, false);
-  await openRoute(page, context, LIFE_COUNTER);
+  await openRoute(page, context, LIFE_TABLE);
   await fonts(page, 'dejavu');
   await expect(page.locator('app-player-panel')).toHaveCount(4);
   for (const hint of ['.hint-down', '.hint-up']) {
