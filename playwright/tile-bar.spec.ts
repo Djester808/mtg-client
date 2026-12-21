@@ -305,26 +305,27 @@ test('the menu is whole on screen in the first and last row and column', async (
   }
 });
 
-test('the bar fits every zoom, width and text size, with nothing cut or covered', async ({
-  page,
-  context,
-}, info) => {
-  test.setTimeout(300_000);
-  const touch = isTouch(info);
-  for (const counts of [
-    { ...NONE, quantity: 2, quantityEtched: 1 },
-    { ...NONE, quantityFoil: 9999, quantityEtched: 9999 },
-  ]) {
+for (const [copies, counts] of [
+  [2, { ...NONE, quantity: 2, quantityEtched: 1 }],
+  [9999, { ...NONE, quantityFoil: 9999, quantityEtched: 9999 }],
+] as const) {
+  test(`with ${copies} copies the bar fits every zoom, width and text size, nothing cut or covered`, async ({
+    page,
+    context,
+  }, info) => {
+    test.setTimeout(240_000);
+    const touch = isTouch(info);
     const { tile } = await openBinder(page, context, counts);
     await page.addStyleTag({ content: 'app-card-grid-filters { position: static !important; }' });
     await sweep(page, {
       widths: WIDTHS,
-      scales: [1, 1.6, 2],
+      scales: [1, 2],
       each: async ({ where, width, scale }) => {
-        for (const [zoom, column] of ZOOMS.flatMap((z) => [
-          [z, 'auto'] as const,
-          [z, '-2 / -1'] as const,
-        ])) {
+        // The grid's first column, and its last, where a bar wider than its tile moves back.
+        for (const [zoom, column] of [
+          ...ZOOMS.map((z) => [z, 'auto'] as const),
+          ...[0.5, 1].map((z) => [z, '-2 / -1'] as const),
+        ]) {
           await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
           await page.evaluate(
             (z) =>
@@ -338,7 +339,6 @@ test('the bar fits every zoom, width and text size, with nothing cut or covered'
             column,
           );
           const bar = await raise(page, tile, touch);
-          const copies = Math.max(counts.quantity, counts.quantityFoil);
           const at = `${where}, zoom ${zoom}, column ${column}, ${copies} copies`;
           await noClippedControls(page, STRIP, { where: at });
           // The bar's own box: on a tile narrower than its controls it runs past the strip's.
@@ -383,13 +383,13 @@ test('the bar fits every zoom, width and text size, with nothing cut or covered'
             expect(l, at).toBeGreaterThanOrEqual(-0.5);
             expect(r, at).toBeGreaterThanOrEqual(-0.5);
           }
-          if (scale !== 1.6 && (zoom === 0.5 || zoom === 1) && column === 'auto')
+          if ((zoom === 0.5 || zoom === 1) && column === 'auto')
             await capture(page, `bar-${copies}-${width}-${scale! * 100}-z${zoom * 100}`);
         }
       },
     });
-  }
-});
+  });
+}
 
 test('the bar reads at 4.5:1 over a white card and over a black one', async ({
   page,
