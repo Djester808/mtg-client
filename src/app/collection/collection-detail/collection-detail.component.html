@@ -221,9 +221,7 @@
                     <span class="col-text-check" *ngIf="moves.selectMode">
                       <i class="bi" [class.bi-check-lg]="moves.isSelected(card)"></i>
                     </span>
-                    <span class="col-text-qty">{{
-                      card.quantity + card.quantityFoil + (card.quantityEtched ?? 0)
-                    }}</span>
+                    <span class="col-text-qty">{{ finishTotal(card) }}</span>
                     <span class="col-text-name">{{ card.cardDetails?.name }}</span>
                     <app-mana-cost
                       class="col-text-cost"

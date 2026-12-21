@@ -56,7 +56,7 @@ import { CardGridFiltersComponent } from '../../components/card-grid-filters/car
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { CountTabComponent } from '../../components/count-tab/count-tab.component';
-import { FinishCounts } from '../../models/card-finishes';
+import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { buildTypeLine } from '../../utils/card.utils';
 import { PrintingsService } from '../../services/printings.service';
 import {
@@ -307,6 +307,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   cardModal!: CollectionCardModalComponent;
   /** The modal's count badges show a grouped card's totals. */
   readonly groupedTotalsFor = (oracleId: string) => this.groupedTotals(oracleId);
+  /** A row's copies of every finish, for the text list's count column. */
+  readonly finishTotal = finishTotal;
   flippedCardIds = new Set<string>();
 
   tileImage(card: CollectionCardDto): string | null {
