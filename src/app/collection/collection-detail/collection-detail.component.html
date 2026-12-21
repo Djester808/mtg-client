@@ -276,11 +276,13 @@
                       <div class="tile-badges" tileBadges>
                         <span class="qty-pill" *ngIf="card.quantity > 0">×{{ card.quantity }}</span>
                         <span class="qty-pill qty-pill--foil" *ngIf="card.quantityFoil > 0"
-                          >✦{{ card.quantityFoil }}</span
+                          ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span
+                          >{{ card.quantityFoil
+                          }}<span class="sr-only"> {{ ('foil' | finish).short }}</span></span
                         ><span
                           class="qty-pill qty-pill--foil"
                           *ngIf="(card.quantityEtched ?? 0) > 0"
-                          >{{ card.quantityEtched }} etched</span
+                          >{{ card.quantityEtched }} {{ ('etched' | finish).short }}</span
                         >
                       </div>
 
@@ -610,7 +612,8 @@
         −
       </button>
       <span class="ctrl-label ctrl-label-foil"
-        ><span class="ctrl-glyph" aria-hidden="true">✦</span> {{ card.quantityFoil }}</span
+        ><span class="ctrl-glyph" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
+        {{ card.quantityFoil }}</span
       >
       <button
         class="ctrl-btn ctrl-inc"

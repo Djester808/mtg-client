@@ -359,7 +359,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     }));
   }
 
-  it('names the finish group and starts on Nonfoil', fakeAsync(() => {
+  it('names the finish group and starts on Regular', fakeAsync(() => {
     setup(() => of(PRINTINGS));
     scan();
 
@@ -369,11 +369,11 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       'Finish',
     );
     expect(finishButtons().map((b) => b.textContent!.trim())).toEqual([
-      'Nonfoil',
+      'Regular',
       'Foil',
       'Etched',
     ]);
-    expect(pressed()).toEqual(['Nonfoil']);
+    expect(pressed()).toEqual(['Regular']);
   }));
 
   it('uploads the shrunk frame, not the camera image', fakeAsync(() => {

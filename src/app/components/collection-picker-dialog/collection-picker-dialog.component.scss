@@ -223,6 +223,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  // A label that wraps ("Regular (12 available)" at a phone width or large text) must not
+  // push its input below its neighbour's: the inputs share one bottom edge.
+  .picker-field {
+    justify-content: flex-end;
+  }
 }
 .picker-error {
   color: var(--text-secondary);

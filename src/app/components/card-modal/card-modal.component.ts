@@ -31,6 +31,9 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { buildTypeLine } from '../../utils/card.utils';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
+import { FinishPipe } from '../../pipes/finish.pipe';
+import { CARD_FINISHES } from '../../models/card-finishes';
+import { CardFinish } from '../../models/collection.models';
 import { CardApiService } from '../../services/card-api.service';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -76,6 +79,7 @@ export interface PriceDelta {
     CommonModule,
     ManaCostComponent,
     OracleSymbolsPipe,
+    FinishPipe,
     CardHistoryPanelComponent,
     CardPricesPanelComponent,
     CardPrintingsComponent,
@@ -339,7 +343,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   // ---- Price movement since the card was added -------------------------
 
-  priceFinish: 'nonfoil' | 'foil' | 'etched' = 'nonfoil';
+  priceFinish: CardFinish = 'nonfoil';
+  readonly priceFinishes = CARD_FINISHES.map(({ value, label }) => ({ value, label }));
   get priceAtAdd(): number | null {
     const entry = this.ownedEntry;
     const details = entry?.finishData?.[this.priceFinish];

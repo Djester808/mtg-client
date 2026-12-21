@@ -543,7 +543,7 @@ test('draws all five owned-copy selects as one trigger and picks Finish and Cond
   }
   const touch = !!info.project.use.hasTouch;
   for (const [name, label, pick, token, key, body] of [
-    ['Finish', 'All finishes', 'ArrowDown', 'Finish: Nonfoil', 'finish', 'nonfoil'],
+    ['Finish', 'All finishes', 'ArrowDown', 'Finish: Regular', 'finish', 'nonfoil'],
     ['Condition', 'All conditions', 'End', 'Condition: DMG', 'condition', 'DMG'],
   ] as const) {
     const menu = page.getByRole('combobox', { name: new RegExp(`^${name}: `) });

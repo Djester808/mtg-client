@@ -10,6 +10,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { CollectionCardDto } from '../../models/card.models';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
+import { FinishPipe } from '../../pipes/finish.pipe';
 
 /**
  * Compact Arena-style list of the cards a deck or collection holds, used as the
@@ -23,7 +24,7 @@ import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 @Component({
   selector: 'app-card-side-list',
   standalone: true,
-  imports: [CommonModule, ManaCostComponent],
+  imports: [CommonModule, ManaCostComponent, FinishPipe],
   templateUrl: './card-side-list.component.html',
   styleUrls: ['./card-side-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

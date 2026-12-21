@@ -69,6 +69,7 @@ import { CardLanguagesService } from '../../services/card-languages.service';
 import { CollectionPrintingOptions } from './collection-printing-options';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
+import { FinishPipe } from '../../pipes/finish.pipe';
 import { CollectionBulkToolsComponent } from '../../components/collection-bulk-tools/collection-bulk-tools.component';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
@@ -117,6 +118,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     FormsModule,
     ManaCostComponent,
     OracleSymbolsPipe,
+    FinishPipe,
     CollectionCardModalComponent,
     CollectionBulkToolsComponent,
     CollectionSelectBarComponent,

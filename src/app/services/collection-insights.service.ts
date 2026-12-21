@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { CollectionCardDto } from '../models/card.models';
+import { CARD_FINISHES, finishQuantity } from '../models/card-finishes';
 export interface CollectionInsight {
   title: string;
   money?: boolean;
@@ -36,9 +37,7 @@ export class CollectionInsightsService {
       for (const type of types.length ? types : ['Unknown']) add(2, String(type), count);
       add(3, card?.rarity ?? 'Unknown', count);
       add(4, card?.setCode?.toUpperCase() ?? 'Unknown', count);
-      add(5, 'Nonfoil', row.quantity);
-      add(5, 'Foil', row.quantityFoil);
-      add(5, 'Etched', row.quantityEtched ?? 0);
+      for (const { value, label } of CARD_FINISHES) add(5, label, finishQuantity(row, value));
       add(6, card?.colorIdentity?.join('') || 'Colorless', count);
       const name = card?.name ?? row.oracleId;
       for (const [qty, price, original] of [

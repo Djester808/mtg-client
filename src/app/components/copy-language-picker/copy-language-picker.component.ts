@@ -10,6 +10,7 @@ import {
 import { catchError, of } from 'rxjs';
 import { CardLanguagesService, LanguageOptionsPipe } from '../../services/card-languages.service';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
+import { FinishPipe } from '../../pipes/finish.pipe';
 
 /**
  * The language the + and − buttons beside it add and remove copies in. It is not the language
@@ -18,7 +19,7 @@ import { SelectMenuComponent } from '../select-menu/select-menu.component';
 @Component({
   selector: 'app-copy-language-picker',
   standalone: true,
-  imports: [CommonModule, SelectMenuComponent, LanguageOptionsPipe],
+  imports: [CommonModule, SelectMenuComponent, LanguageOptionsPipe, FinishPipe],
   template: `
     <div class="copy-language">
       <span class="copy-language-label" aria-hidden="true">{{ label }}</span>
@@ -30,10 +31,10 @@ import { SelectMenuComponent } from '../select-menu/select-menu.component';
       ></app-select-menu>
     </div>
     <span class="copy-language-counts" *ngIf="normalCount != null"
-      >{{ normalCount }} normal · {{ foilCount ?? 0 }} foil<span *ngIf="etchedCount">
-        · {{ etchedCount }} etched</span
-      >
-      in this language</span
+      >{{ normalCount }} {{ ('nonfoil' | finish).short }} · {{ foilCount ?? 0 }}
+      {{ ('foil' | finish).short
+      }}<span *ngIf="etchedCount"> · {{ etchedCount }} {{ ('etched' | finish).short }}</span> in
+      this language</span
     >
   `,
   styleUrls: ['./copy-language-picker.component.scss'],

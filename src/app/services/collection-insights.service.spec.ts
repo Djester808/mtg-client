@@ -48,7 +48,7 @@ describe('Collection insights', () => {
     const sections = new CollectionInsightsService().compute(rows);
     expect(sections.length).toBe(10);
     expect(sections.find((s) => s.title === 'Finish')?.points).toContain({
-      label: 'Nonfoil',
+      label: 'Regular',
       value: 3,
     });
     expect(sections.find((s) => s.title === 'Most valuable')?.points).toEqual([

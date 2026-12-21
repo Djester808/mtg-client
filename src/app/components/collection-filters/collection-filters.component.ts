@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CardFilters } from '../../models/card-filters';
+import { CARD_FINISHES } from '../../models/card-finishes';
 import { CardLanguage, LanguageOptionsPipe } from '../../services/card-languages.service';
 import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { COLOR_CHIPS, CMC_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
@@ -71,9 +72,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   readonly options = SEARCH_OPTIONS;
   readonly finishes: SelectMenuOption[] = [
     { value: '', label: 'All finishes' },
-    { value: 'nonfoil', label: 'Nonfoil' },
-    { value: 'etched', label: 'Etched' },
-    { value: 'foil', label: 'Foil' },
+    ...CARD_FINISHES.map(({ value, label }) => ({ value, label })),
   ];
   readonly conditions: SelectMenuOption[] = [
     { value: '', label: 'All conditions' },

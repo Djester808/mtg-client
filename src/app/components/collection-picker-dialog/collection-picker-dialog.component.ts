@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { CollectionDto } from '../../models/card.models';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { FinishPipe } from '../../pipes/finish.pipe';
 
 /**
  * Picks a destination collection and confirms. Both transfers ask the same question —
@@ -26,7 +27,7 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 @Component({
   selector: 'app-collection-picker-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogFocusDirective],
+  imports: [CommonModule, FormsModule, DialogFocusDirective, FinishPipe],
   templateUrl: './collection-picker-dialog.component.html',
   styleUrls: ['./collection-picker-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

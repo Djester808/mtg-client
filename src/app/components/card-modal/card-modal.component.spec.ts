@@ -2,7 +2,7 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { ChangeDetectorRef, NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { of, Subject } from 'rxjs';
 import { CardModalComponent } from './card-modal.component';
@@ -569,6 +569,24 @@ describe('CardModalComponent', () => {
       return component.priceDelta?.now;
     };
     expect([nowFor('nonfoil'), nowFor('foil'), nowFor('etched')]).toEqual([2, 3, 4]);
+  });
+
+  it('names each price finish by its registry label', () => {
+    component.ownedEntry = owned({ priceUsdAtAdd: 1 });
+    component.infoTab = 'prices';
+    const finishName = (finish: 'nonfoil' | 'foil' | 'etched') => {
+      component.priceFinish = finish;
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      return fixture.nativeElement
+        .querySelector('[aria-label^="Price finish:"]')
+        ?.getAttribute('aria-label');
+    };
+    expect([finishName('nonfoil'), finishName('foil'), finishName('etched')]).toEqual([
+      'Price finish: Regular',
+      'Price finish: Foil',
+      'Price finish: Etched',
+    ]);
   });
 
   it('priceDelta reports a loss when the price has fallen', () => {

@@ -23,6 +23,7 @@ import { CardModalComponent } from '../../components/card-modal/card-modal.compo
 import { CopyLanguagePickerComponent } from '../../components/copy-language-picker/copy-language-picker.component';
 import { CollectionMetadataComponent } from '../../components/collection-metadata/collection-metadata.component';
 import { CollectionCopiesService } from './collection-copies.service';
+import { FinishPipe } from '../../pipes/finish.pipe';
 
 /** Combined copies behind a grouped tile, or null when the card isn't grouped. */
 export type GroupedTotals = (oracleId: string) => { quantity: number; quantityFoil: number } | null;
@@ -41,6 +42,7 @@ export type GroupedTotals = (oracleId: string) => { quantity: number; quantityFo
     CardModalComponent,
     CopyLanguagePickerComponent,
     CollectionMetadataComponent,
+    FinishPipe,
   ],
   templateUrl: './collection-card-modal.component.html',
   styleUrls: ['./collection-card-modal.component.scss'],

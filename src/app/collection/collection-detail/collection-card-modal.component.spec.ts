@@ -9,6 +9,7 @@ import { PrintingsService } from '../../services/printings.service';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionCardDto, CollectionDetailDto, PrintingDto } from '../../models/card.models';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
+import { FinishPipe } from '../../pipes/finish.pipe';
 
 /**
  * Stands in for the shared card modal, which needs a Router and the card API. It keeps
@@ -155,6 +156,7 @@ describe('CollectionCardModalComponent', () => {
           CardModalStubComponent,
           LanguagePickerStubComponent,
           MetadataStubComponent,
+          FinishPipe,
         ],
       },
     });
@@ -345,12 +347,17 @@ describe('CollectionCardModalComponent', () => {
           type: b.type,
         }));
       expect(read('.modal-extra-wrap--top .modal-action-btn')).toEqual([
-        { name: 'Add a normal copy', label: 'Normal', icons: ['bi bi-plus-lg'], type: 'button' },
+        { name: 'Add a regular copy', label: 'Regular', icons: ['bi bi-plus-lg'], type: 'button' },
         { name: 'Add a foil copy', label: '✦ Foil', icons: ['bi bi-plus-lg'], type: 'button' },
         { name: 'Add an etched copy', label: 'Etched', icons: ['bi bi-plus-lg'], type: 'button' },
       ]);
       expect(read('.modal-action-btn--remove')).toEqual([
-        { name: 'Remove a normal copy', label: 'Normal', icons: ['bi bi-dash-lg'], type: 'button' },
+        {
+          name: 'Remove a regular copy',
+          label: 'Regular',
+          icons: ['bi bi-dash-lg'],
+          type: 'button',
+        },
         { name: 'Remove a foil copy', label: '✦ Foil', icons: ['bi bi-dash-lg'], type: 'button' },
         {
           name: 'Remove an etched copy',

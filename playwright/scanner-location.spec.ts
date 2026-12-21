@@ -319,7 +319,7 @@ for (const size of SIZES.slice(0, 3)) {
       await settle(page);
 
       await expect(scanner.locator('.finish-options > :not(.ctl-seg-thumb)')).toHaveText([
-        'Nonfoil',
+        'Regular',
         'Foil',
         'Etched',
       ]);
