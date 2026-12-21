@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import {
   expect,
@@ -10,18 +12,18 @@ import {
   sweep,
   test,
 } from './support/kit';
+import { openAddCardsPanel } from './support/add-cards-panel';
 import { FORUM_POST, forumPost } from './support/forum-post';
 
-// A seven-symbol mana cost stays inside its row at every zoom and text size (MtgEngine#657).
+// A long mana cost stays inside its row at every zoom and text size (MtgEngine#657).
 // `app-mana-cost` draws its symbols in `em` on a row that did not wrap, and the forum list row's
 // type grows with both the reader's text size and the view's zoom slider (MtgEngine#640): at
 // zoom 2 and 200% text on a 320 px phone Progenitus' cost was 421 px wide in a 230 px row, and
-// the last four symbols were clipped. The cost now wraps onto another line inside the row.
+// the last four symbols were clipped. The cost now wraps onto another line inside the row, and
+// where the cost sits at the end of its row, every wrapped line ends at the right.
 
-const CARDS: [string, string][] = [
-  ['Progenitus', '{W}{W}{U}{U}{B}{B}{R}'],
-  ['Asmoranomardicadaistinaculdacar', '{B}{B}'],
-];
+const PROGENITUS: [string, string] = ['Progenitus', '{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}'];
+const CARDS: [string, string][] = [PROGENITUS, ['Asmoranomardicadaistinaculdacar', '{B}{B}']];
 
 const ROW = '.card-list-section .card-row';
 
@@ -57,18 +59,43 @@ async function openForumList(page: Page, context: BrowserContext) {
   });
 }
 
+/** Search results with no art, so home draws its text face: the real Progenitus first. */
+function searchResults() {
+  const detail = JSON.parse(
+    readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8'),
+  ) as { cards: { cardDetails: Record<string, unknown> }[] };
+  return CARDS.map(([name, manaCost], i) => ({
+    ...detail.cards[0].cardDetails,
+    cardId: `a0000000-0000-4000-8000-00000000066${i}`,
+    oracleId: `0000cccc-0000-4000-8000-00000000066${i}`,
+    name,
+    manaCost,
+    cardTypes: ['Creature'],
+    imageUriNormal: null,
+    imageUriLarge: null,
+    imageUriSmall: null,
+    imageUriArtCrop: null,
+  }));
+}
+
+/** The search waits out a 350 ms debounce measured on Date.now, which openRoute fixed. */
+async function passDebounce(page: Page) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now + 5000);
+}
+
 /**
- * Every mana symbol not drawn, or drawn outside its row's box or off the screen, each measured
- * by its own box.
+ * Every mana symbol not drawn, or drawn outside its container's box or off the screen, each
+ * measured by its own box. The container is `inner` inside each item, or the item itself.
  */
-const symbolsOutside = (page: Page, row: string) =>
-  page.locator(row).evaluateAll((rows) => {
+const symbolsOutside = (page: Page, item: string, inner = '') =>
+  page.locator(item).evaluateAll((items, inner) => {
     const out: string[] = [];
-    for (const r of rows) {
-      const cost = r.querySelector('app-mana-cost');
+    for (const it of items) {
+      const cost = it.querySelector('app-mana-cost');
       if (!cost) continue;
-      const name = r.querySelector('.card-name')!.textContent!.trim();
-      const box = r.getBoundingClientRect();
+      const name = it.querySelector('.card-name, .ctf-name, .info-name')!.textContent!.trim();
+      const box = (inner ? it.querySelector(inner)! : it).getBoundingClientRect();
       const right = Math.min(box.right, document.documentElement.clientWidth);
       const pips = Array.from(cost.querySelectorAll('i.ms'));
       pips.forEach((pip, i) => {
@@ -82,15 +109,53 @@ const symbolsOutside = (page: Page, row: string) =>
         )
           out.push(
             `${name}: symbol ${i + 1} at ${Math.round(p.left)}-${Math.round(p.right)} x ` +
-              `${Math.round(p.top)}-${Math.round(p.bottom)}, row ${Math.round(box.left)}-` +
+              `${Math.round(p.top)}-${Math.round(p.bottom)}, box ${Math.round(box.left)}-` +
               `${Math.round(right)} x ${Math.round(box.top)}-${Math.round(box.bottom)}`,
           );
       });
     }
     return out;
+  }, inner);
+
+/**
+ * Every wrapped line of a cost that does not end where its first line ends. A cost at the end of
+ * its row ends each line at the right; a short last line at the left reads as a stray symbol.
+ */
+const linesNotAtTheRight = (page: Page, item: string) =>
+  page.locator(item).evaluateAll((items) => {
+    const out: string[] = [];
+    for (const it of items) {
+      const lines = new Map<number, number>();
+      for (const pip of Array.from(it.querySelectorAll('app-mana-cost i.ms'))) {
+        const p = pip.getBoundingClientRect();
+        const top = Math.round(p.top);
+        lines.set(top, Math.max(lines.get(top) ?? -Infinity, p.right));
+      }
+      const ends = [...lines.values()];
+      const end = Math.max(...ends);
+      ends.forEach((e, i) => {
+        if (e < end - 0.5)
+          out.push(`line ${i + 1} ends at ${Math.round(e)}, not ${Math.round(end)}`);
+      });
+    }
+    return out;
   });
 
-test('forum list: every symbol of a seven-symbol cost is drawn inside its row at zoom 1 and 2, text 100% and 200%', async ({
+/** How many lines the first item's cost is drawn on. */
+const costLines = (page: Page, item: string) =>
+  page
+    .locator(item)
+    .first()
+    .evaluate(
+      (it) =>
+        new Set(
+          Array.from(it.querySelectorAll('app-mana-cost i.ms')).map((p) =>
+            Math.round(p.getBoundingClientRect().top),
+          ),
+        ).size,
+    );
+
+test('forum list: every symbol of a ten-symbol cost is drawn inside its row, each line ending at the right, at zoom 1 and 2, text 100% and 200%', async ({
   page,
   context,
 }) => {
@@ -100,7 +165,8 @@ test('forum list: every symbol of a seven-symbol cost is drawn inside its row at
     .locator(ROW, { hasText: 'Progenitus' })
     .locator('app-mana-cost i.ms')
     .count();
-  expect(pips, 'Progenitus draws seven symbols').toBe(7);
+  expect(pips, 'Progenitus draws ten symbols').toBe(10);
+  let wrapped = false;
   for (const zoom of [1, 2]) {
     await setZoom(page, zoom);
     await sweep(page, {
@@ -109,10 +175,87 @@ test('forum list: every symbol of a seven-symbol cost is drawn inside its row at
       each: async ({ where }) => {
         const at = `${where}, zoom ${zoom}`;
         expect(await symbolsOutside(page, ROW), `${at}: symbols outside the row`).toEqual([]);
+        expect(await linesNotAtTheRight(page, ROW), `${at}: wrapped lines`).toEqual([]);
+        wrapped ||= (await costLines(page, `${ROW}:has-text("Progenitus")`)) > 1;
         await noCutText(page, '.card-groups', { where: at });
         await noOverlappingText(page, '.card-groups', { where: at });
         await noHorizontalScroll(page, at);
       },
     });
   }
+  expect(wrapped, 'the cost wraps somewhere in the sweep, so the line check ran').toBe(true);
+});
+
+test('home search: every symbol of a ten-symbol cost is drawn inside the text face at 1280 px, text 100% and 200%', async ({
+  page,
+  context,
+}, info) => {
+  // Below 1280 the five-column grid leaves the text face too small for any cost: MtgEngine#671.
+  test.skip(info.project.name !== 'desktop-1280', 'one project sweeps the sizes itself');
+  await routeFixtures(page);
+  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: searchResults() }));
+  await fonts(page, 'dejavu');
+  await openRoute(page, context, {
+    id: 'home',
+    path: '/',
+    ready: 'app-home .search-input',
+    signedIn: true,
+  });
+  await page.locator('app-home .search-input').fill('Progenitus');
+  await passDebounce(page);
+  await expect(page.locator('.card-text-face')).toHaveCount(CARDS.length);
+  await sweep(page, {
+    widths: [1280],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      expect(await symbolsOutside(page, '.card-text-face'), `${where}: symbols outside`).toEqual(
+        [],
+      );
+      await noHorizontalScroll(page, where);
+    },
+  });
+});
+
+test("Add Cards: a result's info header shows the whole name and every symbol of a ten-symbol cost inside it, each line ending at the right, text 100% and 200%", async ({
+  page,
+  context,
+}, info) => {
+  // The info overlay is the board-mode tile's click toggle: a mouse screen of $bp-nav and up.
+  test.skip(info.project.name !== 'desktop-1280', 'one project sweeps the widths itself');
+  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: searchResults() }));
+  await routeFixtures(page);
+  await fonts(page, 'dejavu');
+  const { pane } = await openAddCardsPanel(page, context, { font: null, scale: '1' });
+  // The panel's board mode is the swap mode's result tiles.
+  await page.evaluate(() => {
+    const host = document.querySelector('app-card-search-panel')!;
+    const ng = (window as unknown as { ng: Record<string, (el: Element) => unknown> }).ng;
+    (ng['getComponent'](host) as { boardMode: boolean }).boardMode = true;
+    ng['applyChanges'](host);
+  });
+  await pane.locator('.search-input').fill('Progenitus');
+  await passDebounce(page);
+  const tile = pane.locator('.result-tile').first();
+  await tile.locator('.tile-art').click();
+  await expect(tile.locator('.info-header')).toBeVisible();
+  let wrapped = false;
+  await sweep(page, {
+    widths: [900, 1024, 1280],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      expect(
+        await symbolsOutside(page, '.result-tile.has-info', '.info-header'),
+        `${where}: symbols outside the header`,
+      ).toEqual([]);
+      expect(
+        await linesNotAtTheRight(page, '.result-tile.has-info'),
+        `${where}: wrapped lines`,
+      ).toEqual([]);
+      wrapped ||= (await costLines(page, '.result-tile.has-info')) > 1;
+      // The name keeps its line: the cost moves under it (MtgEngine#672).
+      await noCutText(page, '.result-tile.has-info .info-header', { where });
+      await noHorizontalScroll(page, where);
+    },
+  });
+  expect(wrapped, 'the cost wraps somewhere in the sweep, so the line check ran').toBe(true);
 });

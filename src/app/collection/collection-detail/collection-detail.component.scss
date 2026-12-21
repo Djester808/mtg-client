@@ -215,6 +215,8 @@ app-collection-insights {
 // is how a deck list reads: quantity, name, what it costs.
 .col-text-cost {
   justify-self: end;
+  // A cost wider than its column wraps with its lines ending at the right, where it sits.
+  justify-content: flex-end;
   opacity: 0.9;
 }
 

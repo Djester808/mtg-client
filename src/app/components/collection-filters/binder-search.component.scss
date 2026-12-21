@@ -73,6 +73,8 @@ img {
 app-mana-cost {
   max-width: 42%;
   overflow: auto;
+  // A cost wider than its 42% wraps with its lines ending at the right, beside the set icon.
+  justify-content: flex-end;
 }
 p {
   display: flex;

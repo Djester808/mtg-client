@@ -674,6 +674,16 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  // The name has the first claim on the line: when it and the cost do not both fit, the cost
+  // moves under it rather than leaving the name no width (MtgEngine#672).
+  flex-wrap: wrap;
+
+  // The cost sits at the right, also on a line of its own, and a cost wider than the header
+  // wraps with its lines ending there.
+  app-mana-cost {
+    margin-left: auto;
+    justify-content: flex-end;
+  }
 }
 
 .info-name {
@@ -682,7 +692,8 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--text-primary);
-  flex: 1;
+  // Its whole width is its claim, so the cost wraps under a name that needs the line.
+  flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -3367,6 +3378,8 @@ app-deck-detail {
     flex-shrink: 0;
     display: flex;
     align-items: center;
+    // A cost wider than the row wraps with its lines ending at the right, as the row does.
+    justify-content: flex-end;
     gap: 1px;
   }
 
