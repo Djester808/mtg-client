@@ -15,8 +15,9 @@ class CollectionDetailPage extends BasePage {
     this.zoomLabel     = By.css('.view-panel output');
     this.cardTiles     = By.css('.card-tile');
     this.cardWraps     = By.css('.card-wrap');
-    this.ctrlInc       = By.css('.ctrl-btn.ctrl-inc');
-    this.ctrlDec       = By.css('.ctrl-btn.ctrl-dec');
+    // The tile strip's finish counter (MtgEngine#637): + and − of each owned finish.
+    this.ctrlInc       = By.css('.card-bottom app-finish-counter .fc-inc');
+    this.ctrlDec       = By.css('.card-bottom app-finish-counter .fc-dec');
     this.setSelect     = By.css('.set-select-menu .asm-btn, .set-single-label');
     this.qtyBadge      = By.css('.tile-count .count-tab-total');
     this.searchInput   = By.css('.search-input');

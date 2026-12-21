@@ -242,13 +242,33 @@
   }
 }
 
-// The glyph goes too, so a four-digit count still fits between − and +.
+// The label goes too, so a four-digit count still fits between − and +. The finish's glyph
+// moves over its count, so a foil or etched row still says which it is; a regular row has none.
 :host(.fc-strip) {
   @include tile-strip-upto(124px) {
     --fc-room: calc(100cqi - 2 * var(--ctl-h) - 2px);
 
     .fc-label {
       display: none;
+    }
+
+    .fc-count {
+      flex-direction: column;
+      gap: 3px;
+      line-height: 1;
+    }
+
+    // The label is the name assistive tech reads: the glyph here is drawn only, in the
+    // label's colour, a step apart from the count so ◆ over 1 never reads as one letter.
+    .fc-count[data-glyph]::before {
+      content: attr(data-glyph) / '';
+      font-size: var(--type-min);
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+
+    .fc-row[data-finish='foil'] .fc-count::before {
+      color: var(--accent);
     }
   }
 

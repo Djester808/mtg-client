@@ -355,6 +355,12 @@ app-collection-insights {
   transform: translateY(calc(2 * var(--tile-gap)));
   padding-inline: var(--tile-gap);
 
+  // A tile one control wide (a 320 px phone at 50 % zoom is 47 px): the column and its edges
+  // take the strip's whole width, or a 44 px column runs past it.
+  @include tile-strip-upto(44px, 1) {
+    padding-inline: 0;
+  }
+
   > :is(.set-single-label, .set-select-menu) {
     display: none;
   }

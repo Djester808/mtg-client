@@ -45,7 +45,10 @@ describe('FinishCounterComponent at strip density (MtgEngine#637)', () => {
     offline.set(false);
     TestBed.configureTestingModule({
       imports: [StripHostComponent],
-      providers: [provideNoopAnimations(), { provide: OfflineNoticeService, useValue: { offline } }],
+      providers: [
+        provideNoopAnimations(),
+        { provide: OfflineNoticeService, useValue: { offline } },
+      ],
     });
     fixture = TestBed.createComponent(StripHostComponent);
     host = fixture.componentInstance;
@@ -206,6 +209,22 @@ describe('FinishCounterComponent at strip density (MtgEngine#637)', () => {
     expect(glyph().display).not.toBe('none');
     // The name stays the stepper's, for a screen reader and for voice control.
     expect(steppers()).toEqual(['Regular', 'Foil']);
+  });
+
+  it('too narrow for a label, draws each glyph over its count, as a picture only', () => {
+    show(counts(2, 1));
+    const over = (finish: string) =>
+      getComputedStyle(el.querySelector(`.fc-row[data-finish=${finish}] .fc-count`)!, '::before');
+    host.width = 124;
+    fixture.detectChanges();
+    expect(over('foil').content).toBe('none');
+    host.width = 100;
+    fixture.detectChanges();
+    expect(getComputedStyle(el.querySelector('.fc-label')!).display).toBe('none');
+    // The glyph, with empty alt text: the label stays the name a screen reader hears.
+    expect(over('foil').content).toBe('"✦" / ""');
+    // Regular has no glyph, so nothing is drawn over its count.
+    expect(over('nonfoil').content).toBe('none');
   });
 
   it('keeps every target a whole control: − and + and the add button --ctl-h square', () => {
