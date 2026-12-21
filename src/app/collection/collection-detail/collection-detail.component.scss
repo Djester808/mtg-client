@@ -274,7 +274,9 @@ app-collection-insights {
 // The count tab's room comes from the global .count-tab-cell (MtgEngine#635).
 .card-wrap {
   position: relative;
-  overflow: hidden;
+  // Clip, never scroll: with `hidden` a focus or scrollIntoView inside the cell scrolled its
+  // content up and slid the count tab off its corner (MtgEngine#635).
+  overflow: clip;
   container-type: inline-size;
   // Keep a neighboring Flip button below the active tile's expanded strip.
   isolation: isolate;

@@ -311,11 +311,18 @@ async function geometry(tile: Locator): Promise<Geometry> {
       printing: printing && shown(printing) ? box(printing, 'printing') : null,
       counts: labels.map((l) => l.textContent!.replace(/[^\d]/g, '')),
       clipped: [
-        ...labels,
-        ...Array.from(el.closest('.card-wrap')!.querySelectorAll<HTMLElement>('app-count-tab')),
-      ]
-        .filter((l) => l.scrollWidth > l.clientWidth)
-        .map((l) => `${l.textContent!.trim()} ${l.scrollWidth}/${l.clientWidth}px`),
+        ...labels
+          .filter((l) => l.scrollWidth > l.clientWidth)
+          .map((l) => `${l.textContent!.trim()} ${l.scrollWidth}/${l.clientWidth}px`),
+        // The tab's face (its tip hangs below it on purpose) stays inside the tab.
+        ...Array.from(el.closest('.card-wrap')!.querySelectorAll('app-count-tab'))
+          .filter((t) => {
+            const face = t.querySelector('.count-tab-face')!.getBoundingClientRect();
+            const tab = t.getBoundingClientRect();
+            return face.left < tab.left - 0.5 || face.right > tab.right + 0.5;
+          })
+          .map((t) => `tab ${t.getAttribute('aria-label')}`),
+      ],
     };
   }, NAME_LINE);
 }

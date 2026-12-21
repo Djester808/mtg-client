@@ -60,6 +60,15 @@
   }
 }
 
+// A thumbnail (the grid at 50 % zoom) is narrower than a five-digit total with two glyphs:
+// there the tab keeps the number alone, inside its cell. The finishes are still in its name
+// and its tip.
+@container (max-width: 63.98px) {
+  :host(:not(.compact)) :is(.count-tab-glyph, .count-tab-more) {
+    display: none;
+  }
+}
+
 .count-tab-glyph[data-finish='foil'] {
   color: var(--count-tab-foil);
 }
