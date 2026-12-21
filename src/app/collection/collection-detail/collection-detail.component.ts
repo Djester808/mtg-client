@@ -875,7 +875,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** A press of a tile's finish counter (MtgEngine#637): the tile is a row the binder holds. */
   changeTileFinish(card: CollectionCardDto, change: FinishChange): void {
     const current = this.collection()?.cards.find((c) => c.id === card.id) ?? card;
-    if (change.delta < 0 && finishTotal(current) + change.delta <= 0) this.focusPastTile(card);
+    if (finishTotal(current) + change.delta <= 0) this.focusPastTile(card);
     this.adjustCurrent(current, copyFinish(change.finish), change.delta);
   }
 
@@ -890,14 +890,18 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     const at = wraps.findIndex((w) => w.dataset['cardId'] === card.id);
     const focused = document.activeElement;
     // The touch sheet sits on <body>, outside the tile.
+    // mutation-gate equivalent `focused.closest`: a document always has an active element (<body> at least).
     if (at < 0 || !(wraps[at].contains(focused) || focused?.closest('.qty-sheet'))) return;
     const next = wraps[at + 1] ?? wraps[at - 1];
     const target =
       next?.querySelector<HTMLElement>('.card-open') ?? root.querySelector<HTMLElement>('.add-btn');
+    // mutation-gate equivalent `target.focus`: the header's Add cards is always there.
     target?.focus();
     // The sheet keeps focus inside itself until it closes, then lets it fall: catch it there.
     afterNextRender(
       () => {
+        // mutation-gate equivalent `true`: the press's own render runs this, and focus is then on the target or the page.
+        // mutation-gate equivalent `target.focus`: the header's Add cards is always there.
         if (document.activeElement === document.body) target?.focus();
       },
       { injector: this.injector },

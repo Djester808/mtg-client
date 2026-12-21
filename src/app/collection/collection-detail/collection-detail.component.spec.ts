@@ -1381,17 +1381,28 @@ describe('CollectionDetailComponent — focus when a tile’s last copy goes (Mt
     expect(document.activeElement).toBe(open('elk'));
   });
 
-  it('leaves focus alone when a copy is left, or when focus is elsewhere', async () => {
+  it('leaves focus alone when a copy is left', async () => {
     const two = { ...bolt, quantity: 2 };
     const { open, page } = await grid([two, elk]);
     open('bolt').focus();
     page.changeTileFinish(two, { finish: 'nonfoil', delta: -1 });
+    page.changeTileFinish(two, { finish: 'nonfoil', delta: 1 });
     expect(document.activeElement).toBe(open('bolt'));
-    open('elk').focus();
+  });
+
+  it('counts the copies the binder holds now, not the ones the tile last drew', async () => {
+    const { open, page } = await grid([bolt, elk]);
+    open('bolt').focus();
+    page.changeTileFinish({ ...bolt, quantity: 2 }, { finish: 'nonfoil', delta: -1 });
+    expect(document.activeElement).toBe(open('elk'));
+  });
+
+  it('leaves focus alone when it is not on the tile or its sheet', async () => {
+    const { host, page } = await grid([bolt, elk]);
+    const add = host.querySelector<HTMLElement>('.add-btn')!;
+    add.focus();
     page.changeTileFinish(bolt, { finish: 'nonfoil', delta: -1 });
-    expect(document.activeElement).toBe(open('elk'));
-    page.changeTileFinish(bolt, { finish: 'nonfoil', delta: 1 });
-    expect(document.activeElement).toBe(open('elk'));
+    expect(document.activeElement).toBe(add);
   });
 });
 
