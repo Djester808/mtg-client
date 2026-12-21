@@ -13,10 +13,9 @@ export interface ChartEntry {
 
 /**
  * The longest label a vertical bar draws upright (re-measured at the 12 px floor, MtgEngine#731):
- * two characters ("7+") are 18 px of DejaVu Sans at 100% text and 28 px at 160%, inside the Mana
- * Curve's narrowest column (30 px, the desktop drawer). Three ("Elf") are 23 px at 100% and 37 px
- * at 160%. At 200% "7+" is 35 px, and a chart that narrow turns its labels too (the stylesheet's
- * container query on `sc-vbars--text`).
+ * two characters ("7+") measure 17.7 px of DejaVu Sans at 100% text, inside the Mana Curve's
+ * narrowest column (29.9 px, the desktop drawer). At 200% "7+" measures 35.4 px, and a chart
+ * that narrow turns its labels too (the stylesheet's container query on `sc-vbars--text`).
  */
 const UPRIGHT_MAX = 2;
 
