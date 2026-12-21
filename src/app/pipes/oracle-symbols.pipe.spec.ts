@@ -88,6 +88,30 @@ describe('OracleSymbolsPipe', () => {
 
   // ---- Loyalty abilities --------------------------------------
 
+  // The glyph replaces the number, so without a name a screen reader is told nothing.
+  const LOYALTY: [string, string, string][] = [
+    ['+1', 'ms-loyalty-up ms-loyalty-1', 'plus 1 loyalty'],
+    ['−2', 'ms-loyalty-down ms-loyalty-2', 'minus 2 loyalty'],
+    ['-12', 'ms-loyalty-down ms-loyalty-12', 'minus 12 loyalty'],
+    ['−X', 'ms-loyalty-down ms-loyalty-x', 'minus X loyalty'],
+    ['0', 'ms-loyalty-zero ms-loyalty-0', '0 loyalty'],
+  ];
+  for (const [cost, cls, words] of LOYALTY) {
+    it(`draws the loyalty cost ${cost} and reads it as "${words}"`, () => {
+      expect(html(`${cost}: Do it.`)).toBe(
+        `<i class="ms ${cls}" role="img" aria-label="${words}"></i>: Do it.`,
+      );
+    });
+  }
+
+  it('keeps a number that is no loyalty cost as the text the user wrote', () => {
+    for (const line of ['1: Sol Ring', '10: Forest', 'X: the rest']) expect(html(line)).toBe(line);
+  });
+
+  it('gives a loyalty cost no attribute from the text after it', () => {
+    expect(scriptSurface(html(`+1" onload="alert(1): x\n+1:" onload="alert(1)`))).toEqual([]);
+  });
+
   it('converts +1 loyalty ability to loyalty-up icon', () => {
     const result = html('+1: Do something.');
     expect(result).toContain('ms-loyalty-up');
@@ -213,7 +237,14 @@ describe('OracleSymbolsPipe', () => {
   ];
   for (const [sym, cls] of REAL) {
     it(`renders ${sym} as ${cls}`, () => {
-      expect(html(sym)).toBe(`<i class="ms ms-cost ms-shadow ${cls}"></i>`);
+      expect(html(sym)).toContain(`<i class="ms ms-cost ms-shadow ${cls}" `);
     });
   }
+
+  it('does not link a keyword inside a symbol’s spoken name', () => {
+    // {flying} is symbol-shaped, so the word goes into the glyph's aria-label.
+    const out = html('{flying} Flying');
+    expect(out).toContain('aria-label="flying"');
+    expect(out.match(/class="kw-link"/g)?.length).toBe(1);
+  });
 });

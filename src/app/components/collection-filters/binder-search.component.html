@@ -42,7 +42,6 @@
         class="app-menu-item"
         [id]="id + '-' + i"
         [attr.aria-selected]="active() === i"
-        [attr.aria-label]="card.name + ' ' + card.manaCost + ' ' + (card.setCode || '')"
         tabindex="-1"
         (mousedown)="$event.preventDefault()"
         (click)="pick(card)"
@@ -59,12 +58,10 @@
         />
         <span class="name">{{ card.name }}</span>
         <!-- A scrollable mana cost must not take Tab focus when blur removes the list. -->
-        <app-mana-cost
-          tabindex="-1"
-          [cost]="card.manaCost"
-          [attr.aria-label]="card.manaCost"
-        ></app-mana-cost>
-        <app-set-icon [setCode]="card.setCode"></app-set-icon>
+        <app-mana-cost tabindex="-1" [cost]="card.manaCost"></app-mana-cost>
+        <!-- The code is read as text, drawn or not: a set with no symbol has no icon to name. -->
+        <app-set-icon [setCode]="card.setCode" aria-hidden="true"></app-set-icon>
+        <span class="sr-only">{{ card.setCode }}</span>
       </button>
     }
   </div>

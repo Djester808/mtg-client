@@ -5,6 +5,8 @@ lives in the sibling `MtgEngine` repo. These rules keep new code from
 re-introducing the debt we deliberately cleaned up. When a rule below and the
 surrounding code disagree, the rule wins — fix the code, don't copy it.
 
+Agents: also read `docs/agents/ui-lessons.md` before you touch a screen. It lists the mistakes earlier reviews found.
+
 ## Build / run gotchas (read first)
 
 - Dev server `http://localhost:4200` (`ng serve`), API `https://localhost:7001`.

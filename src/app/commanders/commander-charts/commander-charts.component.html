@@ -1,6 +1,8 @@
 <div class="charts-section">
   <div class="charts-section-header">
-    <h2 class="charts-section-title"><i class="bi bi-bar-chart-line-fill"></i> Insights</h2>
+    <h2 class="charts-section-title">
+      <i class="bi bi-bar-chart-line-fill" aria-hidden="true"></i> Insights
+    </h2>
   </div>
 
   <!-- ── Row 1: Mana Curve + Type Distribution ── -->
@@ -8,7 +10,9 @@
     <!-- Mana Curve -->
     <div class="chart-card">
       <div class="chart-header">
-        <h3 class="chart-title"><i class="bi bi-bar-chart-fill"></i> Mana Curve</h3>
+        <h3 class="chart-title">
+          <i class="bi bi-bar-chart-fill" aria-hidden="true"></i> Mana Curve
+        </h3>
         <span class="chart-sub"
           >Avg MV: <strong>{{ avgManaValue() }}</strong></span
         >
@@ -19,7 +23,7 @@
             (click)="setCurveMode('bar-v')"
             title="Vertical bars"
           >
-            <i class="bi bi-bar-chart-fill"></i>
+            <i class="bi bi-bar-chart-fill" aria-hidden="true"></i>
           </button>
           <button
             class="chart-toggle"
@@ -27,7 +31,7 @@
             (click)="setCurveMode('bar-h')"
             title="Horizontal bars"
           >
-            <i class="bi bi-bar-chart-steps"></i>
+            <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -62,7 +66,9 @@
     <!-- Type Distribution -->
     <div class="chart-card">
       <div class="chart-header">
-        <h3 class="chart-title"><i class="bi bi-pie-chart-fill"></i> Card Types</h3>
+        <h3 class="chart-title">
+          <i class="bi bi-pie-chart-fill" aria-hidden="true"></i> Card Types
+        </h3>
         <span class="chart-sub">{{ cards.length }} cards</span>
         <div class="chart-toggles">
           <button
@@ -71,7 +77,7 @@
             (click)="setTypeMode('bar-h')"
             title="Horizontal bars"
           >
-            <i class="bi bi-bar-chart-steps"></i>
+            <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
           </button>
           <button
             class="chart-toggle"
@@ -79,7 +85,7 @@
             (click)="setTypeMode('ring')"
             title="Ring chart"
           >
-            <i class="bi bi-pie-chart-fill"></i>
+            <i class="bi bi-pie-chart-fill" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -126,7 +132,9 @@
   <!-- ── Popularity History ── -->
   <div class="chart-card chart-wide" *ngIf="!historyLoading && historyHasData">
     <div class="chart-header">
-      <h3 class="chart-title"><i class="bi bi-graph-up"></i> Popularity History</h3>
+      <h3 class="chart-title">
+        <i class="bi bi-graph-up" aria-hidden="true"></i> Popularity History
+      </h3>
       <span class="chart-sub">Decks published per month · last 12 months</span>
       <div class="chart-toggles">
         <button
@@ -135,7 +143,7 @@
           (click)="setHistoryMode('bar-v')"
           title="Bar chart"
         >
-          <i class="bi bi-bar-chart-fill"></i>
+          <i class="bi bi-bar-chart-fill" aria-hidden="true"></i>
         </button>
         <button
           class="chart-toggle"
@@ -143,7 +151,7 @@
           (click)="setHistoryMode('area')"
           title="Area chart"
         >
-          <i class="bi bi-graph-up-arrow"></i>
+          <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
         </button>
       </div>
     </div>
@@ -194,7 +202,9 @@
   <!-- ── Similar Commanders ── -->
   <div class="chart-card chart-wide" *ngIf="!similarLoading && similar.length > 0">
     <div class="chart-header">
-      <h3 class="chart-title"><i class="bi bi-diagram-3-fill"></i> Similar Commanders</h3>
+      <h3 class="chart-title">
+        <i class="bi bi-diagram-3-fill" aria-hidden="true"></i> Similar Commanders
+      </h3>
       <span class="chart-sub">Most shared cards with community decks</span>
     </div>
     <div class="similar-grid">
@@ -217,9 +227,14 @@
           <div class="similar-name">{{ cmd.name }}</div>
           <div class="similar-meta">
             <span class="similar-shared">{{ cmd.sharedCards }} shared</span>
-            <div class="similar-pips">
+            <div
+              class="similar-pips"
+              role="img"
+              [attr.aria-label]="(cmd.colorIdentity.join('') || 'Colorless' | manaLabel)?.name"
+            >
               <i
                 class="ms ms-cost ms-shadow"
+                aria-hidden="true"
                 *ngFor="let c of cmd.colorIdentity"
                 [ngClass]="'ms-' + c.toLowerCase()"
               ></i>
