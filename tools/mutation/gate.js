@@ -17,21 +17,24 @@
 //   node tools/mutation/gate.js --score [--out .mutation-gate]
 //
 // scores the plan's reports with CI's arithmetic. When pass 1 left a mutant alive and pass 2 has
-// not run yet, it also writes CI's pass 2 config for those lines and prints its command; run
+// not run yet, it also writes CI's pass 2 config for those mutants and prints its command; run
 // that, then --score again. A spec outside the glob can kill a mutant in CI, so a local score is
 // never above CI's.
 //
 // Two passes, because per-test coverage under-counts here. With `coverageAnalysis: perTest`
 // StrykerJS runs only the specs it saw cover a mutant, and it misses specs that reach the code
 // through async work or a store subscription, so it reports Survived for mutants those specs
-// kill. Pass 1 runs perTest over every changed line (fast). Pass 2 reruns only the lines with
-// a mutant pass 1 did not kill, with `coverageAnalysis: all`, so every spec sees each mutant.
-// A mutant either pass kills counts as killed.
+// kill. Pass 1 runs perTest over every changed line (fast). Pass 2 reruns only the mutants pass 1
+// did not kill, each named by its own line and column span, with `coverageAnalysis: all`, so
+// every spec sees each mutant. Naming whole lines would rerun the mutants pass 1 killed on a
+// shared line against every spec, which is what outran the budget on a widely used directive
+// (MtgEngine#655). A mutant either pass kills counts as killed. Pass 2 must run every mutant it
+// was given: one it does not run was never measured with every spec, and the gate fails.
 //
 // Pass 1 sets `ignoreStatic`. A static mutant is one only module loading runs (a top-level
 // constant, say): no spec covers it, so StrykerJS would reload Karma and rerun every spec for it
 // in the middle of pass 1. With the option, pass 1 marks it Ignored and moves on, and pass 2
-// reruns its line with every spec, as it does a survivor's. It is measured, never excused: a
+// reruns its span with every spec, as it does a survivor's. It is measured, never excused: a
 // top-level constant a function reads is as killable as the function. StrykerJS accepts the
 // option only with perTest coverage, so pass 2 (coverageAnalysis "all") runs without it.
 //
@@ -45,7 +48,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { changedLines, mergeRanges } = require('./changed-lines');
+const { changedLines } = require('./changed-lines');
 const { evaluate, annotations, collectMutants } = require('./mutation-report');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -74,10 +77,17 @@ const concurrency = env('MUTATION_CONCURRENCY', 2);
 const out = path.resolve(ROOT, opt('out', '.mutation-gate'));
 const deadline = Date.now() + timeoutMinutes * 60_000;
 
-/** `src/x.ts:3-9,src/x.ts:20-20`: StrykerJS takes line ranges, one file per range. */
+/**
+ * `src/x.ts:3-9`, one per range. A range of two numbers is a line range. A range of four
+ * (first line, first column, last line, last column) is one StrykerJS span, which pass 2 uses to
+ * name a single mutant instead of every mutant on its lines. Its columns are StrykerJS's own:
+ * see `survivorLines`.
+ */
 function mutateSpecs(files) {
   return Object.entries(files).flatMap(([file, ranges]) =>
-    ranges.map(([a, b]) => `${file}:${a}-${b}`),
+    ranges.map((r) =>
+      r.length === 4 ? `${file}:${r[0]}:${r[1]}-${r[2]}:${r[3]}` : `${file}:${r[0]}-${r[1]}`,
+    ),
   );
 }
 
@@ -163,21 +173,49 @@ function runStryker(name, files, coverageAnalysis) {
 }
 
 /**
- * The lines pass 2 reruns, as { path: ranges }: every mutant pass 1 left alive, and every static
- * mutant pass 1 skipped under `ignoreStatic`. A static mutant can still change what a spec sees
- * (a top-level constant a function reads), so it is measured, never excused.
+ * The spans pass 2 reruns, as { path: spans }, one [line, column, endLine, endColumn] per mutant:
+ * every mutant pass 1 left alive, and every static mutant pass 1 skipped under `ignoreStatic`.
+ * A static mutant can still change what a spec sees (a top-level constant a function reads), so
+ * it is measured, never excused. A mutant pass 1 killed is not rerun: pass 2 runs every spec
+ * against each mutant it is given, and rerunning the killed ones on a shared line is what ran
+ * the gate past its budget (#655). StrykerJS also takes in any mutant nested inside a span.
+ *
+ * The report counts columns from 1 (the mutation-testing-elements schema); a `mutate` span counts
+ * them from 0, as Babel does. StrykerJS 10.1.1 subtracts 1 from a span's lines but passes its
+ * columns through, and runs a mutant only when the span holds it whole (core
+ * fs/project-reader.js, instrumenter toBabelLineNumber and locationIncluded). A span copied from
+ * the report sits one column right of its own mutant and selects nothing, so 1 comes off both.
  */
 function survivorLines(report, changedFiles) {
-  const alive = collectMutants([report], changedFiles).filter(
+  const files = {};
+  for (const m of aliveAfterPass1(report, changedFiles)) {
+    const span = [m.line, m.column - 1, m.endLine, m.endColumn - 1];
+    const spans = (files[m.path] ||= []);
+    if (!spans.some((s) => s.join() === span.join())) spans.push(span);
+  }
+  return files;
+}
+
+/** Every mutant pass 1 left alive or skipped as static: the mutants pass 2 must run. */
+function aliveAfterPass1(report, changedFiles) {
+  return collectMutants([report], changedFiles).filter(
     (m) =>
       m.status === 'Survived' ||
       m.status === 'NoCoverage' ||
       (m.status === 'Ignored' && STATIC_SKIPPED.test(m.reason)),
   );
-  const files = {};
-  for (const m of alive) (files[m.path] ||= []).push([m.line, m.endLine]);
-  for (const file of Object.keys(files)) files[file] = mergeRanges(files[file]);
-  return files;
+}
+
+/**
+ * The mutants pass 1 left for pass 2 that pass 2 did not run. StrykerJS exits 0 with an empty
+ * report when no span selects a mutant, so a span that misses would otherwise pass silently and
+ * leave pass 1's false survivors standing.
+ */
+function notRerun(pass1, pass2, changedFiles) {
+  const key = (m) =>
+    [m.path, m.mutator, m.replacement, m.line, m.column, m.endLine, m.endColumn].join('|');
+  const ran = new Set(collectMutants([pass2], changedFiles).map(key));
+  return aliveAfterPass1(pass1, changedFiles).filter((m) => !ran.has(key(m)));
 }
 
 /** The command that runs one config, from the repository root; an outside --out stays absolute. */
@@ -250,8 +288,11 @@ function score() {
   const reports = [readJson(pass1)];
   const pass2 = path.join(out, `${PASS2}.json`);
   let pending = false;
-  if (fs.existsSync(pass2)) reports.push(readJson(pass2));
-  else {
+  let missed = [];
+  if (fs.existsSync(pass2)) {
+    reports.push(readJson(pass2));
+    missed = notRerun(reports[0], reports[1], changed.files);
+  } else {
     const again = survivorLines(reports[0], changed.files);
     pending = Object.keys(again).length > 0;
     if (pending) {
@@ -259,7 +300,7 @@ function score() {
       const specs = pass1Config.karma.ngConfig.testArguments.include;
       const { configFile } = writeConfig(PASS2, again, 'all', specs);
       console.log(
-        `Pass 1 left mutants alive or skipped static ones. CI reruns their lines with coverageAnalysis "all". Run from ${ROOT}:\n` +
+        `Pass 1 left mutants alive or skipped static ones. CI reruns those mutants with coverageAnalysis "all". Run from ${ROOT}:\n` +
           `  ${strykerCommand(configFile)}\n` +
           `Then --score again. Pass 1 alone scores (not CI's verdict until pass 2 has run):\n`,
       );
@@ -273,6 +314,7 @@ function score() {
     timeoutMinutes,
     runner: 'ok',
     readSource,
+    notRerun: missed,
   });
   console.log(result.markdown);
   // Until pass 2 has run, a pass here is not CI's: a skipped static mutant is still unmeasured.
@@ -288,6 +330,7 @@ function gate() {
 
   const reports = [];
   let runner = 'ok';
+  let missed = [];
   if (changed.lineCount === 0) runner = 'none';
   else if (changed.lineCount > maxLines) runner = 'too-large';
   else {
@@ -300,7 +343,10 @@ function gate() {
           `\nmutation gate: pass 2 reruns ${Object.keys(again).length} file(s) with coverageAnalysis "all"\n`,
         );
         runner = runStryker(PASS2, again, 'all');
-        if (runner === 'ok') reports.push(readJson(path.join(out, `${PASS2}.json`)));
+        if (runner === 'ok') {
+          reports.push(readJson(path.join(out, `${PASS2}.json`)));
+          missed = notRerun(reports[0], reports[1], changed.files);
+        }
       }
     }
   }
@@ -313,6 +359,7 @@ function gate() {
     timeoutMinutes,
     runner,
     readSource,
+    notRerun: missed,
   });
   fs.writeFileSync(path.join(out, 'summary.md'), result.markdown);
   if (process.env.GITHUB_STEP_SUMMARY)
