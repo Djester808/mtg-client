@@ -1,4 +1,5 @@
 @use '../../../styles/controls' as *;
+@use '../../../styles/layers';
 
 // The chart renders on the modal's raised surface (#1c1c20) — the surface the two
 // series colours were validated against.
@@ -84,7 +85,7 @@
   border-radius: 5px;
   padding: 5px 8px;
   min-width: 96px;
-  z-index: 2;
+  z-index: layers.local(2);
 }
 
 .tooltip-date {

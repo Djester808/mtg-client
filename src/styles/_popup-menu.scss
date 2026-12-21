@@ -1,5 +1,6 @@
 @use 'breakpoints' as *;
 @use 'controls' as *;
+@use 'layers';
 
 // The app's small menus, one look for all of them (MtgEngine#433): a collection's options on
 // the collection list, the report / hide / block menu on forum posts, comments and profiles,
@@ -20,7 +21,7 @@
   box-shadow: var(--ctl-popover-shadow);
   min-width: 160px;
   overflow: hidden;
-  z-index: 50;
+  z-index: layers.$z-popup;
   @include ctl-popover-motion;
 }
 

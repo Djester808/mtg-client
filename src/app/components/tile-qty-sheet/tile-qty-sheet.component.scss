@@ -1,6 +1,7 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/layers';
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/controls' as *;
 
@@ -9,10 +10,10 @@
 .qty-sheet-scrim {
   @include dialog-overlay;
   align-items: flex-end;
-  // Over the collection's Undo banner (1400), which each edit here raises: under it, the
+  // Over the collection's Undo banner ($z-undo), which each edit here raises: under it, the
   // banner sat across the foil row and Card details. The sheet's own − undoes its +, and
   // the banner is back the moment the sheet closes.
-  z-index: 1450;
+  z-index: layers.$z-task-sheet;
   // A bottom sheet runs under the home indicator and pads itself (.qty-sheet), so the
   // overlay's bottom inset would only lift it off the edge.
   padding-bottom: 0;
@@ -83,13 +84,6 @@
 // sheet owns their touch geometry, for every host, in one place.
 .qty-sheet-body ::ng-deep {
   @include tile-ctrl-family;
-
-  // One row per finish.
-  .ctrl-strip-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
 
   .ctrl-row {
     gap: 8px;

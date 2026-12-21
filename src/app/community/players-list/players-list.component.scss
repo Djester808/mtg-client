@@ -2,6 +2,8 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/layers';
+@use '../../../styles/tile-name' as *;
 
 .pl-shell {
   min-height: 100vh;
@@ -14,7 +16,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: layers.local(0);
 }
 
 .bg-orb {
@@ -42,7 +44,7 @@
 
 .pl-content {
   position: relative;
-  z-index: 1;
+  z-index: layers.local(1);
   max-width: 1200px;
   margin: 0 auto;
   padding: 40px 24px;
@@ -173,10 +175,23 @@ $sort-row: calc(27ch + 42px);
   gap: 12px;
 }
 
+/// The avatar (`[size]` in the template) and the gap after it: the part of a card's row that
+/// does not grow with the reader's text size.
+$pl-avatar: 44px;
+$pl-gap: 14px;
+/// The least the name takes beside the counts (about twelve of its characters: the card's text
+/// is the 15 px body size and the name is 14 px), and the most the two counts take ("1234" and
+/// "9876" with their glyphs). In `em` of the card's text, so both grow with the reader's text
+/// size exactly as the name and the counts do.
+$pl-text-room: 8em;
+$pl-stats-room: 9em;
+
 .pl-card {
+  // The counts sit beside the text only while the card has room for both (MtgEngine#690).
+  container: pl-card / inline-size;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: $pl-gap;
   padding: 14px 16px;
   background: #111113;
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -195,9 +210,31 @@ $sort-row: calc(27ch + 42px);
   }
 }
 
-.pl-info {
+// The text and the counts. At 320 px with 200% text the counts and the avatar took the row and
+// left the name 30 px, so "Stax Enjoyer" read "S." (MtgEngine#690). The counts move under the
+// text, at its left edge, on every card at once when the card is narrower than the avatar, the
+// name's room and the counts together. It turns on that room, not on a breakpoint: a desktop
+// card at 200% text is as narrow for its type as a phone's. The row still wraps, so counts
+// longer than `$pl-stats-room` drop under the text on their own card rather than squeeze it.
+.pl-body {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) $pl-gap;
+}
+
+.pl-info {
+  flex: 1 1 $pl-text-room;
+  min-width: 0;
+}
+
+// A container query measures the card's content box, inside its padding.
+@container pl-card (width < calc(#{$pl-avatar} + 2 * #{$pl-gap} + #{$pl-text-room} + #{$pl-stats-room})) {
+  .pl-stats {
+    flex-basis: 100%;
+  }
 }
 
 .pl-tagline {
@@ -208,17 +245,22 @@ $sort-row: calc(27ch + 42px);
   margin-top: 1px;
   // Two lines, then clamp. One line ellipsised almost every tagline written, and the
   // standard puts ellipsis last; two is enough for the great majority while still keeping
-  // a row from taking its height from whoever wrote the longest one.
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  // a row from taking its height from whoever wrote the longest one. The whole tagline is
+  // in its `title` and on the profile the card opens. `pretty` keeps a last character off a
+  // line of its own (a Japanese tagline at 200% text left "す" alone).
+  @include name-clamp(2);
+  text-wrap: pretty;
 }
 
 .pl-username {
   @include header-name;
   font-size: calc(14px * var(--text-scale, 1));
   letter-spacing: normal;
+  // A name the player typed wraps between words and is never cut (mtg-client CLAUDE.md
+  // `title-box`: wrap before cut); only a word wider than its line breaks inside.
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .pl-joined {
@@ -229,8 +271,11 @@ $sort-row: calc(27ch + 42px);
 
 .pl-stats {
   display: flex;
-  gap: 12px;
-  flex-shrink: 0;
+  // On a line of their own the two counts still wrap rather than run past the card: "1234"
+  // and "9876" at 200% text are wider than a 320 px card's text column.
+  flex-wrap: wrap;
+  gap: var(--space-2) 12px;
+  min-width: 0;
 }
 
 .pl-stat {

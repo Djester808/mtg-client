@@ -1,5 +1,6 @@
 @use '../../styles/breakpoints' as *;
 @use '../../styles/detail-page' as *;
+@use '../../styles/layers';
 :host {
   display: block;
   height: 100%;
@@ -518,7 +519,7 @@ app-search-clear {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 200;
+  z-index: layers.$z-popover;
   width: 360px;
   background: var(--bg-raised);
   border: 1px solid var(--border-subtle);
@@ -699,7 +700,7 @@ app-search-clear {
     box-shadow:
       0 8px 32px rgba(0, 0, 0, 0.6),
       0 0 0 1px var(--border-lit);
-    z-index: 2;
+    z-index: layers.local(2);
   }
 
   &:focus-visible {
@@ -708,7 +709,7 @@ app-search-clear {
     box-shadow:
       0 8px 32px rgba(0, 0, 0, 0.6),
       0 0 0 2px var(--gold);
-    z-index: 2;
+    z-index: layers.local(2);
   }
 }
 
@@ -734,7 +735,7 @@ app-search-clear {
   transition:
     color 0.15s,
     border-color 0.15s;
-  z-index: 5;
+  z-index: layers.local(5);
 
   &.is-flipped {
     color: var(--accent-text);

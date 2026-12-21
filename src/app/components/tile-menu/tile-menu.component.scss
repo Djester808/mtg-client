@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
 @use '../../../styles/popup-menu' as *;
 
 // The one definition of a list tile's menu (MtgEngine#181). The deck and collection lists
@@ -11,7 +12,7 @@
   position: fixed;
   // The layer every lifted popup uses (global .app-menu). It closes before any dialog its
   // items open, so it never has to sit over one.
-  z-index: 400;
+  z-index: layers.$z-drawer;
   // The list can be taller than the room beside the tile: it scrolls instead of clipping.
   overflow-x: hidden;
   overflow-y: auto;
@@ -33,6 +34,14 @@
   &.menu-item-danger {
     @include popup-menu-item-danger;
   }
+}
+
+// A text mark in the icon's slot (a finish's ✦): one width for every row, so the labels keep
+// one left edge whether a row has a mark or not.
+.menu-glyph {
+  flex: none;
+  width: 1em;
+  text-align: center;
 }
 
 // The shared row tints on :hover everywhere; on a touch screen :hover sticks to the last

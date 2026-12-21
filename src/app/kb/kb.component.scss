@@ -1,12 +1,23 @@
 // Two levels to src/ — this component sits at app/kb/.
 @use '../../styles/breakpoints' as *;
 @use '../../styles/detail-page' as *;
+@use '../../styles/layers';
 
 :host {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+}
+
+// The orbs and grid behind the page, and the bar and body over them.
+.kb-bg {
+  z-index: layers.local(-1);
+}
+
+.kb-top,
+.kb-body {
+  z-index: layers.local(1);
 }
 
 // ---- Body: two panes on desktop, one at a time on a phone -----
@@ -336,7 +347,7 @@
   @include loading-state;
 
   position: relative;
-  z-index: 1;
+  z-index: layers.local(1);
   display: flex;
   flex: 1;
   flex-direction: column;

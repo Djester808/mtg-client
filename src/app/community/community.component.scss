@@ -1,6 +1,7 @@
 // Two levels to src/, not three — this component sits at app/community/, unlike the
 // app/components/<name>/ sheets that use '../../../'.
 @use '../../styles/breakpoints' as *;
+@use '../../styles/layers';
 @use '../../styles/controls' as *;
 
 .community-page {
@@ -10,7 +11,7 @@
 .community-tabs {
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: layers.$z-sticky-tabs;
   display: flex;
   gap: 2px;
   padding: 0 24px;

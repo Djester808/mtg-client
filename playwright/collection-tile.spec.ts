@@ -32,12 +32,23 @@ const NAME_LINE = 70 / 680;
 /** The printed name's capitals start 42 px down the 680 px art: the frame above them is free. */
 const NAME_TEXT = 42 / 70;
 /**
- * Whether the strip fits inside the art: from 112 px (`$tile-strip-min`) with 36 px controls,
- * and 16 px wider when its two buttons per row are 44 px.
+ * Whether the strip fits inside the art. Two counter rows (one finish and the add, or two
+ * finishes) fit from 112 px (`$tile-strip-min`) with 36 px controls, and 16 px wider when the
+ * two buttons of a row are 44 px. Three rows need 140 px (`$tile-strip-set`), 24 px wider at
+ * 44 px (MtgEngine#637).
  */
-const stripFits = (g: { tileWidth: number }, min: number) => g.tileWidth >= 112 + 2 * (min - 36);
-/** The most copies of one finish a card can hold (the API's `[Range(0, 9999)]`). */
-const MOST = { quantity: 9999, quantityFoil: 9999, quantityEtched: 12 };
+const stripFits = (g: { tileWidth: number; cells: number }, min: number) =>
+  g.cells > 2 ? g.tileWidth >= 140 + 3 * (min - 36) : g.tileWidth >= 112 + 2 * (min - 36);
+/**
+ * The most copies of one finish a card can hold (the API's `[Range(0, 9999)]`), in all three
+ * finishes: one counter row each, and nothing left to add.
+ */
+const MOST = { quantity: 9999, quantityFoil: 9999, quantityEtched: 9999 };
+/** The steppers of all three finishes, in registry order. */
+const ALL_STEPS = ['regular', 'foil', 'etched'].flatMap((f) => [
+  `Remove a${f === 'etched' ? 'n' : ''} ${f} copy of Acorn Stash`,
+  `Add a${f === 'etched' ? 'n' : ''} ${f} copy of Acorn Stash`,
+]);
 const ZOOMS = [0.5, 0.75, 1, 1.5, 2];
 
 test('quick controls never cover the name line or a tile beside them, and no count cuts off', async ({
@@ -113,7 +124,7 @@ async function expectAllStates(page: Page, tile: Locator, min: number, at: strin
   expectClear(rest, min, `${at}, at rest`);
   expect(rest.controls.length, `${at}, at rest: Flip`).toBe(stripFits(rest, min) ? 1 : 0);
 
-  // Hovered and keyboard-focused: Flip, the printing (where the strip fits) and both counts.
+  // Hovered and keyboard-focused: Flip, the printing (where the strip fits) and every count.
   for (const state of ['hovered', 'focused'] as const) {
     if (state === 'hovered') {
       const box = (await tile.boundingBox())!;
@@ -125,14 +136,12 @@ async function expectAllStates(page: Page, tile: Locator, min: number, at: strin
     await settle(page);
     const g = await geometry(tile);
     expectClear(g, min, `${at}, ${state}`);
-    expect(g.controls.map((c) => c.name)).toEqual([
-      'Flip card',
-      'Remove regular Acorn Stash',
-      'Add regular Acorn Stash',
-      'Remove foil Acorn Stash',
-      'Add foil Acorn Stash',
+    expect(g.controls.map((c) => c.name)).toEqual(['Flip card', ...ALL_STEPS]);
+    expect(g.counts, `${at}, ${state}: the strip shows every count`).toEqual([
+      '9999',
+      '9999',
+      '9999',
     ]);
-    expect(g.counts, `${at}, ${state}: the strip shows both counts`).toEqual(['9999', '9999']);
     expect(!!g.printing, `${at}, ${state}: the printing row`).toBe(stripFits(g, min));
     if (g.printing) expect(inside(g.printing, g.strip!), `${at}: printing in the strip`).toBe(true);
   }
@@ -178,14 +187,14 @@ test('real clicks write the count they were clicked for at every zoom, and selec
     const box = (await tile.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
     await settle(page);
-    await click(page, tile.getByRole('button', { name: /^Add regular/ }));
+    await click(page, tile.getByRole('button', { name: /^Add a regular copy/ }));
     await expect.poll(() => writes.length, `zoom ${zoom}: Add regular`).toBe(2 * i + 1);
     expect(writes[2 * i]).toEqual({
       id,
       body: expect.objectContaining({ quantity: 3, quantityFoil: 1 }),
     });
     // The answer to the first write holds 3 regular, and the page keeps it.
-    await click(page, tile.getByRole('button', { name: /^Remove foil/ }));
+    await click(page, tile.getByRole('button', { name: /^Remove a foil copy/ }));
     await expect.poll(() => writes.length, `zoom ${zoom}: Remove foil`).toBe(2 * i + 2);
     expect(writes[2 * i + 1]).toEqual({
       id,
@@ -221,7 +230,9 @@ test('the count tab and strip labels read at 12 px or more', async ({ page, cont
     Array.from(
       el
         .closest('.card-wrap')!
-        .querySelectorAll<HTMLElement>('app-count-tab, .ctrl-label, .set-single-label, .ct-flip'),
+        .querySelectorAll<HTMLElement>(
+          'app-count-tab, .fc-name, .fc-num, .set-single-label, .ct-flip',
+        ),
     ).map(
       (e) =>
         `${e.tagName.toLowerCase()}.${e.className.split(' ')[0]} ${getComputedStyle(e).fontSize}`,
@@ -244,6 +255,8 @@ interface Box {
 
 interface Geometry {
   tileWidth: number;
+  /** The strip's counter rows (`--strip-cells`). */
+  cells: number;
   tile: Box;
   neighbours: Box[];
   nameLine: Box;
@@ -283,11 +296,12 @@ async function geometry(tile: Locator): Promise<Geometry> {
     const art = el.querySelector('.ct-art')!.getBoundingClientRect();
     const strip = el.querySelector('.card-bottom');
     const printing = el.querySelector('.card-bottom > :is(.set-single-label, .set-select-menu)');
-    const labels = Array.from(el.querySelectorAll<HTMLElement>('.card-bottom .ctrl-label')).filter(
-      shown,
-    );
+    const labels = Array.from(
+      el.querySelectorAll<HTMLElement>('.card-bottom :is(.fc-name, .fc-num)'),
+    ).filter(shown);
     return {
       tileWidth: el.getBoundingClientRect().width,
+      cells: Number((el as HTMLElement).style.getPropertyValue('--strip-cells') || 1),
       tile: box(el, 'tile'),
       neighbours: Array.from(document.querySelectorAll('.card-tile'))
         .filter((n) => n !== el)
@@ -309,7 +323,7 @@ async function geometry(tile: Locator): Promise<Geometry> {
         .map((c) => box(c, c.getAttribute('aria-label') ?? c.getAttribute('title') ?? '')),
       strip: strip && shown(strip) ? box(strip, 'strip') : null,
       printing: printing && shown(printing) ? box(printing, 'printing') : null,
-      counts: labels.map((l) => l.textContent!.replace(/[^\d]/g, '')),
+      counts: labels.filter((l) => l.matches('.fc-num')).map((l) => l.textContent!.trim()),
       clipped: [
         ...labels
           .filter((l) => l.scrollWidth > l.clientWidth)
