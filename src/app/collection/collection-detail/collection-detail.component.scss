@@ -805,17 +805,34 @@ app-collection-insights {
 .collection-select {
   grid-area: select;
   gap: 6px;
+  // In a half-row cell (card-grid-filters `view-row`) Select is sized by the bar's grid and
+  // measures its own box; anywhere else it is as wide as its label and measures nothing.
+  container-name: cgf-cell;
+  container-type: var(--cgf-cell, normal);
   @include upto($bp-phone) {
     padding-inline: 6px;
   }
 }
-// The narrow bar, in ch so it follows the system font's width (see collection-view).
+// The narrow bar, in ch so it follows the system font's width (see collection-view): where
+// Filters, View and Select share one row, the bar's width decides for all three.
 @container cgf (max-width: 37ch) {
   .collection-select i {
     display: none;
   }
   .collection-select {
     align-self: stretch;
+  }
+}
+// In a half-row cell Select decides from its own content box, either way, after the bar's rule
+// (MtgEngine#646): the icon (1em), a 6 px gap and "Select" (6ch: 5ch in DejaVu Sans's bold).
+@container cgf-cell (min-width: calc(1em + 6ch + 6px)) {
+  .collection-select i {
+    display: inline;
+  }
+}
+@container cgf-cell (max-width: calc(1em + 6ch + 5.98px)) {
+  .collection-select i {
+    display: none;
   }
 }
 // The header's own buttons: the shared control, its --ctl-pad-x included (MtgEngine#429).

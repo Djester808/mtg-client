@@ -223,10 +223,19 @@ app-select-menu.sort-select-menu {
   }
 }
 // The narrow bar (Filters stacked, no Select icon) in collection-filters and
-// collection-detail uses the same 37ch, so the three controls change together.
+// collection-detail uses the same 37ch, so the three controls change together where they
+// share one row. Where Filters and Select share a row in halves, each decides from its own
+// box instead (`cgf-cell`, MtgEngine#646).
 @container cgf (max-width: 37ch) {
   .view-trigger {
     align-self: stretch;
+  }
+}
+// In the landscape rail View always has a row of its own (card-grid-filters, MtgEngine#646):
+// it fills it, as on a phone, rather than stopping at 20em short of the rail's edge.
+@include short-landscape {
+  .view-trigger {
+    max-width: none;
   }
 }
 @include upto($bp-phone) {
