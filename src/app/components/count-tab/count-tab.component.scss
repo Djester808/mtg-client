@@ -93,6 +93,8 @@
   // tile narrower than its longest "N finish" it grows to hold that part (MtgEngine#728).
   max-width: min(calc(100cqi + var(--count-tab-reach)), 20em);
   min-width: min-content;
+  // Set by the tab when the tip would run off the screen.
+  translate: var(--count-tab-tip-back, 0);
   padding: var(--tile-gap) calc(2 * var(--tile-gap));
   border: 1px solid var(--border-subtle);
   border-radius: var(--ctl-radius);

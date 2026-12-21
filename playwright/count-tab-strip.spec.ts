@@ -266,10 +266,15 @@ test('the tip keeps each count on one line with its finish', async ({ page, cont
     widths: WIDTHS,
     scales: [1, 2],
     each: async ({ where, width, scale }) => {
-      for (const zoom of ZOOMS) {
+      // In the grid's first column and in its last, where a wide tip would leave the screen.
+      for (const [zoom, column] of ZOOMS.flatMap((z) => [
+        [z, 'auto'] as const,
+        [z, '-2 / -1'] as const,
+      ])) {
         await setZoom(page, zoom);
+        await cell.evaluate((e, c) => ((e as HTMLElement).style.gridColumn = c), column);
         await showTip(page, cell, touch);
-        const at = `${where}, zoom ${zoom}`;
+        const at = `${where}, zoom ${zoom}, column ${column}`;
         // Each "N finish", with the "·" after it, as a range over the tip's text nodes: its
         // line tops. A line may break after a "·", never inside a pair or before its "·".
         const pairs = await tab.locator('.count-tab-tip').evaluate((tip) => {
@@ -285,6 +290,15 @@ test('the tip keeps each count on one line with its finish', async ({ page, cont
             return [hit.node, i - hit.start] as const;
           };
           const tipBox = tip.getBoundingClientRect();
+          // What is left of the page's width once every clipping ancestor has cut it.
+          let left = 0;
+          let right = document.documentElement.clientWidth;
+          for (let e = tip.parentElement; e; e = e.parentElement) {
+            if (getComputedStyle(e).overflowX === 'visible') continue;
+            const box = e.getBoundingClientRect();
+            left = Math.max(left, box.left);
+            right = Math.min(right, box.right);
+          }
           return Array.from(text.matchAll(/(\d+ [a-z]+)(\s·)?/g)).map((m) => {
             const range = document.createRange();
             range.setStart(...at(m.index!));
@@ -297,6 +311,7 @@ test('the tip keeps each count on one line with its finish', async ({ page, cont
               inside: rects.every(
                 (r) => r.left >= tipBox.left - 0.5 && r.right <= tipBox.right + 0.5,
               ),
+              seen: rects.every((r) => r.left >= left - 0.5 && r.right <= right + 0.5),
             };
           });
         });
@@ -307,8 +322,11 @@ test('the tip keeps each count on one line with its finish', async ({ page, cont
         for (const p of pairs) {
           expect(p.lines, `${at}: "${p.pair}" or its "·" is broken across lines`).toBe(1);
           expect(p.inside, `${at}: "${p.pair}" runs out of the tip`).toBe(true);
+          expect(p.seen, `${at}: "${p.pair}" is cut by the tile or the screen`).toBe(true);
         }
-        if (zoom === 1) await capture(page, `tip-${width}-${scale! * 100}`, cell);
+        // The whole window: a shot of the cell would crop a tip wider than the tile.
+        if (zoom === 1)
+          await capture(page, `tip-${width}-${scale! * 100}${column === 'auto' ? '' : '-last'}`);
         if (touch) await tab.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true });
       }
     },

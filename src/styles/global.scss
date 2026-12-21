@@ -676,6 +676,13 @@ body.is-dragging-card * {
   }
 }
 
+// By touch or key too, a tip wider than its tile is drawn whole, over the tile beside it: the
+// collection's cell clips what leaves it at rest (MtgEngine#728).
+.count-tab-cell:has(> .tile-count.is-pressed, :focus-visible) {
+  overflow: visible;
+  z-index: layers.local(8);
+}
+
 // While the card's strip is up it says the split, so the tip gives way to it, on the
 // collection's tiles and on Add Cards' board tiles. It lives here with the cell's other tip
 // rules: it reads focus on the finish counter's own buttons, which no page's scoped sheet
