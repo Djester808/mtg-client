@@ -299,8 +299,9 @@ for (const [label, font, scale] of [
 // MtgEngine#647: in the header rail of a landscape phone at 200% text the field shares its row
 // with the three search toggles, and "Search cards" was cut to "Search c…" at 667 x 375. The
 // rail is never wider at 200% text than at 640 px, where the field's text has 129 px in
-// DejaVu Sans; the placeholder names what is searched and the magnifier says the rest. The
-// accessible name keeps the full words.
+// DejaVu Sans. The placeholder is "Search…", the word every other search field in the app
+// opens with (the deck's own grid says the same); "Cards" alone read as a label, not a field.
+// The accessible name keeps the full words.
 const RAIL_SIZES = [
   { width: 640, height: 375 },
   { width: 667, height: 375 },
