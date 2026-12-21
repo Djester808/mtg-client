@@ -19,15 +19,23 @@ import {
 // took the whole row (it wraps its label inside, MtgEngine#575) and the post's More menu fell
 // to a row of its own under it: a control alone on a row with 228 px of empty row beside it.
 // The action row keeps the primary action and More on one line at every size the app draws.
+//
+// MtgEngine#717: the author's row was the other half. Copy to My Decks and a Delete Post button
+// wrapped, so Delete Post sat alone under Copy (two stacked buttons of different widths) up to
+// 620 px at 200% text. The author now has the same row as the reader: Copy and the More menu,
+// whose one item is Delete post, which still asks first.
 
 const json = (body: string) => ({ contentType: 'application/json', body });
 const SCOPE = 'app-forum-detail .detail-header';
 const SCALES: TextScale[] = [1, 1.6, 2];
 const SIZES = [320, 375, { width: 667, height: 375 }, 1280];
 
+// The second action: the More menu's trigger.
+const SECOND = '.header-actions .post-menu .content-menu-btn';
+
 async function onOneRow(page: Page, { where }: SweepStep): Promise<void> {
   const copy = await page.locator('.header-actions .copy-deck-btn').boundingBox();
-  const more = await page.locator('.header-actions .post-menu .content-menu-btn').boundingBox();
+  const more = await page.locator(SECOND).boundingBox();
   const header = await page.locator('.detail-header').boundingBox();
   expect(copy, `Copy to My Decks at ${where}`).not.toBeNull();
   expect(more, `More at ${where}`).not.toBeNull();
@@ -60,35 +68,102 @@ async function onOneRow(page: Page, { where }: SweepStep): Promise<void> {
   await noHorizontalScroll(page, where);
 }
 
-for (const scale of SCALES) {
-  for (const size of SIZES) {
-    const label = typeof size === 'number' ? `${size} px` : `${size.width} x ${size.height}`;
-    test(`the More menu shares a row with Copy to My Decks at ${label}, ${scale * 100}% text`, async ({
-      page,
-      context,
-    }) => {
-      await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
-      await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill(json(forumPost('stax'))));
-      await fonts(page, 'dejavu');
-      await openRoute(page, context, {
-        id: 'forum-post',
-        path: `/forum/${FORUM_POST}`,
-        ready: '.copy-deck-btn',
-        signedIn: true,
+// The fixture viewer is fixture-planeswalker: that name as the author makes the post theirs.
+const VIEWERS = [
+  { as: 'a reader', author: 'stax' },
+  { as: 'the author', author: 'fixture-planeswalker' },
+];
+
+for (const viewer of VIEWERS)
+  for (const scale of SCALES) {
+    for (const size of SIZES) {
+      const label = typeof size === 'number' ? `${size} px` : `${size.width} x ${size.height}`;
+      test(`${viewer.as}: the More menu shares a row with Copy to My Decks at ${label}, ${scale * 100}% text`, async ({
+        page,
+        context,
+      }) => {
+        await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
+        await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
+          r.fulfill(json(forumPost(viewer.author))),
+        );
+        await fonts(page, 'dejavu');
+        await openRoute(page, context, {
+          id: 'forum-post',
+          path: `/forum/${FORUM_POST}`,
+          ready: '.copy-deck-btn',
+          signedIn: true,
+        });
+        await sweep(page, {
+          widths: [size],
+          scales: [scale],
+          height: 900,
+          each: async (step) => {
+            await capture(
+              page,
+              `forum-post-more-${viewer.as.replace(/\W+/g, '-')}-${step.where.replace(/\W+/g, '-')}`,
+              page.locator(SCOPE),
+            );
+            await onOneRow(page, step);
+          },
+        });
       });
-      await sweep(page, {
-        widths: [size],
-        scales: [scale],
-        height: 900,
-        each: async (step) => {
-          await capture(
-            page,
-            `forum-post-more-${step.where.replace(/\W+/g, '-')}`,
-            page.locator(SCOPE),
-          );
-          await onOneRow(page, step);
-        },
-      });
-    });
+    }
   }
-}
+
+// Delete post is the menu's one item. It is reachable from the keyboard, asks before it deletes,
+// and gives focus back to the menu's trigger when the question is turned down.
+test.describe('the author deletes from the More menu', () => {
+  async function open(page: Page, context: Parameters<typeof openRoute>[1]) {
+    await page.route('**/api/preferences', (r) => r.fulfill(json('{}')));
+    await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
+      r.fulfill(json(forumPost('fixture-planeswalker'))),
+    );
+    await openRoute(page, context, {
+      id: 'forum-post',
+      path: `/forum/${FORUM_POST}`,
+      ready: '.copy-deck-btn',
+      signedIn: true,
+    });
+    const trigger = page.locator(SECOND);
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const item = page.getByRole('menuitem', { name: 'Delete post' });
+    await expect(item).toBeVisible();
+    await page.keyboard.press('Enter');
+    return { trigger, dialog: page.getByRole('alertdialog') };
+  }
+
+  test('keyboard opens the menu and asks first; Escape keeps the post and refocuses More', async ({
+    page,
+    context,
+  }) => {
+    const deletes: string[] = [];
+    page.on('request', (r) => r.method() === 'DELETE' && deletes.push(r.url()));
+    const { trigger, dialog } = await open(page, context);
+    await expect(dialog).toContainText('Delete post?');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect(deletes, 'nothing was deleted').toEqual([]);
+  });
+
+  // The post is gone, so focus cannot go back to More: it lands on the forum's heading, where
+  // the next Tab continues, rather than dropping to <body>.
+  test('confirming sends the delete and moves focus to the forum heading', async ({
+    page,
+    context,
+  }) => {
+    await page.route(`**/api/forum/${FORUM_POST}`, (r) =>
+      r.request().method() === 'DELETE' ? r.fulfill({ status: 204 }) : r.fallback(),
+    );
+    await page.route(/\/api\/forum(\?.*)?$/, (r) => r.fulfill(json('[]')));
+    const { dialog } = await open(page, context);
+    const sent = page.waitForRequest((r) => r.method() === 'DELETE');
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Delete post' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    expect((await sent).url()).toContain(FORUM_POST);
+    await expect(page).toHaveURL(/\/community\/forum$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Community Decks' })).toBeFocused();
+  });
+});

@@ -454,9 +454,11 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
     expect(page.commentMenus()).toEqual([true, false]);
   });
 
-  it("the deck's author gets no menu on the deck", async () => {
+  it("the deck's author gets the menu on the deck, for Delete post only", async () => {
     const page = await render('player1');
-    expect(page.postMenu()).toBeNull();
+    expect(page.postMenu()!.querySelector('.content-menu-btn')!.getAttribute('aria-label')).toBe(
+      'More actions for your deck',
+    );
     expect(page.commentMenus()).toEqual([false, true]);
   });
 
@@ -556,7 +558,8 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
   });
 
   // A post is gone for good once deleted. The native confirm() is not the app's dialog and
-  // cannot be styled or tested, so Delete Post asks in the shared one (MtgEngine#542).
+  // cannot be styled or tested, so Delete post, the author's More menu item, asks in the shared one
+  // (MtgEngine#542, MtgEngine#717).
   describe('Delete post', () => {
     const deleteAction = ForumActions.deletePost({ id: 'post-1' });
 
@@ -566,9 +569,11 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
       // The native dialog must never open: an unanswered one would block the browser.
       const nativeConfirm = spyOn(window, 'confirm').and.returnValue(true);
       const el = ctx.fixture.nativeElement as HTMLElement;
-      const button = el.querySelector<HTMLButtonElement>('.delete-post-btn')!;
+      const button = el.querySelector<HTMLButtonElement>('.post-menu .content-menu-btn')!;
       button.focus();
       button.click();
+      ctx.fixture.detectChanges();
+      document.querySelector<HTMLButtonElement>('.content-menu [role=menuitem]')!.click();
       ctx.fixture.detectChanges();
       const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
       return { ...ctx, dispatch, nativeConfirm, button, dialog };
@@ -593,7 +598,7 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
       expect(dialog()).toBeNull();
     });
 
-    it('keeps the post when cancelled, and gives focus back to Delete Post', async () => {
+    it('keeps the post when cancelled, and gives focus back to the More menu', async () => {
       const { fixture, dispatch, dialog, button } = await tapDeletePost();
       document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-cancel')!.click();
       fixture.detectChanges();
@@ -602,7 +607,7 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
       expect(document.activeElement).toBe(button);
     });
 
-    it('keeps the post on Escape, and gives focus back to Delete Post', async () => {
+    it('keeps the post on Escape, and gives focus back to the More menu', async () => {
       const { fixture, dispatch, dialog, button } = await tapDeletePost();
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       fixture.detectChanges();
