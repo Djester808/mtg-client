@@ -5,6 +5,7 @@ import { FinishChange, FinishCounterComponent } from './finish-counter.component
 import { FinishCounts } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { PHONE_QUERY } from '../../shared/breakpoints.service';
 
 /** A tile's hover strip: the counter at strip density, in a strip as wide as a test sets. */
 @Component({
@@ -223,7 +224,10 @@ describe('FinishCounterComponent at strip density (MtgEngine#637)', () => {
     show(counts(2, 1));
     const over = (finish: string) =>
       getComputedStyle(el.querySelector(`.fc-row[data-finish=${finish}] .fc-count`)!, '::before');
-    host.width = 124;
+    // On a phone or a touch screen the 124 px shape starts 16 px wider, for 44 px targets.
+    // The Karma window picks which: CI's headless Chrome on Linux cannot hover.
+    const tap = window.matchMedia(`${PHONE_QUERY}, (hover: none)`).matches;
+    host.width = tap ? 140 : 124;
     fixture.detectChanges();
     expect(over('foil').content).toBe('none');
     host.width = 100;
