@@ -224,12 +224,26 @@ $fd-page-width: 1300px;
   max-width: 600px;
 }
 
+// A reader sees Copy to My Decks beside the post's More menu. They stay on one row at every width
+// and text size: the primary action gives up width (it wraps its label inside, ctl-wrap) before
+// the menu can drop to a row of its own, a 44 px control alone under a full-width button
+// (MtgEngine#697). The author has no menu and keeps two whole labels, each on one line, wrapping
+// the row instead (MtgEngine#575).
 .header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
   flex-wrap: wrap;
+
+  &:has(> .post-menu) {
+    flex-wrap: nowrap;
+
+    > .copy-deck-btn {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+  }
 }
 
 .copy-deck-btn {
