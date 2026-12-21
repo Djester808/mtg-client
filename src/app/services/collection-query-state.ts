@@ -8,6 +8,7 @@ export interface CollectionPageRequest {
   matchCase?: boolean;
   matchWord?: boolean;
   regex?: boolean;
+  colorMode?: CardFilterState['colorMode'];
   colors?: string[];
   types?: string[];
   rarities?: string[];

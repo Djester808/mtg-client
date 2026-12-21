@@ -1,0 +1,33 @@
+@use '../../../styles/controls' as *;
+
+:host {
+  @include ctl-label;
+  display: block;
+  min-width: 0;
+  container: color-mode / inline-size;
+}
+
+[role='radiogroup'] {
+  @include ctl-segmented;
+  width: 100%;
+
+  > button {
+    padding-inline: var(--ctl-pad-x-tight);
+  }
+}
+
+@container color-mode (width < 32ch) {
+  [role='radiogroup'] {
+    @include ctl-segmented-stacked;
+  }
+}
+
+small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: center;
+}

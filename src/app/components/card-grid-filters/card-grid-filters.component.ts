@@ -1,3 +1,4 @@
+import { ColorMode } from '../../utils/color-filter';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -153,6 +154,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Input() offline = false;
   @Input() total = 0;
   @Input() totalRows = 0;
+  @Input() grouped = false;
+  @Input() showColorMode = false;
 
   /**
    * The extra two also appear on a phone regardless: the bar sits one tap from the card
@@ -379,6 +382,11 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
     this.changed();
   }
 
+  setColorMode(mode: ColorMode): void {
+    this.filters.colorMode = mode;
+    this.changed();
+  }
+
   onToggleColor(code: string): void {
     this.filters.toggleColor(code);
     this.changed();
@@ -407,6 +415,18 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   /** The page's empty result: the token row's Clear all, then focus in the search box. */
   clearToSearch(): void {
     this.collectionFilters.clear(true);
+  }
+
+  includeColors(): void {
+    if (this.ownableTypes) this.collectionFilters.includeColors();
+    else {
+      this.setColorMode('includes');
+      this.focusSearch();
+    }
+  }
+
+  focusSearch(): void {
+    this.host.nativeElement.querySelector<HTMLInputElement>('.filter-input')?.focus();
   }
 
   pick(name: string): void {

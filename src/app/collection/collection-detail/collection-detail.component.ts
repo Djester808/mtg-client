@@ -389,7 +389,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * Present whenever a filter can be on: the bar is how filters are set. Absent in swap mode,
    * where Escape still reads it to leave Select.
    */
-  @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
+  @ViewChild(CardGridFiltersComponent) gridFilters?: CardGridFiltersComponent;
 
   /** The empty result's way back: the bar's own Clear all, so both stay one behaviour. */
   clearFilters(): void {

@@ -977,6 +977,26 @@ describe('CollectionDetailComponent — no matching cards', () => {
     };
   }
 
+  it('recovers The Chief Warg without losing the name search or Green', () => {
+    const warg = {
+      ...CARDS[0],
+      cardDetails: { ...CARDS[0].cardDetails!, name: 'The Chief Warg', colorIdentity: ['B', 'G'] },
+    };
+    show(TestBed.inject(MockStore), makeCollection([warg as CollectionCardDto]));
+    const filters = fixture.componentInstance.filters;
+    filters.colorMode = 'only';
+    const { el, empty } = render('Chief', [], ['G']);
+    const recover = empty?.querySelector<HTMLButtonElement>('.include-colors');
+    expect(recover?.textContent?.trim()).toBe('Show cards that include green');
+    recover!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.no-results')).toBeNull();
+    expect(el.querySelector('.card-wrap')).not.toBeNull();
+    expect(filters.query).toBe('Chief');
+    expect(el.querySelector('[aria-label="Remove Includes green"]')).not.toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.filters-trigger'));
+  });
+
   it('says the filters matched nothing and offers to clear them when only facets are set', () => {
     const { title, button } = render('', ['Instant'], ['G']);
     expect(title).toBe('No cards match these filters');

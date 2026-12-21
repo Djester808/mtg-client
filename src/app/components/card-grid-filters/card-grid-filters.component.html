@@ -114,6 +114,8 @@
       <app-filter-facets
         [colors]="colorChips"
         [activeColors]="filters.colors"
+        [colorMode]="showColorMode ? filters.colorMode : null"
+        (colorModeChange)="setColorMode($event)"
         (colorsToggled)="onToggleColor($event)"
         [rarities]="rarityChips"
         [activeRarities]="filters.rarities"
@@ -187,6 +189,7 @@
     [offline]="offline"
     [total]="total"
     [totalRows]="totalRows"
+    [grouped]="grouped"
     [languages]="languages"
     [sets]="setOptions"
     (opening)="menuOpen = false; suggOpen = false"

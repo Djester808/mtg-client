@@ -56,6 +56,11 @@ app-filter-chips {
 
 // Colours and rarities keep their natural width so they share the first line; types
 // take the full width and wrap into even rows beneath; CMC closes the block.
+app-color-mode {
+  flex: 1 1 100%;
+  max-width: 100%;
+}
+
 .fx-colors,
 .fx-rarities {
   flex: 0 1 auto;
@@ -142,7 +147,7 @@ app-filter-chips {
 
   // Collapsed: only the pill remains; every chip row goes. Desktop ignores the state
   // entirely — the pill is hidden there and the rows always show.
-  :host(.is-collapsed) :is(app-filter-chips, .fx-last) {
+  :host(.is-collapsed) :is(app-filter-chips, app-color-mode, .fx-last) {
     display: none;
   }
 }
@@ -170,6 +175,11 @@ app-filter-chips {
   .fx-types {
     order: 0;
     flex: 1 1 100%;
+  }
+
+  app-color-mode {
+    order: 1;
+    flex: 0 1 302px;
   }
 
   .fx-colors {

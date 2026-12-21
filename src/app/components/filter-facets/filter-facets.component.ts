@@ -1,3 +1,5 @@
+import { ColorMode } from '../../utils/color-filter';
+import { ColorModeComponent } from './color-mode.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -29,7 +31,7 @@ import { FilterChipsComponent, FilterChip } from '../filter-chips/filter-chips.c
 @Component({
   selector: 'app-filter-facets',
   standalone: true,
-  imports: [CommonModule, FilterChipsComponent],
+  imports: [CommonModule, FilterChipsComponent, ColorModeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <!-- Phone-only disclosure. Lives IN the component so every host collapses the same
@@ -55,6 +57,11 @@ import { FilterChipsComponent, FilterChip } from '../filter-chips/filter-chips.c
       [active]="activeColors"
       (toggled)="colorsToggled.emit($event)"
     ></app-filter-chips>
+    <app-color-mode
+      *ngIf="colors.length && colorMode"
+      [mode]="colorMode"
+      (modeChange)="colorModeChange.emit($event)"
+    />
     <app-filter-chips
       *ngIf="rarities.length"
       class="fx-rarities"
@@ -110,6 +117,8 @@ export class FilterFacetsComponent {
     );
   }
 
+  @Input() colorMode: ColorMode | null = null;
+  @Output() colorModeChange = new EventEmitter<ColorMode>();
   @Input() colors: FilterChip[] = [];
   @Input() rarities: FilterChip[] = [];
   @Input() types: FilterChip[] = [];

@@ -3,7 +3,7 @@
   <ng-content select="[toolsBar]" />
   <div class="tools-meta">
     <span class="meta-part"
-      >{{ valuation.copies | number }} {{ valuation.copies === 1 ? 'card' : 'cards' }}</span
+      >{{ valuation.copies | number }} {{ valuation.copies === 1 ? 'copy' : 'copies' }}</span
     >
     <span class="meta-part">
       <strong *ngIf="!preferences.state().hideCollectionValue; else hidden">{{

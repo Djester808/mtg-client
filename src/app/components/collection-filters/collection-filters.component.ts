@@ -1,3 +1,4 @@
+import { ColorModeComponent } from '../filter-facets/color-mode.component';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -38,6 +39,7 @@ import { fitTop } from '../../shared/menu-placement';
     BinderSearchComponent,
     FormsModule,
     FilterChipsComponent,
+    ColorModeComponent,
     LanguageOptionsPipe,
     ScrollEdgesDirective,
     SelectMenuComponent,
@@ -54,6 +56,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   @Input() offline = false;
   @Input() total = 0;
   @Input() totalRows = 0;
+  @Input() grouped = false;
   @Input() languages: CardLanguage[] | null = null;
   @Input() sets: SelectMenuOption[] | null = null;
   @Input() cards: CollectionCardDto[] | null = null;
@@ -134,6 +137,13 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
       this.typeList = [...offered, ...rest];
     }
     return this.typeList;
+  }
+
+  includeColors(): void {
+    this.filters.colorMode = 'includes';
+    this.apply();
+    this.trigger.nativeElement.focus();
+    this.cdr.markForCheck();
   }
 
   apply(): void {

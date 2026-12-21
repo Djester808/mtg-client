@@ -6,6 +6,18 @@ import { filterTokens } from './filter-tokens';
 import { BinderChoices } from './binder-choices';
 
 describe('Collection filter tokens', () => {
+  it('names a combined identity once and keeps Colorless independent', () => {
+    const filters = new CardFilters();
+    filters.colorMode = 'exactly';
+    for (const code of ['G', 'B', 'C']) filters.toggleColor(code);
+    const tokens = filterTokens(filters, null);
+    expect(tokens.map((t) => t.name)).toEqual(['Exactly black and green', 'Color: Colorless']);
+    expect(filters.includeColors).toBe('black and green');
+    tokens[0].remove();
+    expect([...filters.colors]).toEqual(['C']);
+    expect(filters.includeColors).toBe('');
+  });
+
   it('names every active facet and removes only that value', () => {
     const filters = new CardFilters();
     Object.assign(filters, {
@@ -30,7 +42,7 @@ describe('Collection filter tokens', () => {
     expect(tokens.map((t) => t.name)).toEqual([
       'Search: Bear',
       'Type: Artifact',
-      'Color: Green',
+      'Includes green',
       'Color: Colorless',
       'Rarity: Rare',
       'Mana value: 0',

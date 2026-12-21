@@ -113,6 +113,55 @@ function makeSpies() {
   return { gameApi, printings };
 }
 
+describe('Add Cards color mode', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [CardSearchPanelComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideNoopAnimations(),
+        provideMockStore(),
+        { provide: PrintingsService, useValue: new PrintingsStub() },
+      ],
+    }).compileComponents();
+  });
+
+  it('refreshes sets and search on mode changes, carries it to more pages and keeps commander picks legacy', fakeAsync(() => {
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(CardSearchPanelComponent);
+    fixture.componentInstance.toggleColor('G');
+    initComponent(fixture);
+    const check = (mode: string | null, more = false) => {
+      for (const path of more ? ['search'] : ['sets', 'search']) {
+        const req = http.expectOne((r) => r.url.endsWith('/cards/' + path));
+        expect(req.request.params.get('q')).toContain('c:g');
+        expect(req.request.params.get('colorMode')).toBe(mode);
+        if (path === 'search')
+          expect(req.request.params.get('offset')).toBe(
+            more ? String(fixture.componentInstance.PAGE_SIZE) : '0',
+          );
+        req.flush([]);
+      }
+    };
+    check('includes');
+    fixture.detectChanges();
+    const options = fixture.nativeElement.querySelectorAll('[aria-label="Color matching"] button');
+    expect(options.length).toBe(3);
+    options[2].click();
+    tick(400);
+    check('exactly');
+    fixture.componentInstance.loadMore();
+    check('exactly', true);
+    fixture.componentRef.setInput('commanderFilter', true);
+    fixture.detectChanges();
+    tick(400);
+    check(null);
+    expect(fixture.nativeElement.querySelector('[aria-label="Color matching"]')).toBeNull();
+    http.verify();
+  }));
+});
+
 /** Init component inside fakeAsync, flush the initial empty-query debounce. */
 function initComponent(fixture: ComponentFixture<CardSearchPanelComponent>): void {
   fixture.detectChanges(); // triggers ngOnInit inside fakeAsync zone

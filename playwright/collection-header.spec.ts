@@ -144,7 +144,7 @@ test.describe('collection header on a desktop', () => {
     expect(unlabelled.map((c) => c.name)).toEqual(['Set a cover image', 'Hide collection value']);
     // The dots are drawn by the stylesheet, so the line reads as its three parts.
     await expect(page.locator('app-collection-tools .meta-part')).toHaveText([
-      '2 cards',
+      '2 copies',
       '$0.32',
       '1 of 2 copies priced',
     ]);
@@ -182,7 +182,7 @@ test.describe('collection header on a desktop', () => {
     const shown = page.getByRole('button', { name: 'Show collection value' });
     await expect(shown).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('app-collection-tools .meta-part')).toHaveText([
-      '2 cards',
+      '2 copies',
       'Value hidden',
     ]);
     await page.mouse.move(0, 0);

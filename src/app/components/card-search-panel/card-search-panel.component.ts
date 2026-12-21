@@ -1,3 +1,4 @@
+import { ColorMode } from '../../utils/color-filter';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CopyLanguagePickerComponent } from '../copy-language-picker/copy-language-picker.component';
 import { CardGridFilterService } from '../../services/card-grid-filter.service';
@@ -432,16 +433,33 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       this.closePreview();
   }
 
+  private lastColorMode?: ColorMode;
+
+  private get searchColorMode(): ColorMode | undefined {
+    return this.commanderFilter || !this.selectedColors.size ? undefined : this.filters.colorMode;
+  }
+
+  setColorMode(mode: ColorMode): void {
+    this.filters.colorMode = mode;
+    this.filterChange$.next();
+    this.cdr.markForCheck();
+  }
+
   ngOnInit(): void {
     this.loadSearchHistory();
     // Load sets (filtered by current non-set query)
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
       .pipe(
         debounceTime(350),
-        map(([text]) => this.buildNonSetQuery(text ?? '')),
-        distinctUntilChanged(),
-        switchMap((q) =>
-          this.api.getSets(q || undefined).pipe(catchError(() => of<SetSummaryDto[]>([]))),
+        map(([text]) => ({
+          q: this.buildNonSetQuery(text ?? ''),
+          colorMode: this.searchColorMode,
+        })),
+        distinctUntilChanged((a, b) => a.q === b.q && a.colorMode === b.colorMode),
+        switchMap(({ q, colorMode }) =>
+          this.api
+            .getSets(q || undefined, colorMode)
+            .pipe(catchError(() => of<SetSummaryDto[]>([]))),
         ),
         takeUntil(this.destroy$),
       )
@@ -456,6 +474,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         debounceTime(350),
         map(([text]) => ({
           query: this.buildQuery(text ?? ''),
+          colorMode: this.searchColorMode,
           sortBy: this.sortBy,
           sortDir: this.sortDir,
           matchCase: this.matchCase,
@@ -466,6 +485,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         distinctUntilChanged(
           (a, b) =>
             a.query === b.query &&
+            a.colorMode === b.colorMode &&
             a.sortBy === b.sortBy &&
             a.sortDir === b.sortDir &&
             a.matchCase === b.matchCase &&
@@ -473,7 +493,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
             a.useRegex === b.useRegex &&
             a.attempt === b.attempt,
         ),
-        switchMap(({ query, sortBy, sortDir, matchCase, matchWord, useRegex }) => {
+        switchMap(({ query, colorMode, sortBy, sortDir, matchCase, matchWord, useRegex }) => {
           this.resetPageRequests();
           this.searchError = null;
           if (!query.trim()) {
@@ -490,9 +510,20 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           this.searched = true;
           this.currentOffset = 0;
           this.lastQuery = query;
+          this.lastColorMode = colorMode;
           this.cdr.markForCheck();
           return this.api
-            .searchCards(query, this.PAGE_SIZE, 0, sortBy, sortDir, matchCase, matchWord, useRegex)
+            .searchCards(
+              query,
+              this.PAGE_SIZE,
+              0,
+              sortBy,
+              sortDir,
+              matchCase,
+              matchWord,
+              useRegex,
+              colorMode,
+            )
             .pipe(
               catchError((err: unknown) => {
                 this.searchError = searchFailure(err);
@@ -534,6 +565,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
               this.matchCase,
               this.matchWord,
               this.useRegex,
+              this.lastColorMode,
             )
             .pipe(
               takeUntil(this.pageReset$),

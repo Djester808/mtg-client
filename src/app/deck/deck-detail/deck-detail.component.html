@@ -525,8 +525,10 @@
            had, where free view is a canvas and the bar stayed off it. `available` narrows
            the chips to what the deck holds, which is also desktop-only: see `offered()`. -->
       <app-card-grid-filters
+        #gridFilters
         class="filter-bar"
         [class.cgf-stacked]="viewMode !== 'free'"
+        [showColorMode]="true"
         [filters]="filters"
         [suggestions]="filterSuggestions"
         [showQuery]="isPhone || viewMode !== 'free'"
@@ -745,19 +747,37 @@
         "
       >
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
-        <p class="empty-title">No cards yet</p>
-        <p class="empty-sub" *ngIf="activeBoard === 'main'">
-          Click "Add Cards" to search and add cards to your deck.
-        </p>
-        <p class="empty-sub" *ngIf="activeBoard === 'side'">
-          Switch to the Sideboard tab in the search panel to add cards here.
-        </p>
-        <p class="empty-sub" *ngIf="activeBoard === 'maybe'">
-          Switch to the Maybeboard tab in the search panel to add cards here.
-        </p>
-        <button class="add-btn-primary" appNeedsConnection (click)="toggleSearchPanel()">
-          + Add Cards
-        </button>
+        @if (filters.hasAny && boardCards(deck).length) {
+          <p class="empty-title">No cards match these filters</p>
+          @if (filters.includeColors; as colors) {
+            <button type="button" class="include-colors" (click)="gridFilters.includeColors()">
+              Show cards that include {{ colors }}
+            </button>
+          } @else {
+            <p class="empty-sub">{{ filters.filterHint }}</p>
+          }
+          <button
+            type="button"
+            class="include-colors"
+            (click)="gridFilters.onClear(); gridFilters.focusSearch()"
+          >
+            Clear all filters
+          </button>
+        } @else {
+          <p class="empty-title">No cards yet</p>
+          <p class="empty-sub" *ngIf="activeBoard === 'main'">
+            Click "Add Cards" to search and add cards to your deck.
+          </p>
+          <p class="empty-sub" *ngIf="activeBoard === 'side'">
+            Switch to the Sideboard tab in the search panel to add cards here.
+          </p>
+          <p class="empty-sub" *ngIf="activeBoard === 'maybe'">
+            Switch to the Maybeboard tab in the search panel to add cards here.
+          </p>
+          <button class="add-btn-primary" appNeedsConnection (click)="toggleSearchPanel()">
+            + Add Cards
+          </button>
+        }
       </div>
 
       <!-- CMC / Type / Name groups (list + visual + stack) -->

@@ -41,6 +41,26 @@ describe('Collection filters in the binder', () => {
   });
   afterEach(() => http.verify());
 
+  it('shows the selected mode, updates the token and describes each rule', () => {
+    expand();
+    click('[title=Green]');
+    const radios = all('[aria-label="Color matching"] [role=radio]');
+    expect(radios.map((r) => r.textContent?.trim())).toEqual(['Includes', 'Only', 'Exactly']);
+    for (const [i, note] of [
+      'Every picked color, plus any others.',
+      'Any of your colors, no others.',
+      'All your colors, no others.',
+    ].entries()) {
+      radios[i].click();
+      fixture.detectChanges();
+      expect(radios.map((r) => r.tabIndex)).toEqual(radios.map((_, j) => Number(i === j) - 1));
+      expect(query('.filter-token').textContent?.trim()).toBe(
+        radios[i].textContent?.trim() + ' green',
+      );
+      expect(query('.facets').textContent).toContain(note);
+    }
+  });
+
   it('offers the first eight distinct names with their real thumbnail, cost and set', () => {
     const card = (name: string, setCode = 'm10') => ({
       cardDetails: { name, setCode, manaCost: '{1}{R}', imageUriSmall: '/assets/favicon.ico' },
@@ -93,13 +113,17 @@ describe('Collection filters in the binder', () => {
     fixture.componentInstance.changed.subscribe(() => changed++);
     expand();
     expect(document.activeElement).toBe(query('header button'));
-    expect(query('[role=status]').textContent).toContain('Showing 125 of 200 cards');
+    expect(query('[role=status]').textContent?.replace(/\s+/g, ' ')).toContain(
+      'Showing 125 of 200 printings',
+    );
     expect(all('[data-chips=types] button').map((el) => el.textContent?.trim())).toEqual([
       'Creature',
       'Enchantment',
     ]);
     input('total', 0);
-    expect(query('[role=status]').textContent).toContain('Showing 0 of 200 cards');
+    expect(query('[role=status]').textContent?.replace(/\s+/g, ' ')).toContain(
+      'Showing 0 of 200 printings',
+    );
     http.expectNone(endpoint);
     click('[title=Creature]');
     click('[title=Green]');
@@ -110,7 +134,7 @@ describe('Collection filters in the binder', () => {
     expect(all('[aria-pressed=true]').length).toBe(4);
     click('header button');
     expect(document.activeElement).toBe(query('.filters-trigger'));
-    click('[aria-label="Remove Color: Green"]');
+    click('[aria-label="Remove Includes green"]');
     expect(filters.colors.size).toBe(0);
     expect(document.activeElement).toBe(query('[aria-label="Remove Rarity: Mythic"]'));
     expand();
@@ -321,7 +345,7 @@ describe('Collection filters in the binder', () => {
     expect(document.activeElement).toBe(trigger);
     expect(query('.binder-panel').matches(':popover-open')).toBeFalse();
     const first = query('.filter-token');
-    click('[aria-label="Remove Color: Green"]');
+    click('[aria-label="Remove Includes green"]');
     expect(document.activeElement).toBe(first);
   });
 
