@@ -312,8 +312,18 @@
                   <ng-template #facetsOnly>
                     <p class="empty-title">No cards match these filters</p>
                   </ng-template>
-                  <p class="empty-sub">Remove a filter above, or clear them all.</p>
-                  <button type="button" class="no-results-clear" (click)="clearFilters()">
+                  @if (filters.includeColors; as colors) {
+                    <button
+                      type="button"
+                      class="empty-action"
+                      (click)="gridFilters?.includeColors()"
+                    >
+                      Show cards that include {{ colors }}
+                    </button>
+                  } @else {
+                    <p class="empty-sub">{{ filters.filterHint }}</p>
+                  }
+                  <button type="button" class="empty-action" (click)="clearFilters()">
                     Clear all filters
                   </button>
                 </ng-container>
@@ -322,7 +332,7 @@
                     No cards match <ng-container *ngTemplateOutlet="quotedSearch"></ng-container>
                   </p>
                   <p class="empty-sub">Check the spelling, or clear the search.</p>
-                  <button type="button" class="no-results-clear" (click)="clearFilters()">
+                  <button type="button" class="empty-action" (click)="clearFilters()">
                     Clear search
                   </button>
                 </ng-template>
@@ -388,11 +398,9 @@
             <span class="side-list-title">Collection</span>
             <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
           </div>
-          <span class="side-list-count"
-            >{{ col.pageData?.totalRows ?? col.cards.length }} card{{
-              (col.pageData?.totalRows ?? col.cards.length) !== 1 ? 's' : ''
-            }}</span
-          >
+          <span class="side-list-count">
+            {{ totalCopies() | number }} {{ totalCopies() === 1 ? 'card' : 'cards' }}
+          </span>
         </div>
       </app-card-side-list>
     </ng-container>
@@ -502,8 +510,8 @@
     [ownableTypes]="true"
     [binderId]="col.id"
     [offline]="offline()"
-    [total]="col.pageData?.total ?? filteredCards(col).length"
-    [totalRows]="col.pageData?.totalRows ?? col.cards.length"
+    [matchingCopies]="col.pageData?.matchingCopies"
+    [copies]="totalCopies()"
     [languages]="languages$ | async"
     [setOptions]="setFilterOptions(col)"
     [binderCards]="col.cards"

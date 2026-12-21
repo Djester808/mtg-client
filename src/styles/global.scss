@@ -1582,6 +1582,15 @@ app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row)
   }
 }
 
+.empty-action {
+  @include ctl-button;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  padding-block: 4px;
+}
+
 // ---- app-card-search-panel (lifted out of the component sheet) ----
 //
 // Scoped by the host element, so behaviour is unchanged; it simply no longer
@@ -1878,6 +1887,38 @@ app-card-search-panel {
   }
 
   // ---- Filter section -----------------------------------------
+
+  // Let tall filters scroll away. At large text leave room for the count,
+  // a full 220px-wide card and the list padding, or the whole pane on a phone.
+  &.is-open:has(app-color-mode) {
+    overflow-y: auto;
+
+    .panel-body {
+      min-height: calc(3 * var(--ctl-h));
+    }
+
+    :root[data-large-text] &.is-board {
+      .panel-body {
+        min-height: clamp(5 * var(--ctl-h), 100%, 440px);
+      }
+
+      @include upto($bp-phone) {
+        // The printing and add controls move below the name at large text.
+        .result-row-main {
+          flex-wrap: wrap;
+        }
+
+        .result-info {
+          flex-basis: 60%;
+        }
+
+        .result-name {
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+      }
+    }
+  }
 
   .panel-filters {
     padding: 6px 16px 8px;
@@ -2200,6 +2241,18 @@ app-card-search-panel {
     font-size: calc(13px * var(--text-scale, 1));
     color: var(--text-dim);
     font-style: italic;
+  }
+
+  .search-empty {
+    color: var(--text-secondary);
+    font-style: normal;
+    overflow-y: auto;
+    flex-shrink: 1;
+
+    .empty-action {
+      display: block;
+      margin: 8px auto 0;
+    }
   }
 
   .search-spinner {

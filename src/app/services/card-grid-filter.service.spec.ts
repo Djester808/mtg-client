@@ -1,5 +1,6 @@
+import { CollectionQueryState } from './collection-query-state';
 import { CardGridFilterService, CardGroupMode } from './card-grid-filter.service';
-import { CardFilterState, EMPTY_FILTER } from '../models/card-filters';
+import { CardFilters, CardFilterState, EMPTY_FILTER } from '../models/card-filters';
 import { CollectionCardDto, CardType, ManaColor } from '../models/card.models';
 
 function card(over: Partial<CollectionCardDto> = {}, details: Record<string, unknown> = {}) {
@@ -38,6 +39,34 @@ function labels(svc: CardGridFilterService, cards: CollectionCardDto[], mode: Ca
 describe('CardGridFilterService', () => {
   let svc: CardGridFilterService;
   beforeEach(() => (svc = new CardGridFilterService()));
+
+  it('changes deck results and the binder request when just the mode changes', () => {
+    const f = new CardFilters();
+    const queries = new CollectionQueryState();
+    const rows = [card({}, { name: 'The Chief Warg', colorIdentity: ['B', 'G'] })];
+    f.toggleColor('G');
+    const request = () => queries.from(f.toState(), false);
+    expect(svc.apply(rows, f.toState())).toEqual(rows);
+    expect(request()).toEqual(jasmine.objectContaining({ colors: ['G'], colorMode: 'includes' }));
+    f.colorMode = 'only';
+    expect(svc.apply(rows, f.toState())).toEqual([]);
+    f.toggleColor('R');
+    f.toggleColor('B');
+    expect(svc.apply(rows, f.toState())).toEqual(rows);
+    f.colorMode = 'exactly';
+    expect(svc.apply(rows, f.toState())).toEqual([]);
+    expect(request()).toEqual(jasmine.objectContaining({ colorMode: 'exactly' }));
+    f.clearFilters();
+    expect(JSON.stringify(request())).not.toContain('colorMode');
+    f.toggleColor('B');
+    expect(svc.apply(rows, f.toState())).toEqual(rows);
+  });
+
+  it('treats a missing color identity as colorless', () => {
+    const row = card({}, { colorIdentity: undefined });
+    expect(svc.matches(row, state({ colorMode: 'only', colors: new Set(['C']) }))).toBeTrue();
+    expect(svc.matches(row, state({ colorMode: 'includes', colors: new Set(['G']) }))).toBeFalse();
+  });
 
   it('sorts and groups etched-only rows by the etched price', () => {
     const etched = card(

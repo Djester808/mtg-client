@@ -265,6 +265,21 @@ describe('CollectionDetailComponent — header', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('counts all finishes in Build without page data and uses the full valuation on a page', () => {
+    const store = TestBed.inject(MockStore);
+    const row = makeCollectionCard({ quantity: 2, quantityFoil: 1, quantityEtched: 2 });
+    show(store, makeCollection([row]));
+    fixture.componentInstance.toggleSwapMode();
+    fixture.detectChanges();
+    const count = () => label(el.querySelector('.side-list-count')!);
+    expect(count()).toBe('5 cards');
+    const page = pagedCollection([]);
+    page.pageData!.valuation.copies = 1;
+    show(store, page);
+    fixture.detectChanges();
+    expect(count()).toBe('1 card');
+  });
+
   it('lays the header out as back, cover, title, then Insights, Import, Export, Scan and Add cards', () => {
     const header = el.querySelector('.detail-header')!;
     const buttons = Array.from(header.querySelectorAll('button')).filter(
@@ -1006,6 +1021,26 @@ describe('CollectionDetailComponent — no matching cards', () => {
       button: empty?.querySelector<HTMLButtonElement>('button'),
     };
   }
+
+  it('recovers The Chief Warg without losing the name search or Green', () => {
+    const warg = {
+      ...CARDS[0],
+      cardDetails: { ...CARDS[0].cardDetails!, name: 'The Chief Warg', colorIdentity: ['B', 'G'] },
+    };
+    show(TestBed.inject(MockStore), makeCollection([warg as CollectionCardDto]));
+    const filters = fixture.componentInstance.filters;
+    filters.colorMode = 'only';
+    const { el, empty } = render('Chief', [], ['G']);
+    const recover = empty?.querySelector<HTMLButtonElement>('.empty-action');
+    expect(recover?.textContent?.trim()).toBe('Show cards that include green');
+    recover!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.no-results')).toBeNull();
+    expect(el.querySelector('.card-wrap')).not.toBeNull();
+    expect(filters.query).toBe('Chief');
+    expect(el.querySelector('[aria-label="Remove Includes green"]')).not.toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.filters-trigger'));
+  });
 
   it('says the filters matched nothing and offers to clear them when only facets are set', () => {
     const { title, button } = render('', ['Instant'], ['G']);

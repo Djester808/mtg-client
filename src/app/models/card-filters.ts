@@ -1,3 +1,6 @@
+import { COLOR_CHIPS } from '../components/filter-chips/filter-chip-sets';
+import { ColorMode } from '../utils/color-filter';
+
 export type SortBy = 'name' | 'cmc' | 'set' | 'rarity' | 'price' | 'quantity' | 'added';
 export type SortDir = 'asc' | 'desc';
 
@@ -17,6 +20,7 @@ export interface CardFilterState {
   matchWord?: boolean;
   regex?: boolean;
   query: string;
+  colorMode?: ColorMode;
   colors: ReadonlySet<string>;
   types: ReadonlySet<string>;
   rarities: ReadonlySet<string>;
@@ -51,6 +55,12 @@ export const EMPTY_FILTER: CardFilterState = {
  * collection row carries its printing's rarity, so the grid filters on it like any other.
  */
 export class CardFilters {
+  colorMode: ColorMode;
+
+  constructor(private readonly defaultMode: ColorMode = 'includes') {
+    this.colorMode = defaultMode;
+  }
+
   location = '';
   finish = '';
   condition = '';
@@ -74,8 +84,37 @@ export class CardFilters {
     else bag.add(value);
   }
 
+  private colorNames = '';
+
+  get colorLabel(): string {
+    return this.colorMode[0].toUpperCase() + this.colorMode.slice(1) + ' ' + this.colorNames;
+  }
+
+  get includeColors(): string {
+    return this.colorMode === 'includes' ? '' : this.colorNames;
+  }
+
+  get filterHint(): string {
+    if (this.colors.size) return 'Try removing a color filter.';
+    if (this.types.size) return 'Try removing a card type.';
+    if (this.rarities.size) return 'Try removing a rarity.';
+    if (this.set) return 'Try searching all sets.';
+    if (this.cmc) return 'Try another mana value.';
+    if (this.finish) return 'Try all finishes.';
+    if (this.condition) return 'Try all conditions.';
+    if (this.language) return 'Try all languages.';
+    if (this.tag) return 'Try removing the tag.';
+    if (this.location) return 'Try all locations.';
+    if (this.duplicatesOnly) return 'Try turning off Duplicates only.';
+    return 'Try a shorter search.';
+  }
+
   toggleColor(code: string): void {
     CardFilters.toggleIn(this.colors, code);
+    const names = COLOR_CHIPS.filter(
+      (chip) => chip.code !== 'C' && chip.code !== 'M' && this.colors.has(chip.code),
+    ).map((chip) => chip.title!.toLowerCase());
+    this.colorNames = new Intl.ListFormat('en').format(names);
   }
 
   toggleType(type: string): void {
@@ -121,7 +160,9 @@ export class CardFilters {
     this.matchWord = false;
     this.regex = false;
     this.query = '';
+    this.colorMode = this.defaultMode;
     this.colors.clear();
+    this.colorNames = '';
     this.types.clear();
     this.rarities.clear();
     this.cmc = null;
@@ -162,6 +203,7 @@ export class CardFilters {
       matchWord: this.matchWord,
       regex: this.regex,
       query: this.query,
+      ...(this.colors.size && { colorMode: this.colorMode }),
       colors: this.colors,
       types: this.types,
       rarities: this.rarities,
