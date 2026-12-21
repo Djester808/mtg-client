@@ -1,6 +1,5 @@
 import {
   closesDrawer,
-  DECK_DRAWERS,
   DeckDrawer,
   focusIsInDrawer,
   returnFocusFromDrawer,
@@ -42,13 +41,9 @@ describe('deck drawer focus', () => {
   const ALL: DeckDrawer[] = ['stats', 'commander', 'mana', 'suggest', 'refine'];
 
   describe('returnFocusFromDrawer', () => {
-    for (const drawer of ALL)
-      it(`${drawer}: focuses the button that opened it`, () => {
-        returnFocusFromDrawer(host, drawer);
-        expect(document.activeElement).toBe(q(DECK_DRAWERS[drawer].opener));
-      });
-
-    it('names a different button for every drawer', () => {
+    // Read by the title the user sees, not through DECK_DRAWERS: a test that looked the opener up
+    // in the map would pass with a drawer mapped to the wrong button.
+    it('focuses the button that opened each drawer', () => {
       const openers = ALL.map((drawer) => {
         returnFocusFromDrawer(host, drawer);
         return (document.activeElement as HTMLElement).title;

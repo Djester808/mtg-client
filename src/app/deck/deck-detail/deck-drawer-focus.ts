@@ -9,7 +9,7 @@
 export type DeckDrawer = 'stats' | 'commander' | 'mana' | 'suggest' | 'refine';
 
 /** Each drawer's element on the page and the toolbar button that opens it. */
-export const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; opener: string }>> = {
+const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; opener: string }>> = {
   stats: { region: '.side-panel', opener: '.tool-btn[title="Stats"]' },
   commander: { region: '.side-panel', opener: '.tool-btn--cmdr' },
   mana: { region: '.mana-panel-wrap', opener: '.tool-btn--mana' },
