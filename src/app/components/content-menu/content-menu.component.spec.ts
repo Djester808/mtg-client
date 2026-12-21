@@ -74,26 +74,21 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
 
   // MtgEngine#732: the trigger is a control like the buttons beside it, `--ctl-h` on each side
   // (36 px with a mouse, 44 px on touch and on a phone), not a fixed 44 px tap target.
-  describe('the trigger size', () => {
+  // The token is set here because CI's headless Chrome reports no mouse, so it would read 44 px
+  // there; playwright/content-menu-trigger.spec.ts measures a real mouse and a real touch screen.
+  it('is a square of the control height, 36 px or 44 px', () => {
     const root = document.documentElement;
-    afterEach(() => root.style.removeProperty('--ctl-h'));
-
     const box = () => trigger().getBoundingClientRect();
-
-    it('is the 36 px mouse control height on a wide screen with a mouse', () => {
+    try {
       create('Post');
-      expect(root.clientWidth).toBeGreaterThanOrEqual(640);
-      expect(getComputedStyle(root).getPropertyValue('--ctl-h').trim()).toBe('36px');
-      expect(box().height).toBe(36);
-      expect(box().width).toBe(36);
-    });
-
-    it('grows to the 44 px touch target when the control height does', () => {
-      root.style.setProperty('--ctl-h', '44px');
-      create('Comment');
-      expect(box().height).toBe(44);
-      expect(box().width).toBe(44);
-    });
+      for (const size of [36, 44]) {
+        root.style.setProperty('--ctl-h', `${size}px`);
+        expect(box().height).toBe(size);
+        expect(box().width).toBe(size);
+      }
+    } finally {
+      root.style.removeProperty('--ctl-h');
+    }
   });
 
   it('offers no hide on a profile, and Unblock once the player is blocked', () => {
