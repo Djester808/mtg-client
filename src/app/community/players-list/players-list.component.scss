@@ -1,5 +1,6 @@
 // Three levels to src/ — this component sits at app/community/players-list/.
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/layers';
 
 .pl-shell {
   min-height: 100vh;
@@ -12,7 +13,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: layers.local(0);
 }
 
 .bg-orb {
@@ -40,7 +41,7 @@
 
 .pl-content {
   position: relative;
-  z-index: 1;
+  z-index: layers.local(1);
   max-width: 1200px;
   margin: 0 auto;
   padding: 40px 24px;

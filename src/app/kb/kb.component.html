@@ -1,5 +1,5 @@
 <div class="relative flex flex-col h-full bg-void overflow-hidden">
-  <div class="absolute inset-0 pointer-events-none -z-[1]">
+  <div class="kb-bg absolute inset-0 pointer-events-none">
     <div class="bg-orb orb-1"></div>
     <div class="bg-orb orb-2"></div>
     <div class="bg-grid pointer-events-none"></div>
@@ -7,7 +7,7 @@
 
   <!-- Top bar -->
   <header
-    class="relative z-[1] flex items-center gap-4 px-6 py-3.5 border-b border-solid border-dim bg-[rgba(8,8,8,0.7)] backdrop-blur-[8px] shrink-0"
+    class="kb-top relative flex items-center gap-4 px-6 py-3.5 border-b border-solid border-dim bg-[rgba(8,8,8,0.7)] backdrop-blur-[8px] shrink-0"
   >
     <button
       class="back-btn bg-transparent border border-solid border-subtle rounded-[7px] text-parchment-muted font-display text-[length:calc(10px*var(--text-scale,1))] tracking-[0.1em] px-3 py-1.5 cursor-pointer whitespace-nowrap transition-all duration-[180ms] hover:border-gold hover:text-gold"
@@ -44,7 +44,7 @@
        detail pane on a 375px phone, and 39px of that after padding — body text wrapped to
        one word per line. -->
   <div
-    class="kb-body relative z-[1] grid flex-1 min-h-0"
+    class="kb-body relative grid flex-1 min-h-0"
     [class.has-selection]="!!selected"
     *ngIf="!loading && !failed; else notReady"
   >

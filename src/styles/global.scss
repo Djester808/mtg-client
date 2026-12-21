@@ -8,6 +8,7 @@
 @use 'controls' as *;
 @use 'filter-bar' as *;
 @use 'detail-page' as *;
+@use 'layers';
 @use 'list-row' as *;
 @use 'safe-area' as *;
 @tailwind components;
@@ -553,6 +554,22 @@ body.is-dragging-card * {
  */
 @include ctl-keyframes;
 
+// Layers for elements whose own styles cannot read _layers.scss: the skip link is styled in
+// app.component.ts's plain-CSS `styles`, and the two ghosts are made in TypeScript.
+.skip-link {
+  z-index: layers.$z-skip-link;
+}
+
+// An add-to-deck flight (shared/fly-card.ts): over a dialog and a card modal raised over it.
+.fly-card-ghost {
+  z-index: layers.$z-flight;
+}
+
+// A card picked up on the deck board (deck-detail startDragGhost / the reorder drag).
+.drag-ghost {
+  z-index: layers.$z-drag;
+}
+
 .app-menu {
   background: var(--bg-surface);
   border: 1px solid var(--border-lit);
@@ -561,7 +578,7 @@ body.is-dragging-card * {
   max-height: 300px;
   overflow-y: auto;
   overflow-x: hidden;
-  z-index: 400;
+  z-index: layers.$z-drawer;
   transform-origin: top center;
   @include ctl-popover-motion;
   scrollbar-width: thin;
@@ -639,7 +656,7 @@ body.is-dragging-card * {
     position: absolute;
     top: var(--count-tab-on-card);
     left: 0;
-    z-index: 5;
+    z-index: layers.local(5);
   }
 
   &:has(:focus-visible) > .tile-count {
@@ -660,7 +677,7 @@ body.is-dragging-card * {
 .card-info-panel {
   position: absolute;
   inset: 0;
-  z-index: 200;
+  z-index: layers.$z-popover;
   background: rgba(8, 8, 10, 0.92);
   padding: 10px 8px;
   display: flex;
@@ -909,7 +926,7 @@ body.is-dragging-card * {
   display: flex;
   overflow: hidden;
   position: relative;
-  z-index: 1;
+  z-index: layers.local(1);
 }
 
 // ---- Grid area -------------------------------------------
@@ -1400,7 +1417,7 @@ app-card-grid-filters.ctl-panel {
           content: '';
           position: absolute;
           inset: var(--round-inset);
-          z-index: -1;
+          z-index: layers.local(-1);
           box-sizing: border-box;
           border: 2px solid transparent;
           border-radius: 50%;
@@ -1568,7 +1585,7 @@ app-card-search-panel {
         width: auto;
         min-width: 0;
         max-width: none;
-        z-index: 400;
+        z-index: layers.$z-drawer;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
         // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
@@ -1835,7 +1852,7 @@ app-card-search-panel {
     // Same trap as the phone sheets: the child's z-index is spent in its parent's context,
     // so raise the parent.
     position: relative;
-    z-index: 1;
+    z-index: layers.local(1);
   }
 
   // Each row is one band of chips (or the set picker), centred in the panel — including
@@ -1996,7 +2013,7 @@ app-card-search-panel {
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-    z-index: 200;
+    z-index: layers.$z-popover;
     overflow: hidden;
 
     &.is-up {
@@ -2234,7 +2251,7 @@ app-card-search-panel {
     transition:
       color 0.15s,
       border-color 0.15s;
-    z-index: 2;
+    z-index: layers.local(2);
     &.is-flipped {
       color: var(--accent-text);
       border-color: var(--gold);
@@ -2831,7 +2848,8 @@ app-deck-detail {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.7);
-    z-index: 2000;
+    // The dialog layer, so toasts and what opens over a dialog stay above it (it was 2000).
+    z-index: layers.$z-dialog;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2943,7 +2961,7 @@ app-deck-detail {
     display: flex;
     overflow: hidden;
     position: relative;
-    z-index: 3;
+    z-index: layers.local(3);
   }
 
   // ---- Groups area (left) ----------------------------------
@@ -3182,7 +3200,7 @@ app-deck-detail {
   .groups-list:not(.is-drag-live) .visual-card:hover,
   .groups-list .visual-card.has-info,
   .groups-list .visual-card:has(:focus-visible) {
-    z-index: 300 !important;
+    z-index: layers.$z-stack-peek !important;
   }
 
   // Keyboard focus lifts a card the same way; :focus-visible, so a mouse click on a strip
@@ -3190,7 +3208,7 @@ app-deck-detail {
   .groups-list.is-free .free-card:not(.is-dragging):hover,
   .groups-list.is-free .free-card.has-info,
   .groups-list.is-free .free-card:has(:focus-visible) {
-    z-index: 300 !important;
+    z-index: layers.$z-stack-peek !important;
   }
 
   .groups-area.is-text.is-visual .cmc-group {
@@ -3667,7 +3685,7 @@ app-deck-detail {
     background: rgba(184, 0, 224, 0.07);
     border-radius: 3px;
     pointer-events: none;
-    z-index: 50;
+    z-index: layers.local(50);
   }
 
   .col-insert-line {
@@ -3749,7 +3767,7 @@ app-deck-detail {
     width: 6px;
     height: 100%;
     cursor: col-resize;
-    z-index: 20;
+    z-index: layers.local(20);
     border-radius: 3px;
     transition: background 0.15s;
 
@@ -3944,7 +3962,7 @@ app-deck-detail {
         line-height: 1;
         color: rgba(220, 38, 38, 0.5);
         animation: banned-icon-pulse 2s ease-in-out infinite;
-        z-index: 20;
+        z-index: layers.local(20);
         pointer-events: none;
       }
     }
@@ -3957,7 +3975,7 @@ app-deck-detail {
         inset: 0;
         background: rgba(230, 120, 0, 0.4);
         pointer-events: none;
-        z-index: 10;
+        z-index: layers.local(10);
       }
     }
     &.violation-color-id {
@@ -3969,7 +3987,7 @@ app-deck-detail {
         inset: 0;
         background: rgba(129, 140, 248, 0.3);
         pointer-events: none;
-        z-index: 10;
+        z-index: layers.local(10);
       }
     }
     &.violation-both {
@@ -3981,7 +3999,7 @@ app-deck-detail {
         inset: 0;
         background: rgba(140, 0, 200, 0.4);
         pointer-events: none;
-        z-index: 10;
+        z-index: layers.local(10);
       }
     }
     &.is-game-changer {
@@ -4003,18 +4021,18 @@ app-deck-detail {
         0 0 50px rgba(240, 192, 64, 0.9),
         0 0 90px rgba(220, 160, 40, 0.6);
       animation: gc-icon-pulse 2s ease-in-out infinite;
-      z-index: 20;
+      z-index: layers.local(20);
       pointer-events: none;
     }
     &.is-selected-card {
       outline: 2px solid rgba(184, 0, 224, 0.75);
       outline-offset: 1px;
       box-shadow: 0 0 8px rgba(184, 0, 224, 0.3);
-      z-index: 999 !important;
+      z-index: layers.$z-stack-lift !important;
     }
     &:hover {
       box-shadow: 0 0 0 2px rgba(184, 0, 224, 0.5);
-      z-index: 999 !important;
+      z-index: layers.$z-stack-lift !important;
     }
 
     .ct-art {
@@ -4028,7 +4046,7 @@ app-deck-detail {
       overflow: visible;
       &:hover {
         box-shadow: none;
-        z-index: 999 !important;
+        z-index: layers.$z-stack-lift !important;
       }
       &:hover .ct-art {
         box-shadow:
@@ -4284,7 +4302,7 @@ app-deck-detail {
     }
 
     &:hover {
-      z-index: 999 !important;
+      z-index: layers.$z-stack-lift !important;
       transform: translateY(-3px);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
@@ -4303,7 +4321,7 @@ app-deck-detail {
       position: absolute;
       inset: 0;
       pointer-events: none;
-      z-index: 10;
+      z-index: layers.local(10);
     }
     &.violation-banned {
       outline: 2px solid #dc2626;
@@ -4322,7 +4340,7 @@ app-deck-detail {
           0 0 20px rgba(255, 80, 80, 1),
           0 0 50px rgba(220, 38, 38, 0.9),
           0 0 90px rgba(180, 20, 20, 0.6);
-        z-index: 20;
+        z-index: layers.local(20);
         pointer-events: none;
       }
     }
@@ -4363,7 +4381,7 @@ app-deck-detail {
         0 0 50px rgba(240, 192, 64, 0.9),
         0 0 90px rgba(220, 160, 40, 0.6);
       animation: gc-icon-pulse 2s ease-in-out infinite;
-      z-index: 20;
+      z-index: layers.local(20);
       pointer-events: none;
     }
 
@@ -4381,7 +4399,7 @@ app-deck-detail {
       height: 2px;
       background: var(--gold);
       border-radius: 1px;
-      z-index: 1000;
+      z-index: layers.$z-stack-drop;
       pointer-events: none;
     }
 
@@ -4398,7 +4416,7 @@ app-deck-detail {
       }
 
       &:hover {
-        z-index: 999 !important;
+        z-index: layers.$z-stack-lift !important;
         .ct-art {
           box-shadow:
             0 0 0 2px rgba(184, 0, 224, 0.5),
@@ -4523,7 +4541,7 @@ app-deck-detail {
         inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
-        z-index: 400;
+        z-index: layers.$z-drawer;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
         // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
@@ -4570,7 +4588,7 @@ app-deck-detail {
         inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
-        z-index: 400;
+        z-index: layers.$z-drawer;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
         // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
@@ -4613,7 +4631,7 @@ app-deck-detail {
         inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
-        z-index: 400;
+        z-index: layers.$z-drawer;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
         // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
@@ -4659,7 +4677,7 @@ app-deck-detail {
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 2;
+    z-index: layers.local(2);
     transform: translateX(100%);
     transition:
       transform var(--dur-sheet) var(--ease-drawer),
@@ -4685,7 +4703,7 @@ app-deck-detail {
         inset: var(--nav-top) 0 0;
         width: auto;
         max-width: none;
-        z-index: 400;
+        z-index: layers.$z-drawer;
         border-left: none;
         box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
         // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
@@ -4913,10 +4931,13 @@ app-deck-detail {
 
   // ---- Unsaved layout modal --------------------------------
 
+  // The deck's Reset Layout and Unsaved Layout alertdialogs. On the screen and on the dialog
+  // layer, like every other modal: absolute at 200 they were centred in the page box and drawn
+  // under the navbar, which stayed lit and live beside an `aria-modal` dialog (MtgEngine#706).
   .unsaved-backdrop {
-    position: absolute;
+    position: fixed;
     inset: 0;
-    z-index: 200;
+    z-index: layers.$z-dialog;
     background: rgba(0, 0, 0, 0.6);
     display: flex;
     align-items: center;
@@ -5065,7 +5086,7 @@ app-deck-detail {
     min-width: 150px;
     max-height: 320px;
     overflow-y: auto;
-    z-index: 200;
+    z-index: layers.$z-popover;
     animation: menu-in 0.1s ease;
   }
 
@@ -5113,7 +5134,7 @@ app-deck-detail {
 
   .validation-bar {
     position: relative;
-    z-index: 50;
+    z-index: layers.local(50);
     flex-shrink: 0;
     display: flex;
     flex-direction: row;
@@ -5254,7 +5275,7 @@ app-deck-detail {
   .board-row {
     position: sticky;
     top: 0;
-    z-index: 360;
+    z-index: layers.$z-filter-panel;
     // Same phantom token the filter bar had: `--bg-base` is defined nowhere, so this
     // always fell back to a shade off the page it sits on.
     background: var(--bg-void, #0a0a0a);
@@ -5556,7 +5577,7 @@ app-deck-detail {
     min-width: 260px;
     max-height: 320px;
     overflow-y: auto;
-    z-index: 300;
+    z-index: layers.$z-picker;
     animation: menu-in 0.12s ease;
 
     &::-webkit-scrollbar {
@@ -5863,7 +5884,7 @@ app-deck-detail {
   .bracket-info-overlay {
     position: fixed;
     inset: 0;
-    z-index: 199;
+    z-index: layers.$z-popover-catcher;
   }
 
   // ---- Violation detail panel ------------------------------------
@@ -5871,7 +5892,7 @@ app-deck-detail {
   .violation-overlay {
     position: fixed;
     inset: 0;
-    z-index: 99;
+    z-index: layers.$z-panel-catcher;
   }
 
   .violation-panel {
@@ -5879,7 +5900,7 @@ app-deck-detail {
     top: 100%;
     left: 0;
     right: 0;
-    z-index: 100;
+    z-index: layers.$z-page-panel;
     background: rgba(10, 10, 18, 0.97);
     border-bottom: 1px solid var(--border-dim);
     backdrop-filter: blur(12px);
@@ -6509,7 +6530,7 @@ app-deck-detail {
   // Zoom-scaled with the art, like the count pills.
   bottom: calc(6px * var(--card-zoom, 1));
   right: calc(6px * var(--card-zoom, 1));
-  z-index: 300;
+  z-index: layers.$z-tile-flip;
   background: rgba(0, 0, 0, 0.78);
   border: 1.5px solid var(--border-lit);
   border-radius: calc(6px * var(--card-zoom, 1));
@@ -6838,7 +6859,7 @@ app-collection-detail .card-tile {
   // a sheet is open the body takes the higher layer instead. Direct children only: the
   // side panel has its own `.is-open` sections nested inside it.
   app-deck-detail .detail-body:has(> .is-open) {
-    z-index: 61;
+    z-index: layers.$z-page-header-open;
   }
 
   // Header, reordered for a phone: the deck NAME owns row one (it was squeezed to a
