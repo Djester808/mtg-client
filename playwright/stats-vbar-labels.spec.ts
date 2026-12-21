@@ -191,7 +191,7 @@ test('deck stats: every chart title, label and count is at least 12 px times the
   await sweep(page, {
     widths: [375, 1280],
     scales: [1, 2],
-    each: async ({ scale, where }) => {
+    each: async ({ scale = 1, where }) => {
       const small = await page
         .locator(`.stats-section .curve-header, .stats-section app-stats-chart, ${MANA_CURVE}`)
         .evaluateAll((roots, floor) => {
