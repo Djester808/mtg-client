@@ -228,12 +228,11 @@ small {
   margin: -4px;
 }
 .filter-tokens button {
-  min-height: 28px;
+  // The shared control height: 36 px with a mouse, 44 px on touch and on a phone-width screen
+  // (`--ctl-h`), as every other button in this bar (MtgEngine#710).
+  min-height: var(--ctl-h);
   flex: none;
   white-space: nowrap;
-  @include touch {
-    min-height: var(--ctl-h);
-  }
 }
 .filter-token {
   animation: token-in 200ms var(--ease-out);
