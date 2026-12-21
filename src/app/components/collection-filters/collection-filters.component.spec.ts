@@ -36,10 +36,21 @@ describe('Collection filters in the binder', () => {
     fixture = TestBed.createComponent(CollectionFiltersComponent);
     fixture.componentRef.setInput('filters', filters);
     fixture.componentRef.setInput('binderId', 'binder');
-    fixture.componentRef.setInput('totalRows', 200);
-    input('total', 125);
+    fixture.componentRef.setInput('copies', 200);
+    input('matchingCopies', 125);
   });
   afterEach(() => http.verify());
+
+  it('shows only the total for an older page, and counts a single matching card', () => {
+    input('copies', 5);
+    input('matchingCopies', undefined);
+    expand();
+    const count = () => query('[role=status]').textContent?.trim().replace(/\s+/g, ' ');
+    expect(count()).toBe('5 cards');
+    input('copies', 1);
+    input('matchingCopies', 1);
+    expect(count()).toBe('Showing 1 of 1 card');
+  });
 
   it('shows the selected mode, updates the token and describes each rule', () => {
     expand();
@@ -116,15 +127,15 @@ describe('Collection filters in the binder', () => {
     expand();
     expect(document.activeElement).toBe(query('header button'));
     expect(query('[role=status]').textContent?.replace(/\s+/g, ' ')).toContain(
-      'Showing 125 of 200 printings',
+      'Showing 125 of 200 cards',
     );
     expect(all('[data-chips=types] button').map((el) => el.textContent?.trim())).toEqual([
       'Creature',
       'Enchantment',
     ]);
-    input('total', 0);
+    input('matchingCopies', 0);
     expect(query('[role=status]').textContent?.replace(/\s+/g, ' ')).toContain(
-      'Showing 0 of 200 printings',
+      'Showing 0 of 200 cards',
     );
     http.expectNone(endpoint);
     click('[title=Creature]');
@@ -172,7 +183,7 @@ describe('Collection filters in the binder', () => {
 
   it('lists an active type the binder choices do not include, after the choices', () => {
     filters.toggleType('Plane');
-    input('total', 126);
+    input('matchingCopies', 126);
     click('.filters-trigger');
     http.expectOne(endpoint).flush({ types: ['Creature'], tags: [] });
     fixture.detectChanges();

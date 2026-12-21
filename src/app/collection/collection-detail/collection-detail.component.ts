@@ -6,7 +6,7 @@ import { VirtualContentDirective } from '../../shared/virtual-content.directive'
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { isTouchTap } from '../../shared/touch-tap';
-import { inject, Signal } from '@angular/core';
+import { computed, inject, Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CollectionSetMenuService } from './collection-set-menu.service';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
@@ -191,6 +191,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     else this.refreshDetails(id);
   }
   readonly collection: Signal<CollectionDetailDto | null>;
+  readonly totalCopies = computed(() => {
+    const col = this.collection();
+    return (
+      col?.pageData?.valuation.copies ?? col?.cards.reduce((n, row) => n + finishTotal(row), 0) ?? 0
+    );
+  });
   /** This collection's own load: whether it is in flight and why it failed, if it did. */
   load$!: Observable<CollectionDetailLoad>;
   /** Why the server refused the last filter query (a 400 past a limit, or a 429), or ''. */

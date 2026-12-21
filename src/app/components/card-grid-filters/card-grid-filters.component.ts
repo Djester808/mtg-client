@@ -152,9 +152,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Input() languages: CardLanguage[] | null = null;
   @Input() binderId = '';
   @Input() offline = false;
-  @Input() total = 0;
-  @Input() totalRows = 0;
-  @Input() grouped = false;
+  @Input() matchingCopies?: number | null;
+  @Input() copies = 0;
   @Input() showColorMode = false;
 
   /**

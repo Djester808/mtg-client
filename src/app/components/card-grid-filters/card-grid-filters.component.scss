@@ -577,6 +577,12 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
 }
 
 @container (max-width: 1439px) {
+  // The three mode labels need the same room at the reader's text size.
+  .cgf-clusters:has(app-color-mode) {
+    width: min(92vw, calc(460px * var(--text-scale, 1)));
+    max-width: none;
+  }
+
   // A real final flex item preserves scroll room after the last disclosure control.
   .cgf-clusters::after {
     content: '';

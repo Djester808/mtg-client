@@ -49,23 +49,26 @@ import { FilterChipsComponent, FilterChip } from '../filter-chips/filter-chips.c
         <i class="bi" [class.bi-chevron-up]="!collapsed" [class.bi-chevron-down]="collapsed"></i>
       </span>
     </button>
-    <app-filter-chips
-      *ngIf="colors.length"
-      class="fx-colors"
-      data-chips="colors"
-      [chips]="colors"
-      [active]="activeColors"
-      (toggled)="colorsToggled.emit($event)"
-    ></app-filter-chips>
-    <app-color-mode
-      *ngIf="colors.length && colorMode"
-      [mode]="colorMode"
-      (modeChange)="colorModeChange.emit($event)"
-    />
+    <div *ngIf="colors.length" class="fx-color-group">
+      <app-filter-chips
+        class="fx-colors"
+        data-chips="colors"
+        [toggleable]="true"
+        [chips]="colors"
+        [active]="activeColors"
+        (toggled)="colorsToggled.emit($event)"
+      ></app-filter-chips>
+      <app-color-mode
+        *ngIf="colorMode"
+        [mode]="colorMode"
+        (modeChange)="colorModeChange.emit($event)"
+      />
+    </div>
     <app-filter-chips
       *ngIf="rarities.length"
       class="fx-rarities"
       data-chips="rarities"
+      [toggleable]="true"
       [chips]="rarities"
       [active]="activeRarities"
       (toggled)="raritiesToggled.emit($event)"
@@ -74,6 +77,7 @@ import { FilterChipsComponent, FilterChip } from '../filter-chips/filter-chips.c
       *ngIf="types.length"
       class="fx-types"
       data-chips="types"
+      [toggleable]="true"
       [chips]="types"
       [active]="activeTypes"
       (toggled)="typesToggled.emit($event)"

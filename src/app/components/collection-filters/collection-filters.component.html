@@ -198,12 +198,10 @@
     <div class="footer-actions">
       <button type="button" [disabled]="!tokens.length" (click)="clear()">Clear all filters</button>
       <span role="status">
-        @if (grouped) {
-          Showing {{ total | number }} card {{ total === 1 ? 'name' : 'names' }}
-        } @else {
-          Showing {{ total | number }} of {{ totalRows | number }}
-          {{ totalRows === 1 ? 'printing' : 'printings' }}
+        @if (matchingCopies != null) {
+          Showing {{ matchingCopies | number }} of
         }
+        {{ copies | number }} {{ copies === 1 ? 'card' : 'cards' }}
       </span>
     </div>
   </footer>

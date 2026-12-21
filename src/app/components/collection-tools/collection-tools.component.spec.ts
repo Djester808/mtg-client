@@ -116,28 +116,28 @@ describe('Collection value and exports', () => {
   it('counts copies, not rows: the count is the same figure the priced part ends with', () => {
     const f = setup();
     // Two rows, four copies (2 + 1 foil, 1 unpriced).
-    expect(meta(f)).toBe('4 copies · $11.00 [eye] · 3 of 4 copies priced');
+    expect(meta(f)).toBe('4 cards · $11.00 [eye] · 3 of 4 copies priced');
     // MtgEngine#428: 12 rows, one of them 9,999 Islands.
     page(f, 12, { value: 245.84, priced: 27, copies: 10033 });
-    expect(meta(f)).toBe('10,033 copies · $245.84 [eye] · 27 of 10,033 copies priced');
+    expect(meta(f)).toBe('10,033 cards · $245.84 [eye] · 27 of 10,033 copies priced');
     f.destroy();
   });
 
-  it('says "1 copy" and "1 of 1 copy priced" for a one-copy binder', () => {
+  it('says "1 card" and "1 of 1 copy priced" for a one-copy binder', () => {
     const f = setup();
     page(f, 1, { value: 0.82, priced: 1, copies: 1 });
-    expect(meta(f)).toBe('1 copy · $0.82 [eye] · 1 of 1 copy priced');
+    expect(meta(f)).toBe('1 card · $0.82 [eye] · 1 of 1 copy priced');
     page(f, 1, { value: 0, priced: 0, copies: 1 });
-    expect(meta(f)).toBe('1 copy · $0.00 [eye] · 0 of 1 copy priced');
+    expect(meta(f)).toBe('1 card · $0.00 [eye] · 0 of 1 copy priced');
     page(f, 2, { value: 1, priced: 1, copies: 2 });
-    expect(meta(f)).toBe('2 copies · $1.00 [eye] · 1 of 2 copies priced');
+    expect(meta(f)).toBe('2 cards · $1.00 [eye] · 1 of 2 copies priced');
     f.destroy();
   });
 
   it('leaves the priced part off an empty binder', () => {
     const f = setup();
     page(f, 0, { value: 0, priced: 0, copies: 0 });
-    expect(meta(f)).toBe('0 copies · $0.00 [eye]');
+    expect(meta(f)).toBe('0 cards · $0.00 [eye]');
     f.destroy();
   });
 
@@ -206,7 +206,7 @@ describe('Collection value and exports', () => {
     expect(eye.getAttribute('aria-label')).toBe('Hide collection value');
     eye.click();
     f.detectChanges();
-    expect(meta(f)).toBe('4 copies · Value hidden [eye]');
+    expect(meta(f)).toBe('4 cards · Value hidden [eye]');
     expect(eye.getAttribute('aria-pressed')).toBe('true');
     expect(eye.getAttribute('aria-label')).toBe('Show collection value');
     f.destroy();

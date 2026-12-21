@@ -217,7 +217,7 @@
     @if (!commanderFilter && filters.includeColors) {
       <button
         type="button"
-        class="include-colors"
+        class="empty-action"
         (click)="setColorMode('includes'); searchField.focus()"
       >
         Show cards that include {{ filters.includeColors }}

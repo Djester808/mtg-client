@@ -11,6 +11,9 @@ const COLORLESS = 'C';
 const MULTICOLOR = 'M';
 
 /**
+ * This rule also lives in the API's ColorFilter.cs. Both implementations run
+ * the same color-cases.json tests, so change them together.
+ *
  * @param colorIdentity the card's colour identity, in any casing
  * @param selection the lit pips: any of W/U/B/R/G plus the pseudo-pips C and M
  */

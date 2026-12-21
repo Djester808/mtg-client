@@ -750,7 +750,7 @@
         @if (filters.hasAny && boardCards(deck).length) {
           <p class="empty-title">No cards match these filters</p>
           @if (filters.includeColors; as colors) {
-            <button type="button" class="include-colors" (click)="gridFilters.includeColors()">
+            <button type="button" class="empty-action" (click)="gridFilters.includeColors()">
               Show cards that include {{ colors }}
             </button>
           } @else {
@@ -758,7 +758,7 @@
           }
           <button
             type="button"
-            class="include-colors"
+            class="empty-action"
             (click)="gridFilters.onClear(); gridFilters.focusSearch()"
           >
             Clear all filters

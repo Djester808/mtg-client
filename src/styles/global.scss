@@ -1574,7 +1574,7 @@ app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row)
   }
 }
 
-.include-colors {
+.empty-action {
   @include ctl-button;
   max-width: 100%;
   white-space: normal;
@@ -1880,12 +1880,35 @@ app-card-search-panel {
 
   // ---- Filter section -----------------------------------------
 
-  // When large text stacks the color modes, keep the results reachable below the filters.
+  // Let tall filters scroll away. At large text leave room for the count,
+  // a full 220px-wide card and the list padding, or the whole pane on a phone.
   &.is-open:has(app-color-mode) {
     overflow-y: auto;
 
     .panel-body {
       min-height: calc(3 * var(--ctl-h));
+    }
+
+    :root[data-large-text] &.is-board {
+      .panel-body {
+        min-height: clamp(5 * var(--ctl-h), 100%, 440px);
+      }
+
+      @include upto($bp-phone) {
+        // The printing and add controls move below the name at large text.
+        .result-row-main {
+          flex-wrap: wrap;
+        }
+
+        .result-info {
+          flex-basis: 60%;
+        }
+
+        .result-name {
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+      }
     }
   }
 
@@ -2218,7 +2241,7 @@ app-card-search-panel {
     overflow-y: auto;
     flex-shrink: 1;
 
-    .include-colors {
+    .empty-action {
       display: block;
       margin: 8px auto 0;
     }

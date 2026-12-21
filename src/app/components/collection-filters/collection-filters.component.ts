@@ -54,9 +54,8 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) filters!: CardFilters;
   @Input() binderId = '';
   @Input() offline = false;
-  @Input() total = 0;
-  @Input() totalRows = 0;
-  @Input() grouped = false;
+  @Input() matchingCopies?: number | null;
+  @Input() copies = 0;
   @Input() languages: CardLanguage[] | null = null;
   @Input() sets: SelectMenuOption[] | null = null;
   @Input() cards: CollectionCardDto[] | null = null;

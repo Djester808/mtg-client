@@ -265,6 +265,21 @@ describe('CollectionDetailComponent — header', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('counts all finishes in Build without page data and uses the full valuation on a page', () => {
+    const store = TestBed.inject(MockStore);
+    const row = makeCollectionCard({ quantity: 2, quantityFoil: 1, quantityEtched: 2 });
+    show(store, makeCollection([row]));
+    fixture.componentInstance.toggleSwapMode();
+    fixture.detectChanges();
+    const count = () => label(el.querySelector('.side-list-count')!);
+    expect(count()).toBe('5 cards');
+    const page = pagedCollection([]);
+    page.pageData!.valuation.copies = 1;
+    show(store, page);
+    fixture.detectChanges();
+    expect(count()).toBe('1 card');
+  });
+
   it('lays the header out as back, cover, title, then Insights, Import, Export, Scan and Add cards', () => {
     const header = el.querySelector('.detail-header')!;
     const buttons = Array.from(header.querySelectorAll('button')).filter(
@@ -986,7 +1001,7 @@ describe('CollectionDetailComponent — no matching cards', () => {
     const filters = fixture.componentInstance.filters;
     filters.colorMode = 'only';
     const { el, empty } = render('Chief', [], ['G']);
-    const recover = empty?.querySelector<HTMLButtonElement>('.include-colors');
+    const recover = empty?.querySelector<HTMLButtonElement>('.empty-action');
     expect(recover?.textContent?.trim()).toBe('Show cards that include green');
     recover!.click();
     fixture.detectChanges();
