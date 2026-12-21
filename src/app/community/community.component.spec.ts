@@ -78,9 +78,16 @@ describe('CommunityComponent', () => {
   const offCentre = (strip: HTMLElement, tab: HTMLElement) =>
     tab.offsetLeft + tab.clientWidth / 2 - strip.scrollLeft - strip.clientWidth / 2;
 
-  it('centres the active tab once the strip pans', async () => {
-    // Drawn by the router, as the app draws it: a bare TestBed fixture runs the component's
-    // after-render work in the zone's tick before its first draw, when there is no strip yet.
+  /** Two frames: the strip's ResizeObserver reports a size change in the next one. */
+  const frames = () =>
+    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+
+  /**
+   * The strip on /c/players, drawn by the router as the app draws it: a bare TestBed fixture
+   * runs the component's after-render work in the zone's tick before its first draw, when
+   * there is no strip yet. Players, the last tab, is the active one.
+   */
+  async function routedStrip() {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -96,13 +103,62 @@ describe('CommunityComponent', () => {
     const harness = await RouterTestingHarness.create('/c/players');
     const strip: HTMLElement = harness.routeNativeElement!.querySelector('.community-tabs')!;
     const { tabs } = narrowStrip(strip);
-    const players = tabs[3];
+    return { strip, tabs, players: tabs[3] };
+  }
+
+  /** The strip changes width, as it does when a phone rotates or the text size changes. */
+  async function resizeStrip(strip: HTMLElement) {
+    strip.style.width = `${strip.clientWidth + 40}px`;
+    await frames();
+  }
+
+  it('centres the active tab once the strip pans', async () => {
+    const { strip, players } = await routedStrip();
     expect(players.classList).withContext('the active tab').toContain('active');
 
-    // The strip's ResizeObserver sees it become scrollable on the next frame.
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frames();
 
     expect(offCentre(strip, players)).toBeCloseTo(0, 0);
+  });
+
+  it('centres the active tab again when the strip resizes before the reader has moved it', async () => {
+    // MtgEngine#670: a text-size change or a rotation reflows the strip after the first
+    // centring, which would leave the active tab where the old widths put it.
+    const { strip, players } = await routedStrip();
+    await frames();
+    const before = strip.scrollLeft;
+
+    await resizeStrip(strip);
+
+    expect(strip.scrollLeft).withContext('the strip moved to the new centre').not.toBe(before);
+    expect(offCentre(strip, players)).toBeCloseTo(0, 0);
+  });
+
+  describe('once the reader moves the strip, a resize leaves it where they put it', () => {
+    const takeovers: [string, (strip: HTMLElement, tabs: HTMLElement[]) => void][] = [
+      ['a swipe', (strip) => strip.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }))],
+      ['a wheel turn', (strip) => strip.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))],
+      [
+        'a tap on a tab',
+        (_, tabs) => tabs[1].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })),
+      ],
+      ['keyboard focus on a tab', (_, tabs) => tabs[0].focus()],
+    ];
+
+    for (const [how, takeOver] of takeovers) {
+      it(`after ${how}`, async () => {
+        const { strip, tabs } = await routedStrip();
+        await frames();
+        expect(strip.scrollLeft).withContext('centred on Players at first').toBeGreaterThan(0);
+
+        takeOver(strip, tabs);
+        // Where the reader leaves it: the start of the strip, away from the active tab.
+        strip.scrollLeft = 0;
+        await resizeStrip(strip);
+
+        expect(strip.scrollLeft).toBe(0);
+      });
+    }
   });
 
   describe('keyboard focus on a strip that pans', () => {

@@ -30,7 +30,7 @@ export class CommunityComponent implements OnDestroy {
    * copy is how two fades drift apart.
    *
    * What stays here is the part that is genuinely this strip's own: bringing the active
-   * tab into view once.
+   * tab, and a focused one, into view.
    */
   private ro?: ResizeObserver;
 
@@ -59,9 +59,12 @@ export class CommunityComponent implements OnDestroy {
     if (!el) return;
 
     this.tryCentre();
-    // A swipe, a wheel turn or a tap on the strip hands the position to the reader.
+    // A swipe, a wheel turn or a tap on the strip hands the position to the reader. Passive,
+    // so a touch or wheel listener never holds the browser's scroll back while it runs.
     for (const type of ['touchstart', 'wheel', 'pointerdown']) {
-      el.addEventListener(type, () => (this.moved = true), { passive: true, once: true });
+      // mutation-gate equivalent `{}`: passive only stops a listener cancelling the scroll, and this one never calls preventDefault
+      // mutation-gate equivalent `false`: passive only stops a listener cancelling the scroll, and this one never calls preventDefault
+      el.addEventListener(type, () => (this.moved = true), { passive: true });
     }
 
     // The strip is not its final width on first paint — the icon font and the tab labels
@@ -74,7 +77,8 @@ export class CommunityComponent implements OnDestroy {
   }
 
   /**
-   * Bring the active tab into view, once, as soon as the strip is genuinely scrollable.
+   * Bring the active tab into view whenever the strip is genuinely scrollable, until the
+   * reader has moved it.
    *
    * scrollLeft is set directly rather than via scrollIntoView, which also scrolls every
    * scrollable ancestor and would jump the page body.

@@ -22,10 +22,15 @@
   // The tabs once ran off every phone, and scrolling them was the first fix and the wrong
   // one: a strip of peers that slices the first label to "TY DECKS" reads as a broken
   // layout no matter how well it scrolls. They are made to fit instead (no icons, and the
-  // longest label drops its redundant first word): the four fit from 320px at 100% text.
-  // Larger text cannot fit, so there the strip pans under its faded edge.
+  // longest label drops its redundant first word). At the 12px type floor the four fit at
+  // 320px at 100% text in the system faces (Segoe UI, Roboto, SF), and from 344px in DejaVu
+  // Sans, which is about 18% wider. Below that, and at larger text, the strip pans under its
+  // faded edge.
   @include upto($bp-nav) {
     padding: 0 8px;
+    // The tabs' own 4px sides space the labels 8px apart; a gap on top made it 10, off the
+    // 4/8 scale, and cost the 6px that keeps the strip from panning at 344px (MtgEngine#670).
+    gap: 0;
     overflow-x: auto;
     // On a phone the gutter lines the first tab's LABEL up with the page content below
     // it: 20 here plus the tab's own 4 is the 24px the titles, filter bar and cards all
@@ -93,10 +98,10 @@
       text-align: left;
     }
     // The type floor on the reader's text setting, not a rem on a small base: 0.66rem drew at
-    // 10.56px (MtgEngine#670). The four tabs fit at 375px at this size; at 320px and at larger
-    // text the strip pans under its fade.
+    // 10.56px (MtgEngine#670). Untracked, as `ctl-label` is: 0.03em cost 10px over the four
+    // labels, enough to make the strip pan at 344px.
     font-size: calc(var(--type-min) * var(--text-scale, 1));
-    letter-spacing: 0.03em;
+    letter-spacing: normal;
     // Tap target: the row is 44px tall including its padding.
     min-height: $tap-min;
 
