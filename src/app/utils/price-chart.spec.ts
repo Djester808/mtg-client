@@ -18,6 +18,23 @@ function point(
 }
 
 describe('price-chart', () => {
+  it('fits the collection plot and separates the enlarged price and date axes', () => {
+    const days = [point('2026-09-23', 1760), point('2026-11-06', 1890), point('2026-12-21', 2063)];
+    for (const width of [254, 780]) {
+      const chart = buildPriceChart(days, 'Value', width, 2, 310);
+      expect(chart.xTicks.map((t) => t.label)).toEqual([
+        formatDay(days[0].date),
+        formatDay(days[2].date),
+      ]);
+      expect(chart.plot.x).toBeGreaterThanOrEqual(8 + 6 * 0.64 * 24);
+      expect(chart.height - chart.plot.y - chart.plot.h).toBeGreaterThanOrEqual(2 * 24);
+      expect(chart.height).toBe(310);
+      expect(chart.yTicks[0].label).toBe('$1,700');
+      expect(chart.series[0].areaPath).toBeNull();
+      expect(chart.series[0].endLabel).toBeNull();
+    }
+  });
+
   it('marks an empty series as empty rather than drawing an axis', () => {
     expect(buildPriceChart([]).empty).toBeTrue();
     expect(buildPriceChart([point('2026-08-01', null)]).empty).toBeTrue();

@@ -1,12 +1,27 @@
 <ng-container *ngIf="data.length > 0; else noData">
   <!-- Horizontal bar chart -->
-  <div class="sc-bars" *ngIf="drawn === 'bar'">
+  <div class="sc-bars" [class.ranked]="insights" *ngIf="drawn === 'bar'">
     <div
       class="sc-bar-row"
       *ngFor="let d of data; let i = index; trackBy: trackEntry"
       [style.--i]="i"
+      [class.insight-mark]="insights"
+      [attr.role]="insights ? 'img' : null"
+      [attr.tabindex]="insights ? 0 : null"
+      [attr.aria-label]="insights ? marks[i].name : null"
+      (focus)="insights && active.set(d.label)"
+      (blur)="active.set(null)"
+      (pointerenter)="insights && active.set(d.label)"
+      (pointerleave)="active.set(null)"
+      (keydown.escape)="active.set(null)"
     >
-      <span class="sc-label" [title]="d.label">
+      <span class="sc-label" [attr.title]="insights ? null : d.label">
+        @if (d.setCode) {
+          <app-set-icon [setCode]="d.setCode" />
+        }
+        @for (symbol of d.symbols; track symbol) {
+          <i class="ms ms-cost ms-shadow ms-{{ symbol }}" aria-hidden="true"></i>
+        }
         <i *ngIf="d.manaSymbol" class="ms ms-cost ms-shadow" [ngClass]="'ms-' + d.manaSymbol"></i>
         <span *ngIf="!d.manaSymbol">{{ d.label }}</span>
       </span>
@@ -18,27 +33,54 @@
           [style.background]="color(i, d.color)"
         ></div>
       </div>
-      <span class="sc-val">{{ d.value }}</span>
+      <span class="sc-val">{{ insights ? marks[i].count : d.value }}</span>
+      @if (insights && active() === d.label) {
+        <div role="tooltip">{{ marks[i].name }}</div>
+      }
     </div>
   </div>
 
   <!-- Vertical bar chart -->
-  <div class="sc-vbars" *ngIf="drawn === 'vbar'" [class.sc-vbars--sideways]="sidewaysLabels">
+  <div
+    class="sc-vbars"
+    *ngIf="drawn === 'vbar'"
+    [class.sc-vbars--sideways]="sidewaysLabels && !insights"
+    [class.columns]="insights"
+  >
     <div
       class="sc-vbar-col"
       *ngFor="let d of data; let i = index; trackBy: trackEntry"
       [style.--i]="i"
+      [class.insight-mark]="insights"
+      [attr.role]="insights ? 'img' : null"
+      [attr.tabindex]="insights ? 0 : null"
+      [attr.aria-label]="insights ? marks[i].name : null"
+      (focus)="insights && active.set(d.label)"
+      (blur)="active.set(null)"
+      (pointerenter)="insights && active.set(d.label)"
+      (pointerleave)="active.set(null)"
+      (keydown.escape)="active.set(null)"
     >
-      <span class="sc-vbar-val">{{ d.value }}</span>
-      <div class="sc-vbar-track">
+      <span #value class="sc-vbar-val">{{ insights ? marks[i].count : d.value }}</span>
+      @if (insights && active() === d.label) {
+        <div
+          role="tooltip"
+          class="column-tip"
+          [style.--x.px]="value.offsetLeft + value.offsetWidth / 2"
+          [style.--y.px]="value.offsetTop"
+        >
+          {{ marks[i].name }}
+        </div>
+      }
+      <div class="sc-vbar-track" [style.--share]="insights ? d.value / max : null">
         <div
           *ngIf="d.value > 0"
           class="sc-vbar-fill"
-          [style.height.%]="barPct(d.value)"
+          [style.height.%]="insights ? 100 : barPct(d.value)"
           [style.background]="color(i, d.color)"
         ></div>
       </div>
-      <span class="sc-vbar-label" [title]="d.label">
+      <span class="sc-vbar-label" [attr.title]="insights ? null : d.label">
         <i *ngIf="d.manaSymbol" class="ms ms-cost ms-shadow" [ngClass]="'ms-' + d.manaSymbol"></i>
         <span *ngIf="!d.manaSymbol">{{ d.label }}</span>
       </span>

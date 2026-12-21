@@ -97,6 +97,8 @@
   <app-filter-facets
     [colors]="colorOptions"
     [activeColors]="selectedColors"
+    [colorMode]="commanderFilter ? null : filters.colorMode"
+    (colorModeChange)="setColorMode($event)"
     (colorsToggled)="toggleColor($event)"
     [rarities]="rarityOptions"
     [activeRarities]="selectedRarities"
@@ -212,6 +214,17 @@
 
   <div class="search-empty" *ngIf="!loading && searched && !searchError && results.length === 0">
     No cards found
+    @if (!commanderFilter && filters.includeColors) {
+      <button
+        type="button"
+        class="empty-action"
+        (click)="setColorMode('includes'); searchField.focus()"
+      >
+        Show cards that include {{ filters.includeColors }}
+      </button>
+    } @else if (!commanderFilter && hasFilters) {
+      {{ filters.filterHint }}
+    }
   </div>
 
   <div class="results-count" *ngIf="!loading && results.length > 0">

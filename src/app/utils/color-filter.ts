@@ -1,22 +1,6 @@
-/**
- * The one rule for "does this card match the selected colour pips".
- *
- * Colour filtering had grown four separate implementations that disagreed with each other:
- * the collection/deck grid matched *any* selected colour, the commander list required the
- * identity to contain *all* of them, the forum list matched any, and the server matched
- * any. So picking Red on the collection grid listed every Boros, Grixis and five-colour
- * card that merely contained red. This module is the single answer; every caller delegates
- * here, and the server's `CardQuery.MatchesColor` mirrors it for the search endpoint.
- *
- * The rule is **"within these colours"**: a card matches when its whole colour identity
- * fits inside the selection. Red alone gives mono-red; Red+White gives mono-red, mono-white
- * and Boros. That is the question a deck-builder is actually asking — "what can I play in
- * these colours" — and it is Scryfall's `id<=rw`.
- *
- * Note this reads **colour identity**, not casting cost, which is why a card with no red
- * pip in its cost but a red activated ability counts as red. Grouping by "Color" uses cast
- * pips instead, so the two can legitimately disagree about the same card.
- */
+/** Compare color identity (including abilities), never the casting cost. */
+export const COLOR_MODES = ['includes', 'only', 'exactly'] as const;
+export type ColorMode = (typeof COLOR_MODES)[number];
 
 const WUBRG = 'WUBRG';
 
@@ -27,39 +11,30 @@ const COLORLESS = 'C';
 const MULTICOLOR = 'M';
 
 /**
+ * This rule also lives in the API's ColorFilter.cs. Both implementations run
+ * the same color-cases.json tests, so change them together.
+ *
  * @param colorIdentity the card's colour identity, in any casing
  * @param selection the lit pips: any of W/U/B/R/G plus the pseudo-pips C and M
  */
 export function matchesColorSelection(
   colorIdentity: readonly string[],
   selection: ReadonlySet<string>,
+  mode: ColorMode = 'only',
 ): boolean {
   if (selection.size === 0) return true;
 
-  const identity = colorIdentity.map((c) => c.toUpperCase());
-  const colors = new Set([...selection].filter((c) => WUBRG.includes(c)));
-  const wantsMulti = selection.has(MULTICOLOR);
-  const wantsColorless = selection.has(COLORLESS);
+  if (!colorIdentity.length) return selection.has(COLORLESS);
+  const identity = new Set(colorIdentity.map((c) => c.toUpperCase()));
+  const multi = selection.has(MULTICOLOR);
+  if (multi && identity.size < 2) return false;
 
-  // Colourless widens rather than narrows: lighting C asks to *also* see the cards that
-  // belong to no colour, so it unions with the rest instead of competing with it. It has
-  // to be tested before the colour branch, which deliberately excludes empty identities.
-  if (wantsColorless && identity.length === 0) return true;
-
-  if (colors.size > 0) {
-    // The fix: every colour the card is must be one you asked for — not merely one of them.
-    // An empty identity is excluded here so that picking Red does not list every artifact;
-    // the C pip is how you ask for those.
-    const fits = identity.length > 0 && identity.every((c) => colors.has(c));
-    // M alongside colours reads as "the multicolour ones among these" — previously M
-    // silently discarded the colour pips entirely while leaving them lit.
-    return wantsMulti ? fits && identity.length >= 2 : fits;
-  }
-
-  if (wantsMulti) return identity.length >= 2;
-
-  // Only C was lit, and this card has a colour.
-  return false;
+  const colors = [...WUBRG].filter((c) => selection.has(c));
+  if (!colors.length) return multi;
+  if (mode === 'only') return [...identity].every((c) => selection.has(c));
+  return (
+    (mode === 'includes' || colors.length === identity.size) && colors.every((c) => identity.has(c))
+  );
 }
 
 /**

@@ -50,6 +50,7 @@ export interface EndLabel {
 }
 
 export interface AxisTick {
+  anchor?: 'start' | 'end';
   pos: number;
   label: string;
 }
@@ -154,8 +155,11 @@ export function buildPriceChart(
   usdLabel = 'Non-foil',
   width = DEFAULT_CHART_WIDTH,
   textScale = 1,
+  collectionHeight?: number,
 ): ChartModel {
   // Floor, not round: a viewBox wider than the box scales text below its css size.
+  const collection = collectionHeight != null;
+  const height = collectionHeight ?? HEIGHT;
   const WIDTH = Math.max(MIN_CHART_WIDTH, Math.floor(width));
   const plot = {
     x: PAD.left,
@@ -165,7 +169,7 @@ export function buildPriceChart(
   };
   const empty: ChartModel = {
     width: WIDTH,
-    height: HEIGHT,
+    height,
     plot,
     yTicks: [],
     xTicks: [],
@@ -198,10 +202,26 @@ export function buildPriceChart(
   }
   min = Math.max(0, min);
 
-  const step = niceStep(max - min, 4);
+  const step = collection ? Math.max(0.01, niceStep(max - min, 4)) : niceStep(max - min, 4);
   const axisMin = Math.max(0, Math.floor(min / step) * step);
   const axisMax = Math.ceil(max / step) * step;
   const span = axisMax - axisMin || 1;
+  const fontPx = LABEL_PX * textScale;
+  // The collection's latest value is above the plot. Give that right gutter back
+  // to the line, and leave a separate line below the last tick for the dates.
+  const tickLabel = (value: number) =>
+    collection
+      ? '$' + value.toLocaleString('en-US', { maximumFractionDigits: 2 })
+      : formatUsd(value);
+  if (collection) {
+    let longest = 0;
+    for (let v = axisMin; v <= axisMax + step / 2; v += step)
+      longest = Math.max(longest, tickLabel(v).length);
+    plot.x = Math.ceil(longest * LABEL_EM_PER_CHAR * fontPx) + 8;
+    plot.y = fontPx;
+    plot.w = WIDTH - plot.x - 8;
+    plot.h = height - plot.y - 2 * fontPx;
+  }
 
   // Time-based x so a gap in the daily snapshots reads as a gap, not as even spacing.
   const times = usable.map((p) => new Date(p.date).getTime());
@@ -251,11 +271,10 @@ export function buildPriceChart(
       areaPath,
       points: seriesPoints,
       end,
-      endLabel: endLabel(end, before),
+      endLabel: collection ? null : endLabel(end, before),
     };
   };
 
-  const fontPx = LABEL_PX * textScale;
   const endLabel = (end: ChartPoint, before: ChartPoint): EndLabel => {
     const text = formatUsd(end.value);
     const right = end.x + END_LABEL_GAP;
@@ -274,26 +293,32 @@ export function buildPriceChart(
 
   // A finish with no price on any day returns null and draws nothing: no empty line.
   const series = [
-    buildSeries('usd', usdLabel, SERIES_USD_COLOR, true),
+    buildSeries('usd', usdLabel, collection ? 'var(--accent)' : SERIES_USD_COLOR, !collection),
     buildSeries('usdFoil', 'Foil', SERIES_FOIL_COLOR, false),
     buildSeries('usdEtched', 'Etched', SERIES_ETCHED_COLOR, false),
   ].filter((s): s is ChartSeries => s !== null);
 
   const yTicks: AxisTick[] = [];
   for (let v = axisMin; v <= axisMax + step / 2; v += step) {
-    yTicks.push({ pos: yAt(v), label: formatUsd(v) });
+    yTicks.push({ pos: yAt(v), label: tickLabel(v) });
   }
 
   // First / middle / last — enough to orient. The middle label goes when the plot is too
   // narrow to hold three without them touching.
   const xTicks: AxisTick[] = [];
-  const roomForMiddle = plot.w >= 2 * MIN_X_LABEL_GAP;
+  const roomForMiddle = !collection && plot.w >= 2 * MIN_X_LABEL_GAP;
   // One captured day collapses to a single label through the Set below.
   const tickIdx = roomForMiddle
     ? [0, Math.floor((usable.length - 1) / 2), usable.length - 1]
     : [0, usable.length - 1];
   for (const i of [...new Set(tickIdx)]) {
-    xTicks.push({ pos: xAt(usable[i].date), label: formatDay(usable[i].date) });
+    const tick: AxisTick = { pos: xAt(usable[i].date), label: formatDay(usable[i].date) };
+    if (collection) {
+      tick.anchor = i === 0 ? 'start' : 'end';
+      // At large text the dates can use the gutter under the price labels too.
+      if (i === 0 && plot.w < 2 * MIN_X_LABEL_GAP * textScale) tick.pos = 2;
+    }
+    xTicks.push(tick);
   }
 
   const hoverSlots: HoverSlot[] = usable.map((p) => ({
@@ -312,7 +337,7 @@ export function buildPriceChart(
 
   return {
     width: WIDTH,
-    height: HEIGHT,
+    height,
     plot,
     yTicks,
     xTicks,

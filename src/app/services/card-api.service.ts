@@ -1,3 +1,4 @@
+import { ColorMode } from '../utils/color-filter';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -54,8 +55,9 @@ export class CardApiService {
     );
   }
 
-  getSets(filterQuery?: string): Observable<SetSummaryDto[]> {
+  getSets(filterQuery?: string, colorMode?: ColorMode): Observable<SetSummaryDto[]> {
     const params: Record<string, string> = {};
+    if (colorMode) params['colorMode'] = colorMode;
     if (filterQuery?.trim()) params['q'] = filterQuery.trim();
     return this.http.get<SetSummaryDto[]>(`${this.base}/cards/sets`, { params });
   }
@@ -135,9 +137,20 @@ export class CardApiService {
     matchCase = false,
     matchWord = false,
     useRegex = false,
+    colorMode?: ColorMode,
   ): Observable<CardDto[]> {
     return this.http.get<CardDto[]>(`${this.base}/cards/search`, {
-      params: { q: query, limit, offset, sortBy, sortDir, matchCase, matchWord, useRegex },
+      params: {
+        q: query,
+        limit,
+        offset,
+        sortBy,
+        sortDir,
+        matchCase,
+        matchWord,
+        useRegex,
+        ...(colorMode && { colorMode }),
+      },
     });
   }
 }

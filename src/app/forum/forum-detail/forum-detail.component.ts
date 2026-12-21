@@ -199,7 +199,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   // offered no filtering at all. It now runs the same CardGridFilterService the collection
   // and deck grids do, so a published deck can be searched and filtered like any other.
 
-  readonly filters = new CardFilters();
+  readonly filters = new CardFilters('only');
 
   /**
    * The public rows as the shared grid's row type. A published deck's rows have no owner

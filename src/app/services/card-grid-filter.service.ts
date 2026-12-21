@@ -233,6 +233,7 @@ export class CardGridFilterService {
       s.matchCase,
       s.matchWord,
       s.regex,
+      s.colorMode,
       [...s.colors].sort().join(''),
       [...s.types].sort().join('|'),
       [...s.rarities].sort().join('|'),
@@ -253,7 +254,7 @@ export class CardGridFilterService {
       (!s.duplicatesOnly || finishTotal(card) > 1) &&
       (!s.location || (card.storageLocationId ?? 'none') === s.location) &&
       (!s.set || d?.setCode?.toLowerCase() === s.set) &&
-      matchesColorSelection(d?.colorIdentity ?? [], s.colors) &&
+      matchesColorSelection(d?.colorIdentity ?? [], s.colors, s.colorMode) &&
       (s.types.size === 0 || (d?.cardTypes ?? []).some((t) => s.types.has(t))) &&
       // A printing with no rarity recorded never matches a rarity filter — it is
       // unknown, not common.

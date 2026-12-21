@@ -69,6 +69,13 @@ describe('PriceHistoryChartComponent table', () => {
     expect(headers(el)).toEqual(['Date', 'Non-foil']);
   });
 
+  it('groups thousands in the Insights table only', () => {
+    const points = [day('2026-12-01', { usd: 1943 })];
+    expect(firstRow(render(points))[1]).toBe('$1943');
+    fixture.componentRef.setInput('insights', true);
+    expect(firstRow(render(points))[1]).toBe('$1,943');
+  });
+
   it('adds etched and EUR foil columns when the printing has those prices', () => {
     const el = render([
       day('2026-12-01T00:00:00Z', { usd: 1, usdFoil: 2, usdEtched: 7.5, eurFoil: 3.25 }),

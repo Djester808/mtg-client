@@ -2305,7 +2305,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     result: CollectionCardDto[];
   } | null = null;
 
-  private boardCards(deck: DeckDetailDto): CollectionCardDto[] {
+  boardCards(deck: DeckDetailDto): CollectionCardDto[] {
     const board = this.activeBoard;
     const m = this.boardCardsMemo;
     if (m && m.deck === deck && m.board === board) return m.result;

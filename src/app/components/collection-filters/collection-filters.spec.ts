@@ -6,6 +6,44 @@ import { filterTokens } from './filter-tokens';
 import { BinderChoices } from './binder-choices';
 
 describe('Collection filter tokens', () => {
+  it('keeps green and Multicolor when the Colorless token is removed', () => {
+    const filters = new CardFilters();
+    for (const code of ['G', 'C', 'M']) filters.toggleColor(code);
+    const tokens = filterTokens(filters, null);
+    expect(tokens.map(({ name, symbol }) => ({ name, symbol }))).toEqual([
+      { name: 'Includes green', symbol: 'g' },
+      { name: 'Color: Colorless', symbol: 'c' },
+      { name: 'Color: Multicolor', symbol: 'multicolor' },
+    ]);
+    tokens[1].remove();
+    expect([...filters.colors]).toEqual(['G', 'M']);
+    expect(filterTokens(filters, null).map((t) => t.name)).toEqual([
+      'Includes green',
+      'Color: Multicolor',
+    ]);
+  });
+
+  it('combines red and green in one token without a single-color symbol', () => {
+    const filters = new CardFilters();
+    filters.toggleColor('G');
+    filters.toggleColor('R');
+    const tokens = filterTokens(filters, null);
+    expect(tokens.map((t) => t.name)).toEqual(['Includes red and green']);
+    expect(tokens[0].symbol).toBeUndefined();
+  });
+
+  it('names a combined identity once and keeps Colorless independent', () => {
+    const filters = new CardFilters();
+    filters.colorMode = 'exactly';
+    for (const code of ['G', 'B', 'C']) filters.toggleColor(code);
+    const tokens = filterTokens(filters, null);
+    expect(tokens.map((t) => t.name)).toEqual(['Exactly black and green', 'Color: Colorless']);
+    expect(filters.includeColors).toBe('black and green');
+    tokens[0].remove();
+    expect([...filters.colors]).toEqual(['C']);
+    expect(filters.includeColors).toBe('');
+  });
+
   it('names every active facet and removes only that value', () => {
     const filters = new CardFilters();
     Object.assign(filters, {
@@ -30,7 +68,7 @@ describe('Collection filter tokens', () => {
     expect(tokens.map((t) => t.name)).toEqual([
       'Search: Bear',
       'Type: Artifact',
-      'Color: Green',
+      'Includes green',
       'Color: Colorless',
       'Rarity: Rare',
       'Mana value: 0',

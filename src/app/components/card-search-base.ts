@@ -168,9 +168,7 @@ export abstract class CardSearchBase {
   // ---- Filter toggles ----
 
   toggleColor(code: string): void {
-    this.selectedColors.has(code)
-      ? this.selectedColors.delete(code)
-      : this.selectedColors.add(code);
+    this.filters.toggleColor(code);
     this.filterChange$.next();
   }
 
@@ -237,14 +235,8 @@ export abstract class CardSearchBase {
   }
 
   clearFilters(): void {
-    this.selectedColors.clear();
-    this.selectedTypes.clear();
-    this.selectedRarities.clear();
-    this.selectedCmc = null;
-    this.activeSet = null;
+    this.filters.clear();
     this.setDropOpen = false;
-    this.sortBy = 'name';
-    this.sortDir = 'asc';
     this.matchCase = false;
     this.matchWord = false;
     this.useRegex = false;
@@ -265,10 +257,7 @@ export abstract class CardSearchBase {
     const parts: string[] = [];
     if (text.trim().length >= 2) parts.push(`(name:"${text.trim()}" or o:"${text.trim()}")`);
 
-    // One token carrying every lit pip, including C and M. The old form let M win over C
-    // win over the colours, so selecting "multicolour" plus red searched for *all*
-    // multicolour cards while leaving the red pip lit. The server parses the combination
-    // and applies the same "within these colours" rule the grids use.
+    // The pips share one token. Add Cards passes the comparison separately.
     const colorToken = colorSelectionToken(this.selectedColors);
     if (colorToken) parts.push(colorToken);
 

@@ -43,6 +43,10 @@
     // in two others (5% of pixels, caught by verify-same.js, invisible until zoomed). A
     // promoted layer is always snapped to the device grid.
     transform: translateZ(0);
+
+    &:has(app-color-mode) {
+      width: 100%;
+    }
   }
 }
 
@@ -56,6 +60,32 @@ app-filter-chips {
 
 // Colours and rarities keep their natural width so they share the first line; types
 // take the full width and wrap into even rows beneath; CMC closes the block.
+.fx-color-group {
+  display: contents;
+
+  &:has(app-color-mode) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+
+    // Align with the segmented control (2px inset and 1px border), excluding its note.
+    .fx-colors {
+      display: flex;
+      align-items: center;
+      min-height: calc(var(--ctl-h) + 6px);
+    }
+  }
+}
+
+app-color-mode {
+  width: 36ch;
+  max-width: 100%;
+  text-align: center;
+}
+
 .fx-colors,
 .fx-rarities {
   flex: 0 1 auto;
@@ -142,7 +172,7 @@ app-filter-chips {
 
   // Collapsed: only the pill remains; every chip row goes. Desktop ignores the state
   // entirely — the pill is hidden there and the rows always show.
-  :host(.is-collapsed) :is(app-filter-chips, .fx-last) {
+  :host(.is-collapsed) :is(app-filter-chips, .fx-color-group, .fx-last) {
     display: none;
   }
 }
@@ -172,7 +202,9 @@ app-filter-chips {
     flex: 1 1 100%;
   }
 
-  .fx-colors {
+  .fx-color-group,
+  .fx-colors,
+  app-color-mode {
     order: 1;
   }
 
@@ -183,5 +215,17 @@ app-filter-chips {
   .fx-last {
     order: 3;
     flex: 0 1 auto;
+  }
+
+  // The mode's note hangs below the switch, so chips on that line centre on the switch alone.
+  :host:has(app-color-mode) {
+    align-items: flex-start;
+
+    .fx-rarities,
+    .fx-last {
+      display: flex;
+      align-items: center;
+      min-height: calc(var(--ctl-h) + 6px);
+    }
   }
 }

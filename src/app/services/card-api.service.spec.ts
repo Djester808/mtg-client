@@ -67,6 +67,24 @@ describe('CardApiService catalog contracts', () => {
     expect(req.request.params.get('useRegex')).toBe('true');
     req.flush([]);
   });
+  it('omits colorMode entirely from card and set searches without a mode', () => {
+    api.searchCards('c:g').subscribe();
+    api.getSets('c:g').subscribe();
+    for (const path of ['search', 'sets']) {
+      const req = http.expectOne((r) => r.url === '/api/cards/' + path);
+      expect(req.request.params.has('colorMode')).withContext(path).toBeFalse();
+      req.flush([]);
+    }
+  });
+  it('sends the chosen colorMode with card and set searches', () => {
+    api.searchCards('c:g', 20, 0, 'name', 'asc', false, false, false, 'exactly').subscribe();
+    api.getSets('c:g', 'exactly').subscribe();
+    for (const path of ['search', 'sets']) {
+      const req = http.expectOne((r) => r.url === '/api/cards/' + path);
+      expect(req.request.params.getAll('colorMode')).withContext(path).toEqual(['exactly']);
+      req.flush([]);
+    }
+  });
   it('retains the card scanner request independently of gameplay', () => {
     api.identifyCard('test-image').subscribe();
     const req = http.expectOne('/api/vision/identify-card');
