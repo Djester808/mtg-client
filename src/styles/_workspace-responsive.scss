@@ -265,12 +265,8 @@
         margin-top: max(0px, (var(--ctl-h) - var(--title-line)) / 2);
       }
     }
-    .header-name,
-    .header-desc {
+    .header-name {
       white-space: normal;
-    }
-    .header-desc {
-      overflow-wrap: anywhere;
     }
     .header-right {
       display: flex;

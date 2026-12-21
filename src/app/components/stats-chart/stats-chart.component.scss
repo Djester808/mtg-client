@@ -1,5 +1,6 @@
 :host {
   display: block;
+  container: sc-chart / inline-size;
 }
 
 // ── Entrance animation ────────────────────────────────
@@ -31,34 +32,63 @@ $sc-stagger: 45ms;
 
 // ── Horizontal bar chart ──────────────────────────────
 
+// One grid for the whole chart, each row a subgrid of it: the label column is as wide as the
+// longest label (capped at 70% of the chart, past which a label wraps between words), the bars
+// start at one left edge and the counts end at one right edge. A label is read whole, never cut
+// to an ellipsis (MtgEngine#666).
 .sc-bars {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
+  display: grid;
+  grid-template-columns: fit-content(70%) minmax(24px, 1fr) auto;
+  column-gap: var(--space-2);
+  align-content: space-evenly;
   min-height: 80px;
   padding: 2px 0 8px;
 }
 
 .sc-bar-row {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 7px;
   animation: sc-fade-up 0.45s $sc-ease both;
   animation-delay: calc(var(--i, 0) * #{$sc-stagger});
 }
 
+// An engine without subgrid (Safari before 16, an old Android WebView) drops the row's template
+// and would stack label, bar and count in one column. There the row gives its three cells to the
+// chart's grid instead: the same columns and edges, without the row's fade.
+@supports not (grid-template-columns: subgrid) {
+  .sc-bars {
+    align-items: center;
+  }
+
+  .sc-bar-row {
+    display: contents;
+  }
+}
+
 .sc-label {
-  width: 78px;
-  flex-shrink: 0;
+  min-width: 78px;
   font-size: calc(10px * var(--text-scale, 1));
   color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+// A narrow chart at large text (a phone's forum sidebar at 160%, the 300 px deck drawer at 200%)
+// would leave each bar a few dozen pixels between its label and its count: 28 px at 320 px and
+// 200%. There each label takes its own line above its bar, and the bars get the chart's whole
+// width back. The query's `em` is the host's text size, which follows the reader's text setting:
+// 10.5em is 157.5 px at 100% (no host is that narrow), 252 px at 160% and 315 px at 200%.
+@container sc-chart (max-width: 10.5em) {
+  .sc-bars {
+    grid-template-columns: minmax(24px, 1fr) auto;
+  }
+
+  .sc-label {
+    grid-column: 1 / -1;
+  }
 }
 
 .sc-track {
-  flex: 1;
   height: 10px;
   background: var(--bg-raised);
   border-radius: 3px;
@@ -75,9 +105,11 @@ $sc-stagger: 45ms;
   animation-delay: calc(var(--i, 0) * #{$sc-stagger});
 }
 
+// The chart's last column is as wide as its widest count, so a three-digit count at 200% text
+// ends at the chart's edge with the rest instead of running past it.
 .sc-val {
-  width: 22px;
-  flex-shrink: 0;
+  min-width: 22px;
+  font-variant-numeric: tabular-nums;
   text-align: right;
   font-size: calc(11px * var(--text-scale, 1));
   font-weight: 600;

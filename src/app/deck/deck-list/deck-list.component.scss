@@ -503,6 +503,9 @@ a.import-btn {
     background: var(--bg-surface);
     color: var(--text-primary);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+
+    // Forced colours drop the fill: the open mode takes the system selection pair (MtgEngine#681).
+    @include ctl-chosen-forced;
   }
 
   &:disabled {

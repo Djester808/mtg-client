@@ -311,6 +311,12 @@ const STATES = [
    });
  }},
  {id:'collection-partial-move',label:'Move copy quantities',root:'.picker-modal',async drive(d){await toOwnedCollection(d,true);await clickCollectionArt(d, await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000));await d.wait(until.elementLocated(By.css('app-card-modal app-owned-card-badge')),10000);await d.findElement(By.css('.modal-title-btn[title="Move this card to another collection"]')).click();await d.wait(until.elementLocated(By.css('.picker-modal input[type=number]')),5000);}},
+ // The card modal's finish counter (MtgEngine#636): owned-finish rows and the add row, under the art.
+ {id:'collection-finish-counter',label:'Card finish counter',root:'app-card-modal app-finish-counter',async drive(d){
+   await toOwnedCollection(d,true);
+   await clickCollectionArt(d, await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000));
+   await d.wait(until.elementLocated(By.css('app-card-modal app-finish-counter .fc-row .fc-stepper')),10000);
+ }},
  {id:'collection-location',label:'Choose a storage location',root:'.place-overlay [role=dialog]',async drive(d){
    await toOwnedCollection(d,true);
    await clickCollectionArt(d, await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000));

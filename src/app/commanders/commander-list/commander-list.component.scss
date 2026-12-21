@@ -17,12 +17,15 @@
 // ── Header ─────────────────────────────────────────────────────────────────
 
 .cl-header {
+  // "Commander" sizes itself against the header's width (title-fit) rather than holding the
+  // page wider than the screen at large text (MtgEngine#669).
+  @include title-box;
   text-align: center;
   margin-bottom: 40px;
 }
 
 .cl-title {
-  font-size: 2rem;
+  @include title-fit(32px);
   font-weight: 700;
   color: var(--accent-text);
   letter-spacing: 0.05em;

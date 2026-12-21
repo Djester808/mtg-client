@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openDialog, openScreen } from './support/dialogs';
+import { fonts } from './support/look';
 import { openFirstCard } from './support/open-card-modal';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { routeFixtures } from './support/route-fixtures';
@@ -196,6 +198,33 @@ test('the collection View panel shows the chosen layout and the chosen Show opti
   await expectChoiceShows(panel.getByRole('radiogroup', { name: 'Show' }), 'show');
   noUnansweredApi(api);
 });
+
+// MtgEngine#681: the Import Deck dialog's Paste List / From URL tabs marked the open one with an
+// author fill alone, so forced colours drew both alike. Both modes are looked at, at the phone
+// floor and at desktop width, in CI's face (DejaVu on both font tokens).
+for (const [label, size] of [
+  ['375', { width: 375, height: 667 }],
+  ['1280', { width: 1280, height: 800 }],
+] as const) {
+  test(`the Import Deck mode tabs show the chosen mode at ${label}`, async ({ page, context }) => {
+    await page.setViewportSize(size);
+    await openScreen(page, context, 'decks');
+    await fonts(page, 'dejavu');
+    const dialog = await openDialog(page, 'Import Deck');
+    const tabs = dialog.getByRole('tablist', { name: 'Import from' });
+    await expect(tabs).toBeVisible();
+    await settle(page);
+    await expectChoiceShows(tabs, `import mode text ${label}`);
+    await tabs.getByRole('tab', { name: 'From URL' }).click();
+    await expect(tabs.getByRole('tab', { name: 'From URL' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.mouse.move(0, 0);
+    await settle(page);
+    await expectChoiceShows(tabs, `import mode url ${label}`);
+  });
+}
 
 test('the Edit dialog shows the chosen action', async ({ page, context }) => {
   for (const [url, json] of [
