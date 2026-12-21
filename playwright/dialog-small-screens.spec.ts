@@ -257,6 +257,22 @@ for (const host of HOSTS) {
   });
 }
 
+// The empty text's padding also sat on the live region round it: an 80 px blank band over the
+// results, a quarter of a small phone's panel (MtgEngine#679).
+test('Set Cover Image: the results start right under the search', async ({ page, context }) => {
+  const dialog = await coversFound(page, context);
+  await sweep(page, {
+    widths: [320, 375, 1280],
+    each: async ({ where }) => {
+      const search = (await dialog.locator('.cp-search-wrap').boundingBox())!;
+      const results = (await dialog.getByRole('radiogroup').boundingBox())!;
+      const gap = results.y - (search.y + search.height);
+      expect(gap, `results below the search ${where}`).toBeGreaterThanOrEqual(0);
+      expect(gap, `results close to the search ${where}`).toBeLessThanOrEqual(8);
+    },
+  });
+});
+
 test('New Collection keeps Create in reach with a long name and a long description', async ({
   page,
   context,
