@@ -34,9 +34,27 @@ describe('ManaCostComponent', () => {
     expect(read(el)).toEqual({ images: ['12 generic, white, colorless'], exposedGlyphs: 0 });
   });
 
+  it('draws each symbol with its own mana-font glyph', () => {
+    const glyphs = (cost: string) =>
+      Array.from(draw(cost).querySelectorAll('i')).map((i) =>
+        Array.from(i.classList).filter((c) => !['ms', 'ms-cost', 'ms-shadow'].includes(c)),
+      );
+    expect(glyphs('{X}{12}{W/U}{2/G}{T}{chaos}')).toEqual([
+      ['ms-x'],
+      ['ms-12'],
+      ['ms-wu'],
+      ['ms-2g'],
+      ['ms-tap'],
+      ['ms-chaos'],
+    ]);
+    // Without braces, a character that is no symbol draws as colorless.
+    expect(glyphs('12w?')).toEqual([['ms-12'], ['ms-w'], ['ms-c']]);
+  });
+
   it('offers no unnamed image for a card with no cost', () => {
-    for (const cost of ['', null]) {
-      const el = draw(cost);
+    const unset = TestBed.createComponent(ManaCostComponent);
+    unset.detectChanges();
+    for (const el of [draw(''), draw(null), unset.nativeElement as HTMLElement]) {
       expect(read(el).images).toEqual([]);
       expect(el.querySelector('[aria-label]')).toBeNull();
     }

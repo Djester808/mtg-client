@@ -107,6 +107,12 @@ describe('renderManaSymbols', () => {
     ['X', 'X'],
     ['Y', 'Y'],
     ['Z', 'Z'],
+    // Near misses of a number and of the Phyrexian half are read as written.
+    ['A1', 'A1'],
+    ['1A', '1A'],
+    ['P', 'P'],
+    ['W/XP', 'white or XP'],
+    ['W/PW', 'white or planeswalker'],
     ['W', 'white'],
     ['U', 'blue'],
     ['B', 'black'],

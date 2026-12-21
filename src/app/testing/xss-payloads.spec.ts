@@ -24,4 +24,8 @@ describe('scriptSurface', () => {
       'aria-hidden "true" on <a>',
     ]);
   });
+
+  it('still reports any other attribute on a glyph', () => {
+    expect(scriptSurface('<i title="white"></i>')).toEqual(['attribute title on <i>']);
+  });
 });
