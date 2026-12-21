@@ -162,3 +162,42 @@ for (const face of FACES) {
     });
   });
 }
+
+// MtgEngine#674: the phone block's `padding-inline: 5px` on Filters lost to the shared
+// `button:not(...)` rule and drew 12 px, while Select and View on the same row drew 6 px.
+// Filters now takes the tight inset through the token the shared rule reads.
+test("Filters' inset on a phone is the tight one Select and View wear, and the desktop keeps its own", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'the sweep sets every width itself');
+  await openBinder(page, context);
+  await fonts(page, 'dejavu');
+  await sweep(page, {
+    widths: [320, 375, 639, 640, 1280],
+    scales: SCALES,
+    each: async (step) => {
+      const pads = await page.evaluate((bar) => {
+        const root = document.querySelector(bar)!;
+        const read = (selector: string) => {
+          const cs = getComputedStyle(root.querySelector(selector)!);
+          return { start: cs.paddingInlineStart, end: cs.paddingInlineEnd, self: cs.justifySelf };
+        };
+        return { filters: read('.filters-trigger'), select: read('.collection-select') };
+      }, BAR);
+      const phone = step.width < 640;
+      const inset = phone ? '6px' : '12px';
+      expect.soft(pads.filters.start, `Filters' start inset at ${step.where}`).toBe(inset);
+      expect.soft(pads.filters.end, `Filters' end inset at ${step.where}`).toBe(inset);
+      // Select's own phone rule is the sibling to match; from 640 px both wear the shared 12 px.
+      if (phone)
+        expect
+          .soft(pads.filters.start, `Filters beside Select at ${step.where}`)
+          .toBe(pads.select.start);
+      // The phone block's other declaration: Filters stretches across its cell.
+      if (phone)
+        expect.soft(pads.filters.self, `Filters' justify-self at ${step.where}`).toBe('stretch');
+      await labelsWhole(page, `${step.where} in dejavu`);
+    },
+  });
+});

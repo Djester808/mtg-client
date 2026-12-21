@@ -289,9 +289,11 @@ small {
   .facets {
     grid-template-columns: 1fr;
   }
+  // The tight inset Select and View wear here, through its token: the shared button rule at the
+  // top reads `--ctl-pad-x`, and a `padding-inline` of its own lost to that rule's specificity
+  // (MtgEngine#674). No `gap`: the icon, word and badge sit in `.filters-face`, which has its own.
   .filters-trigger {
+    --ctl-pad-x: var(--ctl-pad-x-tight);
     justify-self: stretch;
-    padding-inline: 5px;
-    gap: 4px;
   }
 }
