@@ -1,8 +1,14 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
+import { Location } from '@angular/common';
+import { provideRouter } from '@angular/router';
 import { ContentMenuComponent } from './content-menu.component';
 import { ToastService } from '../../services/toast.service';
 import { ContentKind } from '../../models/safety.models';
+
+@Component({ standalone: true, template: '' })
+class DeckBuilderStubComponent {}
 
 describe('ContentMenuComponent (MtgEngine#139)', () => {
   let fixture: ComponentFixture<ContentMenuComponent>;
@@ -26,7 +32,11 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     toasts = [];
     removed = 0;
     blocked = [];
-    TestBed.configureTestingModule({ imports: [ContentMenuComponent, HttpClientTestingModule] });
+    TestBed.configureTestingModule({
+      imports: [ContentMenuComponent, HttpClientTestingModule],
+      // The deck builder, where Edit deck goes.
+      providers: [provideRouter([{ path: 'deck/:id', component: DeckBuilderStubComponent }])],
+    });
     http = TestBed.inject(HttpTestingController);
     const toast = TestBed.inject(ToastService);
     spyOn(toast, 'show').and.callFake((m: string) => (toasts.push(m), 0));
@@ -62,6 +72,30 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     ]);
   });
 
+  // MtgEngine#732: the trigger is a control like the buttons beside it, `--ctl-h` on each side
+  // (36 px with a mouse, 44 px on touch and on a phone), not a fixed 44 px tap target.
+  describe('the trigger size', () => {
+    const root = document.documentElement;
+    afterEach(() => root.style.removeProperty('--ctl-h'));
+
+    const box = () => trigger().getBoundingClientRect();
+
+    it('is the 36 px mouse control height on a wide screen with a mouse', () => {
+      create('Post');
+      expect(root.clientWidth).toBeGreaterThanOrEqual(640);
+      expect(getComputedStyle(root).getPropertyValue('--ctl-h').trim()).toBe('36px');
+      expect(box().height).toBe(36);
+      expect(box().width).toBe(36);
+    });
+
+    it('grows to the 44 px touch target when the control height does', () => {
+      root.style.setProperty('--ctl-h', '44px');
+      create('Comment');
+      expect(box().height).toBe(44);
+      expect(box().width).toBe(44);
+    });
+  });
+
   it('offers no hide on a profile, and Unblock once the player is blocked', () => {
     create('Profile', true);
     expect(trigger().getAttribute('aria-label')).toBe("More actions for alice's profile");
@@ -74,18 +108,102 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
 
   // MtgEngine#717: the author's menu replaces the Delete Post button that wrapped under Copy.
   describe("on the member's own post", () => {
-    function createOwn() {
+    function createOwn(deckId: string | null = null) {
       create('Post');
       fixture.componentRef.setInput('own', true);
+      fixture.componentRef.setInput('deckId', deckId);
       fixture.detectChanges();
     }
 
-    it("offers only Delete post, and names the post as the member's own", () => {
+    const labels = () => items().map((b) => b.textContent!.trim());
+
+    it('offers only Delete post without a deck the member owns, and names the post as theirs', () => {
       createOwn();
       expect(trigger().getAttribute('aria-label')).toBe('More actions for your deck');
       open();
-      expect(items().map((b) => b.textContent!.trim())).toEqual(['Delete post']);
+      expect(labels()).toEqual(['Delete post']);
       expect(item('Delete post').classList).toContain('menu-item-danger');
+    });
+
+    // MtgEngine#733: the author can open the deck the post shares, in the deck builder.
+    it('offers Edit deck first, then Delete post, when the member owns the deck', () => {
+      createOwn('deck-9');
+      open();
+      expect(labels()).toEqual(['Edit deck', 'Delete post']);
+      expect(item('Edit deck').classList).not.toContain('menu-item-danger');
+      expect(item('Delete post').classList).toContain('menu-item-danger');
+    });
+
+    it("never offers Edit deck on someone else's post, whatever deck it is handed", () => {
+      create('Post');
+      fixture.componentRef.setInput('deckId', 'deck-9');
+      fixture.detectChanges();
+      open();
+      expect(labels().map((l) => l.replace(/\s+/g, ' '))).toEqual([
+        'Report deck',
+        'Hide this deck',
+        'Block alice',
+      ]);
+    });
+
+    it('Edit deck closes the menu and opens the deck in the deck builder, sending nothing', async () => {
+      createOwn('deck-9');
+      let asked = 0;
+      fixture.componentInstance.deleteRequested.subscribe(() => asked++);
+      open();
+      item('Edit deck').click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(TestBed.inject(Location).path()).toBe('/deck/deck-9');
+      expect(items().length).toBe(0);
+      expect(fixture.componentInstance.open).toBeFalse();
+      // The page is being left: focus does not go back to a trigger that is about to go.
+      expect(document.activeElement).not.toBe(trigger());
+      expect(asked).toBe(0);
+      http.expectNone(() => true);
+    });
+
+    it('the keyboard starts on Edit deck, and Down, Up, Home and End move between the two', () => {
+      createOwn('deck-9');
+      trigger().focus();
+      open();
+      const panel = document.querySelector<HTMLElement>('.content-menu')!;
+      const press = (key: string) =>
+        panel.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      const focused = () => (document.activeElement as HTMLElement).textContent!.trim();
+      expect(focused()).toBe('Edit deck');
+      press('ArrowDown');
+      expect(focused()).toBe('Delete post');
+      press('ArrowDown');
+      expect(focused()).toBe('Edit deck');
+      press('ArrowUp');
+      expect(focused()).toBe('Delete post');
+      press('Home');
+      expect(focused()).toBe('Edit deck');
+      press('End');
+      expect(focused()).toBe('Delete post');
+    });
+
+    // Two 44 px rows and a 2 px border: 90 px. Room of 98 px below (90 + gap + edge) fits it.
+    it('sizes the open menu for its two items when it offers Edit deck', () => {
+      const root = document.documentElement;
+      try {
+        createOwn('deck-9');
+        const host = fixture.nativeElement as HTMLElement;
+        host.style.position = 'fixed';
+        Object.assign(host.style, { top: '200px', left: '0' });
+        const r = trigger().getBoundingClientRect();
+        root.style.setProperty('--safe-bottom', `${root.clientHeight - (r.bottom + 98)}px`);
+        open();
+        const panel = () => document.querySelector<HTMLElement>('.content-menu')!;
+        expect(panel().style.bottom).toBe('');
+        fixture.componentInstance.close(false);
+        root.style.setProperty('--safe-bottom', `${root.clientHeight - (r.bottom + 97)}px`);
+        open();
+        expect(panel().style.top).toBe('');
+      } finally {
+        root.style.removeProperty('--safe-bottom');
+      }
     });
 
     it('asks the host to delete, closes, and returns focus to the trigger; it sends nothing itself', () => {
@@ -115,7 +233,8 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       const host = fixture.nativeElement as HTMLElement;
       host.style.position = 'fixed';
       host.style.right = '0';
-      host.style.top = `${document.documentElement.clientHeight - 44 - 70}px`;
+      // 70 px under the trigger, whatever its height.
+      host.style.top = `${document.documentElement.clientHeight - trigger().offsetHeight - 70}px`;
       open();
       const panel = document.querySelector<HTMLElement>('.content-menu')!;
       expect(panel.style.bottom).toBe('');
@@ -311,33 +430,43 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       expect(menu().style.bottom).toBe('');
     });
 
+    // The room below is measured from the trigger's bottom edge, whatever the trigger's height
+    // (`--ctl-h`, MtgEngine#732).
     it('opens below with exactly the room it needs, even with more above', () => {
+      const r = place({ top: '200px', left: '0' });
       // 3 items of 44px, two gaps of 4px and a 2px border: 142px.
-      safe('bottom', root.clientHeight - (200 + 44 + 142));
-      place({ top: '200px', left: '0' });
+      safe('bottom', root.clientHeight - (r.bottom + 142));
       open();
       expect(menu().style.bottom).toBe('');
-      expect(menu().style.top).toBe('248px');
+      expect(menu().style.top).toBe(`${r.bottom + 4}px`);
     });
 
     it('opens above when the room below is one pixel short and there is more above', () => {
-      safe('bottom', root.clientHeight - (200 + 44 + 141));
-      place({ top: '200px', left: '0' });
+      const r = place({ top: '200px', left: '0' });
+      safe('bottom', root.clientHeight - (r.bottom + 141));
       open();
       expect(menu().style.top).toBe('');
     });
 
     it('opens below when the room is the same both ways', () => {
       // 100px above the trigger, 100px below it: neither fits, and below wins the tie.
-      safe('bottom', root.clientHeight - (100 + 44 + 100));
-      place({ top: '100px', left: '0' });
+      const r = place({ top: '100px', left: '0' });
+      safe('bottom', root.clientHeight - (r.bottom + 100));
       open();
       expect(menu().style.bottom).toBe('');
-      expect(menu().style.top).toBe('148px');
+      expect(menu().style.top).toBe(`${r.bottom + 4}px`);
     });
 
+    /** A trigger whose centre is `offset` px right of the screen's middle. */
+    const centred = (offset: number) => {
+      const w = place({ top: '0', left: '0' }).width;
+      (fixture.nativeElement as HTMLElement).style.left =
+        `${root.clientWidth / 2 - w / 2 + offset}px`;
+      return trigger().getBoundingClientRect();
+    };
+
     it('treats a trigger centred on the screen as right-hand', () => {
-      const r = place({ top: '0', left: `${root.clientWidth / 2 - 22}px` });
+      const r = centred(0);
       expect(r.left + r.width / 2).toBeCloseTo(root.clientWidth / 2, 0);
       open();
       expect(menu().style.transformOrigin).toBe('right top');
@@ -345,23 +474,24 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     });
 
     it('treats a trigger whose centre is just left of the middle as left-hand', () => {
-      const r = place({ top: '0', left: `${root.clientWidth / 2 - 32}px` });
+      const r = centred(-1);
       open();
       expect(menu().style.transformOrigin).toBe('left top');
       expect(parseFloat(menu().style.left)).toBeCloseTo(r.left, 0);
     });
 
     it('sizes a profile menu, two items, for its own height', () => {
-      // Two 44px items and a 2px border: 90px. Room of 98px below (90 + gap + edge) fits.
-      safe('bottom', root.clientHeight - (200 + 44 + 98));
       create('Profile');
       const host = fixture.nativeElement as HTMLElement;
       host.style.position = 'fixed';
       Object.assign(host.style, { top: '200px', left: '0' });
+      const r = trigger().getBoundingClientRect();
+      // Two 44px items and a 2px border: 90px. Room of 98px below (90 + gap + edge) fits.
+      safe('bottom', root.clientHeight - (r.bottom + 98));
       open();
       expect(menu().style.bottom).toBe('');
       fixture.componentInstance.close(false);
-      safe('bottom', root.clientHeight - (200 + 44 + 97));
+      safe('bottom', root.clientHeight - (r.bottom + 97));
       open();
       expect(menu().style.top).toBe('');
     });

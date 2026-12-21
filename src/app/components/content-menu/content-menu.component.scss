@@ -1,4 +1,4 @@
-@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/layers';
 @use '../../../styles/popup-menu' as *;
 
@@ -7,16 +7,17 @@
   flex: none;
 }
 
+// A control like the buttons beside it (Copy to My Decks, a comment's Edit and Delete):
+// `--ctl-h` on each side, 36px with a mouse and the 44px target on touch and on a phone
+// (MtgEngine#732).
 .content-menu-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: $tap-min;
-  height: $tap-min;
-  padding: 0;
+  @include ctl-square;
   background: none;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ctl-radius);
   color: var(--text-dim);
   cursor: pointer;
   font-size: calc(18px * var(--text-scale, 1));
