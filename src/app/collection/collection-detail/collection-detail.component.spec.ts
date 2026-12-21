@@ -1312,7 +1312,9 @@ describe('CollectionDetailComponent — tile strip cells (MtgEngine#637)', () =>
     withPrintings(['nonfoil']);
     const card = makeCollectionCard({ quantity: 1 });
     expect(component.stripCells(card)).toBe(1);
-    cached().and.returnValue([{ scryfallId: 'scry-1', finishes: ['nonfoil', 'foil'] } as PrintingDto]);
+    cached().and.returnValue([
+      { scryfallId: 'scry-1', finishes: ['nonfoil', 'foil'] } as PrintingDto,
+    ]);
     expect(component.stripCells(card)).toBe(2);
   });
 });

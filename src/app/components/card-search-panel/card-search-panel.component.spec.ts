@@ -788,7 +788,11 @@ describe('CardSearchPanelComponent — a result’s finish counter (MtgEngine#63
 
   it('shows a first copy busy on a stand-in row until the server answers', () => {
     component.changeFinish(signet, { finish: 'foil', delta: 1 });
-    expect(component.counterRow(SIGNET)).toEqual({ quantity: 0, quantityFoil: 1, quantityEtched: 0 });
+    expect(component.counterRow(SIGNET)).toEqual({
+      quantity: 0,
+      quantityFoil: 1,
+      quantityEtched: 0,
+    });
     expect(component.counterBusy(SIGNET)).toEqual(['foil']);
     // The same answer on every check, so the counter sees no change between them.
     expect(component.counterRow(SIGNET)).toBe(component.counterRow(SIGNET));
@@ -818,7 +822,11 @@ describe('CardSearchPanelComponent — a result’s finish counter (MtgEngine#63
     expect(component.counterBusy(SIGNET)).toEqual(['foil', 'etched']);
     answers.next(CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'no' }));
     expect(component.counterBusy(SIGNET)).toEqual(['etched']);
-    expect(component.counterRow(SIGNET)).toEqual({ quantity: 0, quantityFoil: 0, quantityEtched: 1 });
+    expect(component.counterRow(SIGNET)).toEqual({
+      quantity: 0,
+      quantityFoil: 0,
+      quantityEtched: 1,
+    });
   });
 
   it('ends the wait of the add the answer is for', () => {
@@ -858,7 +866,11 @@ describe('CardSearchPanelComponent — a result’s finish counter (MtgEngine#63
     );
     expect(component.counterRow(SIGNET)).toEqual(jasmine.objectContaining({ quantityEtched: 0 }));
     answers.next(
-      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'row-1', summary: null }),
+      CollectionActions.removeCardSuccess({
+        collectionId: 'col-1',
+        cardId: 'row-1',
+        summary: null,
+      }),
     );
     expect(component.counterRow(SIGNET)).toBeNull();
   });
