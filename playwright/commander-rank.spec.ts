@@ -197,8 +197,9 @@ test('each card link is named as it is drawn: the rank, then the card’s name o
   await open(page, context);
   for (const c of COMMANDERS) {
     const link = page.locator('.commander-card', { has: page.getByText(c.name, { exact: true }) });
-    const name = c.name.replace(/[.*+?^${}()|[\]\\']/g, '\\$&');
-    // The art's alt used to repeat the name ahead of the rank: "Atraxa… #1 Atraxa… 12 decks".
+    const name = c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // The art's alt used to repeat the name ahead of the rank ("Atraxa… #1 Atraxa…"), and the
+    // stack icon's glyph (U+F585) sat between the name and the deck count.
     await expect(link).toHaveAccessibleName(
       new RegExp(`^#${c.rank}\\s+${name}\\s+${c.deckCount} decks?\\b`),
     );
