@@ -53,12 +53,13 @@ test('reruns the span of every mutant pass 1 left alive, and nothing it killed',
       },
     },
   };
+  // Report columns count from 1, a StrykerJS span's from 0.
   assert.deepEqual(survivorLines(report, { 'src/a.ts': [[1, 20]] }), {
     'src/a.ts': [
-      [2, 1, 4, 5],
-      [3, 1, 3, 5],
-      [9, 20, 9, 24],
-      [12, 1, 12, 5],
+      [2, 0, 4, 4],
+      [3, 0, 3, 4],
+      [9, 19, 9, 23],
+      [12, 0, 12, 4],
     ],
   });
 });
@@ -71,7 +72,9 @@ test('names a mutant that two reports both left alive once', () => {
     status: 'Survived',
   };
   const report = { files: { 'src/a.ts': { source: '', mutants: [alive, { ...alive }] } } };
-  assert.deepEqual(survivorLines(report, { 'src/a.ts': [[1, 20]] }), { 'src/a.ts': [[2, 3, 2, 8]] });
+  assert.deepEqual(survivorLines(report, { 'src/a.ts': [[1, 20]] }), {
+    'src/a.ts': [[2, 2, 2, 7]],
+  });
 });
 
 test('reruns the line of a static mutant pass 1 skipped, but not of one a comment excused', () => {
@@ -100,7 +103,7 @@ test('reruns the line of a static mutant pass 1 skipped, but not of one a commen
     },
   };
   assert.deepEqual(survivorLines(report, { 'src/a.ts': [[1, 20]] }), {
-    'src/a.ts': [[2, 1, 2, 9]],
+    'src/a.ts': [[2, 0, 2, 8]],
   });
 });
 
@@ -186,6 +189,12 @@ if (process.argv[2] !== 'run') process.exit(1);
 const config = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 fs.appendFileSync('stryker-calls.json', JSON.stringify(config) + '\\n');
 if (process.env.FAKE_PASS2_FAILS && config.coverageAnalysis === 'all') process.exit(1);
+// What StrykerJS does when no span selects a mutant: exit 0 with a report that holds no file.
+if (process.env.FAKE_PASS2_EMPTY && config.coverageAnalysis === 'all') {
+  fs.writeFileSync(config.jsonReporter.fileName, JSON.stringify({ schemaVersion: '1',
+    thresholds: { high: 80, low: 60 }, files: {} }));
+  process.exit(0);
+}
 const lines = config.mutate.flatMap((span) => {
   const [, from, to] = /^[^:]+:(\\d+(?::\\d+)?)-(\\d+(?::\\d+)?)$/.exec(span);
   const [first, last] = [from, to].map((n) => Number(n.split(':')[0]));
@@ -330,7 +339,7 @@ test('--score writes pass 2 for the lines pass 1 left alive, then scores both pa
   assert.match(first.stdout, /stryker\.js run \.mutation-gate\/pass2-all-tests\.config\.json/);
   assert.match(first.stdout, /Mutation score: 50%/);
   const pass2 = read('.mutation-gate/pass2-all-tests.config.json');
-  assert.deepEqual(pass2.mutate, ['src/app/a/x.ts:3:1-3:5']);
+  assert.deepEqual(pass2.mutate, ['src/app/a/x.ts:3:0-3:4']);
   assert.equal(pass2.coverageAnalysis, 'all');
   assert.equal(pass2.karma.ngConfig.testArguments.include, 'src/app/a/**/*.spec.ts');
 
@@ -363,7 +372,7 @@ test('--score measures a static mutant in pass 2, so one no spec kills fails the
   assert.match(first.stdout, /not CI's verdict until pass 2 has run/);
   assert.match(first.stdout, /stryker\.js run \.mutation-gate\/pass2-all-tests\.config\.json/);
   assert.deepEqual(read('.mutation-gate/pass2-all-tests.config.json').mutate, [
-    'src/app/a/x.ts:3:1-3:5',
+    'src/app/a/x.ts:3:0-3:4',
   ]);
 
   fs.writeFileSync(
@@ -414,7 +423,7 @@ test('the gate runs pass 1 with ignoreStatic, then pass 2 on the survivors and s
   assert.equal(calls[0].ignoreStatic, true);
   assert.equal(calls[0].karma.ngConfig, undefined);
   // Each mutant by its own span: line 2 was skipped as static, line 3 had no coverage.
-  assert.deepEqual(calls[1].mutate, ['src/app/a/x.ts:2:1-2:5', 'src/app/a/x.ts:3:1-3:5']);
+  assert.deepEqual(calls[1].mutate, ['src/app/a/x.ts:2:0-2:4', 'src/app/a/x.ts:3:0-3:4']);
   assert.equal(calls[1].coverageAnalysis, 'all');
   assert.equal('ignoreStatic' in calls[1], false);
   const summary = fs.readFileSync(path.join(root, '.mutation-gate', 'summary.md'), 'utf8');
@@ -429,6 +438,142 @@ test('the gate reports a pass 2 that leaves no report as a failed run', (t) => {
   const summary = fs.readFileSync(path.join(root, '.mutation-gate', 'summary.md'), 'utf8');
   assert.match(summary, /Stryker failed before it produced a report/);
 });
+
+test('the gate fails when pass 2 runs none of the mutants pass 1 left alive', (t) => {
+  const { root, gate } = fixtureRepo(t);
+  const run = gate(['--base', 'HEAD'], { FAKE_PASS2_EMPTY: '1' });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  const summary = fs.readFileSync(path.join(root, '.mutation-gate', 'summary.md'), 'utf8');
+  // Pass 1 alone: line 2 skipped as static, line 3 no coverage, so 0 of 1 scored.
+  assert.match(summary, /Mutation score: 0%/);
+  assert.match(
+    summary,
+    /Pass 2 did not run 2 mutant\(s\) pass 1 left alive, first `src\/app\/a\/x\.ts:2:1`/,
+  );
+});
+
+test('--score fails when the pass 2 report misses a mutant pass 1 left alive', (t) => {
+  const { root, gate } = fixtureRepo(t);
+  const out = path.join(root, '.mutation-gate');
+  gate(['--plan', '--base', 'HEAD']);
+  const at = (column, status) => ({
+    ...mutant(3, status),
+    location: { start: { line: 3, column }, end: { line: 3, column: column + 4 } },
+  });
+  fs.writeFileSync(
+    path.join(out, 'pass1-per-test.json'),
+    JSON.stringify(report(at(1, 'Survived'), at(10, 'Survived'))),
+  );
+  // Pass 2 ran the first survivor only: the second is still alive from pass 1, never rerun.
+  fs.writeFileSync(path.join(out, 'pass2-all-tests.json'), JSON.stringify(report(at(1, 'Killed'))));
+  const run = gate(['--score']);
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(
+    run.stdout,
+    /Pass 2 did not run 1 mutant\(s\) pass 1 left alive, first `src\/app\/a\/x\.ts:3:10`/,
+  );
+});
+
+test('--score counts a mutant pass 1 killed as killed when pass 2 reran only its line neighbour', (t) => {
+  // The old line-based pass 2 reran both mutants of line 3; the span-based one reruns only the
+  // survivor. Both must score the same: 2 of 2 killed.
+  const { root, gate } = fixtureRepo(t);
+  const out = path.join(root, '.mutation-gate');
+  gate(['--plan', '--base', 'HEAD']);
+  const at = (column, status) => ({
+    ...mutant(3, status),
+    replacement: `mutant at ${column}`,
+    location: { start: { line: 3, column }, end: { line: 3, column: column + 4 } },
+  });
+  fs.writeFileSync(
+    path.join(out, 'pass1-per-test.json'),
+    JSON.stringify(report(at(1, 'Killed'), at(10, 'Survived'))),
+  );
+  const planned = gate(['--score']);
+  assert.match(planned.stdout, /Mutation score: 50%/);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(out, 'pass2-all-tests.config.json'), 'utf8')).mutate,
+    ['src/app/a/x.ts:3:9-3:13'],
+  );
+  const scoreWith = (pass2) => {
+    fs.writeFileSync(path.join(out, 'pass2-all-tests.json'), JSON.stringify(report(...pass2)));
+    return gate(['--score']);
+  };
+  const spans = scoreWith([at(10, 'Killed')]);
+  assert.equal(spans.status, 0, spans.stdout);
+  assert.match(spans.stdout, /Mutation score: 100%\*\* \(threshold 80%\)\. 2 killed/);
+  // The old method's pass 2 on the same outcomes, even with the neighbour flaking to Survived.
+  const lines = scoreWith([at(1, 'Survived'), at(10, 'Killed')]);
+  assert.equal(lines.status, 0, lines.stdout);
+  assert.match(lines.stdout, /Mutation score: 100%\*\* \(threshold 80%\)\. 2 killed/);
+});
+
+// The span format is StrykerJS's, so it is checked against StrykerJS itself: a real pass 1 report
+// gives the columns, and a real pass 2 run shows which mutants each span selects. The command
+// runner stands in for Karma; the spec only has to kill some mutants and spare others.
+test(
+  'real StrykerJS: each pass 2 span runs its own mutant, and not a killed one beside it',
+  { timeout: 180_000 },
+  (t) => {
+    const stryker = path.join(
+      __dirname,
+      '..',
+      '..',
+      'node_modules',
+      '@stryker-mutator',
+      'core',
+      'bin',
+      'stryker.js',
+    );
+    assert.ok(fs.existsSync(stryker), 'StrykerJS is installed (npm ci)');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-stryker-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.writeFileSync(
+      path.join(dir, 'a.js'),
+      'function f(k, n) {\n  return k !== 0 ? (k + 1) % n : n - 1;\n}\nmodule.exports = { f };\n',
+    );
+    // f(1, 5) === 2 kills `k - 1` and `(k + 1) * n`, and spares `true` (2:10) and `n + 1` (2:34).
+    fs.writeFileSync(
+      path.join(dir, 'test.js'),
+      "if (require('./a').f(1, 5) !== 2) process.exit(1);\n",
+    );
+    const run = (name, mutate) => {
+      const config = {
+        mutate,
+        testRunner: 'command',
+        commandRunner: { command: 'node test.js' },
+        coverageAnalysis: 'off',
+        reporters: ['json'],
+        jsonReporter: { fileName: `${name}.json` },
+        plugins: [],
+        concurrency: 2,
+        tempDirName: '.stryker-tmp',
+        incremental: false,
+        logLevel: 'error',
+      };
+      fs.writeFileSync(path.join(dir, `${name}.config.json`), JSON.stringify(config));
+      const result = spawnSync(process.execPath, [stryker, 'run', `${name}.config.json`], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      return JSON.parse(fs.readFileSync(path.join(dir, `${name}.json`), 'utf8'));
+    };
+    const key = (m) => `${m.replacement}@${m.location.start.line}:${m.location.start.column}`;
+    const pass1 = run('pass1', ['a.js']);
+    const survived = pass1.files['a.js'].mutants.filter((m) => m.status === 'Survived').map(key);
+    assert.deepEqual(survived.sort(), ['n + 1@2:34', 'true@2:10']);
+
+    const pass2 = run('pass2', mutateSpecs(survivorLines(pass1, { 'a.js': [[1, 4]] })));
+    // A span that misses selects nothing, and StrykerJS then reports no file at all.
+    const ran = (pass2.files['a.js']?.mutants ?? []).map(key);
+    for (const mutant of survived)
+      assert.ok(ran.includes(mutant), `pass 2 did not run ${mutant}; it ran [${ran}]`);
+    // Killed in pass 1 on the same line, at other columns: not run again.
+    assert.equal(ran.includes('k - 1@2:21'), false, ran.join());
+    assert.equal(ran.includes('(k + 1) * n@2:20'), false, ran.join());
+  },
+);
 
 test('--score reads the source, so a Stryker disable with no reason on a changed line fails', (t) => {
   const { root, gate } = fixtureRepo(t);

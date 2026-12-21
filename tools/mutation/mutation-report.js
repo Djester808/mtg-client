@@ -193,9 +193,19 @@ function wideDisables(changedFiles, readSource) {
 
 /**
  * The verdict. `runner` is how the Stryker run ended: 'ok', 'none' (no changed source
- * lines, nothing to run), 'too-large', 'timeout' or 'failed'.
+ * lines, nothing to run), 'too-large', 'timeout' or 'failed'. `notRerun` lists the mutants
+ * StrykerJS's pass 2 was given but did not run; any of them fails the gate.
  */
-function evaluate({ changed, reports, threshold, maxLines, timeoutMinutes, runner, readSource }) {
+function evaluate({
+  changed,
+  reports,
+  threshold,
+  maxLines,
+  timeoutMinutes,
+  runner,
+  readSource,
+  notRerun = [],
+}) {
   const mutants = runner === 'ok' ? collectMutants(reports, changed.files) : [];
   const count = (set) => mutants.filter((m) => set.has(m.status)).length;
   const detected = count(DETECTED);
@@ -217,6 +227,15 @@ function evaluate({ changed, reports, threshold, maxLines, timeoutMinutes, runne
     );
   } else if (runner === 'failed') {
     problems.push('Stryker failed before it produced a report. The job log has its error.');
+  }
+  if (notRerun.length) {
+    const first = notRerun[0];
+    problems.push(
+      `Pass 2 did not run ${notRerun.length} mutant(s) pass 1 left alive, first ` +
+        `${code(`${first.path}:${first.line}:${first.column}`, 200)} ${code(first.replacement)}, so ` +
+        'they were never measured with every spec. Its spans selected nothing for them: that is a ' +
+        'fault in tools/mutation/gate.js, not in this change.',
+    );
   }
   if (score !== null && score < threshold) {
     problems.push(

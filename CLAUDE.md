@@ -543,10 +543,11 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
   - **It runs twice, because per-test coverage under-counts here.** With `perTest` coverage StrykerJS runs
     only the specs it saw cover a mutant, and specs that reach the code through async work or a store
     subscription are missed, so mutants they kill come back Survived. The gate reruns every mutant the first
-    pass left alive with `coverageAnalysis: all`, and `--score` plans that pass for you. Pass 2 names each
-    mutant by its own line and column span, not by its line: it runs every spec against each mutant it is
-    given, so rerunning the mutants pass 1 killed on a shared line is what outran the 15 minutes on a widely
-    used directive (MtgEngine#655).
+    pass left alive with `coverageAnalysis: all`, and `--score` plans that pass for you. Pass 2 runs every
+    spec against each mutant it is given, about 35 s each on CI, so it names each mutant by its own line and
+    column span rather than by its line, and does not rerun what pass 1 killed beside it. A span still takes
+    in every mutant nested inside it (a whole arrow function or block), so the saving is modest, and the
+    budget is 30 minutes (MtgEngine#655). The gate fails if pass 2 does not run a mutant it was given.
   - **Static mutants are measured in pass 2.** Pass 1 sets `ignoreStatic`: a mutant only module loading
     runs (a top-level constant) has no covering spec, so StrykerJS would reload Karma and rerun every spec
     for it in the middle of pass 1. Pass 1 skips it instead, and pass 2 reruns its span with every spec,
