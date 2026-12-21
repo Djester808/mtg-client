@@ -7002,7 +7002,8 @@ html.reduce-motion *::before,
 html.reduce-motion *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.12s !important;
+  // A fade under reduced motion is at most `--dur-popover-out`, the motion table's limit.
+  transition-duration: var(--dur-popover-out) !important;
   scroll-behavior: auto !important;
 }
 @include from($bp-nav) {
