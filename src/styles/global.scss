@@ -634,7 +634,8 @@ body.is-dragging-card * {
  * so the cell keeps that overhang as padding above and left of the card: the tab is never
  * clipped by the cell and never reaches the card beside or above. It rides over the card's
  * flip and strip layers, and the split it holds shows while the cell is hovered or holds
- * keyboard focus.
+ * keyboard focus, except while the card's strip is up: the strip says the split itself
+ * (count-tab-yields-to-strip, MtgEngine#715).
  */
 .count-tab-cell {
   // The tab's own scale: it follows the grid zoom and never shrinks under 100 %.
@@ -674,6 +675,21 @@ body.is-dragging-card * {
     --count-tab-tip: visible;
   }
 }
+
+// By touch or key too, a tip wider than its tile is drawn whole, over the tile beside it: the
+// collection's cell clips what leaves it at rest (MtgEngine#728).
+.count-tab-cell:has(> .tile-count.is-pressed, :focus-visible) {
+  overflow: visible;
+  z-index: layers.local(8);
+}
+
+// While the card's strip is up it says the split, so the tip gives way to it, on the
+// collection's tiles and on Add Cards' board tiles. It lives here with the cell's other tip
+// rules: it reads focus on the finish counter's own buttons, which no page's scoped sheet
+// reaches. In select mode the collection's card is inert and raises no strip, so the tip shows
+// as before. On Add Cards an open description keeps the strip down but fills the card with
+// text the tip would cover, so the tip yields there too; the tab's own hover still shows it.
+@include count-tab-yields-to-strip(':is(.card-tile, .result-tile)');
 
 /*
  * Card-tile info overlay (name / type / oracle text / stats), shared by the

@@ -313,3 +313,24 @@
   opacity: 1;
   pointer-events: auto;
 }
+
+// While a tile's strip is up it holds a row per owned finish with its count: the exact split.
+// The count tab's tip (app-count-tab in a .count-tab-cell) would say it again over the strip's
+// controls, so it yields (MtgEngine#715). $tile is the cell's card.
+// The triggers are the strip's own: hover, focus or its open menu with a pointer; by touch,
+// only a key on one of the strip's controls or its open menu. (:has() cannot hold a :has(), so
+// "holds its open menu" is written as a descendant.)
+@mixin count-tab-yields-to-strip($tile) {
+  @include can-hover {
+    .count-tab-cell:has(> #{$tile}:is(:hover, :focus-within) .card-bottom, > #{$tile} .fc-menu-open)
+      > .tile-count {
+      --count-tab-tip: hidden;
+    }
+  }
+
+  @include touch {
+    .count-tab-cell:has(> #{$tile} .card-bottom :is(:focus-visible, .fc-menu-open)) > .tile-count {
+      --count-tab-tip: hidden;
+    }
+  }
+}

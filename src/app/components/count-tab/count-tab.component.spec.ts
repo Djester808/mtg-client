@@ -171,6 +171,86 @@ describe('CountTabComponent', () => {
       expect(tab().classList).not.toContain('is-pressed');
     }));
 
+    describe('at the right edge', () => {
+      const tip = () => tab().querySelector<HTMLElement>('.count-tab-tip')!;
+      const right = () => tip().getBoundingClientRect().right;
+      const tile = () => tab().parentElement!;
+      const page = document.documentElement;
+
+      /** Puts the tile's left edge `room` px from the page's right edge. */
+      function placeTile(room: number): void {
+        show(counts(2, 1, 1));
+        tile().style.cssText = `position: fixed; top: 0; left: ${page.clientWidth - room}px`;
+      }
+
+      it('moves the tip back onto the page when the pointer enters the tile', () => {
+        placeTile(30);
+        expect(right()).toBeGreaterThan(page.clientWidth);
+        tile().dispatchEvent(new PointerEvent('pointerenter'));
+        expect(right()).toBeCloseTo(page.clientWidth, 0);
+      });
+
+      it('keeps the tip on the page when the pointer comes back to the tile', () => {
+        placeTile(30);
+        tile().dispatchEvent(new PointerEvent('pointerenter'));
+        tile().dispatchEvent(new PointerEvent('pointerenter'));
+        expect(right()).toBeCloseTo(page.clientWidth, 0);
+      });
+
+      it('moves the tip back when focus enters the tile', () => {
+        placeTile(30);
+        tile().dispatchEvent(new FocusEvent('focusin'));
+        expect(right()).toBeCloseTo(page.clientWidth, 0);
+      });
+
+      it('moves the tip back for a held finger', fakeAsync(() => {
+        placeTile(30);
+        press('pointerdown');
+        tick(500);
+        expect(right()).toBeCloseTo(page.clientWidth, 0);
+        press('pointerup');
+      }));
+
+      it('keeps the tip inside a pane that clips it', () => {
+        show(counts(2, 1, 1));
+        const pane = tile().parentElement!;
+        pane.style.cssText = 'position: fixed; top: 0; left: 0; width: 200px; overflow: hidden';
+        tile().style.cssText = 'position: relative; margin-left: 180px';
+        tile().dispatchEvent(new PointerEvent('pointerenter'));
+        expect(right()).toBeCloseTo(200, 0);
+      });
+
+      it('leaves a tip with room in place, also after it had to move', () => {
+        placeTile(30);
+        tile().dispatchEvent(new PointerEvent('pointerenter'));
+        tile().style.left = '0';
+        tile().dispatchEvent(new PointerEvent('pointerenter'));
+        expect(tip().getBoundingClientRect().left).toBeCloseTo(
+          tab().getBoundingClientRect().left,
+          0,
+        );
+      });
+
+      for (const event of ['pointerenter', 'focusin'])
+        it(`stops listening to a tile that outlives the tab (${event})`, () => {
+          const el = show(counts(2, 1, 1));
+          const kept = tile();
+          fixture.destroy();
+          kept.append(el);
+          document.body.append(kept);
+          el.style.setProperty('--count-tab-tip-back', '7px');
+          kept.dispatchEvent(new Event(event));
+          kept.remove();
+          expect(el.style.getPropertyValue('--count-tab-tip-back')).toBe('7px');
+        });
+
+      it('has nothing to move while no copy is owned', () => {
+        show(counts(0, 0));
+        tile().dispatchEvent(new PointerEvent('pointerenter'));
+        expect(tab().style.getPropertyValue('--count-tab-tip-back')).toBe('');
+      });
+    });
+
     describe('Escape', () => {
       const tip = () => tab().querySelector<HTMLElement>('.count-tab-tip')!;
       const shown = () => getComputedStyle(tip()).visibility === 'visible';
