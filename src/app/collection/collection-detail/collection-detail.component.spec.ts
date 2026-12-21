@@ -30,11 +30,7 @@ import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { CollectionActions } from '../../store/collection/collection.actions';
-import {
-  CollectionDetailDto,
-  CollectionCardDto,
-  SetSummaryDto,
-} from '../../models/card.models';
+import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
 import { ScannedCard } from '../../components/card-scanner/card-scanner.component';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';

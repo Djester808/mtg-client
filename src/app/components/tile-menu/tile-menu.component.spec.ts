@@ -400,7 +400,9 @@ describe('TileMenuComponent', () => {
         ['menuitem', null],
       ]);
       expect(document.activeElement).toBe(all()[1]);
-      const ctl = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'));
+      const ctl = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'),
+      );
       expect(all().map((r) => r.offsetHeight)).toEqual([ctl, ctl, ctl]);
     });
 

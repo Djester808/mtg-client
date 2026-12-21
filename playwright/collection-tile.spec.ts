@@ -91,10 +91,7 @@ test('quick controls never cover the name line, and no count cuts off', async ({
   noUnansweredApi(api);
 });
 
-test('a mouse at phone width gets a bar of 44 px controls', async ({
-  page,
-  context,
-}, info) => {
+test('a mouse at phone width gets a bar of 44 px controls', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'pointer controls');
   // The page header takes most of a 568 px screen (all of it at 200 % text), and the grid's
   // sticky filter bar would sit over the tile, so the window is taller to show the bar whole.
@@ -218,9 +215,7 @@ test('the count tab, the bar and Flip read at 12 px or more', async ({ page, con
   await settle(page);
   const type = await tile.evaluate((el) =>
     Array.from(
-      el
-        .closest('.card-wrap')!
-        .querySelectorAll<HTMLElement>('app-count-tab, .fc-num, .ct-flip'),
+      el.closest('.card-wrap')!.querySelectorAll<HTMLElement>('app-count-tab, .fc-num, .ct-flip'),
     ).map(
       (e) =>
         `${e.tagName.toLowerCase()}.${e.className.split(' ')[0]} ${getComputedStyle(e).fontSize}`,
@@ -350,11 +345,11 @@ function expectClear(g: Geometry, min: number, at: string): void {
       expect(overlap(p, n), `${at}: tab ${p.name} covers a neighbour`).toBe(false);
   }
   for (const c of [...g.controls, ...(g.bar ? [g.bar] : [])]) {
-    // A tile too narrow for the bar has it run past the tile's right side, on the screen; a
-    // thumbnail's bar, under Flip, may also end a few pixels under the tile.
+    // A tile too narrow for the bar has it run past the tile's right side, or moved back where
+    // that would leave the screen; a thumbnail's bar, under Flip, also ends under the tile.
     const room = barFits(g, min)
       ? g.tile
-      : { ...g.tile, right: g.pageWidth, bottom: g.tile.bottom + min / 2 };
+      : { ...g.tile, left: 0, right: g.pageWidth, bottom: g.tile.bottom + min };
     expect(inside(c, room), `${at}: ${c.name} stays on its tile`).toBe(true);
     expect(overlap(c, g.nameLine), `${at}: ${c.name} covers the name line`).toBe(false);
   }

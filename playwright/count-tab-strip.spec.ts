@@ -115,9 +115,9 @@ async function expectTipClearOfStrip(page: Page, scope: string, at: string, cutT
     };
     const strip = w.querySelector('.card-bottom')!;
     const tip = w.querySelector('.count-tab-tip')!;
-    const controls = Array.from(
-      strip.querySelectorAll('button'),
-    ).filter((e) => e.getClientRects().length > 0);
+    const controls = Array.from(strip.querySelectorAll('button')).filter(
+      (e) => e.getClientRects().length > 0,
+    );
     return {
       stripUp: getComputedStyle(strip).opacity === '1',
       tipShown: getComputedStyle(tip).visibility === 'visible',

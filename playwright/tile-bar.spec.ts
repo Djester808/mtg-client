@@ -81,7 +81,10 @@ const middle = (bar: Locator) => bar.locator('button[aria-haspopup=menu]');
 /** Raises the bar as this project's reader does: a pointer over the card, or a key into it. */
 async function raise(page: Page, tile: Locator, touch: boolean): Promise<Locator> {
   await page.mouse.move(0, 0);
-  await tile.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  // A card taller than a short window: its foot, where the bar is.
+  await tile.evaluate((e) =>
+    e.scrollIntoView({ block: e.clientHeight > innerHeight * 0.8 ? 'end' : 'center' }),
+  );
   if (touch) {
     await tile.locator('.card-open').focus();
     for (let i = 0; i < 6; i++) {
@@ -90,7 +93,7 @@ async function raise(page: Page, tile: Locator, touch: boolean): Promise<Locator
     }
   } else {
     const box = (await tile.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7);
   }
   await settle(page);
   await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
@@ -165,7 +168,12 @@ test('the menu picks the finish − and + act on, one the binder does not hold i
   const bar = await raise(page, tile, touch);
   await press(middle(bar), touch);
   await settle(page);
-  expect(await menuRows(page)).toEqual(['> Regular 2', '✦ Foil 0', '◆ Etched 0', 'Printing SLD #589']);
+  expect(await menuRows(page)).toEqual([
+    '> Regular 2',
+    '✦ Foil 0',
+    '◆ Etched 0',
+    'Printing SLD #589',
+  ]);
   // The pointer on its way through the menu leaves the card; the bar stays.
   if (!touch) {
     const box = (await menuOf(page).boundingBox())!;
@@ -346,9 +354,14 @@ test('the bar fits every zoom, width and text size, with nothing cut or covered'
               right: box(b).right,
               height: box(b).height,
               page: document.documentElement.clientWidth,
+              // `seen`: painted and hittable just inside its left and right sides, where a tile
+              // that clips its bar would cut it.
               buttons: Array.from(b.querySelectorAll('button')).map((e) => ({
                 w: box(e).width,
                 h: box(e).height,
+                seen: [box(e).left + 3, box(e).right - 3].every((x) =>
+                  e.contains(document.elementFromPoint(x, box(e).top + box(e).height / 2)),
+                ),
               })),
               // Glyph, count and caret, in the middle button without touching its neighbours.
               parts: Array.from(b.querySelectorAll('.fc-pick > *')).map((e) => [
@@ -364,6 +377,7 @@ test('the bar fits every zoom, width and text size, with nothing cut or covered'
           for (const b of seen.buttons) {
             expectAtLeastPx(b.h, ctl, at, true);
             expectAtLeastPx(b.w, ctl, at, true);
+            expect(b.seen, `${at}: each button whole`).toBe(true);
           }
           for (const [l, r] of seen.parts) {
             expect(l, at).toBeGreaterThanOrEqual(-0.5);
@@ -386,10 +400,7 @@ test('the bar reads at 4.5:1 over a white card and over a black one', async ({
   const bar = await raise(page, tile, touch);
   for (const finish of ['Regular', 'Foil', 'Etched']) {
     await press(middle(bar), touch);
-    await press(
-      menuOf(page).getByRole('menuitemradio', { name: new RegExp(`^${finish}`) }),
-      touch,
-    );
+    await press(menuOf(page).getByRole('menuitemradio', { name: new RegExp(`^${finish}`) }), touch);
     for (const art of [255, 0]) {
       const low = await bar.evaluate((b, under) => {
         const rgba = (c: string) => c.match(/[\d.]+/g)!.map(Number);
@@ -411,11 +422,10 @@ test('the bar reads at 4.5:1 over a white card and over a black one', async ({
             chain.unshift(p);
             if (p.classList.contains('card-bottom')) break;
           }
-          return chain.reduce((base, p) => over(rgba(getComputedStyle(p).backgroundColor), base), [
-            under,
-            under,
-            under,
-          ]);
+          return chain.reduce(
+            (base, p) => over(rgba(getComputedStyle(p).backgroundColor), base),
+            [under, under, under],
+          );
         };
         return Array.from(b.querySelectorAll('.fc-glyph, .fc-num, .fc-caret, .fc-btn > i'))
           .map((e) => {
@@ -452,15 +462,16 @@ test('forced colours draw the edge of the bar and of its buttons', async ({
       return s.borderTopStyle === 'solid' && s.borderTopWidth === '1px' && s.borderTopColor === ink;
     };
     const all = Object.fromEntries(
-      Array.from(strip.querySelectorAll('.fc-bar, .fc-bar button')).map((e) => [
-        ['fc-bar', 'fc-dec', 'fc-pick', 'fc-inc'].find((c) => e.classList.contains(c)),
+      Array.from(strip.querySelectorAll('.fc-bar button')).map((e) => [
+        ['fc-dec', 'fc-pick', 'fc-inc'].find((c) => e.classList.contains(c)),
         edge(e),
       ]),
     );
     probe.remove();
     return all;
   });
-  expect(edges).toEqual({ 'fc-bar': true, 'fc-dec': true, 'fc-pick': true, 'fc-inc': true });
+  // The three stand side by side from end to end, so theirs is the bar's edge too.
+  expect(edges).toEqual({ 'fc-dec': true, 'fc-pick': true, 'fc-inc': true });
   await press(middle(bar), true);
   await settle(page);
   await capture(page, 'forced-colors-menu');
@@ -603,7 +614,9 @@ test('in Build, a result tile’s bar adds a finish, and its menu changes the pr
   await capture(page, 'panel-bar');
 
   await middle(bar).click();
-  await menuOf(page).getByRole('menuitemradio', { name: /^Etched/ }).click();
+  await menuOf(page)
+    .getByRole('menuitemradio', { name: /^Etched/ })
+    .click();
   await bar.getByRole('button', { name: 'Add an etched copy of Arcane Signet' }).click();
   await expect.poll(() => shown(bar)).toBe('◆1');
   expect(server.writes[0].body).toEqual(expect.objectContaining({ quantityEtched: 1 }));

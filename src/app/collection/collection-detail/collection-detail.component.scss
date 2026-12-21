@@ -349,7 +349,7 @@ app-collection-insights {
 }
 
 // A thumbnail of a card with a back is too short for its name line, Flip and the bar: there the
-// bar starts under Flip and runs a few pixels past the tile's foot.
+// bar starts under Flip and runs past the tile's foot.
 .card-tile.has-back .card-bottom {
   top: max(
     calc(100% - var(--ctl-h)),
@@ -388,21 +388,10 @@ app-collection-insights {
 // finger, and the sheet hands focus back to the card when it closes. Touch gets the sheet
 // below; the bar rises only for a key on one of its own controls, as on the deck's tiles. A
 // finger on a bar a key raised takes `:focus-visible` away as it lands: `:active` holds the bar
-// until the press is done.
+// until the press is done. (global.scss shows such a bar past its tile.)
 @include touch {
   .card-tile .card-bottom:not(:has(:focus-visible, :active, .fc-menu-open)) {
     @include tile-hover-strip-hidden;
-  }
-
-  .card-wrap:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) {
-    overflow: visible;
-    z-index: layers.local(8);
-  }
-
-  @include tile-strip-upto($tile-bar-min) {
-    .card-tile:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) {
-      overflow: visible;
-    }
   }
 }
 

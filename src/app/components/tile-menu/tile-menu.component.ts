@@ -116,8 +116,7 @@ export interface TileMenuItem {
         ><app-set-icon *ngIf="item.setCode" [setCode]="item.setCode"></app-set-icon
         ><span>{{ item.label }}</span
         ><span *ngIf="item.value !== undefined" class="menu-value"
-          >{{ item.value
-          }}<i *ngIf="item.opens" class="bi bi-chevron-right" aria-hidden="true"></i
+          >{{ item.value }}<i *ngIf="item.opens" class="bi bi-chevron-right" aria-hidden="true"></i
         ></span>
       </button>
     </ng-container>

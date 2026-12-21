@@ -227,9 +227,9 @@
   }
 }
 
-// Forced colours take every fill away: an edge is all that says bar, and button.
+// Forced colours take every fill away: an edge is all that says button. The bar's three stand
+// side by side from end to end, so theirs is its edge too.
 @media (forced-colors: active) {
-  .fc-bar,
   .fc-btn,
   .fc-pick {
     border: 1px solid CanvasText;

@@ -6574,6 +6574,22 @@ app-collection-detail .card-tile {
         translate: none;
       }
     }
+
+    // A bar wider than its tile shows past it, over the tiles beside it, as with a pointer. Here
+    // and not in the grid's own sheet: the buttons are the finish counter's, and Angular scopes
+    // what follows a space inside `:has()` to the grid's own elements.
+    @include tile-strip-upto($tile-bar-min) {
+      &:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) {
+        overflow: visible;
+      }
+    }
+  }
+}
+
+@include touch {
+  app-collection-detail .card-wrap:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) {
+    overflow: visible;
+    z-index: layers.local(8);
   }
 }
 

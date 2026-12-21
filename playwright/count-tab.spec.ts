@@ -52,9 +52,10 @@ const NAME_TEXT = 0.034;
 /** The tab's ring (--count-tab-ring-w), drawn around its box. */
 const RING = 2;
 /**
- * Not drawn at rest: the tile's quick-control strip is transparent until hover or focus, and
- * under a 112 px tile it runs down over the row below by design, over that row's tabs too
- * (the hovered cell is raised above its neighbours). collection-tile.spec.ts measures it.
+ * Not drawn at rest: the tile's finish bar is transparent until hover or focus, and under a
+ * 148 px tile it runs past the tile's right side by design (the hovered cell is raised above its
+ * neighbours, and the bar is moved back onto the screen as it rises). tile-bar.spec.ts measures
+ * it raised.
  */
 const AT_REST = ['.card-bottom'];
 
@@ -185,7 +186,7 @@ test('on every width and text size the tab sits on the corner and covers nothing
       await expectTabsPlaced(page, where);
       await noOverlappingText(page, '.card-grid', { where, skip: AT_REST });
       await noCutText(page, '.card-grid', { where });
-      await noClippedControls(page, '.card-grid', { where });
+      await noClippedControls(page, '.card-grid', { where, skip: AT_REST });
       await capture(page, `grid-${width}-${(scale ?? 1) * 100}`);
     },
   });
