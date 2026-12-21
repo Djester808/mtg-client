@@ -207,27 +207,36 @@ test('select mode puts the checkbox clear of the tab', async ({ page, context })
   }
 });
 
-test('the tile shows the split on hover and keyboard focus', async ({ page, context }, info) => {
+test('the tab shows the split on its hover, and the raised strip takes its place', async ({
+  page,
+  context,
+}, info) => {
   test.skip(!!info.project.use.hasTouch, 'hover and focus are pointer and keyboard states');
   await openBinder(page, context);
-  const tip = splitTab(page).locator('.count-tab-tip');
+  const tab = splitTab(page);
+  const tip = tab.locator('.count-tab-tip');
   const tile = page.locator('.card-wrap').first().locator('.card-tile');
-  await tile.hover();
+  await tab.hover();
   await expect(tip).toBeVisible();
   await capture(page, 'tip-hover', page.locator('.card-wrap').first());
-  // WCAG 1.4.13: Escape puts it away with the pointer still on the tile, until it comes back.
+  // WCAG 1.4.13: Escape puts it away with the pointer still on the tab, until it comes back.
   await page.keyboard.press('Escape');
   await expect(tip).toBeHidden();
   await page.mouse.move(0, 0);
-  await tile.hover();
+  await tab.hover();
   await expect(tip).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(tip).toBeHidden();
+  // Hover or keyboard focus on the card raises its strip, a row per finish with its count:
+  // the tip yields to it (MtgEngine#715). count-tab-strip.spec.ts measures the overlap.
+  await tile.hover();
+  await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
+  await expect(tip).toBeHidden();
+  await page.mouse.move(0, 0);
   await tile.locator('.card-open').focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
-  await expect(tip).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
   await expect(tip).toBeHidden();
 });
 

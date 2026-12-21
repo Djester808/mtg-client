@@ -663,6 +663,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.pendingSortDeck = null;
     this.showSortResetModal = false;
     this.cdr.markForCheck();
+    this.keepFocusAfterLayoutDialog();
   }
 
   cancelSortReset(): void {
@@ -670,6 +671,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.pendingSortDeck = null;
     this.showSortResetModal = false;
     this.cdr.markForCheck();
+    this.keepFocusAfterLayoutDialog();
   }
 
   setViewMode(mode: ViewMode, deck?: DeckDetailDto): void {
@@ -715,6 +717,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.pendingNavigation = null;
     this.cdr.markForCheck();
     nav?.();
+    this.keepFocusAfterLayoutDialog();
   }
 
   unsavedDiscard(): void {
@@ -724,12 +727,32 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.pendingNavigation = null;
     this.cdr.markForCheck();
     nav?.();
+    this.keepFocusAfterLayoutDialog();
   }
 
   unsavedCancel(): void {
     this.showUnsavedLayoutModal = false;
     this.pendingNavigation = null;
     this.cdr.markForCheck();
+    this.keepFocusAfterLayoutDialog();
+  }
+
+  /**
+   * Where focus goes once a layout dialog (Reset Layout?, Unsaved Layout) has closed. The dialog
+   * hands it back to the control that opened it, but on a phone that control sits in the bar's
+   * folded menu, which has closed by then, so focus fell to the page body (MtgEngine#734). The
+   * menu button takes it instead, as when Build closes.
+   */
+  private keepFocusAfterLayoutDialog(): void {
+    afterNextRender(
+      () => {
+        const active = this.host.nativeElement.ownerDocument.activeElement as HTMLElement | null;
+        if (active && active !== active.ownerDocument.body && active.getClientRects().length)
+          return;
+        this.host.nativeElement.querySelector<HTMLElement>('.cgf-menu-btn')?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   setStackDensity(density: 'full' | 'half' | 'name'): void {

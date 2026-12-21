@@ -182,3 +182,85 @@ describe('ConfirmDialogComponent', () => {
     });
   });
 });
+
+// The deck's Unsaved Layout asks Save, Discard or Cancel (MtgEngine#719): a third answer, and a
+// primary confirm for a question that does not delete anything.
+@Component({
+  standalone: true,
+  imports: [ConfirmDialogComponent],
+  template: `
+    <app-confirm-dialog
+      heading="Unsaved Layout"
+      message="Save before leaving?"
+      confirmLabel="Save & Continue"
+      confirmTone="primary"
+      discardLabel="Discard"
+      (confirmed)="log.push('confirmed')"
+      (discarded)="log.push('discarded')"
+      (cancelled)="log.push('cancelled')"
+    ></app-confirm-dialog>
+  `,
+})
+class ThreeAnswersHostComponent {
+  log: string[] = [];
+}
+
+describe('ConfirmDialogComponent — a third answer and a primary confirm', () => {
+  let fixture: ComponentFixture<ThreeAnswersHostComponent>;
+  const button = (cls: string) =>
+    document.querySelector<HTMLButtonElement>(`app-confirm-dialog .${cls}`);
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ThreeAnswersHostComponent],
+    }).compileComponents();
+    fixture = TestBed.createComponent(ThreeAnswersHostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    fixture.destroy();
+    (fixture.nativeElement as HTMLElement).remove();
+  });
+
+  it('draws Cancel, Discard and the confirm button in that order, Cancel focused', () => {
+    const names = Array.from(
+      document.querySelectorAll('app-confirm-dialog .confirm-actions button'),
+    ).map((b) => b.textContent!.trim());
+    expect(names).toEqual(['Cancel', 'Discard', 'Save & Continue']);
+    expect(document.activeElement).toBe(button('confirm-cancel'));
+  });
+
+  it('Discard emits discarded and nothing else', () => {
+    button('confirm-discard')!.click();
+    expect(fixture.componentInstance.log).toEqual(['discarded']);
+  });
+
+  it('the confirm button is the accent primary, not the red of a deletion', () => {
+    const ok = button('confirm-ok')!;
+    expect(ok.classList.contains('is-primary')).toBeTrue();
+    const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+    expect(fill(ok)).not.toBe(fill(button('confirm-discard')!));
+  });
+
+  it('Discard draws the same 1 px edge as its neighbours, not the browser bevel', () => {
+    const discard = getComputedStyle(button('confirm-discard')!);
+    const cancel = getComputedStyle(button('confirm-cancel')!);
+    expect(`${discard.borderTopWidth} ${discard.borderTopStyle}`).toBe('1px solid');
+    expect(`${discard.borderTopWidth} ${discard.borderTopStyle}`).toBe(
+      `${cancel.borderTopWidth} ${cancel.borderTopStyle}`,
+    );
+  });
+
+  it('a plain yes/no has no Discard button', () => {
+    const plain = TestBed.createComponent(ConfirmDialogComponent);
+    plain.componentRef.setInput('heading', 'Delete?');
+    plain.detectChanges();
+    expect(plain.nativeElement.querySelector('.confirm-discard')).toBeNull();
+    // And by default the confirm button is the destructive red, not the accent primary.
+    expect(plain.nativeElement.querySelector('.confirm-ok').classList).not.toContain('is-primary');
+    plain.destroy();
+  });
+});

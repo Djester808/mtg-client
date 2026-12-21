@@ -9,6 +9,7 @@ import {
   Input,
   OnChanges,
   OnDestroy,
+  OnInit,
   inject,
 } from '@angular/core';
 import {
@@ -18,6 +19,7 @@ import {
   finishMarks,
   finishQuantity,
   finishSplit,
+  finishSplitParts,
   finishTotal,
 } from '../../models/card-finishes';
 
@@ -42,7 +44,7 @@ const rowId = (row: FinishCounts): unknown => (row as { id?: unknown }).id;
   styleUrls: ['./count-tab.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CountTabComponent implements OnChanges, OnDestroy {
+export class CountTabComponent implements OnInit, OnChanges, OnDestroy {
   @Input({ required: true }) row!: FinishCounts;
   @Input() @HostBinding('class.compact') compact = false;
   /** Where the copies are, read after the split ("in deck"). Owned copies need none. */
@@ -53,16 +55,53 @@ export class CountTabComponent implements OnChanges, OnDestroy {
 
   total = 0;
   split = '';
+  /** The split's "N finish" parts: the tip keeps each on one line (MtgEngine#728). */
+  // mutation-gate equivalent `["Stryker was here"]`: row is required, so ngOnChanges sets parts before the first render
+  parts: string[] = [];
   marks: { shown: FinishInfo[]; more: number } = { shown: [], more: 0 };
   /** Counts the changes the tab has shown, so each one restarts its bump. */
   private bumps = 0;
   @HostBinding('class.is-pressed') pressed = false;
   private pressTimer: ReturnType<typeof setTimeout> | null = null;
 
+  ngOnInit(): void {
+    // The tip shows on the tile's hover or focus as well as the tab's own.
+    const tile = this.host.nativeElement.parentElement!;
+    tile.addEventListener('pointerenter', this.keepTipOnScreen);
+    tile.addEventListener('focusin', this.keepTipOnScreen);
+    // A tile can outlive its tab: on Add Cards the last copy removed takes the tab away.
+    this.leaveTile = () => {
+      tile.removeEventListener('pointerenter', this.keepTipOnScreen);
+      tile.removeEventListener('focusin', this.keepTipOnScreen);
+    };
+  }
+
+  private leaveTile!: () => void;
+
+  /**
+   * A tip can be wider than its tile (large text, a small zoom). In the grid's last column it
+   * would then leave the screen, so it moves back by as much as it runs past the room there is:
+   * the page's width, less what an ancestor outside the tile clips.
+   */
+  private keepTipOnScreen = (): void => {
+    const host = this.host.nativeElement;
+    const tip = host.querySelector('.count-tab-tip');
+    if (!tip) return;
+    host.style.removeProperty('--count-tab-tip-back');
+    let right = document.documentElement.clientWidth;
+    for (let e = host.parentElement!.parentElement; e; e = e.parentElement) {
+      if (getComputedStyle(e).overflowX !== 'visible')
+        right = Math.min(right, e.getBoundingClientRect().right);
+    }
+    const over = Math.max(0, tip.getBoundingClientRect().right - right);
+    host.style.setProperty('--count-tab-tip-back', `${-over}px`);
+  };
+
   ngOnChanges(): void {
     const before = this.total;
     this.total = finishTotal(this.row);
     this.split = finishSplit(this.row);
+    this.parts = finishSplitParts(this.row);
     this.marks = finishMarks(CARD_FINISHES.filter((f) => finishQuantity(this.row, f.value) > 0));
     // A tab that appears (first render, a page of tiles, a first copy) stays still, and so
     // does one a recycled cell hands to another card: only a count that was showing and
@@ -105,6 +144,7 @@ export class CountTabComponent implements OnChanges, OnDestroy {
     if (e.pointerType !== 'touch') return;
     this.clearPress();
     this.pressTimer = setTimeout(() => {
+      this.keepTipOnScreen();
       this.pressed = true;
       this.cdr.markForCheck();
     }, LONG_PRESS_MS);
@@ -160,6 +200,7 @@ export class CountTabComponent implements OnChanges, OnDestroy {
   private undismiss: (() => void) | null = null;
 
   ngOnDestroy(): void {
+    this.leaveTile();
     this.clearPress();
     this.undismiss?.();
   }

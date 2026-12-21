@@ -68,6 +68,29 @@ const COMMANDERS = [
     manaCost: '',
     colorIdentity: ['B', 'R'],
   },
+  // The longest costs a commander prints (MtgEngine#703): ten five-colour symbols, a generic
+  // and all five colours, and {X}{X}.
+  {
+    name: 'Progenitus',
+    frame: 2015,
+    image: `${SCRYFALL}/e/7/e77fbc87-d78e-4602-baa0-da9b0d464dfb.jpg?1783909051`,
+    manaCost: '{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}',
+    colorIdentity: ['W', 'U', 'B', 'R', 'G'],
+  },
+  {
+    name: 'The Ur-Dragon',
+    frame: 2015,
+    image: `${SCRYFALL}/1/0/10d42b35-844f-4a64-9981-c6118d45e826.jpg?1783915607`,
+    manaCost: '{4}{W}{U}{B}{R}{G}',
+    colorIdentity: ['W', 'U', 'B', 'R', 'G'],
+  },
+  {
+    name: 'It Came from Planet Glurg',
+    frame: 2015,
+    image: `${SCRYFALL}/c/9/c93330c2-b79b-4211-87ca-6ebc45b70dd9.jpg?1783920540`,
+    manaCost: '{X}{X}{G}{U}',
+    colorIdentity: ['G', 'U'],
+  },
 ].map((c, i) => ({
   oracleId: `0000aaaa-0000-4000-8000-00000000069${i}`,
   name: c.name,
@@ -75,9 +98,9 @@ const COMMANDERS = [
   imageUriArtCrop: c.image.replace('/normal/', '/art_crop/'),
   colorIdentity: c.colorIdentity,
   manaCost: c.manaCost,
-  // 1, 12 and 1234 decks; ranks up to four digits, the widest a badge has to hold.
-  deckCount: [12, 1, 1234, 0, 7][i],
-  rank: [1, 2, 10, 999, 1234][i],
+  // 0, 1, 12 and 1234 decks; ranks up to four digits, the widest a badge has to hold.
+  deckCount: [12, 1, 1234, 0, 7, 1234, 999, 1][i],
+  rank: [1, 2, 10, 999, 1234, 3, 4, 5][i],
 }));
 
 /**
@@ -110,7 +133,10 @@ const inside = (a: Box, b: Box) =>
   a.top >= b.top - 0.5 &&
   a.bottom <= b.bottom + 0.5;
 
-/** Each card's link, image box, meta row and rank badge, as drawn. */
+/**
+ * Each card's link, image box, body, meta row, rank badge and mana symbols, as drawn, and the
+ * lines its deck count is drawn on.
+ */
 function cards(page: Page) {
   return page.locator('.commander-card').evaluateAll((links) =>
     links.map((link) => {
@@ -118,13 +144,63 @@ function cards(page: Page) {
         const r = e.getBoundingClientRect();
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       };
+      // A box inside its padding, where its contents have to stay.
+      const content = (e: Element) => {
+        const b = box(e);
+        const s = getComputedStyle(e);
+        return {
+          ...b,
+          left: b.left + parseFloat(s.paddingLeft),
+          right: b.right - parseFloat(s.paddingRight),
+        };
+      };
       const rank = link.querySelector('.commander-rank');
+      // The tops of the drawn lines of "12 decks": one top when the number and its word share
+      // a line. Only its text is measured: the stack icon's glyph sits on its own box.
+      const count = link.querySelector('.deck-count')!;
+      const text = Array.from(count.childNodes).find(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim(),
+      )!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const countLines = new Set(
+        Array.from(range.getClientRects())
+          .filter((r) => r.width > 0.5)
+          .map((r) => Math.round(r.top)),
+      ).size;
+      // WCAG contrast of the count's ink on what is behind it: the body's translucent fill and
+      // every layer above it are composited over the page, then the (translucent) ink over that.
+      const channels = (css: string) => {
+        const [r, g, b, a = 1] = css.match(/[\d.]+/g)!.map(Number);
+        return { c: [r, g, b], a };
+      };
+      let back = [255, 255, 255];
+      const layers: Element[] = [];
+      for (let e: Element | null = count; e; e = e.parentElement) layers.unshift(e);
+      for (const e of layers) {
+        const { c, a } = channels(getComputedStyle(e).backgroundColor);
+        back = back.map((v, i) => c[i] * a + v * (1 - a));
+      }
+      const ink = channels(getComputedStyle(count).color);
+      const drawn = ink.c.map((v, i) => v * ink.a + back[i] * (1 - ink.a));
+      const lum = (rgb: number[]) => {
+        const [r, g, b] = rgb.map((v) => {
+          const s = v / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const [hi, lo] = [lum(drawn), lum(back)].sort((x, y) => y - x);
       return {
         name: link.querySelector('.commander-name')!.textContent!.trim(),
         card: box(link),
         image: box(link.querySelector('.commander-card-img-wrap')!),
+        body: content(link.querySelector('.commander-card-body')!),
         meta: box(link.querySelector('.commander-meta')!),
         rank: rank ? box(rank) : null,
+        pips: Array.from(link.querySelectorAll('.commander-mana .ms')).map(box),
+        countLines,
+        countContrast: (hi + 0.05) / (lo + 0.05),
       };
     }),
   );
@@ -141,14 +217,15 @@ async function open(page: Page, context: Parameters<typeof openRoute>[1]) {
   await expect(page.locator('.commander-card')).toHaveCount(COMMANDERS.length);
 }
 
-test('the rank badge stays off every card’s art and on its card, the name is never cut, and each grid row’s meta lines up, 320 to 1280 px, 100% and 200% text', async ({
+test('the rank badge stays off every card’s art and on its card, no text is cut, the mana cost wraps inside the card, the deck count stays whole, and each grid row’s meta lines up, 320 to 1280 px, 100% and 200% text', async ({
   page,
   context,
 }, info) => {
   await open(page, context);
   await sweep(page, {
-    // A phone at the narrowest width the app supports, the SE, and held sideways; a desktop.
-    widths: info.project.use.hasTouch ? [320, 375, { width: 667, height: 375 }] : [1280],
+    // A phone at the narrowest width the app supports, the SE, a large phone, and the SE held
+    // sideways; a desktop.
+    widths: info.project.use.hasTouch ? [320, 375, 414, { width: 667, height: 375 }] : [1280],
     scales: [1, 2],
     height: info.project.use.viewport!.height,
     each: async ({ where }) => {
@@ -163,6 +240,20 @@ test('the rank badge stays off every card’s art and on its card, the name is n
           )
           .toBe(false);
         expect.soft(inside(c.rank!, c.card), `${at}: badge on its own card`).toBe(true);
+        // MtgEngine#703: the card's overflow cut a long cost to "2 U U B"; the symbols wrap
+        // inside the card body instead, and the deck count never breaks from its word.
+        const outside = c.pips.filter((p) => !inside(p, c.body));
+        expect
+          .soft(
+            outside.length,
+            `${at}: ${outside.length} of ${c.pips.length} mana symbols past the card body ${JSON.stringify(c.body)}: ${JSON.stringify(outside[0])}`,
+          )
+          .toBe(0);
+        expect.soft(c.countLines, `${at}: the deck count on one line`).toBe(1);
+        // MtgEngine#722: the count is 12 px text, which WCAG 2.2 AA reads at 4.5:1 or better.
+        expect
+          .soft(c.countContrast, `${at}: the deck count's contrast on its card body`)
+          .toBeGreaterThanOrEqual(4.5);
       }
       // The cards of one grid row are as tall as its longest name, and each meta row keeps to
       // its card's foot, so a one-line name does not leave its deck count floating mid-card.
@@ -176,11 +267,11 @@ test('the rank badge stays off every card’s art and on its card, the name is n
           .soft(new Set(feet).size, `${where}: meta rows of the grid row at y ${top}: ${feet}`)
           .toBe(1);
       await noOverlappingText(page, '.commander-grid', { where });
-      // Names wrap whole, a long one-word name breaking inside; the meta row's large-text
-      // clipping is MtgEngine#703's.
-      await noCutText(page, '.commander-grid', { where, skip: ['.commander-meta'] });
-      // A modern-frame and an old-frame card, each whole, for the reader to look at.
-      for (const i of [0, 1])
+      // Names wrap whole, a long one-word name breaking inside, and the meta row reflows.
+      await noCutText(page, '.commander-grid', { where });
+      // A modern-frame and an old-frame card, and the ten-symbol cost, each whole, for the
+      // reader to look at.
+      for (const i of [0, 1, 5])
         await capture(
           page,
           `commander-rank-${i}-${where.replace(/\W+/g, '-')}`,
