@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   capture,
   expect,
@@ -10,8 +10,8 @@ import {
   openRoute,
   sweep,
   test,
-  WORST_CASE,
 } from './support/kit';
+import { seedTable } from './support/life-table';
 
 // MtgEngine#668. Three texts on a player panel drew at 9 px, under the app's 12 px floor
 // (`--type-min`): the counter chips (poison, the number that ends a game), the signed-in
@@ -35,55 +35,6 @@ const SIZES: Record<string, (number | { width: number; height: number })[]> = {
 };
 
 const panel = (n: number) => `app-player-panel:nth-of-type(${n})`;
-
-/**
- * A table the way a game leaves one. Rich: seat 1 is signed in and holds poison, energy and a
- * commander's damage (three chips), seat 2 is out on life, seat 3 is out on poison, and the rest
- * are plain. Lean: seat 1 is signed in with poison, and nobody is out. Written where the app reads it, before the page loads.
- */
-async function seedTable(context: BrowserContext, seats: number, rich = true) {
-  await context.addInitScript(
-    ({ seats: n, names, rich }) => {
-      const id = (i: number) => `seat-${i + 1}`;
-      const state = {
-        startingLife: 40,
-        startedAt: '2026-06-15T16:00:00.000Z',
-        recorded: false,
-        clientMatchId: 'type-floor',
-        seats: Array.from({ length: n }, (_, i) => ({
-          id: id(i),
-          name: i === 0 ? names[0] : i === 1 ? names[1] : `Player ${i + 1}`,
-          life: rich && i === 1 ? 0 : 40 - i,
-          counters: {
-            poison: i === 0 ? 3 : rich && i === 2 ? 10 : 0,
-            energy: rich && i === 0 ? 12 : 0,
-            experience: 0,
-            rad: 0,
-            ticket: 0,
-          },
-          commanderDamage: rich && i === 0 ? { [`${id(1)}#0`]: 7 } : {},
-          commanders: 1,
-          hue: [42, 205, 145, 0, 275, 25][i % 6],
-          out: false,
-          lossReason: 'Unspecified',
-        })),
-      };
-      localStorage.setItem('mtg.life-counter.state.v1', JSON.stringify(state));
-      sessionStorage.setItem(
-        'mtg.life-counter.seat-sign-ins.v1',
-        JSON.stringify({
-          [id(0)]: {
-            username: names[0],
-            token: 'test-token',
-            expiresAt: '2099-01-01T00:00:00.000Z',
-            record: { games: 0, wins: 0 },
-          },
-        }),
-      );
-    },
-    { seats, names: WORST_CASE.seatNames, rich },
-  );
-}
 
 /** Every element in the panel that draws text of its own, with the size it draws it at. */
 const textSizes = (page: Page, scope: string) =>
