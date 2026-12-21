@@ -14,8 +14,10 @@ const SLOW = 0.1;
 /**
  * The fastest the drawer may move, in px per ms of animation time (the document timeline,
  * which SLOW scales, so it does not depend on how late a frame is drawn). It travels 300 px in
- * 300 ms: 1 px/ms on average. Measured, the reversal peaks at 4.2 on every run, loaded or not.
- * 5 leaves 19% over that and is still far below a snap, which covers 100 px or more in one frame.
+ * 300 ms: 1 px/ms on average, and `--ease-drawer` peaks at 4.2 on the close and on the reversed
+ * open alike, on every run, loaded or not. The drawer is 300 px wide at every width it slides
+ * at, so that peak is the same on desktop-1280 and desktop-1920. 5 leaves 19% over it and is
+ * still far below a snap, which covers 100 px or more in one frame.
  */
 const MAX_PX_PER_MS = 5;
 /** Sub-pixel rounding between two reads. */
@@ -123,6 +125,12 @@ function framesOf(
         if (then && turned < 0 && frames.at(-1)!.drawer.left >= then.left) {
           turned = frames.length;
           document.querySelector<HTMLElement>(then.click)!.click();
+          // Read again in the same task: no animation time has passed since the last read, so
+          // the drawer must stand where it was. This catches a snap to the open or closed
+          // position however late the next frame comes (MtgEngine#688).
+          if (!drawer.classList.contains('is-open'))
+            throw new Error('the second click did not open the drawer in its own task');
+          frames.push(read());
         }
         await frame();
         frames.push(read());
@@ -253,7 +261,8 @@ test.describe('the deck side drawer beside the board', () => {
     // Each move is judged against the animation time that passed since the last read, not the
     // frame index: under load a frame comes late and covers more of the slide without the
     // drawer jumping (MtgEngine#688). A snap to the closed or open position moves far more
-    // than that time allows.
+    // than that time allows, and the read taken in the click's own task, with no time passed,
+    // allows only the slack.
     const tooFast = frames.slice(1).flatMap((f, i) => {
       const step = Math.abs(f.drawer.left - frames[i].drawer.left);
       const allowed = (f.t - frames[i].t) * MAX_PX_PER_MS + STEP_SLACK_PX;
