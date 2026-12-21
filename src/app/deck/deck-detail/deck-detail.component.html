@@ -1229,8 +1229,13 @@
       </ng-container>
     </div>
 
-    <!-- Stats / Commander drawer (overlays main content) -->
-    <aside class="side-panel" [class.is-open]="showSidePanel && (swapMode || !showSearchPanel)">
+    <!-- Stats / Commander drawer: a column beside the board. Closed, it is inert at once, so
+         focus cannot land in it while it is still sliding out (MtgEngine#645). -->
+    <aside
+      class="side-panel"
+      [class.is-open]="sidePanelOpen"
+      [attr.inert]="sidePanelOpen ? null : ''"
+    >
       <div class="side-panel-header">
         <!-- Same glyph as the toolbar button that opened it, so the sheet says which of
              the four drawers you are looking at the way the other three do. -->

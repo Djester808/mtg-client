@@ -260,6 +260,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   showSidePanel = false;
   sideTab: 'stats' | 'commander' = 'stats';
 
+  /** The Stats/Commander drawer is on screen: chosen, and not given up to the search panel. */
+  get sidePanelOpen(): boolean {
+    return this.showSidePanel && (this.swapMode || !this.showSearchPanel);
+  }
+
   freeColumns: FreeColumn[] = [];
   selectedFreeColId: string | null = null;
   editingColumnId: string | null = null;

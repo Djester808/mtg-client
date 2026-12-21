@@ -24,8 +24,12 @@ interface Frame {
   drawer: { left: number; right: number; width: number };
   close: { left: number; right: number; top: number; bottom: number };
   header: { top: number; bottom: number };
-  /** The drawer's layout width, transform excluded: what the board beside it gives up. */
-  layoutWidth: number;
+  /** The board's right edge: it moves when the drawer takes or gives back its room. */
+  boardRight: number;
+  /** The drawer draws (computed visibility), whether or not it is on screen. */
+  shown: boolean;
+  /** Focus is on something inside the drawer. */
+  focusIn: boolean;
   /** The body's content height: it changes when the text rewraps at another width. */
   bodyHeight: number;
   /** Every property a running transition in the drawer interpolates (duration over 0). */
@@ -51,54 +55,73 @@ async function openDeck(page: Page, context: BrowserContext): Promise<CDPSession
 /**
  * Clicks `selector` in the page (null: reads the drawer as it is) and records the drawer on
  * every animation frame until nothing in it is running. The click is in the same task as the
- * first frame request, so no frame of the transition is missed.
+ * first frame request, so no frame of the transition is missed. With `then`, the second
+ * click lands on the first frame the drawer's left edge reaches `then.left`, in the middle of
+ * the first transition whatever the frame rate.
  */
-function framesOf(page: Page, selector: string | null): Promise<Frame[]> {
-  return page.evaluate(async (sel) => {
-    const drawer = document.querySelector<HTMLElement>('app-deck-detail .side-panel')!;
-    const box = (el: Element) => el.getBoundingClientRect();
-    const read = (): Frame => {
-      const d = box(drawer);
-      const c = box(drawer.querySelector('.side-panel-close')!);
-      const h = box(drawer.querySelector('.side-panel-header')!);
-      const body = drawer.querySelector<HTMLElement>('.side-panel-body');
-      // The drawer's own motion. What its content plays as it appears (the Stats bars growing
-      // in) is that content's, and runs the same whatever the drawer does.
-      const running = drawer
-        .getAnimations()
-        .filter((a) => a.playState === 'running')
-        .map((a) => ({
-          prop: (a as CSSTransition).transitionProperty ?? (a as CSSAnimation).animationName,
-          ms: Number(a.effect!.getComputedTiming().duration),
-        }))
-        .filter((a) => a.ms > 0);
-      return {
-        drawer: { left: d.left, right: d.right, width: d.width },
-        close: { left: c.left, right: c.right, top: c.top, bottom: c.bottom },
-        header: { top: h.top, bottom: h.bottom },
-        layoutWidth: drawer.offsetWidth,
-        bodyHeight: body ? body.scrollHeight : 0,
-        tweened: running.map((a) => a.prop),
-        longest: Math.max(0, ...running.map((a) => a.ms)),
+function framesOf(
+  page: Page,
+  selector: string | null,
+  then?: { left: number; click: string },
+): Promise<Frame[]> {
+  return page.evaluate(
+    async ([sel, then]) => {
+      const drawer = document.querySelector<HTMLElement>('app-deck-detail .side-panel')!;
+      const board = document.querySelector<HTMLElement>('app-deck-detail .groups-area')!;
+      const box = (el: Element) => el.getBoundingClientRect();
+      const read = (): Frame => {
+        const d = box(drawer);
+        const c = box(drawer.querySelector('.side-panel-close')!);
+        const h = box(drawer.querySelector('.side-panel-header')!);
+        const body = drawer.querySelector<HTMLElement>('.side-panel-body');
+        // The drawer's own motion. What its content plays as it appears (the Stats bars growing
+        // in) is that content's, and runs the same whatever the drawer does.
+        const running = drawer
+          .getAnimations()
+          .filter((a) => a.playState === 'running')
+          .map((a) => ({
+            prop: (a as CSSTransition).transitionProperty ?? (a as CSSAnimation).animationName,
+            ms: Number(a.effect!.getComputedTiming().duration),
+          }))
+          .filter((a) => a.ms > 0);
+        return {
+          drawer: { left: d.left, right: d.right, width: d.width },
+          close: { left: c.left, right: c.right, top: c.top, bottom: c.bottom },
+          header: { top: h.top, bottom: h.bottom },
+          boardRight: board.getBoundingClientRect().right,
+          shown: getComputedStyle(drawer).visibility === 'visible',
+          focusIn: drawer.contains(document.activeElement),
+          bodyHeight: body ? body.scrollHeight : 0,
+          tweened: running.map((a) => a.prop),
+          longest: Math.max(0, ...running.map((a) => a.ms)),
+        };
       };
-    };
-    const frame = () => new Promise((r) => requestAnimationFrame(r));
-    if (sel) document.querySelector<HTMLElement>(sel)!.click();
-    const frames: Frame[] = [];
-    // Two frames for the class change to reach the style, then until the drawer is still.
-    for (let i = 0; i < 2; i++) {
-      await frame();
-      frames.push(read());
-    }
-    const deadline = performance.now() + 10_000;
-    while (performance.now() < deadline) {
-      await frame();
-      frames.push(read());
-      const busy = drawer.getAnimations().some((a) => a.playState === 'running' || a.pending);
-      if (!busy) break;
-    }
-    return frames;
-  }, selector);
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      if (sel) document.querySelector<HTMLElement>(sel)!.click();
+      const frames: Frame[] = [];
+      // Two frames for the class change to reach the style, then until the drawer is still.
+      for (let i = 0; i < 2; i++) {
+        await frame();
+        frames.push(read());
+      }
+      const deadline = performance.now() + 10_000;
+      let turned = -1;
+      for (;;) {
+        if (performance.now() > deadline) throw new Error('the drawer still moves after 10 s');
+        if (then && turned < 0 && frames.at(-1)!.drawer.left >= then.left) {
+          turned = frames.length;
+          document.querySelector<HTMLElement>(then.click)!.click();
+        }
+        await frame();
+        frames.push(read());
+        const busy = drawer.getAnimations().some((a) => a.playState === 'running' || a.pending);
+        if (!busy) break;
+      }
+      if (then && turned < 0) throw new Error(`the drawer never reached x ${then.left}`);
+      return frames;
+    },
+    [selector, then ?? null] as const,
+  );
 }
 
 /** Opens the drawer at full speed, reads it at rest, and closes it again. */
@@ -151,10 +174,109 @@ test.describe('the deck side drawer beside the board', () => {
       }
       expect(off).toEqual([]);
       // The board gave up the drawer's room once, before the slide, not a pixel per frame.
-      expect(new Set(frames.map((f) => f.layoutWidth)), 'layout widths seen').toEqual(
-        new Set([rest.layoutWidth]),
+      expect(new Set(frames.map((f) => f.boardRight)), 'board right edges seen').toEqual(
+        new Set([rest.boardRight]),
       );
     });
+
+  // The close is the open played back, and the board takes its room back as it starts: no
+  // empty column is left beside the board while the drawer slides away, and nothing moves
+  // once it has gone.
+  test('closing gives the board its room back on the click and slides out over it', async ({
+    page,
+    context,
+  }) => {
+    const cdp = await openDeck(page, context);
+    const full = await page.evaluate(
+      () => document.querySelector('app-deck-detail .groups-area')!.getBoundingClientRect().right,
+    );
+    const rest = await openAtRest(page, '.tool-btn[title="Stats"]');
+    expect(rest.boardRight, 'open, the board gives the drawer its room').toBe(
+      full - rest.drawer.width,
+    );
+    await page.locator('.tool-btn[title="Stats"]').click();
+    await settle(page.locator('app-deck-detail .side-panel'));
+
+    await slow(cdp, SLOW);
+    const close = await framesOf(page, 'app-deck-detail .side-panel-close');
+    await slow(cdp, 1);
+    expect(
+      close.filter((f) => f.shown && f.drawer.left < full - 0.5).length,
+      'frames where the drawer is still sliding out',
+    ).toBeGreaterThan(20);
+    expect(new Set(close.map((f) => f.boardRight)), 'board right edges seen').toEqual(
+      new Set([full]),
+    );
+    // Its right edge stays on the screen's while it leaves: the slide, not a shrink.
+    const lefts = close.map((f) => f.drawer.left);
+    expect(lefts, 'the drawer only moves right').toEqual([...lefts].sort((a, b) => a - b));
+    expect(close.at(-1)!.shown, 'closed, the drawer is hidden').toBe(false);
+  });
+
+  // Re-opening while it slides out turns the drawer round where it is: no frame jumps to the
+  // closed or the open position, and it never disappears on the way.
+  test('opening mid-close reverses the slide from where the drawer is', async ({
+    page,
+    context,
+  }) => {
+    const cdp = await openDeck(page, context);
+    const rest = await openAtRest(page, '.tool-btn[title="Stats"]');
+    await page.locator('.tool-btn[title="Stats"]').click();
+    await settle(page.locator('app-deck-detail .side-panel'));
+
+    await slow(cdp, SLOW);
+    // Re-open once the drawer is half way out.
+    const half = rest.drawer.left + rest.drawer.width / 2;
+    const frames = await framesOf(page, 'app-deck-detail .side-panel-close', {
+      left: half,
+      click: '.tool-btn[title="Stats"]',
+    });
+    await slow(cdp, 1);
+    const far = Math.max(...frames.map((f) => f.drawer.left));
+    expect(far, 'the drawer turned round part way out').toBeLessThan(rest.drawer.right - 10);
+    expect(
+      frames.every((f) => f.shown),
+      'drawn on every frame',
+    ).toBe(true);
+    const steps = frames.slice(1).map((f, i) => Math.abs(f.drawer.left - frames[i].drawer.left));
+    expect(Math.max(...steps), 'largest move between two frames (px)').toBeLessThan(20);
+    expect(frames.at(-1)!.drawer.left, 'at rest again').toBe(rest.drawer.left);
+    expect(frames.at(-1)!.boardRight, 'the board beside it again').toBe(rest.boardRight);
+  });
+
+  // A closing drawer is still drawn for 300 ms. Focus must not stay in it or get back into it
+  // with Tab while it leaves.
+  test('focus leaves the drawer on close and Tab cannot reach it while it slides out', async ({
+    page,
+    context,
+  }) => {
+    const cdp = await openDeck(page, context);
+    await page.locator('.tool-btn[title="Stats"]').click();
+    const drawer = page.locator('app-deck-detail .side-panel');
+    await settle(drawer);
+    await page.locator('app-deck-detail .side-panel-close').focus();
+
+    await slow(cdp, SLOW);
+    await page.keyboard.press('Enter');
+    const seen: { shown: string; inDrawer: boolean }[] = [];
+    for (const key of ['', 'Shift+Tab', 'Tab', 'Tab', 'Tab']) {
+      if (key) await page.keyboard.press(key);
+      seen.push(
+        await drawer.evaluate((d) => ({
+          shown: getComputedStyle(d).visibility,
+          inDrawer: d.contains(document.activeElement),
+        })),
+      );
+    }
+    await slow(cdp, 1);
+    expect(seen[seen.length - 1].shown, 'the drawer was still drawn on the last key').toBe(
+      'visible',
+    );
+    expect(
+      seen.map((s) => s.inDrawer),
+      'focus in the drawer after each key',
+    ).toEqual(seen.map(() => false));
+  });
 
   test('opening and closing animate transform and opacity only, in 300 ms or less', async ({
     page,
@@ -175,9 +297,8 @@ test.describe('the deck side drawer beside the board', () => {
         300,
       );
     }
-    // Closed, the drawer gives the board its room back and leaves the tab order.
+    // Closed, the drawer leaves the tab order.
     await expect(page.locator('app-deck-detail .side-panel')).toHaveCSS('visibility', 'hidden');
-    expect(close.at(-1)!.layoutWidth, 'closed drawer width').toBe(0);
   });
 
   // Reduced motion is the app's Reduce motion setting, the `reduce-motion` class on the root.
@@ -202,7 +323,7 @@ test.describe('the deck side drawer beside the board', () => {
         expect(props, `${name}: properties that tween besides opacity`).toEqual([]);
       }
       // Shown, it stands where it rests from its first frame: no slide in.
-      const lefts = new Set(open.filter((f) => f.layoutWidth > 0).map((f) => f.drawer.left));
+      const lefts = new Set(open.filter((f) => f.shown).map((f) => f.drawer.left));
       expect([...lefts], 'drawer left on every frame of the open').toEqual([rest.drawer.left]);
     });
 });
@@ -213,7 +334,7 @@ test.describe('the deck side drawer on a phone', () => {
   });
 
   // Below 900 px the drawer is a full-screen sheet that opens and closes at once. Closing must
-  // not leave a 300 px column in the page's flow while a desktop slide would play out.
+  // not leave a 300 px column beside the board while a desktop slide would play out.
   test('the sheet opens and closes at once, never as a column beside the board', async ({
     page,
     context,
@@ -233,9 +354,14 @@ test.describe('the deck side drawer on a phone', () => {
         frames.flatMap((f) => f.tweened),
         `${name}: properties that tween`,
       ).toEqual([]);
+    const full = page.viewportSize()!.width;
     expect(
-      close.map((f) => f.layoutWidth),
-      'drawer width in the page flow on every frame after close',
-    ).toEqual(close.map(() => 0));
+      close.map((f) => f.boardRight),
+      'board right edge on every frame after close',
+    ).toEqual(close.map(() => full));
+    expect(
+      close.map((f) => f.shown),
+      'drawer drawn on a frame after close',
+    ).toEqual(close.map(() => false));
   });
 });

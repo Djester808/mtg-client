@@ -4601,44 +4601,47 @@ app-deck-detail {
   // ---- Side panel (collapsible column) ---------------------
 
   .side-panel {
-    width: 0;
+    width: 300px;
     flex-shrink: 0;
     overflow: hidden;
     background: var(--bg-deep);
     display: flex;
     flex-direction: column;
+    border-left: 1px solid var(--border-dim);
     // Closed, the drawer is out of the accessibility tree and the tab order, so its h2 and
     // its fields are not announced or tabbed to from behind the board (MtgEngine#533).
+    // While it slides out the template makes it `inert`, so focus cannot land in it either.
     visibility: hidden;
     // The drawer slides on transform only, always laid out at its open width (MtgEngine#645).
     // Its width used to tween from 0, so each frame laid the header and body out again at a
-    // few px and the close button sat outside the drawer. Now the board gives up the room in
-    // one step as the drawer opens, and takes it back in one step once the slide out is over:
-    // width, border and visibility change at the end of the close, never in between. The
-    // slide starts and ends one open width to the right (the 100% resolves against the
-    // 300 px the drawer is laid out at), past `.detail-body`'s clipped edge.
-    // Reduced motion needs nothing here: `html.reduce-motion` lets only opacity tween.
+    // few px and the close button sat outside the drawer. Open, it is a column beside the
+    // board; closed (and closing), it is out of the flow, over the board's right edge, where
+    // the open column stands. So the board gives up its room in one step as the drawer opens
+    // and takes it back in one step as the close starts, both on the click, and no empty
+    // column is left behind while the drawer slides out. The slide starts and ends one open
+    // width to the right, past `.detail-body`'s clipped edge. Visibility steps at the end of
+    // the close. Reduced motion needs nothing here: `html.reduce-motion` lets only opacity
+    // tween. Sheets ease on `--ease-drawer` (the motion table, mtg-client#92).
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
     transform: translateX(100%);
     transition:
-      transform var(--dur-sheet) var(--ease-out),
-      width 0s var(--dur-sheet),
-      border-left 0s var(--dur-sheet),
+      transform var(--dur-sheet) var(--ease-drawer),
       visibility 0s var(--dur-sheet);
     // Below $bp-nav the open drawer is a full-screen sheet that shows and goes at once
     // (styles/_workspace-responsive). Closing it plays nothing either.
     @include upto($bp-nav) {
       transition: none;
     }
-    // Zero-width when closed: a transparent 1px border still occupies a column, and
-    // three closed drawers side by side read as a broken seam beside the board.
-    border-left: 0 solid transparent;
 
     &.is-open {
+      position: static;
       visibility: visible;
       transform: none;
       transition-delay: 0s;
-      width: 300px;
-      border-left: 1px solid var(--border-dim);
 
       // Same reasoning as the card search panel: at 375px a 300-380px drawer leaves the
       // board a sliver, clips its own header (and the close button in it), and reads as
