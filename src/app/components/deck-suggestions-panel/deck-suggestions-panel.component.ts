@@ -30,6 +30,7 @@ import { CardModalComponent } from '../card-modal/card-modal.component';
 import { SearchInputComponent } from '../search-input/search-input.component';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { FlightSource } from '../../shared/fly-card';
 
 /**
@@ -61,6 +62,7 @@ export interface SuggestionCategory {
     SetIconComponent,
     ToBodyDirective,
     DialogFocusDirective,
+    TabKeysDirective,
   ],
   templateUrl: './deck-suggestions-panel.component.html',
   styleUrls: ['./deck-suggestions-panel.component.scss'],
@@ -211,9 +213,10 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   /**
    * True while the pool is being fetched from scratch with nothing yet on screen — a sort
    * switch, a filter change, or the first open. Switching Relevance↔Synergy re-queries the
-   * server (each order is a different query); this disables the sort toggle until the
-   * reordered list arrives. Distinct from paging, where rows are already shown and a footer
-   * spinner covers the next page.
+   * server (each order is a different query); the panel loading bar holds until the reordered
+   * list arrives. The Sort radios stay enabled through it (MtgEngine#648): the arrows choose as
+   * they move, and a disabled radio drops the focus. Distinct from paging, where rows are
+   * already shown and a footer spinner covers the next page.
    */
   get moreReloading(): boolean {
     return this.moreLoading && this.moreCards.length === 0;

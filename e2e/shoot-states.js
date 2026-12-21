@@ -260,6 +260,14 @@ const STATES = [
     await d.executeScript('arguments[0].click()', cover);
     await d.wait(until.elementLocated(By.css('app-cover-picker-modal')), 10000);
   } },
+  { id: 'deck-new-format', label: 'New Deck format choice', root: 'app-deck-list .modal', async drive(d) {
+    await ensureSignedIn(d);
+    await d.get(baseUrl + '/deck');
+    await skipFeatureIntro(d);
+    const create = await d.wait(until.elementLocated(By.css('.create-btn')), 15000);
+    await d.executeScript('arguments[0].click()', create);
+    await d.wait(until.elementLocated(By.css('app-deck-format-picker [role="radiogroup"]')), 10000);
+  } },
 
  {id:'explore-directory',label:'Commander directory filters',root:'app-commander-directory',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/community/explore');await skipFeatureIntro(d);await d.wait(until.elementLocated(By.xpath('//summary[normalize-space(.)="Browse the full commander directory"]')),20000);await d.findElement(By.xpath('//summary[normalize-space(.)="Browse the full commander directory"]')).click();await d.wait(until.elementLocated(By.css('app-commander-directory .directory-rows a')),60000);}},
  {id:'explore-insights',label:'Detailed community insights',root:'app-explore-insights',async drive(d){await ensureSignedIn(d);const id=await d.executeAsyncScript("const done=arguments[0];fetch('/api/cards/by-name?name=Atraxa%2C%20Praetors%27%20Voice',{headers:{Authorization:'Bearer '+localStorage.getItem('auth_token')}}).then(r=>r.json()).then(c=>done(c.oracleId)).catch(()=>done(null))");if(!id)throw Error('Commander fixture unavailable');await d.get(baseUrl+'/explore/commanders/'+id);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('app-explore-insights summary')),60000);await d.findElement(By.css('app-explore-insights summary')).click();}},

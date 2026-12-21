@@ -681,14 +681,20 @@
     background: var(--accent-18);
     border-color: var(--gold, #b800e0);
     color: var(--gold, #b800e0);
-  }
 
-  // Disabled only while a reorder/filter fetch is in flight, so a second switch can't race the
-  // first. The loading indicator itself lives on the panel (.sugg-more-loadbar), not here.
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
+    // Forced colours replace the tint, the edge and the accent text, so a chosen chip looked
+    // like the rest; it takes the system selection pair (MtgEngine#567, #648).
+    @include ctl-chosen-forced;
   }
+}
+
+// A label and its chips, one radio group (MV, Sort). It wraps as one piece, so a group is
+// never split across lines; inside, it spaces like the row it sits in.
+.sugg-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
 }
 
 .sugg-chip--cmc {

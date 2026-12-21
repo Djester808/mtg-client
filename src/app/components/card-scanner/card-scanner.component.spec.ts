@@ -9,6 +9,7 @@ import { CardApiService, CardVisionResult } from '../../services/card-api.servic
 import { PrintingsService } from '../../services/printings.service';
 import { ScanFrameService } from '../../services/scan-frame.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 describe('CardScannerComponent — dialog semantics', () => {
   let fixture: ComponentFixture<CardScannerComponent>;
@@ -190,23 +191,42 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     expect(found.map((s) => s.scryfallId)).toEqual(['scry-a25']);
   }));
 
-  it('announces which printing is chosen, and moves it when another is picked', fakeAsync(() => {
+  // MtgEngine#648: one printing of N, so a radio group the arrows choose in, wrapping.
+  it('is a radio group of printings: the identified one checked, the arrows choose and wrap', fakeAsync(() => {
     setup(() => of(PRINTINGS));
     scan();
-    const pressed = () =>
-      Array.from(el.querySelectorAll('.printing-thumb')).map((b) => b.getAttribute('aria-pressed'));
-    expect(pressed()).toEqual(['false', 'true', 'false']);
-    const group = el.querySelector('.printing-strip');
-    expect(group?.getAttribute('role')).toBe('group');
-    expect(el.querySelector(`#${group?.getAttribute('aria-labelledby')}`)?.textContent).toContain(
-      'Select your printing',
-    );
+    const group = () => radioGroup(el, 'Select your printing:');
+    expect(radioStates(group())).toEqual(checkedAt(1, 3));
 
-    el.querySelectorAll<HTMLButtonElement>('.printing-thumb')[2].click();
-    tick(60);
+    document.body.appendChild(el);
+    try {
+      radios(group())[1].focus();
+      for (const [key, at] of [
+        ['ArrowRight', 2],
+        ['ArrowRight', 0],
+        ['ArrowUp', 2],
+      ] as const) {
+        pressKey(key);
+        fixture.detectChanges();
+        expect(document.activeElement).withContext(key).toBe(radios(group())[at]);
+        expect(radioStates(group())).withContext(key).toEqual(checkedAt(at, 3));
+      }
+      add();
+      expect(found.map((s) => s.scryfallId)).toEqual(['scry-a25']);
+    } finally {
+      el.remove();
+    }
+  }));
+
+  it('keeps the first printing a Tab stop when none is chosen', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    scan();
+    fixture.componentInstance.selectedPrinting = null;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
-
-    expect(pressed()).toEqual(['false', 'false', 'true']);
+    expect(radioStates(radioGroup(el, 'Select your printing:'))).toEqual(
+      [false, false, false].map((_, k) => ({ checked: 'false', tabStop: k === 0 })),
+    );
   }));
 
   // MtgEngine#568: the thumb showed its set code as text and again as the picture's alt, so a
@@ -336,7 +356,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     Array.from(el.querySelectorAll<HTMLButtonElement>('.finish-options > button'));
   const pressed = () =>
     finishButtons()
-      .filter((b) => b.getAttribute('aria-pressed') === 'true')
+      .filter((b) => b.getAttribute('aria-checked') === 'true')
       .map((b) => b.textContent!.trim());
 
   for (const [index, finish, label] of [
@@ -363,17 +383,28 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     setup(() => of(PRINTINGS));
     scan();
 
-    const group = el.querySelector('.finish-options')!;
-    expect(group.getAttribute('role')).toBe('group');
-    expect(el.querySelector(`#${group.getAttribute('aria-labelledby')}`)!.textContent!.trim()).toBe(
-      'Finish',
-    );
-    expect(finishButtons().map((b) => b.textContent!.trim())).toEqual([
-      'Regular',
-      'Foil',
-      'Etched',
-    ]);
-    expect(pressed()).toEqual(['Regular']);
+    const group = radioGroup(el, 'Finish');
+    expect(radios(group).map((b) => b.textContent!.trim())).toEqual(['Regular', 'Foil', 'Etched']);
+    expect(radioStates(group)).toEqual(checkedAt(0, 3));
+  }));
+
+  // MtgEngine#648: one finish of three, so the arrows choose, and wrap.
+  it('chooses the finish with the arrow keys, wrapping from Regular to Etched', fakeAsync(() => {
+    setup(() => of(PRINTINGS));
+    scan();
+    document.body.appendChild(el);
+    try {
+      const group = () => radioGroup(el, 'Finish');
+      radios(group())[0].focus();
+      pressKey('ArrowLeft');
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(radios(group())[2]);
+      expect(radioStates(group())).toEqual(checkedAt(2, 3));
+      add();
+      expect(found.map((s) => s.finish)).toEqual(['etched']);
+    } finally {
+      el.remove();
+    }
   }));
 
   it('uploads the shrunk frame, not the camera image', fakeAsync(() => {

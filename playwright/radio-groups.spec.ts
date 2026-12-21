@@ -191,3 +191,102 @@ test('the commander hub period is a radio group', async ({ page, context }) => {
   `);
   await expectKeyboard(page, group, ['All', '3M', '6M', '1Y', '2Y'], 0);
 });
+
+// MtgEngine#648: the deck dialogs' Format choice, and the cover picker's results. Suggestions'
+// mana value and sort, and the scanner's printing and finish, are covered in Karma
+// (deck-suggestions-panel and card-scanner specs): reaching them takes generated suggestions
+// and a camera.
+
+test('New Deck and Import Deck name their Format choice and enter it on None', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'decks');
+  const create = await openDialog(page, 'New Deck');
+  const format = create.getByRole('radiogroup', { name: 'Format' });
+  await expect(format).toMatchAriaSnapshot(`
+    - radiogroup "Format":
+      - radio "None" [checked]
+      - radio "Commander"
+  `);
+  await expectKeyboard(page, format, ['None', 'Commander'], 0);
+  await page.keyboard.press('Escape');
+  await expect(create).toBeHidden();
+
+  const importer = await openDialog(page, 'Import Deck');
+  const importFormat = importer.getByRole('radiogroup', { name: /^Format/ });
+  await expect(importFormat).toMatchAriaSnapshot(`
+    - radiogroup "Format (optional — auto-detected)":
+      - radio "None" [checked]
+      - radio "Commander"
+  `);
+  await expectKeyboard(page, importFormat, ['None', 'Commander'], 0);
+});
+
+test('Set Format opens on the deck format, Commander', async ({ page, context }) => {
+  await openScreen(page, context, 'decks');
+  await page.locator('.menu-btn').first().click();
+  await page.getByRole('menuitem', { name: 'Set Format' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set Format' });
+  const format = dialog.getByRole('radiogroup', { name: 'Format' });
+  await expect(format).toMatchAriaSnapshot(`
+    - radiogroup "Format":
+      - radio "None"
+      - radio "Commander" [checked]
+  `);
+  await expectKeyboard(page, format, ['None', 'Commander'], 1);
+});
+
+/** Three search results; the first is the fixture deck's cover (decks.json, Goblin Avalanche). */
+const COVER_RESULTS = [
+  ['Krenko, Mob Boss', 'https://cards.scryfall.io/art_crop/front/k/r/krenko.jpg'],
+  ['Goblin Lackey', 'https://cards.scryfall.io/art_crop/front/g/l/lackey.jpg'],
+  ['Mogg War Marshal', 'https://cards.scryfall.io/art_crop/front/m/w/marshal.jpg'],
+].map(([name, art], i) => ({
+  oracleId: `0000cccc-0000-4000-8000-00000000000${i}`,
+  scryfallId: `0000dddd-0000-4000-8000-00000000000${i}`,
+  name,
+  imageUriArtCrop: art,
+  imageUriNormal: art.replace('art_crop', 'normal'),
+  imageUriSmall: art.replace('art_crop', 'small'),
+}));
+
+test('the cover picker results are a radio group; Set cover writes the card chosen', async ({
+  page,
+  context,
+}) => {
+  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: COVER_RESULTS }));
+  const written: unknown[] = [];
+  await page.route('**/api/decks/d0000000-0000-4000-8000-000000000102', async (r) => {
+    if (r.request().method() !== 'PATCH' && r.request().method() !== 'PUT') return r.fallback();
+    written.push(r.request().postDataJSON());
+    await r.fulfill({ json: {} });
+  });
+  await openScreen(page, context, 'decks');
+  await page.locator('.menu-btn').first().click();
+  await page.getByRole('menuitem', { name: 'Set Cover Image' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set Cover Image' });
+  await dialog.getByLabel('Search any card by name').fill('goblin');
+  // The page's clock is fixed (openRoute), and the search's debounce waits for Date.now to
+  // pass 350 ms: move the fixed time on so the search runs.
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now + 1000);
+  const group = dialog.getByRole('radiogroup', { name: 'Cards found' });
+  await expect(group).toMatchAriaSnapshot(`
+    - radiogroup "Cards found":
+      - radio "Krenko, Mob Boss" [checked]
+      - radio "Goblin Lackey"
+      - radio "Mogg War Marshal"
+  `);
+  const names = COVER_RESULTS.map((c) => c.name);
+  // The arrows choose, and choosing does not close the dialog or write anything.
+  await expectKeyboard(page, group, names, 0);
+  await expect(dialog).toBeVisible();
+  expect(written).toEqual([]);
+  // expectKeyboard leaves the check on the option one after the mouse's: Goblin Lackey's next.
+  const checked = await group.getByRole('radio', { checked: true }).getAttribute('aria-label');
+  await dialog.getByRole('button', { name: 'Set cover' }).click();
+  await expect(dialog).toBeHidden();
+  const chosen = COVER_RESULTS.find((c) => c.name === checked)!;
+  expect(written).toEqual([expect.objectContaining({ coverUri: chosen.imageUriArtCrop })]);
+});

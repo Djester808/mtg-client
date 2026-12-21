@@ -44,6 +44,7 @@ import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { DeckFormatPickerComponent } from './deck-format-picker.component';
 
 @Component({
   selector: 'app-deck-list',
@@ -59,6 +60,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
     DialogFocusDirective,
     TileMenuComponent,
     TabKeysDirective,
+    DeckFormatPickerComponent,
     NameClampDirective,
     NameClampToggleComponent,
     LoadErrorComponent,

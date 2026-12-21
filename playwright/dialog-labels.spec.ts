@@ -146,7 +146,13 @@ test('the deck New and Import modals draw the control label', async ({ page, con
   const create = page.getByRole('dialog', { name: 'New Deck' });
   await expect(create).toBeVisible();
   await settle(page);
-  await expectControlLabel(page, create, ['None', 'Commander']);
+  // The Format choice is a radio group (MtgEngine#648): its options are radios, not buttons.
+  const want = await controlLabel(page);
+  for (const name of ['None', 'Commander']) {
+    const radio = create.getByRole('radio', { name, exact: true });
+    await expect(radio, `${name} is on screen`).toBeVisible();
+    expect(await labelOf(radio), name).toEqual(want);
+  }
   await page.keyboard.press('Escape');
   await expect(create).toHaveCount(0);
 
@@ -159,7 +165,6 @@ test('the deck New and Import modals draw the control label', async ({ page, con
   await settle(page);
   const tabs = modal.locator('.import-tab');
   expect(await tabs.count(), 'the import modal has its tabs').toBeGreaterThan(1);
-  const want = await controlLabel(page);
   for (let i = 0; i < (await tabs.count()); i++) {
     expect(await labelOf(tabs.nth(i)), `import tab ${i}`).toEqual(want);
   }

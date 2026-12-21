@@ -28,6 +28,7 @@ import { LocationSelectComponent } from '../location-select/location-select.comp
 import { ScanTarget, ScannerSession } from './scanner-session';
 import { CardRegion, drawScanFrame, readAccent, watchAccent } from './scan-overlay';
 import { PrintingCodePipe, PrintingLabelPipe } from './printing-label.pipe';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type ScanState = 'idle' | 'previewing' | 'result' | 'error';
 
@@ -64,6 +65,7 @@ const ALPHA = 0.25; // smoothing factor for bounding box
     LocationSelectComponent,
     PrintingLabelPipe,
     PrintingCodePipe,
+    TabKeysDirective,
   ],
   providers: [ScannerSession],
   templateUrl: './card-scanner.component.html',
