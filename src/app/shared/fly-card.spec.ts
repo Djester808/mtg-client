@@ -112,6 +112,19 @@ describe('flyCardGhost', () => {
     expect(ghostEl()).toBeNull();
   });
 
+  // A card added from a row in Suggestions' Show more flies out of a dialog on the dialog layer
+  // ($z-dialog in styles/_dialog.scss, 1200, and the card modal raised over it at 1202). At 320
+  // the ghost flew under the dialog's backdrop, out of sight (MtgEngine#700).
+  it('flies over the dialog layer, so a card added inside a dialog is seen leaving it', async () => {
+    const pending = flyCardGhost({ from: new DOMRect(10, 20, 64, 48), to, imageUrl: 'art.jpg' });
+
+    const ghost = ghostEl()!;
+    expect(Number(getComputedStyle(ghost).zIndex)).toBeGreaterThan(1202);
+
+    ghost.getAnimations().forEach((a) => a.cancel());
+    await pending;
+  });
+
   it('shrinks a portrait (whole-card) source rect to its art window', async () => {
     // A 100×140 card-shaped rect: the ghost must carry only the frame's art box.
     const from = new DOMRect(0, 0, 100, 140);

@@ -1,6 +1,6 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
-@use '../../../styles/safe-area' as *;
+@use '../../../styles/dialog' as dialog;
 @use '../../../styles/tile-name' as *;
 
 :host {
@@ -377,27 +377,14 @@
 
 // ---- Create modal ----------------------------------------
 
+@include dialog.dialog-keyframes;
+
+// The dialog layer, over the navbar (MtgEngine#700), centred in the safe area: the shared
+// overlay, a little darker and blurrier, as the cover picker's.
 .modal-overlay {
-  position: fixed;
-  inset: 0;
+  @include dialog.dialog-overlay;
   background: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  // Edge to edge, so the modal is centred in what the island, corners and indicator leave.
-  @include safe-area-padding;
-  animation: fade-in 0.15s ease;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 .modal {

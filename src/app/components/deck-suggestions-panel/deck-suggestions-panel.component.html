@@ -431,6 +431,7 @@
 <!-- Card detail modal -->
 <app-card-modal
   *ngIf="selectedSuggestion?.card"
+  [class.over-dialog]="!!moreCategory"
   [card]="selectedSuggestion!.card"
   [printings]="modalPrintings"
   [(viewedScryfallId)]="modalViewScryfallId"

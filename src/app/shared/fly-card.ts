@@ -66,8 +66,9 @@ export function flyCardGhost(opts: {
     `border-radius: ${from.width * 0.048}px`,
     'box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55)',
     'pointer-events: none',
-    // Above the card modal (z-index 301) so the ghost escapes it as it closes.
-    'z-index: 320',
+    // Over the dialog layer ($z-dialog, 1200) and a card modal raised over it, so a card added
+    // from a row in Suggestions' Show more flies out of the dialog, not under it (MtgEngine#700).
+    'z-index: 1250',
   ].join(';');
   document.body.appendChild(ghost);
 

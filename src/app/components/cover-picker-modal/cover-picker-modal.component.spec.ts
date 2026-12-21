@@ -60,11 +60,13 @@ describe('CoverPickerModalComponent — initial state', () => {
 describe('CoverPickerModalComponent — safe area', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  // The overlay sits under the bar, so the modal must start below the bar's bottom edge,
-  // which a notch moves down. --safe-top stands in for env(safe-area-inset-top).
-  it('keeps even a full modal clear of a bar made taller by a notch', async () => {
+  // The overlay is the dialog layer, over the bar (MtgEngine#700), so a full modal only has to
+  // stay clear of the notch and the home indicator. --safe-top and --safe-bottom stand in for
+  // env(safe-area-inset-*).
+  it('keeps even a full modal clear of the notch and the home indicator', async () => {
     const root = document.documentElement;
     root.style.setProperty('--safe-top', '59px');
+    root.style.setProperty('--safe-bottom', '34px');
     const { fixture } = await setup();
     document.body.appendChild(fixture.nativeElement);
     try {
@@ -74,11 +76,14 @@ describe('CoverPickerModalComponent — safe area', () => {
       modal.style.animation = 'none'; // measure where it rests, not mid-entry
 
       const box = modal.getBoundingClientRect();
-      expect(box.top).withContext('top below the 111px bar').toBeGreaterThanOrEqual(111);
-      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+      expect(box.top).withContext('top below the 59px notch').toBeGreaterThanOrEqual(59);
+      expect(box.bottom)
+        .withContext('bottom above the 34px home indicator')
+        .toBeLessThanOrEqual(window.innerHeight - 34);
     } finally {
       fixture.nativeElement.remove();
       root.style.removeProperty('--safe-top');
+      root.style.removeProperty('--safe-bottom');
     }
   });
 });
