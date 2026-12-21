@@ -3,6 +3,7 @@
 // from the deck-suggestions panel's row buttons, which set the look.
 
 @use 'breakpoints' as *;
+@use 'layers';
 
 @mixin icon-action-btn {
   flex-shrink: 0;
@@ -288,7 +289,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 6;
+  z-index: layers.local(6);
   display: flex;
   flex-direction: column;
   gap: 4px;

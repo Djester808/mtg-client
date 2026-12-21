@@ -1,10 +1,11 @@
 @use '../../../styles/controls' as *;
+@use '../../../styles/layers';
 
 // Keep a real flex slot for the dock so the grid and pager end above it.
 :host {
   position: sticky;
   bottom: 0;
-  z-index: 60;
+  z-index: layers.$z-page-header;
   flex: none;
   align-self: center;
   width: min(820px, 100% - 16px);

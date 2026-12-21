@@ -4210,9 +4210,9 @@ describe('DeckDetailComponent — tiles by touch and by keyboard', () => {
       expected: (c) => c.getGroups(makeDeck([BOLT]))[0].key,
     },
   ];
-  /** Resolves true once no reorder-drag ghost (fixed, z-index 9999) is left in the body. */
+  /** Resolves true once no reorder-drag ghost (`.drag-ghost`) is left in the body. */
   async function dragGhostGone(): Promise<boolean> {
-    const ghost = () => document.querySelector('body > div[style*="z-index: 9999"]');
+    const ghost = () => document.querySelector('body > .drag-ghost');
     for (let waited = 0; ghost() && waited < 1000; waited += 20) {
       await new Promise((r) => setTimeout(r, 20));
     }
@@ -4246,6 +4246,11 @@ describe('DeckDetailComponent — tiles by touch and by keyboard', () => {
       window.dispatchEvent(at('pointermove', 60));
       try {
         expect(dragging(component)).toBe(expected(component));
+        // The picked-up card is drawn on the drag layer, over every sheet, dialog and toast
+        // ($z-drag in styles/_layers.scss; MtgEngine#706).
+        const ghost = document.querySelector<HTMLElement>('body > .drag-ghost');
+        expect(ghost).withContext('the picked-up card follows the pointer').not.toBeNull();
+        expect(Number(getComputedStyle(ghost!).zIndex)).toBeGreaterThan(1700);
       } finally {
         window.dispatchEvent(at('pointercancel', 60));
         // The cancelled drag's ghost glides back and removes itself on a timer; wait for

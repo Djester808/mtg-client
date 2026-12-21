@@ -1,0 +1,129 @@
+@use 'sass:math';
+@use 'sass:meta';
+
+// The one z-index scale (MtgEngine#706). Every `z-index` under src/ reads a name from here;
+// `tools/check-z-index.js` fails a number anywhere else. Use it with `@use '<path>/layers';`
+// and write `z-index: layers.$z-dialog`.
+//
+// Before it, each overlay picked its own number, so raising one silently put what opens from
+// inside it underneath: the card modal and toasts went under Suggestions' Show more
+// (MtgEngine#700), and the desktop card modal (300) and the deck's layout dialogs (200) sat
+// under the navbar (1000) while claiming `aria-modal`.
+//
+// Read the list top to bottom as the paint order. Two rules hold it together:
+// - A modal is above the navbar, and what opens from inside a modal is above the modal: a menu
+//   (SelectMenuComponent lifts its menu one over its opener's layer, from `$z-drawer` up), a
+//   sheet, a confirm, a toast, the card modal itself (`$z-over-dialog`).
+// - A layer is only compared with layers in the same stacking context. `local()` orders the
+//   parts of one component and is never compared with a named layer.
+// The numbers are the ones each surface already had, so moving onto the scale changed no paint
+// order; only the defects named here moved.
+
+/// An order inside one component's own stacking context: a badge over its art, a hovered tile
+/// over its neighbours, a background (-1) under its parent's text. -1 to 99.
+@function local($n) {
+  @if meta.type-of($n) != 'number' or not math.is-unitless($n) or math.round($n) != $n {
+    @error 'layers.local(#{$n}): a local order is a whole number.';
+  }
+  @if $n < -1 or $n > 99 {
+    @error 'layers.local(#{$n}): a local order is -1 to 99; a layer above that needs a name here.';
+  }
+  @return $n;
+}
+
+// ---- Inside a card stack ---------------------------------------
+// A stacked card carries its place in the stack inline (`[style.z-index]="i + 1"`), so what
+// rises over its neighbours has to clear any index a stack reaches. Local to the stack.
+
+/// A tile's hover strip (quantity and actions), over the tile's art and badges.
+$z-tile-strip: 210;
+/// A tile's flip button, over its strip.
+$z-tile-flip: 300;
+/// A stacked card lifted to be read: hovered, focused, or showing its info overlay.
+$z-stack-peek: 300;
+/// The selected or hovered card of the visual stack, over every peeked one.
+$z-stack-lift: 999;
+/// The line that shows where a dragged card will drop, over the lifted card.
+$z-stack-drop: 1000;
+
+// ---- Page: under the navbar ------------------------------------
+
+/// Profile edit's save bar, fixed to the foot of the page.
+$z-save-bar: 40;
+/// A page's own small menus (`popup-menu-panel`).
+$z-popup: 50;
+/// A detail page's header and the binder's selection bar: the board scrolls under them.
+$z-page-header: 60;
+/// A detail body whose phone sheet is open, raised over its own header (the sheet's layer is
+/// spent inside the body's stacking context, so the body is what has to rise).
+$z-page-header-open: $z-page-header + 1;
+/// The workspace raised for its phone sheet, below `$bp-nav`.
+$z-sheet-host: 70;
+/// The click-catcher behind the deck's violation panel.
+$z-panel-catcher: 99;
+/// The deck's violation panel, dropped under its bar.
+$z-page-panel: 100;
+/// The community tabs, sticky over the lists they switch.
+$z-sticky-tabs: 100;
+/// The click-catcher behind the bracket info popover, under the popovers.
+$z-popover-catcher: 199;
+/// A page's popovers: the set dropdown, the format menu, the card info panel.
+$z-popover: 200;
+/// The deck's colour-pip picker.
+$z-picker: 300;
+/// The card grid's filter bar, sticky over the grid.
+$z-filter-bar: 350;
+/// What drops from the filter bar (its folded controls), and the deck's sticky board row.
+$z-filter-panel: 360;
+/// The binder's filter panel.
+$z-binder-panel: 365;
+/// Phone drawers (full-screen sheets inset under the navbar), the app's dropdown menus and the
+/// tile menu. SelectMenuComponent reads this from `.app-menu` as the floor it lifts a menu from.
+$z-drawer: 400;
+
+// ---- Chrome ------------------------------------------------------
+
+/// The desktop side rail.
+$z-nav-rail: 900;
+/// The dimmer behind the phone menu.
+$z-nav-scrim: 998;
+/// The phone menu, dropped from the bar.
+$z-nav-menu: 999;
+/// The standing status line, under the bar so the phone menu drops over it.
+$z-status-line: 999;
+/// The navbar.
+$z-navbar: 1000;
+
+// ---- Over the navbar ---------------------------------------------
+
+/// The card modal, at every width; its dimmer one under. Floating menus that open from a tile
+/// or a post (card options, content menu, export menu) share it.
+$z-modal: 1100;
+/// The skip link, over the bar once a keyboard reaches it.
+$z-skip-link: 1100;
+/// The binder's undo banner.
+$z-undo: 1150;
+/// A centred dialog's backdrop: above the navbar and the sheets under it, so the backdrop dims
+/// the bar and the panel is centred in the whole screen (MtgEngine#700). The deck's Reset
+/// Layout and Unsaved Layout dialogs, Explore's and Publish's, the keyword and seat sheets.
+$z-dialog: 1200;
+/// A card modal opened from a row inside a dialog (Suggestions' Show more): its dimmer and its
+/// window go one and two above the dialog, or the card opens under the dialog that opened it.
+$z-over-dialog: $z-dialog + 1;
+/// A card flying to its counter: out of a dialog and a card modal raised over it.
+$z-flight: 1250;
+/// The life counter's background picker.
+$z-picker-sheet: 1300;
+/// The CSV import sheet and the tile quantity sheet.
+$z-task-sheet: 1450;
+/// The location picker and manager, over the card modal and the quantity sheet.
+$z-place-sheet: 1500;
+/// A confirm raised over the location sheet.
+$z-confirm-raised: 1600;
+/// Toasts: over every dialog and sheet, so the message that says an action taken in a dialog
+/// failed is never drawn under that dialog's backdrop.
+$z-toast: 1700;
+/// A card being dragged, over everything it can be dragged across.
+$z-drag: 9999;
+/// The brand intro, over the whole app while it plays.
+$z-intro: 12000;

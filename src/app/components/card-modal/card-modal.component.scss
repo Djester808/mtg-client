@@ -2,8 +2,8 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
-@use '../../../styles/dialog' as dialog;
 @use '../../../styles/form-controls' as *;
+@use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
 
 :host {
@@ -12,14 +12,14 @@
 
 // Opened from a row inside a centred dialog (Suggestions' Show more), the card is a modal over
 // that modal: over its layer at every width, or it opens under the dialog that opened it
-// (MtgEngine#700). The host class beats the width rules below on specificity.
+// (MtgEngine#700). The host class beats the rules below on specificity.
 :host(.over-dialog) {
   .modal-overlay {
-    z-index: dialog.$z-over-dialog;
+    z-index: layers.$z-over-dialog;
   }
 
   .card-modal {
-    z-index: dialog.$z-over-dialog + 1;
+    z-index: layers.$z-over-dialog + 1;
   }
 }
 
@@ -31,12 +31,10 @@
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(3px);
 
-  // Matches the sheet's raised stacking below $bp-nav so the dimmer covers the navbar
-  // too; otherwise the nav stays lit above a dimmed page.
-  @include upto($bp-nav) {
-    z-index: 1099;
-  }
-  z-index: 300;
+  // Over the navbar at every width, one under the window: the dimmer covers the bar, so the
+  // bar is neither lit nor clickable behind an `aria-modal` window. At 300 on a desktop it
+  // was both (MtgEngine#706).
+  z-index: layers.$z-modal - 1;
   animation: modal-overlay-in 0.28s ease-out both;
 
   &.is-closing {
@@ -51,7 +49,9 @@
 
 .card-modal {
   position: fixed;
-  z-index: 301;
+  // Above the navbar at every width. At 301 the nav painted over the phone sheet's top 52px
+  // (the strip holding .modal-close-btn), and over the desktop window's dimmer (MtgEngine#706).
+  z-index: layers.$z-modal;
   min-width: 680px;
   min-height: 520px;
   max-width: 96vw;
@@ -66,10 +66,6 @@
   @include upto($bp-nav) {
     min-width: 0;
     min-height: 0;
-    // Above the navbar, which is z-1000. At 301 the nav painted over the sheet's top
-    // 52px — the strip holding .modal-close-btn — so the only way out of a full-screen
-    // modal was covered by the hamburger.
-    z-index: 1100;
     // The element's left/top/width/height are set inline by the component's drag and
     // resize state, so overriding them needs !important — there is no other way to beat
     // an inline style from a stylesheet.
@@ -170,7 +166,7 @@
   width: 20px;
   height: 20px;
   cursor: nwse-resize;
-  z-index: 10;
+  z-index: layers.local(10);
   background: repeating-linear-gradient(
     -45deg,
     transparent,
@@ -360,7 +356,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   display: none;
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: layers.local(2);
   height: 0;
 }
 
@@ -571,7 +567,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
       0 0 90px rgba(220, 160, 40, 0.6);
     animation: modal-gc-icon-pulse 2s ease-in-out infinite;
     pointer-events: none;
-    z-index: 5;
+    z-index: layers.local(5);
   }
 
   &.is-banned .modal-card-img {
@@ -590,7 +586,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
     color: rgba(220, 38, 38, 0.5);
     animation: modal-banned-icon-pulse 2s ease-in-out infinite;
     pointer-events: none;
-    z-index: 5;
+    z-index: layers.local(5);
   }
 }
 
@@ -628,7 +624,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.75),
     inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  z-index: 6;
+  z-index: layers.local(6);
 }
 
 .modal-art-placeholder {
@@ -657,7 +653,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   transition:
     color 0.15s,
     border-color 0.15s;
-  z-index: 5;
+  z-index: layers.local(5);
 
   &.is-flipped {
     color: var(--accent-text);

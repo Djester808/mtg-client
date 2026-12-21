@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/detail-page' as *;
@@ -14,9 +15,9 @@
 .import-backdrop {
   position: fixed;
   inset: var(--nav-top) 0 0;
-  // Above the undo banner (1400), as the tile quantity sheet is: a modal's own action row must
+  // Above the undo banner, as the tile quantity sheet is: a modal's own action row must
   // never sit under a toast from an earlier change.
-  z-index: 1450;
+  z-index: layers.$z-task-sheet;
   background: rgba(6, 6, 8, 0.72);
   display: flex;
   align-items: center;
