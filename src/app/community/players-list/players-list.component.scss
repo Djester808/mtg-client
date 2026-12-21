@@ -1,4 +1,6 @@
 // Three levels to src/ — this component sits at app/community/players-list/.
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 
 .pl-shell {
@@ -69,68 +71,91 @@
 
 // ---- Filters ----
 
+// The Sort options in a row: three columns as wide as "Comments", the widest label (at the
+// control weight 8.6ch in DejaVu Sans, CI's face, and 8.8ch in Segoe UI; 9ch holds both with a
+// little to spare), with its tight padding (`--ctl-pad-x-tight`, 6 px a side), plus the frame's
+// 2 px inset and 1 px edge on each side: 3 x (9ch + 12px) + 6px. Written out, since a container
+// query cannot read a custom property. In ch of the option face (the container's font), so it
+// holds at every text size and in every face: on a 375 px phone at 100% text the row fits in
+// Segoe UI and stacks in DejaVu Sans, whose row would fill the bar to the pixel (MtgEngine#638).
+$sort-row: calc(27ch + 42px);
+
 .pl-filters {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  // Stretched, so the field is as tall as the segmented control beside it: one height a row.
+  align-items: stretch;
+  gap: 8px 16px;
   margin-bottom: 24px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 12px;
-  flex-wrap: wrap;
 }
 
-// Field itself is app-search-input; this only sizes it.
+// Field itself is app-search-input; this only sizes it. A grid host hands its stretched height
+// to the field inside. It takes the rest of the line, and a whole line on a phone.
 .pf-search-wrap {
-  width: 200px;
+  display: grid;
+  // One column that may shrink below the placeholder, so the field never pushes past the bar.
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 200px;
+
+  @include upto($bp-phone) {
+    flex-basis: 100%;
+  }
 }
 
-.pf-sep {
-  width: 1px;
-  height: 22px;
-  background: rgba(255, 255, 255, 0.08);
-  flex-shrink: 0;
+// The size container the stacking step asks about. Its font is the option label's, so a `ch`
+// here is a `ch` of what the options draw.
+.pf-sort {
+  container: players-sort / inline-size;
+  @include ctl-label;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  // Room for the caption and the row beside it; narrower, the row drops under the caption.
+  flex: 0 1 calc(5ch + 8px + #{$sort-row});
+  min-width: 0;
+
+  @include upto($bp-phone) {
+    flex-basis: 100%;
+  }
 }
 
 .pf-label {
-  font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  @include ctl-caption;
+  color: var(--text-secondary);
 }
 
 .pf-sort-group {
-  display: flex;
-  gap: 2px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  padding: 2px;
+  @include ctl-segmented;
+  --seg-count: 3;
+  width: max-content;
+  max-width: 100%;
+
+  // On a phone the control has a line of its own and fills it, as the board switch does.
+  @include upto($bp-phone) {
+    width: 100%;
+  }
+
+  > button {
+    padding-inline: var(--ctl-pad-x-tight);
+    white-space: nowrap;
+
+    @include can-hover {
+      &:hover:not([aria-checked='true']) {
+        color: var(--text-primary);
+      }
+    }
+  }
 }
 
-.pf-sort-btn {
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: none;
-  background: none;
-  color: var(--text-dim);
-  font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: all 0.12s;
-
-  &:hover {
-    color: var(--accent-text);
-  }
-  &.is-active {
-    background: rgba(184, 0, 224, 0.15);
-    color: rgba(184, 0, 224, 0.95);
+// The three do not fit in a row (large text on a phone): one a line, never a pan.
+@container players-sort (width < #{$sort-row}) {
+  .pf-sort-group {
+    @include ctl-segmented-stacked;
   }
 }
 

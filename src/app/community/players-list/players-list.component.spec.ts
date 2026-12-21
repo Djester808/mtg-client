@@ -3,6 +3,7 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 import { provideRouter } from '@angular/router';
 import { PlayersListComponent } from './players-list.component';
 import { PlayerSummary } from '../../models/profile.models';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 function player(overrides: Partial<PlayerSummary>): PlayerSummary {
   return {
@@ -76,6 +77,52 @@ describe('PlayersListComponent', () => {
 
     page.setSortBy('name');
     expect(page.filteredPlayers[0].username).toBe('amy');
+  });
+
+  it('draws Sort as a radio group whose check, Tab stop and thumb follow the order chosen', () => {
+    // MtgEngine#638: one order of three is a radio group named by its "Sort" caption; the
+    // segmented control's thumb sits under the checked option.
+    const fixture = load([player({ username: 'amy' })]);
+    const root = fixture.nativeElement as HTMLElement;
+    const group = radioGroup(root, 'Sort');
+    expect(radios(group).map((r) => r.textContent!.trim())).toEqual(['Decks', 'Comments', 'A–Z']);
+    expect(radios(group).map((r) => r.title)).toEqual([
+      'Sort by most decks published',
+      'Sort by most comments posted',
+      'Sort alphabetically by username',
+    ]);
+
+    const states: unknown[] = [];
+    const thumbs: string[] = [];
+    for (const k of [0, 1, 2, 0]) {
+      radios(group)[k].click();
+      fixture.detectChanges();
+      states.push(radioStates(group));
+      thumbs.push(group.style.getPropertyValue('--seg-index'));
+    }
+    expect(states).toEqual([checkedAt(0, 3), checkedAt(1, 3), checkedAt(2, 3), checkedAt(0, 3)]);
+    expect(thumbs).toEqual(['0', '1', '2', '0']);
+    expect(fixture.componentInstance.sortBy).toBe('decks');
+  });
+
+  it('chooses the next order with an arrow key and sorts the list by it', () => {
+    const fixture = load([
+      player({ username: 'zoe', deckCount: 1, commentCount: 9 }),
+      player({ username: 'amy', deckCount: 5, commentCount: 0 }),
+    ]);
+    const root = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(root);
+    const group = radioGroup(root, 'Sort');
+    radios(group)[0].focus();
+    pressKey('ArrowRight');
+    fixture.detectChanges();
+    expect(radioStates(group)).toEqual(checkedAt(1, 3));
+    expect(document.activeElement).toBe(radios(group)[1]);
+    expect(fixture.componentInstance.filteredPlayers.map((p) => p.username)).toEqual([
+      'zoe',
+      'amy',
+    ]);
+    root.remove();
   });
 
   it('returns the same array instance until an input changes', () => {

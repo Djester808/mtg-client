@@ -6,13 +6,28 @@ import { SearchInputComponent } from '../../components/search-input/search-input
 import { UserAvatarComponent } from '../../components/user-avatar/user-avatar.component';
 import { ProfileApiService } from '../../services/profile-api.service';
 import { PlayerSummary } from '../../models/profile.models';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type SortKey = 'decks' | 'comments' | 'name';
+
+/** The Sort choices, in the order the radio group draws them (MtgEngine#638). */
+const SORT_OPTIONS: readonly { key: SortKey; label: string; title: string }[] = [
+  { key: 'decks', label: 'Decks', title: 'Sort by most decks published' },
+  { key: 'comments', label: 'Comments', title: 'Sort by most comments posted' },
+  { key: 'name', label: 'A–Z', title: 'Sort alphabetically by username' },
+];
 
 @Component({
   selector: 'app-players-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, SearchInputComponent, UserAvatarComponent],
+  imports: [
+    CommonModule,
+    RouterModule,
+    FormsModule,
+    SearchInputComponent,
+    UserAvatarComponent,
+    TabKeysDirective,
+  ],
   templateUrl: './players-list.component.html',
   styleUrls: ['./players-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,6 +37,12 @@ export class PlayersListComponent implements OnInit {
   loading = true;
   searchQuery = '';
   sortBy: SortKey = 'decks';
+  readonly sortOptions = SORT_OPTIONS;
+
+  /** Where the segmented control's thumb sits: the checked option's place in the row. */
+  get sortIndex(): number {
+    return SORT_OPTIONS.findIndex((o) => o.key === this.sortBy);
+  }
 
   /** Memo for `filteredPlayers`, which a template binds and change detection re-runs constantly. */
   private memo: {

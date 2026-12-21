@@ -13,44 +13,43 @@
     </header>
 
     <!-- Filter bar -->
+    <!-- The search field keeps its default placeholder, "Search…": the page title already says
+         Players, and "Search players…" ran past a 320 px field at 200% text (MtgEngine#638). Its
+         name, the title, says what it searches. -->
     <div class="pl-filters">
       <app-search-input
         class="pf-search-wrap"
         [value]="searchQuery"
         [debounceMs]="0"
         (valueChange)="searchQuery = $event; cdr.markForCheck()"
-        placeholder="Search players…"
-        title="Filter players by username"
+        title="Search players by name or tagline"
       ></app-search-input>
 
-      <div class="pf-sep"></div>
-
-      <span class="pf-label">Sort</span>
-      <div class="pf-sort-group">
-        <button
-          class="pf-sort-btn"
-          [class.is-active]="sortBy === 'decks'"
-          title="Sort by most decks published"
-          (click)="setSortBy('decks')"
+      <!-- One order of three, so a radio group named by its caption: the checked option is the
+           one Tab stop and the arrows choose (MtgEngine#638). The app's segmented control; when
+           the three do not fit in a row they stack, one a line, and never pan. -->
+      <div class="pf-sort">
+        <span class="pf-label" id="pf-sort-label">Sort</span>
+        <div
+          class="pf-sort-group"
+          role="radiogroup"
+          aria-labelledby="pf-sort-label"
+          appTabKeys
+          [style.--seg-index]="sortIndex"
         >
-          Decks
-        </button>
-        <button
-          class="pf-sort-btn"
-          [class.is-active]="sortBy === 'comments'"
-          title="Sort by most comments posted"
-          (click)="setSortBy('comments')"
-        >
-          Comments
-        </button>
-        <button
-          class="pf-sort-btn"
-          [class.is-active]="sortBy === 'name'"
-          title="Sort alphabetically by username"
-          (click)="setSortBy('name')"
-        >
-          A–Z
-        </button>
+          <span class="ctl-seg-thumb" aria-hidden="true"></span>
+          <button
+            type="button"
+            role="radio"
+            *ngFor="let o of sortOptions"
+            [attr.aria-checked]="sortBy === o.key"
+            [attr.tabindex]="sortBy === o.key ? 0 : -1"
+            [title]="o.title"
+            (click)="setSortBy(o.key)"
+          >
+            {{ o.label }}
+          </button>
+        </div>
       </div>
     </div>
 
