@@ -38,10 +38,15 @@ const PLAYERS: Route = { id: 'players', path: '/community/players', ready: '.pl-
  * its centre is from the strip's, and whether the strip is at an end of its pan (where a tab
  * cannot be centred). Also the fade classes beside the real overflow: the fade is what tells a
  * reader there is more strip, so the two have to agree.
+ *
+ * Measured two frames after the last scroll: a scroll's `scroll` event, which is where
+ * `appScrollEdges` moves the fade, is dispatched in the next frame, not when scrollLeft
+ * changes. On CI that frame came after the measurement and the fade read one step behind.
  */
 function placement(page: Page, tab: string) {
   return page.evaluate(
-    ({ strip, tab, fade }) => {
+    async ({ strip, tab, fade }) => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const s = document.querySelector<HTMLElement>(strip)!;
       const t = document.querySelector<HTMLElement>(tab)!;
       const box = s.getBoundingClientRect();
