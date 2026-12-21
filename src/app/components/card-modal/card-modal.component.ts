@@ -558,7 +558,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   /** A finger covers what it points at, and its tap would leave the lens behind: mouse only. */
   onArtPointerMove(e: PointerEvent): void {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || this.isResizing) return;
     this.lensArt = e.target as HTMLImageElement;
     this.lens = lensOver(e, this.lensArt.getBoundingClientRect(), currentViewport());
     // Scroll does not bubble, so one capturing listener hears the column, the body and the sheet.

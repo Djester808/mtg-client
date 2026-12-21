@@ -145,6 +145,19 @@ describe('CardModalComponent', () => {
       expect(listening).toEqual([]);
     });
 
+    // Dragged small, the window brings the art under the pointer while its box still changes.
+    it('stays away while the window is resized by its corner, and comes up after', () => {
+      root()
+        .querySelector('.modal-resize-handle')!
+        .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      pointer('pointermove', 'mouse');
+      expect(lens()).toBeNull();
+      expect(listening).toEqual([]);
+      document.dispatchEvent(new MouseEvent('mouseup'));
+      pointer('pointermove', 'mouse');
+      expect(lens()).not.toBeNull();
+    });
+
     const gone: [string, () => void][] = [
       ['the pointer leaves the art', () => pointer('pointerleave', 'mouse')],
       // Scroll does not bubble: the column's own event has to be heard.
