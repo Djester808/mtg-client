@@ -40,6 +40,8 @@ export class CommanderListComponent implements OnInit, OnDestroy {
   commanders: CommanderSummary[] = [];
   loading = true;
   error: string | null = null;
+  /** The first list has answered: from then on a reload keeps the filter bar up. */
+  private answered = false;
 
   searchQuery = '';
   selectedColors = new Set<string>();
@@ -86,11 +88,13 @@ export class CommanderListComponent implements OnInit, OnDestroy {
       next: (data) => {
         this.commanders = data;
         this.loading = false;
+        this.answered = true;
         this.cdr.markForCheck();
       },
       error: () => {
         this.error = 'Failed to load commanders.';
         this.loading = false;
+        this.answered = true;
         this.cdr.markForCheck();
       },
     });
@@ -120,6 +124,17 @@ export class CommanderListComponent implements OnInit, OnDestroy {
 
   get hasActiveFilters(): boolean {
     return !!this.searchQuery.trim() || this.selectedColors.size > 0 || this.dateMonths > 0;
+  }
+
+  /**
+   * The filter bar shows while there is a list or a filter to change, and through every reload
+   * after the first answer. Tearing it down for a reload dropped focus from the control just
+   * used: the period chosen (MtgEngine#588), the search field (#630, #643), and the field again
+   * when clearing a query that matched nothing. Before the first answer, and under an empty
+   * list with no filter on, there is nothing to filter, so there is no bar.
+   */
+  get showFilters(): boolean {
+    return this.commanders.length > 0 || this.hasActiveFilters || (this.loading && this.answered);
   }
 
   /**

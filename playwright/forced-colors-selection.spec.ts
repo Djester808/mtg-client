@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openFirstCard } from './support/open-card-modal';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { routeFixtures } from './support/route-fixtures';
 import { settle } from './support/settle';
 
 // MtgEngine#567. In Windows High Contrast the browser replaces every author colour with a
@@ -294,6 +295,38 @@ test('the scanner Finish control shows the chosen finish', async ({ page, contex
   await finish.scrollIntoViewIfNeeded();
   await expectChoiceShows(finish, 'finish');
   noUnansweredApi(api);
+});
+
+// MtgEngine#588 review: these two drew the checked option with an author tint and text colour
+// only, so forced colours painted it like the rest.
+test('the collection value range shows the chosen range', async ({ page, context }) => {
+  await routeFixtures(page);
+  await page.route('**/value-history*', (r) => r.fulfill({ json: [] }));
+  const api = await openRoute(page, context, {
+    id: 'collection-detail',
+    path: '/collection/' + binder.id,
+    ready: '.card-wrap',
+    signedIn: true,
+  });
+  await page.getByRole('button', { name: 'Insights' }).click();
+  const group = page.getByRole('radiogroup', { name: 'Value history range' });
+  await expect(group).toBeVisible();
+  await settle(page);
+  await expectChoiceShows(group, 'value range');
+  noUnansweredApi(api);
+});
+
+test('the commander hub period shows the chosen period', async ({ page, context }) => {
+  await openRoute(page, context, {
+    id: 'commanders',
+    path: '/community/commanders',
+    ready: '.commander-card',
+  });
+  await page.locator('.clf-menu-btn').click();
+  const group = page.getByRole('radiogroup', { name: 'Period' });
+  await expect(group).toBeVisible();
+  await settle(page);
+  await expectChoiceShows(group, 'period');
 });
 
 test('the life counter bar toggle, seat tabs and partner pair show the choice', async ({

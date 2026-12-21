@@ -41,22 +41,25 @@ async function expectKeyboard(page: Page, group: Locator, options: string[], sta
   const checked = group.getByRole('radio', { checked: true });
   await expect(checked).toHaveCount(1);
   await expect(radio(start)).toHaveAttribute('aria-checked', 'true');
-  // Click the checked option with the mouse, then leave and re-enter with the keyboard.
-  await radio(start).click();
+  // Choose the next option with the mouse, then leave and re-enter with the keyboard: Tab
+  // comes back on the option just chosen, not on the one checked before.
+  const n = options.length;
+  const chosen = (start + 1) % n;
+  await radio(chosen).click();
+  await expect(radio(chosen)).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Shift+Tab');
-  await expect(radio(start)).not.toBeFocused();
+  await expect(radio(chosen)).not.toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(radio(start)).toBeFocused();
+  await expect(radio(chosen)).toBeFocused();
   // Right all the way round passes the last option and wraps to the first; Left all the way
   // round wraps the other way; Down and Up step too.
-  const n = options.length;
   const keys = [
     ...Array<['ArrowRight', 1]>(n).fill(['ArrowRight', 1]),
     ...Array<['ArrowLeft', -1]>(n).fill(['ArrowLeft', -1]),
     ['ArrowDown', 1],
     ['ArrowUp', -1],
   ] as const;
-  let at = start;
+  let at = chosen;
   for (const [key, step] of keys) {
     await page.keyboard.press(key);
     at = (at + step + n) % n;
@@ -64,6 +67,10 @@ async function expectKeyboard(page: Page, group: Locator, options: string[], sta
     await expect(radio(at)).toHaveAttribute('aria-checked', 'true');
     await expect(checked).toHaveCount(1);
   }
+  // Space on the checked option keeps it checked: a radio never unchecks itself.
+  await page.keyboard.press('Space');
+  await expect(radio(at)).toHaveAttribute('aria-checked', 'true');
+  await expect(checked).toHaveCount(1);
   // Only the checked option is a Tab stop.
   expect(
     await group
@@ -73,6 +80,9 @@ async function expectKeyboard(page: Page, group: Locator, options: string[], sta
   // The keyboard state as drawn: the focus ring on the checked option (CAPTURE_DIR runs only).
   const name = await group.evaluate((g) => g.getAttribute('aria-label') ?? 'group');
   await capture(page, `radio-${name.replace(/\W+/g, '-').toLowerCase()}`, group);
+  // Tab leaves the group in one step.
+  await page.keyboard.press('Tab');
+  expect(await group.evaluate((g) => g.contains(document.activeElement))).toBe(false);
 }
 
 test('the board switch is a radio group named Board', async ({ page, context }) => {

@@ -21,6 +21,7 @@ import { CardApiService } from '../../services/card-api.service';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
 import { CollectionCardDto, CardType, ManaColor } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
+import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
@@ -1096,7 +1097,7 @@ describe('DeckDetailComponent — side panel', () => {
   });
 
   // MtgEngine#494: the chart-type toggles were 22 px, named by a title alone, with no state.
-  it('Stats chart-type toggles are named buttons in groups, with the chart drawn pressed', async () => {
+  it('Stats chart-type toggles are named radios in groups, with the chart drawn checked', async () => {
     const { component, fixture, store } = await setup();
     const cards = [makeDeckCard({ cardDetails: makeCard({ cardTypes: [CardType.Creature] }) })];
     store.setState({
@@ -1114,23 +1115,23 @@ describe('DeckDetailComponent — side panel', () => {
     component.sideTab = 'stats';
     fixture.detectChanges();
 
-    const groups: HTMLElement[] = Array.from(
-      fixture.nativeElement.querySelectorAll('.side-panel [role="group"]'),
+    // One chart of three, so a radio group (MtgEngine#588).
+    const card = radioGroup(
+      fixture.nativeElement.querySelector('.side-panel'),
+      'Card Types chart type',
     );
-    const card = groups.find((g) => g.getAttribute('aria-label') === 'Card Types chart type')!;
-    expect(card).toBeTruthy();
-    const buttons = Array.from(card.querySelectorAll('button'));
+    const buttons = radios(card);
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Horizontal bars',
       'Vertical bars',
       'Pie chart',
     ]);
-    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    expect(radioStates(card)).toEqual(checkedAt(0, 3));
 
     buttons[2].click();
     fixture.detectChanges();
     expect(component.getChartType('cardTypes')).toBe('pie');
-    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+    expect(radioStates(card)).toEqual(checkedAt(2, 3));
 
     const option = getComputedStyle(buttons[0]);
     expect(parseFloat(option.height)).toBeGreaterThanOrEqual(36);

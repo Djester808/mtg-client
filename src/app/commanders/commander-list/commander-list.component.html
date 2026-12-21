@@ -5,9 +5,8 @@
   </header>
 
   <!-- Filter bar -->
-  <!-- The bar stays while a new list loads and when a filter leaves nothing: tearing it down
-       dropped keyboard focus from the period just chosen, and left no way back (MtgEngine#588). -->
-  <div class="cl-filters" *ngIf="commanders.length > 0 || hasActiveFilters">
+  <!-- The bar stays while a new list loads and when a filter leaves nothing; see showFilters. -->
+  <div class="cl-filters" *ngIf="showFilters">
     <!-- Search + the filter toggle are one unit; see styles/_filter-bar.scss. -->
     <div class="clf-row-top">
       <app-search-input
@@ -106,7 +105,9 @@
 
   <div class="cl-error" *ngIf="error">{{ error }}</div>
 
-  <div class="cl-empty" *ngIf="!loading && !error && commanders.length === 0">
+  <!-- "None yet" only when no filter is on: under a search or period that matched nothing it
+       told the reader the hub was empty. -->
+  <div class="cl-empty" *ngIf="!loading && !error && commanders.length === 0 && !hasActiveFilters">
     <p>
       No commanders found yet. Publish a Commander deck in the
       <a routerLink="/community/forum">Community</a> to get started!
@@ -115,7 +116,7 @@
 
   <div
     class="cl-empty"
-    *ngIf="!loading && commanders.length > 0 && filteredCommanders.length === 0"
+    *ngIf="!loading && !error && filteredCommanders.length === 0 && hasActiveFilters"
   >
     <p>No commanders match your filters.</p>
   </div>

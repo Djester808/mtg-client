@@ -1,5 +1,5 @@
 import { Subject, of } from 'rxjs';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CommanderListComponent } from './commander-list.component';
 import { CommandersApiService } from '../../services/commanders-api.service';
@@ -183,4 +183,116 @@ describe('CommanderListComponent filter bar while a period loads', () => {
     expect(document.activeElement).toBe(radios(radioGroup(el, 'Period'))[1]);
     expect(radioStates(radioGroup(el, 'Period'))).toEqual(checkedAt(1, 5));
   });
+});
+
+// MtgEngine#630, #643: a search reloads the list. The field, its text and its focus stay through
+// the reload, through an answer with no match, and through clearing that query again.
+describe('CommanderListComponent search field while a search loads', () => {
+  const kenrith = {
+    oracleId: 'k',
+    name: 'Kenrith',
+    imageUri: null,
+    imageUriArtCrop: null,
+    colorIdentity: [],
+    manaCost: null,
+    deckCount: 1,
+    rank: 1,
+  } as CommanderSummary;
+  let ranked: Subject<CommanderSummary[]>[];
+  let searched: Subject<CommanderSummary[]>[];
+  let fixture: ComponentFixture<CommanderListComponent>;
+  let el: HTMLElement;
+
+  const field = () => el.querySelector<HTMLInputElement>('.cl-filters .si-input');
+  const empty = () => Array.from(el.querySelectorAll('.cl-empty'), (e) => e.textContent!.trim());
+  const type = (text: string) => {
+    // ngModel writes the field's first value in a microtask; let it land before typing over it.
+    tick();
+    const input = field()!;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    tick(250);
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    ranked = [];
+    searched = [];
+    const answer = (list: Subject<CommanderSummary[]>[]) => () => {
+      const next = new Subject<CommanderSummary[]>();
+      list.push(next);
+      return next;
+    };
+    TestBed.configureTestingModule({
+      imports: [CommanderListComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: CommandersApiService,
+          useValue: { getTopCommanders: answer(ranked), searchCommanders: answer(searched) },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(CommanderListComponent);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+  });
+
+  it('draws no filter bar, and says the hub is empty, when the unfiltered list is empty', () => {
+    expect(el.querySelector('.cl-filters')).toBeNull();
+    ranked[0].next([]);
+    fixture.detectChanges();
+    expect(el.querySelector('.cl-filters')).toBeNull();
+    expect(empty().length).toBe(1);
+    expect(empty()[0]).toContain('No commanders found yet');
+  });
+
+  it('keeps the field, its text and its focus while a search loads', fakeAsync(() => {
+    ranked[0].next([kenrith]);
+    fixture.detectChanges();
+    const input = field()!;
+    input.focus();
+    type('ken');
+    expect(el.querySelector('.cl-loading')).not.toBeNull();
+    expect(field()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    type('kenrith');
+    expect(searched.length).toBe(2);
+    expect(field()).toBe(input);
+    expect(input.value).toBe('kenrith');
+    expect(document.activeElement).toBe(input);
+  }));
+
+  it('keeps the field and its clear button when a search matches nothing, and says so', fakeAsync(() => {
+    ranked[0].next([kenrith]);
+    fixture.detectChanges();
+    const input = field()!;
+    input.focus();
+    type('zzzz');
+    searched[0].next([]);
+    fixture.detectChanges();
+    expect(field()).toBe(input);
+    expect(input.value).toBe('zzzz');
+    expect(el.querySelector('.cl-filters app-search-clear button')).not.toBeNull();
+    expect(empty()).toEqual(['No commanders match your filters.']);
+  }));
+
+  it('keeps the field focused while clearing a query that matched nothing reloads', fakeAsync(() => {
+    ranked[0].next([kenrith]);
+    fixture.detectChanges();
+    const input = field()!;
+    input.focus();
+    type('zzzz');
+    searched[0].next([]);
+    fixture.detectChanges();
+    type('');
+    expect(ranked.length).toBe(2);
+    expect(el.querySelector('.cl-loading')).not.toBeNull();
+    expect(field()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    ranked[1].next([kenrith]);
+    fixture.detectChanges();
+    expect(field()).toBe(input);
+    expect(el.querySelectorAll('.commander-card').length).toBe(1);
+  }));
 });
