@@ -1,17 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { CommunityComponent } from './community.component';
 import { ScrollEdgesDirective } from '../directives/scroll-edges.directive';
 
 /**
- * The tab strip's two jobs: name the three destinations, and hand its edges to
- * `appScrollEdges`.
- *
- * Centring the active tab is the third, and it is deliberately not here — it only happens
- * once the strip is actually scrollable, which depends on the viewport the runner happens
- * to have. It is covered where that can be controlled: the `community-tabs-players` state
- * in `e2e/shoot-states.js`, which lands on the last tab and reports `activeVisible`.
+ * The tab strip's jobs: name the four destinations, hand its edges to `appScrollEdges`, and
+ * keep the active tab and a focused tab centred on a strip that pans. The strip is narrowed
+ * by hand so it pans whatever the runner's window is; the phone geometry itself is measured
+ * in `playwright/community-tabs.spec.ts`.
  */
 describe('CommunityComponent', () => {
   beforeEach(() =>
@@ -49,14 +47,92 @@ describe('CommunityComponent', () => {
     expect(strip.nativeElement.classList).toContain('community-tabs');
   });
 
-  it('drops "Community" from the first label so three tabs fit a phone', () => {
+  it('drops "Community" from the first label so the tabs fit a phone', () => {
     // The word is redundant — you are on the Community page — and it is what let the
-    // three tabs stop being a sliced scrolling strip at 375px.
+    // tabs stop being a sliced scrolling strip on a phone.
     const fixture = TestBed.createComponent(CommunityComponent);
     fixture.detectChanges();
 
     const optional = fixture.nativeElement.querySelector('.tab-word-optional');
     expect(optional).withContext('the droppable word is its own element').not.toBeNull();
     expect((optional.textContent ?? '').trim()).toBe('Community');
+  });
+
+  /**
+   * A strip that shows the first tab and half the second, whatever width the runner's window
+   * has: the case Chrome's own focus scrolling leaves alone, because some of the focused tab
+   * already shows. A wide spacer after the last tab leaves room to centre any tab, so no
+   * centring is hidden by the strip's end.
+   */
+  function narrowStrip(strip: HTMLElement) {
+    // 1px first: below the nav breakpoint a tab grows into spare width, so measure the
+    // tabs at their own size.
+    strip.style.cssText = 'overflow-x: auto; scroll-snap-type: none; padding: 0; width: 1px';
+    strip.insertAdjacentHTML('beforeend', '<span style="flex: 0 0 1000px"></span>');
+    const tabs: HTMLElement[] = Array.from(strip.querySelectorAll('.community-tab'));
+    strip.style.width = `${tabs[1].offsetLeft + tabs[1].offsetWidth / 2}px`;
+    return { strip, tabs };
+  }
+
+  /** px between a tab's centre and the strip's, as drawn. */
+  const offCentre = (strip: HTMLElement, tab: HTMLElement) =>
+    tab.offsetLeft + tab.clientWidth / 2 - strip.scrollLeft - strip.clientWidth / 2;
+
+  it('centres the active tab once the strip pans', async () => {
+    // Drawn by the router, as the app draws it: a bare TestBed fixture runs the component's
+    // after-render work in the zone's tick before its first draw, when there is no strip yet.
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: 'c',
+            component: CommunityComponent,
+            children: [{ path: 'players', children: [] }],
+          },
+        ]),
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/c/players');
+    const strip: HTMLElement = harness.routeNativeElement!.querySelector('.community-tabs')!;
+    const { tabs } = narrowStrip(strip);
+    const players = tabs[3];
+    expect(players.classList).withContext('the active tab').toContain('active');
+
+    // The strip's ResizeObserver sees it become scrollable on the next frame.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+
+    expect(offCentre(strip, players)).toBeCloseTo(0, 0);
+  });
+
+  describe('keyboard focus on a strip that pans', () => {
+    function focusFixture() {
+      const fixture = TestBed.createComponent(CommunityComponent);
+      fixture.detectChanges();
+      const strip: HTMLElement = fixture.nativeElement.querySelector('.community-tabs');
+      return { fixture, ...narrowStrip(strip) };
+    }
+
+    it('centres a half-shown tab that Tab lands on', () => {
+      const { fixture, strip, tabs } = focusFixture();
+      const commanders = tabs[1];
+      expect(strip.scrollWidth).withContext('the strip pans').toBeGreaterThan(strip.clientWidth);
+
+      commanders.focus();
+
+      expect(offCentre(strip, commanders)).toBeCloseTo(0, 0);
+      fixture.destroy();
+    });
+
+    it('brings the first tab back to the start when focus returns to it', () => {
+      const { fixture, strip, tabs } = focusFixture();
+      tabs[1].focus();
+      expect(strip.scrollLeft).withContext('panned to Commanders').toBeGreaterThan(0);
+
+      tabs[0].focus();
+
+      expect(strip.scrollLeft).toBe(0);
+      fixture.destroy();
+    });
   });
 });
