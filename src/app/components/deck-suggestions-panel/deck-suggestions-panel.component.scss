@@ -137,22 +137,54 @@
     background: var(--accent-12);
     border-color: var(--accent-30);
     color: var(--accent-text);
-    padding-right: 4px;
+    // Room at the tag's end for the remove glyph, which its button draws over it, and never
+    // narrower than that button, so the button stays inside the tag's own width.
+    box-sizing: border-box;
+    min-width: var(--ctl-h);
+    padding-right: var(--tag-remove-room);
   }
 }
 
+// A focus tag and its remove button, one item in the row (MtgEngine#720). The button is a whole
+// control, `--ctl-h` square (44 px with a finger, 36 with a mouse), where it was a 12 px glyph.
+// It lies over the tag's end, right edges together, with its glyph in the tag's end padding: the
+// tag keeps the deck tags' height and the row's even gaps, and the button never reaches past
+// the item into a neighbour's. Its height makes the line a control tall, as the focus field
+// beside it already does, so targets on two lines never meet either.
+.sugg-focus-tag {
+  // The glyph's width and the space around it, at the tag's text size.
+  --tag-remove-room: calc(var(--type-min) * var(--text-scale, 1) + 8px);
+  display: inline-flex;
+  align-items: center;
+}
+
 .sugg-tag-remove {
-  background: none;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-  line-height: 1;
-  opacity: 0.7;
+  @include ctl-in-field;
+  margin-left: calc(-1 * var(--ctl-h));
+  // The glyph (1em wide) centred in the tag's end padding, inside its 1 px edge.
+  justify-items: end;
+  padding-right: calc((var(--tag-remove-room) - 1em) / 2 + 1px);
+  color: var(--accent-text);
   font-size: calc(var(--type-min) * var(--text-scale, 1));
-  &:hover {
-    opacity: 1;
+
+  // The tag is the visible control: hover brightens the glyph, it draws no square over the tag.
+  @include can-hover {
+    &:hover {
+      background: none;
+      color: var(--text-primary);
+    }
   }
+
+  // Nor does focus: the square reaches past the tag's top and bottom at 100% text, so its ring
+  // would cross the tag's edge. The ring goes round the tag it removes instead, below.
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.sugg-focus-tag:has(> .sugg-tag-remove:focus-visible) > .sugg-tag--focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 // The shared field (MtgEngine#614): `--ctl-h` tall where it was 17 px, with the field's own
@@ -619,7 +651,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 6px;
+  // No left margin: the space before it is the template's `&ngsp;`, so a chip that wraps to a new line
+  // starts at the text's left edge.
   padding: 0 4px;
   border: 1px solid var(--border-subtle);
   border-radius: 3px;
@@ -769,10 +802,13 @@
   flex-direction: column;
 }
 
+// Three columns: the art, the text, and the add button in a column of its own, so nothing in
+// the text can run under the button (MtgEngine#721). A skeleton row fills the first two.
 .sugg-card {
   position: relative;
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
   gap: 10px;
   padding: 8px 16px;
   cursor: pointer;
@@ -850,8 +886,9 @@
   transition: opacity 0.18s ease-in;
 }
 
-// Placeholder shown while the batch scorer is still working on this page.
-.sugg-score--pending {
+// Placeholder shown while the batch scorer is still working on this page. Doubled class: it must
+// beat `.sugg-score`'s inline-block, which comes later, to centre its dot.
+.sugg-score.sugg-score--pending {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -892,7 +929,6 @@
 }
 
 .sugg-card-body {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -906,30 +942,51 @@
   flex-wrap: wrap;
 }
 
+// A card name is never cut: it wraps between words, and a word wider than the column (a long
+// word at a large text size on a phone) breaks inside, hyphenated, as `title-fit` allows.
 .sugg-card-name {
   font-family: var(--font-display);
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .sugg-mana {
   font-size: calc(var(--type-min) * var(--text-scale, 1));
 }
 
+// The score, then the type line flowing after it. Inline, so the type wraps under the score
+// rather than squeezing beside it, and the score is always the line's first thing.
+.sugg-card-meta {
+  line-height: 1.45;
+}
+
 .sugg-score {
-  margin-left: auto;
-  // Fixed box, wide enough for "100%". The score lands after the row has rendered, so
-  // a chip that grows when it arrives nudges the whole row -- very visible when it
-  // happens to rows you are scrolling past.
-  min-width: 34px;
+  display: inline-block;
+  margin-right: 6px;
+  // Fixed box, wide enough for "100%" at any text size, so the type line after it starts at one
+  // x too. The score lands after the row has rendered, so a chip that grows when it arrives
+  // nudges the whole row -- very visible when it happens to rows you are scrolling past.
+  min-width: 4.2em;
+  box-sizing: border-box;
+  line-height: 1.3;
   text-align: center;
+  font-variant-numeric: tabular-nums;
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 8px;
   background: var(--text-dim-15);
   color: var(--text-dim);
+
+  // Forced colours drop the chip's fill; an edge keeps the slot readable as a chip. An outline
+  // takes no room, so the line does not move.
+  @media (forced-colors: active) {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
 
   &--mid {
     background: var(--score-mid-tint);
@@ -954,10 +1011,12 @@
   color: var(--text-secondary);
 }
 
+// The row's one action, a whole control: `--ctl-h` square (44 px with a finger, 36 with a mouse)
+// where it was 28, in the add family's look. Top-aligned with the art.
 .sugg-add-btn {
   @include icon-action-btn;
   @include icon-action-btn-add;
-  margin-top: 4px;
+  @include ctl-square;
 
   &--added {
     @include icon-action-btn-added;
