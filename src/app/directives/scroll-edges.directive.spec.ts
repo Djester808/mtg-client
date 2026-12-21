@@ -1,4 +1,11 @@
-import { Component } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  NgZone,
+  Renderer2,
+  RendererFactory2,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ScrollEdgesDirective } from './scroll-edges.directive';
 
@@ -6,13 +13,16 @@ import { ScrollEdgesDirective } from './scroll-edges.directive';
   standalone: true,
   imports: [ScrollEdgesDirective],
   template: `
-    <div class="strip" appScrollEdges style="width: 120px; overflow-x: auto">
+    <div class="strip" appScrollEdges style="width: 120px; overflow-x: auto; scrollbar-width: none">
       <div class="content" [style.width.px]="width" style="height: 20px"></div>
+      <div class="later" [style.width.px]="laterWidth" style="height: 20px"></div>
     </div>
   `,
 })
 class HostComponent {
   width = 400;
+  /** A later child: content a layout pass can resize without touching the first child. */
+  laterWidth = 0;
 }
 
 /**
@@ -21,9 +31,10 @@ class HostComponent {
  * is never its final width on first paint. So these wait for that observation rather than
  * asserting into an unlaid-out box.
  */
-async function mount(width: number) {
+async function mount(width: number, laterWidth = 0) {
   const fixture = TestBed.createComponent(HostComponent);
   fixture.componentInstance.width = width;
+  fixture.componentInstance.laterWidth = laterWidth;
   document.body.appendChild(fixture.nativeElement);
   fixture.detectChanges();
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -70,5 +81,113 @@ describe('ScrollEdgesDirective', () => {
     expect(el.classList.contains('can-scroll-left')).toBeFalse();
     expect(el.classList.contains('can-scroll-right')).toBeFalse();
     done();
+  });
+
+  it('drops the right edge when a later child shrinks and the host and first child keep their size', async () => {
+    // MtgEngine#642: the overflow comes from content the old observer never watched, so
+    // nothing re-measured once it shrank.
+    const { fixture, el, done } = await mount(60, 400);
+    expect(el.classList.contains('can-scroll-right')).withContext('overflowing').toBeTrue();
+
+    fixture.componentInstance.laterWidth = 0;
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(el.scrollWidth)
+      .withContext('the box no longer overflows')
+      .toBeLessThanOrEqual(el.clientWidth);
+    expect(el.classList.contains('can-scroll-right')).toBeFalse();
+    done();
+  });
+
+  it('marks the right edge when a later child grows past the box', async () => {
+    const { fixture, el, done } = await mount(60, 0);
+    expect(el.classList.contains('can-scroll-right')).toBeFalse();
+
+    fixture.componentInstance.laterWidth = 400;
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(el.classList.contains('can-scroll-right')).toBeTrue();
+    done();
+  });
+
+  it('drops the right edge when the child that overflowed is removed', async () => {
+    // Removing a child resizes none of the boxes still being watched.
+    const { el, done } = await mount(60, 400);
+    expect(el.classList.contains('can-scroll-right')).withContext('overflowing').toBeTrue();
+
+    el.querySelector('.later')!.remove();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(el.classList.contains('can-scroll-right')).toBeFalse();
+    done();
+  });
+
+  describe('on an element that already has its children', () => {
+    // Angular makes the directive before the host's children, but one can be attached to a
+    // box that is already full, and then the first look has to find the children itself.
+    function strip() {
+      const el = document.createElement('div');
+      el.style.cssText = 'width: 120px; overflow-x: auto; scrollbar-width: none';
+      el.innerHTML =
+        '<div style="height: 20px; width: 60px"></div><div style="height: 20px; width: 400px"></div>';
+      document.body.appendChild(el);
+      const injector = Injector.create({
+        parent: TestBed.inject(Injector),
+        providers: [
+          { provide: ElementRef, useValue: new ElementRef(el) },
+          {
+            provide: Renderer2,
+            useFactory: () => TestBed.inject(RendererFactory2).createRenderer(null, null),
+          },
+          { provide: NgZone, useValue: TestBed.inject(NgZone) },
+          { provide: ScrollEdgesDirective, useClass: ScrollEdgesDirective, deps: [] },
+        ],
+      });
+      return { el, directive: injector.get(ScrollEdgesDirective) };
+    }
+
+    it('watches those children for a later shrink', async () => {
+      const { el, directive } = strip();
+      expect(el.classList.contains('can-scroll-right')).withContext('overflowing').toBeTrue();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      (el.lastElementChild as HTMLElement).style.width = '0';
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(el.classList.contains('can-scroll-right')).toBeFalse();
+      directive.ngOnDestroy();
+      el.remove();
+    });
+
+    it('drops the right edge when the box itself grows to fit its content', async () => {
+      // A rotated phone: the content keeps its size and only the box around it changes.
+      const { el, directive } = strip();
+      expect(el.classList.contains('can-scroll-right')).withContext('overflowing').toBeTrue();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      el.style.width = '500px';
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(el.classList.contains('can-scroll-right')).toBeFalse();
+      directive.ngOnDestroy();
+      el.remove();
+    });
+
+    it('stops measuring once destroyed', async () => {
+      const { el, directive } = strip();
+      (el.lastElementChild as HTMLElement).style.width = '0';
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(el.classList.contains('can-scroll-right')).withContext('fits').toBeFalse();
+
+      directive.ngOnDestroy();
+      (el.lastElementChild as HTMLElement).style.width = '400px';
+      el.insertAdjacentHTML('beforeend', '<div style="height: 20px"></div>');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(el.classList.contains('can-scroll-right')).toBeFalse();
+      el.remove();
+    });
   });
 });
