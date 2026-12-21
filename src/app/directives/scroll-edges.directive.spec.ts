@@ -214,6 +214,32 @@ describe('ScrollEdgesDirective', () => {
       el.remove();
     });
 
+    it('leaves focus to the browser unless asked to follow it', () => {
+      // The deck's free board and the card modal's name pan too, and never asked.
+      const { el, directive } = strip();
+      const wide = el.lastElementChild as HTMLElement;
+      wide.tabIndex = 0;
+
+      wide.focus();
+
+      expect(el.scrollLeft).toBe(0);
+      directive.ngOnDestroy();
+      el.remove();
+    });
+
+    it('stops following focus once destroyed', () => {
+      const { el, directive } = strip();
+      const wide = el.lastElementChild as HTMLElement;
+      wide.tabIndex = 0;
+      directive.scrollEdgesFollowFocus = true;
+      directive.ngOnDestroy();
+
+      wide.focus();
+
+      expect(el.scrollLeft).toBe(0);
+      el.remove();
+    });
+
     it('stops measuring once destroyed', async () => {
       const { el, directive } = strip();
       (el.lastElementChild as HTMLElement).style.width = '0';
@@ -284,6 +310,20 @@ describe('ScrollEdgesDirective', () => {
 
       expect(el.scrollLeft).withContext('panned').toBeGreaterThan(0);
       expect(offCentre(el, buttons[1])).toBeCloseTo(0, 0);
+      done();
+    });
+
+    it('centres a focused chip in a dialog that is still zooming in', async () => {
+      // A dialog opens with a scale transform, and focus can land on a chip before it ends:
+      // scrollLeft counts the strip's own pixels, not the drawn ones.
+      const { fixture, el, buttons, done } = await chips({ follow: true });
+      (fixture.nativeElement as HTMLElement).style.cssText =
+        'display: block; transform: scale(0.5); transform-origin: 0 0';
+
+      buttons[2].focus();
+
+      // Chip 2 spans 160-240 of the strip's own 120 px window: centred, it sits at 140.
+      expect(el.scrollLeft).toBeCloseTo(140, 0);
       done();
     });
 

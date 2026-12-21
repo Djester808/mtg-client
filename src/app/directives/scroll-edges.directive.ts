@@ -74,6 +74,8 @@ export class ScrollEdgesDirective implements OnDestroy {
       this.host.addEventListener('focusin', this.onFocusIn);
       // Passive, so these never hold the browser's scroll back while they run.
       for (const type of READER_EVENTS)
+        // mutation-gate equivalent `{}`: passive only stops a listener cancelling the scroll, and this one never calls preventDefault
+        // mutation-gate equivalent `false`: passive only stops a listener cancelling the scroll, and this one never calls preventDefault
         this.host.addEventListener(type, this.onReader, { passive: true });
 
       // The content is not its final width on first paint — card art and web fonts land
@@ -114,15 +116,17 @@ export class ScrollEdgesDirective implements OnDestroy {
   ngOnDestroy(): void {
     this.host.removeEventListener('scroll', this.onScroll);
     this.host.removeEventListener('focusin', this.onFocusIn);
+    // mutation-gate equivalent `;`: once destroyed nothing measures, so a press can no longer change where the strip sits; this only lets the listeners go
     for (const type of READER_EVENTS) this.host.removeEventListener(type, this.onReader);
     for (const observer of this.observers) observer.disconnect();
   }
 
   private update(): void {
     const el = this.host;
-    // Not at the first paint: the strip only pans once its content has its final width, and
-    // the chosen item may be marked a render later (routerLinkActive stamps `.active` late).
-    if (!this.moved && this.scrollEdgesChosen && el.scrollWidth > el.clientWidth + 1) {
+    // On every measure, not once: the strip only pans once its content has its final width,
+    // and the chosen item may be marked a render later. A strip that does not pan clamps the
+    // centring to where it is.
+    if (!this.moved && this.scrollEdgesChosen) {
       const chosen = el.querySelector<HTMLElement>(this.scrollEdgesChosen);
       if (chosen) this.centre(chosen);
     }
