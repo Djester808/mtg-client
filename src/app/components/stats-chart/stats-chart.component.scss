@@ -167,14 +167,71 @@ $sc-stagger: 45ms;
   animation-delay: calc(var(--i, 0) * #{$sc-stagger});
 }
 
+// A label is read whole, never cut to an ellipsis (MtgEngine#686). Upright it is a mana symbol
+// or a number of two characters at most, which fits the narrowest column at 200% text.
 .sc-vbar-label {
   font-size: calc(9px * var(--text-scale, 1));
   color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
   text-align: center;
+}
+
+// Word labels ("Enchantments", "Assembly-Worker") are wider than any column, so they turn a
+// quarter and read up from under their bar, ending at it, as a chart's axis labels do. Turned,
+// a label needs only its line's height across, and its length goes down the drawer instead:
+// the bars keep one height and one baseline, and the chart grows by its longest label.
+.sc-vbars--sideways {
+  height: auto;
+  align-items: flex-start;
+
+  // The bars share the width equally, each no narrower than its count and its turned label's
+  // line: ten creature types fit a 320 px phone at 200% text, where 28 px columns had to pan.
+  .sc-vbar-col {
+    flex: 1 1 0;
+    min-width: auto;
+    height: auto;
+  }
+
+  .sc-vbar-track {
+    flex: none;
+    height: 70px;
+  }
+
+  // A one-line label's line is its width across: the inherited 1.6 made it 29 px at 200% text.
+  // `sideways-lr` sets the line bottom to top itself. A turned `vertical-rl` line draws the same
+  // way, but Chromium spaced its glyphs unevenly ("Planes walkers" at 200%), so it is only the
+  // fallback for an engine without `sideways-lr`.
+  .sc-vbar-label {
+    writing-mode: sideways-lr;
+    line-height: 1.2;
+  }
+}
+
+@supports not (writing-mode: sideways-lr) {
+  .sc-vbars--sideways .sc-vbar-label {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+}
+
+// ── Forced colours ────────────────────────────────────
+//
+// Windows High Contrast replaces every background with Canvas, the inline palette fills
+// included, so each bar and its track vanished and a chart read as bare counts and labels.
+// A fill is drawn in the text colour instead, kept as written (a system colour, so the
+// opt-out keeps it in step with the theme), and a track gets a one-pixel edge to measure it by.
+@media (forced-colors: active) {
+  .sc-fill,
+  .sc-vbar-fill {
+    forced-color-adjust: none;
+    background: CanvasText !important; // over the palette colour bound inline
+  }
+
+  .sc-track,
+  .sc-vbar-track {
+    outline: 1px solid GrayText;
+    outline-offset: -1px;
+  }
 }
 
 // ── Pie chart ─────────────────────────────────────────

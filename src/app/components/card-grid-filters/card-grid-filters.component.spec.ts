@@ -1,5 +1,9 @@
 import { ChangeDetectorRef, ElementRef, NgZone } from '@angular/core';
-import { CardGridFiltersComponent, gridMenuPlacement } from './card-grid-filters.component';
+import {
+  barPins,
+  CardGridFiltersComponent,
+  gridMenuPlacement,
+} from './card-grid-filters.component';
 import { CardFilters } from '../../models/card-filters';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -300,5 +304,78 @@ describe('Grid menu clipping boundary', () => {
       up: false,
       height: 121,
     });
+  });
+});
+
+// MtgEngine#705: the bar pins only while it takes at most 40% of the screen's height.
+describe('Whether the bar pins', () => {
+  it('pins a bar of exactly its share and drops one a pixel over', () => {
+    expect(barPins(200, 500)).toBeTrue();
+    expect(barPins(201, 500)).toBeFalse();
+    expect(barPins(266, 667)).toBeTrue();
+    expect(barPins(267, 667)).toBeFalse();
+  });
+});
+
+describe('The bar watching its own height and the screen', () => {
+  const root = document.documentElement;
+  let bar: ReturnType<typeof make>;
+
+  /** A ResizeObserver reports between layout and paint: two frames are past it. */
+  const frames = () =>
+    new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+  async function mount(width: number, height: number) {
+    bar = make();
+    bar.el.style.cssText = `display: block; width: ${width}px; height: ${height}px`;
+    document.body.appendChild(bar.el);
+    bar.c.ngAfterViewInit();
+    await frames();
+  }
+
+  beforeEach(() => {
+    root.style.width = '1000px';
+    root.style.height = '1000px';
+  });
+  afterEach(() => {
+    bar.c.ngOnDestroy();
+    bar.el.remove();
+    root.style.removeProperty('width');
+    root.style.removeProperty('height');
+  });
+
+  it('stops pinning when the bar grows past its share of the screen, and pins again when it shrinks', async () => {
+    await mount(600, 400);
+    expect(bar.el.classList).not.toContain('cgf-unpinned');
+    bar.el.style.height = '401px';
+    await frames();
+    expect(bar.el.classList).toContain('cgf-unpinned');
+    bar.el.style.height = '400px';
+    await frames();
+    expect(bar.el.classList).not.toContain('cgf-unpinned');
+  });
+
+  it('decides again when the screen changes height under a bar that has not', async () => {
+    await mount(600, 500);
+    expect(bar.el.classList).toContain('cgf-unpinned');
+    root.style.height = '1250px';
+    await frames();
+    expect(bar.el.classList).not.toContain('cgf-unpinned');
+  });
+
+  it('closes an open controls menu once the bar is wide enough to lay the controls out', async () => {
+    await mount(600, 100);
+    bar.c.toggleMenu(new MouseEvent('click'));
+    bar.el.style.width = '1440px';
+    await frames();
+    expect(bar.c.menuOpen).toBeFalse();
+  });
+
+  it('keeps the menu open when only the screen grows wide, not the bar', async () => {
+    await mount(600, 100);
+    bar.c.toggleMenu(new MouseEvent('click'));
+    root.style.width = '2000px';
+    await frames();
+    expect(bar.c.menuOpen).toBeTrue();
   });
 });

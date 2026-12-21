@@ -235,9 +235,19 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
    */
   ngAfterViewInit(): void {
     if (typeof ResizeObserver === 'undefined') return;
+    const bar = this.host.nativeElement;
+    const root = bar.ownerDocument.documentElement;
     this.zone.runOutsideAngular(() => {
       this.resize = new ResizeObserver((entries) => {
-        const width = entries[0]?.contentRect.width ?? 0;
+        // The bar pins only while it leaves the page its share of the screen (MtgEngine#705).
+        // The bar's own box changes with a longer token or a larger text size; `html` is
+        // `height: 100%`, so its box is the viewport and catches a screen that turns. A class,
+        // not a binding: no change detection runs for it.
+        bar.classList.toggle(
+          'cgf-unpinned',
+          !barPins(bar.offsetHeight, root.getBoundingClientRect().height),
+        );
+        const width = entries.find((e) => e.target === bar)?.contentRect.width ?? 0;
         if (this.menuOpen && width >= CardGridFiltersComponent.WIDE_AT) {
           this.zone.run(() => {
             this.menuOpen = false;
@@ -245,7 +255,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
           });
         }
       });
-      this.resize.observe(this.host.nativeElement);
+      this.resize.observe(bar);
+      this.resize.observe(root);
     });
   }
 
@@ -424,6 +435,19 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
     this.cdr.markForCheck();
     this.filtersChange.emit();
   }
+}
+
+/**
+ * The share of the screen's height the bar may take and still pin (MtgEngine#705). At 320 px
+ * and 200% text the pinned bar took 513 of 667 px and left the cards a strip under it. 40%
+ * keeps half the screen under the 56 px navbar for the page on any screen taller than 280 px,
+ * and still pins the bar at 375 x 667 with default text and a long search wrapped in its token.
+ */
+export const PIN_SHARE = 0.4;
+
+/** Whether a bar this tall may pin on a screen this tall. */
+export function barPins(barHeight: number, viewport: number): boolean {
+  return barHeight <= viewport * PIN_SHARE;
 }
 
 /** Fit the controls inside the visible viewport, above the bar when necessary. */

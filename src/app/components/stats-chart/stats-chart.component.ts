@@ -10,6 +10,12 @@ export interface ChartEntry {
   manaSymbol?: string;
 }
 
+/**
+ * The longest label a vertical bar draws upright: two characters ("7+") at 200% text are 23 px of
+ * DejaVu Sans, inside the 28 px narrowest column. Three ("Elf") are wider than it.
+ */
+const UPRIGHT_MAX = 2;
+
 @Component({
   selector: 'app-stats-chart',
   standalone: true,
@@ -19,8 +25,26 @@ export interface ChartEntry {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StatsChartComponent {
-  @Input() data: ChartEntry[] = [];
+  @Input() set data(data: ChartEntry[]) {
+    this.entries = data;
+    this.sidewaysLabels = data.some((d) => !d.manaSymbol && d.label.length > UPRIGHT_MAX);
+  }
+  get data(): ChartEntry[] {
+    return this.entries;
+  }
   @Input() type: ChartType = 'bar';
+
+  /**
+   * Whether the vertical bars draw their labels turned a quarter, reading up from under each
+   * bar (MtgEngine#686). A word ("Enchantments", "Assembly-Worker") is wider than its column at
+   * any text size and was cut to an ellipsis; turned, it is read whole whatever its length. A
+   * chart whose labels are all mana symbols or short numbers (the curve's `0`..`7+`) keeps them
+   * upright, and one long label turns them all, so a chart's labels always read one way.
+   */
+  // mutation-gate equivalent `true`: with no data the chart draws "No data" and no bars, and data arriving sets it.
+  sidewaysLabels = false;
+
+  private entries: ChartEntry[] = [];
 
   private readonly PALETTE = [
     '#f87171',

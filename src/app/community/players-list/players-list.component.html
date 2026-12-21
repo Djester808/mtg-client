@@ -80,19 +80,27 @@
           [avatarUrl]="p.avatarUrl"
           [size]="44"
         ></app-user-avatar>
-        <div class="pl-info">
-          <div class="pl-username">{{ p.displayName || p.username }}</div>
-          <div class="pl-tagline" *ngIf="p.tagline">{{ p.tagline }}</div>
-          <div class="pl-joined">Since {{ formatDate(p.joinedAt) }}</div>
-        </div>
-        <div class="pl-stats">
-          <div class="pl-stat" title="Published decks">
-            <i class="bi bi-collection-fill"></i>
-            <span>{{ p.deckCount }}</span>
+        <!-- The text and the counts share one wrapping row, so the counts move under the text
+             rather than squeeze it (MtgEngine#690). -->
+        <div class="pl-body">
+          <div class="pl-info">
+            <div class="pl-username">{{ p.displayName || p.username }}</div>
+            <!-- may-truncate: the tagline wraps to two lines first, and the card opens the
+                 player's profile, which shows the whole tagline (MtgEngine#690). -->
+            <div class="pl-tagline" *ngIf="p.tagline" data-may-truncate [title]="p.tagline">
+              {{ p.tagline }}
+            </div>
+            <div class="pl-joined">Since {{ formatDate(p.joinedAt) }}</div>
           </div>
-          <div class="pl-stat" title="Comments posted">
-            <i class="bi bi-chat-fill"></i>
-            <span>{{ p.commentCount }}</span>
+          <div class="pl-stats">
+            <div class="pl-stat" title="Published decks">
+              <i class="bi bi-collection-fill"></i>
+              <span>{{ p.deckCount }}</span>
+            </div>
+            <div class="pl-stat" title="Comments posted">
+              <i class="bi bi-chat-fill"></i>
+              <span>{{ p.commentCount }}</span>
+            </div>
           </div>
         </div>
       </a>

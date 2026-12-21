@@ -72,6 +72,87 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     ]);
   });
 
+  // MtgEngine#717: the author's menu replaces the Delete Post button that wrapped under Copy.
+  describe("on the member's own post", () => {
+    function createOwn() {
+      create('Post');
+      fixture.componentRef.setInput('own', true);
+      fixture.detectChanges();
+    }
+
+    it("offers only Delete post, and names the post as the member's own", () => {
+      createOwn();
+      expect(trigger().getAttribute('aria-label')).toBe('More actions for your deck');
+      open();
+      expect(items().map((b) => b.textContent!.trim())).toEqual(['Delete post']);
+      expect(item('Delete post').classList).toContain('menu-item-danger');
+    });
+
+    it('asks the host to delete, closes, and returns focus to the trigger; it sends nothing itself', () => {
+      createOwn();
+      let asked = 0;
+      fixture.componentInstance.deleteRequested.subscribe(() => asked++);
+      open();
+      item('Delete post').click();
+      fixture.detectChanges();
+      expect(asked).toBe(1);
+      expect(items().length).toBe(0);
+      expect(document.activeElement).toBe(trigger());
+      expect(removed).toBe(0);
+      http.expectNone(() => true);
+    });
+
+    it('sizes the open menu for its one item', () => {
+      createOwn();
+      open();
+      const panel = document.querySelector<HTMLElement>('.content-menu')!;
+      expect(panel.getBoundingClientRect().height).toBeLessThan(60);
+    });
+
+    // Room for one 44 px row under the trigger, not for the reader's three: it opens below.
+    it('opens under the trigger when the room below fits its one item', () => {
+      createOwn();
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.position = 'fixed';
+      host.style.right = '0';
+      host.style.top = `${document.documentElement.clientHeight - 44 - 70}px`;
+      open();
+      const panel = document.querySelector<HTMLElement>('.content-menu')!;
+      expect(panel.style.bottom).toBe('');
+      expect(parseFloat(panel.style.top)).toBeCloseTo(
+        trigger().getBoundingClientRect().bottom + 4,
+        0,
+      );
+    });
+
+    // At 200% text the 200 px panel broke "Delete post" onto two lines with room to spare
+    // (MtgEngine#717 review): the width follows the text size.
+    it('widens with the text size so Delete post stays on one line', () => {
+      const root = document.documentElement;
+      root.style.setProperty('--text-scale', '2');
+      try {
+        createOwn();
+        const host = fixture.nativeElement as HTMLElement;
+        host.style.position = 'fixed';
+        host.style.top = '0';
+        host.style.right = '0';
+        expect(root.clientWidth).toBeGreaterThan(420);
+        open();
+        const panel = document.querySelector<HTMLElement>('.content-menu')!;
+        expect(panel.style.width).toBe('400px');
+        // The label's own text node: one client rect per line it is drawn on.
+        const label = Array.from(item('Delete post').childNodes).find((n) =>
+          n.textContent!.includes('Delete post'),
+        )!;
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        expect(text.getClientRects().length).toBe(1);
+      } finally {
+        root.style.removeProperty('--text-scale');
+      }
+    });
+  });
+
   it('closes on a second click of the trigger and on a click elsewhere', () => {
     create('Post');
     open();

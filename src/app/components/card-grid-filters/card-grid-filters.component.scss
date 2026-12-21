@@ -60,6 +60,15 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   background: var(--bg-void, #0a0a0a);
 }
 
+// A bar taller than its share of the screen scrolls away with the page instead of pinning
+// (`barPins`, MtgEngine#705): pinned at 320 px and 200% text it took 513 of 667 px, and the
+// part below its scroller's bottom edge could not be reached at all. Still positioned, so its
+// z-index and the controls menu inside it keep working; scrolling back up brings it back.
+:host(.cgf-unpinned) {
+  position: relative;
+  top: auto;
+}
+
 // Narrow: one column holding the box, with the button floated over the left end. The
 // button is out of flow and the box carries an equal inset on both sides, so the box
 // stays centred on the bar and the two never meet however narrow the bar gets.
