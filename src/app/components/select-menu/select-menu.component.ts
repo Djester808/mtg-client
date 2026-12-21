@@ -325,6 +325,8 @@ export class SelectMenuComponent implements OnDestroy {
     const layer = SelectMenuComponent.layerOf(this.host.nativeElement);
     // The *ngIf'd menu is new on every open, so it carries no inline layer from a last one.
     const own = parseInt(getComputedStyle(menu).zIndex, 10);
+    // mutation-gate equivalent `true`: a null layer compares as 0, never >= the page menu layer.
+    // mutation-gate equivalent `"Stryker was here!"`: the browser drops an invalid z-index, as ''.
     menu.style.zIndex = layer !== null && layer >= own ? String(layer + 1) : '';
     // A native popover is in the browser's top layer. A menu on body would sit behind it.
     (this.host.nativeElement.closest('[popover]') ?? document.body).appendChild(menu);
