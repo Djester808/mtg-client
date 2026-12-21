@@ -42,6 +42,8 @@ const CHART = (section: string) =>
   `.chart-section-header:has([aria-label="${section} chart type"]) + app-stats-chart`;
 const CARD_TYPES_CHART = CHART('Card Types');
 const CREATURE_TYPES_CHART = CHART('Creature Types');
+/** The Mana Curve has no chart-type switch: the chart under the one section title without one. */
+const MANA_CURVE = '.stats-section > .curve-header:not(.chart-section-header) + *';
 
 async function openStats(page: Page, context: BrowserContext) {
   await routeFixtures(page);
@@ -103,10 +105,33 @@ test('deck stats: every vertical-bar label is read whole at 320, 375, 667 x 375 
         await page.locator(CARD_TYPES_CHART).scrollIntoViewIfNeeded();
         await capture(page, `686-screen-${width}-${scale}`);
       }
+      await capture(page, `731-mana-curve-${width}-${scale}`, page.locator(MANA_CURVE));
       // No opt-in: a label marked or titled is still cut when its box is narrower than its text.
-      for (const chart of [CARD_TYPES_CHART, CREATURE_TYPES_CHART]) {
-        await noCutText(page, chart, { where: `${where} ${chart}` });
-        await noOverlappingText(page, chart, { where: `${where} ${chart}` });
+      for (const chart of [CARD_TYPES_CHART, CREATURE_TYPES_CHART, MANA_CURVE]) {
+        // At the 12 px floor, ten turned labels at 200% text are wider than the 267 px desktop
+        // drawer, and that chart pans (MtgEngine#731). A pan is the last resort: only a chart
+        // whose every column is as narrow as its text, with its far edge faded.
+        const pan = await page.locator(`${chart} .sc-vbars`).evaluateAll((els) =>
+          els
+            .filter((box) => box.scrollWidth > box.clientWidth + 1)
+            .map((box) => ({
+              faded: box.classList.contains('can-scroll-right'),
+              slack: Array.from(box.children).filter((col) => {
+                const text = Array.from(col.querySelectorAll('.sc-vbar-val, .sc-vbar-label span'));
+                const widest = Math.max(...text.map((t) => t.getBoundingClientRect().width));
+                return col.getBoundingClientRect().width > widest + 1;
+              }).length,
+            })),
+        );
+        for (const p of pan) {
+          expect(p, `${where} ${chart} pans only when its columns cannot narrow`).toEqual({
+            faded: true,
+            slack: 0,
+          });
+        }
+        const skip = pan.length ? ['.sc-vbars'] : [];
+        await noCutText(page, chart, { where: `${where} ${chart}`, skip });
+        await noOverlappingText(page, chart, { where: `${where} ${chart}`, skip });
       }
       await noHorizontalScroll(page, where);
     },
@@ -122,7 +147,7 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
     widths: [320, 1280],
     scales: [1, 2],
     each: async ({ where }) => {
-      for (const chart of [CARD_TYPES_CHART, CREATURE_TYPES_CHART]) {
+      for (const chart of [CARD_TYPES_CHART, CREATURE_TYPES_CHART, MANA_CURVE]) {
         const cols = await page.locator(`${chart} .sc-vbar-col`).evaluateAll((els) =>
           els.map((col) => {
             const track = col.querySelector('.sc-vbar-track')!.getBoundingClientRect();
@@ -131,7 +156,12 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
               base: Math.round(track.bottom),
               track: Math.round(track.height),
               gap: Math.round(label.top - track.bottom),
-              inside: label.left >= track.left - 0.5 && label.right <= track.right + 0.5,
+              // The column, not the track: the 4 px between bars is inside each column, so a
+              // turned label's line may be a few pixels wider than its bar (MtgEngine#731).
+              inside: (({ left, right }) => label.left >= left - 0.5 && label.right <= right + 0.5)(
+                col.getBoundingClientRect(),
+              ),
+              centred: Math.abs(label.left + label.right - track.left - track.right) <= 1,
             };
           }),
         );
@@ -144,10 +174,74 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
           expect(c.gap, `${where} ${chart} label under its bar`).toBeGreaterThanOrEqual(0);
           expect(c.gap, `${where} ${chart} label under its bar`).toBeLessThanOrEqual(4);
           expect(c.inside, `${where} ${chart} label within its column`).toBe(true);
+          expect(c.centred, `${where} ${chart} label centred under its bar`).toBe(true);
         }
       }
     },
   });
+});
+
+// Chart labels and counts were 9 to 11 px and the section titles 10 px (MtgEngine#731): every line
+// of text the drawer's charts draw is now at least the 12 px type floor on the reader's text size.
+test('deck stats: every chart title, label and count is at least 12 px times the text size', async ({
+  page,
+  context,
+}) => {
+  await openStats(page, context);
+  await sweep(page, {
+    widths: [375, 1280],
+    scales: [1, 2],
+    each: async ({ scale, where }) => {
+      const small = await page
+        .locator(`.stats-section .curve-header, .stats-section app-stats-chart, ${MANA_CURVE}`)
+        .evaluateAll((roots, floor) => {
+          const under: string[] = [];
+          for (const root of roots)
+            for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+              const own = Array.from(el.childNodes).some(
+                (n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim(),
+              );
+              const size = parseFloat(getComputedStyle(el).fontSize);
+              if (own && size < floor - 0.01)
+                under.push(`"${el.textContent!.trim().slice(0, 20)}" ${size}px`);
+            }
+          return under;
+        }, 12 * scale);
+      expect(small, `${where}: text under ${12 * scale}px`).toEqual([]);
+    },
+  });
+});
+
+// The Mana Curve was hand-built in deck-detail and its bars were a background fill, which
+// forced colours replace with Canvas: the curve read as bare counts (MtgEngine#730).
+test('deck stats: in forced colours every Mana Curve bar is drawn in a colour other than Canvas', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openStats(page, context);
+  const bars = await page
+    .locator(`${MANA_CURVE} :is(.curve-bar, .sc-vbar-fill)`)
+    .evaluateAll((els) => {
+      // [r, g, b, alpha] of a computed colour.
+      const rgba = (c: string) => {
+        const [r, g, b, a = 1] = c.match(/[\d.]+/g)!.map(Number);
+        return [r, g, b, a];
+      };
+      const probe = document.body.appendChild(document.createElement('span'));
+      probe.style.cssText = 'background-color: Canvas';
+      const canvas = rgba(getComputedStyle(probe).backgroundColor);
+      probe.remove();
+      return els.map((el) => {
+        const fill = getComputedStyle(el).backgroundColor;
+        const [r, g, b, a] = rgba(fill);
+        // A transparent fill, or Canvas at any opacity, draws nothing on the Canvas page.
+        const drawn = a > 0 && [r, g, b].some((v, i) => v !== canvas[i]);
+        return drawn ? 'drawn' : `${el.className}: ${fill}`;
+      });
+    });
+  // One bar per mana value, 0 to 7+; on master the counted bar was transparent and the rest Canvas.
+  expect(bars).toEqual(Array(8).fill('drawn'));
 });
 
 test('deck stats: in forced colours every bar is drawn in the text colour and every track has an edge', async ({

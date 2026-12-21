@@ -14,8 +14,8 @@ export interface DeckStats {
   planeswalkers: number;
   other: number;
   avgCmc: number;
-  curve: { cmc: number; count: number; label: string }[];
-  curveMax: number;
+  /** One bar per mana value, `0` to `7+`, as `app-stats-chart` draws it. */
+  curve: { cmc: number; value: number; label: string }[];
   manaPips: { color: string; count: number }[];
   manaProduction: { color: string; count: number }[];
   creatureSubtypes: { name: string; count: number }[];
@@ -100,10 +100,9 @@ export class DeckStatsService {
     }
     const curve = [0, 1, 2, 3, 4, 5, 6, 7].map((cmc) => ({
       cmc,
-      count: curveData.get(cmc) ?? 0,
+      value: curveData.get(cmc) ?? 0,
       label: cmc === 7 ? '7+' : String(cmc),
     }));
-    const curveMax = Math.max(...curve.map((b) => b.count), 1);
 
     const ALL_COLORS = ['W', 'U', 'B', 'R', 'G'];
     const ALL_COLORS_C = [...ALL_COLORS, 'C'];
@@ -248,7 +247,6 @@ export class DeckStatsService {
       other,
       avgCmc,
       curve,
-      curveMax,
       manaPips,
       manaProduction,
       creatureSubtypes,

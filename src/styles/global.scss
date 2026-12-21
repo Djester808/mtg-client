@@ -4769,10 +4769,12 @@ app-deck-detail {
     gap: 4px 8px;
   }
 
+  // A section title is the type floor, as the chart labels under it are (MtgEngine#731): its
+  // weight, capitals and tracking keep it above them.
   .stats-header,
   .curve-header {
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.18em;
     text-transform: uppercase;
@@ -4807,69 +4809,6 @@ app-deck-detail {
     &.over-limit {
       color: #e74c3c;
     }
-  }
-
-  // ---- Mana curve chart ------------------------------------
-
-  .curve-chart {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .curve-bars {
-    display: flex;
-    align-items: flex-end;
-    gap: 4px;
-    height: 70px;
-  }
-
-  .curve-bar-wrap {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    height: 100%;
-  }
-
-  .curve-bar-col {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    width: 100%;
-  }
-
-  .curve-count {
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 700;
-    color: var(--text-dim);
-    line-height: 1;
-    margin-bottom: 2px;
-  }
-
-  .curve-bar {
-    width: 100%;
-    min-height: 2px;
-    border-radius: 3px 3px 0 0;
-    background: rgba(167, 139, 250, 0.25);
-    transition: height 0.3s ease;
-
-    &.has-count {
-      background: linear-gradient(to top, #b800e0, #a78bfa);
-    }
-  }
-
-  .curve-label {
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: var(--text-dim);
-    text-align: center;
   }
 
   // ---- Side-panel cover image ------------------------------

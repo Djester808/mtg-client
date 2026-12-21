@@ -44,7 +44,7 @@ describe('Audited deck regressions', () => {
     const stats = new DeckStatsService().getDeckStats({
       cards: [row('memnite'), row('land', 'main', '', true), row('maybe', 'maybe')],
     } as DeckDetailDto);
-    expect(stats.curve.find((b) => b.cmc === 0)?.count).toBe(2);
+    expect(stats.curve.find((b) => b.cmc === 0)?.value).toBe(2);
   });
   it('counts every available color once per source, including repeated abilities', () => {
     const stats = new DeckStatsService().getDeckStats({

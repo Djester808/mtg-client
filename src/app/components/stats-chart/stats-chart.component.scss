@@ -1,3 +1,5 @@
+@use '../../../styles/controls' as *;
+
 :host {
   display: block;
   container: sc-chart / inline-size;
@@ -69,7 +71,7 @@ $sc-stagger: 45ms;
 
 .sc-label {
   min-width: 78px;
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
@@ -77,8 +79,9 @@ $sc-stagger: 45ms;
 // would leave each bar a few dozen pixels between its label and its count: 28 px at 320 px and
 // 200%. There each label takes its own line above its bar, and the bars get the chart's whole
 // width back. The query's `em` is the host's text size, which follows the reader's text setting:
-// 10.5em is 157.5 px at 100% (no host is that narrow), 252 px at 160% and 315 px at 200%.
-@container sc-chart (max-width: 10.5em) {
+// 12.6em is 189 px at 100% (no host is that narrow), 302 px at 160% and 378 px at 200%: the
+// 10.5em it was before the labels reached the 12 px floor, grown with them (MtgEngine#731).
+@container sc-chart (max-width: 12.6em) {
   .sc-bars {
     grid-template-columns: minmax(24px, 1fr) auto;
   }
@@ -111,43 +114,50 @@ $sc-stagger: 45ms;
   min-width: 22px;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
 }
 
 // ── Vertical bar chart ────────────────────────────────
 
+// Columns as narrow as their text still wider than the chart pan, and the edge with more past it
+// fades: the type floor rules out shrinking the labels further ("text that will not fit shrinks,
+// then pans"). Ten turned creature types at 200% text are 280 px against the 300 px desktop
+// drawer's 267 px (MtgEngine#731).
 .sc-vbars {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  height: 110px;
   padding: 4px 0 8px;
   overflow-x: auto;
+  @include scroll-edge-fade;
 }
 
+// The chart is as tall as its bars and its text: a bar is 70 px at every text size. A 110 px
+// chart left a 36 px bar between a 200% count and label once they reached the 12 px floor
+// (MtgEngine#731).
 .sc-vbar-col {
   flex: 1 0 28px;
   min-width: 28px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 100%;
   gap: 2px;
   animation: sc-fade-up 0.45s $sc-ease both;
   animation-delay: calc(var(--i, 0) * #{$sc-stagger});
 }
 
+// Chart text is the type floor (`--type-min`) on the reader's text size, never smaller
+// (MtgEngine#731): the counts and labels were 9 to 11 px. A count's line is its own height.
 .sc-vbar-val {
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
-  min-height: 12px;
-  line-height: 12px;
+  line-height: 1.2;
 }
 
 .sc-vbar-track {
-  flex: 1;
+  height: 70px;
   width: 100%;
   background: var(--bg-raised);
   border-radius: 3px 3px 0 0;
@@ -168,49 +178,73 @@ $sc-stagger: 45ms;
 }
 
 // A label is read whole, never cut to an ellipsis (MtgEngine#686). Upright it is a mana symbol
-// or a number of two characters at most, which fits the narrowest column at 200% text.
+// or a number of two characters at most.
 .sc-vbar-label {
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   white-space: nowrap;
   text-align: center;
 }
 
-// Word labels ("Enchantments", "Assembly-Worker") are wider than any column, so they turn a
-// quarter and read up from under their bar, ending at it, as a chart's axis labels do. Turned,
-// a label needs only its line's height across, and its length goes down the drawer instead:
-// the bars keep one height and one baseline, and the chart grows by its longest label.
-.sc-vbars--sideways {
-  height: auto;
+// Labels turned a quarter, reading up from under their bar and ending at it, as a chart's axis
+// labels do. Turned, a label needs only its line's height across, and its length goes down the
+// drawer instead: the bars keep one height and one baseline, and the chart grows by its longest
+// label.
+@mixin sideways-labels {
   align-items: flex-start;
+  // The 4 px between bars is inside each column (the track's inset below), so a column is only
+  // as wide as its turned label's line: ten creature types at 200% text are 10 x 28 px, inside a
+  // 320 px phone's 288 px drawer, where a 4 px gap beside each made them 316 px (MtgEngine#731).
+  gap: 0;
 
-  // The bars share the width equally, each no narrower than its count and its turned label's
-  // line: ten creature types fit a 320 px phone at 200% text, where 28 px columns had to pan.
+  // The bars share the width equally, each no narrower than its count and its turned label's line.
   .sc-vbar-col {
     flex: 1 1 0;
     min-width: auto;
-    height: auto;
   }
 
   .sc-vbar-track {
-    flex: none;
-    height: 70px;
+    width: calc(100% - 4px);
   }
 
-  // A one-line label's line is its width across: the inherited 1.6 made it 29 px at 200% text.
+  // The same 4 px between counts: at 200% text "36" and "23" filled their columns and ran
+  // together as "3623".
+  .sc-vbar-val {
+    padding-inline: 2px;
+  }
+
+  // The line is the font's own height (`normal`), so no glyph runs out of it into the next
+  // column: a set line height under that let a 12 px label's letters spill past its box.
   // `sideways-lr` sets the line bottom to top itself. A turned `vertical-rl` line draws the same
   // way, but Chromium spaced its glyphs unevenly ("Planes walkers" at 200%), so it is only the
   // fallback for an engine without `sideways-lr`.
   .sc-vbar-label {
     writing-mode: sideways-lr;
-    line-height: 1.2;
+    line-height: normal;
+  }
+
+  @supports not (writing-mode: sideways-lr) {
+    .sc-vbar-label {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+    }
   }
 }
 
-@supports not (writing-mode: sideways-lr) {
-  .sc-vbars--sideways .sc-vbar-label {
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
+// Word labels ("Enchantments", "Assembly-Worker") are wider than any column, so they turn.
+.sc-vbars--sideways {
+  @include sideways-labels;
+}
+
+// Two characters upright ("7+" on the Mana Curve) are 35 px of DejaVu Sans at the 12 px floor and
+// 200% text, past the curve's 30 px columns in the 267 px desktop drawer and 32.5 px on a 320 px
+// phone (MtgEngine#731). A chart of text labels that narrow for its text turns them too. The
+// query's `em` is the host's text size (15 px at 100%): 10.4em is 156 px at 100% (no host is that
+// narrow), 250 px at 160%, where "7+" is 28 px and fits, and 312 px at 200%. Mana symbols stay
+// upright: a glyph is not read sideways.
+@container sc-chart (max-width: 10.4em) {
+  .sc-vbars--text {
+    @include sideways-labels;
   }
 }
 
@@ -243,7 +277,7 @@ $sc-stagger: 45ms;
 // ── Empty state ───────────────────────────────────────
 
 .sc-empty {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   padding: 8px 0;
   text-align: center;

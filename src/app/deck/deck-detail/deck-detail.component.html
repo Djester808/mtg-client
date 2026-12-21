@@ -1518,21 +1518,7 @@
               ></app-stats-chart>
 
               <div class="curve-header">Mana Curve</div>
-              <div class="curve-chart">
-                <div class="curve-bars">
-                  <div class="curve-bar-wrap" *ngFor="let b of stats.curve">
-                    <div class="curve-bar-col">
-                      <span class="curve-count" *ngIf="b.count > 0">{{ b.count }}</span>
-                      <div
-                        class="curve-bar"
-                        [style.height.%]="b.count > 0 ? (b.count / stats.curveMax) * 100 : 0"
-                        [class.has-count]="b.count > 0"
-                      ></div>
-                    </div>
-                    <span class="curve-label">{{ b.label }}</span>
-                  </div>
-                </div>
-              </div>
+              <app-stats-chart [data]="stats.curve" type="vbar"></app-stats-chart>
 
               <ng-container *ngIf="stats.manaPips.length > 0">
                 <div class="curve-header chart-section-header">
