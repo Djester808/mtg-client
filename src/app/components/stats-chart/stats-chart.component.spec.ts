@@ -153,7 +153,9 @@ describe('StatsChartComponent columns that do not fit (MtgEngine#731)', () => {
     expect(drawn()).toBe('4 columns, 0 rows');
   });
 
-  it('goes back to columns when the counts shrink to fit', async () => {
+  it('turns to rows when the counts outgrow their columns, and back when they shrink', async () => {
+    await draw(7, 1);
+    expect(drawn()).toBe('7 columns, 0 rows');
     await draw(7);
     expect(drawn()).toBe('0 columns, 7 rows');
     await draw(7, 1);
@@ -164,10 +166,24 @@ describe('StatsChartComponent columns that do not fit (MtgEngine#731)', () => {
     el.style.width = '600px';
     await draw(12);
     expect(drawn()).toBe('12 columns, 0 rows');
+    el.style.width = '500px';
+    await resized();
+    expect(drawn()).toBe('12 columns, 0 rows');
     el.style.width = '200px';
     await resized();
     expect(drawn()).toBe('0 columns, 12 rows');
     el.style.width = '600px';
+    await resized();
+    expect(drawn()).toBe('12 columns, 0 rows');
+  });
+
+  it('goes back to columns at the very width they need', async () => {
+    const drawing = draw(12);
+    // Still columns until the next frame, so what they need can be read.
+    const needed = el.querySelector('.sc-vbars')!.scrollWidth;
+    await drawing;
+    expect(drawn()).toBe('0 columns, 12 rows');
+    el.style.width = `${needed}px`;
     await resized();
     expect(drawn()).toBe('12 columns, 0 rows');
   });
@@ -208,6 +224,8 @@ describe('StatsChartComponent columns that do not fit (MtgEngine#731)', () => {
     el.style.width = '200px';
     // The resize is reported and its frame booked, then the chart goes.
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+    // New entries book it once more, so there are two bookings to drop.
+    void draw(5);
     fixture.destroy();
     redraw.calls.reset();
     await resized();

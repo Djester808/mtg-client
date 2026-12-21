@@ -1,5 +1,4 @@
 import {
-  AfterViewChecked,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -36,7 +35,7 @@ const UPRIGHT_MAX = 2;
   styleUrls: ['./stats-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class StatsChartComponent implements OnChanges, AfterViewChecked, OnDestroy {
+export class StatsChartComponent implements OnChanges, OnDestroy {
   @Input() set data(data: ChartEntry[]) {
     this.entries = data;
     this.sidewaysLabels = data.some((d) => !d.manaSymbol && d.label.length > UPRIGHT_MAX);
@@ -62,12 +61,13 @@ export class StatsChartComponent implements OnChanges, AfterViewChecked, OnDestr
    * in the 267 px desktop drawer, or four-digit counts. Horizontal bars give each label and count
    * a line of its own, so nothing is cut and nothing scrolls sideways.
    */
+  // mutation-gate equivalent `true`: the first entries set it to false in ngOnChanges, before anything is drawn.
   private crowded = false;
   /** The least width the columns were seen to need, in the chart's own text size (`em`). */
   private crowdedBelow = 0;
   /** The chart type and entries `crowdedBelow` belongs to; see ngOnChanges. */
+  // mutation-gate equivalent `"Stryker was here!"`: any text that is not a chart's own signature starts the same.
   private signature = '';
-  private unmeasured = false;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly cdr = inject(ChangeDetectorRef);
@@ -110,12 +110,6 @@ export class StatsChartComponent implements OnChanges, AfterViewChecked, OnDestr
     this.signature = signature;
     this.crowdedBelow = 0;
     this.crowded = false;
-    this.unmeasured = true;
-  }
-
-  ngAfterViewChecked(): void {
-    if (!this.unmeasured) return;
-    this.unmeasured = false;
     this.fitNextFrame();
   }
 
@@ -139,9 +133,7 @@ export class StatsChartComponent implements OnChanges, AfterViewChecked, OnDestr
     const columns = this.host.querySelector('.sc-vbars');
     if (columns && columns.scrollWidth > columns.clientWidth)
       this.crowdedBelow = columns.scrollWidth / em;
-    const crowded = this.host.clientWidth / em < this.crowdedBelow;
-    if (crowded === this.crowded) return;
-    this.crowded = crowded;
+    this.crowded = this.host.clientWidth / em < this.crowdedBelow;
     this.cdr.detectChanges();
   }
 
