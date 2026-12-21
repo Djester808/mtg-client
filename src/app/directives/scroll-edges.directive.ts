@@ -42,7 +42,14 @@ export class ScrollEdgesDirective implements OnDestroy {
       // gives the overflow. Watching only the host and the first child left `can-scroll-right`
       // on after the content shrank (MtgEngine#642).
       if (typeof ResizeObserver !== 'undefined') {
-        const ro = new ResizeObserver(() => this.update());
+        const ro = new ResizeObserver((entries) => {
+          // A child that has left reports its size of zero once, and that report is all it
+          // is still needed for: an observer holds on to what it watches, so without this a
+          // view switch would keep the whole replaced board alive until the page closes.
+          for (const { target } of entries)
+            if (target !== this.host && target.parentNode !== this.host) ro.unobserve(target);
+          this.update();
+        });
         // Observing an element twice is a no-op, so this can run over the whole child list.
         const watchChildren = () => {
           for (const child of Array.from(this.host.children)) ro.observe(child);
@@ -50,7 +57,8 @@ export class ScrollEdgesDirective implements OnDestroy {
         ro.observe(this.host);
         watchChildren();
         // No measure here: a child that joins reports its size when first observed, and one
-        // that leaves reports a size of zero, so the resize observer already calls update().
+        // that leaves reports a size of zero (and is let go), so the resize observer already
+        // calls update().
         const mo = new MutationObserver(watchChildren);
         mo.observe(this.host, { childList: true });
         this.observers.push(ro, mo);

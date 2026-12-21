@@ -124,6 +124,45 @@ describe('ScrollEdgesDirective', () => {
     done();
   });
 
+  describe('what it keeps watching', () => {
+    // The browser's observer is the boundary here: this one records what it is asked to
+    // watch, so a spec can see what the directive still holds on to.
+    const Real = window.ResizeObserver;
+    const watched = new Set<Element>();
+    beforeEach(() => {
+      watched.clear();
+      window.ResizeObserver = class extends Real {
+        override observe(target: Element, options?: ResizeObserverOptions) {
+          watched.add(target);
+          super.observe(target, options);
+        }
+        override unobserve(target: Element) {
+          watched.delete(target);
+          super.unobserve(target);
+        }
+      };
+    });
+    afterEach(() => (window.ResizeObserver = Real));
+
+    it('lets go of a child once it has left, and keeps the box and the children still in it', async () => {
+      // A view switch replaces the board's whole subtree; an observer that still watched the
+      // old one would keep it in memory for as long as the page stays open.
+      const { el, done } = await mount(60, 400);
+      const later = el.querySelector('.later')!;
+      expect(watched.has(later)).withContext('watched while it is a child').toBeTrue();
+
+      later.remove();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(watched.has(later)).withContext('the removed child').toBeFalse();
+      expect(watched.has(el)).withContext('the box').toBeTrue();
+      expect(watched.has(el.querySelector('.content')!))
+        .withContext('the child that stayed')
+        .toBeTrue();
+      done();
+    });
+  });
+
   describe('on an element that already has its children', () => {
     // Angular makes the directive before the host's children, but one can be attached to a
     // box that is already full, and then the first look has to find the children itself.
