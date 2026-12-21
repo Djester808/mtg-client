@@ -52,6 +52,10 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Pass 2's spans against real StrykerJS, which needs this job's Node 22 (build-test is on 20).
+      - name: Pass 2 span format
+        run: node --test tools/mutation/gate.stryker.test.js
+
       # The sandbox must be off to run Chrome as root on the runner (karma.conf.js).
       - name: Mutation gate
         env:
