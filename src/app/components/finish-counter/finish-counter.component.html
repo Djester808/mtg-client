@@ -1,0 +1,64 @@
+<div class="fc" [@.disabled]="reducedMotion">
+  <!-- One row per owned finish, in registry order. The glyph is drawn beside the label; the
+       label carries the meaning, so the glyph is hidden from assistive tech. -->
+  <div
+    class="fc-row"
+    *ngFor="let info of owned; trackBy: trackFinish"
+    [attr.data-finish]="info.value"
+    @collapse
+  >
+    <span class="fc-label"
+      ><span class="fc-glyph" *ngIf="info.glyph" aria-hidden="true">{{ info.glyph }}</span
+      >{{ info.label }}</span
+    >
+    <div class="fc-stepper" role="group" [attr.aria-label]="info.label">
+      <button
+        type="button"
+        class="fc-btn fc-dec"
+        [appNeedsConnection]="isBusy(info.value)"
+        [attr.aria-label]="stepName(info, 'Remove')"
+        (click)="step(info.value, -1)"
+      >
+        <i class="bi bi-dash-lg" aria-hidden="true"></i>
+      </button>
+      <output class="fc-count" [class.is-busy]="isBusy(info.value)" aria-live="polite"
+        ><span class="fc-num" aria-hidden="true">{{ count(info.value) }}</span
+        ><span class="sr-only">{{ spoken(info) }}</span></output
+      >
+      <button
+        type="button"
+        class="fc-btn fc-inc"
+        [appNeedsConnection]="isBusy(info.value)"
+        [attr.aria-label]="stepName(info, 'Add')"
+        (click)="step(info.value, 1)"
+      >
+        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+
+  <p class="fc-empty" *ngIf="!owned.length">Not in this binder yet</p>
+
+  <!-- The finishes this printing comes in that are not held yet. One left: the button names
+       it and there is nothing to choose. -->
+  <div class="fc-add-row" *ngIf="addable.length">
+    <app-select-menu
+      *ngIf="addable.length > 1"
+      class="fc-select"
+      ariaLabel="Finish to add"
+      [options]="options"
+      [value]="choice"
+      (valueChange)="pick($event)"
+    ></app-select-menu>
+    <button
+      type="button"
+      class="fc-add"
+      appNeedsConnection
+      [attr.aria-label]="choice && stepName(info(choice), 'Add')"
+      (click)="add()"
+    >
+      <i class="bi bi-plus-lg" aria-hidden="true"></i>
+      <span>{{ addable.length > 1 ? 'Add' : 'Add ' + options[0].label.toLowerCase() }}</span>
+    </button>
+  </div>
+</div>

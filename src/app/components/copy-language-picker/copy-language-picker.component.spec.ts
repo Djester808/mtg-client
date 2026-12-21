@@ -37,10 +37,8 @@ describe('Card language picker', () => {
     return f.nativeElement.querySelector('app-select-menu .asm-btn')!;
   }
 
-  it('shows zero copy counts, emits a new context and preserves unfamiliar stored language codes', async () => {
+  it('emits a new context and preserves unfamiliar stored language codes', async () => {
     const f = TestBed.createComponent(CopyLanguagePickerComponent);
-    f.componentRef.setInput('normalCount', 0);
-    f.componentRef.setInput('foilCount', 2);
     f.detectChanges();
     TestBed.inject(HttpTestingController)
       .expectOne('/api/collections/languages')
@@ -51,7 +49,6 @@ describe('Card language picker', () => {
       ]);
     f.detectChanges();
     await f.whenStable();
-    expect(f.nativeElement.textContent).toContain('0 regular · 2 foil');
     trigger(f).click();
     f.detectChanges();
     expect(menuOptions().map((o) => o.textContent?.trim())).toEqual([
@@ -89,6 +86,27 @@ describe('Card language picker', () => {
       'Add or remove copies in',
     );
     expect(trigger(f).getAttribute('aria-label')).toBe('Add or remove copies in: Japanese');
+    f.destroy();
+  });
+
+  // MtgEngine#636: in the card modal it is the finish counter's first row, "Language".
+  it('as a counter row, names itself by the caption it is given and draws no copy counts', () => {
+    const f = TestBed.createComponent(CopyLanguagePickerComponent);
+    f.componentRef.setInput('label', 'Language');
+    f.componentRef.setInput('row', true);
+    f.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/collections/languages')
+      .flush([{ code: 'en', name: 'English' }]);
+    f.detectChanges();
+    const host: HTMLElement = f.nativeElement;
+    expect(host.classList).toContain('is-row');
+    expect(host.querySelector('.copy-language-label')!.textContent!.trim()).toBe('Language');
+    expect(trigger(f).getAttribute('aria-label')).toBe('Language: English');
+    expect(host.textContent).not.toContain('in this language');
+    f.componentRef.setInput('row', false);
+    f.detectChanges();
+    expect(host.classList).not.toContain('is-row');
     f.destroy();
   });
 

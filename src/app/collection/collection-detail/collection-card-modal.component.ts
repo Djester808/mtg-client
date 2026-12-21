@@ -22,9 +22,26 @@ import { CardGridFilterService } from '../../services/card-grid-filter.service';
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
 import { CopyLanguagePickerComponent } from '../../components/copy-language-picker/copy-language-picker.component';
 import { CollectionMetadataComponent } from '../../components/collection-metadata/collection-metadata.component';
+import { Actions, ofType } from '@ngrx/effects';
 import { CollectionCopiesService } from './collection-copies.service';
-import { FinishPipe } from '../../pipes/finish.pipe';
-import { FinishCounts } from '../../models/card-finishes';
+import { FinishCounts, finishTotal, withFinishQuantity } from '../../models/card-finishes';
+import { CardFinish } from '../../models/collection.models';
+import {
+  FinishChange,
+  FinishCounterComponent,
+} from '../../components/finish-counter/finish-counter.component';
+
+/** No copies of any finish: the base a first copy's counts are written on. */
+const NO_COPIES: FinishCounts = { quantity: 0, quantityFoil: 0, quantityEtched: 0 };
+const NOT_BUSY: readonly CardFinish[] = [];
+
+/** A first copy on its way to the server: there is no row to show it on until it answers. */
+interface PendingAdd {
+  scryfallId: string;
+  language: string;
+  row: FinishCounts;
+  busy: readonly CardFinish[];
+}
 
 /** Combined copies behind a grouped tile, or null when the card isn't grouped. */
 export type GroupedTotals = (oracleId: string) => FinishCounts | null;
@@ -43,7 +60,7 @@ export type GroupedTotals = (oracleId: string) => FinishCounts | null;
     CardModalComponent,
     CopyLanguagePickerComponent,
     CollectionMetadataComponent,
-    FinishPipe,
+    FinishCounterComponent,
   ],
   templateUrl: './collection-card-modal.component.html',
   styleUrls: ['./collection-card-modal.component.scss'],
@@ -71,6 +88,18 @@ export class CollectionCardModalComponent {
   modalLanguage: string | null = null;
   private modalRows: CollectionCardDto[] = [];
   private modalRowsRequest = 0;
+  private pendingAdd: PendingAdd | null = null;
+  /** Rows the counter took the last copy of, until a lookup no longer lists them. */
+  private removedIds: ReadonlySet<string> = new Set();
+  /** The store's optimistic updates still in flight, counted per row id. */
+  private inFlight: Readonly<Record<string, number>> = {};
+  private rowsMemo: {
+    rows: CollectionCardDto[] | null;
+    cards: CollectionCardDto[] | null;
+    gone: ReadonlySet<string> | null;
+    inFlight: Readonly<Record<string, number>> | null;
+    result: CollectionCardDto[];
+  } = { rows: null, cards: null, gone: null, inFlight: null, result: [] };
   modalViewScryfallId: string | null = null;
   modalFlipped = false;
   private noteDraft = new Map<string, string>();
@@ -81,6 +110,39 @@ export class CollectionCardModalComponent {
       this.dropSavedNoteDrafts(col?.cards ?? []);
       if (col?.pageData && this.selectedCard) this.loadModalRows(col.id, this.selectedCard);
     });
+    // The server's answers, kept on the paged card's rows until the next lookup reads them:
+    // a first copy's row (or its refusal, which the toast explains), a changed row (else the
+    // count falls back to the lookup read before the change, then jumps again when the next
+    // lookup lands), and a refused remove, whose row shows again.
+    inject(Actions)
+      .pipe(
+        ofType(
+          CollectionActions.addCardSuccess,
+          CollectionActions.addCardFailure,
+          CollectionActions.updateCardSuccess,
+          CollectionActions.removeCardFailure,
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((action) => {
+        if (action.type === CollectionActions.removeCardFailure.type) this.removedIds = new Set();
+        else if (action.type === CollectionActions.updateCardSuccess.type)
+          this.modalRows = this.modalRows.map((r) => (r.id === action.card.id ? action.card : r));
+        else {
+          this.pendingAdd = null;
+          // Rows are read by the open card's oracle id, so another card's row is never shown.
+          if (action.type === CollectionActions.addCardSuccess.type)
+            this.modalRows = [
+              ...this.modalRows.filter((r) => r.id !== action.card.id),
+              action.card,
+            ];
+        }
+        this.cdr.markForCheck();
+      });
+    this.store
+      .select((state) => state.collection.pendingCardUpdates)
+      .pipe(takeUntilDestroyed())
+      .subscribe((pending) => (this.inFlight = pending ?? {}));
   }
 
   get modalPrintings(): PrintingDto[] {
@@ -90,6 +152,7 @@ export class CollectionCardModalComponent {
   open(card: CollectionCardDto): void {
     this.selectedCard = card;
     this.modalRows = [card];
+    this.pendingAdd = null;
     this.collection$.pipe(take(1)).subscribe((col) => {
       if (col?.pageData) this.loadModalRows(col.id, card);
     });
@@ -144,6 +207,11 @@ export class CollectionCardModalComponent {
         next: (rows) => {
           if (this.selectedCard?.oracleId === card.oracleId && request === this.modalRowsRequest) {
             this.modalRows = rows;
+            // A removed row the server no longer lists is gone for good; one it still lists
+            // was read before the remove landed, and stays hidden.
+            this.removedIds = new Set(
+              [...this.removedIds].filter((id) => rows.some((r) => r.id === id)),
+            );
             this.dropSavedNoteDrafts(rows);
             this.cdr.markForCheck();
           }
@@ -164,78 +232,54 @@ export class CollectionCardModalComponent {
 
   // ---- Modal quantity controls ----------------------------------
 
-  modalChangeEtched(col: CollectionDetailDto, card: CollectionCardDto, delta: number): void {
+  /** The viewed printing's finishes; null (all three offered) until the printings land. */
+  get viewedFinishes(): readonly CardFinish[] | null {
+    const viewed = this.modalPrintings.find((p) => p.scryfallId === this.modalViewScryfallId);
+    return viewed?.finishes ?? null;
+  }
+
+  /** The counts the finish counter shows: the viewed row, or a first copy on its way. */
+  counterRow(col: CollectionDetailDto, card: CollectionCardDto): FinishCounts | null {
+    return this.viewedEntry(col, card) ?? this.pendingFor(card)?.row ?? null;
+  }
+
+  /** A first copy has no row to update until the server answers: its count waits busy. */
+  counterBusy(col: CollectionDetailDto, card: CollectionCardDto): readonly CardFinish[] {
+    return (!this.viewedEntry(col, card) && this.pendingFor(card)?.busy) || NOT_BUSY;
+  }
+
+  private pendingFor(card: CollectionCardDto): PendingAdd | null {
+    const pending = this.pendingAdd;
+    return pending?.scryfallId === this.modalViewScryfallId &&
+      pending.language === (this.modalLanguage ?? card.language ?? 'en')
+      ? pending
+      : null;
+  }
+
+  /**
+   * One press of the finish counter. A row the collection holds changes in place (the store
+   * shows it at once and puts it back if the server refuses); a first copy adds a row.
+   */
+  changeFinish(col: CollectionDetailDto, card: CollectionCardDto, change: FinishChange): void {
     const entry = this.viewedEntry(col, card);
-    if (entry?.id) {
-      this.copies.adjustCopies(col.id, entry, 'etched', delta);
-    } else if (delta > 0 && this.modalViewScryfallId) {
-      this.store.dispatch(
-        CollectionActions.addCard({
-          collectionId: col.id,
-          request: {
-            oracleId: card.oracleId,
-            scryfallId: this.modalViewScryfallId,
-            language: this.modalLanguage ?? 'en',
-            quantity: 0,
-            quantityFoil: 0,
-            quantityEtched: 1,
-          },
-        }),
-      );
+    if (entry) {
+      if (change.delta < 0 && finishTotal(entry) + change.delta <= 0)
+        this.removedIds = new Set([...this.removedIds, entry.id]);
+      const finish = change.finish === 'nonfoil' ? 'normal' : change.finish;
+      this.copies.adjustCopies(col.id, entry, finish, change.delta);
+      return;
     }
-  }
-
-  modalIncrementNormal(col: CollectionDetailDto, card: CollectionCardDto): void {
-    const entry = this.viewedEntry(col, card);
-    if (entry?.id) {
-      this.copies.adjustCopies(col.id, entry, 'normal', 1);
-    } else if (this.modalViewScryfallId) {
-      this.store.dispatch(
-        CollectionActions.addCard({
-          collectionId: col.id,
-          request: {
-            oracleId: card.oracleId,
-            scryfallId: this.modalViewScryfallId,
-            quantity: 1,
-            ...(this.modalLanguage && this.modalLanguage !== 'en'
-              ? { language: this.modalLanguage }
-              : {}),
-          },
-        }),
-      );
-    }
-  }
-
-  modalDecrementNormal(col: CollectionDetailDto, card: CollectionCardDto): void {
-    const entry = this.viewedEntry(col, card);
-    if (entry?.id) this.copies.adjustCopies(col.id, entry, 'normal', -1);
-  }
-
-  modalIncrementFoil(col: CollectionDetailDto, card: CollectionCardDto): void {
-    const entry = this.viewedEntry(col, card);
-    if (entry?.id) {
-      this.copies.adjustCopies(col.id, entry, 'foil', 1);
-    } else if (this.modalViewScryfallId) {
-      this.store.dispatch(
-        CollectionActions.addCard({
-          collectionId: col.id,
-          request: {
-            oracleId: card.oracleId,
-            scryfallId: this.modalViewScryfallId,
-            quantity: 0,
-            quantityFoil: 1,
-            ...(this.modalLanguage && this.modalLanguage !== 'en'
-              ? { language: this.modalLanguage }
-              : {}),
-          },
-        }),
-      );
-    }
-  }
-
-  modalDecrementFoil(col: CollectionDetailDto, card: CollectionCardDto): void {
-    const entry = this.viewedEntry(col, card);
-    if (entry?.id) this.copies.adjustCopies(col.id, entry, 'foil', -1);
+    const scryfallId = this.modalViewScryfallId;
+    if (change.delta <= 0 || !scryfallId) return;
+    const language = this.modalLanguage ?? card.language ?? 'en';
+    const row = withFinishQuantity(NO_COPIES, change.finish, 1);
+    this.pendingAdd = { scryfallId, language, row, busy: [change.finish] };
+    this.store.dispatch(
+      CollectionActions.addCard({
+        collectionId: col.id,
+        request: { oracleId: card.oracleId, scryfallId, language, ...row },
+      }),
+    );
   }
 
   getAlsoOwnedIds(col: CollectionDetailDto): string[] {
@@ -250,9 +294,39 @@ export class CollectionCardModalComponent {
       .map((c) => c.scryfallId!);
   }
 
+  /**
+   * The open card's rows. On a paged collection they are the server's answer to the lookup,
+   * except a row with a change in flight, which shows the store's copy: the store applies a
+   * change at once, and a lookup can be read before the change lands. A row the counter just
+   * took the last copy of is left out the same way.
+   */
+  private cardRows(col: CollectionDetailDto): CollectionCardDto[] {
+    if (!col.pageData) return col.cards;
+    const memo = this.rowsMemo;
+    if (
+      memo.rows === this.modalRows &&
+      memo.cards === col.cards &&
+      memo.gone === this.removedIds &&
+      memo.inFlight === this.inFlight
+    )
+      return memo.result;
+    const stored = new Map(col.cards.map((c) => [c.id, c]));
+    const result = this.modalRows
+      .filter((r) => !this.removedIds.has(r.id))
+      .map((r) => ((this.inFlight[r.id] ?? 0) > 0 && stored.get(r.id)) || r);
+    this.rowsMemo = {
+      rows: this.modalRows,
+      cards: col.cards,
+      gone: this.removedIds,
+      inFlight: this.inFlight,
+      result,
+    };
+    return result;
+  }
+
   viewedEntry(col: CollectionDetailDto, card: CollectionCardDto): CollectionCardDto | null {
     return this.filterRules.ownedEntry(
-      col.pageData ? this.modalRows : col.cards,
+      this.cardRows(col),
       card.oracleId,
       this.modalViewScryfallId,
       this.modalLanguage ?? card.language ?? 'en',

@@ -259,6 +259,8 @@ export interface PrintingDto {
   manaCost: string | null;
   /** Optional so object literals predating prices (tests, factories) stay valid. */
   prices?: CardPricesDto | null;
+  /** The finishes this printing comes in, in registry order (MtgEngine#633). */
+  finishes?: CardFinish[];
 }
 
 // SetSummaryDto lives in card.models.ts. A second, narrower copy here used to shadow

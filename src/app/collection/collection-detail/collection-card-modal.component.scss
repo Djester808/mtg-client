@@ -1,4 +1,3 @@
-@use '../../../styles/add-controls' as *;
 @use '../../../styles/controls' as *;
 
 // Projected into the card modal's title bar, beside the close button. The shared button:
@@ -7,21 +6,23 @@
   @include ctl-button;
 }
 
-// ============================================================
-// Modal quantity controls
-// ============================================================
-
-.modal-qty-not-owned {
-  font-family: var(--font-body);
-  font-size: calc(12px * var(--text-scale, 1));
-  font-style: italic;
-  color: var(--text-dim);
-  white-space: nowrap;
+// The language row and the finish counter, under the art (MtgEngine#636).
+.modal-counter {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+  padding: 4px 16px 12px;
+  border-top: 1px solid var(--border-dim);
+  background: var(--bg-raised);
 }
 
-// Actions flanking the art, matching the deck modal: adds above (green), removes
-// below (red), counts beside the card name (card-modal's count badges).
-@include modal-extra-chrome;
+.modal-qty-not-owned {
+  margin: 0;
+  padding-top: 8px;
+  @include ctl-caption;
+  color: var(--text-secondary);
+}
 
 // Notes live in the modal's info tab (beside Details), so the section is flat —
 // the tab bar above it provides the framing.

@@ -1,0 +1,154 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/form-controls' as *;
+
+// The finish counter (MtgEngine#636): owned-finish rows, then the add row. Every control is
+// on the one control system (`--ctl-h`: 36 px with a mouse, 44 px on touch or a phone) and
+// every value is a token.
+
+@include ctl-keyframes;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.fc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--ctl-h);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border-dim);
+}
+
+.fc-label {
+  @include ctl-label;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-primary);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.fc-glyph {
+  color: var(--text-secondary);
+}
+
+.fc-row[data-finish='foil'] .fc-glyph {
+  color: var(--accent);
+}
+
+// One bordered group: − and + are squares, the count sits between them.
+.fc-stepper {
+  @include form-edge;
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  // The edge is drawn outside the control height, so − and + are full targets (44 px on touch).
+  box-sizing: content-box;
+  height: var(--ctl-h);
+  border: 1px solid var(--ctl-border);
+  border-radius: var(--ctl-radius);
+  background: var(--bg-raised);
+}
+
+.fc-btn {
+  @include ctl-button;
+  @include ctl-square;
+  // The group draws the edge; each square draws only the divider on its inner side.
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: calc(var(--ctl-radius) - 1px);
+  background: none;
+
+  &:focus-visible {
+    outline-offset: 0;
+  }
+}
+
+.fc-dec {
+  border-right: 1px solid var(--ctl-border);
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.fc-inc {
+  border-left: 1px solid var(--ctl-border);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.fc-count {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: content-box;
+  min-width: 3ch;
+  padding: 0 4px;
+  @include ctl-label;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+
+  // Busy: a spinner in the count's place, the width kept.
+  &.is-busy {
+    .fc-num {
+      visibility: hidden;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 14px;
+      height: 14px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: ctl-spin 0.7s linear infinite;
+    }
+  }
+}
+
+.fc-empty {
+  margin: 0;
+  padding: 8px 0 4px;
+  @include ctl-caption;
+  color: var(--text-secondary);
+}
+
+// The select and the button share a line; when they cannot, the button takes the next line
+// at full width, never half of one.
+.fc-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.fc-select {
+  @include form-select;
+  // The spare width of a shared line goes to the select, nearly all of it.
+  flex: 999 1 10em;
+  min-width: 0;
+}
+
+.fc-add {
+  @include ctl-button(primary);
+  @include ctl-wrap;
+  flex: 1 0 auto;
+}
+
+@media (forced-colors: active) {
+  .fc-stepper,
+  .fc-dec,
+  .fc-inc {
+    border-color: ButtonText;
+  }
+}
