@@ -7,24 +7,14 @@
     appDialogFocus
     (keydown.escape)="close()"
   >
-    <div class="cp-header flex items-center justify-between pt-5 px-6">
-      <h2
-        id="cover-picker-title"
-        class="font-display text-[length:calc(16px*var(--text-scale,1))] font-bold tracking-[0.1em] uppercase text-parchment m-0"
-      >
-        Set Cover Image
-      </h2>
-      <button
-        type="button"
-        aria-label="Close"
-        class="cp-close bg-transparent border-none text-parchment-faint cursor-pointer text-[length:calc(16px*var(--text-scale,1))] py-1 px-1.5 rounded transition-colors duration-200 hover:text-parchment"
-        (click)="close()"
-      >
+    <div class="cp-header">
+      <h2 id="cover-picker-title">Set Cover Image</h2>
+      <button type="button" aria-label="Close" class="modal-close-btn" (click)="close()">
         <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </div>
 
-    <div class="cp-search-wrap relative flex items-center px-6 pt-3.5 pb-2.5">
+    <div class="cp-search-wrap">
       <span class="cp-search-icon absolute text-parchment-faint pointer-events-none"
         ><i class="bi bi-search" aria-hidden="true"></i
       ></span>
@@ -34,12 +24,12 @@
         aria-label="Search any card by name"
         [(ngModel)]="searchText"
         (input)="onInput()"
-        placeholder="Search any card by name…"
+        placeholder="Card name"
         autofocus
       />
     </div>
 
-    <div class="cp-body flex-1 overflow-y-auto px-6 pb-6 pt-1 min-h-0">
+    <div class="cp-body">
       <!-- A live region that is always there, so a screen reader hears searching, no
            results, or how many were found. -->
       <div role="status">

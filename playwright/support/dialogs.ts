@@ -81,6 +81,13 @@ const DIALOGS = {
       return page.getByRole('alertdialog');
     },
   },
+  'New Collection': {
+    screen: 'binders',
+    open: async (page: Page) => {
+      await button(page, /New Collection/).click();
+      return page.getByRole('dialog', { name: 'New Collection' });
+    },
+  },
   'New Deck': {
     screen: 'decks',
     open: async (page: Page) => {

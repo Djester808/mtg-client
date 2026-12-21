@@ -21,6 +21,10 @@
   .card-modal {
     z-index: layers.$z-over-dialog + 1;
   }
+
+  .img-magnifier-lens {
+    z-index: layers.$z-over-dialog + 2;
+  }
 }
 
 // ---- Overlay -----------------------------------------------
@@ -613,18 +617,25 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   cursor: crosshair;
 }
 
+// Over the whole window, placed from the viewport (card-lens.ts): inside the art column it was
+// cut at the column's edge and gave it a sideways scrollbar (MtgEngine#740).
 .img-magnifier-lens {
-  position: absolute;
+  position: fixed;
+  // LENS_SIZE in card-lens.ts.
   width: 220px;
   height: 220px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.65);
+  // Past the card's edge the lens shows the art column's own ground, not the window under it.
+  background-color: var(--bg-void);
   background-repeat: no-repeat;
+  // The offsets are worked out from the lens's outer edge.
+  background-origin: border-box;
   pointer-events: none;
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.75),
     inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  z-index: layers.local(6);
+  z-index: layers.$z-modal + 1;
 }
 
 .modal-art-placeholder {

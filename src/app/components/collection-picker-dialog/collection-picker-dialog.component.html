@@ -14,13 +14,14 @@
     <div class="picker-header">
       <h2 [id]="titleId">{{ heading }}</h2>
       <button
-        class="picker-close"
+        type="button"
+        class="modal-close-btn"
         (click)="closed.emit()"
         title="Close"
         aria-label="Close"
         [disabled]="bulk && busy"
       >
-        <i class="bi bi-x-lg"></i>
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </div>
 

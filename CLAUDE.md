@@ -5,6 +5,8 @@ lives in the sibling `MtgEngine` repo. These rules keep new code from
 re-introducing the debt we deliberately cleaned up. When a rule below and the
 surrounding code disagree, the rule wins — fix the code, don't copy it.
 
+Agents: also read `docs/agents/ui-lessons.md` before you touch a screen. It lists the mistakes earlier reviews found.
+
 ## Build / run gotchas (read first)
 
 - Dev server `http://localhost:4200` (`ng serve`), API `https://localhost:7001`.
@@ -194,7 +196,7 @@ instead of hand-building a harness. `support/capture-kit.spec.ts` is the kit's o
 | `routeFixtures(page, { worstCase })` | answers what a screen calls once in use (preferences, printings, rulings, owned counts, rows, metadata, filter choices, export limits). `worstCase` swaps in long and non-Latin binder and deck names, counts of 0, 1 and 1234, 22 tags and a real double-faced card (Kuja, with Scryfall's image URLs) — the names are in `WORST_CASE` |
 | `seedTable(context, seats, rich?, { hues, art })`, `LIFE_TABLE` | a life counter game in progress, written where the app reads it before the page loads; open it with `openRoute(page, context, LIFE_TABLE)`. Rich: seat 1 signed in with three chips, seat 2 out on life, seat 3 out on poison. Lean: seat 1 signed in, nobody out. `hues` sets the seat colours, `art` gives seats a white backdrop picture |
 | `openScreen(page, context, 'binder' \| 'binders' \| 'decks')` | `routeFixtures` + `openRoute` for the signed-in screens the dialogs live on |
-| `openDialog(page, name)`, `openEveryDialog(page, context, each)` | the main dialogs and sheets (Import cards, Export collection, Filters, View, Card modal, Delete binder, New Deck, Import Deck), opened the way a reader opens them, visible and settled; `openEveryDialog` closes each with Escape and checks it went |
+| `openDialog(page, name)`, `openEveryDialog(page, context, each)` | the main dialogs and sheets (Import cards, Export collection, Filters, View, Card modal, Delete binder, New Collection, New Deck, Import Deck), opened the way a reader opens them, visible and settled; `openEveryDialog` closes each with Escape and checks it went |
 
 `settle(page)` waits for every animation and transition on the page; `settle(locator)` for that
 element's subtree only. Both count a cancelled one as ended, wait out the reversal that replaces
