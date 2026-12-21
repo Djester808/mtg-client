@@ -12,6 +12,7 @@ import {
   openRoute,
   openScreen,
   resize,
+  routeFixtures,
   settle,
   sweep,
   test,
@@ -548,6 +549,59 @@ test('Show more: the header and Close are the top layer, whole and reachable, at
     },
   });
   expect(failures.join('\n')).toBe('');
+});
+
+/** Whether `el` (or something inside it) is what paints on top at its own centre. */
+const paintsOnTop = (el: Element) => {
+  // A toast lets the pointer through; for this one read it takes hits like anything else.
+  const quiet = [el, ...Array.from(el.querySelectorAll('*'))].filter(
+    (e): e is HTMLElement => e instanceof HTMLElement,
+  );
+  quiet.forEach((e) => e.style.setProperty('pointer-events', 'auto', 'important'));
+  const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  quiet.forEach((e) => e.style.removeProperty('pointer-events'));
+  return !!hit && el.contains(hit);
+};
+
+// Raising the dialog over the bar (1200) left what opens from inside it on the layers it had
+// under the old 200: a row's card modal (301, 1100 on a phone) opened unseen under the dialog,
+// and a failed add's toast (600) was drawn under its backdrop (MtgEngine#700).
+test('Show more: a card opened from a row is drawn over the dialog, and Escape goes back to it', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'a phone and desktop');
+  await routeFixtures(page);
+  await openShowMore(page, context);
+  await page.locator('.sugg-more-modal .sugg-card').first().click();
+  const window = page.locator('.card-modal');
+  await expect(window).toBeVisible();
+  await settle(page);
+  expect(await window.locator('.modal-close-btn').evaluate(paintsOnTop), 'Close on top').toBe(true);
+  expect(await window.evaluate(paintsOnTop), 'the card window on top').toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(window).toHaveCount(0);
+  await expect(page.locator('.sugg-more-modal')).toBeVisible();
+});
+
+test('Show more: a card that fails to add says so over the dialog', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'a phone and desktop');
+  await openShowMore(page, context);
+  await page.route('**/api/decks/*/cards', (r) =>
+    r.request().method() === 'POST'
+      ? r.fulfill({ status: 500, json: { title: 'Server error', status: 500 } })
+      : r.fallback(),
+  );
+  await page.locator('.sugg-more-modal .sugg-add-btn:not(.sugg-add-btn--added)').first().click();
+  const toast = page.locator('.toast').first();
+  await expect(toast).toBeVisible();
+  await expect(page.locator('.sugg-more-modal')).toBeVisible();
+  expect(await toast.evaluate(paintsOnTop), 'the toast is drawn over the dialog').toBe(true);
 });
 
 // A row that pans must keep every chip reachable: a finger swipes it, and the keys bring the chip

@@ -35,6 +35,14 @@
 /// under it, out of a finger's reach (MtgEngine#700).
 $z-dialog: 1200;
 
+/// A card modal opened from a row inside a dialog (Suggestions' Show more): its dimmer and its
+/// window go one and two above the dialog, or the card opens under the dialog that opened it.
+$z-over-dialog: $z-dialog + 1;
+
+/// Toasts: over every dialog and sheet (the confirm dialog is 1600), so the message that says
+/// an action taken in a dialog failed is never drawn under that dialog's backdrop.
+$z-toast: 1700;
+
 @mixin dialog-overlay {
   position: fixed;
   inset: 0;
@@ -46,7 +54,8 @@ $z-dialog: 1200;
   z-index: $z-dialog;
   // The panel centres inside the safe area, so a tall one stops short of the island.
   @include safe-area-padding;
-  animation: dialog-fade-in 0.15s ease;
+  // The motion table's backdrop: a linear fade over --dur-backdrop.
+  animation: dialog-fade-in var(--dur-backdrop) linear;
 }
 
 @mixin dialog-panel {
