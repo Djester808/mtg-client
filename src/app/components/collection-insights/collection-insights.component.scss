@@ -1,91 +1,124 @@
-$track: 280px;
-$gap: 16px;
+@use '../../../styles/controls' as *;
+@use '../../../styles/breakpoints' as *;
+
+@use '../stats-chart/chart-mark' as *;
+@include chart-mark;
+.insight-row {
+  position: relative;
+}
 
 :host {
   display: block;
   min-width: 0;
   container-type: inline-size;
 }
-
-// The charts reflow into as many columns as the width holds (MtgEngine#427): one on a phone,
-// up to four at 1280. The panel never scrolls on either axis; the page scrolls past it.
 .collection-insights {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, $track), 1fr));
-  gap: $gap;
-  padding: $gap;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
 }
-
-article {
-  min-width: 0;
+article,
+.summary {
   border: 1px solid var(--border-dim);
   border-radius: var(--ctl-radius);
   background: var(--bg-surface);
   padding: 16px;
 }
-
-h3 {
-  font: 700 calc(13px * var(--text-scale, 1)) var(--font-display);
-  color: var(--text-primary);
-  margin: 0 0 16px;
+article {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 100%;
+  gap: 12px;
 }
-
-p,
-.insight-label {
-  color: var(--text-secondary);
-  font-size: calc(12px * var(--text-scale, 1));
-}
-
+h2,
+h3,
+h4,
 p {
   margin: 0;
 }
-
-.insight-row {
-  margin-top: 12px;
+h2 {
+  flex-basis: 100%;
+  margin-top: 8px;
+  font: 700 calc(16px * var(--text-scale, 1)) var(--font-display);
 }
-
+h3 {
+  font: 700 calc(14px * var(--text-scale, 1)) var(--font-display);
+}
+h4,
+p,
+.insight-row {
+  color: var(--text-secondary);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+.summary {
+  flex-basis: 100%;
+  color: var(--text-primary);
+  font-size: calc(15px * var(--text-scale, 1));
+}
+app-pie-chart {
+  flex: 1;
+}
+app-stats-chart {
+  margin-top: auto;
+}
 .insight-label {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
-
-  span {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  strong {
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
+  gap: var(--space-2);
 }
-
+strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
 .insight-track {
   height: 6px;
   border-radius: 4px;
   background: var(--bg-raised);
-  margin-top: 8px;
+  margin-top: var(--space-2);
   overflow: hidden;
-
   div {
     height: 100%;
-    background: var(--gold);
-    min-width: 1px;
+    background: var(--chart-bar);
   }
-
   .negative {
     background: var(--value-down);
   }
+  @media (forced-colors: active) {
+    outline: 1px solid GrayText;
+    div {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+}
+button {
+  @include ctl-button;
+  @include ctl-wrap;
+  flex-basis: 100%;
 }
 
-// The time axis takes two columns from the width at which two tracks fit, measured on the
-// panel itself rather than the viewport, so a span never adds a column the panel lacks.
-@container (min-width: #{2 * $track + 3 * $gap}) {
-  .value-over-time {
-    grid-column: span 2;
+// Each row distributes its own spare width, even after a section collapses.
+@container (min-width: #{$bp-phone}) {
+  article {
+    flex-basis: max(280px, 30%);
+  }
+  .compact article {
+    flex-basis: max(280px, 22%);
+  }
+}
+@container (min-width: 960px) {
+  .collection-insights:not(.compact) {
+    .value-over-time {
+      flex-basis: 63%;
+    }
+    .highlight,
+    .pair {
+      flex-basis: 48%;
+    }
   }
 }

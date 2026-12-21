@@ -1,4 +1,10 @@
+@use '../../../styles/breakpoints' as *;
+@use 'chart-mark' as *;
+
+@include chart-mark;
+
 :host {
+  position: relative;
   display: block;
   container: sc-chart / inline-size;
 }
@@ -248,4 +254,58 @@ $sc-stagger: 45ms;
   color: var(--text-dim);
   padding: 8px 0;
   text-align: center;
+}
+
+.columns {
+  gap: 4px;
+  @include from($bp-phone) {
+    gap: 6px;
+  }
+  .sc-vbar-col {
+    max-width: 72px;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .sc-vbar-track {
+    height: calc(128px * var(--share));
+    &:has(.sc-vbar-fill) {
+      min-height: 2px;
+    }
+    background: transparent;
+  }
+  .sc-vbar-val {
+    white-space: nowrap;
+    color: var(--text-primary);
+  }
+  .sc-vbar-label {
+    color: var(--text-secondary);
+  }
+}
+.ranked {
+  .sc-label {
+    min-width: 0;
+    color: var(--text-primary);
+  }
+  .sc-track {
+    height: 14px;
+    background: transparent;
+  }
+  .sc-val {
+    white-space: nowrap;
+  }
+}
+.insight-mark {
+  min-height: 28px;
+  @include upto($bp-phone) {
+    min-height: $tap-min;
+  }
+  @include touch {
+    min-height: $tap-min;
+  }
+  &,
+  .sc-fill,
+  .sc-vbar-fill {
+    animation: none;
+    transition: none;
+  }
 }

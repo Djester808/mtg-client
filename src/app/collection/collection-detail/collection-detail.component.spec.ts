@@ -314,7 +314,7 @@ describe('CollectionDetailComponent — header', () => {
     fixture.detectChanges();
     const panel = el.querySelector('app-collection-insights')!;
     expect(panel.previousElementSibling).toBe(el.querySelector('.detail-header'));
-    expect(panel.querySelectorAll('article').length).toBe(11);
+    expect(panel.textContent?.trim()).toBe('No collection insights available.');
     expect(insights.getAttribute('aria-expanded')).toBe('true');
     insights.click();
     fixture.detectChanges();

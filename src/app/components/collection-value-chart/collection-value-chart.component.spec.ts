@@ -93,13 +93,13 @@ describe('CollectionValueChartComponent', () => {
     expectDays(30).flush([rows[1]]);
     fixture.detectChanges();
     expect(radioStates(range())).toEqual(checkedAt(0, 3));
-    expect(text()).toContain('Only today has been recorded so far');
+    expect(text()).toContain('One day recorded.');
 
     rangeButton('90D').click();
     fixture.detectChanges();
     http.expectNone(url + '?days=90');
     expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
-    expect(text()).not.toContain('Only today has been recorded so far');
+    expect(text()).not.toContain('One day recorded.');
   });
 
   it('asks for a full year from the 1Y button', () => {
@@ -114,7 +114,9 @@ describe('CollectionValueChartComponent', () => {
     expectDays(365).flush([rows[0]]);
     expect(slow.cancelled).toBeTrue();
     fixture.detectChanges();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$120');
+    expect(el().querySelector('svg.chart-svg')).toBeNull();
+    expect(text()).toContain('$120.40');
+    expect(text()).toContain('One day recorded.');
   });
 
   it('says when nothing has been recorded yet instead of drawing an empty plot', () => {

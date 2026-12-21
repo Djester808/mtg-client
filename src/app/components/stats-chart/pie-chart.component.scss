@@ -1,0 +1,79 @@
+@use 'chart-mark' as *;
+@use '../../../styles/breakpoints' as *;
+@include chart-mark;
+
+:host {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px 24px;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.pc-wrap {
+  display: grid;
+  width: min(100%, 176px);
+  margin-inline: auto;
+  place-items: center;
+  svg,
+  .pc-total {
+    grid-area: 1 / 1;
+  }
+  svg {
+    width: 100%;
+    forced-color-adjust: none;
+  }
+}
+.pc-total {
+  font-size: min(2em, 26px);
+}
+.pc-legend {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 280px;
+  margin-inline: auto;
+}
+.pc-legend-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  min-height: 28px;
+  @include upto($bp-phone) {
+    min-height: $tap-min;
+  }
+  border-radius: var(--ctl-radius);
+  &.current {
+    background: var(--accent-tint);
+  }
+  @include touch {
+    min-height: $tap-min;
+  }
+}
+.pc-dot,
+.pc-ms {
+  flex: none;
+  forced-color-adjust: none;
+}
+.pc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pc-ms {
+  color: var(--bg-surface);
+}
+.pc-label {
+  flex: 1;
+  max-width: calc(100% - 8px - var(--space-2));
+  overflow-wrap: break-word;
+}
+.pc-pct {
+  margin-left: auto;
+  min-width: 3em;
+  text-align: right;
+  color: var(--text-secondary);
+}

@@ -1,0 +1,54 @@
+<div class="pc-wrap" aria-hidden="true">
+  <svg viewBox="0 0 180 180" fill="none">
+    @for (s of rows; track s.label) {
+      @if (s.value > 0) {
+        <circle
+          cx="90"
+          cy="90"
+          r="64"
+          pathLength="100"
+          transform="rotate(-90 90 90)"
+          [attr.stroke]="s.color"
+          [attr.stroke-dasharray]="s.dashes"
+          [attr.stroke-dashoffset]="s.offset"
+          [attr.stroke-width]="active() === s.label ? 30 : 24"
+          (pointerenter)="active.set(s.label)"
+          (pointerleave)="active.set(null)"
+        />
+      }
+    }
+  </svg>
+  <strong class="pc-total">{{ total }}</strong>
+</div>
+<div class="pc-legend">
+  @for (s of rows; track s.label) {
+    <div
+      class="pc-legend-row"
+      role="img"
+      tabindex="0"
+      [attr.aria-label]="s.name"
+      [class.current]="active() === s.label"
+      (focus)="active.set(s.label)"
+      (blur)="active.set(null)"
+      (keydown.escape)="active.set(null)"
+      (pointerenter)="active.set(s.label)"
+      (pointerleave)="active.set(null)"
+    >
+      @if (s.manaSymbol) {
+        <i
+          aria-hidden="true"
+          class="ms ms-cost pc-ms ms-{{ s.manaSymbol }}"
+          [style.background-color]="s.color"
+        ></i>
+      } @else {
+        <span class="pc-dot" [style.background]="s.color"></span>
+      }
+      <span class="pc-label">{{ s.label }}</span>
+      <strong class="pc-count">{{ s.count }}</strong>
+      <span class="pc-pct">{{ s.share }}%</span>
+    </div>
+    @if (active() === s.label) {
+      <div role="tooltip">{{ s.name }}</div>
+    }
+  }
+</div>

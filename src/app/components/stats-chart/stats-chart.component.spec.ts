@@ -299,9 +299,12 @@ describe('StatsChartComponent type floor (MtgEngine#731)', () => {
 
       it("draws the pie's labels and shares at the floor", () => {
         expect(textSizes('pie', DATA)).toEqual([
+          'pc-total: ' + (scale === 1 ? 24 : 26) + 'px',
           `pc-label: ${px}`,
+          `pc-count: ${px}`,
           `pc-pct: ${px}`,
           `pc-label: ${px}`,
+          `pc-count: ${px}`,
           `pc-pct: ${px}`,
         ]);
       });
@@ -310,4 +313,28 @@ describe('StatsChartComponent type floor (MtgEngine#731)', () => {
         expect(textSizes('vbar', [])).toEqual([`sc-empty: ${px}`]);
       });
     });
+});
+
+describe('Insights chart marks', () => {
+  it('shows the full count on focus while shortening the column and keeping month labels upright', () => {
+    const fixture = TestBed.createComponent(StatsChartComponent);
+    fixture.componentRef.setInput('type', 'vbar');
+    fixture.componentRef.setInput('insights', true);
+    fixture.componentRef.setInput('data', [
+      { label: 'Dec', value: 12001 },
+      { label: 'Jan', value: 0 },
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.sc-vbars--sideways')).toBeNull();
+    expect(el.querySelector('.sc-vbar-val')?.textContent?.trim()).toBe('12K');
+    const col = el.querySelector<HTMLElement>('.sc-vbar-col')!;
+    expect(col.getAttribute('aria-label')).toBe('Dec, 12,001, 100%');
+    col.focus();
+    fixture.detectChanges();
+    expect(el.querySelector('[role=tooltip]')?.textContent?.trim()).toBe('Dec, 12,001, 100%');
+    expect(el.querySelector('.sc-vbar-col:last-child')?.getAttribute('aria-label')).toBe(
+      'Jan, 0, 0%',
+    );
+  });
 });

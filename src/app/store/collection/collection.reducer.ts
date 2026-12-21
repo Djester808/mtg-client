@@ -59,6 +59,10 @@ function changed(
     total: active.pageData.total + rowsAdded,
     totalRows: summary.totalRows,
     valuation: summary.valuation,
+    // The replacement insights cover the whole binder, not the previous query's matches.
+    ...(active.pageData.matchingCopies === undefined
+      ? {}
+      : { matchingCopies: summary.valuation.copies }),
     insights: summary.insights,
     setOptions: summary.setOptions,
   };

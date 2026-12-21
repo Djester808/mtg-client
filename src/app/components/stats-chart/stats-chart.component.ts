@@ -8,16 +8,21 @@ import {
   OnChanges,
   OnDestroy,
   inject,
+  signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PieChartComponent, PieSlice } from './pie-chart.component';
 import { ChartType } from '../chart-type-toggle/chart-type-toggle.component';
+import { markText } from './chart-mark';
+import { SetIconComponent } from '../set-icon/set-icon.component';
 
 export interface ChartEntry {
   label: string;
   value: number;
   color?: string;
   manaSymbol?: string;
+  symbols?: string[];
+  setCode?: string;
 }
 
 /**
@@ -30,7 +35,7 @@ const UPRIGHT_MAX = 2;
 @Component({
   selector: 'app-stats-chart',
   standalone: true,
-  imports: [CommonModule, PieChartComponent],
+  imports: [CommonModule, PieChartComponent, SetIconComponent],
   templateUrl: './stats-chart.component.html',
   styleUrls: ['./stats-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +49,12 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
     return this.entries;
   }
   @Input() type: ChartType = 'bar';
+  @Input() insights = false;
+  @Input() copies?: number;
+  marks: ReturnType<typeof markText>[] = [];
+  readonly active = signal<string | null>(null);
+  max = 1;
+  pieSlices: PieSlice[] = [];
 
   /**
    * Whether the vertical bars draw their labels turned a quarter, reading up from under each
@@ -105,7 +116,18 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   ngOnChanges(): void {
     // The parent hands in a new array on every change-detection pass, so only entries that
     // differ are measured again; otherwise a crowded chart would redraw on every mouse move.
-    const signature = [this.type, ...this.data.map((d) => `${d.label}:${d.value}`)].join('|');
+    this.max = Math.max(...this.data.map((d) => d.value), 1);
+    if (this.type === 'pie')
+      this.pieSlices = this.data.map((d, i) => ({ ...d, color: this.color(i, d.color) }));
+    if (this.insights) {
+      const total = this.copies ?? this.data.reduce((sum, d) => sum + d.value, 0);
+      this.marks = this.data.map((d) => markText(d.label, d.value, total));
+    }
+    const signature = [
+      this.type,
+      this.insights,
+      ...this.data.map((d) => `${d.label}:${d.value}`),
+    ].join('|');
     if (signature === this.signature) return;
     this.signature = signature;
     this.crowdedBelow = 0;
@@ -146,26 +168,12 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
     return d.label;
   }
 
-  get max(): number {
-    return Math.max(...this.data.map((d) => d.value), 1);
-  }
-
   color(i: number, override?: string): string {
+    if (this.insights) return 'var(--chart-bar)';
     return override ?? this.PALETTE[i % this.PALETTE.length];
   }
 
   barPct(value: number): number {
     return (value / this.max) * 100;
-  }
-
-  // ── Pie (from data[]) ─────────────────────────────────
-
-  get pieSlices(): PieSlice[] {
-    return this.data.map((d, i) => ({
-      label: d.label,
-      value: d.value,
-      color: this.color(i, d.color),
-      manaSymbol: d.manaSymbol,
-    }));
   }
 }

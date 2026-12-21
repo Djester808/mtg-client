@@ -32,15 +32,19 @@
     <button type="button" class="sort-btn" (click)="load()">Try again</button>
   </p>
 
-  <app-price-history-chart
-    *ngIf="!failed"
-    [points]="points"
-    [loading]="loading"
-    [view]="view"
-    seriesLabel="Value"
-    chartLabel="Collection value over time"
-    emptyText="No value recorded yet. The collection's value is saved once a day; the first point appears within a few hours."
-  ></app-price-history-chart>
+  @if (!failed && !loading && view === 'chart' && points.length === 1) {
+    <strong class="recorded-value">{{ points[0].usd | currency: 'USD' }}</strong>
+    <p class="value-hidden">One day recorded. The chart starts after the next recording.</p>
+  } @else if (!failed) {
+    <app-price-history-chart
+      [points]="points"
+      [loading]="loading"
+      [view]="view"
+      seriesLabel="Value"
+      chartLabel="Collection value over time"
+      emptyText="No value recorded yet. The collection's value is saved once a day; the first point appears within a few hours."
+    ></app-price-history-chart>
+  }
 </ng-container>
 <ng-template #hidden>
   <p class="value-hidden">Show collection value to see this chart.</p>

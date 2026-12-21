@@ -1,112 +1,224 @@
-import { Injectable } from '@angular/core';
-import { CollectionCardDto } from '../models/card.models';
-import { CARD_FINISHES, finishQuantity, finishTotal } from '../models/card-finishes';
-export interface CollectionInsight {
-  title: string;
-  money?: boolean;
-  points: { label: string; value: number }[];
-  max: number;
+import { markText } from '../components/stats-chart/chart-mark';
+import { COLOR_CHIPS } from '../components/filter-chips/filter-chip-sets';
+import type { PieSlice } from '../components/stats-chart/pie-chart.component';
+import { ManaLabelPipe } from '../components/collection-insights/mana-label.pipe';
+
+export interface InsightPoint {
+  label: string;
+  value: number;
+  oracleId?: string;
+  scryfallId?: string | null;
+  artUri?: string | null;
+  copies?: number;
 }
-@Injectable({ providedIn: 'root' })
-export class CollectionInsightsService {
-  private previous?: CollectionCardDto[];
-  private result: CollectionInsight[] = [];
-  compute(cards: CollectionCardDto[]): CollectionInsight[] {
-    if (this.previous === cards) return this.result;
-    const maps = Array.from({ length: 10 }, () => new Map<string, number>());
-    const add = (index: number, label: string, value: number) => {
-      if (value > 0 || (index === 8 && value !== 0))
-        maps[index].set(label, (maps[index].get(label) ?? 0) + value);
-    };
-    for (const row of cards) {
-      const count = finishTotal(row);
-      if (count <= 0) continue;
-      const card = row.cardDetails;
-      add(
-        0,
-        card
-          ? String(Math.min(14, Math.floor(card.manaValue))) + (card.manaValue >= 14 ? '+' : '')
-          : 'Unknown',
-        count,
-      );
-      const colors = card?.colors ?? [
-        ...new Set([...(card?.manaCost ?? '')].filter((c) => 'WUBRG'.includes(c))),
-      ];
-      add(1, colors.length > 1 ? 'Multicolor' : (colors[0] ?? 'Colorless'), count);
-      const types = card?.cardTypes ?? [];
-      for (const type of types.length ? types : ['Unknown']) add(2, String(type), count);
-      add(3, card?.rarity ?? 'Unknown', count);
-      add(4, card?.setCode?.toUpperCase() ?? 'Unknown', count);
-      for (const { value, label } of CARD_FINISHES) add(5, label, finishQuantity(row, value));
-      add(6, card?.colorIdentity?.join('') || 'Colorless', count);
-      const name = card?.name ?? row.oracleId;
-      for (const [qty, price, original] of [
-        [
-          row.quantity,
-          card?.prices?.usd,
-          row.finishData?.['nonfoil'] ? row.finishData['nonfoil'].priceAtAdd : row.priceUsdAtAdd,
-        ],
-        [
-          row.quantityFoil,
-          card?.prices?.usdFoil,
-          row.finishData?.['foil'] ? row.finishData['foil'].priceAtAdd : row.priceUsdFoilAtAdd,
-        ],
-        [
-          row.quantityEtched ?? 0,
-          card?.prices?.usdEtched,
-          row.finishData?.['etched']
-            ? row.finishData['etched'].priceAtAdd
-            : row.priceUsdEtchedAtAdd,
-        ],
-      ]) {
-        if (qty && price != null) {
-          add(7, name, qty * price);
-          if (original != null) add(8, name, qty * (price - original));
-        }
-      }
-      for (const [finish, qty] of [
-        ['nonfoil', row.quantity],
-        ['foil', row.quantityFoil],
-        ['etched', row.quantityEtched ?? 0],
-      ] as const) {
-        const date = row.finishData?.[finish]?.addedAt ?? row.addedAt;
-        if (/^\d{4}-\d{2}-\d{2}/.test(date)) add(9, date.slice(0, 7), qty);
-      }
-    }
-    const titles = [
-      'Mana curve',
-      'Colors',
-      'Types',
-      'Rarity',
-      'Sets',
-      'Finish',
-      'Color identity',
-      'Most valuable',
-      'Movers since added',
-      'Acquisitions',
-    ];
-    this.previous = cards;
-    this.result = maps.map((map, i) => {
-      let points = [...map].map(([label, value]) => ({ label, value }));
-      if (i === 0) points.sort((a, b) => parseInt(a.label) - parseInt(b.label));
-      else if (i === 9) points.sort((a, b) => a.label.localeCompare(b.label));
-      else
-        points.sort(
-          (a, b) => Math.abs(b.value) - Math.abs(a.value) || a.label.localeCompare(b.label),
-        );
-      if (i === 9) points = points.slice(-12);
-      else if (points.length > 10 && i !== 0) {
-        const tail = points.slice(10).reduce((sum, p) => sum + p.value, 0);
-        points = points.slice(0, 10);
-        if (i < 7) points.push({ label: 'Other', value: tail });
-      }
-      return {
-        title: titles[i],
-        money: i === 7 || i === 8,
-        points,
-        max: Math.max(1, ...points.map((p) => Math.abs(p.value))),
-      };
-    });
-    return this.result;
+
+export interface CollectionInsight {
+  title?: string;
+  money?: boolean;
+  points?: InsightPoint[];
+  max?: number;
+  tailLabels?: string[];
+  lands?: number;
+  buckets?: InsightPoint[];
+  valueSeries?: InsightPoint[];
+  gains?: InsightPoint[];
+  losses?: InsightPoint[];
+}
+
+interface PresentedPoint extends InsightPoint {
+  symbols?: string[];
+  setCode?: string;
+  name?: string;
+}
+
+export interface InsightChart extends CollectionInsight {
+  title: string;
+  points: PresentedPoint[];
+  slices?: PieSlice[];
+}
+
+export function colorSlices(buckets: InsightPoint[]): PieSlice[] {
+  return COLOR_CHIPS.map(({ code, title, symbol }) => ({
+    label: title!,
+    manaSymbol: symbol,
+    color: 'var(--chart-' + code.toLowerCase() + ')',
+    value: buckets.find((b) => b.label === code || b.label === title)?.value ?? 0,
+  }));
+}
+
+function monthKey(date: Date) {
+  return date.toISOString().slice(0, 7);
+}
+
+export function months(points: InsightPoint[], now: Date): InsightPoint[] {
+  const byMonth = new Map(points.map((p) => [p.label, p.value]));
+  const series: InsightPoint[] = [];
+  for (let i = 11; i >= 0; i--) {
+    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i));
+    const value = byMonth.get(monthKey(date)) ?? 0;
+    if (value > 0 || series.length)
+      series.push({
+        label: date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }),
+        value,
+      });
   }
+  return series;
+}
+
+function curve(points: InsightPoint[]) {
+  const bins = Array.from({ length: 8 }, (_, i) => ({
+    label: i === 7 ? '7+' : String(i),
+    value: 0,
+  }));
+  const unknown = [];
+  for (const point of points) {
+    const bin = bins[Math.min(7, parseInt(point.label, 10))];
+    if (bin) bin.value += point.value;
+    else unknown.push(point);
+  }
+  return [...bins, ...unknown];
+}
+
+const mana = new ManaLabelPipe();
+const order = [
+  'Movers since added',
+  'Colors',
+  'Mana curve',
+  'Types',
+  'Sets',
+  'Rarity',
+  'Finish',
+  'Most valuable',
+  'Cards added',
+];
+
+function cardDescription(
+  answers: Map<string, string>,
+  single: boolean,
+  rarity?: string,
+  type?: string,
+) {
+  const set = answers.get('Sets');
+  const words = [
+    answers.get('Finish')?.toLowerCase(),
+    rarity !== 'unknown' && rarity,
+    type && type !== 'unknown' && (single ? type : type === 'sorcery' ? 'sorceries' : type + 's'),
+    set && 'from ' + set,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const article =
+    single && type && type !== 'unknown' ? (/^[aeiou]/.test(words) ? 'an ' : 'a ') : '';
+  return article + words;
+}
+
+function describe(answers: Map<string, string>, copies: number): string {
+  if (!answers.size) return '';
+  const single = copies === 1;
+  const rarity = answers.get('Rarity')?.toLowerCase();
+  const type = answers.get('Types')?.toLowerCase();
+  const identity = answers.get('Colors');
+  const cost = answers.get('Mana curve');
+  const added = answers.get('Cards added');
+  const words = cardDescription(answers, single, rarity, type);
+  const clauses = [
+    words,
+    rarity === 'unknown' && 'rarity unknown',
+    type === 'unknown' && 'type unknown',
+    identity &&
+      (mana.transform(identity)?.name ?? identity).toLowerCase().replace(/, ([^,]+)$/, ' and $1'),
+    cost && 'mana value ' + cost,
+    added &&
+      'added in ' +
+        new Date(added + '-01T00:00:00Z').toLocaleString('en-US', {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }),
+  ].filter(Boolean);
+  const subject = single ? 'This card' : 'All ' + copies.toLocaleString('en-US');
+  if (added && clauses.length === 1)
+    return subject + (single ? ' was ' : ' were ') + clauses[0] + '.';
+  const verb =
+    !words && !identity && !added ? (single ? ' has ' : ' have ') : single ? ' is ' : ' are ';
+  return subject + verb + clauses.join(', ') + '.';
+}
+
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+function moneyMark(point: InsightPoint, copies?: number) {
+  let name = point.label + ', ' + usd.format(point.value);
+  if (point.copies != null) {
+    name +=
+      ', ' + point.copies.toLocaleString('en-US') + (point.copies === 1 ? ' copy' : ' copies');
+    if (copies) name += ', ' + markText(point.label, point.copies, copies).share + '%';
+  }
+  return { ...point, name };
+}
+
+function chartPoints(title: string, points: InsightPoint[], copies?: number): PresentedPoint[] {
+  switch (title) {
+    case 'Colors':
+      return points.map((p) => {
+        const color = mana.transform(p.label);
+        return color ? { ...p, label: color.name, symbols: color.symbols } : p;
+      });
+    case 'Sets':
+      return points.map((p) =>
+        ['Other', 'Unknown'].includes(p.label) ? p : { ...p, setCode: p.label },
+      );
+    case 'Types':
+      return [...points].sort((a, b) => b.value - a.value);
+    case 'Most valuable':
+    case 'Movers since added':
+      return points.map((p) => moneyMark(p, copies));
+    default:
+      return points;
+  }
+}
+
+function normalizedPoints(title: string, points: InsightPoint[]) {
+  return title === 'Mana curve' && points.length ? curve(points) : points;
+}
+
+function displayChart(
+  title: string,
+  section: CollectionInsight,
+  points: InsightPoint[],
+  copies?: number,
+): InsightChart {
+  const chart: InsightChart = { ...section, title, points };
+  if (title === 'Colors' && section.buckets?.length) chart.slices = colorSlices(section.buckets);
+  if (section.money && !chart.max) chart.max = Math.max(1, ...points.map((p) => Math.abs(p.value)));
+  if (!chart.slices) chart.points = chartPoints(title, points, copies);
+  return chart;
+}
+
+/** Only the server knows the whole binder. Never infer shared answers from a page of rows. */
+export function presentInsights(
+  summary: CollectionInsight[],
+  copies: number | undefined,
+  now: Date,
+) {
+  const sections = new Map(summary.map((s) => [s.title, s]));
+  const identity = sections.get('Color identity');
+  if (identity) sections.set('Colors', identity);
+  const acquisitions = sections.get('Acquisitions');
+  if (acquisitions) sections.set('Cards added', acquisitions);
+  const answers = new Map<string, string>();
+  const charts: InsightChart[] = [];
+  for (const title of order) {
+    const section = sections.get(title);
+    if (!section) continue;
+    const points = normalizedPoints(title, section.points ?? []);
+    const positive = points.filter((p) => p.value > 0);
+    const money = section.money || title === 'Most valuable' || title === 'Movers since added';
+    const recent = title === 'Cards added' ? months(points, now) : undefined;
+    if (!money && positive.length === 1 && positive[0].value === copies && recent?.length !== 0) {
+      answers.set(title, positive[0].label);
+      continue;
+    }
+    charts.push(displayChart(title, { ...section, money }, recent ?? points, copies));
+  }
+  return { sentence: describe(answers, copies ?? 0), charts };
 }

@@ -1035,6 +1035,20 @@ describe('collection card changes apply the returned totals', () => {
   });
   const updated = (total: number) => ({ ...pageData({ total }), ...summary });
 
+  it('keeps the copy count for Insights in step with a replacement summary after adding a card', () => {
+    const before = viewing('a');
+    before.activeCollection!.pageData!.matchingCopies = 4;
+    const state = collectionReducer(
+      before,
+      CollectionActions.addCardSuccess({
+        collectionId: 'col-1',
+        card: makeCollectionCard({ id: 'new', quantity: 2 }),
+        summary,
+      }),
+    );
+    expect(state.activeCollection!.pageData!.matchingCopies).toBe(6);
+  });
+
   it('appends a new row, counts it on the page and takes the new totals', () => {
     const state = collectionReducer(
       viewing('a'),

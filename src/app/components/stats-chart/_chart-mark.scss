@@ -1,0 +1,18 @@
+@mixin chart-mark {
+  [tabindex='0']:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -2px;
+  }
+  [role='tooltip'] {
+    position: absolute;
+    inset: auto 0 100%;
+    padding: var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--ctl-radius);
+    background: var(--bg-raised);
+    color: var(--text-primary);
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    overflow-wrap: anywhere;
+    pointer-events: none;
+  }
+}
