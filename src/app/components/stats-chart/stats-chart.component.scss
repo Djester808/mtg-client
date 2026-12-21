@@ -256,7 +256,19 @@ $sc-stagger: 45ms;
   text-align: center;
 }
 
+.column-tip[role='tooltip'] {
+  inset: 0 auto auto 0;
+  max-width: 50%;
+  &.at-end {
+    left: auto;
+    right: 0;
+  }
+}
 .columns {
+  flex: 1 0 auto;
+  min-height: calc(136px + 2.4 * var(--type-min) * var(--text-scale, 1));
+  padding: 0;
+  align-items: stretch;
   gap: 4px;
   @include from($bp-phone) {
     gap: 6px;
@@ -267,9 +279,13 @@ $sc-stagger: 45ms;
     gap: 4px;
   }
   .sc-vbar-track {
-    height: calc(128px * var(--share));
-    &:has(.sc-vbar-fill) {
-      min-height: 2px;
+    // Each column has one count and one label. A fractional flex grow
+    // consumes that share of the remaining space, from a zero baseline.
+    height: 0;
+    flex: var(--share) 0 0px;
+    min-height: 0;
+    .sc-vbar-fill {
+      min-height: 0;
     }
     background: transparent;
   }
@@ -278,11 +294,25 @@ $sc-stagger: 45ms;
     color: var(--text-primary);
   }
   .sc-vbar-label {
+    line-height: 1.2;
     color: var(--text-secondary);
   }
 }
 .ranked {
+  padding: 0;
+  min-height: 0;
+  align-content: start;
+  .sc-bar-row {
+    position: relative;
+  }
+  .sc-fill {
+    min-width: 0;
+  }
   .sc-label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
     min-width: 0;
     color: var(--text-primary);
   }

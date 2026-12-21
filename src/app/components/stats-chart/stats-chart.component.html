@@ -34,6 +34,9 @@
         ></div>
       </div>
       <span class="sc-val">{{ insights ? marks[i].count : d.value }}</span>
+      @if (insights && active() === d.label) {
+        <div role="tooltip">{{ marks[i].name }}</div>
+      }
     </div>
   </div>
 
@@ -74,10 +77,12 @@
     </div>
   </div>
 
-  @if (insights && active() !== null) {
+  @if (insights && drawn === 'vbar' && active() !== null) {
     @for (entry of data; track entry.label; let j = $index) {
       @if (entry.label === active()) {
-        <div role="tooltip">{{ marks[j].name }}</div>
+        <div role="tooltip" class="column-tip" [class.at-end]="j < data.length / 2">
+          {{ marks[j].name }}
+        </div>
       }
     }
   }

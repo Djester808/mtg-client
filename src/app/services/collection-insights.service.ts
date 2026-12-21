@@ -1,5 +1,5 @@
 import { markText } from '../components/stats-chart/chart-mark';
-import { COLOR_CHIPS } from '../components/filter-chips/filter-chip-sets';
+import { COLOR_CHIPS, RARITY_CHIPS } from '../components/filter-chips/filter-chip-sets';
 import type { PieSlice } from '../components/stats-chart/pie-chart.component';
 import { ManaLabelPipe } from '../components/collection-insights/mana-label.pipe';
 
@@ -29,6 +29,7 @@ interface PresentedPoint extends InsightPoint {
   symbols?: string[];
   setCode?: string;
   name?: string;
+  amount?: string;
 }
 
 export interface InsightChart extends CollectionInsight {
@@ -98,62 +99,80 @@ function cardDescription(
   rarity?: string,
   type?: string,
 ) {
-  const set = answers.get('Sets');
   const words = [
     answers.get('Finish')?.toLowerCase(),
     rarity !== 'unknown' && rarity,
     type && type !== 'unknown' && (single ? type : type === 'sorcery' ? 'sorceries' : type + 's'),
-    set && 'from ' + set,
   ]
     .filter(Boolean)
     .join(' ');
   const article =
     single && type && type !== 'unknown' ? (/^[aeiou]/.test(words) ? 'an ' : 'a ') : '';
-  return article + words;
+  return { article, words };
 }
 
-function describe(answers: Map<string, string>, copies: number): string {
-  if (!answers.size) return '';
+function describe(answers: Map<string, string>, copies: number) {
+  if (!answers.size) return [];
   const single = copies === 1;
   const rarity = answers.get('Rarity')?.toLowerCase();
   const type = answers.get('Types')?.toLowerCase();
   const identity = answers.get('Colors');
   const cost = answers.get('Mana curve');
   const added = answers.get('Cards added');
-  const words = cardDescription(answers, single, rarity, type);
-  const clauses = [
-    words,
-    rarity === 'unknown' && 'rarity unknown',
-    type === 'unknown' && 'type unknown',
-    identity &&
-      (mana.transform(identity)?.name ?? identity).toLowerCase().replace(/, ([^,]+)$/, ' and $1'),
-    cost && 'mana value ' + cost,
-    added &&
-      'added in ' +
-        new Date(added + '-01T00:00:00Z').toLocaleString('en-US', {
-          month: 'long',
-          year: 'numeric',
-          timeZone: 'UTC',
-        }),
-  ].filter(Boolean);
+  const set = answers.get('Sets');
+  const { article, words } = cardDescription(answers, single, rarity, type);
+  const clauses: { prefix: string; answer: string }[] = [];
+  if (words) clauses.push({ prefix: article, answer: words });
+  if (set) clauses.push({ prefix: words ? ' from ' : 'from ', answer: set });
+  if (rarity === 'unknown') clauses.push({ prefix: 'rarity ', answer: 'unknown' });
+  if (type === 'unknown') clauses.push({ prefix: 'type ', answer: 'unknown' });
+  if (identity)
+    clauses.push({
+      prefix: '',
+      answer: (mana.transform(identity)?.name ?? identity)
+        .toLowerCase()
+        .replace(/, ([^,]+)$/, ' and $1'),
+    });
+  if (cost) clauses.push({ prefix: 'mana value ', answer: cost });
+  if (added)
+    clauses.push({
+      prefix: 'added in ',
+      answer: new Date(added + '-01T00:00:00Z').toLocaleString('en-US', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }),
+    });
   const subject = single ? 'This card' : 'All ' + copies.toLocaleString('en-US');
-  if (added && clauses.length === 1)
-    return subject + (single ? ' was ' : ' were ') + clauses[0] + '.';
   const verb =
-    !words && !identity && !added ? (single ? ' has ' : ' have ') : single ? ' is ' : ' are ';
-  return subject + verb + clauses.join(', ') + '.';
+    added && clauses.length === 1
+      ? single
+        ? ' was '
+        : ' were '
+      : !words && !set && !identity
+        ? single
+          ? ' has '
+          : ' have '
+        : single
+          ? ' is '
+          : ' are ';
+  return clauses.map(({ prefix, answer }, i) => ({
+    prefix: (i === 0 ? subject + verb : prefix === ' from ' ? '' : ', ') + prefix,
+    answer,
+  }));
 }
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-function moneyMark(point: InsightPoint, copies?: number) {
-  let name = point.label + ', ' + usd.format(point.value);
+function moneyMark(point: InsightPoint, mover: boolean, copies?: number) {
+  const amount = (mover && point.value > 0 ? '+' : '') + usd.format(point.value);
+  let name = point.label + ', ' + amount;
   if (point.copies != null) {
     name +=
       ', ' + point.copies.toLocaleString('en-US') + (point.copies === 1 ? ' copy' : ' copies');
     if (copies) name += ', ' + markText(point.label, point.copies, copies).share + '%';
   }
-  return { ...point, name };
+  return { ...point, name, amount };
 }
 
 function chartPoints(title: string, points: InsightPoint[], copies?: number): PresentedPoint[] {
@@ -163,6 +182,11 @@ function chartPoints(title: string, points: InsightPoint[], copies?: number): Pr
         const color = mana.transform(p.label);
         return color ? { ...p, label: color.name, symbols: color.symbols } : p;
       });
+    case 'Rarity':
+      return points.map((p) => ({
+        ...p,
+        label: RARITY_CHIPS.find((r) => r.code === p.label)?.title ?? p.label,
+      }));
     case 'Sets':
       return points.map((p) =>
         ['Other', 'Unknown'].includes(p.label) ? p : { ...p, setCode: p.label },
@@ -171,7 +195,7 @@ function chartPoints(title: string, points: InsightPoint[], copies?: number): Pr
       return [...points].sort((a, b) => b.value - a.value);
     case 'Most valuable':
     case 'Movers since added':
-      return points.map((p) => moneyMark(p, copies));
+      return points.map((p) => moneyMark(p, title === 'Movers since added', copies));
     default:
       return points;
   }
@@ -189,7 +213,8 @@ function displayChart(
 ): InsightChart {
   const chart: InsightChart = { ...section, title, points };
   if (title === 'Colors' && section.buckets?.length) chart.slices = colorSlices(section.buckets);
-  if (section.money && !chart.max) chart.max = Math.max(1, ...points.map((p) => Math.abs(p.value)));
+  // The server floors max at a dollar, even for penny changes.
+  if (section.money) chart.max = Math.max(0, ...points.map((p) => Math.abs(p.value))) || 1;
   if (!chart.slices) chart.points = chartPoints(title, points, copies);
   return chart;
 }
@@ -220,5 +245,7 @@ export function presentInsights(
     }
     charts.push(displayChart(title, { ...section, money }, recent ?? points, copies));
   }
-  return { sentence: describe(answers, copies ?? 0), charts };
+  const parts = describe(answers, copies ?? 0);
+  const sentence = parts.length ? parts.map((p) => p.prefix + p.answer).join('') + '.' : '';
+  return { sentence, parts, charts };
 }

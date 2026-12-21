@@ -1,5 +1,6 @@
-<ng-container *ngIf="!preferences.state().hideCollectionValue; else hidden">
-  <div class="value-controls">
+<div class="value-controls">
+  <ng-content></ng-content>
+  @if (!preferences.state().hideCollectionValue) {
     <!-- One range of three, so a radio group (MtgEngine#588). -->
     <div class="sort-group" role="radiogroup" aria-label="Value history range" appTabKeys>
       <button
@@ -25,21 +26,28 @@
     >
       <i class="bi bi-table" aria-hidden="true"></i>
     </button>
-  </div>
-
+  }
+</div>
+<ng-container *ngIf="!preferences.state().hideCollectionValue; else hidden">
   <p class="value-error" role="alert" *ngIf="failed">
     Value history could not be loaded.
     <button type="button" class="sort-btn" (click)="load()">Try again</button>
   </p>
 
+  @if (!failed && view === 'chart' && points.length) {
+    <div class="latest">
+      <strong class="recorded-value">{{ points[points.length - 1].usd | currency: 'USD' }}</strong>
+      <span>Recorded {{ points[points.length - 1].date | date: 'MMM d' : 'UTC' }}</span>
+    </div>
+  }
   @if (!failed && !loading && view === 'chart' && points.length === 1) {
-    <strong class="recorded-value">{{ points[0].usd | currency: 'USD' }}</strong>
     <p class="value-hidden">One day recorded. The chart starts after the next recording.</p>
   } @else if (!failed) {
     <app-price-history-chart
       [points]="points"
       [loading]="loading"
       [view]="view"
+      [insights]="true"
       seriesLabel="Value"
       chartLabel="Collection value over time"
       emptyText="No value recorded yet. The collection's value is saved once a day; the first point appears within a few hours."

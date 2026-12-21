@@ -1,14 +1,25 @@
 <section class="collection-insights" [class.compact]="compact" aria-label="Collection insights">
   @if (empty) {
-    <p role="status">No collection insights available.</p>
+    <p class="summary" role="status">
+      {{
+        copies === 0 ? 'Insights appear once cards are added.' : 'No collection insights available.'
+      }}
+    </p>
   } @else {
-    @if (sentence) {
-      <p class="summary">{{ sentence }}</p>
+    @if (parts.length) {
+      <p class="summary">
+        @for (part of parts; track $index) {
+          <ng-container>{{ part.prefix }}</ng-container
+          ><strong>{{ part.answer }}</strong
+          ><ng-container>{{ $last ? '.' : '' }}</ng-container>
+        }
+      </p>
     }
     @if (collectionId) {
       <article class="value-over-time">
-        <h3>Value over time</h3>
-        <app-collection-value-chart [collectionId]="collectionId" />
+        <app-collection-value-chart [collectionId]="collectionId"
+          ><h3>Value over time</h3></app-collection-value-chart
+        >
       </article>
     }
     @for (card of visible(); track card.title; let i = $index) {
@@ -27,7 +38,7 @@
           @if (section.money && preferences.state().hideCollectionValue) {
             <p>Show collection value to see this chart.</p>
           } @else if (section.slices) {
-            <app-pie-chart [slices]="section.slices" />
+            <app-pie-chart [slices]="section.slices" unit="cards" />
           } @else if (!section.points.length) {
             <p>
               {{
@@ -40,6 +51,7 @@
             @for (point of section.points; track point.label) {
               <div
                 class="insight-row"
+                [class.gain]="section.title === 'Movers since added' && point.value > 0"
                 tabindex="0"
                 role="img"
                 [attr.aria-label]="point.name"
@@ -54,7 +66,7 @@
                 }
                 <div class="insight-label">
                   <span>{{ point.label }}</span
-                  ><strong>{{ point.value | currency: 'USD' }}</strong>
+                  ><strong>{{ point.amount }}</strong>
                 </div>
                 <div class="insight-track" aria-hidden="true">
                   <div

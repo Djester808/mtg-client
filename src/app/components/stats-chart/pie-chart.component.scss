@@ -19,12 +19,21 @@
   margin-inline: auto;
   place-items: center;
   svg,
-  .pc-total {
+  .pc-center {
     grid-area: 1 / 1;
   }
   svg {
     width: 100%;
     forced-color-adjust: none;
+  }
+}
+.pc-center {
+  display: grid;
+  text-align: center;
+  line-height: 1.1;
+  pointer-events: none;
+  span {
+    color: var(--text-secondary);
   }
 }
 .pc-total {
@@ -36,7 +45,20 @@
   max-width: 280px;
   margin-inline: auto;
 }
+:host([unit]) {
+  column-gap: 12px;
+  .pc-wrap {
+    width: min(100%, 168px);
+  }
+  .pc-legend {
+    flex-basis: max(168px, 14em);
+    @include upto($bp-phone) {
+      max-width: none;
+    }
+  }
+}
 .pc-legend-row {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;

@@ -72,7 +72,7 @@ export class CollectionInsightsComponent implements OnChanges {
   readonly visible = computed(() =>
     this.phone() && !this.expanded() ? this.all().filter((c) => primary.has(c.title)) : this.all(),
   );
-  sentence = '';
+  parts: ReturnType<typeof presentInsights>['parts'] = [];
   empty = true;
   compact = false;
 
@@ -80,7 +80,7 @@ export class CollectionInsightsComponent implements OnChanges {
     const summary = this.summary ?? [];
     this.empty = this.copies === 0 || !summary.some((s) => s.points?.length || s.buckets?.length);
     const model = presentInsights(summary, this.copies, new Date());
-    this.sentence = model.sentence;
+    this.parts = model.parts;
     const cards = tiles(model.charts);
     this.all.set(cards);
     this.compact = !!model.sentence && cards.length + (this.collectionId ? 1 : 0) <= 4;

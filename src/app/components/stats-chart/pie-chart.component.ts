@@ -33,6 +33,7 @@ function arcs(slices: PieSlice[], total: number) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PieChartComponent {
+  @Input() unit = '';
   total = '';
   rows: ReturnType<typeof arcs> = [];
   readonly active = signal<string | null>(null);

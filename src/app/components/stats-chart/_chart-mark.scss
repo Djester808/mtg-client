@@ -1,3 +1,4 @@
+@use '../../../styles/layers';
 @mixin chart-mark {
   [tabindex='0']:focus-visible {
     outline: 2px solid var(--accent-text);
@@ -6,6 +7,9 @@
   [role='tooltip'] {
     position: absolute;
     inset: auto 0 100%;
+    z-index: layers.local(1);
+    width: fit-content;
+    max-width: 100%;
     padding: var(--space-2);
     border: 1px solid var(--border-subtle);
     border-radius: var(--ctl-radius);
@@ -14,5 +18,8 @@
     font-size: calc(var(--type-min) * var(--text-scale, 1));
     overflow-wrap: anywhere;
     pointer-events: none;
+  }
+  [tabindex='0']:first-of-type > [role='tooltip'] {
+    inset-block: 100% auto;
   }
 }

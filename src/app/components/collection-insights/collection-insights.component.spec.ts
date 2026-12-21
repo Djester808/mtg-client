@@ -53,8 +53,38 @@ describe('CollectionInsightsComponent', () => {
     for (const summary of [null, [], [{}], [chart('Mana curve', [])]]) {
       render(summary, 0);
       expect(titles()).toEqual([]);
-      expect(el().textContent?.trim()).toBe('No collection insights available.');
+      expect(el().querySelectorAll('[role=status]').length).toBe(1);
+      expect(el().querySelector('.summary')?.textContent?.trim()).toBe(
+        'Insights appear once cards are added.',
+      );
     }
+  });
+
+  it('distinguishes a missing summary for a populated binder from an empty binder', () => {
+    render(null, 5);
+    expect(el().querySelector('.summary[role=status]')?.textContent?.trim()).toBe(
+      'No collection insights available.',
+    );
+  });
+
+  it('labels the donut total and emphasizes the shared answers', () => {
+    render(
+      [
+        { ...chart('Color identity', ['B', 'G']), buckets: chart('Colors', ['B', 'G']).points },
+        chart('Types', ['Creature']),
+        chart('Rarity', ['rare']),
+      ],
+      4,
+    );
+    expect(el().querySelector('.pc-wrap')?.textContent).toMatch(/4\s*cards/);
+    render([chart('Types', ['Creature']), chart('Rarity', ['rare'])], 2);
+    expect(el().querySelector('.summary strong')?.textContent).toBe('rare creatures');
+  });
+
+  it('shows a signed full-width gain for a single penny', () => {
+    render([{ title: 'Movers since added', max: 1, points: [{ label: 'Island', value: 0.01 }] }]);
+    expect(el().querySelector('.insight-label strong')?.textContent?.trim()).toBe('+$0.01');
+    expect(el().querySelector<HTMLElement>('.insight-track > div')?.style.width).toBe('100%');
   });
 
   it('keeps the identity symbols and set icons on older servers and omits missing lands', () => {

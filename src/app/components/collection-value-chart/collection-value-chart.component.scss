@@ -7,13 +7,14 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .value-controls {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
 }
 
@@ -22,18 +23,22 @@
   min-height: var(--ctl-h);
   min-width: var(--ctl-h);
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  letter-spacing: normal;
+  color: var(--text-secondary);
 
   // Forced colours replace the global `.sort-btn.is-active` tint and text, so the checked range
   // looked like the rest; it takes the system selection pair (MtgEngine#567, #588).
   &.is-active {
+    background: var(--accent-tint);
+    color: var(--text-primary);
     @include ctl-chosen-forced;
   }
 }
 
 .view-btn {
   font-size: calc(14px * var(--text-scale, 1));
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  @include ctl-button;
+  @include ctl-square;
 
   &[aria-pressed='true'] {
     color: var(--accent-text);
@@ -56,9 +61,19 @@
 
 .sort-group {
   flex-wrap: wrap;
+  margin-inline-start: auto;
   max-width: 100%;
 }
+.latest {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
 .recorded-value {
+  line-height: 1.1;
   color: var(--text-primary);
   font-size: calc(32px * var(--text-scale, 1));
   overflow-wrap: anywhere;

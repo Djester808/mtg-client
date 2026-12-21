@@ -15,6 +15,27 @@ describe('Insights presentation', () => {
     points: [p(label, value)],
   });
 
+  it('scales dollar bars to the largest magnitude even below the server floor', () => {
+    const charts = presentInsights(
+      [
+        { ...one('Most valuable', 'Warg', 0.73), max: 1 },
+        { title: 'Movers since added', points: [p('A', 0.01), p('B', -0.02)], max: 1 },
+      ],
+      5,
+      now,
+    ).charts;
+    expect(charts.map((c) => c.max)).toEqual([0.02, 0.73]);
+    expect(charts[0].points.map((p) => p.name)).toEqual(['A, +$0.01', 'B, -$0.02']);
+    expect(charts[1].points[0].name).toBe('Warg, $0.73');
+  });
+
+  it('uses sentence case for rarity marks without rewriting the server snapshot', () => {
+    const rarity = { title: 'Rarity', points: [p('mythic', 2), p('rare', 3)] };
+    const result = presentInsights([rarity], 5, now);
+    expect(result.charts[0].points.map((p) => p.label)).toEqual(['Mythic', 'Rare']);
+    expect(rarity.points[0].label).toBe('mythic');
+  });
+
   it('orders all seven symbols and colours, including zero buckets', () => {
     const slices = colorSlices([
       p('Multicolor', 52),

@@ -18,7 +18,12 @@
       }
     }
   </svg>
-  <strong class="pc-total">{{ total }}</strong>
+  <div class="pc-center">
+    <strong class="pc-total">{{ total }}</strong>
+    @if (unit) {
+      <span>{{ unit }}</span>
+    }
+  </div>
 </div>
 <div class="pc-legend">
   @for (s of rows; track s.label) {
@@ -46,9 +51,9 @@
       <span class="pc-label">{{ s.label }}</span>
       <strong class="pc-count">{{ s.count }}</strong>
       <span class="pc-pct">{{ s.share }}%</span>
+      @if (active() === s.label) {
+        <div role="tooltip">{{ s.name }}</div>
+      }
     </div>
-    @if (active() === s.label) {
-      <div role="tooltip">{{ s.name }}</div>
-    }
   }
 </div>

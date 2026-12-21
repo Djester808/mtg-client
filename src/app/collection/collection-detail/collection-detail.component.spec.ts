@@ -305,6 +305,35 @@ describe('CollectionDetailComponent — header', () => {
     expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');
   });
 
+  it('keeps whole-binder shares and shared answers when the query matches fewer or no copies', () => {
+    const col = pagedCollection([makeCollectionCard()]);
+    const page = col.pageData!;
+    page.valuation.copies = 462;
+    page.matchingCopies = 52;
+    page.insights = [
+      { title: 'Finish', points: [{ label: 'Foil', value: 462 }] },
+      {
+        title: 'Mana curve',
+        points: [
+          { label: '0', value: 410 },
+          { label: '1', value: 52 },
+        ],
+      },
+    ];
+    const store = TestBed.inject(MockStore);
+    show(store, col);
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => label(b) === 'Insights')!
+      .click();
+    fixture.detectChanges();
+    const panel = el.querySelector('app-collection-insights')!;
+    expect(panel.textContent).toContain('All 462 are foil.');
+    expect(panel.querySelector('[aria-label="0, 410, 89%"]')).not.toBeNull();
+    show(store, { ...col, cards: [], pageData: { ...page, total: 0, matchingCopies: 0 } });
+    fixture.detectChanges();
+    expect(panel.textContent).toContain('All 462 are foil.');
+  });
+
   it('opens the insights panel under the header, not inside it, and closes it again', () => {
     const insights = Array.from(el.querySelectorAll('button')).find(
       (b) => label(b) === 'Insights',

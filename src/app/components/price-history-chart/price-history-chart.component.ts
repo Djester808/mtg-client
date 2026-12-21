@@ -49,6 +49,7 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
   @Input() points: PricePointDto[] = [];
   /** Holds the previous render at reduced opacity while a new range loads. */
   @Input() loading = false;
+  @Input() insights = false;
   @Input() view: 'chart' | 'table' = 'chart';
   /** Names the primary (`usd`) series in the tooltip and the table header. */
   @Input() seriesLabel = 'Non-foil';
@@ -65,6 +66,8 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
 
   /** The host's content width in CSS px; the chart's viewBox takes it so text never scales. */
   private width = DEFAULT_CHART_WIDTH;
+  private height = 190;
+  private scale = 1;
   private resize?: ResizeObserver;
   private frame = 0;
 
@@ -76,12 +79,21 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
   ngAfterViewInit(): void {
     this.resize = new ResizeObserver((entries) => {
       const width = Math.floor(entries[0].contentRect.width);
-      if (width === 0 || width === this.width) return;
+      const height = Math.floor(entries[0].contentRect.height);
+      const scale = this.textScale();
+      if (
+        !width ||
+        (width === this.width &&
+          (!this.insights || (height === this.height && scale === this.scale)))
+      )
+        return;
       // Re-render on the next frame: resizing the svg inside the callback changes the
       // host's height and trips the browser's ResizeObserver loop error. Observers fire
       // after a frame's rAF callbacks, so a pending render always runs before the next one.
       this.frame = requestAnimationFrame(() => {
         this.width = width;
+        this.height = height;
+        this.scale = scale;
         this.ngOnChanges();
         this.cdr.detectChanges();
       });
@@ -99,7 +111,13 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
   columns: TableColumn[] = [];
 
   ngOnChanges(): void {
-    this.model = buildPriceChart(this.points, this.seriesLabel, this.width, this.textScale());
+    this.model = buildPriceChart(
+      this.points,
+      this.seriesLabel,
+      this.width,
+      this.textScale(),
+      this.insights ? Math.max(190, this.height) : undefined,
+    );
     this.hovered = null;
     const all: TableColumn[] = [
       { key: 'usd', label: this.seriesLabel, format: formatUsd },

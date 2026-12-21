@@ -38,20 +38,19 @@ function sections(n: number, copies: number) {
     '2026-06',
   ];
   const identity = split('Color identity', 'U', 'G');
+  const prices = (title: string, first: string) => ({
+    title,
+    money: true,
+    points: Array.from({ length: 10 }, (_, i) => point(i ? 'Card ' + i : first, 10 - i)),
+  });
   return [
-    {
-      ...split('Movers since added', 'Very long card name with several words', 'Island'),
-      money: true,
-    },
+    prices('Movers since added', 'Very long card name with several words'),
     { ...identity, buckets: identity.points },
     { ...split('Mana curve', '1', '0'), lands: 1 },
     split('Types', 'Creature', 'Instant'),
     split('Sets', 'HOB', 'ABC'),
     split('Rarity', 'Common', 'Rare'),
-    {
-      ...split('Most valuable', 'UnbrokenLongCardNameRepeatedTwiceUnbrokenLongCardName', 'Land'),
-      money: true,
-    },
+    prices('Most valuable', 'UnbrokenLongCardNameRepeatedTwiceUnbrokenLongCardName'),
     { title: 'Acquisitions', points: dates.slice(-n).map((date) => point(date, 1)) },
     split('Finish', 'Nonfoil', 'Etched'),
   ];
@@ -66,7 +65,8 @@ async function open(page: Page, n = 12, copies = 500, remaining = 9) {
         ...binder,
         pageData: {
           ...binder.pageData,
-          matchingCopies: copies,
+          valuation: { ...binder.pageData.valuation, copies },
+          matchingCopies: route.request().postData()?.includes('island') ? 1 : copies,
           insights: data.length ? data : [{ title: 'Finish', points: [point('Foil', copies)] }],
         },
       },
@@ -75,8 +75,9 @@ async function open(page: Page, n = 12, copies = 500, remaining = 9) {
   await page.route('**/api/collections/*/value-history*', (r) =>
     r.fulfill({
       json: [
-        { date: '2026-06-13', valueUsd: 55, pricedCopies: 10 },
-        { date: '2026-06-14', valueUsd: 60, pricedCopies: 10 },
+        { date: '2026-03-17', valueUsd: 1760, pricedCopies: 10 },
+        { date: '2026-05-01', valueUsd: 1890, pricedCopies: 10 },
+        { date: '2026-06-14', valueUsd: 2063, pricedCopies: 10 },
       ],
     }),
   );
@@ -89,6 +90,56 @@ async function open(page: Page, n = 12, copies = 500, remaining = 9) {
 test.beforeEach(({}, info) => {
   test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
   test.setTimeout(120000);
+});
+
+test('desktop cards align, use the available height and keep hover text off headings', async ({
+  page,
+}) => {
+  await resize(page, { width: 1280, height: 800 });
+  await open(page);
+  const panel = page.locator(scope);
+  const box = (selector: string) =>
+    panel
+      .locator(selector)
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().toJSON());
+  const header = await page
+    .locator('.detail-header .back-btn')
+    .evaluate((el) => el.getBoundingClientRect().left);
+  expect((await box('article')).left).toBeCloseTo(header, 0);
+  expect((await box('.pc-wrap')).right).toBeLessThan((await box('.pc-legend')).left);
+  for (const selector of ['.value-over-time svg.chart-svg', '.sc-vbar-val', '.sc-bar-row']) {
+    const gap = await panel
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const card = el.closest('article')!;
+        if (el.matches('svg'))
+          return card.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+        const marks = Array.from(card.querySelectorAll('.sc-vbar-val, .sc-bar-row'));
+        return (
+          Math.min(...marks.map((m) => m.getBoundingClientRect().top)) -
+          card.querySelector('h3')!.getBoundingClientRect().bottom
+        );
+      });
+    expect(gap, selector).toBeLessThan(32);
+  }
+  expect((await box('article:last-of-type .sc-vbar-track')).height).toBeGreaterThan(150);
+  const icon = await box('app-set-icon');
+  const code = await box('app-set-icon + span');
+  expect(code.left - icon.right).toBeGreaterThanOrEqual(4);
+  expect(icon.top + icon.height / 2).toBeCloseTo(code.top + code.height / 2, 0);
+  for (const selector of ['.pc-legend-row', '.sc-bar-row', '.sc-vbar-col', '.insight-row']) {
+    const mark = panel.locator(selector).first();
+    await mark.focus();
+    const tip = await box('[role=tooltip]');
+    const heading = await mark.evaluate(
+      (el) => el.closest('article')!.querySelector('h3')!.getBoundingClientRect().bottom,
+    );
+    expect(tip.top, selector).toBeGreaterThanOrEqual(heading);
+    await page.keyboard.press('Escape');
+    await expect(panel.getByRole('tooltip')).toHaveCount(0);
+  }
 });
 
 for (const n of [1, 6, 12]) {
@@ -112,6 +163,22 @@ for (const n of [1, 6, 12]) {
         await noCutText(page, scope, { where });
         await noOverlappingText(page, scope, { where });
         await noClippedControls(page, scope);
+        const labels = await panel.locator('.chart-axis-text text').evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const box = node.getBoundingClientRect();
+            const frame = node.closest('svg')!.getBoundingClientRect();
+            return {
+              left: box.left - frame.left,
+              right: frame.right - box.right,
+              top: box.top,
+              bottom: box.bottom,
+            };
+          }),
+        );
+        expect(labels.length, where).toBeGreaterThan(3);
+        for (const label of labels)
+          expect(Math.min(label.left, label.right), where).toBeGreaterThanOrEqual(-1);
+        expect(labels.at(-3)!.bottom, where).toBeLessThan(labels.at(-2)!.top);
         const columns = added.locator('.sc-vbar-col');
         if (!(await columns.count())) {
           expect(scale === 2 || (width === 320 && n === 12), where).toBe(true);
@@ -175,6 +242,7 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   await page.waitForLoadState('networkidle');
   await settleLayout(page);
   await expect(blue).toBeFocused();
+  await expect(panel.getByRole('img', { name: 'Creature, 9,999, 100%' })).toHaveCount(1);
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('img', { name: 'Black, 0, 0%' })).toBeFocused();
 });

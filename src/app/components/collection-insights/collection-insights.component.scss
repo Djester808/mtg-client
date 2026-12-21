@@ -5,6 +5,11 @@
 @include chart-mark;
 .insight-row {
   position: relative;
+  line-height: 1.35;
+  font-size: calc(13px * var(--text-scale, 1));
+  &.gain {
+    --money-fill: var(--value-up);
+  }
 }
 
 :host {
@@ -16,7 +21,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
-  padding: 16px;
+  padding: 16px var(--page-x-phone);
+  @include from($bp-nav) {
+    padding-inline: var(--page-x);
+  }
   overflow-wrap: anywhere;
   color: var(--text-primary);
 }
@@ -33,6 +41,9 @@ article {
   min-width: 0;
   flex: 1 1 100%;
   gap: 12px;
+  &:has(.insight-row) {
+    gap: var(--space-2);
+  }
 }
 h2,
 h3,
@@ -49,8 +60,7 @@ h3 {
   font: 700 calc(14px * var(--text-scale, 1)) var(--font-display);
 }
 h4,
-p,
-.insight-row {
+p {
   color: var(--text-secondary);
   font-size: calc(var(--type-min) * var(--text-scale, 1));
 }
@@ -59,17 +69,23 @@ p,
   color: var(--text-primary);
   font-size: calc(15px * var(--text-scale, 1));
 }
-app-pie-chart {
-  flex: 1;
+app-pie-chart,
+app-collection-value-chart,
+article:not(.pair) app-stats-chart {
+  flex: 1 0 auto;
 }
 app-stats-chart {
-  margin-top: auto;
+  display: flex;
+  flex-direction: column;
 }
 .insight-label {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 4px var(--space-2);
+  strong {
+    margin-inline-start: auto;
+  }
 }
 strong {
   font-variant-numeric: tabular-nums;
@@ -79,11 +95,11 @@ strong {
   height: 6px;
   border-radius: 4px;
   background: var(--bg-raised);
-  margin-top: var(--space-2);
+  margin-top: 4px;
   overflow: hidden;
   div {
     height: 100%;
-    background: var(--chart-bar);
+    background: var(--money-fill, var(--chart-bar));
   }
   .negative {
     background: var(--value-down);

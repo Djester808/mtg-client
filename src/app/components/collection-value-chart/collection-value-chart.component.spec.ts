@@ -47,12 +47,13 @@ describe('CollectionValueChartComponent', () => {
     localStorage.clear();
   });
 
-  it('asks for the last 90 days and labels the latest total at the line end', () => {
+  it('asks for the last 90 days and labels the latest recorded total above the line', () => {
     expectDays(90).flush(rows);
     fixture.detectChanges();
 
     expect(el().querySelector('svg[aria-label="Collection value over time"]')).not.toBeNull();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
+    expect(el().querySelector('svg .chart-end-label text')).toBeNull();
     expect(radioStates(range())).toEqual(checkedAt(1, 3));
   });
 
@@ -98,7 +99,7 @@ describe('CollectionValueChartComponent', () => {
     rangeButton('90D').click();
     fixture.detectChanges();
     http.expectNone(url + '?days=90');
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
     expect(text()).not.toContain('One day recorded.');
   });
 
@@ -137,7 +138,7 @@ describe('CollectionValueChartComponent', () => {
     expectDays(90).flush(rows);
     fixture.detectChanges();
     expect(el().querySelector('[role="alert"]')).toBeNull();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
   });
 
   it('shows no money while the owner hides collection value', () => {
