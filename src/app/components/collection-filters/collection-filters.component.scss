@@ -241,6 +241,9 @@ small {
   // Room for the focus ring inside the panning box, given back to the row.
   padding: 4px;
   margin: -4px;
+  // The edge with more tokens past it fades (the shared treatment, `appScrollEdges` sets the
+  // classes), so the rail reads as more row and not as a clipped control (MtgEngine#461).
+  @include scroll-edge-fade;
 }
 .filter-tokens button {
   // The shared control height: 36 px with a mouse, 44 px on touch and on a phone-width screen
