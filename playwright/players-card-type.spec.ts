@@ -4,6 +4,7 @@ import {
   expect,
   fonts,
   openRoute,
+  readInk,
   routeFixtures,
   sweep,
   test,
@@ -61,99 +62,6 @@ const PLAYERS = [
   },
 ];
 
-interface TextNode {
-  /** "div.pl-tagline: Winter Orb is a…", for the message. */
-  who: string;
-  inCard: boolean;
-  ratio: number;
-  px: number;
-  family: string;
-}
-
-/**
- * Every text node under the Players page: its contrast against what is behind it, its computed
- * size and its face. The ink is the computed colour at the opacity left above it, laid over the
- * element's own background and each background above it, down to the page.
- */
-function measureText(page: Page): Promise<{ nodes: TextNode[]; tokens: string[] }> {
-  return page.evaluate(() => {
-    const parse = (c: string) => {
-      const m = c.match(/[\d.]+/g)!.map(Number);
-      return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
-    };
-    const over = (top: ReturnType<typeof parse>, under: ReturnType<typeof parse>) => ({
-      r: top.r * top.a + under.r * (1 - top.a),
-      g: top.g * top.a + under.g * (1 - top.a),
-      b: top.b * top.a + under.b * (1 - top.a),
-      a: 1,
-    });
-    const lum = ({ r, g, b }: { r: number; g: number; b: number }) => {
-      const [lr, lg, lb] = [r, g, b].map((v) => {
-        const s = v / 255;
-        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-      });
-      return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-    };
-    const contrast = (a: ReturnType<typeof parse>, b: ReturnType<typeof parse>) => {
-      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-      return (hi + 0.05) / (lo + 0.05);
-    };
-    const family = (el: Element) => getComputedStyle(el).fontFamily.replace(/["']/g, '');
-    const probe = (token: string) => {
-      const el = document.createElement('span');
-      el.style.fontFamily = `var(${token})`;
-      document.documentElement.append(el);
-      const used = family(el);
-      el.remove();
-      return used;
-    };
-
-    const host = document.querySelector('app-players-list')!;
-    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-    const nodes: TextNode[] = [];
-    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
-      const text = t.textContent!.trim();
-      const el = t.parentElement!;
-      if (!text || getComputedStyle(el).visibility === 'hidden') continue;
-      // The avatar's initial is aria-hidden and sized to its avatar, not to the text setting; its
-      // contrast is MtgEngine#727.
-      if (el.closest('[aria-hidden="true"]')) continue;
-      const box = el.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0) continue;
-      let opacity = 1;
-      const stack: ReturnType<typeof parse>[] = [];
-      for (let n: Element | null = el; n; n = n.parentElement) {
-        const css = getComputedStyle(n);
-        opacity *= parseFloat(css.opacity);
-        const bg = parse(css.backgroundColor);
-        if (bg.a > 0) stack.push(bg);
-        // The checked Sort option is drawn over the sliding thumb, a sibling and not an ancestor.
-        const thumb =
-          n.getAttribute('role') === 'radio' && n.getAttribute('aria-checked') === 'true'
-            ? n.parentElement!.querySelector('.ctl-seg-thumb')
-            : null;
-        if (thumb) {
-          const tb = parse(getComputedStyle(thumb).backgroundColor);
-          if (tb.a > 0) stack.push(tb);
-        }
-      }
-      // The root's canvas is the colour behind everything; opaque, so the stack ends there.
-      let back = parse('rgb(0 0 0)');
-      for (const layer of stack.reverse()) back = over(layer, back);
-      const ink = parse(getComputedStyle(el).color);
-      const drawn = over({ ...ink, a: ink.a * opacity }, back);
-      nodes.push({
-        who: `${el.tagName.toLowerCase()}.${el.className}: ${text.slice(0, 24)}`,
-        inCard: !!el.closest('.pl-card'),
-        ratio: contrast(drawn, back),
-        px: parseFloat(getComputedStyle(el).fontSize),
-        family: family(el),
-      });
-    }
-    return { nodes, tokens: [probe('--font-body'), probe('--font-display')] };
-  });
-}
-
 async function openPlayers(page: Page, context: Parameters<typeof openRoute>[1]) {
   await routeFixtures(page);
   await page.route('**/api/users', (r) => r.fulfill({ json: PLAYERS }));
@@ -179,24 +87,32 @@ for (const forced of [false, true]) {
       height: 667,
       scales: [1, 2],
       each: async ({ where, scale }) => {
-        const { nodes, tokens } = await measureText(page);
-        expect(nodes.filter((n) => n.inCard).length, `card text nodes at ${where}`).toBeGreaterThan(
-          8,
-        );
-        for (const n of nodes) {
+        // The avatar's initial is aria-hidden and sized to its avatar, not to the text setting; its
+        // contrast is MtgEngine#727.
+        const texts = async (scope: string) => {
+          const { inks, unread } = await readInk(page, scope, { skip: ['[aria-hidden="true"]'] });
+          expect(unread, `${where}: drawn over a picture nobody measured`).toEqual([]);
+          return inks.filter((i) => i.what.startsWith('text'));
+        };
+        for (const n of await texts('app-players-list')) {
           if (n.ratio < TEXT_MIN_RATIO)
             failures.push(
-              `${where}: ${n.who} is ${n.ratio.toFixed(2)}:1, under ${TEXT_MIN_RATIO}:1`,
+              `${where}: ${n.what} "${n.text}" is ${n.ratio.toFixed(2)}:1, under ${TEXT_MIN_RATIO}:1`,
             );
           if (n.px + 0.01 < TYPE_MIN_PX)
-            failures.push(`${where}: ${n.who} is ${n.px} px, under ${TYPE_MIN_PX} px`);
+            failures.push(`${where}: ${n.what} "${n.text}" is ${n.px} px, under ${TYPE_MIN_PX} px`);
+        }
+        const inCard = await texts('.pl-card');
+        expect(inCard.length, `card texts at ${where}`).toBeGreaterThan(8);
+        for (const n of inCard) {
           // The card's text follows the reader's text size: never under the floor times it.
-          if (n.inCard && n.px + 0.01 < TYPE_MIN_PX * (scale ?? 1))
+          if (n.px + 0.01 < TYPE_MIN_PX * scale!)
             failures.push(
-              `${where}: ${n.who} is ${n.px} px, under ${TYPE_MIN_PX * (scale ?? 1)} px at this text size`,
+              `${where}: ${n.what} "${n.text}" is ${n.px} px, under ${TYPE_MIN_PX * scale!} px at this text size`,
             );
-          if (n.inCard && !tokens.includes(n.family))
-            failures.push(`${where}: ${n.who} draws "${n.family}", not a font token (${tokens})`);
+          // Both font tokens draw this face here (`fonts` checks it), so any other is a literal.
+          if (n.family !== 'DejaVu Sans')
+            failures.push(`${where}: ${n.what} "${n.text}" draws "${n.family}", not a font token`);
         }
         await capture(
           page,

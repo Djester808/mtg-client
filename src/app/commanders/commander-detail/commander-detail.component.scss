@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/layers';
 
 .commander-detail-page {
@@ -125,7 +126,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.35);
+  // The card under it can be white; at 35% the glyph read 2:1 on it.
+  background: var(--scrim-60);
   opacity: 0;
   transition: opacity 0.2s;
   font-size: calc(28px * var(--text-scale, 1));
@@ -143,7 +145,8 @@
   align-items: center;
   justify-content: center;
   font-size: 4rem;
-  color: var(--accent-text);
+  // An initial stands in for a missing picture: readable, and quieter than the name beside it.
+  color: var(--text-dim);
 }
 
 // ── Hero info ────────────────────────────────────────────────────────────────
@@ -215,13 +218,6 @@
   }
 }
 
-.cd-mana-cost {
-  font-size: 0.8rem;
-  color: var(--text-dim);
-  font-family: monospace;
-  margin-left: 4px;
-}
-
 .cd-stats-row {
   display: flex;
   gap: 28px;
@@ -259,7 +255,8 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  background: rgba(255, 255, 255, 0.06);
+  // Darker than the hero, not lighter: over pale art a white wash took the count to 4.3:1.
+  background: var(--scrim-30);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 20px;
   font-size: 0.75rem;
@@ -430,6 +427,7 @@
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
   overflow: hidden;
+  text-decoration: none;
   transition:
     border-color 0.15s,
     transform 0.15s;
@@ -461,7 +459,7 @@
   align-items: center;
   justify-content: center;
   font-size: 2.5rem;
-  color: var(--accent-text);
+  color: var(--text-dim);
 }
 
 .suggest-card-info {
@@ -713,10 +711,6 @@
   color: var(--text-dim);
 }
 
-.cd-mana {
-  color: var(--accent-text);
-}
-
 .cd-card-stats {
   display: flex;
   flex-direction: column;
@@ -928,27 +922,7 @@
     background: rgba(184, 0, 224, 0.15);
     border-color: rgba(184, 0, 224, 0.45);
     color: var(--accent-text);
-  }
-
-  &.bracket-1.active {
-    background: rgba(160, 160, 160, 0.15);
-    border-color: rgba(160, 160, 160, 0.4);
-    color: #a0a0a0;
-  }
-  &.bracket-2.active {
-    background: rgba(76, 168, 76, 0.15);
-    border-color: rgba(76, 168, 76, 0.4);
-    color: #4ca84c;
-  }
-  &.bracket-3.active {
-    background: rgba(76, 128, 201, 0.15);
-    border-color: rgba(76, 128, 201, 0.4);
-    color: #6e9fe0;
-  }
-  &.bracket-4.active {
-    background: rgba(168, 76, 168, 0.15);
-    border-color: rgba(168, 76, 168, 0.4);
-    color: #c870c8;
+    @include bracket-ink;
   }
 }
 
@@ -1011,7 +985,7 @@
   justify-content: center;
   font-size: 1.2rem;
   font-weight: 700;
-  color: var(--accent-text);
+  color: var(--text-dim);
 }
 
 .cd-deck-info {
@@ -1038,23 +1012,8 @@
   border-radius: 4px;
   white-space: nowrap;
   flex-shrink: 0;
-
-  &.bracket-1 {
-    background: rgba(160, 160, 160, 0.15);
-    color: #a0a0a0;
-  }
-  &.bracket-2 {
-    background: rgba(76, 168, 76, 0.15);
-    color: #4ca84c;
-  }
-  &.bracket-3 {
-    background: rgba(76, 128, 201, 0.15);
-    color: #6e9fe0;
-  }
-  &.bracket-4 {
-    background: rgba(168, 76, 168, 0.15);
-    color: #c870c8;
-  }
+  border: 1px solid transparent;
+  @include bracket-ink;
 }
 
 .cd-deck-meta {
@@ -1087,6 +1046,7 @@
   background: rgba(184, 0, 224, 0.1);
   border: 1px solid rgba(184, 0, 224, 0.2);
   border-radius: 10px;
-  color: var(--accent-text);
+  // As the hero's tags: in the accent, three pink tags on every row outshone the deck's name.
+  color: var(--text-secondary);
   text-transform: capitalize;
 }

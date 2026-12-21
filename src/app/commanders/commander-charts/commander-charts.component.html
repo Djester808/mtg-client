@@ -36,8 +36,9 @@
       <div class="bar-chart" *ngIf="curveMode === 'bar-v'">
         <div class="bar-chart-bars">
           <div class="bar-col" *ngFor="let d of manaCurveData">
-            <div class="bar-fill" [style.height]="barHeight(d.value, manaCurveMax) + '%'">
+            <div class="bar-track">
               <span class="bar-value">{{ d.value }}</span>
+              <div class="bar-fill" [style.height]="barHeight(d.value, manaCurveMax) + '%'"></div>
             </div>
             <div class="bar-label">{{ d.name }}</div>
           </div>

@@ -6,6 +6,7 @@ import {
   capture,
   DIALOG_NAMES,
   expect,
+  faintInks,
   fonts,
   LIFE_TABLE,
   noClippedControls,
@@ -15,6 +16,7 @@ import {
   openEveryDialog,
   openRoute,
   openScreen,
+  readInk,
   resize,
   seedTable,
   settle,
@@ -207,6 +209,65 @@ test.describe('helpers', () => {
       if (was === undefined) delete process.env['CAPTURE_DIR'];
       else process.env['CAPTURE_DIR'] = was;
     }
+  });
+
+  test('readInk composites each ink over what is behind it, through opacity, gradients, a picture and the segmented thumb, and names what it could not read', async ({
+    page,
+  }) => {
+    // #777 on white is 4.48:1 and #767676 is 4.54:1: the two greys either side of AA.
+    const grey = 'color: rgb(119, 119, 119)';
+    await page.setContent(`
+      <body style="margin: 0; background: #fff; font: 16px/1 sans-serif">
+      <main>
+        <p id="under" style="${grey}">under</p>
+        <p id="passes" style="color: #767676">passes</p>
+        <p id="large" style="${grey}; font-size: 24px">large</p>
+        <p id="bold" style="${grey}; font: bold 19px/1 sans-serif">bold</p>
+        <div style="opacity: 0.5"><p id="faded" style="color: #000">faded</p></div>
+        <div style="background: rgba(0, 0, 0, 0.5)"><p id="wash" style="color: #fff">wash</p></div>
+        <p id="gradient" style="background: linear-gradient(#000, #fff); color: #000">gradient</p>
+        <div class="hero" style="position: relative; background: #000">
+          <div class="art" style="position: absolute; inset: 0; opacity: 0.5"></div>
+          <p id="hero" style="position: relative; color: #fff">hero</p>
+        </div>
+        <div role="radiogroup" style="background: #fff">
+          <span class="ctl-seg-thumb" style="background: #000"></span>
+          <button role="radio" aria-checked="true" id="chosen" style="background: none; color: #fff">chosen</button>
+        </div>
+        <i class="bi bi-x" id="icon" style="display: block; width: 9px; height: 9px; ${grey}"></i>
+        <input id="field" placeholder="find" style="background: #fff" />
+        <style>#field::placeholder { color: #fff }</style>
+        <p id="photo" style="background: url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)">photo</p>
+        <p style="visibility: hidden">hidden</p><p style="opacity: 0">clear</p>
+        <p class="skipped" style="color: #fff">skipped</p>
+      </main>`);
+    const { inks, unread } = await readInk(page, 'main', {
+      skip: ['.skipped'],
+      pictures: [{ host: '.hero', layer: '.art', grey: 255 }],
+    });
+    expect(
+      inks.map((i) => [i.text || i.what, Math.round(i.ratio * 100) / 100, i.need]),
+      'text, contrast, and the contrast it needs',
+    ).toEqual([
+      ['under', 4.48, 4.5],
+      ['passes', 4.54, 4.5],
+      ['large', 4.48, 3],
+      ['bold', 4.48, 3],
+      // Black at half strength on white draws a mid grey; white on a half black wash the same.
+      ['faded', 3.98, 4.5],
+      ['wash', 3.98, 4.5],
+      // Held to the stop it reads worst on: black on black.
+      ['gradient', 1, 4.5],
+      ['hero', 3.98, 4.5],
+      ['chosen', 21, 4.5],
+      ['icon i.bi.bi-x', 4.48, 3],
+      ['find', 1, 4.5],
+    ]);
+    expect(unread).toEqual(['text p "photo"']);
+    expect(
+      faintInks(inks).map((f) => f.match(/"(.*)"/)![1]),
+      'worst first',
+    ).toEqual(['gradient', 'find', 'faded', 'wash', 'hero', 'under']);
   });
 
   test('noHorizontalScroll fails a document or shell wider than the screen and passes one that fits', async ({

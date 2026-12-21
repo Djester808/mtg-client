@@ -130,18 +130,29 @@
   flex-direction: column;
   align-items: center;
   height: 100%;
+}
+
+// What the label leaves of the column, less the count's line at the top: every bar is a share of
+// that one height, and its count stands on it. Inside the bar no ink held 4.5:1 from its light
+// end to its dark one, and a 4 px bar could not hold a figure at all.
+.bar-track {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding-top: calc(0.65rem + 4px);
+  display: flex;
+  flex-direction: column;
   justify-content: flex-end;
+  align-items: center;
 }
 
 .bar-fill {
+  flex: none;
   width: 100%;
   min-height: 4px;
   background: linear-gradient(180deg, #df80f5, #b800e0);
   border-radius: 4px 4px 0 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 4px;
   transition: height 0.4s ease;
 }
 
@@ -149,12 +160,8 @@
   font-size: 0.65rem;
   font-weight: 700;
   color: var(--text-primary);
-  // The bar behind it runs light to dark, so no ink holds 4.5:1 across it: the figure sits on a
-  // void chip of its own.
-  background: var(--bg-void);
-  padding: 2px 3px;
-  border-radius: 3px;
   line-height: 1;
+  padding-bottom: 4px;
 }
 
 .bar-label {
@@ -405,7 +412,7 @@
   justify-content: center;
   font-size: 1.2rem;
   font-weight: 700;
-  color: var(--accent-text);
+  color: var(--text-dim);
 }
 
 .similar-info {

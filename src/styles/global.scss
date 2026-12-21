@@ -244,6 +244,20 @@
   // The suggestion score chips: amber for a middling score, green for a high one, at 15%.
   --score-mid-tint: rgb(250 204 21 / 15%);
   --score-high-tint: rgb(74 222 128 / 15%);
+  // A deck's bracket, 1 to 4: its ink, edge and fill on every screen (the `bracket-ink` mixin,
+  // MtgEngine#739). Each ink reads at 6:1 or better on its fill, on the page and on a panel.
+  --bracket-1: #4ade80;
+  --bracket-1-edge: rgb(74 222 128 / 30%);
+  --bracket-1-tint: rgb(74 222 128 / 7%);
+  --bracket-2: #38bdf8;
+  --bracket-2-edge: rgb(56 189 248 / 30%);
+  --bracket-2-tint: rgb(56 189 248 / 7%);
+  --bracket-3: var(--accent-text);
+  --bracket-3-edge: rgb(184 0 224 / 35%);
+  --bracket-3-tint: rgb(184 0 224 / 9%);
+  --bracket-4: #fb923c;
+  --bracket-4-edge: rgb(251 146 60 / 40%);
+  --bracket-4-tint: rgb(251 146 60 / 9%);
   // --text-primary (#f0e8d8) at 85%: a glyph laid over art. At 1.5%: a page's faint ruling.
   --text-on-art: rgb(240 232 216 / 85%);
   --grid-line: rgb(240 232 216 / 1.5%);
@@ -5789,26 +5803,7 @@ app-deck-detail {
       outline-offset: 2px;
     }
 
-    &.bracket-1 {
-      color: #4ade80;
-      border-color: rgba(74, 222, 128, 0.3);
-      background: rgba(74, 222, 128, 0.07);
-    }
-    &.bracket-2 {
-      color: #38bdf8;
-      border-color: rgba(56, 189, 248, 0.3);
-      background: rgba(56, 189, 248, 0.07);
-    }
-    &.bracket-3 {
-      color: var(--accent-text);
-      border-color: rgba(184, 0, 224, 0.35);
-      background: rgba(184, 0, 224, 0.09);
-    }
-    &.bracket-4 {
-      color: #fb923c;
-      border-color: rgba(251, 146, 60, 0.4);
-      background: rgba(251, 146, 60, 0.09);
-    }
+    @include bracket-ink;
   }
 
   .bracket-info-overlay {
