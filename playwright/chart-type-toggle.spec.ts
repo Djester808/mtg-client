@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ctlHeight } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 
@@ -36,9 +37,8 @@ test('every toggle is a named radio group of control-height options, one checked
 }, info) => {
   await openRoute(page, context, route);
   await openStats(page);
-  // 44 px on touch or at phone width (below $bp-phone, 640 px), 36 px with a mouse.
   const { hasTouch, viewport } = info.project.use;
-  const want = hasTouch || (viewport?.width ?? 1280) < 640 ? 44 : 36;
+  const want = ctlHeight(hasTouch, viewport?.width ?? 1280);
 
   const count = await sections(page).count();
   expect(count, 'sections with a chart switch').toBeGreaterThan(0);
