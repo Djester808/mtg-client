@@ -35,6 +35,14 @@
   }
 }
 
+// A text mark in the icon's slot (a finish's ✦): one width for every row, so the labels keep
+// one left edge whether a row has a mark or not.
+.menu-glyph {
+  flex: none;
+  width: 1em;
+  text-align: center;
+}
+
 // The shared row tints on :hover everywhere; on a touch screen :hover sticks to the last
 // row tapped, so a touch screen gets the resting colours back.
 @include touch {

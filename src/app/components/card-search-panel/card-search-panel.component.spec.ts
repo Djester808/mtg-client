@@ -2,11 +2,15 @@ import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/comm
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { provideMockStore } from '@ngrx/store/testing';
+import { Action } from '@ngrx/store';
+import { Actions } from '@ngrx/effects';
+import { CollectionActions } from '../../store/collection/collection.actions';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
-import { Observable, of, Subject, throwError } from 'rxjs';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { tap } from 'rxjs/operators';
 import {
   CardSearchPanelComponent,
@@ -75,14 +79,21 @@ function makePrinting(scryfallId: string, setCode = 'lea'): PrintingDto {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-function buildModule(gameApi: jasmine.SpyObj<CardApiService>, printings: PrintingsStub) {
+function buildModule(
+  gameApi: jasmine.SpyObj<CardApiService>,
+  printings: PrintingsStub,
+  answers: Observable<Action> = NEVER,
+) {
   return TestBed.configureTestingModule({
     imports: [CardSearchPanelComponent, CommonModule, ReactiveFormsModule, FormsModule],
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
+      provideNoopAnimations(),
       { provide: CardApiService, useValue: gameApi },
       { provide: PrintingsService, useValue: printings },
+      // The store's answers to a collection's writes (MtgEngine#637).
+      { provide: Actions, useValue: new Actions(answers) },
     ],
   })
     .overrideComponent(CardSearchPanelComponent, {
@@ -125,7 +136,7 @@ describe('CardSearchPanelComponent — search flags (state)', () => {
     component.searchSelectedScryfallId.set('o', 'p');
     component.addLanguage = 'ja';
     const emit = spyOn(component.cardAdd, 'emit');
-    component.addCard(makeCard({ oracleId: 'o' }), undefined, false, true);
+    component.addCard(makeCard({ oracleId: 'o' }), undefined, 'etched');
     expect(emit).toHaveBeenCalledWith(
       jasmine.objectContaining({ etched: true, foil: false, language: 'ja', scryfallId: 'p' }),
     );
@@ -569,61 +580,81 @@ describe('CardSearchPanelComponent — addCard', () => {
 
 // ── Preview modal — add / decrement ─────────────────────────────────────────
 
-describe('CardSearchPanelComponent — addPreviewNormal / addPreviewFoil', () => {
+describe('CardSearchPanelComponent — the preview modal’s finish counter (MtgEngine#637)', () => {
   let component: CardSearchPanelComponent;
 
   beforeEach(async () => {
     const { gameApi, printings } = makeSpies();
     await buildModule(gameApi, printings);
     component = TestBed.createComponent(CardSearchPanelComponent).componentInstance;
+    component.collectionId = 'col-1';
     component.previewCard = makeCard({ oracleId: 'oracle-p' });
     component.previewScryfallId = 'scry-p';
   });
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('addPreviewNormal emits cardAdd with foil:false', () => {
-    const emitted: { oracleId: string; scryfallId: string; foil?: boolean }[] = [];
+  type Add = { oracleId: string; scryfallId: string; foil?: boolean; etched?: boolean };
+
+  it('a + adds one copy of that finish of the printing on view', () => {
+    const emitted: Add[] = [];
     component.cardAdd.subscribe((e) => emitted.push(e));
-
-    component.addPreviewNormal();
-
-    expect(emitted.length).toBe(1);
-    expect(emitted[0].foil).toBeFalse();
-    expect(emitted[0].oracleId).toBe('oracle-p');
-    expect(emitted[0].scryfallId).toBe('scry-p');
+    component.changePreviewFinish({ finish: 'nonfoil', delta: 1 });
+    component.changePreviewFinish({ finish: 'foil', delta: 1 });
+    component.changePreviewFinish({ finish: 'etched', delta: 1 });
+    expect(
+      emitted.map(({ oracleId, scryfallId, foil, etched }) => ({
+        oracleId,
+        scryfallId,
+        foil,
+        etched,
+      })),
+    ).toEqual([
+      { oracleId: 'oracle-p', scryfallId: 'scry-p', foil: false, etched: undefined },
+      { oracleId: 'oracle-p', scryfallId: 'scry-p', foil: true, etched: undefined },
+      { oracleId: 'oracle-p', scryfallId: 'scry-p', foil: false, etched: true },
+    ]);
   });
 
-  it('addPreviewFoil emits cardAdd with foil:true', () => {
-    const emitted: { oracleId: string; scryfallId: string; foil?: boolean }[] = [];
-    component.cardAdd.subscribe((e) => emitted.push(e));
-
-    component.addPreviewFoil();
-
-    expect(emitted.length).toBe(1);
-    expect(emitted[0].foil).toBeTrue();
-    expect(emitted[0].oracleId).toBe('oracle-p');
-    expect(emitted[0].scryfallId).toBe('scry-p');
+  it('a − takes one copy of that finish of the printing and language on view', () => {
+    const emitted: unknown[] = [];
+    component.copyDecrement.subscribe((e) => emitted.push(e));
+    component.addLanguage = 'ja';
+    component.changePreviewFinish({ finish: 'etched', delta: -1 });
+    expect(emitted).toEqual([
+      { oracleId: 'oracle-p', scryfallId: 'scry-p', language: 'ja', finish: 'etched' },
+    ]);
   });
 
-  it('addPreviewNormal does not emit when previewCard is null', () => {
+  it('does nothing with no card on view', () => {
     component.previewCard = null;
-    let emitted = false;
-    component.cardAdd.subscribe(() => (emitted = true));
-
-    component.addPreviewNormal();
-
-    expect(emitted).toBeFalse();
+    let emitted = 0;
+    component.cardAdd.subscribe(() => emitted++);
+    component.copyDecrement.subscribe(() => emitted++);
+    component.changePreviewFinish({ finish: 'foil', delta: 1 });
+    component.changePreviewFinish({ finish: 'foil', delta: -1 });
+    expect(emitted).toBe(0);
   });
 
-  it('addPreviewFoil does not emit when previewScryfallId is null', () => {
+  it('adds nothing while no printing is known', () => {
     component.previewScryfallId = null;
     let emitted = false;
     component.cardAdd.subscribe(() => (emitted = true));
-
-    component.addPreviewFoil();
-
+    component.changePreviewFinish({ finish: 'foil', delta: 1 });
     expect(emitted).toBeFalse();
+  });
+
+  it('a collection’s add, with no finish named, waits busy on a regular copy', () => {
+    component.addPreviewCard();
+    expect(component.counterBusy('oracle-p', 'scry-p')).toEqual(['nonfoil']);
+  });
+
+  it('the deck’s add still adds a regular copy', () => {
+    component.collectionId = null;
+    const emitted: Add[] = [];
+    component.cardAdd.subscribe((e) => emitted.push(e));
+    component.addPreviewCard();
+    expect(emitted.map((e) => [e.foil, e.etched])).toEqual([[false, undefined]]);
   });
 });
 
@@ -699,56 +730,209 @@ describe('CardSearchPanelComponent — search history', () => {
   });
 });
 
-describe('CardSearchPanelComponent — decrementPreviewNormal / decrementPreviewFoil', () => {
+describe('CardSearchPanelComponent — a result’s finish counter (MtgEngine#637)', () => {
   let component: CardSearchPanelComponent;
+  let printings: PrintingsStub;
+  const answers = new Subject<Action>();
+  const SIGNET = 'oracle-signet';
+  const signet = makeCard({ oracleId: SIGNET, name: 'Arcane Signet' });
+  const row = (over: Partial<CollectionCardDto> = {}): CollectionCardDto => ({
+    id: 'row-1',
+    oracleId: SIGNET,
+    scryfallId: 'sld-589',
+    language: 'en',
+    quantity: 2,
+    quantityFoil: 0,
+    quantityEtched: 1,
+    notes: null,
+    addedAt: '',
+    cardDetails: null,
+    ...over,
+  });
 
   beforeEach(async () => {
-    const { gameApi, printings } = makeSpies();
-    await buildModule(gameApi, printings);
+    const spies = makeSpies();
+    printings = spies.printings;
+    await buildModule(spies.gameApi, printings, answers);
     component = TestBed.createComponent(CardSearchPanelComponent).componentInstance;
-    component.previewCard = makeCard({ oracleId: 'oracle-p' });
-    component.previewScryfallId = 'scry-p';
+    component.collectionId = 'col-1';
+    printings.seed(SIGNET, [
+      { ...makePrinting('sld-589', 'sld'), finishes: ['nonfoil', 'foil', 'etched'] },
+      { ...makePrinting('fdc-1', 'fdc'), finishes: ['nonfoil'] },
+    ]);
+    component.searchSelectedScryfallId.set(SIGNET, 'sld-589');
   });
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('decrementPreviewNormal emits cardDecrementNormal with the preview oracleId', () => {
-    const emitted: string[] = [];
-    component.cardDecrementNormal.subscribe((id) => emitted.push(id));
-
-    component.decrementPreviewNormal();
-
-    expect(emitted).toEqual(['oracle-p']);
+  it('counts the copies of the printing on view, in the finishes it comes in', () => {
+    component.ownedCards = [row(), row({ id: 'row-2', scryfallId: 'fdc-1', quantityEtched: 0 })];
+    expect(component.counterRow(SIGNET)).toEqual(jasmine.objectContaining({ id: 'row-1' }));
+    expect(component.counterFinishes(SIGNET)).toEqual(['nonfoil', 'foil', 'etched']);
+    expect(component.counterFinishes(SIGNET, 'fdc-1')).toEqual(['nonfoil']);
+    expect(component.counterBusy(SIGNET)).toEqual([]);
   });
 
-  it('decrementPreviewFoil emits cardDecrementFoil with the preview oracleId', () => {
-    const emitted: string[] = [];
-    component.cardDecrementFoil.subscribe((id) => emitted.push(id));
-
-    component.decrementPreviewFoil();
-
-    expect(emitted).toEqual(['oracle-p']);
+  it('offers every finish while the printings have not loaded', () => {
+    expect(component.counterFinishes('oracle-unknown')).toBeNull();
+    expect(component.counterRow('oracle-unknown')).toBeNull();
+    expect(component.counterFinishes(SIGNET, 'not-loaded')).toBeNull();
   });
 
-  it('decrementPreviewNormal does not emit when previewCard is null', () => {
-    component.previewCard = null;
-    let emitted = false;
-    component.cardDecrementNormal.subscribe(() => (emitted = true));
-
-    component.decrementPreviewNormal();
-
-    expect(emitted).toBeFalse();
+  it('adds a regular copy by default and a foil copy when asked', () => {
+    const adds: { foil?: boolean; etched?: boolean }[] = [];
+    component.cardAdd.subscribe((e) => adds.push(e));
+    component.addCard(signet);
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    expect(adds.map((a) => [a.foil, a.etched])).toEqual([
+      [false, undefined],
+      [true, undefined],
+    ]);
+    expect(component.counterBusy(SIGNET)).toEqual(['nonfoil', 'foil']);
   });
 
-  it('decrementPreviewFoil does not emit when previewCard is null', () => {
-    component.previewCard = null;
-    let emitted = false;
-    component.cardDecrementFoil.subscribe(() => (emitted = true));
-
-    component.decrementPreviewFoil();
-
-    expect(emitted).toBeFalse();
+  it('adds a card’s only printing when none is picked, and none of many', () => {
+    const adds: string[] = [];
+    component.cardAdd.subscribe((e) => adds.push(e.scryfallId));
+    printings.seed('oracle-one', [{ ...makePrinting('one-1', 'one'), finishes: ['foil'] }]);
+    printings.seed('oracle-two', [makePrinting('two-1', 'two'), makePrinting('two-2', 'two')]);
+    component.addCard(makeCard({ oracleId: 'oracle-one' }));
+    component.addCard(makeCard({ oracleId: 'oracle-two' }));
+    expect(adds).toEqual(['one-1']);
+    expect(component.counterFinishes('oracle-one')).toEqual(['foil']);
   });
+
+  it('hears each answer once when the collection is set again', () => {
+    component.collectionId = 'col-1';
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    component.changeFinish(signet, { finish: 'etched', delta: 1 });
+    answers.next(CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'no' }));
+    expect(component.counterBusy(SIGNET)).toEqual(['etched']);
+  });
+
+  it('adds an etched copy through the panel’s add and takes one through the host', () => {
+    const adds: { foil?: boolean; etched?: boolean; scryfallId: string }[] = [];
+    const takes: unknown[] = [];
+    component.cardAdd.subscribe((e) => adds.push(e));
+    component.copyDecrement.subscribe((e) => takes.push(e));
+    component.changeFinish(signet, { finish: 'etched', delta: 1 });
+    component.changeFinish(signet, { finish: 'etched', delta: -1 });
+    expect(adds.map((a) => [a.scryfallId, a.foil, a.etched])).toEqual([['sld-589', false, true]]);
+    expect(takes).toEqual([
+      { oracleId: SIGNET, scryfallId: 'sld-589', language: 'en', finish: 'etched' },
+    ]);
+  });
+
+  it('shows a first copy busy on a stand-in row until the server answers', () => {
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    expect(component.counterRow(SIGNET)).toEqual({
+      quantity: 0,
+      quantityFoil: 1,
+      quantityEtched: 0,
+    });
+    expect(component.counterBusy(SIGNET)).toEqual(['foil']);
+    // The same answer on every check, so the counter sees no change between them.
+    expect(component.counterRow(SIGNET)).toBe(component.counterRow(SIGNET));
+    expect(component.counterBusy(SIGNET)).toBe(component.counterBusy(SIGNET));
+    // Another printing, another language, another card: none of them waits.
+    expect(component.counterBusy(SIGNET, 'fdc-1')).toEqual([]);
+    component.addLanguage = 'ja';
+    expect(component.counterBusy(SIGNET)).toEqual([]);
+    component.addLanguage = 'en';
+    answers.next(
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card: row(), summary: null }),
+    );
+    expect(component.counterBusy(SIGNET)).toEqual([]);
+    expect(component.counterRow(SIGNET)).toBeNull();
+  });
+
+  it('keeps a busy row for an add the page already holds a row for no longer', () => {
+    component.ownedCards = [row()];
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    expect(component.counterBusy(SIGNET)).toEqual([]);
+    expect(component.counterRow(SIGNET)).toEqual(jasmine.objectContaining({ id: 'row-1' }));
+  });
+
+  it('ends the oldest wait when an add is refused, and waits on the rest', () => {
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    component.changeFinish(signet, { finish: 'etched', delta: 1 });
+    expect(component.counterBusy(SIGNET)).toEqual(['foil', 'etched']);
+    answers.next(CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'no' }));
+    expect(component.counterBusy(SIGNET)).toEqual(['etched']);
+    expect(component.counterRow(SIGNET)).toEqual({
+      quantity: 0,
+      quantityFoil: 0,
+      quantityEtched: 1,
+    });
+  });
+
+  it('ends the wait of the add the answer is for', () => {
+    component.searchSelectedScryfallId.set(SIGNET, 'fdc-1');
+    component.changeFinish(signet, { finish: 'nonfoil', delta: 1 });
+    component.searchSelectedScryfallId.set(SIGNET, 'sld-589');
+    component.changeFinish(signet, { finish: 'etched', delta: 1 });
+    answers.next(
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card: row(), summary: null }),
+    );
+    expect(component.counterBusy(SIGNET)).toEqual([]);
+    expect(component.counterBusy(SIGNET, 'fdc-1')).toEqual(['nonfoil']);
+  });
+
+  it('ignores another collection’s answers', () => {
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    answers.next(CollectionActions.addCardFailure({ collectionId: 'col-2', error: 'no' }));
+    expect(component.counterBusy(SIGNET)).toEqual(['foil']);
+  });
+
+  it('sends no add and waits on nothing outside a collection', () => {
+    component.collectionId = null;
+    component.changeFinish(signet, { finish: 'foil', delta: 1 });
+    expect(component.counterBusy(SIGNET)).toEqual([]);
+  });
+
+  it('takes the server’s word on a row the page does not hold', () => {
+    const lookup = TestBed.inject(HttpTestingController);
+    component.ownedCards = [];
+    lookupReturns(lookup, [row()]);
+    answers.next(
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: row({ quantityEtched: 0 }),
+        summary: null,
+      }),
+    );
+    expect(component.counterRow(SIGNET)).toEqual(jasmine.objectContaining({ quantityEtched: 0 }));
+    answers.next(
+      CollectionActions.removeCardSuccess({
+        collectionId: 'col-1',
+        cardId: 'row-1',
+        summary: null,
+      }),
+    );
+    expect(component.counterRow(SIGNET)).toBeNull();
+  });
+
+  it('leaves a row the page holds to the page', () => {
+    const lookup = TestBed.inject(HttpTestingController);
+    component.ownedCards = [row({ id: 'other', oracleId: 'oracle-other' })];
+    lookupReturns(lookup, [row()]);
+    component.ownedCards = [row({ id: 'other', oracleId: 'oracle-other' }), row()];
+    answers.next(
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: row({ quantityEtched: 5 }),
+        summary: null,
+      }),
+    );
+    expect(component.counterRow(SIGNET)).toEqual(jasmine.objectContaining({ quantityEtched: 1 }));
+  });
+
+  /** The results' ownership read answers with `rows` (the panel reads rows from every page). */
+  function lookupReturns(lookup: HttpTestingController, rows: CollectionCardDto[]): void {
+    component.results = [signet];
+    component.ownedCards = [...component.ownedCards];
+    lookup.match(() => true).forEach((r) => r.flush(rows));
+  }
 });
 
 // ── Custom dropdown data (printing options + history suggestions) ─────────────

@@ -157,20 +157,9 @@
   }
 }
 
-/// The tile strip's quantity controls: − count + pairs (normal, and foil where the
-/// host tracks it). Emits .ctrl-strip-row / .ctrl-row / .ctrl-btn / .ctrl-label and
-/// the foil accents — previously copied into three components.
+/// The deck tile strip's quantity control: one − count + row. Emits .ctrl-row / .ctrl-btn /
+/// .ctrl-label. A collection's tiles count per finish with app-finish-counter (MtgEngine#637).
 @mixin tile-ctrl-family {
-  .ctrl-strip-row {
-    display: flex;
-    align-items: center;
-    gap: calc(2 * var(--tile-gap));
-
-    .ctrl-row {
-      flex: 1;
-    }
-  }
-
   .ctrl-row {
     display: flex;
     align-items: center;
@@ -199,13 +188,6 @@
     padding: 0 3px;
     min-width: 28px;
     user-select: none;
-  }
-
-  .ctrl-label-foil {
-    color: var(--text-dim);
-  }
-  .ctrl-row-foil.has-foil .ctrl-label-foil {
-    color: var(--accent-text);
   }
 }
 
