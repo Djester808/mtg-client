@@ -5,17 +5,19 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  DestroyRef,
   ElementRef,
   EventEmitter,
   HostBinding,
   Input,
   OnChanges,
-  OnDestroy,
   Output,
   SimpleChanges,
   inject,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animate, style, transition, trigger } from '@angular/animations';
+import { fromEvent, merge } from 'rxjs';
 import {
   CARD_FINISHES,
   FinishCounts,
@@ -83,9 +85,7 @@ const PRINTING_ROW = 'printing';
     ]),
   ],
 })
-export class FinishCounterComponent
-  implements OnChanges, AfterViewInit, AfterViewChecked, OnDestroy
-{
+export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterViewChecked {
   /** The copies held, per finish; null when the collection holds none of this printing. */
   @Input() row: FinishCounts | null = null;
   /** The finishes the viewed printing comes in (MtgEngine#633); null offers all three. */
@@ -97,9 +97,9 @@ export class FinishCounterComponent
   /** The card the counter counts, for the names of its buttons where many counters share a page. */
   @Input() subject = '';
   /** Strip: the tile's own key, which the last finish used is remembered under. */
-  @Input() card = '';
+  @Input() card!: string;
   /** Strip: the printings the tile can show; one is named as text, none is still loading. */
-  @Input() printings: readonly SelectMenuOption[] = [];
+  @Input() printings!: readonly SelectMenuOption[];
   /** Strip: the value of the printing the tile shows. */
   @Input() printing: string | null = null;
   /** Strip: an add was refused because no printing is chosen yet. */
@@ -122,8 +122,8 @@ export class FinishCounterComponent
   readonly menuId = `fc-menu-${++nextMenuId}`;
   /** The menu that is open, or none. A list, so one menu giving way to the other is a new one. */
   menus: BarMenu[] = [];
-  finishItems: TileMenuItem[] = [];
-  printingItems: TileMenuItem[] = [];
+  finishItems!: TileMenuItem[];
+  printingItems!: TileMenuItem[];
   /** The finish between the bar's − and +. */
   shown: FinishInfo = CARD_FINISHES[0];
 
@@ -131,6 +131,7 @@ export class FinishCounterComponent
   private document = inject(DOCUMENT);
   private cdr = inject(ChangeDetectorRef);
   private lastFinish = inject(LastFinishService);
+  private destroyRef = inject(DestroyRef);
 
   owned: FinishInfo[] = [];
   addable: CardFinish[] = [];
@@ -175,19 +176,13 @@ export class FinishCounterComponent
   private tile: HTMLElement | null = null;
 
   private updateBar(changes: SimpleChanges): void {
-    const lost = this.shownCount > 0 && !this.count(this.shown.value) && this.owned.length > 0;
+    const lost = this.shownCount > 0 && !this.count(this.shown.value);
     const stays = !changes['card'] && !lost && this.listed.includes(this.shown);
     this.show(stays ? this.shown : this.opening());
     // A focused button that goes off (the last copy went, or a write is out) drops focus to
     // the page: `+` takes it as soon as it can.
-    const focused = this.document.activeElement;
-    if (
-      focused?.classList.contains('fc-btn') &&
-      this.host.nativeElement.contains(focused) &&
-      (this.isBusy(this.shown.value) ||
-        (focused.classList.contains('fc-dec') && (lost || !this.shownCount)))
-    )
-      this.focusPlus = true;
+    const off = lost || !this.shownCount || this.isBusy(this.shown.value);
+    if (off && this.host.nativeElement.querySelector('.fc-btn:focus')) this.focusPlus = true;
     this.place = this.menuOpen || !!this.tile?.matches(':hover, :focus-within');
   }
 
@@ -274,7 +269,6 @@ export class FinishCounterComponent
     this.closeMenu();
     this.lastFinish.set(this.card, id as CardFinish);
     this.show(finishInfo(id as CardFinish));
-    this.place = true;
   }
 
   pickPrinting(value: string): void {
@@ -285,19 +279,15 @@ export class FinishCounterComponent
   readonly trackMenu = (_: number, menu: BarMenu): BarMenu => menu;
 
   ngAfterViewInit(): void {
-    if (!this.strip) return;
     this.tile = this.host.nativeElement.closest('.card-bottom')?.parentElement ?? null;
-    this.tile?.addEventListener('mouseenter', this.raise);
-    this.tile?.addEventListener('focusin', this.raise);
-  }
-
-  ngOnDestroy(): void {
-    this.tile?.removeEventListener('mouseenter', this.raise);
-    this.tile?.removeEventListener('focusin', this.raise);
+    if (!this.tile) return;
+    merge(fromEvent(this.tile, 'mouseenter'), fromEvent(this.tile, 'focusin'))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => this.raise(event));
   }
 
   /** The pointer or focus reaches the tile and its bar comes up, on a held finish again. */
-  private readonly raise = (event: Event): void => {
+  private raise(event: Event): void {
     // Focus coming from inside the tile, or a pointer over a tile that has it: still in use.
     const from =
       event.type === 'focusin'
@@ -306,7 +296,7 @@ export class FinishCounterComponent
     if (!this.menuOpen && !this.tile!.contains(from)) this.show(this.opening());
     this.place = true;
     this.cdr.markForCheck();
-  };
+  }
 
   /**
    * The bar is wider than a very small tile. In the grid's last column it would then leave the
@@ -354,7 +344,7 @@ export class FinishCounterComponent
     if (this.isBusy(finish)) return;
     if (this.strip) this.lastFinish.set(this.card, finish);
     // The last copy of a finish takes its row away: the add row is where focus can go.
-    else this.focusNext = delta < 0 && this.count(finish) + delta <= 0 ? 'add' : null;
+    else this.focusNext = this.count(finish) + delta <= 0 ? 'add' : null;
     this.countChange.emit({ finish, delta });
   }
 
@@ -375,7 +365,7 @@ export class FinishCounterComponent
 
   /** Moves focus once the control it belongs to is on screen and can take it. */
   ngAfterViewChecked(): void {
-    if (this.place && this.tile) {
+    if (this.place) {
       this.place = false;
       this.keepOnScreen();
     }

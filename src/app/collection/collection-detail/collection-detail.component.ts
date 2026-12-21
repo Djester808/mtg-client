@@ -699,12 +699,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * Focus goes to the same button of the new bar, so the bar stays up under the reader.
    */
   private focusSwappedTile(card: CollectionCardDto, rowId: string): void {
-    const tile = (id: string) =>
-      this.host.nativeElement.querySelector(`.card-wrap[data-card-id="${id}"]`);
-    if (!tile(card.id)?.contains(document.activeElement)) return;
-    afterNextRender(() => tile(rowId)?.querySelector<HTMLElement>('.fc-pick')?.focus(), {
-      injector: this.injector,
-    });
+    const inTile = (id: string, selector: string) =>
+      this.host.nativeElement.querySelector<HTMLElement>(
+        `.card-wrap[data-card-id="${id}"] ${selector}`,
+      );
+    if (!inTile(card.id, ':focus')) return;
+    afterNextRender(() => inTile(rowId, '.fc-pick')?.focus(), { injector: this.injector });
   }
 
   selectPrinting(card: CollectionCardDto, printing: PrintingDto): void {

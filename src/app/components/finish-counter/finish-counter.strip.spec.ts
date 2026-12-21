@@ -135,6 +135,8 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     ]);
     expect(bar().querySelector('output')!.textContent).toBe('Foil, 1 copy');
     expect(el.querySelector('.fc-row, app-select-menu')).toBeNull();
+    // A tile that appears never takes the reader's focus.
+    expect(el.contains(document.activeElement)).toBeFalse();
   });
 
   it('is one control high, each button a whole target, however many finishes are held', () => {
@@ -186,7 +188,14 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
       'false',
       null,
     ]);
-    expect(items()[1].textContent!.trim()).toBe('✦Foil0');
+    expect(items().map((i) => i.textContent!.trim())).toEqual([
+      'Regular2',
+      '✦Foil0',
+      '◆Etched1',
+      'PrintingSLD #589',
+    ]);
+    // The rule stands between the finishes and the printing.
+    expect(menu()!.querySelector('[role=separator]')!.nextElementSibling).toBe(items()[3]);
     expect(middle().getAttribute('aria-expanded')).toBe('true');
     expect(middle().getAttribute('aria-controls')).toBe(menu()!.id);
     // The host keeps the bar up on this class while focus is in the menu on <body>.
@@ -274,6 +283,15 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     expect(shown()).toBe('2');
   });
 
+  it('comes back to the held finish picked in the menu, though no copy was added', () => {
+    show(counts(2, 1));
+    open();
+    choose('Foil');
+    middle().blur();
+    enterTile();
+    expect(shown()).toBe('✦1');
+  });
+
   it('comes back to a held finish when focus returns to the tile, not when it moves inside', () => {
     show(counts(2));
     open();
@@ -322,10 +340,17 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     host.busy = ['foil'];
     show(counts(2, 1));
     expect(bar().querySelector('.fc-count')!.classList).toContain('is-busy');
+    // The browser drops focus from a button that goes off to the page.
+    plus().blur();
+    fixture.detectChanges();
     host.busy = [];
     show(counts(2));
     expect(shown()).toBe('2');
     expect(document.activeElement).toBe(plus());
+    // Once it has focus the wait is over: a − pressed next keeps it.
+    click(minus());
+    show(counts(1));
+    expect(document.activeElement).toBe(minus());
   });
 
   it('does not take focus back from where the reader went while a copy waited', () => {
@@ -337,6 +362,10 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     host.busy = [];
     show(counts(3));
     expect(document.activeElement).toBe(tile());
+    // Nor later, when the reader lets go of where they went.
+    tile().blur();
+    show(counts(4));
+    expect(el.contains(document.activeElement)).toBeFalse();
   });
 
   it('leaves focus on − while copies are left', () => {
