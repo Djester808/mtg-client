@@ -1,4 +1,6 @@
 import { CardFilters } from '../../models/card-filters';
+import { finishInfo } from '../../models/card-finishes';
+import { CardFinish } from '../../models/collection.models';
 import { CardLanguage } from '../../services/card-languages.service';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
@@ -42,7 +44,7 @@ export function filterTokens(f: CardFilters, languages: CardLanguage[] | null): 
     });
   if (f.finish)
     tokens.push({
-      name: 'Finish: ' + f.finish[0].toUpperCase() + f.finish.slice(1),
+      name: 'Finish: ' + finishInfo(f.finish as CardFinish).label,
       remove: () => (f.finish = ''),
     });
   if (f.condition)

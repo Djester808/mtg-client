@@ -5,11 +5,10 @@ import {
   CollectionDetailDto,
   CollectionSummary,
 } from '../../models/card.models';
+import { FinishCounts } from '../../models/card-finishes';
 import { CollectionActions, LoadFailure } from './collection.actions';
 
-type CardCounts = Pick<CollectionCardDto, 'quantity' | 'quantityFoil' | 'quantityEtched'>;
-
-const countsOf = ({ quantity, quantityFoil, quantityEtched }: CollectionCardDto): CardCounts => ({
+const countsOf = ({ quantity, quantityFoil, quantityEtched }: CollectionCardDto): FinishCounts => ({
   quantity,
   quantityFoil,
   quantityEtched,
@@ -37,7 +36,7 @@ export interface CollectionState {
    * update rolls back to once none is left (MtgEngine#444), so a "+" the server never took
    * does not stay on the tile.
    */
-  confirmedCounts?: Record<string, CardCounts>;
+  confirmedCounts?: Record<string, FinishCounts>;
   /** Collections whose delete is in flight: their tiles are marked pending and cannot be opened. */
   deletingIds?: string[];
 }

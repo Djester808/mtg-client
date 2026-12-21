@@ -73,6 +73,19 @@ describe('CardGridFilterService', () => {
     );
     expect(svc.apply(rows, state({ condition: 'NM', tag: 'Etched' }))).toEqual([]);
   });
+  it('matches a condition on any finish the row owns, and never on a finish it has none of', () => {
+    const row = card({
+      quantity: 1,
+      quantityFoil: 0,
+      finishData: {
+        nonfoil: { condition: 'NM', tags: [], addedAt: null, priceAtAdd: null },
+        foil: { condition: 'LP', tags: [], addedAt: null, priceAtAdd: null },
+      },
+    });
+    expect(svc.matches(row, state({ condition: 'NM' }))).toBeTrue();
+    // The foil finish's data is left from copies since removed: no foil copy, no LP match.
+    expect(svc.matches(row, state({ condition: 'LP' }))).toBeFalse();
+  });
   it('supports anchored regular expressions and leaves malformed patterns visible as no matches', () => {
     const rows = [card({}, { name: 'Sol Ring' }), card({ id: 'second' }, { name: 'Solar Ring' })];
     expect(svc.apply(rows, state({ query: '^Sol Ring$', regex: true })).map((c) => c.id)).toEqual([

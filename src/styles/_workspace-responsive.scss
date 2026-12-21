@@ -77,6 +77,104 @@
   grid-row: 2;
 }
 
+/// The binder's header below $bp-nav (MtgEngine#429): the title shares the back button's row,
+/// and the meta line, the description and the five labelled actions take the full width under
+/// it, all on the back button's left edge. The back button is the shared control, so it is
+/// --ctl-h like the actions: 36 px with a mouse from $bp-phone, 44 px on a phone or touch.
+@mixin binder-compact-header {
+  app-collection-detail .detail-shell > .detail-header {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    padding: 12px 16px;
+    gap: 8px 12px;
+    .header-cover {
+      display: none;
+    }
+    .header-center {
+      display: contents;
+    }
+    .back-btn {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .header-title {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .header-name {
+      // Below $bp-nav the title's box is narrow: wraps between words, shrinks before it cuts.
+      @include title-fit(17px);
+      line-height: 1.25;
+    }
+    // At large text on a phone the back button leaves the name a column of about 70px: it
+    // takes the full row under the button instead, as it does in the landscape rail, so a
+    // word breaks only when it is wider than the row (MtgEngine#550).
+    @include upto($bp-phone) {
+      html[data-large-text] & .header-title {
+        @include title-own-row;
+      }
+    }
+    .header-center > :not(.header-title),
+    .header-right {
+      grid-column: 1 / -1;
+    }
+    // The action row measures itself in its own label size, so the text setting moves
+    // the points where it rearranges. Never one action alone on a row: all five in one row
+    // when they fit, else three over two; when not even three fit (the largest text on the
+    // narrowest phone) two by two, with Add cards, the primary action, across the last row.
+    .header-right {
+      container: header-actions / inline-size;
+      font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+    }
+    .header-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  // The widths, measured at 85-160% text. The labels are system-ui, so their width depends
+  // on the platform's face (Verdana-wide faces run 30% past Segoe UI); they are counted in
+  // `ch`, which a container query reads from the container's own font, and the icons,
+  // caret, padding and gaps in em and px. Three equal buttons are as wide as Export:
+  // its icon, caret and gaps (2.7em), its label (up to 5.63ch, Arial and Roboto; Segoe
+  // 5.4ch), 2 x --ctl-pad-x and border; with two 8 px gaps, 5.3em + 16.9ch + 136px.
+  // Without the leading icons (1em + 6 px each) that is 2.3em + 16.9ch + 118px. Five are as
+  // wide as Add cards (label up to 8.8ch): 4.5em + 44ch + 200px. Where three fit only
+  // without icons, the icons go (labels and Export's caret stay), so a 320 px phone still
+  // gets three over two rather than a lone button.
+  @container header-actions (width < calc(5.3em + 16.9ch + 136px)) {
+    app-collection-detail .header-actions > button > i.bi:not(.export-caret) {
+      display: none;
+    }
+  }
+  @container header-actions (width < calc(2.3em + 16.9ch + 122px)) {
+    app-collection-detail .detail-header .header-actions > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+  // Two columns need each to hold the widest label, Insights or Export with its caret (about
+  // 0.9em + 5.9ch + 34px a button): 1.8em + 11.8ch + 76px for the pair and the gap. Below that
+  // (the largest text on a 320 px phone) the actions stack one to a row, each whole
+  // (MtgEngine#575): in two columns Insights overflowed its cell on both sides and read "nsights".
+  @container header-actions (width < calc(1.8em + 11.8ch + 76px)) {
+    app-collection-detail .detail-shell > .detail-header .header-actions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
+    app-collection-detail .detail-shell > .detail-header .header-actions {
+      @include actions-three-over-two;
+    }
+  }
+  @container header-actions (width >= calc(4.5em + 44ch + 204px)) {
+    app-collection-detail .detail-shell > .detail-header .header-actions {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+  }
+}
+
 @mixin workspace-layouts {
   // When a large title and Insights fill the viewport, scroll the shell to
   // keep all controls reachable and reserve a usable area for the cards.
@@ -299,101 +397,7 @@
       min-height: $tap-min;
     }
 
-    // Below $bp-nav (MtgEngine#429): the title shares the back button's row, and the meta
-    // line, the description and the five labelled actions take the full width under it, all
-    // on the back button's left edge. The back button is the shared control, so it is
-    // --ctl-h like the actions: 36 px with a mouse from $bp-phone, 44 px on a phone or touch.
-    app-collection-detail .detail-shell > .detail-header {
-      display: grid;
-      grid-template-columns: max-content minmax(0, 1fr);
-      align-items: center;
-      padding: 12px 16px;
-      gap: 8px 12px;
-      .header-cover {
-        display: none;
-      }
-      .header-center {
-        display: contents;
-      }
-      .back-btn {
-        grid-column: 1;
-        grid-row: 1;
-      }
-      .header-title {
-        grid-column: 2;
-        grid-row: 1;
-      }
-      .header-name {
-        // Below $bp-nav the title's box is narrow: wraps between words, shrinks before it cuts.
-        @include title-fit(17px);
-        line-height: 1.25;
-      }
-      // At large text on a phone the back button leaves the name a column of about 70px: it
-      // takes the full row under the button instead, as it does in the landscape rail, so a
-      // word breaks only when it is wider than the row (MtgEngine#550).
-      @include upto($bp-phone) {
-        html[data-large-text] & .header-title {
-          @include title-own-row;
-        }
-      }
-      .header-center > :not(.header-title),
-      .header-right {
-        grid-column: 1 / -1;
-      }
-      // The action row measures itself in its own label size, so the text setting moves
-      // the points where it rearranges. Never one action alone on a row: all five in one row
-      // when they fit, else three over two; when not even three fit (the largest text on the
-      // narrowest phone) two by two, with Add cards, the primary action, across the last row.
-      .header-right {
-        container: header-actions / inline-size;
-        font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-      }
-      .header-actions {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-    // The widths, measured at 85-160% text. The labels are system-ui, so their width depends
-    // on the platform's face (Verdana-wide faces run 30% past Segoe UI); they are counted in
-    // `ch`, which a container query reads from the container's own font, and the icons,
-    // caret, padding and gaps in em and px. Three equal buttons are as wide as Export:
-    // its icon, caret and gaps (2.7em), its label (up to 5.63ch, Arial and Roboto; Segoe
-    // 5.4ch), 2 x --ctl-pad-x and border; with two 8 px gaps, 5.3em + 16.9ch + 136px.
-    // Without the leading icons (1em + 6 px each) that is 2.3em + 16.9ch + 118px. Five are as
-    // wide as Add cards (label up to 8.8ch): 4.5em + 44ch + 200px. Where three fit only
-    // without icons, the icons go (labels and Export's caret stay), so a 320 px phone still
-    // gets three over two rather than a lone button.
-    @container header-actions (width < calc(5.3em + 16.9ch + 136px)) {
-      app-collection-detail .header-actions > button > i.bi:not(.export-caret) {
-        display: none;
-      }
-    }
-    @container header-actions (width < calc(2.3em + 16.9ch + 122px)) {
-      app-collection-detail .detail-header .header-actions > :last-child:nth-child(odd) {
-        grid-column: 1 / -1;
-      }
-    }
-    // Two columns need each to hold the widest label, Insights or Export with its caret (about
-    // 0.9em + 5.9ch + 34px a button): 1.8em + 11.8ch + 76px for the pair and the gap. Below that
-    // (the largest text on a 320 px phone) the actions stack one to a row, each whole
-    // (MtgEngine#575): in two columns Insights overflowed its cell on both sides and read "nsights".
-    @container header-actions (width < calc(1.8em + 11.8ch + 76px)) {
-      app-collection-detail .detail-shell > .detail-header .header-actions {
-        grid-template-columns: minmax(0, 1fr);
-      }
-    }
-    @container header-actions (calc(2.3em + 16.9ch + 122px) <= width < calc(4.5em + 44ch + 204px)) {
-      app-collection-detail .detail-shell > .detail-header .header-actions {
-        @include actions-three-over-two;
-      }
-    }
-    @container header-actions (width >= calc(4.5em + 44ch + 204px)) {
-      app-collection-detail .detail-shell > .detail-header .header-actions {
-        grid-template-columns: none;
-        grid-auto-flow: column;
-        grid-auto-columns: minmax(0, 1fr);
-      }
-    }
+    @include binder-compact-header;
 
     app-deck-detail {
       .detail-header {
@@ -401,7 +405,8 @@
         // fit-content caps the right column, so at a large text size Export and Publish
         // stack (see .header-actions) instead of squeezing the tag chip under them.
         grid-template-columns: minmax(0, 1fr) fit-content(60%);
-        padding: 8px 16px;
+        // The page gutter at the sides, as the board below it (MtgEngine#599).
+        padding: 8px var(--page-x);
         gap: 6px 10px;
         > .back-btn {
           display: inline-flex;
@@ -505,7 +510,6 @@
         --cgf-sticky-top: 0px;
         position: relative !important;
         top: auto !important;
-        margin-inline: 0;
       }
     }
 
@@ -579,25 +583,68 @@
   // column next to it. A rail taller than the screen (long name, large text) scrolls the
   // page; the cards stay pinned under the navbar while it does.
   //
-  // The deck takes the rail at any width: the largest phones are 932px wide on their side,
-  // past $bp-nav, and there the deck's desktop header (Export and Publish on a row of their
-  // own in DejaVu Sans) and its board row left 40px of the first card on a 430px screen. The
-  // binder keeps its desktop header past $bp-nav: its five actions stay in one row there
-  // (MtgEngine#429), wider than a rail, and its first card already shows.
+  // Both pages take the rail at any width: the largest phones are 932px wide on their side,
+  // past $bp-nav. There the deck's desktop header (Export and Publish on a row of their own in
+  // DejaVu Sans) and its board row left 40px of the first card on a 430px screen, and the
+  // binder's desktop header (five actions on their own row, the search field and the Filters
+  // row under it) put its first card under the bottom edge at 200% text (MtgEngine#573).
   @include short-landscape {
     @include detail-rail-page(app-deck-detail);
+    @include detail-rail-page(app-collection-detail);
+    // In the rail the binder keeps the header it has below $bp-nav at every width. Past
+    // $bp-nav its desktop header kept the cover beside the title, and at 200% text the name
+    // broke a letter a line in what was left of the rail.
+    @include from($bp-nav) {
+      @include binder-compact-header;
+      // The desktop header steps its controls down to the title's first line; in the rail
+      // the back button and the actions keep their own rows.
+      app-collection-detail .detail-shell > .detail-header :is(.back-btn, .header-right) {
+        margin-top: 0;
+      }
+    }
+    // At large text the back button alone is most of the rail, and the name beside it broke
+    // a letter a line. It takes the full row under the button instead.
+    html[data-large-text] app-collection-detail > .detail-shell > .detail-header .header-title {
+      @include title-own-row;
+    }
+    // The filter bar joins the rail under the binder's name (collection-detail `filtersInRail`,
+    // MtgEngine#573), across its full width, so search is on screen as the page opens. It does
+    // not pin there: the rail scrolls with the page.
+    app-collection-detail > .detail-shell > .detail-header app-card-grid-filters.grid-filters {
+      grid-column: 1 / -1;
+      flex: 1 1 100%;
+      position: relative;
+      top: auto;
+      margin: 0;
+      padding: 0;
+    }
+    // The cards' column holds only cards: they keep the gutter the bar gave them above.
+    app-collection-detail > .detail-shell > .detail-body .grid-area {
+      padding-top: calc(2 * var(--space-2));
+    }
+    // Insights opens over the cards' column top, so the cards take the row under it.
+    app-collection-detail > .detail-shell.detail-shell:has(> app-collection-insights) {
+      > app-collection-insights {
+        grid-row: 1;
+      }
+      > .detail-body {
+        grid-row: 2;
+      }
+    }
     // Beside the rail the cards' column is phone-wide (400px at 667 x 375), so it takes a
     // phone's gutter, not the desktop's 24px a side. With 24px the board switch was 352px,
     // half a pixel under its 39ch short-names step in DejaVu Sans, so it stacked three
     // rows high and pushed the first card below the bottom edge.
-    // The board row bleeds over that gutter to draw its rule edge to edge, so it bleeds by
-    // the new one.
+    // The column takes it as its page gutter, so the board's own rules (its padding and the
+    // bands' bleed, all `--page-x`) inset every block of the column by it (MtgEngine#599).
     app-deck-detail > .detail-shell > .detail-body .groups-area {
-      padding-inline: var(--space-2);
-      > .board-row {
-        margin-inline: calc(-1 * var(--space-2));
-        padding-inline: var(--space-2);
-      }
+      --page-x: var(--space-2);
+    }
+    // The rail is phone-wide too, at a fixed --detail-rail-w, and holds the board switch
+    // (#555): it takes a phone's gutter. At the desktop's 32 px the Maybeboard option spilt
+    // at 640 x 375, 200% text.
+    app-deck-detail > .detail-shell > .detail-header {
+      --page-x: var(--page-x-phone);
     }
     // In the rail Export and Publish stacked at the right edge beside a lone "+ tag". They
     // take a row of their own under the tags, sharing it, one over the other only when
@@ -632,21 +679,6 @@
       }
     }
     @include upto($bp-nav) {
-      @include detail-rail-page(app-collection-detail);
-      // At large text the back button alone is most of the rail, and the name beside it broke
-      // a letter a line. It takes the full row under the button instead.
-      html[data-large-text] app-collection-detail > .detail-shell > .detail-header .header-title {
-        @include title-own-row;
-      }
-      // Insights opens over the cards' column top, so the cards take the row under it.
-      app-collection-detail > .detail-shell.detail-shell:has(> app-collection-insights) {
-        > app-collection-insights {
-          grid-row: 1;
-        }
-        > .detail-body {
-          grid-row: 2;
-        }
-      }
       :is(app-collection-detail, app-deck-detail)
         .detail-body:has(> app-card-search-panel.is-board.is-open) {
         flex-direction: row;

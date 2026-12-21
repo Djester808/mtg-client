@@ -1,6 +1,8 @@
 // CSV and text collection import. Mirrors MtgEngine.Api/Dtos/CollectionImportDtos.cs;
 // the contract is described in MtgEngine/CARD_COLLECTION_FEATURE.md, "CSV collection import".
 
+import { CardFinish } from './collection.models';
+
 /** `csv` is this app's own full CSV export (MtgEngine#338). */
 export type CollectionImportSource =
   | 'csv'
@@ -9,7 +11,8 @@ export type CollectionImportSource =
   | 'archidekt'
   | 'tcgplayer'
   | 'text';
-export type CollectionImportFinish = 'nonfoil' | 'foil' | 'etched';
+/** The preview speaks the same three finishes as a collection row (`CARD_FINISHES`). */
+export type CollectionImportFinish = CardFinish;
 export type CollectionImportBoard = 'main' | 'side' | 'maybe';
 
 /**

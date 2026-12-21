@@ -142,7 +142,9 @@
       <span class="price-row-fill"></span>
       <span class="price-row-usd">{{ (p.prices?.usd | currency: 'USD') || '—' }}</span>
       <span class="price-row-foil" *ngIf="p.prices?.usdFoil != null">
-        ✦ {{ p.prices?.usdFoil | currency: 'USD' }}
+        <span aria-hidden="true">{{ ('foil' | finish).glyph }}</span
+        ><span class="sr-only">{{ ('foil' | finish).label }}</span>
+        {{ p.prices?.usdFoil | currency: 'USD' }}
       </span>
       <a
         class="price-row-link"

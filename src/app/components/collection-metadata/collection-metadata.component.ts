@@ -22,6 +22,7 @@ import {
 import { CardLanguagesService, LanguageOptionsPipe } from '../../services/card-languages.service';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { CollectionCardDto } from '../../models/collection.models';
+import { CARD_FINISHES, finishInfo, ownedFinishes } from '../../models/card-finishes';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { LocationSelectComponent } from '../location-select/location-select.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
@@ -72,17 +73,8 @@ export class CollectionMetadataComponent implements OnChanges {
   private finishMemoFor() {
     if (this.finishMemo?.row === this.quantities) return this.finishMemo;
     const row = this.quantities;
-    const value = row
-      ? ['nonfoil', 'foil', 'etched'].filter(
-          (f) =>
-            (f === 'nonfoil'
-              ? row.quantity
-              : f === 'foil'
-                ? row.quantityFoil
-                : (row.quantityEtched ?? 0)) > 0,
-        )
-      : ['nonfoil', 'foil', 'etched'];
-    const options = value.map((f) => ({ value: f, label: this.finishLabels[f] }));
+    const value = row ? ownedFinishes(row) : CARD_FINISHES.map((f) => f.value);
+    const options = value.map((f) => ({ value: f, label: finishInfo(f).label }));
     this.finishMemo = { row, value, options };
     return this.finishMemo;
   }
@@ -99,11 +91,6 @@ export class CollectionMetadataComponent implements OnChanges {
   readonly tagMessage = signal('');
   // Instance fields rather than module constants: a module constant is evaluated once per
   // test run, so every mutant of it reruns the whole suite (the mutation gate timed out on it).
-  private readonly finishLabels: Record<string, string> = {
-    nonfoil: 'Nonfoil',
-    foil: 'Foil',
-    etched: 'Etched',
-  };
   readonly conditions: SelectMenuOption[] = [
     { value: '', label: 'Not specified' },
     { value: 'NM', label: 'Near mint' },

@@ -407,6 +407,20 @@ $fd-page-width: 1300px;
   color: var(--text-dim);
 }
 
+// Each row holds its card's keyboard stop (`.card-open`, MtgEngine#587), stretched over the row.
+// Its ring is drawn inside the stop (a 2 px outline and a 4 px inset), and these rows have no
+// side padding, so a stop the row's own width painted over the text view's count and the
+// list's mana cost. The stop reaches 8 px into the section's padding on each side instead:
+// the ring clears the content, and the rows and their rules keep the header's edges.
+.card-row,
+.text-row {
+  position: relative;
+
+  > .card-open {
+    inset-inline: -8px;
+  }
+}
+
 .card-row {
   display: flex;
   align-items: center;

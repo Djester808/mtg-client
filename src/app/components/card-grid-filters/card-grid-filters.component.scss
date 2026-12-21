@@ -617,6 +617,29 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   }
 }
 
+/// The owned-cards bar on a phone, under its search row: Filters, View and Select fill the row.
+@mixin phone-rows {
+  .cgf-row {
+    grid-template-areas: 'center center center' 'facets view select';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+}
+
+/// Filters, View and Select share a phone's row only while View keeps its whole label
+/// (MtgEngine#575: at 200% text it read "N.." squeezed between the other two). In em, so the
+/// text size moves the point: Filters and Select at about 2.7em + 28px, View at up to
+/// 8.8em + 14px (icon, "by Location"), and three 8 px gaps' worth of room. Narrower, View
+/// takes a row of its own under Filters and Select, which share the one above it.
+@mixin view-own-row {
+  @container (max-width: calc(14.2em + 86px)) {
+    .cgf-row {
+      grid-template-areas: 'center center' 'facets select' 'view view';
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+}
+
 :host(.has-owned) {
   // Container em queries follow the collector's text-size preference.
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
@@ -634,14 +657,10 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   // buttons' own padding): 53ch + 260px. It was a flat 680px, which at 200% text left a 71 px
   // field and "Se…" beside the Add Cards panel.
   @container (max-width: calc(53ch + 260px)) {
-    .cgf-row {
-      grid-template-areas: 'center center center' 'facets view select';
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      gap: 6px;
-    }
-    // A phone fills the second row; with a pointer the row keeps each control at its own
-    // width, packed from the search box's left edge (MtgEngine#406: View stretched to 260 px
-    // and left a 150 px hole before Select).
+    @include phone-rows;
+    // With a pointer from $bp-phone the row keeps each control at its own width, packed from
+    // the search box's left edge (MtgEngine#406: View stretched to 260 px and left a 150 px
+    // hole before Select).
     @include from($bp-phone) {
       .cgf-row {
         grid-template-areas: 'center center center center' 'facets view select .';
@@ -649,18 +668,15 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
         gap: 8px;
       }
     }
-    // Filters, View and Select share a phone's row only while View keeps its whole label
-    // (MtgEngine#575: at 200% text it read "N.." squeezed between the other two). In em, so
-    // the text size moves the point: Filters and Select at about 2.7em + 28px, View at up to
-    // 8.8em + 14px (icon, "by Location"), and three 8 px gaps' worth of room. Narrower, View
-    // takes a row of its own under Filters and Select, which share the one above it.
     @include upto($bp-phone) {
-      @container (max-width: calc(14.2em + 86px)) {
-        .cgf-row {
-          grid-template-areas: 'center center' 'facets select' 'view view';
-          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        }
-      }
+      @include view-own-row;
+    }
+    // On a short landscape screen the bar sits in the header rail, a phone's width, so it
+    // takes a phone's rows (MtgEngine#573). With the packed row at 200% text "Grid · Name"
+    // broke a letter a line between Filters and Select.
+    @include short-landscape {
+      @include phone-rows;
+      @include view-own-row;
     }
   }
 }

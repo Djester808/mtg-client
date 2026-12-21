@@ -18,6 +18,7 @@ import { cardhoarderUrl, cardmarketUrl, tcgplayerUrl } from '../../utils/market-
 import { PriceHistoryChartComponent } from '../price-history-chart/price-history-chart.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { FinishPipe } from '../../pipes/finish.pipe';
 
 /**
  * The card modal's Prices tab: today's prices for the viewed printing (each linked to
@@ -31,7 +32,13 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 @Component({
   selector: 'app-card-prices-panel',
   standalone: true,
-  imports: [CommonModule, PriceHistoryChartComponent, SetIconComponent, TabKeysDirective],
+  imports: [
+    CommonModule,
+    PriceHistoryChartComponent,
+    SetIconComponent,
+    TabKeysDirective,
+    FinishPipe,
+  ],
   templateUrl: './card-prices-panel.component.html',
   styleUrls: ['./card-prices-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

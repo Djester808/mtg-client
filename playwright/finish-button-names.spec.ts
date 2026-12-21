@@ -35,10 +35,10 @@ test('the collection modal names each finish button by its action and finish', a
   const actions = page.locator('.card-modal .modal-btn-pair');
   await expect(actions).toHaveCount(2);
   expectDistinctNames(await buttonNames(actions), [
-    'Add a normal copy',
+    'Add a regular copy',
     'Add a foil copy',
     'Add an etched copy',
-    'Remove a normal copy',
+    'Remove a regular copy',
     'Remove a foil copy',
     'Remove an etched copy',
   ]);
@@ -67,9 +67,9 @@ test('the Add cards preview names each finish button by its action and finish', 
   const modal = page.locator('.card-modal');
   await expect(modal.locator('.modal-btn-pair')).toHaveCount(2);
   expectDistinctNames(await buttonNames(modal.locator('.modal-btn-pair')), [
-    'Add a normal copy',
+    'Add a regular copy',
     'Add a foil copy',
-    'Remove a normal copy',
+    'Remove a regular copy',
     'Remove a foil copy',
   ]);
 });

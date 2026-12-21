@@ -111,7 +111,7 @@
       /></label>
       <div class="picker-quantities" *ngIf="quantities as counts">
         <label class="picker-field"
-          >Normal ({{ counts.quantity }} available)<input
+          >{{ ('nonfoil' | finish).label }} ({{ counts.quantity }} available)<input
             type="number"
             min="0"
             [max]="counts.quantity"
@@ -119,7 +119,7 @@
             [(ngModel)]="normal"
         /></label>
         <label class="picker-field"
-          >Foil ({{ counts.quantityFoil }} available)<input
+          >{{ ('foil' | finish).label }} ({{ counts.quantityFoil }} available)<input
             type="number"
             min="0"
             [max]="counts.quantityFoil"
@@ -128,7 +128,7 @@
         /></label>
       </div>
       <label class="picker-field" *ngIf="quantities && (quantities.quantityEtched ?? 0) > 0"
-        >Etched ({{ quantities.quantityEtched }} available)<input
+        >{{ ('etched' | finish).label }} ({{ quantities.quantityEtched }} available)<input
           type="number"
           min="0"
           [max]="quantities.quantityEtched ?? 0"

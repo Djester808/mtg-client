@@ -51,7 +51,7 @@ describe('Card language picker', () => {
       ]);
     f.detectChanges();
     await f.whenStable();
-    expect(f.nativeElement.textContent).toContain('0 normal');
+    expect(f.nativeElement.textContent).toContain('0 regular · 2 foil');
     trigger(f).click();
     f.detectChanges();
     expect(menuOptions().map((o) => o.textContent?.trim())).toEqual([

@@ -267,9 +267,9 @@ describe('Collection filters in the binder', () => {
         'finish',
         [
           ['All finishes', ''],
-          ['Nonfoil', 'nonfoil'],
-          ['Etched', 'etched'],
+          ['Regular', 'nonfoil'],
           ['Foil', 'foil'],
+          ['Etched', 'etched'],
         ],
       ],
       [

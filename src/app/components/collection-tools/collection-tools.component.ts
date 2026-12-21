@@ -115,6 +115,7 @@ let nextId = 0;
  *
  * The host draws no box of its own (`display: contents`), so its title column and its action
  * row are the page header's own flex items. The page projects the title (`[toolsTitle]`), the
+ * filter bar under it when the header is a short landscape screen's rail (`[toolsBar]`), the
  * description (`[toolsDescription]`) and its actions (`[toolsActions]`). Insights opens a panel
  * the page draws under the header, so its open state is the page's: `insightsOpen`.
  */

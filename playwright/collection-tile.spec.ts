@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle as settleAnimations } from './support/settle';
 import { resize } from './support/sweep';
 
 // The collection tile's quick controls (MtgEngine#411, MtgEngine#413). With a mouse the
@@ -429,8 +430,6 @@ async function setTextScale(page: Page, scale: string): Promise<void> {
 
 /** Waits out the strip's slide and Flip's ride, so boxes are measured where they come to rest. */
 async function settle(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await new Promise(requestAnimationFrame);
-    await Promise.all(document.getAnimations().map((a) => a.finished));
-  });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await settleAnimations(page);
 }

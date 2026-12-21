@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { settle } from './support/settle';
 import { resize } from './support/sweep';
 
 // The collection's filter panel on a phone (MtgEngine#369, mtg-client#95). Its controls are
@@ -107,9 +108,7 @@ async function openPanel(page: Page): Promise<void> {
     .first()
     .click();
   await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
-  await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-  );
+  await settle(page);
 }
 
 /** Rows (distinct tops) of each facet group, the Set select's place, and any overflow. */
@@ -543,7 +542,7 @@ test('draws all five owned-copy selects as one trigger and picks Finish and Cond
   }
   const touch = !!info.project.use.hasTouch;
   for (const [name, label, pick, token, key, body] of [
-    ['Finish', 'All finishes', 'ArrowDown', 'Finish: Nonfoil', 'finish', 'nonfoil'],
+    ['Finish', 'All finishes', 'ArrowDown', 'Finish: Regular', 'finish', 'nonfoil'],
     ['Condition', 'All conditions', 'End', 'Condition: DMG', 'condition', 'DMG'],
   ] as const) {
     const menu = page.getByRole('combobox', { name: new RegExp(`^${name}: `) });
@@ -686,7 +685,7 @@ async function expectSelectedColourMarked(page: Page): Promise<void> {
   await green.click();
   await expect(green).toHaveAttribute('aria-pressed', 'true');
   // Read the settled colours, not a frame of the 150 ms border and fill transition.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settle(panel);
   // The ring and the fill are drawn by the chip's disc, its ::after.
   const disc = (name: string) =>
     panel.getByRole('button', { name, exact: true }).evaluate((e) => {
@@ -719,7 +718,7 @@ async function expectSelectedColourMarked(page: Page): Promise<void> {
   const three = panel.getByRole('button', { name: '3', exact: true });
   await three.click();
   await expect(three).toHaveAttribute('aria-pressed', 'true');
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settle(panel);
   const [value, rest] = [await disc('3'), await disc('4')];
   const ink = await three.evaluate((e) => getComputedStyle(e).color);
   expect
@@ -913,10 +912,8 @@ test('keeps the bar packed, View on one line and Filters unscrolled from 320 to 
 
     await trigger.click();
     await expect(panel).toBeVisible();
-    // A cancelled animation (a token leaving) rejects `finished`; only the settled box matters.
-    await page.evaluate(() =>
-      Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
-    );
+    // A token leaving is outside the panel, and the panel's own reflow follows it: settle the page.
+    await settle(page);
     const fit = await panel.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const tag = el.querySelector('input[placeholder="Exact tag"]')!.getBoundingClientRect();

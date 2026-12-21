@@ -43,6 +43,14 @@
           <h1 class="header-name">{{ col.name }}</h1>
           <app-name-clamp-toggle *ngIf="titleClamp.clamped()" [clamp]="titleClamp" />
         </div>
+        <!-- On a short landscape screen the filter bar sits in the rail under the name, so
+             search is on screen as the page opens, before the meta line and the actions. -->
+        <ng-container
+          ngProjectAs="[toolsBar]"
+          *ngIf="filtersInRail && !swapMode"
+          [ngTemplateOutlet]="filterBar"
+          [ngTemplateOutletContext]="{ $implicit: col }"
+        ></ng-container>
         <p class="header-desc" toolsDescription *ngIf="col.description">
           {{ col.description }}
         </p>
@@ -109,68 +117,13 @@
       (dragover)="onAreaDragOver($event)"
       (drop)="onAreaDrop($event)"
     >
-      <!-- Filter bar (only when cards exist) -->
+      <!-- Filter bar (only when cards exist), above the cards unless it is in the rail. -->
       <ng-container *ngIf="collection() as col">
-        <!-- The bar itself is app-card-grid-filters, shared with the deck grid. What is
-             projected into it is what only this page has: the cover picker on the left,
-             the select / group / display cluster on the right.
-
-             ownableTypes: a collection holds what you own, and that includes tokens and
-             art-series cards, so it offers the same Token/Other chips Home's search does.
-             The deck grid does not — neither is legal in a deck. -->
-        <app-card-grid-filters
-          class="grid-filters ctl-panel"
-          *ngIf="(col.pageData?.totalRows ?? col.cards.length) > 0"
-          [filters]="filters"
-          [serverSearch]="!!col.pageData"
-          [serverQueryError]="(queryNotice$ | async) || col.pageData?.queryError || ''"
-          [facets]="true"
-          [ownableTypes]="true"
-          [binderId]="col.id"
-          [offline]="offline()"
-          [total]="col.pageData?.total ?? filteredCards(col).length"
-          [totalRows]="col.pageData?.totalRows ?? col.cards.length"
-          [languages]="languages$ | async"
-          [setOptions]="setFilterOptions(col)"
-          [binderCards]="col.cards"
-          (filtersChange)="onFiltersChanged()"
-        >
-          <app-collection-view
-            cgfView
-            [layout]="layout"
-            [group]="groupMode"
-            [sort]="filters.sort"
-            [direction]="filters.sortDir"
-            [density]="density"
-            [text]="textStyle"
-            [zoom]="zoomLevel"
-            [merged]="groupSameCard"
-            [building]="swapMode"
-            (layoutChange)="setLayout($event)"
-            (groupChange)="setGroupMode($event)"
-            (sortChange)="filters.setSort($event); onFiltersChanged()"
-            (reverse)="filters.toggleSortDir(); onFiltersChanged()"
-            (densityChange)="setDensity($event)"
-            (textChange)="setTextStyle($event)"
-            (zoomChange)="setZoom($event)"
-            (mergeChange)="toggleGroupSameCard()"
-            (build)="toggleSwapMode()"
-            (resetView)="resetView()"
-          ></app-collection-view>
-          <button
-            cgfView
-            #selectToggle
-            class="collection-select"
-            type="button"
-            [attr.aria-pressed]="moves.selectMode"
-            (click)="moves.toggleSelectMode()"
-            appNeedsConnection
-            [keepOnOffline]="moves.selectMode"
-            title="Select several cards to move at once"
-          >
-            <i class="bi bi-check2-square" aria-hidden="true"></i> Select
-          </button>
-        </app-card-grid-filters>
+        <ng-container
+          *ngIf="!filtersInRail"
+          [ngTemplateOutlet]="filterBar"
+          [ngTemplateOutletContext]="{ $implicit: col }"
+        ></ng-container>
       </ng-container>
 
       <ng-container *ngIf="load$ | async as load">
@@ -323,11 +276,13 @@
                       <div class="tile-badges" tileBadges>
                         <span class="qty-pill" *ngIf="card.quantity > 0">×{{ card.quantity }}</span>
                         <span class="qty-pill qty-pill--foil" *ngIf="card.quantityFoil > 0"
-                          >✦{{ card.quantityFoil }}</span
+                          ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span
+                          >{{ card.quantityFoil
+                          }}<span class="sr-only"> {{ ('foil' | finish).short }}</span></span
                         ><span
                           class="qty-pill qty-pill--foil"
                           *ngIf="(card.quantityEtched ?? 0) > 0"
-                          >{{ card.quantityEtched }} etched</span
+                          >{{ card.quantityEtched }} {{ ('etched' | finish).short }}</span
                         >
                       </div>
 
@@ -536,6 +491,71 @@
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />
 
+<!-- The filter bar: above the cards, or in the header rail under the binder's name on a short
+     landscape screen (filtersInRail, MtgEngine#573). Declared at the top level so both places reach it.
+
+     The bar itself is app-card-grid-filters, shared with the deck grid. What is projected into
+     it is what only this page has: the select / group / display cluster on the right.
+
+     ownableTypes: a collection holds what you own, and that includes tokens and art-series
+     cards, so it offers the same Token/Other chips Home's search does. The deck grid does
+     not — neither is legal in a deck. -->
+<ng-template #filterBar let-col>
+  <app-card-grid-filters
+    class="grid-filters ctl-panel"
+    *ngIf="(col.pageData?.totalRows ?? col.cards.length) > 0"
+    [filters]="filters"
+    [serverSearch]="!!col.pageData"
+    [serverQueryError]="(queryNotice$ | async) || col.pageData?.queryError || ''"
+    [facets]="true"
+    [ownableTypes]="true"
+    [binderId]="col.id"
+    [offline]="offline()"
+    [total]="col.pageData?.total ?? filteredCards(col).length"
+    [totalRows]="col.pageData?.totalRows ?? col.cards.length"
+    [languages]="languages$ | async"
+    [setOptions]="setFilterOptions(col)"
+    [binderCards]="col.cards"
+    (filtersChange)="onFiltersChanged()"
+  >
+    <app-collection-view
+      cgfView
+      [layout]="layout"
+      [group]="groupMode"
+      [sort]="filters.sort"
+      [direction]="filters.sortDir"
+      [density]="density"
+      [text]="textStyle"
+      [zoom]="zoomLevel"
+      [merged]="groupSameCard"
+      [building]="swapMode"
+      (layoutChange)="setLayout($event)"
+      (groupChange)="setGroupMode($event)"
+      (sortChange)="filters.setSort($event); onFiltersChanged()"
+      (reverse)="filters.toggleSortDir(); onFiltersChanged()"
+      (densityChange)="setDensity($event)"
+      (textChange)="setTextStyle($event)"
+      (zoomChange)="setZoom($event)"
+      (mergeChange)="toggleGroupSameCard()"
+      (build)="toggleSwapMode()"
+      (resetView)="resetView()"
+    ></app-collection-view>
+    <button
+      cgfView
+      #selectToggle
+      class="collection-select"
+      type="button"
+      [attr.aria-pressed]="moves.selectMode"
+      (click)="moves.toggleSelectMode()"
+      appNeedsConnection
+      [keepOnOffline]="moves.selectMode"
+      title="Select several cards to move at once"
+    >
+      <i class="bi bi-check2-square" aria-hidden="true"></i> Select
+    </button>
+  </app-card-grid-filters>
+</ng-template>
+
 <!-- One card's printing picker and quantity buttons: the tile's hover strip and the touch
      sheet both render this, so the two can never drift apart. -->
 <ng-template #tileControls let-card>
@@ -592,7 +612,8 @@
         −
       </button>
       <span class="ctrl-label ctrl-label-foil"
-        ><span class="ctrl-glyph" aria-hidden="true">✦</span> {{ card.quantityFoil }}</span
+        ><span class="ctrl-glyph" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
+        {{ card.quantityFoil }}</span
       >
       <button
         class="ctrl-btn ctrl-inc"

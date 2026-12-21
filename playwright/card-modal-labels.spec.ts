@@ -252,7 +252,7 @@ for (const scale of [1, 2]) {
     await setTextScale(page, scale);
     const modal = page.locator('.card-modal');
     await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
-    const finish = modal.getByRole('combobox', { name: 'Price finish: Nonfoil' });
+    const finish = modal.getByRole('combobox', { name: 'Price finish: Regular' });
     const tabSize = await modal
       .getByRole('tab', { name: 'Prices', exact: true })
       .evaluate((t) => getComputedStyle(t).fontSize);
@@ -375,6 +375,8 @@ test('the also-owned banner and edge keep their contrast', async ({ page, contex
   await openSerraAngel(page, context);
   const chip = page.locator('.card-modal .is-also-owned');
   await expect(chip).toHaveCount(1);
+  // The edge fades in from transparent (150 ms): read it settled, not at its start (#618).
+  await settle(chip);
   const ratios = await chip.evaluate((li) => {
     const rgba = (c: string) => {
       const m = c.match(/[\d.]+/g)!.map(Number);

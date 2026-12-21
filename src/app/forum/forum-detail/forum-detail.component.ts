@@ -23,6 +23,7 @@ import {
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { ForumPostDetail, ForumComment, PublicDeckCard } from '../../models/forum.models';
 import { CollectionCardDto, CardType, PrintingDto } from '../../models/card.models';
+import { FinishCounts } from '../../models/card-finishes';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import {
   StatsChartComponent,
@@ -35,6 +36,7 @@ import { DeckApiService } from '../../services/deck-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
+import { CardOpenDirective } from '../../shared/card-open.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { timeAgo as relativeTime } from '../../utils/time';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -71,6 +73,7 @@ import {
     ContentMenuComponent,
     BoardSwitchComponent,
     ConfirmDialogComponent,
+    CardOpenDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
@@ -185,7 +188,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  cardCount(card: Pick<CollectionCardDto, 'quantity' | 'quantityFoil' | 'quantityEtched'>): number {
+  cardCount(card: FinishCounts): number {
     return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
   }
 

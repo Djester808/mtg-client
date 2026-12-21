@@ -142,7 +142,7 @@ describe('Collection import sheet', () => {
     expect(text()).toContain('Import replaces the count for each listed finish.');
     expect(text()).toContain('Other finishes stay the same.');
     expect(fixture.nativeElement.querySelector('.import-ready').textContent).toContain(reason);
-    expect(text()).toContain('1 ready row defaults to nonfoil.');
+    expect(text()).toContain('1 ready row defaults to regular.');
   });
 
   it('counts implicit finishes past the 100-row limit and only for kept rows', () => {
@@ -158,13 +158,13 @@ describe('Collection import sheet', () => {
     readFile('', preview({ rows: [...rows, open, invalid] }));
     const summary = () =>
       fixture.nativeElement.querySelector('.import-summary').innerText.replace(/\s+/g, ' ');
-    expect(summary()).toContain('1 ready row defaults to nonfoil.');
+    expect(summary()).toContain('1 ready row defaults to regular.');
     sheet.choose(open, m11.scryfallId);
     fixture.detectChanges();
-    expect(summary()).toContain('2 ready rows default to nonfoil.');
+    expect(summary()).toContain('2 ready rows default to regular.');
     sheet.skip(open);
     fixture.detectChanges();
-    expect(summary()).toContain('1 ready row defaults to nonfoil.');
+    expect(summary()).toContain('1 ready row defaults to regular.');
   });
 
   it('lets the header name the source when the user does not', () => {
@@ -398,11 +398,11 @@ describe('Collection import sheet', () => {
         ],
       }),
     );
-    expect(counts()).toContain('Now · 6 copies (4 nonfoil, 2 foil)');
-    expect(counts()).toContain('After · 8 copies (6 nonfoil, 2 foil)');
+    expect(counts()).toContain('Now · 6 copies (4 regular, 2 foil)');
+    expect(counts()).toContain('After · 8 copies (6 regular, 2 foil)');
     sheet.choose(row, 'm11');
     fixture.detectChanges();
-    expect(counts()).toContain('After · 7 copies (6 nonfoil, 1 foil)');
+    expect(counts()).toContain('After · 7 copies (6 regular, 1 foil)');
     sheet.choose(row, 'clb');
     fixture.detectChanges();
     expect(counts()).toContain('Now · 0 copies');
@@ -431,7 +431,7 @@ describe('Collection import sheet', () => {
     );
     // The board by the name the rest of the app gives it, not its code (MtgEngine#414).
     expect(counts()).toContain('M11 #149 · EN · Sideboard');
-    expect(counts()).toContain('After · 2 copies (1 nonfoil, 1 etched)');
+    expect(counts()).toContain('After · 2 copies (1 regular, 1 etched)');
     expect(counts()).toContain('M11 #149 · DE · Main deck');
     expect(counts()).not.toMatch(/· (main|side)\b/);
     expect(counts()).toContain('After · 5 copies (5 etched)');
@@ -523,8 +523,8 @@ describe('Collection import sheet', () => {
       [{ scryfallId: 'm11', setCode: 'm11' }],
       [{ scryfallId: 'm11', quantity: 2, quantityFoil: 1 }],
     );
-    expect(counts()).toContain('Now · 3 copies (2 nonfoil, 1 foil)');
-    expect(counts()).toContain('After · 2 copies (1 nonfoil, 1 foil)');
+    expect(counts()).toContain('Now · 3 copies (2 regular, 1 foil)');
+    expect(counts()).toContain('After · 2 copies (1 regular, 1 foil)');
   });
 
   it('omits missing collector numbers, avoids assuming zero on older servers and ignores unresolved rows', () => {
@@ -566,8 +566,8 @@ describe('Collection import sheet', () => {
         { scryfallId: 'm11', board: 'main', language: 'ja', quantity: 5 },
       ],
     );
-    expect(counts()).toContain('Now · 9 copies (4 nonfoil, 2 foil, 3 etched)');
-    expect(counts()).toContain('After · 6 copies (1 nonfoil, 2 foil, 3 etched)');
+    expect(counts()).toContain('Now · 9 copies (4 regular, 2 foil, 3 etched)');
+    expect(counts()).toContain('After · 6 copies (1 regular, 2 foil, 3 etched)');
     expect(text()).not.toContain('It is skipped unless you fix it.');
     expect(text()).toContain('Matched to Lightning Bolt');
     sheet.choose(sheet.notFound()[0], 'clb');

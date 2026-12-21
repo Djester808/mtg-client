@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError } from 'rxjs';
 import { PrintingDto } from '../models/card.models';
+import { finishInfo } from '../models/card-finishes';
 import { describeHttpError } from './http-error.utils';
 import {
   CollectionImportLine,
@@ -106,11 +107,13 @@ export function importSkipNote(tally: ImportTally): string {
   return '';
 }
 
-const FINISHES = { nonfoil: '', foil: 'foil', etched: 'etched' } as const;
-
-/** "Line 4 · 2× foil · DE · MID #2": what the file said about the row, in one line. */
+/**
+ * "Line 4 · 2× foil · DE · MID #2": what the file said about the row, in one line. Regular is
+ * the default finish, so it goes unsaid.
+ */
 export function importRowMeta(row: CollectionImportRowDto): string {
-  const copies = [row.quantity + '×', FINISHES[row.finish]].filter(Boolean).join(' ');
+  const finish = row.finish === 'nonfoil' ? '' : finishInfo(row.finish).short;
+  const copies = [row.quantity + '×', finish].filter(Boolean).join(' ');
   const set = row.match
     ? row.match.setCode.toUpperCase() +
       (row.match.collectorNumber ? ' #' + row.match.collectorNumber : '')

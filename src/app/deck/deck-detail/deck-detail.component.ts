@@ -1,6 +1,7 @@
 import { DeckCommanders } from '../deck-commanders';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
+import { FocusFollowsMove } from '../../shared/focus-follows-move';
 import {
   AfterViewChecked,
   Component,
@@ -136,8 +137,9 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
   );
 }
 
-/** The board switch's tabs and the drawer buttons: the `#boardTools` template's controls. */
-const BOARD_TOOLS = ':is(.board-tab, .tool-btn)';
+/** The board switch's tabs and the drawer buttons: the `#boardTools` template's controls, in
+ * either of its two homes (not the swap-mode side list's own switch). */
+const BOARD_TOOLS = ':is(.board-row, .detail-header) :is(.board-tab, .tool-btn)';
 
 @Component({
   selector: 'app-deck-detail',
@@ -333,42 +335,18 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     return this.breakpoints.isShortLandscape();
   }
 
-  /**
-   * What holds focus in the page. When the screen turns, `toolsInRail` destroys the focused
-   * board or drawer button and renders its twin in the other place; focus fell to the page
-   * with it, and a keyboard or switch user lost their place. After the render that removed
-   * it, focus goes to the twin: the board or drawer button with the same title (each is
-   * unique). Through `afterRender` (constructor), not `ngAfterViewChecked`: from that hook,
-   * focus came back on some turns of the screen and not on others.
-   */
-  private focused: HTMLElement | null = null;
+  /** When the screen turns, `toolsInRail` moves the focused board or drawer button; focus
+   * goes to its twin in the other place (shared/focus-follows-move). */
+  private readonly movedFocus: FocusFollowsMove;
 
   @HostListener('focusin', ['$event.target'])
   noteFocus(el: HTMLElement): void {
-    this.focused = el;
+    this.movedFocus.note(el);
   }
 
-  /**
-   * Focus that left by itself is forgotten a frame later. A button removed from the page
-   * blurs as it goes, but the render that removed it hands focus on before that frame.
-   */
   @HostListener('focusout', ['$event.target'])
   forgetFocus(el: HTMLElement): void {
-    this.zone.runOutsideAngular(() =>
-      requestAnimationFrame(() => {
-        if (this.focused === el) this.focused = null;
-      }),
-    );
-  }
-
-  private refocusMovedTool(): void {
-    const removed = this.focused;
-    if (!removed || removed.isConnected) return;
-    this.focused = null;
-    if (document.activeElement !== document.body) return;
-    this.host.nativeElement
-      .querySelector<HTMLElement>(`${BOARD_TOOLS}[title="${removed.title}"]`)
-      ?.focus();
+    this.movedFocus.forget(el);
   }
 
   /**
@@ -483,7 +461,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         deck?.format === 'commander' ? (this.commanderCard(deck)?.cardDetails ?? null) : null,
       ),
     );
-    afterRender(() => this.refocusMovedTool());
+    this.movedFocus = new FocusFollowsMove(host.nativeElement, BOARD_TOOLS, zone);
+    afterRender(() => this.movedFocus.restore());
   }
 
   ngOnInit(): void {

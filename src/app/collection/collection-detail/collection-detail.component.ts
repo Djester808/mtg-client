@@ -24,9 +24,12 @@ import {
   ElementRef,
   HostListener,
   Injector,
+  NgZone,
   ViewChild,
   afterNextRender,
+  afterRender,
 } from '@angular/core';
+import { FocusFollowsMove } from '../../shared/focus-follows-move';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -66,6 +69,7 @@ import { CardLanguagesService } from '../../services/card-languages.service';
 import { CollectionPrintingOptions } from './collection-printing-options';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
+import { FinishPipe } from '../../pipes/finish.pipe';
 import { CollectionBulkToolsComponent } from '../../components/collection-bulk-tools/collection-bulk-tools.component';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
@@ -114,6 +118,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     FormsModule,
     ManaCostComponent,
     OracleSymbolsPipe,
+    FinishPipe,
     CollectionCardModalComponent,
     CollectionBulkToolsComponent,
     CollectionSelectBarComponent,
@@ -320,6 +325,48 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
 
   /**
+   * On a short landscape screen the filter bar (search, Filters, View, Select) renders in the
+   * header rail under the binder's name instead of above the cards, so the column beside the
+   * rail holds only cards and search is on screen as the page opens. Above the cards the
+   * search and Filters rows left 189 px at 667 x 375, under a 226 px tile, and at 200% text
+   * the binder opened on no card at all (MtgEngine#573). CSS cannot reparent it; the deck moves
+   * its board tools the same way (MtgEngine#555).
+   */
+  get filtersInRail(): boolean {
+    return this.breakpoints.isShortLandscape();
+  }
+
+  /**
+   * When the screen turns, the focused bar control moves; focus goes to its twin. The twins
+   * are the bar's own controls, not what an open popup holds: the turn closes the popup with
+   * the old bar, and the new bar's is closed.
+   */
+  private readonly movedFocus = new FocusFollowsMove(
+    this.host.nativeElement,
+    'app-card-grid-filters :is(button, input):not(:is([role="dialog"], [role="listbox"]) *)',
+    inject(NgZone),
+  );
+
+  /**
+   * Focus in the Filters or View panel stands for the button that opened it (each panel's
+   * trigger is its sibling): after a turn that button's twin takes focus, where it fell to the
+   * page before.
+   */
+  @HostListener('focusin', ['$event.target'])
+  noteFocus(el: HTMLElement): void {
+    const panel = el.closest('app-card-grid-filters [role="dialog"]');
+    const opener = panel?.parentElement?.querySelector<HTMLElement>(
+      ':scope > [aria-haspopup="dialog"]',
+    );
+    this.movedFocus.note(el, opener ?? el);
+  }
+
+  @HostListener('focusout', ['$event.target'])
+  forgetFocus(el: HTMLElement): void {
+    this.movedFocus.forget(el);
+  }
+
+  /**
    * Present whenever a filter can be on: the bar is how filters are set. Absent in swap mode,
    * where Escape still reads it to leave Select.
    */
@@ -345,6 +392,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.store.select(selectActiveCollection).pipe(tap((col) => this.onCollectionChanged(col))),
       { requireSync: true },
     );
+    afterRender(() => this.movedFocus.restore());
   }
 
   /**
