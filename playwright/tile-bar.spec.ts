@@ -560,6 +560,8 @@ test('the Add Cards panel’s preview modal adds and removes an etched copy unde
   await expect(modal.locator('.modal-action-btn')).toHaveCount(0);
   expect(await rowsOf(counter)).toEqual(['nonfoil 2']);
 
+  // The art can still be arriving, and a list closes when the page moves under it.
+  await settle(page);
   await counter.getByRole('combobox', { name: /^Finish to add/ }).click();
   await page.locator('.asm-menu [role=option]').filter({ hasText: 'Etched' }).click();
   await counter.getByRole('button', { name: 'Add an etched copy' }).click();
