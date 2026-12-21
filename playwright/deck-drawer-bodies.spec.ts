@@ -262,7 +262,7 @@ async function openShowMore(
   page: Page,
   context: BrowserContext,
   tags: string[] = [],
-  { island = false }: { island?: boolean } = {},
+  { island = false, scored }: { island?: boolean; scored?: Promise<void> } = {},
 ) {
   const [, sprite, land] = commanderDeck().cards;
   const suggested = {
@@ -294,16 +294,18 @@ async function openShowMore(
     }),
   );
   await page.route('**/api/cards/candidates*', (r) => r.fulfill(json(pool())));
-  await page.route('**/api/decks/synergy/batch', (r) =>
-    r.fulfill(
+  // `scored` holds the scorer's answer back until it settles, so the pool shows its pending scores.
+  await page.route('**/api/decks/synergy/batch', async (r) => {
+    await scored;
+    await r.fulfill(
       json(
         pool().cards.map((c) => ({
           oracleId: c.card.oracleId,
           score: 74,
         })),
       ),
-    ),
-  );
+    );
+  });
   await openDrawer(page, context, DRAWERS[1], tags);
   await page.locator('.sugg-generate-btn').click();
   await page.locator('.sugg-more-btn').first().click();
@@ -969,6 +971,52 @@ test('suggestion rows: the add button covers no text and the score sits in one s
     },
   });
   expect(failures.join('\n')).toBe('');
+});
+
+// While the pool is being scored, each row's score slot holds a pulsing dot, centred in the chip
+// and under the name like the score that replaces it.
+test('Show more: a score still being worked out shows its dot in the score slot', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'a phone and desktop');
+  let release!: () => void;
+  const scored = new Promise<void>((resolve) => (release = resolve));
+  await openShowMore(page, context, [], { scored });
+  const pending = page.locator('.sugg-more-list .sugg-score--pending');
+  await expect(pending.first()).toBeVisible();
+  const m = await pending.evaluateAll((chips) =>
+    chips.map((chip) => {
+      const c = chip.getBoundingClientRect();
+      const dot = chip.querySelector<HTMLElement>('.dot-pulse')!;
+      // Drawn box for the centre (its pulse scales about the centre), layout size for the size.
+      const d = dot.getBoundingClientRect();
+      const name = chip.closest('.sugg-card')!.querySelector('.sugg-card-name')!;
+      const lines = Array.from(name.getClientRects());
+      return {
+        dot: [dot.offsetWidth, dot.offsetHeight],
+        offCentre: Math.max(
+          Math.abs(d.left + d.width / 2 - (c.left + c.width / 2)),
+          Math.abs(d.top + d.height / 2 - (c.top + c.height / 2)),
+        ),
+        left: c.left,
+        belowName: c.top >= lines[lines.length - 1].bottom - 1,
+      };
+    }),
+  );
+  release();
+  expect(m.length).toBeGreaterThan(1);
+  for (const chip of m) {
+    expect(chip.dot, 'the dot is drawn at its size').toEqual([5, 5]);
+    expect(chip.offCentre, 'the dot is centred in its chip').toBeLessThan(1);
+    expect(chip.belowName, 'the pending score is under the name').toBe(true);
+  }
+  const lefts = m.map((c) => c.left);
+  expect(Math.max(...lefts) - Math.min(...lefts), 'one x down the list').toBeLessThan(0.5);
+  // The real scores replace the dots in the same slot.
+  await expect(
+    page.locator('.sugg-more-list .sugg-score:not(.sugg-score--pending)').first(),
+  ).toHaveText('74%');
 });
 
 // ---- A focus tag's remove button (MtgEngine#720) ------------------------------------------------

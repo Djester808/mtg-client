@@ -874,8 +874,9 @@
   transition: opacity 0.18s ease-in;
 }
 
-// Placeholder shown while the batch scorer is still working on this page.
-.sugg-score--pending {
+// Placeholder shown while the batch scorer is still working on this page. Doubled class: it must
+// beat `.sugg-score`'s inline-block, which comes later, to centre its dot.
+.sugg-score.sugg-score--pending {
   display: inline-flex;
   align-items: center;
   justify-content: center;
