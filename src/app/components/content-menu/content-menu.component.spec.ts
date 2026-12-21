@@ -108,6 +108,49 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       const panel = document.querySelector<HTMLElement>('.content-menu')!;
       expect(panel.getBoundingClientRect().height).toBeLessThan(60);
     });
+
+    // Room for one 44 px row under the trigger, not for the reader's three: it opens below.
+    it('opens under the trigger when the room below fits its one item', () => {
+      createOwn();
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.position = 'fixed';
+      host.style.right = '0';
+      host.style.top = `${document.documentElement.clientHeight - 44 - 70}px`;
+      open();
+      const panel = document.querySelector<HTMLElement>('.content-menu')!;
+      expect(panel.style.bottom).toBe('');
+      expect(parseFloat(panel.style.top)).toBeCloseTo(
+        trigger().getBoundingClientRect().bottom + 4,
+        0,
+      );
+    });
+
+    // At 200% text the 200 px panel broke "Delete post" onto two lines with room to spare
+    // (MtgEngine#717 review): the width follows the text size.
+    it('widens with the text size so Delete post stays on one line', () => {
+      const root = document.documentElement;
+      root.style.setProperty('--text-scale', '2');
+      try {
+        createOwn();
+        const host = fixture.nativeElement as HTMLElement;
+        host.style.position = 'fixed';
+        host.style.top = '0';
+        host.style.right = '0';
+        expect(root.clientWidth).toBeGreaterThan(420);
+        open();
+        const panel = document.querySelector<HTMLElement>('.content-menu')!;
+        expect(panel.style.width).toBe('400px');
+        // The label's own text node: one client rect per line it is drawn on.
+        const label = Array.from(item('Delete post').childNodes).find((n) =>
+          n.textContent!.includes('Delete post'),
+        )!;
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        expect(text.getClientRects().length).toBe(1);
+      } finally {
+        root.style.removeProperty('--text-scale');
+      }
+    });
   });
 
   it('closes on a second click of the trigger and on a click elsewhere', () => {

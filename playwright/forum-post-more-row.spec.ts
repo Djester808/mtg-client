@@ -147,13 +147,23 @@ test.describe('the author deletes from the More menu', () => {
     expect(deletes, 'nothing was deleted').toEqual([]);
   });
 
-  test('confirming sends the delete', async ({ page, context }) => {
+  // The post is gone, so focus cannot go back to More: it lands on the forum's heading, where
+  // the next Tab continues, rather than dropping to <body>.
+  test('confirming sends the delete and moves focus to the forum heading', async ({
+    page,
+    context,
+  }) => {
     await page.route(`**/api/forum/${FORUM_POST}`, (r) =>
       r.request().method() === 'DELETE' ? r.fulfill({ status: 204 }) : r.fallback(),
     );
+    await page.route(/\/api\/forum(\?.*)?$/, (r) => r.fulfill(json('[]')));
     const { dialog } = await open(page, context);
     const sent = page.waitForRequest((r) => r.method() === 'DELETE');
-    await dialog.getByRole('button', { name: 'Delete post' }).click();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Delete post' })).toBeFocused();
+    await page.keyboard.press('Enter');
     expect((await sent).url()).toContain(FORUM_POST);
+    await expect(page).toHaveURL(/\/community\/forum$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Community Decks' })).toBeFocused();
   });
 });
