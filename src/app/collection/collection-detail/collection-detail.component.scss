@@ -252,7 +252,8 @@ app-collection-insights {
 
   // The quoted search keeps to one line: a 200-character search would otherwise push the
   // button a screen down and bury "with these filters". The whole search stays readable in
-  // the box and its token right above, and in the span's `title`. Its closing quote sits
+  // its token right above, which wraps it (MtgEngine#701); the span's `title` is only for a
+  // mouse. Its closing quote sits
   // inside the clipped text: a separate quote after an ellipsized box shows the clipped
   // remainder of the last glyph as a gap.
   .no-results-query {

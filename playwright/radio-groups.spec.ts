@@ -25,6 +25,7 @@ const DECK = {
   signedIn: true,
 };
 const COMMANDERS = { id: 'commanders', path: '/community/commanders', ready: '.commander-card' };
+const PLAYERS = { id: 'players', path: '/community/players', ready: '.pl-card' };
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and mouse');
@@ -190,6 +191,20 @@ test('the commander hub period is a radio group', async ({ page, context }) => {
       - radio "2Y"
   `);
   await expectKeyboard(page, group, ['All', '3M', '6M', '1Y', '2Y'], 0);
+});
+
+// MtgEngine#638: the Players filter bar's Sort, named by its visible "Sort" label.
+test('the players sort is a radio group named Sort', async ({ page, context }) => {
+  await routeFixtures(page);
+  await openRoute(page, context, PLAYERS);
+  const group = page.getByRole('radiogroup', { name: 'Sort' });
+  await expect(group).toMatchAriaSnapshot(`
+    - radiogroup "Sort":
+      - radio "Decks" [checked]
+      - radio "Comments"
+      - radio "A–Z"
+  `);
+  await expectKeyboard(page, group, ['Decks', 'Comments', 'A–Z'], 0);
 });
 
 // MtgEngine#648: the deck dialogs' Format choice, and the cover picker's results. Suggestions'

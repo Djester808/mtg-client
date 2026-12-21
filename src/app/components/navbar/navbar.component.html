@@ -44,7 +44,10 @@
           [avatarUrl]="avatarUrl()"
           [size]="24"
         ></app-user-avatar>
+        <!-- may-truncate: the bar keeps 22ch for the name so its links still fit; the account
+             menu this button opens shows the whole name, wrapped, as its first line -->
         <span
+          data-may-truncate
           class="account-name font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.08em] text-parchment overflow-hidden text-ellipsis whitespace-nowrap"
           [title]="accountName()"
           >{{ accountName() }}</span
@@ -57,6 +60,7 @@
         <span class="sr-only" *ngIf="needsVerification()">, email not verified</span>
       </button>
       <div id="account-menu" class="account-dropdown animate-dropdown-in" *ngIf="accountOpen()">
+        <p class="account-dropdown-user">{{ accountName() }}</p>
         <a
           *ngIf="needsVerification()"
           class="dropdown-item verify-item"

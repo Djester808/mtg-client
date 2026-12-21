@@ -39,12 +39,6 @@ $stack-row: 17ch;
     text-align: center;
     white-space: nowrap;
 
-    @include can-hover {
-      &:hover:not([aria-checked='true']) {
-        color: var(--text-primary);
-      }
-    }
-
     // Landing bump: a card just arrived on this board (deck page).
     &.is-bumped {
       animation: add-target-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
