@@ -219,8 +219,8 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
     expect(text.trim().length).toBeGreaterThan(0);
   });
 
-  test('collection modal shows add/remove normal qty buttons', async () => {
-    const btns = await driver.findElements(By.css('.modal-action-btn'));
+  test('collection modal shows the finish counter', async () => {
+    const btns = await driver.findElements(By.css('app-finish-counter button'));
     expect(btns.length).toBeGreaterThan(0);
   });
 

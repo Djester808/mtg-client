@@ -1,7 +1,14 @@
 <div class="community-page">
   <!-- appScrollEdges supplies can-scroll-left / can-scroll-right; the stylesheet fades
-       whichever edge has more strip past it. -->
-  <div class="community-tabs" #tabs appScrollEdges (focusin)="onFocusIn($event)">
+       whichever edge has more strip past it. It also keeps the active tab centred while the
+       strip pans and resizes, until the reader moves it, and centres the tab focus lands on
+       (MtgEngine#654, #670). -->
+  <div
+    class="community-tabs"
+    appScrollEdges
+    scrollEdgesChosen=".community-tab.active"
+    scrollEdgesFollowFocus
+  >
     <a class="community-tab" routerLink="forum" routerLinkActive="active">
       <i class="bi bi-collection-fill"></i>
       <!-- "Community" is dropped on a phone rather than the whole label being scrolled

@@ -80,6 +80,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node tools/check-no-color-mix.js
 
+      # Lists every ellipsis noCutText is told to pass, with its reason (MtgEngine#687).
+      - name: data-may-truncate reasons
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/check-may-truncate.js
+
       - name: No literal colours in tokenised stylesheets
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node tools/check-literal-colours.js
@@ -113,6 +118,12 @@ jobs:
       - name: No inline code in the production page
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node tools/check-csp-build.js
+
+      # Tailwind reads mana-font's symbol classes (ms-3) as its margin utility; a margin on one
+      # shifts every such symbol in the app (MtgEngine#684). Only the built stylesheet shows it.
+      - name: No Tailwind margin on a mana symbol
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node tools/check-mana-margins.js
 
       # Critical, not high: Angular 17 carries high advisories that only the major
       # upgrades in E-DEPS (MtgEngine#9) remove. Raise this to high when those land.

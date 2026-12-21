@@ -164,7 +164,9 @@ test('deck image list: every card name and type line is whole, nothing overlaps 
   expect(wrapped, 'a long name wraps somewhere in the sweep, so the wrap was measured').toBe(true);
 });
 
-test('deck image list: the - / + control stays beside the name at 1280 px and moves under it at 320 px with 200% text', async ({
+// With the 44 px tap target (MtgEngine#682) a 320 px phone has no room for the name beside the
+// control at 100% text either, so the name takes the row's width above it there too.
+test('deck image list: the - / + control stays beside the name at 1280 px and moves under it at 320 px', async ({
   page,
   context,
 }, info) => {
@@ -185,5 +187,5 @@ test('deck image list: the - / + control stays beside the name at 1280 px and mo
       seen[`${width}@${scale}`] = await under();
     },
   });
-  expect(seen).toEqual({ '320@1': false, '1280@1': false, '320@2': true, '1280@2': false });
+  expect(seen).toEqual({ '320@1': true, '1280@1': false, '320@2': true, '1280@2': false });
 });

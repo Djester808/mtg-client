@@ -7,6 +7,7 @@ import {
   DIALOG_NAMES,
   expect,
   fonts,
+  LIFE_TABLE,
   noClippedControls,
   noCutText,
   noHorizontalScroll,
@@ -15,6 +16,7 @@ import {
   openRoute,
   openScreen,
   resize,
+  seedTable,
   settle,
   sweep,
   test,
@@ -250,7 +252,7 @@ test.describe('helpers', () => {
     await noClippedControls(page, 'main');
   });
 
-  test('noCutText names text past the edge, under an ellipsis and too wide for its field, and passes a tooltipped ellipsis, hidden text, wrapping and textless fields and what it is told to skip', async ({
+  test('noCutText names text past the edge, under an ellipsis and too wide for its field, and passes an ellipsis marked allowed, hidden text, wrapping and textless fields and what it is told to skip', async ({
     page,
   }) => {
     await page.setContent(`
@@ -261,7 +263,7 @@ test.describe('helpers', () => {
         <input style="width: 30px; padding: 0" placeholder="+ focus" />
         <div class="parked"><p style="white-space: nowrap">Parked line much wider than the sheet</p></div>
         <table style="width: 80px; table-layout: fixed"><tr>
-          <td title="Kodama of the East Tree" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Kodama of the East Tree</td>
+          <td data-may-truncate style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Kodama of the East Tree</td>
         </tr></table>
         <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap">Read aloud, never drawn on the sheet</span>
         <input type="checkbox" checked style="width: 8px; padding: 0" />
@@ -277,9 +279,7 @@ test.describe('helpers', () => {
     expect(failure).toMatch(/field \W+\+ focus\W+ needs \d+ > room 26/);
     expect(failure, 'a skipped line is not measured').not.toContain('Parked');
     expect(failure, 'a line that fits is not listed').not.toContain('Fits');
-    expect(failure, 'an ellipsis with the whole name as a tooltip is readable').not.toContain(
-      'Kodama',
-    );
+    expect(failure, 'an ellipsis the design allows is not listed').not.toContain('Kodama');
     expect(failure, 'visually hidden text is not drawn').not.toContain('Read aloud');
     expect(failure, 'a checkbox draws no text').not.toContain('field "on"');
     expect(failure, 'a textarea wraps its text').not.toContain('Notes that wrap');
@@ -287,6 +287,45 @@ test.describe('helpers', () => {
       '<main style="width: 200px"><p>Fits</p><input placeholder="ok" /></main>',
     );
     await noCutText(page, 'main');
+  });
+
+  test('noCutText names a cut label that carries its whole text as a title, and passes data-may-truncate only on an ellipsis between the text and the box that cuts it', async ({
+    page,
+  }) => {
+    // MtgEngine#687: a tooltip cannot be read on touch, so a title is no excuse for a cut label.
+    const cell = 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap';
+    await page.setContent(`
+      <main style="width: 300px">
+        <table style="width: 80px; table-layout: fixed"><tr>
+          <td title="Kodama of the East Tree" style="${cell}">Kodama of the East Tree</td>
+        </tr></table>
+        <span style="display: block; width: 60px; ${cell}" title="Enchantments">Enchantments</span>
+        <div style="width: 120px; overflow: hidden">
+          <div style="width: 60px; ${cell}"><span data-may-truncate>Inner mark on a name far longer than the whole sheet it sits in</span></div>
+        </div>
+        <div data-may-truncate><p style="width: 60px; ${cell}">Mark above the clipping box</p></div>
+        <p data-may-truncate style="width: 60px; overflow: hidden; white-space: nowrap">Marked but cut with no ellipsis</p>
+        <div style="width: 40px; overflow: hidden"><p data-may-truncate style="width: 60px; ${cell}">Marked box wider than its holder</p></div>
+      </main>`);
+    const failure = await noCutText(page, 'main').then(
+      () => 'passed',
+      (e: Error) => e.message,
+    );
+    expect(failure, 'a titled table cell is cut').toMatch(/Kodama of the East Tree\W+ cut by/);
+    expect(failure, 'a titled label is cut').toMatch(/Enchantments\W+ cut by/);
+    expect(failure, 'a mark above the clipping box does not reach it').toMatch(
+      /Mark above the clipping box\W+ cut by/,
+    );
+    expect(failure, 'a mark passes an ellipsis only').toMatch(
+      /Marked but cut with no ellipsi\W+ cut by/,
+    );
+    expect(failure, 'a marked box that does not fit its holder is cut').toMatch(
+      /Marked box wider than its hold\W+ cut by\s+content \d+ > box 40/,
+    );
+    // Neither the sheet's edge nor the wider box around it counts what the ellipsis hides.
+    expect(failure, 'a mark on a box inside the clipping box is allowed').not.toContain(
+      'Inner mark',
+    );
   });
 
   test('noOverlappingText names two lines drawn over each other and passes lines that sit apart', async ({
@@ -310,7 +349,7 @@ test.describe('helpers', () => {
     // A name cut by an ellipsis runs on under its neighbour in the DOM, but only the box is drawn.
     const row = (overflow: string) => `
       <main style="font: 20px/1 sans-serif">
-        <div style="display: flex"><span style="width: 60px; overflow: ${overflow}; text-overflow: ellipsis; white-space: nowrap" title="A long name">A long name that is cut</span><span>menu</span></div>
+        <div style="display: flex"><span style="width: 60px; overflow: ${overflow}; text-overflow: ellipsis; white-space: nowrap">A long name that is cut</span><span>menu</span></div>
       </main>`;
     await page.setContent(row('hidden'));
     await noOverlappingText(page, 'main');
@@ -379,6 +418,34 @@ test.describe('helpers', () => {
       WORST_CASE.binderName,
     );
     await expect(page.locator('.card-wrap img[src*="008782d2"]').first()).toBeAttached();
+  });
+
+  test('seedTable opens the life counter on its table: seat count, hues, backdrop art, the signed-in seat and the seats that are out', async ({
+    page,
+    context,
+  }) => {
+    await seedTable(context, 4, true, { hues: [10, 20, 30, 40], art: [2, 4] });
+    await openRoute(page, context, LIFE_TABLE);
+    const panels = page.locator('app-player-panel');
+    await expect(panels).toHaveCount(4);
+    const seats = await panels.evaluateAll((els) =>
+      els.map((el) => {
+        const panel = el.querySelector<HTMLElement>('.panel')!;
+        return {
+          hue: panel.style.getPropertyValue('--seat-hue'),
+          art: !!el.querySelector('.panel-art'),
+          signedIn: !!el.querySelector('.seat-account'),
+          out: panel.classList.contains('is-out'),
+        };
+      }),
+    );
+    // Rich: seat 1 signed in, seat 2 out on life, seat 3 out on poison, seat 4 plain.
+    expect(seats).toEqual([
+      { hue: '10', art: false, signedIn: true, out: false },
+      { hue: '20', art: true, signedIn: false, out: true },
+      { hue: '30', art: false, signedIn: false, out: true },
+      { hue: '40', art: true, signedIn: false, out: false },
+    ]);
   });
 
   test('the api fixture and openRoute share one ledger that records an unanswered call', async ({

@@ -12,7 +12,6 @@
       [ownedEntry]="viewedEntry(modalCol, card)"
       (closed)="close()"
     >
-      <!-- Adds ride above the art (counts sit beside the name); removes + notes below. -->
       <!-- Move lives in the title bar: it acts on the whole entry, not on the
            quantity controls it used to sit beside. -->
       <button
@@ -25,82 +24,25 @@
       >
         <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Move to…
       </button>
-      <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
+      <!-- Under the art, nothing over it (MtgEngine#636): the language copies are counted in,
+           then one row per owned finish and the add row. -->
+      <div extra class="modal-counter">
         <app-copy-language-picker
+          label="Language"
+          [row]="true"
           [value]="modalLanguage ?? card.language ?? 'en'"
           (valueChange)="modalLanguage = $event"
-          [normalCount]="viewedEntry(modalCol, card)?.quantity ?? 0"
-          [foilCount]="viewedEntry(modalCol, card)?.quantityFoil ?? 0"
-          [etchedCount]="viewedEntry(modalCol, card)?.quantityEtched ?? 0"
         />
-        <ng-container *ngIf="modalViewScryfallId; else noScryfallHint">
-          <div class="modal-btn-pair">
-            <!-- One plus glyph on all three, each mark its own flex item so it centres on
-                 the label (MtgEngine#418). -->
-            <button
-              type="button"
-              class="modal-action-btn"
-              (click)="modalIncrementNormal(modalCol, card)"
-              aria-label="Add a regular copy"
-            >
-              <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ ('nonfoil' | finish).label }}
-            </button>
-            <button
-              type="button"
-              class="modal-action-btn"
-              (click)="modalIncrementFoil(modalCol, card)"
-              aria-label="Add a foil copy"
-            >
-              <i class="bi bi-plus-lg" aria-hidden="true"></i
-              ><span class="modal-foil-mark" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
-              {{ ('foil' | finish).label }}
-            </button>
-            <button
-              type="button"
-              class="modal-action-btn"
-              (click)="modalChangeEtched(modalCol, card, 1)"
-              aria-label="Add an etched copy"
-            >
-              <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ ('etched' | finish).label }}
-            </button>
-          </div>
-        </ng-container>
+        <app-finish-counter
+          *ngIf="modalViewScryfallId; else noScryfallHint"
+          [row]="counterRow(modalCol, card)"
+          [finishes]="viewedFinishes"
+          [busy]="counterBusy(modalCol, card)"
+          (countChange)="changeFinish(modalCol, card, $event)"
+        />
         <ng-template #noScryfallHint>
-          <span class="modal-qty-not-owned">Select a printing below</span>
+          <p class="modal-qty-not-owned">Select a printing below</p>
         </ng-template>
-      </div>
-      <div extra class="modal-extra-wrap" *ngIf="viewedEntry(modalCol, card) as viewed">
-        <div class="modal-btn-pair">
-          <button
-            type="button"
-            class="modal-action-btn modal-action-btn--remove"
-            [disabled]="viewed.quantity <= 0"
-            (click)="modalDecrementNormal(modalCol, card)"
-            aria-label="Remove a regular copy"
-          >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i> {{ ('nonfoil' | finish).label }}
-          </button>
-          <button
-            type="button"
-            class="modal-action-btn modal-action-btn--remove"
-            [disabled]="viewed.quantityFoil <= 0"
-            (click)="modalDecrementFoil(modalCol, card)"
-            aria-label="Remove a foil copy"
-          >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i
-            ><span class="modal-foil-mark" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
-            {{ ('foil' | finish).label }}
-          </button>
-          <button
-            type="button"
-            class="modal-action-btn modal-action-btn--remove"
-            [disabled]="(viewed.quantityEtched ?? 0) <= 0"
-            (click)="modalChangeEtched(modalCol, card, -1)"
-            aria-label="Remove an etched copy"
-          >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i> {{ ('etched' | finish).label }}
-          </button>
-        </div>
       </div>
       <!-- Notes live in a tab beside the card details -->
       <div info-tab class="modal-notes-section" *ngIf="viewedEntry(modalCol, card) as viewed">

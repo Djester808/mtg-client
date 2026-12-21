@@ -31,16 +31,22 @@ test('the collection modal names each finish button by its action and finish', a
   context,
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'names do not change with the width');
-  await openFirstCard(page, context, 'collection');
-  const actions = page.locator('.card-modal .modal-btn-pair');
-  await expect(actions).toHaveCount(2);
-  expectDistinctNames(await buttonNames(actions), [
-    'Add a regular copy',
-    'Add a foil copy',
-    'Add an etched copy',
+  // Every finish held, so every stepper is drawn (MtgEngine#636: one − N + row per finish).
+  await openFirstCard(page, context, 'collection', undefined, (row) => ({
+    ...row,
+    quantity: 1,
+    quantityFoil: 1,
+    quantityEtched: 1,
+  }));
+  const counter = page.locator('.card-modal app-finish-counter');
+  await expect(counter.locator('.fc-stepper')).toHaveCount(3);
+  expectDistinctNames(await buttonNames(counter), [
     'Remove a regular copy',
+    'Add a regular copy',
     'Remove a foil copy',
+    'Add a foil copy',
     'Remove an etched copy',
+    'Add an etched copy',
   ]);
 });
 

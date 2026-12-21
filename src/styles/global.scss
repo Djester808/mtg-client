@@ -214,7 +214,6 @@
   --scrim-85: rgb(10 10 11 / 85%);
   --accent-12: rgb(184 0 224 / 12%);
   --accent-16: rgb(184 0 224 / 16%);
-  --accent-18: rgb(184 0 224 / 18%);
   --accent-20: rgb(184 0 224 / 20%);
   --accent-30: rgb(184 0 224 / 30%);
   --accent-40: rgb(184 0 224 / 40%);
@@ -1258,13 +1257,7 @@ app-card-grid-filters.ctl-panel {
   // Sort, type and Clear: word chips. The tight padding keeps the seven sort fields and
   // the direction arrow on one line of the 460 px menu. Mana value is a round chip (below).
   app-filter-chips:not([data-chips='cmc']) .chip-row .text-chip {
-    @include ctl-button;
-    min-width: var(--ctl-h);
-    padding: 0 var(--ctl-pad-x-tight);
-
-    &.is-active {
-      @include ctl-on;
-    }
+    @include ctl-chip;
   }
 
   // Colour and rarity: only the button box follows the control size and radius. The
@@ -3392,7 +3385,8 @@ app-deck-detail {
     }
   }
 
-  // The same - / + as the tile strip's .ctrl-btn on this screen, at the --ctl-h size.
+  // The same - / + as the tile strip's .ctrl-btn on this screen, at the --ctl-h size. The text row
+  // and the image row (.qty-ctrl) both draw it (MtgEngine#682).
   .list-btn {
     @include tile-ctrl-btn;
     @include ctl-square;
@@ -3442,23 +3436,78 @@ app-deck-detail {
     opacity: 0.3;
   }
 
-  // The image row's name, type and cost beside its - / + control. The name gets the width first
-  // (MtgEngine#664): the info asks for twelve name-widths of 12 px at the reader's text size, and
-  // when the row cannot give it that beside the control, the control wraps under the info (a
-  // 320 px phone at 200% text, or at zoom 2), sharing the info's left edge.
+  // The image row's name, type and cost beside its - / + control (MtgEngine#664, #682, #685). A
+  // card with a cost never puts the control on a line of its own: on a phone at 160% text that
+  // grew a 100-card list by 40%. Three layouts, by the room beside the control:
+  // - at least 9rem (twelve name-widths of 12 px at the reader's text size): the name, type and
+  //   cost all sit beside it;
+  // - at least 5.5rem (a type line's longest word, Planeswalker, whole): the name takes the whole
+  //   width above, and the type and cost sit beside it;
+  // - less: the name and type take the whole width, and the control shares the cost's line when
+  //   the whole cost fits beside it. A cost that does not fit takes the line itself and the
+  //   control goes under it: squeezed beside the control, a five-pip cost stood one pip a line
+  //   at 320 px, 200% text and zoom 2. A card with no cost puts the control under the type.
+  // .card-body is the container and .card-layout inside it the grid, because a container query
+  // styles only what is inside the container, and the last layout is a wrapping row, not a grid.
   .card-body {
     flex: 1 1 auto;
     min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
+    container: card-body / inline-size;
+  }
+
+  .card-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 4px var(--space-2);
+    column-gap: var(--space-2);
   }
 
   .card-info {
-    flex: 1 1 calc(144px * var(--text-scale, 1));
     min-width: 0;
     cursor: pointer;
+  }
+
+  // The control is two --ctl-h buttons and the 24 px count between them (.qty-ctrl, below), after
+  // the --space-2 column gap. A container query cannot read a custom property, so the sizes are
+  // written out once for each --ctl-h.
+  @mixin card-body-stacked($ctl-h) {
+    $control: 2 * $ctl-h + 24px;
+    @container card-body (width < calc(9rem + 8px + #{$control})) {
+      .card-info {
+        display: contents;
+      }
+      .card-name {
+        grid-column: 1 / -1;
+      }
+      .card-type,
+      .card-mana {
+        grid-column: 1;
+      }
+      .card-actions {
+        grid-row: 2 / span 2;
+      }
+    }
+    @container card-body (width < calc(5.5rem + 8px + #{$control})) {
+      .card-layout {
+        display: flex;
+        flex-wrap: wrap;
+      }
+      .card-name,
+      .card-type {
+        flex-basis: 100%;
+      }
+      .card-actions {
+        margin-left: auto;
+      }
+    }
+  }
+
+  @include card-body-stacked(36px);
+  @include upto($bp-phone) {
+    @include card-body-stacked($tap-min);
+  }
+  @include touch {
+    @include card-body-stacked($tap-min);
   }
 
   // A card name and its type line wrap between words, and break inside a word only when one word
@@ -3493,10 +3542,9 @@ app-deck-detail {
   // ---- Card actions ----------------------------------------
 
   .card-actions {
+    grid-column: 2;
     display: flex;
     align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
   }
 
   // A row's open button (.card-open) covers the whole row; the row's own buttons sit above
@@ -3514,41 +3562,11 @@ app-deck-detail {
     opacity: 1;
   }
 
+  // The image row's stepper: the text row's - / + (.list-btn) with the count between them. The
+  // count's own width spaces the digit from both buttons.
   .qty-ctrl {
     display: flex;
     align-items: center;
-    gap: 2px;
-  }
-
-  .qty-btn {
-    background: none;
-    border: 1px solid var(--border-subtle);
-    border-radius: 4px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: calc(14px * var(--text-scale, 1));
-    font-weight: 700;
-    line-height: 1;
-    width: 22px;
-    height: 22px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.15s;
-
-    &:hover {
-      border-color: var(--border-lit);
-      color: var(--text-primary);
-      background: var(--bg-surface);
-    }
-  }
-
-  .qty-dec:hover {
-    color: var(--mana-R, #e74c3c) !important;
-  }
-
-  .qty-inc:hover {
-    color: var(--mana-G, #27ae60) !important;
   }
 
   .qty-num {
@@ -3556,7 +3574,7 @@ app-deck-detail {
     font-size: calc(13px * var(--text-scale, 1));
     font-weight: 700;
     color: var(--text-primary);
-    min-width: 22px;
+    min-width: 24px;
     text-align: center;
     letter-spacing: 0;
   }
@@ -6931,7 +6949,7 @@ app-collection-detail .card-tile {
   // while the quantity controls sat off the right edge.
   //
   // Only the text column gives; the thumb, mana and controls keep their size. The image row's
-  // name and type wrap rather than cut, and its controls move under them (.card-body above).
+  // name and type wrap rather than cut, and its controls move onto their last line (.card-body).
   app-deck-detail .card-row {
     gap: 8px;
 

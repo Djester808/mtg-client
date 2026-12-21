@@ -21,8 +21,8 @@ class DeckDetailPage extends BasePage {
     this.addResultBtn   = By.css('.add-result-btn');
     this.validationBar  = By.css('.validation-bar');
     this.cpCheck        = By.css('.cp-check');
-    this.qtyDec         = By.css('.qty-btn.qty-dec');
-    this.qtyInc         = By.css('.qty-btn.qty-inc');
+    this.qtyDec         = By.css('.qty-ctrl .list-btn.list-dec');
+    this.qtyInc         = By.css('.qty-ctrl .list-btn.list-inc');
     this.listViewBtn    = By.css('.sort-btn[title="List view"]');
     this.visualViewBtn  = By.css('.sort-btn[title="Visual view"]');
     this.freeViewBtn    = By.css('.sort-btn[title="Free arrange"]');
