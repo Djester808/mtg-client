@@ -50,7 +50,19 @@ describe('CardSideListComponent', () => {
     const pills = fixture.nativeElement.querySelectorAll('.row-qty');
     expect(pills.length).toBe(2);
     expect(pills[0].textContent.trim()).toBe('2x');
-    expect(pills[1].textContent.trim()).toBe('✦1');
+    expect(pills[1].textContent.trim()).toBe('✦1 foil');
+  });
+
+  it('hides the foil glyph from a screen reader and speaks the finish word instead', () => {
+    fixture.componentRef.setInput('foilMode', true);
+    fixture.componentRef.setInput('cards', [makeEntry({ quantity: 0, quantityFoil: 1 })]);
+    fixture.detectChanges();
+
+    const pill: HTMLElement = fixture.nativeElement.querySelector('.row-qty--foil');
+    expect(pill.querySelector('[aria-hidden="true"]')!.textContent).toBe('✦');
+    expect(pill.querySelector('.sr-only')!.textContent!.trim()).toBe('foil');
+    const sep: HTMLElement = fixture.nativeElement.querySelector('.row-ctrl-sep');
+    expect(sep.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('expands the card preview on a single click, not the modal', fakeAsync(() => {

@@ -120,7 +120,8 @@
             class="modal-count-badge modal-count-badge--foil"
             *ngIf="foilCountBadge"
             [title]="foilCountBadge + ' foil owned'"
-            >{{ ('foil' | finish).glyph }} ×{{ foilCountBadge }}</span
+            ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span> ×{{ foilCountBadge
+            }}<span class="sr-only"> {{ ('foil' | finish).short }}</span></span
           ></span
         >
         <div class="modal-cost-col">

@@ -124,7 +124,9 @@ describe('Global collection ownership', () => {
       { oracleId: 'o', scryfallId: null, language: 'en', quantity: 1, quantityFoil: 0 },
     ]);
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('Owned across collections: 7');
+    expect(f.nativeElement.textContent).toContain(
+      'Owned across collections: 7 (6 regular, 1 foil, 0 etched)',
+    );
     expect(s.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 0 });
     expect(s.count('o', null)).toEqual({ normal: 1, foil: 0, etched: 0 });
     expect(s.count('missing')).toEqual({ normal: 0, foil: 0, etched: 0 });

@@ -128,7 +128,7 @@
         /></label>
       </div>
       <label class="picker-field" *ngIf="quantities && (quantities.quantityEtched ?? 0) > 0"
-        >Etched ({{ quantities.quantityEtched }} available)<input
+        >{{ ('etched' | finish).label }} ({{ quantities.quantityEtched }} available)<input
           type="number"
           min="0"
           [max]="quantities.quantityEtched ?? 0"

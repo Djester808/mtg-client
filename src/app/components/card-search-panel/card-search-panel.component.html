@@ -673,7 +673,9 @@
         −
       </button>
       <span class="ctrl-label ctrl-label-foil"
-        >{{ ('foil' | finish).glyph }} {{ ownedEntry(card.oracleId)?.quantityFoil ?? 0 }}</span
+        ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span
+        ><span class="sr-only">{{ ('foil' | finish).label }}</span>
+        {{ ownedEntry(card.oracleId)?.quantityFoil ?? 0 }}</span
       >
       <button class="ctrl-btn ctrl-inc" (click)="addCard(card, $event, true)" title="Add foil">
         +
@@ -687,7 +689,7 @@
     (click)="addCard(card, $event, false, true)"
     title="Add etched"
   >
-    + Etched
+    + {{ ('etched' | finish).label }}
   </button>
   <div class="fit-reason tile-fit-reason" *ngIf="getSynergyScore(card.oracleId) as score">
     {{ score.reason }}

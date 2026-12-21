@@ -62,7 +62,7 @@
               (click)="modalChangeEtched(modalCol, card, 1)"
               aria-label="Add an etched copy"
             >
-              <i class="bi bi-plus-lg" aria-hidden="true"></i> Etched
+              <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ ('etched' | finish).label }}
             </button>
           </div>
         </ng-container>
@@ -99,7 +99,7 @@
             (click)="modalChangeEtched(modalCol, card, -1)"
             aria-label="Remove an etched copy"
           >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i> Etched
+            <i class="bi bi-dash-lg" aria-hidden="true"></i> {{ ('etched' | finish).label }}
           </button>
         </div>
       </div>
