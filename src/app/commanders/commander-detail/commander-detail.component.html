@@ -267,12 +267,14 @@
 
           <div class="cd-card-info">
             <span class="cd-card-name">{{ entry.card.name }}</span>
-            <span class="cd-card-types">{{ entry.card.cardTypes.join(', ') }}</span>
-            <span
-              class="cd-card-mana"
-              *ngIf="entry.card.manaCost"
-              [innerHTML]="entry.card.manaCost | manaCost"
-            ></span>
+            <span class="cd-card-meta">
+              <span class="cd-card-types">{{ entry.card.cardTypes.join(', ') }}</span>
+              <span
+                class="cd-card-mana"
+                *ngIf="entry.card.manaCost"
+                [innerHTML]="entry.card.manaCost | manaCost"
+              ></span>
+            </span>
           </div>
 
           <div class="cd-card-stats">
