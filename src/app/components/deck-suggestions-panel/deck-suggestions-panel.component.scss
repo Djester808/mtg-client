@@ -494,7 +494,9 @@
 .sugg-more-modal {
   display: flex;
   flex-direction: column;
-  width: min(560px, 100%);
+  // 640, not 560: at the mouse control size the seven type chips and the mana value, sort and
+  // Clear row each fit on one line, so a desktop row does not pan at normal text (MtgEngine#680).
+  width: min(640px, 100%);
   max-height: min(720px, 100%);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -636,23 +638,41 @@
 
 // Two rows: card types above, mana value and sort below. Only the last row carries
 // the divider, so the pair reads as one block.
+// Each row is one line that pans, faded at the edge it continues past (MtgEngine#680). Wrapped,
+// the whole-control chips took seven lines at 375 px, left "5+" and Clear alone on a
+// line, and at 200% text pushed the list out of the dialog. The padding above and below a row
+// holds the chips' focus ring, which the scroller would otherwise clip. A row never gives up
+// height to the list: as a scroller its minimum height is 0, and the dialog's column squeezed
+// it under its chips once the text was large. A finger swipes the row; a mouse gets the thin
+// scrollbar, since it has no swipe.
 .sugg-more-filters {
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 8px 14px 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  @include scroll-edge-fade;
+
+  @include touch {
+    scrollbar-width: none;
+  }
+
+  > * {
+    flex-shrink: 0;
+  }
 }
 
 .sugg-more-filters--secondary {
-  padding: 0 14px 8px;
+  padding: 4px 14px 8px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
+// The MV and Sort captions: the control caption at the 12 px floor (MtgEngine#680).
 .sugg-filter-label {
-  font-size: calc(9px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  @include ctl-caption;
   color: var(--text-dim);
 }
 
@@ -663,49 +683,22 @@
   background: var(--border-subtle);
 }
 
+// Type, mana value, sort and Clear: the shared word chip, so each is a whole control (44 px
+// with a finger, 36 with a mouse) with the control label, and the chosen one wears the accent
+// fill, which forced colours turn into the system selection pair (MtgEngine#680, #567).
 .sugg-chip {
-  padding: 3px 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: none;
-  color: var(--text-secondary);
-  font-size: calc(10px * var(--text-scale, 1));
-  cursor: pointer;
-  white-space: nowrap;
-
-  &:hover {
-    color: var(--text-primary);
-  }
-
-  &.is-active {
-    background: var(--accent-18);
-    border-color: var(--gold, #b800e0);
-    color: var(--gold, #b800e0);
-
-    // Forced colours replace the tint, the edge and the accent text, so a chosen chip looked
-    // like the rest; it takes the system selection pair (MtgEngine#567, #648).
-    @include ctl-chosen-forced;
-  }
+  @include ctl-chip;
 }
 
-// A label and its chips, one radio group (MV, Sort). It wraps as one piece, so a group is
-// never split across lines; inside, it spaces like the row it sits in.
+// A label and its chips, one radio group (MV, Sort), spaced like the row it sits in.
 .sugg-filter-group {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
 
-.sugg-chip--cmc {
-  min-width: 26px;
-}
-
 .sugg-chip--clear {
   margin-left: auto;
-  i {
-    font-size: calc(10px * var(--text-scale, 1));
-  }
 }
 
 // Skeleton rows while the first page is in flight.
