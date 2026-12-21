@@ -73,7 +73,7 @@ const SURFACES: Surface[] = [
       await openRoute(page, context, {
         id: 'forum-post',
         path: `/forum/${FORUM_POST}`,
-        ready: '.delete-post-btn',
+        ready: '.post-menu .content-menu-btn',
         signedIn: true,
       });
     },

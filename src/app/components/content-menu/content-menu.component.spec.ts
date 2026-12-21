@@ -72,6 +72,44 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     ]);
   });
 
+  // MtgEngine#717: the author's menu replaces the Delete Post button that wrapped under Copy.
+  describe("on the member's own post", () => {
+    function createOwn() {
+      create('Post');
+      fixture.componentRef.setInput('own', true);
+      fixture.detectChanges();
+    }
+
+    it("offers only Delete post, and names the post as the member's own", () => {
+      createOwn();
+      expect(trigger().getAttribute('aria-label')).toBe('More actions for your deck');
+      open();
+      expect(items().map((b) => b.textContent!.trim())).toEqual(['Delete post']);
+      expect(item('Delete post').classList).toContain('menu-item-danger');
+    });
+
+    it('asks the host to delete, closes, and returns focus to the trigger; it sends nothing itself', () => {
+      createOwn();
+      let asked = 0;
+      fixture.componentInstance.deleteRequested.subscribe(() => asked++);
+      open();
+      item('Delete post').click();
+      fixture.detectChanges();
+      expect(asked).toBe(1);
+      expect(items().length).toBe(0);
+      expect(document.activeElement).toBe(trigger());
+      expect(removed).toBe(0);
+      http.expectNone(() => true);
+    });
+
+    it('sizes the open menu for its one item', () => {
+      createOwn();
+      open();
+      const panel = document.querySelector<HTMLElement>('.content-menu')!;
+      expect(panel.getBoundingClientRect().height).toBeLessThan(60);
+    });
+  });
+
   it('closes on a second click of the trigger and on a click elsewhere', () => {
     create('Post');
     open();

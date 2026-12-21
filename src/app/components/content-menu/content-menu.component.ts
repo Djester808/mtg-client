@@ -61,9 +61,12 @@ export class ContentMenuComponent implements OnDestroy {
   @Input({ required: true }) author = '';
   /** Profile only: whether the member already blocks this player. */
   @Input() blocked = false;
+  /** The post is the member's own: the menu offers only Delete, and the host asks and deletes. */
+  @Input() own = false;
 
   @Output() readonly removed = new EventEmitter<void>();
   @Output() readonly blockedChange = new EventEmitter<boolean>();
+  @Output() readonly deleteRequested = new EventEmitter<void>();
 
   @ViewChild('trigger') private trigger?: ElementRef<HTMLButtonElement>;
   @ViewChild('menu') private menu?: ElementRef<HTMLElement>;
@@ -96,6 +99,7 @@ export class ContentMenuComponent implements OnDestroy {
 
   /** What the trigger's accessible name says the menu acts on. */
   get subject(): string {
+    if (this.own) return `your ${this.noun}`;
     return this.kind === 'Profile' ? `${this.author}'s profile` : `${this.noun} by ${this.author}`;
   }
 
@@ -163,7 +167,7 @@ export class ContentMenuComponent implements OnDestroy {
     const safe = safeAreaBox(this.document);
     this.align = rect.left + rect.width / 2 >= (safe.left + safe.right) / 2 ? 'end' : 'start';
     // Each item is a 44px row; the panel adds a 1px border top and bottom.
-    const height = (this.kind === 'Profile' ? 2 : 3) * 44 + 2;
+    const height = (this.own ? 1 : this.kind === 'Profile' ? 2 : 3) * 44 + 2;
     const at = placeMenu(rect, { width: MENU_WIDTH, height }, safe, {
       align: this.align,
       gap: MENU_GAP,
@@ -187,6 +191,11 @@ export class ContentMenuComponent implements OnDestroy {
   /** The corner the open animation grows from: the one touching the trigger. */
   get origin(): string {
     return `${this.top === null ? 'bottom' : 'top'} ${this.align === 'end' ? 'right' : 'left'}`;
+  }
+
+  requestDelete(): void {
+    this.close();
+    this.deleteRequested.emit();
   }
 
   startReport(): void {
