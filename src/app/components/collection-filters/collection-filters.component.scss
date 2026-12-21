@@ -1,4 +1,5 @@
 @use '../../../styles/controls' as *;
+@use '../../../styles/layers';
 @use '../../../styles/breakpoints' as *;
 
 :host {
@@ -115,7 +116,7 @@ button:not(.ctl-switch, .search-mode) {
   position: fixed;
   inset: auto;
   margin: 0;
-  z-index: 365;
+  z-index: layers.$z-binder-panel;
   // --top is set by place(): under the trigger, lifted when the panel would run off the
   // bottom. Sized by the viewport, so it scrolls inside itself only when it is taller than
   // the screen (MtgEngine#406: the Tag field was cut off at 640-780 px with room to spare).
@@ -217,13 +218,27 @@ small {
 .ctl-switch {
   @include ctl-switch;
 }
+// The row is the token rail and Clear all's own slot at its end: Clear all never pans with the
+// tokens, so a long token cannot push it off the screen (MtgEngine#716). The rail keeps room for
+// a readable token beside it, 20ch (it follows the font and the text size). Narrower than
+// that, Clear all takes the line under the tokens, still at the row's end, rather than squeeze
+// a wrapped search down to a few letters a line.
 .filter-tokens {
   grid-column: 1/-1;
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  align-items: flex-start;
+}
+.token-rail {
+  display: flex;
+  flex: 1 1 20ch;
   gap: 8px;
   overflow-x: auto;
   min-width: 0;
   align-items: center;
+  // Room for the focus ring inside the panning box, given back to the row.
   padding: 4px;
   margin: -4px;
 }
@@ -247,12 +262,14 @@ small {
   }
 }
 .filter-tokens .clear {
+  // The end of the row, on the tokens' line or the one under it.
+  margin-inline-start: auto;
   background: none;
   border-color: transparent;
 }
 // A long token (a pasted search, a tag, a storage location) wraps inside its chip rather than
 // ending in an ellipsis: the chip is the one place the whole value is drawn, and a `title`
-// cannot be opened on touch (MtgEngine#701). The row still pans across the tokens.
+// cannot be opened on touch (MtgEngine#701). The rail still pans across the tokens.
 .filter-token {
   max-width: 95%;
 }
@@ -288,7 +305,7 @@ small {
   header {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: layers.local(2);
     padding: 12px 0;
     background: var(--bg-surface);
     font-size: 1.4em;

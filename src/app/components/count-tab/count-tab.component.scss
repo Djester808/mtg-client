@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
 
 // The owned-count tab (MtgEngine#635). Every value is a token from global.scss (--count-tab-*).
 //
@@ -86,7 +87,7 @@
   position: absolute;
   top: calc(100% + var(--tile-gap));
   left: 0;
-  z-index: 1;
+  z-index: layers.local(1);
   width: max-content;
   // It wraps between words inside the tile (the card-wrap is the size container).
   max-width: min(calc(100cqi + var(--count-tab-reach)), 20em);

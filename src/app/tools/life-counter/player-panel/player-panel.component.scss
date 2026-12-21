@@ -1,5 +1,6 @@
 @use '../../../../styles/breakpoints' as *;
 @use '../../../../styles/detail-page' as *;
+@use '../../../../styles/layers';
 
 // The smallest text the app draws (`--type-min`, 12 px) on the reader's text size (MtgEngine#668).
 $floor: calc(var(--type-min) * var(--text-scale, 1));
@@ -69,7 +70,7 @@ $life-fit: min(100cqh, calc((100cqw - 2 * #{$hint-room}) / 1.9));
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   padding: 0;
-  z-index: 1;
+  z-index: layers.local(1);
 }
 
 .tap-down {
@@ -153,7 +154,7 @@ $life-fit: min(100cqh, calc((100cqw - 2 * #{$hint-room}) / 1.9));
  */
 .panel-face {
   position: relative;
-  z-index: 2;
+  z-index: layers.local(2);
   pointer-events: none;
   height: 100%;
   display: grid;
@@ -405,7 +406,7 @@ $life-fit: min(100cqh, calc((100cqw - 2 * #{$hint-room}) / 1.9));
   letter-spacing: 0.1em;
   cursor: pointer;
   border-radius: 10px;
-  z-index: 3;
+  z-index: layers.local(3);
 
   &:hover,
   &:focus-visible {

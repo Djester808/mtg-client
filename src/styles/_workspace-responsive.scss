@@ -1,6 +1,7 @@
 @use 'breakpoints' as *;
 @use 'safe-area' as *;
 @use 'detail-page' as *;
+@use 'layers';
 
 /// A detail page's header as a rail beside its cards, on a short landscape screen
 /// (MtgEngine#534, styles/_detail-page `detail-rail`). `$host` is the page's element.
@@ -365,7 +366,7 @@
     }
     // Drawers must escape BOTH pages' header stacking contexts.
     :is(app-collection-detail, app-deck-detail) .detail-body:has(> .is-open:not(.is-board)) {
-      z-index: 70;
+      z-index: layers.$z-sheet-host;
     }
     :is(app-collection-detail, app-deck-detail) .detail-body {
       min-height: 0;
@@ -380,7 +381,7 @@
       min-width: 0;
       max-width: none;
       height: calc(100dvh - var(--nav-top));
-      z-index: 400;
+      z-index: layers.$z-drawer;
       border-left: 0;
       transition: none;
       // Runs to the bottom and both side edges below $bp-nav, which takes in a landscape
@@ -486,7 +487,7 @@
         flex-wrap: wrap;
       }
       .board-row {
-        z-index: 1;
+        z-index: layers.local(1);
         position: relative;
         top: auto;
         gap: 6px;

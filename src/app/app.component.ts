@@ -78,12 +78,12 @@ import { ServerReachProbe } from './shared/server-reach-probe.service';
         outline: none;
       }
       /* Off-screen until a keyboard reaches it, then over the bar, top-left, where the
-         eye starts. Pinned rather than in flow so showing it moves nothing. */
+         eye starts. Pinned rather than in flow so showing it moves nothing. Its layer is
+         set in global.scss: these inline styles are plain CSS and cannot read _layers.scss. */
       .skip-link {
         position: fixed;
         top: calc(4px + var(--safe-top));
         left: calc(8px + var(--safe-left));
-        z-index: 1100;
         display: inline-flex;
         align-items: center;
         min-height: 44px;

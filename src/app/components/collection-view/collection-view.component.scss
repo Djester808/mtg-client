@@ -1,4 +1,5 @@
 @use '../../../styles/controls' as *;
+@use '../../../styles/layers';
 @use '../../../styles/breakpoints' as *;
 
 :host {
@@ -256,7 +257,7 @@ app-select-menu.sort-select-menu {
   header {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: layers.local(2);
     background: var(--bg-surface);
     padding: 12px 0;
   }

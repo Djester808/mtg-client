@@ -1,4 +1,5 @@
 @use '../../styles/breakpoints' as *;
+@use '../../styles/layers';
 @use '../../styles/safe-area' as *;
 
 .explore-page {
@@ -203,7 +204,8 @@
 .explore-dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 2000;
+  // The dialog layer, so toasts and what opens over a dialog stay above it (it was 2000).
+  z-index: layers.$z-dialog;
   background: #000b;
   display: grid;
   // One definite cell, so the dialog's max-height: 100% is what the padding leaves.

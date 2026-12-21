@@ -29,33 +29,44 @@
   appMenuKeys
   (menuClose)="close()"
 >
-  <button type="button" role="menuitem" class="menu-item" (click)="startReport()">
-    <i class="bi bi-flag" aria-hidden="true"></i> Report {{ noun }}
-  </button>
   <button
-    *ngIf="kind !== 'Profile'"
-    type="button"
-    role="menuitem"
-    class="menu-item"
-    (click)="hide()"
-  >
-    <i class="bi bi-eye-slash" aria-hidden="true"></i> Hide this {{ noun }}
-  </button>
-  <button
-    *ngIf="!blocked; else unblockItem"
+    *ngIf="own; else others"
     type="button"
     role="menuitem"
     class="menu-item menu-item-danger"
-    (click)="startBlock()"
+    (click)="requestDelete()"
   >
-    <i class="bi bi-slash-circle" aria-hidden="true"></i> Block
-    <span class="menu-name" dir="auto">{{ author }}</span>
+    <i class="bi bi-trash3" aria-hidden="true"></i> Delete post
   </button>
-  <ng-template #unblockItem>
-    <button type="button" role="menuitem" class="menu-item" (click)="unblock()">
-      <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Unblock
+  <ng-template #others>
+    <button type="button" role="menuitem" class="menu-item" (click)="startReport()">
+      <i class="bi bi-flag" aria-hidden="true"></i> Report {{ noun }}
+    </button>
+    <button
+      *ngIf="kind !== 'Profile'"
+      type="button"
+      role="menuitem"
+      class="menu-item"
+      (click)="hide()"
+    >
+      <i class="bi bi-eye-slash" aria-hidden="true"></i> Hide this {{ noun }}
+    </button>
+    <button
+      *ngIf="!blocked; else unblockItem"
+      type="button"
+      role="menuitem"
+      class="menu-item menu-item-danger"
+      (click)="startBlock()"
+    >
+      <i class="bi bi-slash-circle" aria-hidden="true"></i> Block
       <span class="menu-name" dir="auto">{{ author }}</span>
     </button>
+    <ng-template #unblockItem>
+      <button type="button" role="menuitem" class="menu-item" (click)="unblock()">
+        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Unblock
+        <span class="menu-name" dir="auto">{{ author }}</span>
+      </button>
+    </ng-template>
   </ng-template>
 </div>
 

@@ -1,4 +1,5 @@
 @use 'breakpoints' as *;
+@use 'layers';
 
 // Shared chrome for the detail pages (deck, collection, forum). The shell, background,
 // header, back button, filter field, states, and zoom control are one visual language;
@@ -58,7 +59,7 @@
 
 @mixin detail-header {
   position: relative;
-  z-index: 60; // above the board content so header menus never tuck under it
+  z-index: layers.$z-page-header; // above the board content so header menus never tuck under it
   display: flex;
   align-items: center;
   gap: 24px;

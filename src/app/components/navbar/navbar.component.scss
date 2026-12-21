@@ -1,6 +1,7 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/filter-bar' as *;
+@use '../../../styles/layers';
 @use '../../../styles/popup-menu' as *;
 
 // ---- Folded or unfolded ---------------------------------------------------
@@ -99,7 +100,7 @@ $nav-roomy: unquote('(width >= #{$bp-wide}) and (width >= #{$nav-fit-roomy})');
   top: 0;
   left: 0;
   right: 0;
-  z-index: 1000;
+  z-index: layers.$z-navbar;
   // The bar paints edge to edge, under a phone's notch, and its row sits below the notch:
   // the box is --nav-h + --safe-top tall and the --safe-top padding keeps the --nav-h row
   // clear of it. The side padding adds the landscape insets the same way, so the logo and the
@@ -271,7 +272,7 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
 .nav-scrim {
   position: fixed;
   inset: var(--nav-top) 0 0;
-  z-index: 998;
+  z-index: layers.$z-nav-scrim;
   background: rgba(0, 0, 0, 0.6);
   // Both the scrim and the drawer are *ngIf'd, so this animates them in. Closing is
   // still instant: Angular removes the node before a transition could run, and giving
@@ -308,7 +309,7 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   top: var(--nav-top);
   left: 0;
   right: 0;
-  z-index: 999;
+  z-index: layers.$z-nav-menu;
   display: flex;
   flex-direction: column;
   padding: 8px calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom))
@@ -662,7 +663,7 @@ $unverified: #ff8a5b;
     left: 0;
     top: var(--nav-top);
     bottom: 0;
-    z-index: 900;
+    z-index: layers.$z-nav-rail;
     display: flex;
     flex-direction: column;
     // Grows by the left inset and pads it away, so on a landscape phone the rail fills the

@@ -60,7 +60,8 @@ test('Delete collection: the dialog buttons are control height', async ({
 
 test('Delete post: the dialog buttons are control height', async ({ page, context }, info) => {
   const api = await openPost(page, context, forumPost('fixture-planeswalker'));
-  await page.getByRole('button', { name: /Delete Post/ }).click();
+  await page.getByRole('button', { name: /More actions for your deck/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete post' }).click();
   await expectActionHeights(page, wantHeight(info));
   noUnansweredApi(api);
 });
@@ -100,7 +101,8 @@ test('Confirm buttons keep each label on one line at 200% text in DejaVu Sans', 
     document.documentElement.style.setProperty('--font-body', '"DejaVu Sans", sans-serif');
     document.documentElement.style.setProperty('--text-scale', '2');
   });
-  await page.getByRole('button', { name: /Delete Post/ }).click();
+  await page.getByRole('button', { name: /More actions for your deck/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete post' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toBeVisible();
   const widths = info.project.name === 'se-375' ? SWEEP : [page.viewportSize()!.width];

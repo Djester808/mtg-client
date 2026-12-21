@@ -22,7 +22,7 @@
   </div>
 
   <!-- Vertical bar chart -->
-  <div class="sc-vbars" *ngIf="type === 'vbar'">
+  <div class="sc-vbars" *ngIf="type === 'vbar'" [class.sc-vbars--sideways]="sidewaysLabels">
     <div
       class="sc-vbar-col"
       *ngFor="let d of data; let i = index; trackBy: trackEntry"

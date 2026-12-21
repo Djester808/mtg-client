@@ -1,6 +1,7 @@
 @use '../../../styles/preferences' as *;
 // Three levels to src/ — this component sits at app/profile/profile-edit/.
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
@@ -308,7 +309,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 40;
+  z-index: layers.$z-save-bar;
   display: flex;
   align-items: center;
   justify-content: space-between;
