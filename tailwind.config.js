@@ -1,6 +1,9 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ['./src/**/*.{html,ts}'],
+  // Specs never ship, and they spell mana-font classes (ms-0, ms-3, ms-20) that Tailwind reads as
+  // its margin-inline-start utility: every {3} symbol in the app drew 0.75rem of margin, so a cost
+  // that began with one started right of its row's text edge (MtgEngine#684).
+  content: ['./src/**/*.{html,ts}', '!./src/**/*.spec.ts'],
   corePlugins: {
     preflight: false, // keep our own reset in global.scss
   },
