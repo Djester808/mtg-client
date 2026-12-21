@@ -10,6 +10,7 @@ import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionCardDto, CollectionDetailDto, PrintingDto } from '../../models/card.models';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { FinishPipe } from '../../pipes/finish.pipe';
+import { FinishCounts } from '../../models/card-finishes';
 
 /**
  * Stands in for the shared card modal, which needs a Router and the card API. It keeps
@@ -32,8 +33,7 @@ class CardModalStubComponent {
   @Output() flippedChange = new EventEmitter<boolean>();
   @Input() primaryScryfallId: string | null = null;
   @Input() alsoOwnedIds: string[] = [];
-  @Input() countBadge: number | null = null;
-  @Input() foilCountBadge: number | null = null;
+  @Input() countRow: FinishCounts | null = null;
   @Input() infoTabLabel: string | null = null;
   @Input() ownedEntry: CollectionCardDto | null = null;
   @Output() closed = new EventEmitter<void>();
@@ -396,11 +396,11 @@ describe('CollectionCardModalComponent', () => {
 
       modal.open(opened);
       fixture.detectChanges();
-      expect(shown()!.countBadge).toBe(1);
+      expect(shown()!.countRow?.quantity).toBe(1);
 
       rows.next([{ ...opened, quantity: 4 }]);
       fixture.detectChanges();
-      expect(shown()!.countBadge).toBe(4);
+      expect(shown()!.countRow?.quantity).toBe(4);
     });
 
     it('a failed row lookup shows the paged card as not owned', () => {
@@ -417,7 +417,7 @@ describe('CollectionCardModalComponent', () => {
       fixture.detectChanges();
 
       expect(shown()!.ownedEntry).toBeNull();
-      expect(shown()!.countBadge).toBeNull();
+      expect(shown()!.countRow).toBeNull();
       expect(fixture.nativeElement.querySelector('.modal-title-btn')).toBeNull();
     });
   });
@@ -548,20 +548,22 @@ describe('CollectionCardModalComponent', () => {
 
     it('a grouped card shows the group’s totals, not the viewed row’s', () => {
       modal.groupedTotals = (oracleId) =>
-        oracleId === 'oracle-1' ? { quantity: 5, quantityFoil: 2 } : null;
+        oracleId === 'oracle-1' ? { quantity: 5, quantityFoil: 2, quantityEtched: 1 } : null;
 
-      expect(modal.modalCount(makeCollection([owned]), owned)).toBe(5);
-      expect(modal.modalFoilCount(makeCollection([owned]), owned)).toBe(2);
+      expect(modal.modalCounts(makeCollection([owned]), owned)).toEqual({
+        quantity: 5,
+        quantityFoil: 2,
+        quantityEtched: 1,
+      });
     });
 
     it('an ungrouped card shows the viewed row’s copies', () => {
-      expect(modal.modalCount(makeCollection([owned]), owned)).toBe(3);
-      expect(modal.modalFoilCount(makeCollection([owned]), owned)).toBe(1);
+      const counts = modal.modalCounts(makeCollection([owned]), owned);
+      expect([counts?.quantity, counts?.quantityFoil]).toEqual([3, 1]);
     });
 
     it('a card the collection does not hold shows no badge', () => {
-      expect(modal.modalCount(makeCollection([]), owned)).toBeNull();
-      expect(modal.modalFoilCount(makeCollection([]), owned)).toBeNull();
+      expect(modal.modalCounts(makeCollection([]), owned)).toBeNull();
     });
   });
 

@@ -1749,7 +1749,8 @@
           modalDeck.format === 'commander' &&
           card.cardDetails?.legalities?.['commander'] === 'banned'
         "
-        [countBadge]="cardCount(card)"
+        [countRow]="card"
+        countWhere="in deck"
         [ownedEntry]="card"
         (closed)="closeCard()"
       >

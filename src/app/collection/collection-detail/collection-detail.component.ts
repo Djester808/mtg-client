@@ -55,6 +55,8 @@ import { SetIconComponent } from '../../components/set-icon/set-icon.component';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
+import { CountTabComponent } from '../../components/count-tab/count-tab.component';
+import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { buildTypeLine } from '../../utils/card.utils';
 import { PrintingsService } from '../../services/printings.service';
 import {
@@ -133,6 +135,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     CardGridFiltersComponent,
     CollectionViewComponent,
     CardTileComponent,
+    CountTabComponent,
     LoadErrorComponent,
     TileQtySheetComponent,
     NeedsConnectionDirective,
@@ -304,6 +307,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   cardModal!: CollectionCardModalComponent;
   /** The modal's count badges show a grouped card's totals. */
   readonly groupedTotalsFor = (oracleId: string) => this.groupedTotals(oracleId);
+  /** A row's copies of every finish, for the text list's count column. */
+  readonly finishTotal = finishTotal;
   flippedCardIds = new Set<string>();
 
   tileImage(card: CollectionCardDto): string | null {
@@ -826,7 +831,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   /** Combined copies behind a grouped tile, or null when the card isn't grouped. */
-  groupedTotals(oracleId: string): { quantity: number; quantityFoil: number } | null {
+  groupedTotals(oracleId: string): FinishCounts | null {
     return this.groupSameCard ? this.filterRules.totals(this.groupMembers, oracleId) : null;
   }
 

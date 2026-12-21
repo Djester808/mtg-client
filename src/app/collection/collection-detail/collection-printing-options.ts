@@ -1,6 +1,7 @@
 import { SelectMenuOption } from '../../components/select-menu/select-menu.component';
 import { CollectionCardDto, PrintingDto } from '../../models/card.models';
 import { printingOption, setCodeOption } from '../../utils/printing-options';
+import { finishTotal } from '../../models/card-finishes';
 
 /** The tile and the quantity sheet offer only owned printings. */
 export class CollectionPrintingOptions {
@@ -44,8 +45,7 @@ export class CollectionPrintingOptions {
   ): SelectMenuOption {
     // A grouped choice identifies the displayed row, including one without a pinned printing.
     const printing = this.lookup(row, printings);
-    const suffix =
-      count > 1 ? ` ×${row.quantity + row.quantityFoil + (row.quantityEtched ?? 0)}` : '';
+    const suffix = count > 1 ? ` ×${finishTotal(row)}` : '';
     return printing
       ? printingOption(printing, { value: row.id, suffix })
       : setCodeOption(row.id, row.cardDetails?.setCode, suffix);

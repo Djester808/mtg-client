@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { CollectionCardDto, CardType } from '../models/card.models';
 import { CardLegalityIssue, DeckDetailDto, DeckLegalityIssue } from '../services/deck-api.service';
+import { finishTotal } from '../models/card-finishes';
 
 /** What the Commander check says when the designation itself is the problem. */
 export const COMMANDER_PROBLEMS = {
@@ -36,7 +37,7 @@ export class DeckLegalityService {
   } | null = null;
 
   private cardCount(card: CollectionCardDto): number {
-    return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
+    return finishTotal(card);
   }
 
   commanderCard(deck: DeckDetailDto): CollectionCardDto | null {

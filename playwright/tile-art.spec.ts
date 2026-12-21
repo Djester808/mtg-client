@@ -65,7 +65,11 @@ for (const id of ['collection', 'deck'] as const) {
               const box = label.getBoundingClientRect();
               const frame = label.closest('.ct-art')!;
               const art = frame.getBoundingClientRect();
-              const quantity = frame.querySelector('.qty-pill')?.getBoundingClientRect();
+              // The collection's count tab sits on the cell's corner, above the name.
+              const quantity = frame
+                .closest('.count-tab-cell')
+                ?.querySelector('app-count-tab')
+                ?.getBoundingClientRect();
               const icon = label.querySelector('span')!.getBoundingClientRect();
               return (
                 (!quantity || quantity.bottom <= icon.top + 1) &&

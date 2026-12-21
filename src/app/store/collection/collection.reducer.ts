@@ -5,7 +5,7 @@ import {
   CollectionDetailDto,
   CollectionSummary,
 } from '../../models/card.models';
-import { FinishCounts } from '../../models/card-finishes';
+import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { CollectionActions, LoadFailure } from './collection.actions';
 
 const countsOf = ({ quantity, quantityFoil, quantityEtched }: CollectionCardDto): FinishCounts => ({
@@ -66,8 +66,7 @@ function changed(
 }
 
 /** Every copy a row holds, as the list's `cardCount` sums them. */
-const copies = (row: CollectionCardDto | null): number =>
-  row ? row.quantity + row.quantityFoil + (row.quantityEtched ?? 0) : 0;
+const copies = (row: CollectionCardDto | null): number => (row ? finishTotal(row) : 0);
 
 /** The list after `moved` copies went from one collection's `cardCount` to another's. */
 const transfer = (

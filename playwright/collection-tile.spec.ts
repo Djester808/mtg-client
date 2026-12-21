@@ -29,6 +29,8 @@ const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'
  * lower edge at 70 px, so a band of 10.3 % from the top of the art is the card's name line.
  */
 const NAME_LINE = 70 / 680;
+/** The printed name's capitals start 42 px down the 680 px art: the frame above them is free. */
+const NAME_TEXT = 42 / 70;
 /**
  * Whether the strip fits inside the art: from 112 px (`$tile-strip-min`) with 36 px controls,
  * and 16 px wider when its two buttons per row are 44 px.
@@ -209,10 +211,7 @@ test('real clicks write the count they were clicked for at every zoom, and selec
   noUnansweredApi(api);
 });
 
-test('count pills and strip labels read at 12 px or more, the foil count at 4.5:1', async ({
-  page,
-  context,
-}, info) => {
+test('the count tab and strip labels read at 12 px or more', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'type is the same at every size');
   const api = await openTiles(page, context, { quantity: 2, quantityFoil: 1, quantityEtched: 0 });
   const tile = flipTile(page);
@@ -220,30 +219,17 @@ test('count pills and strip labels read at 12 px or more, the foil count at 4.5:
   await settle(page);
   const type = await tile.evaluate((el) =>
     Array.from(
-      el.querySelectorAll<HTMLElement>('.qty-pill, .ctrl-label, .set-single-label, .ct-flip'),
-    ).map((e) => `${e.className.split(' ')[0]} ${getComputedStyle(e).fontSize}`),
+      el
+        .closest('.card-wrap')!
+        .querySelectorAll<HTMLElement>('app-count-tab, .ctrl-label, .set-single-label, .ct-flip'),
+    ).map(
+      (e) =>
+        `${e.tagName.toLowerCase()}.${e.className.split(' ')[0]} ${getComputedStyle(e).fontSize}`,
+    ),
   );
   expect(type.length).toBeGreaterThanOrEqual(5);
+  expect(type[0]).toMatch(/^app-count-tab/);
   for (const row of type) expect(parseFloat(row.split(' ')[1]), row).toBeGreaterThanOrEqual(12);
-
-  // The pill is translucent, so measure it over the lightest and the darkest art it can sit on.
-  const ratios = await tile.locator('.qty-pill--foil').evaluate((el) => {
-    const rgba = (s: string) => (s.match(/[\d.]+/g) ?? []).map(Number);
-    const [r, g, b, a = 1] = rgba(getComputedStyle(el).backgroundColor);
-    const ink = rgba(getComputedStyle(el).color);
-    const lum = (c: number[]) => {
-      const lin = c.map((v) =>
-        v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
-      );
-      return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-    };
-    return [0, 255].map((under) => {
-      const bg = [r, g, b].map((v) => v * a + under * (1 - a));
-      const [hi, lo] = [lum(ink), lum(bg)].sort((x, y) => y - x);
-      return (hi + 0.05) / (lo + 0.05);
-    });
-  });
-  for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
   noUnansweredApi(api);
 });
 
@@ -261,7 +247,10 @@ interface Geometry {
   tile: Box;
   neighbours: Box[];
   nameLine: Box;
+  /** The count tab (one per tile), named by its accessible name. */
   pills: Box[];
+  /** The tile's grid cell, which holds the tab where it hangs off the card. */
+  cell: Box;
   controls: Box[];
   strip: Box | null;
   printing: Box | null;
@@ -311,16 +300,29 @@ async function geometry(tile: Locator): Promise<Geometry> {
         bottom: art.top + art.height * nameLine,
         hit: true,
       },
-      pills: Array.from(el.querySelectorAll('.qty-pill')).map((p) => box(p, p.textContent!)),
+      pills: Array.from(el.closest('.card-wrap')!.querySelectorAll('app-count-tab')).map((p) =>
+        box(p, p.getAttribute('aria-label')!),
+      ),
+      cell: box(el.closest('.card-wrap')!, 'cell'),
       controls: Array.from(el.querySelectorAll('.ct-flip, .card-bottom button'))
         .filter(shown)
         .map((c) => box(c, c.getAttribute('aria-label') ?? c.getAttribute('title') ?? '')),
       strip: strip && shown(strip) ? box(strip, 'strip') : null,
       printing: printing && shown(printing) ? box(printing, 'printing') : null,
       counts: labels.map((l) => l.textContent!.replace(/[^\d]/g, '')),
-      clipped: [...labels, ...Array.from(el.querySelectorAll<HTMLElement>('.qty-pill'))]
-        .filter((l) => l.scrollWidth > l.clientWidth)
-        .map((l) => `${l.textContent!.trim()} ${l.scrollWidth}/${l.clientWidth}px`),
+      clipped: [
+        ...labels
+          .filter((l) => l.scrollWidth > l.clientWidth)
+          .map((l) => `${l.textContent!.trim()} ${l.scrollWidth}/${l.clientWidth}px`),
+        // The tab's face (its tip hangs below it on purpose) stays inside the tab.
+        ...Array.from(el.closest('.card-wrap')!.querySelectorAll('app-count-tab'))
+          .filter((t) => {
+            const face = t.querySelector('.count-tab-face')!.getBoundingClientRect();
+            const tab = t.getBoundingClientRect();
+            return face.left < tab.left - 0.5 || face.right > tab.right + 0.5;
+          })
+          .map((t) => `tab ${t.getAttribute('aria-label')}`),
+      ],
     };
   }, NAME_LINE);
 }
@@ -340,9 +342,17 @@ function expectClear(g: Geometry, min: number, at: string): void {
   // A tile too narrow for the strip may have it run down over the row below; never sideways.
   const fits = stripFits(g, min);
   const beside = (n: Box) => n.top < g.tile.bottom - 0.5 && n.bottom > g.tile.top + 0.5;
+  // The count tab hangs off the card's top-left corner into its cell's own margin: it stays in
+  // that cell, off every other tile, and over the frame above the printed name (MtgEngine#635).
+  expect(g.pills.length, `${at}: one count tab`).toBe(1);
   for (const p of g.pills) {
-    expect(inside(p, g.tile), `${at}: pill ${p.name} stays on its tile`).toBe(true);
-    expect(overlap(p, g.nameLine), `${at}: pill ${p.name} covers the name line`).toBe(false);
+    expect(inside(p, g.cell), `${at}: tab ${p.name} stays in its cell`).toBe(true);
+    expect(p.left < g.tile.left && p.top < g.tile.top, `${at}: tab on the corner`).toBe(true);
+    expect(p.bottom - g.nameLine.top, `${at}: tab ${p.name} above the name`).toBeLessThanOrEqual(
+      (g.nameLine.bottom - g.nameLine.top) * NAME_TEXT + 0.5,
+    );
+    for (const n of g.neighbours)
+      expect(overlap(p, n), `${at}: tab ${p.name} covers a neighbour`).toBe(false);
   }
   const covering = [...g.controls, ...(g.strip ? [g.strip] : [])];
   for (const c of covering) {
