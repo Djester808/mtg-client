@@ -121,6 +121,11 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
     return value != null ? column.format(value) : '—';
   }
 
+  /** The plot is drawn from the third priced day; before that a note says when history starts. */
+  get showChart(): boolean {
+    return this.view === 'chart' && this.model.startsOn === null;
+  }
+
   /** True once there are two series — only then does a legend earn its space. */
   get showLegend(): boolean {
     return this.model.series.length > 1;

@@ -98,24 +98,16 @@ describe('price-chart', () => {
     expect(ys[0]).toBeLessThan(model.plot.y + model.plot.h);
   });
 
-  it('centres a single captured day and flags it, instead of drawing an invisible line', () => {
-    // History starts the day a printing is first owned, so every card looks like this on
-    // day one. Pinning it to the right edge produced a path with a lone M command, which
-    // renders nothing at all — the chart looked broken.
-    const model = buildPriceChart([point('2026-08-15', 0.29, 0.36)]);
+  it('names the first priced day while there are one or two, and stops from the third', () => {
+    const unpriced = point('2026-08-13', null);
+    const days = [point('2026-08-14', 1), point('2026-08-15', 2), point('2026-08-16', 3)];
 
-    expect(model.empty).toBeFalse();
-    expect(model.singlePoint).toBeTrue();
-    const p = model.series[0].points[0];
-    expect(p.x).toBeCloseTo(model.plot.x + model.plot.w / 2, 5);
-    // The end point is what the marker is drawn at, so the value stays visible.
-    expect(model.series[0].end!.value).toBe(0.29);
-  });
-
-  it('does not flag singlePoint once a second day exists', () => {
-    const model = buildPriceChart([point('2026-08-14', 1), point('2026-08-15', 2)]);
-    expect(model.singlePoint).toBeFalse();
-    expect(model.series[0].path).toContain('L'); // a real line segment
+    // Not empty: the table still lists the days. An unpriced day is not a start.
+    expect(buildPriceChart([unpriced, days[0]]).empty).toBeFalse();
+    expect(buildPriceChart([unpriced, days[0]]).startsOn).toBe('2026-08-14');
+    expect(buildPriceChart([unpriced, ...days.slice(0, 2)]).startsOn).toBe('2026-08-14');
+    expect(buildPriceChart(days).startsOn).toBeNull();
+    expect(buildPriceChart([]).startsOn).toBeNull();
   });
 
   it('spaces points by date so a gap in snapshots reads as a gap', () => {

@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PriceHistoryChartComponent } from './price-history-chart.component';
 import { PricePointDto } from '../../models/card.models';
+import { formatDay } from '../../utils/price-chart';
 
 function day(date: string, prices: Partial<PricePointDto> = {}): PricePointDto {
   return {
@@ -48,10 +49,39 @@ describe('PriceHistoryChartComponent table', () => {
       'No price history recorded yet. Prices are captured daily once a card is in a collection.',
     );
 
-    render([day('2026-12-01T00:00:00Z', { usd: 1 })]);
+    render(['01', '02', '03'].map((d) => day(`2026-12-${d}T00:00:00Z`, { usd: 1 })));
     fixture.componentRef.setInput('view', 'chart');
     fixture.detectChanges();
     expect(el.querySelector('svg.chart-svg')!.getAttribute('aria-label')).toBe('Price history');
+  });
+
+  // MtgEngine#765: one or two days drew a full grid around a dot.
+  it('says when history starts instead of drawing a grid for one or two days', () => {
+    const days = ['01', '02', '03'].map((d) =>
+      day(`2026-12-${d}T00:00:00Z`, { usd: 1, usdFoil: 2 }),
+    );
+    const note = () => el.querySelector('.chart-empty')?.textContent?.replace(/\s+/g, ' ').trim();
+    const el = render(days.slice(0, 1));
+    expect(el.querySelectorAll('tbody tr').length).toBe(1);
+    expect(note()).toBeUndefined();
+
+    fixture.componentRef.setInput('view', 'chart');
+    for (const count of [1, 2]) {
+      fixture.componentRef.setInput('points', days.slice(0, count));
+      fixture.detectChanges();
+      expect(note())
+        .withContext(`${count} days`)
+        .toBe(
+          `History in this range starts on ${formatDay(days[0].date, true)}. The chart appears from the third day.`,
+        );
+      expect(el.querySelector('svg')).withContext(`${count} days, no plot or legend`).toBeNull();
+    }
+
+    fixture.componentRef.setInput('points', days);
+    fixture.detectChanges();
+    expect(note()).toBeUndefined();
+    expect(el.querySelector('svg.chart-svg')).not.toBeNull();
+    expect(el.querySelector('.chart-legend')).not.toBeNull();
   });
 
   it('writes the empty message in upright 12 px body text (MtgEngine#435)', () => {

@@ -16,6 +16,7 @@ describe('CollectionValueChartComponent', () => {
 
   const url = '/api/collections/col-1/value-history';
   const rows: CollectionValuePointDto[] = [
+    { date: '2026-11-30T00:00:00Z', valueUsd: 119.5, pricedCopies: 40 },
     { date: '2026-12-01T00:00:00Z', valueUsd: 120.4, pricedCopies: 40 },
     { date: '2026-12-02T00:00:00Z', valueUsd: 131.6, pricedCopies: 41 },
   ];
@@ -90,16 +91,16 @@ describe('CollectionValueChartComponent', () => {
     expectDays(90).flush(rows);
     rangeButton('30D').click();
     fixture.detectChanges();
-    expectDays(30).flush([rows[1]]);
+    expectDays(30).flush([rows[2]]);
     fixture.detectChanges();
     expect(radioStates(range())).toEqual(checkedAt(0, 3));
-    expect(text()).toContain('Only today has been recorded so far');
+    expect(text()).toContain('History in this range starts on');
 
     rangeButton('90D').click();
     fixture.detectChanges();
     http.expectNone(url + '?days=90');
     expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
-    expect(text()).not.toContain('Only today has been recorded so far');
+    expect(text()).not.toContain('History in this range starts on');
   });
 
   it('asks for a full year from the 1Y button', () => {
@@ -111,10 +112,10 @@ describe('CollectionValueChartComponent', () => {
   it('ignores a slow answer for a range the owner already left', () => {
     const slow = expectDays(90);
     rangeButton('1Y').click();
-    expectDays(365).flush([rows[0]]);
+    expectDays(365).flush(rows);
     expect(slow.cancelled).toBeTrue();
     fixture.detectChanges();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$120');
+    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
   });
 
   it('says when nothing has been recorded yet instead of drawing an empty plot', () => {

@@ -72,10 +72,11 @@ export interface ChartModel {
   /** True when there is nothing plottable — the caller shows an empty state instead. */
   empty: boolean;
   /**
-   * True when only one day has been captured. A lone point draws no line, so the caller
-   * leans on the end-dot and tells the reader the line fills in as snapshots accumulate.
+   * The first priced day, while one or two days are too few to read as a chart; null from
+   * the third day. The caller says when the history starts instead of drawing a grid
+   * around a dot (MtgEngine#765).
    */
-  singlePoint: boolean;
+  startsOn: string | null;
 }
 
 /**
@@ -86,6 +87,8 @@ export interface ChartModel {
 export const DEFAULT_CHART_WIDTH = 620;
 /** Narrower than this and the plot is too thin to read; the svg scales down instead. */
 const MIN_CHART_WIDTH = 240;
+/** Fewer priced days than this say nothing as a line: one is a dot, two a bare slope. */
+const MIN_CHART_DAYS = 3;
 const HEIGHT = 190;
 const PAD = { top: 14, right: 58, bottom: 26, left: 52 };
 /** Room one x label needs ("Dec 15" at 11px) plus a gap, so neighbours never touch. */
@@ -172,7 +175,7 @@ export function buildPriceChart(
     series: [],
     hoverSlots: [],
     empty: true,
-    singlePoint: false,
+    startsOn: null,
   };
 
   const keys: SeriesKey[] = ['usd', 'usdFoil', 'usdEtched'];
@@ -209,12 +212,9 @@ export function buildPriceChart(
   const tMax = Math.max(...times);
   const tSpan = tMax - tMin;
 
-  const xAt = (iso: string): number => {
-    // A single captured day has no span to spread across — centre it rather than
-    // pinning it to the right edge, where it reads as a clipped chart.
-    if (tSpan === 0) return plot.x + plot.w / 2;
-    return plot.x + ((new Date(iso).getTime() - tMin) / tSpan) * plot.w;
-  };
+  // One day has no span, and is never drawn: `startsOn` puts a note in the plot's place.
+  const xAt = (iso: string): number =>
+    plot.x + ((new Date(iso).getTime() - tMin) / tSpan) * plot.w;
   const yAt = (value: number): number => plot.y + plot.h - ((value - axisMin) / span) * plot.h;
 
   const buildSeries = (
@@ -288,11 +288,10 @@ export function buildPriceChart(
   // narrow to hold three without them touching.
   const xTicks: AxisTick[] = [];
   const roomForMiddle = plot.w >= 2 * MIN_X_LABEL_GAP;
-  // One captured day collapses to a single label through the Set below.
   const tickIdx = roomForMiddle
     ? [0, Math.floor((usable.length - 1) / 2), usable.length - 1]
     : [0, usable.length - 1];
-  for (const i of [...new Set(tickIdx)]) {
+  for (const i of tickIdx) {
     xTicks.push({ pos: xAt(usable[i].date), label: formatDay(usable[i].date) });
   }
 
@@ -319,6 +318,6 @@ export function buildPriceChart(
     series,
     hoverSlots,
     empty: false,
-    singlePoint: usable.length === 1,
+    startsOn: usable.length < MIN_CHART_DAYS ? usable[0].date : null,
   };
 }
