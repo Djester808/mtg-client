@@ -676,6 +676,14 @@ body.is-dragging-card * {
   }
 }
 
+// While the card's strip is up it says the split, so the tip gives way to it, on the
+// collection's tiles and on Add Cards' board tiles. It lives here with the cell's other tip
+// rules: it reads focus on the finish counter's own buttons, which no page's scoped sheet
+// reaches. In select mode the collection's card is inert and raises no strip, so the tip shows
+// as before. On Add Cards an open description keeps the strip down but fills the card with
+// text the tip would cover, so the tip yields there too; the tab's own hover still shows it.
+@include count-tab-yields-to-strip(':is(.card-tile, .result-tile)');
+
 /*
  * Card-tile info overlay (name / type / oracle text / stats), shared by the
  * collection grid (shown on hover) and the deck grid (toggled by click).
@@ -1697,11 +1705,6 @@ app-card-search-panel {
   .result-tile:has(.fc-menu-open) .card-bottom {
     @include tile-hover-strip-visible;
   }
-
-  // As on the collection's tiles: the raised strip says the split, the count tab's tip yields.
-  // An open description keeps the strip down but fills the card with text the tip would cover,
-  // so the tip yields there too; the tab's own hover still shows it.
-  @include count-tab-yields-to-strip('.result-tile');
 
   // While the description overlay is open, the strip stays down — otherwise it covers
   // the overlay's bottom (you are necessarily hovering while reading).

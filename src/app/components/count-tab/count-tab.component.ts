@@ -18,6 +18,7 @@ import {
   finishMarks,
   finishQuantity,
   finishSplit,
+  finishSplitParts,
   finishTotal,
 } from '../../models/card-finishes';
 
@@ -53,6 +54,9 @@ export class CountTabComponent implements OnChanges, OnDestroy {
 
   total = 0;
   split = '';
+  /** The split's "N finish" parts: the tip keeps each on one line (MtgEngine#728). */
+  // mutation-gate equivalent `["Stryker was here"]`: row is required, so ngOnChanges sets parts before the first render
+  parts: string[] = [];
   marks: { shown: FinishInfo[]; more: number } = { shown: [], more: 0 };
   /** Counts the changes the tab has shown, so each one restarts its bump. */
   private bumps = 0;
@@ -63,6 +67,7 @@ export class CountTabComponent implements OnChanges, OnDestroy {
     const before = this.total;
     this.total = finishTotal(this.row);
     this.split = finishSplit(this.row);
+    this.parts = finishSplitParts(this.row);
     this.marks = finishMarks(CARD_FINISHES.filter((f) => finishQuantity(this.row, f.value) > 0));
     // A tab that appears (first render, a page of tiles, a first copy) stays still, and so
     // does one a recycled cell hands to another card: only a count that was showing and

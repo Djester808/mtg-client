@@ -6,5 +6,12 @@
     }}</span
     ><span class="count-tab-more" *ngIf="marks.more">+{{ marks.more }}</span></span
   >
-  <span class="count-tab-tip" aria-hidden="true">{{ split }}</span>
+  <!-- Each "N finish" is one unbreakable part, its separator kept at its end: the tip wraps only
+       after a "·", never inside a part or before a "·" (MtgEngine#728). -->
+  <span class="count-tab-tip" aria-hidden="true"
+    ><ng-container *ngFor="let part of parts; let last = last"
+      ><span class="count-tab-part">{{ last ? part : part + ' ·' }}</span
+      >{{ last ? '' : ' ' }}</ng-container
+    ></span
+  >
 </ng-container>

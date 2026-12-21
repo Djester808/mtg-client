@@ -245,6 +245,76 @@ test('with the strip down, the tab still shows the split', async ({ page, contex
   await capture(page, 'select-hover', cell);
 });
 
+/** Shows the tip with the strip down: the pointer on the tab, or a held finger. */
+async function showTip(page: Page, cell: Locator, touch: boolean) {
+  const tab = cell.locator('app-count-tab');
+  await page.mouse.move(0, 0);
+  await cell.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  if (touch) await tab.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true });
+  else await tab.hover();
+  await expect(tab.locator('.count-tab-tip')).toBeVisible({ timeout: 2000 });
+  await settle(page);
+}
+
+test('the tip keeps each count on one line with its finish', async ({ page, context }, info) => {
+  // MtgEngine#728: "2 regular · 1 / foil · 1 etched" broke a count from its finish.
+  test.setTimeout(300_000);
+  const touch = isTouch(info);
+  const cell = await openBinder(page, context);
+  const tab = cell.locator('app-count-tab');
+  await sweep(page, {
+    widths: WIDTHS,
+    scales: [1, 2],
+    each: async ({ where, width, scale }) => {
+      for (const zoom of ZOOMS) {
+        await setZoom(page, zoom);
+        await showTip(page, cell, touch);
+        const at = `${where}, zoom ${zoom}`;
+        // Each "N finish", with the "·" after it, as a range over the tip's text nodes: its
+        // line tops. A line may break after a "·", never inside a pair or before its "·".
+        const pairs = await tab.locator('.count-tab-tip').evaluate((tip) => {
+          const nodes: { node: Text; start: number }[] = [];
+          let text = '';
+          const walk = document.createTreeWalker(tip, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            nodes.push({ node: n as Text, start: text.length });
+            text += n.textContent;
+          }
+          const at = (i: number) => {
+            const hit = nodes.filter((n) => n.start <= i).pop()!;
+            return [hit.node, i - hit.start] as const;
+          };
+          const tipBox = tip.getBoundingClientRect();
+          return Array.from(text.matchAll(/(\d+ [a-z]+)(\s·)?/g)).map((m) => {
+            const range = document.createRange();
+            range.setStart(...at(m.index!));
+            range.setEnd(...at(m.index! + m[0].length - 1));
+            range.setEnd(range.endContainer, range.endOffset + 1);
+            const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+            return {
+              pair: m[1],
+              lines: new Set(rects.map((r) => Math.round(r.top))).size,
+              inside: rects.every(
+                (r) => r.left >= tipBox.left - 0.5 && r.right <= tipBox.right + 0.5,
+              ),
+            };
+          });
+        });
+        expect(
+          pairs.map((p) => p.pair),
+          at,
+        ).toEqual(['2 regular', '1 foil', '1 etched']);
+        for (const p of pairs) {
+          expect(p.lines, `${at}: "${p.pair}" or its "·" is broken across lines`).toBe(1);
+          expect(p.inside, `${at}: "${p.pair}" runs out of the tip`).toBe(true);
+        }
+        if (zoom === 1) await capture(page, `tip-${width}-${scale! * 100}`, cell);
+        if (touch) await tab.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true });
+      }
+    },
+  });
+});
+
 test('on an Add Cards board tile the raised strip takes the tip’s place too', async ({
   page,
   context,

@@ -443,14 +443,6 @@ app-collection-insights {
   @include tile-hover-strip-visible;
 }
 
-// The strip says the split while it is up; the count tab's tip gives way to it. In select mode
-// the card is inert, takes no hover or focus and raises no strip, so the tip shows as before.
-// Unscoped below the host: the focus it reads is on the finish counter's own buttons, which this
-// sheet's scoping attribute never reaches.
-:host ::ng-deep {
-  @include count-tab-yields-to-strip('.card-tile');
-}
-
 @include can-hover {
   // The raised tile sits over its neighbours, so a narrow strip can run down over the next row.
   .card-wrap:is(:hover, :focus-within, :has(.fc-menu-open)) {

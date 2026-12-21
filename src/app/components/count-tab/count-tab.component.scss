@@ -89,8 +89,10 @@
   left: 0;
   z-index: layers.local(1);
   width: max-content;
-  // It wraps between words inside the tile (the card-wrap is the size container).
+  // It wraps at its separators inside the tile (the card-wrap is the size container). On a
+  // tile narrower than its longest "N finish" it grows to hold that part (MtgEngine#728).
   max-width: min(calc(100cqi + var(--count-tab-reach)), 20em);
+  min-width: min-content;
   padding: var(--tile-gap) calc(2 * var(--tile-gap));
   border: 1px solid var(--border-subtle);
   border-radius: var(--ctl-radius);
@@ -103,6 +105,12 @@
   white-space: normal;
   visibility: var(--count-tab-tip, hidden);
   pointer-events: none;
+}
+
+// A count and its finish stay on one line ("1 foil", never "1 / foil"): the tip wraps only at
+// the separators between them (MtgEngine#728).
+.count-tab-part {
+  white-space: nowrap;
 }
 
 :host(.compact) .count-tab-tip {
