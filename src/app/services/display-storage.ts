@@ -16,6 +16,15 @@ const GROUP_MODES = [
   'set',
 ];
 
+function validViews(views: unknown): views is Record<string, string> {
+  return (
+    views !== null &&
+    typeof views === 'object' &&
+    !Array.isArray(views) &&
+    Object.values(views).every((v) => typeof v === 'string')
+  );
+}
+
 /** Only recognized values enter local storage, the grid, or a replacement PUT. */
 export function validPreferences(raw: UserPreferences): UserPreferences {
   const prefs: UserPreferences = {};
@@ -39,6 +48,7 @@ export function validPreferences(raw: UserPreferences): UserPreferences {
   if (typeof collectionZoom === 'number' && collectionZoom >= 0.5 && collectionZoom <= 2)
     prefs.collectionZoom = collectionZoom;
   if (typeof collectionSwapMode === 'boolean') prefs.collectionSwapMode = collectionSwapMode;
+  if (validViews(raw.insightViews)) prefs.insightViews = raw.insightViews;
   return prefs;
 }
 

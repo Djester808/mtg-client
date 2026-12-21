@@ -28,6 +28,7 @@ export interface UserPreferences {
   collectionGroup?: string;
   collectionZoom?: number;
   collectionSwapMode?: boolean;
+  insightViews?: Record<string, string>;
 }
 
 interface DisplaySession {

@@ -99,7 +99,10 @@
   <ng-container *ngIf="showInsights">
     <app-collection-insights
       *ngIf="collection() as col"
-      [cards]="col.cards"
+      [copies]="
+        col.pageData?.valuation?.copies ??
+        (col.pageData?.totalRows === 0 || (!col.pageData && !col.cards.length) ? 0 : undefined)
+      "
       [collectionId]="col.id"
       [summary]="col.pageData?.insights ?? null"
     />

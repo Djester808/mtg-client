@@ -75,7 +75,10 @@ test('lays insights out as a grid with no scroller of its own', async ({ page, c
   await page.getByRole('button', { name: 'Insights' }).click();
   const panel = page.getByRole('region', { name: 'Collection insights' });
   const cards = panel.getByRole('article');
-  await expect(cards).toHaveCount(7);
+  // A phone starts with three charts (MtgEngine#744).
+  const more = panel.getByRole('button', { name: /Show all charts/ });
+  if (page.viewportSize()!.width < 640) await more.click();
+  await expect(cards).toHaveCount(6);
   const layout = await panel.evaluate((el) => {
     const arts = Array.from(el.querySelectorAll('article'));
     const scrolls = (e: Element) => {
@@ -99,22 +102,21 @@ test('lays insights out as a grid with no scroller of its own', async ({ page, c
   expect(layout.tall, 'no vertical scroll').toBeLessThanOrEqual(0);
   expect(layout.scrollers, 'nothing inside scrolls').toBe(0);
   expect(layout.outside, 'every chart inside the screen').toBe(0);
-  // Two 280 px tracks fit from a 608 px panel; below that the charts stack.
-  expect(layout.columns > 1, `${layout.width} px panel`).toBe(layout.width >= 608);
+  // Charts sit side by side from a 640 px panel; below that they stack.
+  expect(layout.columns > 1, `${layout.width} px panel`).toBe(layout.width >= 640);
   expect(layout.titles).toEqual([
     'Value over time',
-    'Mana curve',
     'Colors',
+    'Mana curve',
     'Types',
-    'Rarity',
     'Sets',
-    'Finish',
+    'Rarity and finish',
   ]);
   // A colour row is its symbol and its name, once.
   await expect(panel.locator('.ms-g')).toBeVisible();
-  await expect(
-    panel.locator('.insight-label span').filter({ has: page.locator('.ms-g') }),
-  ).toHaveText('Green');
+  await expect(panel.locator('.sc-label').filter({ has: page.locator('.ms-g') })).toHaveText(
+    'Green',
+  );
   await expect(panel.locator('app-set-icon img')).toHaveAttribute('src', /\/und\.svg$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });

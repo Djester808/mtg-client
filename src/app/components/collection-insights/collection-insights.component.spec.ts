@@ -1,3 +1,5 @@
+import { signal } from '@angular/core';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -11,59 +13,29 @@ describe('CollectionInsightsComponent', () => {
   let fixture: ComponentFixture<CollectionInsightsComponent>;
   let http: HttpTestingController;
 
-  const titles = [
-    'Mana curve',
-    'Colors',
-    'Types',
-    'Rarity',
-    'Sets',
-    'Finish',
-    'Color identity',
-    'Most valuable',
-    'Movers since added',
-    'Acquisitions',
-  ];
-  const chart = (title: string, labels = ['A', 'B', 'C', 'D', 'E', 'F']): CollectionInsight => ({
+  const el = (): HTMLElement => fixture.nativeElement;
+  const titles = () =>
+    Array.from(el().querySelectorAll('article h3'), (h) => h.textContent!.trim());
+  const phone = signal(false);
+  const chart = (title: string, labels = ['A', 'B']): CollectionInsight => ({
     title,
-    points: labels.map((label, i) => ({ label, value: i + 1 })),
-    max: labels.length,
+    points: labels.map((label) => ({ label, value: 2 })),
   });
-
-  const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  const panel = (): HTMLElement => el().querySelector('.collection-insights')!;
-  const cards = (): HTMLElement[] => Array.from(el().querySelectorAll('article'));
-  const lefts = (): number[] => [
-    ...new Set(cards().map((c) => Math.round(c.getBoundingClientRect().left))),
-  ];
-
-  function render(width: number, summary: CollectionInsight[], collectionId: string | null = null) {
-    el().style.width = `${width}px`;
-    fixture.componentRef.setInput('cards', []);
+  function render(summary: CollectionInsight[] | null, copies = 4) {
     fixture.componentRef.setInput('summary', summary);
-    fixture.componentRef.setInput('collectionId', collectionId);
+    fixture.componentRef.setInput('copies', copies);
     fixture.detectChanges();
-    if (collectionId) {
-      http.expectOne((r) => r.url.endsWith('/value-history')).flush([]);
-      fixture.detectChanges();
-    }
   }
-
-  /** The label column of each row of one chart, as a reader hears it. */
-  function rowLabels(title: string): { text: string; symbols: string[] }[] {
-    const card = cards().find((c) => c.querySelector('h3')!.textContent!.trim() === title)!;
-    return Array.from(card.querySelectorAll('.insight-label > span')).map((span) => ({
-      text: span.textContent!.trim(),
-      symbols: Array.from(span.querySelectorAll('i.ms[aria-hidden="true"]')).map(
-        (i) => Array.from(i.classList).filter((c) => !/^ms(-cost|-shadow)?$/.test(c))[0],
-      ),
-    }));
-  }
-
   beforeEach(() => {
+    phone.set(false);
     localStorage.clear();
     TestBed.configureTestingModule({
       imports: [CollectionInsightsComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        { provide: BreakpointsService, useValue: { isPhone: phone } },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     const preferences = TestBed.inject(UiPreferencesService);
@@ -76,73 +48,109 @@ describe('CollectionInsightsComponent', () => {
     localStorage.clear();
   });
 
-  it('stacks every chart in one column on a 375 px phone, with no scroller on either axis', () => {
-    render(
-      375,
-      titles.map((t) => chart(t)),
-    );
-
-    expect(cards().length).toBe(10);
-    expect(lefts().length).toBe(1);
-    const p = panel();
-    expect(p.scrollWidth).toBeLessThanOrEqual(p.clientWidth);
-    expect(p.scrollHeight).toBeLessThanOrEqual(p.clientHeight);
-    for (const c of cards()) {
-      expect(c.getBoundingClientRect().right).toBeLessThanOrEqual(p.getBoundingClientRect().right);
-      expect(c.scrollHeight).toBeLessThanOrEqual(c.clientHeight);
+  it('uses only the server summary and renders a single empty state', () => {
+    fixture.componentRef.setInput('collectionId', 'id');
+    for (const summary of [null, [], [{}], [chart('Mana curve', [])]]) {
+      render(summary, 0);
+      expect(titles()).toEqual([]);
+      expect(el().querySelectorAll('[role=status]').length).toBe(1);
+      expect(el().querySelector('.summary')?.textContent?.trim()).toBe(
+        'Insights appear once cards are added.',
+      );
     }
   });
 
-  it('fills a 1280 px panel with four columns, in reading order', () => {
-    render(
-      1280,
-      titles.map((t) => chart(t)),
+  it('says a populated binder has no summary, and still charts its value over time', () => {
+    fixture.componentRef.setInput('collectionId', 'id');
+    render([chart('Mana curve', [])], 5);
+    http.expectOne((r) => r.url.includes('value-history')).flush([]);
+    expect(el().querySelector('.summary[role=status]')?.textContent?.trim()).toBe(
+      'No collection insights available.',
     );
-
-    expect(lefts().length).toBe(4);
-    const order = cards().map((c) => c.querySelector('h3')!.textContent!.trim());
-    expect(order).toEqual(titles);
-    const tops = cards().map((c) => Math.round(c.getBoundingClientRect().top));
-    expect(tops[3]).toBe(tops[0]);
-    expect(tops[4]).toBeGreaterThan(tops[0]);
-    expect(panel().scrollWidth).toBeLessThanOrEqual(panel().clientWidth);
+    expect(titles()).toEqual(['Value over time']);
   });
 
-  it('gives Value over time two columns once two fit, and one column on a phone', () => {
-    const widthOf = (c: HTMLElement) => Math.round(c.getBoundingClientRect().width);
-
-    render(608, [chart('Types')], 'col-1');
-    const [value, types] = cards();
-    expect(value.classList).toContain('value-over-time');
-    expect(widthOf(value)).toBe(2 * widthOf(types) + 16);
-
-    el().style.width = '607px';
-    expect(widthOf(value)).toBe(widthOf(types));
+  it('labels the donut total and emphasizes the shared answers', () => {
+    render(
+      [
+        { ...chart('Color identity', ['B', 'G']), buckets: chart('Colors', ['B', 'G']).points },
+        chart('Types', ['Creature']),
+        chart('Rarity', ['rare']),
+      ],
+      4,
+    );
+    expect(el().querySelector('.pc-wrap')?.textContent).toMatch(/4\s*cards/);
+    render([chart('Types', ['Creature']), chart('Rarity', ['rare'])], 2);
+    expect(el().querySelector('.summary strong')?.textContent).toBe('rare creatures');
   });
 
-  it('draws each colour once as its symbol beside its name, never beside its letter', () => {
-    render(375, [
-      chart('Colors', ['B', 'Multicolor', 'Colorless', 'Other']),
-      chart('Color identity', ['WU', 'BGUW', 'G', 'WW', 'Other']),
-      chart('Rarity', ['B']),
-    ]);
+  it('shows a signed full-width gain for a single penny', () => {
+    render([{ title: 'Movers since added', max: 1, points: [{ label: 'Island', value: 0.01 }] }]);
+    expect(el().querySelector('.insight-label strong')?.textContent?.trim()).toBe('+$0.01');
+    expect(el().querySelector<HTMLElement>('.insight-track > div')?.style.width).toBe('100%');
+  });
 
-    expect(rowLabels('Colors')).toEqual([
-      { text: 'Black', symbols: ['ms-b'] },
-      { text: 'Multicolor', symbols: ['ms-multicolor'] },
-      { text: 'Colorless', symbols: ['ms-c'] },
-      { text: 'Other', symbols: [] },
+  it('keeps the identity symbols and set icons on older servers and omits missing lands', () => {
+    render([
+      chart('Colors', ['B', 'W']),
+      chart('Color identity', ['GB', 'Colorless']),
+      chart('Sets', ['HOB', 'Other']),
+      chart('Mana curve', ['0', '3']),
     ]);
-    expect(rowLabels('Color identity')).toEqual([
-      { text: 'White, Blue', symbols: ['ms-w', 'ms-u'] },
-      // Scryfall sends an identity in any order; the row reads in the game's WUBRG order.
-      { text: 'White, Blue, Black, Green', symbols: ['ms-w', 'ms-u', 'ms-b', 'ms-g'] },
-      { text: 'Green', symbols: ['ms-g'] },
-      // Not a colour label: a repeated letter stays text.
-      { text: 'WW', symbols: [] },
-      { text: 'Other', symbols: [] },
+    expect(titles()).toEqual(['Colors', 'Mana curve', 'Sets']);
+    expect(el().querySelectorAll('.ms-b, .ms-g, .ms-c').length).toBe(3);
+    expect(el().querySelector('.sc-label')?.textContent?.trim()).toBe('Black, Green');
+    expect(el().querySelectorAll('app-set-icon').length).toBe(1);
+    expect(el().textContent).not.toContain('includes');
+  });
+
+  it('folds five charts on phones, remembers expansion and keeps the focused mark on refresh', () => {
+    phone.set(true);
+    const data = [
+      chart('Types'),
+      chart('Rarity'),
+      chart('Finish'),
+      chart('Most valuable'),
+      chart('Movers since added'),
+      chart('Sets'),
+      chart('Acquisitions', ['2001-01', '2001-02']),
+      { ...chart('Mana curve', ['0', '1']), lands: 2 },
+      { ...chart('Color identity', ['G', 'B']), buckets: chart('Colors', ['G', 'B']).points },
+    ];
+    render(data);
+    expect(titles()).toEqual(['Colors', 'Mana curve', 'Most valuable']);
+    const toggle = el().querySelector<HTMLButtonElement>('button')!;
+    expect(toggle.textContent).toContain('Show all charts (5 more)');
+    toggle.click();
+    fixture.detectChanges();
+    expect(titles()).toEqual([
+      'Movers since added',
+      'Colors',
+      'Mana curve',
+      'Types',
+      'Sets',
+      'Rarity and finish',
+      'Most valuable',
+      'Cards added',
     ]);
-    // Only the two colour charts read labels as colours.
-    expect(rowLabels('Rarity')).toEqual([{ text: 'B', symbols: [] }]);
+    expect(el().textContent).toContain('0 includes 2 lands');
+    expect(el().textContent).toContain('No cards added in the last 12 months.');
+    const mark = el().querySelector<HTMLElement>('.pc-legend-row')!;
+    mark.focus();
+    render(structuredClone(data));
+    expect(document.activeElement).toBe(mark);
+    fixture.destroy();
+    fixture = TestBed.createComponent(CollectionInsightsComponent);
+    render(data);
+    expect(titles().length).toBe(8);
+  });
+
+  it('never leaks amounts or names from money sections when hidden, even without a money flag', () => {
+    const prefs = TestBed.inject(UiPreferencesService);
+    prefs.state.set({ ...prefs.state(), hideCollectionValue: true });
+    render([chart('Most valuable', ['Secret']), chart('Movers since added', ['Secret'])], 2);
+    expect(el().textContent).not.toContain('Secret');
+    expect(el().textContent).not.toContain('$');
+    expect(titles()).toEqual(['Movers since added', 'Most valuable']);
   });
 });

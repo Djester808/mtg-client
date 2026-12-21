@@ -47,12 +47,13 @@ describe('CollectionValueChartComponent', () => {
     localStorage.clear();
   });
 
-  it('asks for the last 90 days and labels the latest total at the line end', () => {
+  it('asks for the last 90 days and labels the latest recorded total above the line', () => {
     expectDays(90).flush(rows);
     fixture.detectChanges();
 
     expect(el().querySelector('svg[aria-label="Collection value over time"]')).not.toBeNull();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
+    expect(el().querySelector('svg .chart-end-label text')).toBeNull();
     expect(radioStates(range())).toEqual(checkedAt(1, 3));
   });
 
@@ -93,13 +94,13 @@ describe('CollectionValueChartComponent', () => {
     expectDays(30).flush([rows[1]]);
     fixture.detectChanges();
     expect(radioStates(range())).toEqual(checkedAt(0, 3));
-    expect(text()).toContain('Only today has been recorded so far');
+    expect(text()).toContain('One day recorded.');
 
     rangeButton('90D').click();
     fixture.detectChanges();
     http.expectNone(url + '?days=90');
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
-    expect(text()).not.toContain('Only today has been recorded so far');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
+    expect(text()).not.toContain('One day recorded.');
   });
 
   it('asks for a full year from the 1Y button', () => {
@@ -114,7 +115,9 @@ describe('CollectionValueChartComponent', () => {
     expectDays(365).flush([rows[0]]);
     expect(slow.cancelled).toBeTrue();
     fixture.detectChanges();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$120');
+    expect(el().querySelector('svg.chart-svg')).toBeNull();
+    expect(text()).toContain('$120.40');
+    expect(text()).toContain('One day recorded.');
   });
 
   it('says when nothing has been recorded yet instead of drawing an empty plot', () => {
@@ -131,11 +134,14 @@ describe('CollectionValueChartComponent', () => {
     const alert = el().querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Value history could not be loaded.');
 
-    (alert!.querySelector('button') as HTMLButtonElement).click();
+    const retry = alert!.querySelector('button')!;
+    expect(retry.innerText).toBe('Try again');
+    expect(getComputedStyle(retry).borderStyle).toBe('solid');
+    retry.click();
     expectDays(90).flush(rows);
     fixture.detectChanges();
     expect(el().querySelector('[role="alert"]')).toBeNull();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
   });
 
   it('shows no money while the owner hides collection value', () => {

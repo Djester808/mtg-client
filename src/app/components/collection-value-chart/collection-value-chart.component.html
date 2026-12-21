@@ -1,46 +1,62 @@
-<ng-container *ngIf="!preferences.state().hideCollectionValue; else hidden">
-  <div class="value-controls">
-    <!-- One range of three, so a radio group (MtgEngine#588). -->
-    <div class="sort-group" role="radiogroup" aria-label="Value history range" appTabKeys>
+<div class="value-controls">
+  <ng-content></ng-content>
+  @if (!preferences.state().hideCollectionValue) {
+    <div class="value-actions">
+      <!-- One range of three, so a radio group (MtgEngine#588). -->
+      <div class="sort-group" role="radiogroup" aria-label="Value history range" appTabKeys>
+        <button
+          type="button"
+          role="radio"
+          class="sort-btn"
+          *ngFor="let r of ranges"
+          [class.is-active]="rangeDays === r.days"
+          [attr.aria-checked]="rangeDays === r.days"
+          [attr.tabindex]="rangeDays === r.days ? 0 : -1"
+          [attr.aria-label]="r.name"
+          (click)="selectRange(r.days)"
+        >
+          {{ r.label }}
+        </button>
+      </div>
       <button
         type="button"
-        role="radio"
-        class="sort-btn"
-        *ngFor="let r of ranges"
-        [class.is-active]="rangeDays === r.days"
-        [attr.aria-checked]="rangeDays === r.days"
-        [attr.tabindex]="rangeDays === r.days ? 0 : -1"
-        [attr.aria-label]="r.name"
-        (click)="selectRange(r.days)"
+        class="view-btn"
+        [attr.aria-pressed]="view === 'table'"
+        aria-label="Show as table"
+        (click)="toggleView()"
       >
-        {{ r.label }}
+        <i class="bi bi-table" aria-hidden="true"></i>
       </button>
     </div>
-    <button
-      type="button"
-      class="sort-btn view-btn"
-      [attr.aria-pressed]="view === 'table'"
-      aria-label="Show as table"
-      (click)="toggleView()"
-    >
-      <i class="bi bi-table" aria-hidden="true"></i>
-    </button>
-  </div>
-
+  }
+</div>
+<ng-container *ngIf="!preferences.state().hideCollectionValue; else hidden">
   <p class="value-error" role="alert" *ngIf="failed">
     Value history could not be loaded.
-    <button type="button" class="sort-btn" (click)="load()">Try again</button>
+    <button type="button" (click)="load()">Try again</button>
   </p>
 
-  <app-price-history-chart
-    *ngIf="!failed"
-    [points]="points"
-    [loading]="loading"
-    [view]="view"
-    seriesLabel="Value"
-    chartLabel="Collection value over time"
-    emptyText="No value recorded yet. The collection's value is saved once a day; the first point appears within a few hours."
-  ></app-price-history-chart>
+  @if (!failed && view === 'chart' && points.length) {
+    <div class="latest">
+      @if (points[points.length - 1].usd | currency: 'USD'; as amount) {
+        <strong class="recorded-value" [style.--digits]="amount.length">{{ amount }}</strong>
+      }
+      <span>Recorded {{ points[points.length - 1].date | date: 'MMM d' : 'UTC' }}</span>
+    </div>
+  }
+  @if (!failed && !loading && view === 'chart' && points.length === 1) {
+    <p class="value-hidden">One day recorded. The chart starts after the next recording.</p>
+  } @else if (!failed) {
+    <app-price-history-chart
+      [points]="points"
+      [loading]="loading"
+      [view]="view"
+      [insights]="true"
+      seriesLabel="Value"
+      chartLabel="Collection value over time"
+      emptyText="No value recorded yet. The collection's value is saved once a day; the first point appears within a few hours."
+    ></app-price-history-chart>
+  }
 </ng-container>
 <ng-template #hidden>
   <p class="value-hidden">Show collection value to see this chart.</p>
