@@ -37,6 +37,7 @@ export {
   noHorizontalScroll,
   noOverlappingText,
 } from './layout-checks';
+export { LIFE_TABLE, seedTable, type TableOptions } from './life-table';
 export { fonts, textScale, type Face, type TextScale } from './look';
 export { openRoute } from './open-route';
 export { routeFixtures, WORST_CASE } from './route-fixtures';
