@@ -40,7 +40,7 @@ export class CommanderListComponent implements OnInit, OnDestroy {
   commanders: CommanderSummary[] = [];
   loading = true;
   error: string | null = null;
-  /** The first list has answered: from then on a reload keeps the filter bar up. */
+  /** A list has arrived: from then on a reload keeps the filter bar up. */
   private answered = false;
 
   searchQuery = '';
@@ -94,7 +94,6 @@ export class CommanderListComponent implements OnInit, OnDestroy {
       error: () => {
         this.error = 'Failed to load commanders.';
         this.loading = false;
-        this.answered = true;
         this.cdr.markForCheck();
       },
     });
