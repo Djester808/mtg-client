@@ -8,8 +8,11 @@ import { CollectionApiService } from '../../services/collection-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionCardDto, CollectionDetailDto, PrintingDto } from '../../models/card.models';
+import { provideMockActions } from '@ngrx/effects/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { Action } from '@ngrx/store';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
-import { FinishPipe } from '../../pipes/finish.pipe';
+import { FinishCounterComponent } from '../../components/finish-counter/finish-counter.component';
 import { FinishCounts } from '../../models/card-finishes';
 
 /**
@@ -43,9 +46,8 @@ class CardModalStubComponent {
 class LanguagePickerStubComponent {
   @Input() value = 'en';
   @Output() valueChange = new EventEmitter<string>();
-  @Input() normalCount = 0;
-  @Input() foilCount = 0;
-  @Input() etchedCount = 0;
+  @Input() label = '';
+  @Input() row = false;
 }
 
 @Component({ selector: 'app-collection-metadata', standalone: true, template: '' })
@@ -131,20 +133,26 @@ describe('CollectionCardModalComponent', () => {
   let store: MockStore;
   let collectionApi: { lookupRows: jasmine.Spy };
   let printings: jasmine.SpyObj<PrintingsService>;
+  let actions$: Subject<Action>;
 
   /** Puts a collection in the store, the way the page receives it. */
-  const show = (col: CollectionDetailDto | null) =>
-    store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: col } });
+  const show = (col: CollectionDetailDto | null, pendingCardUpdates: Record<string, number> = {}) =>
+    store.setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: col, pendingCardUpdates },
+    });
 
   beforeEach(async () => {
     printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get']);
     printings.cached.and.returnValue(null);
     printings.get.and.returnValue(of([]));
     collectionApi = { lookupRows: jasmine.createSpy('lookupRows').and.returnValue(of([])) };
+    actions$ = new Subject<Action>();
 
     TestBed.configureTestingModule({
       providers: [
         provideMockStore({ initialState: INITIAL_STATE }),
+        provideMockActions(() => actions$),
+        provideNoopAnimations(),
         { provide: CollectionApiService, useValue: collectionApi },
         { provide: PrintingsService, useValue: printings },
       ],
@@ -156,7 +164,7 @@ describe('CollectionCardModalComponent', () => {
           CardModalStubComponent,
           LanguagePickerStubComponent,
           MetadataStubComponent,
-          FinishPipe,
+          FinishCounterComponent,
         ],
       },
     });
@@ -311,7 +319,7 @@ describe('CollectionCardModalComponent', () => {
       expect(shown()).toBeNull();
     });
 
-    it('swaps the printing hint for the add buttons once the printings land', () => {
+    it('swaps the printing hint for the finish counter once the printings land', () => {
       const late = new Subject<PrintingDto[]>();
       printings.get.and.returnValue(late);
       const { fixture } = render();
@@ -319,53 +327,58 @@ describe('CollectionCardModalComponent', () => {
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
       expect(el.textContent).toContain('Select a printing below');
-      expect(el.querySelectorAll('.modal-extra-wrap--top .modal-action-btn').length).toBe(0);
+      expect(el.querySelector('app-finish-counter')).toBeNull();
 
       late.next([printing('scry-newest')]);
       fixture.detectChanges();
 
       expect(modal.modalViewScryfallId).toBe('scry-newest');
       expect(el.textContent).not.toContain('Select a printing below');
-      expect(el.querySelectorAll('.modal-extra-wrap--top .modal-action-btn').length).toBe(3);
+      expect(el.querySelector('app-finish-counter')).not.toBeNull();
     });
 
-    // MtgEngine#418: one plus glyph on all three finish adds, one minus on the removes, and
-    // a name on each that says which way it goes (a screen reader heard "Foil" twice).
-    it('draws every finish button with the same icon and names its direction', () => {
+    // MtgEngine#636: one counter row per owned finish under the art, and nothing over it.
+    it('puts the language row and one counter row per owned finish under the art', () => {
       const { fixture } = render();
-      show(
-        makeCollection([makeCollectionCard({ quantity: 1, quantityFoil: 1, quantityEtched: 1 })]),
-      );
-      modal.open(makeCollectionCard({ quantity: 1, quantityFoil: 1, quantityEtched: 1 }));
+      const row = makeCollectionCard({ quantity: 2, quantityFoil: 1, quantityEtched: 2 });
+      show(makeCollection([row]));
+      modal.open(row);
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
-      const read = (sel: string) =>
-        Array.from(el.querySelectorAll<HTMLButtonElement>(sel)).map((b) => ({
-          name: b.getAttribute('aria-label'),
-          label: b.textContent!.replace(/\s+/g, ' ').trim(),
-          icons: Array.from(b.querySelectorAll('i'), (i) => i.className),
-          type: b.type,
-        }));
-      expect(read('.modal-extra-wrap--top .modal-action-btn')).toEqual([
-        { name: 'Add a regular copy', label: 'Regular', icons: ['bi bi-plus-lg'], type: 'button' },
-        { name: 'Add a foil copy', label: '✦ Foil', icons: ['bi bi-plus-lg'], type: 'button' },
-        { name: 'Add an etched copy', label: 'Etched', icons: ['bi bi-plus-lg'], type: 'button' },
+      const under = el.querySelector('[extra]')!;
+      expect(el.querySelector('[extra-top]')).toBeNull();
+      const picker = fixture.debugElement.query(By.directive(LanguagePickerStubComponent))
+        .componentInstance as LanguagePickerStubComponent;
+      expect([picker.label, picker.row]).toEqual(['Language', true]);
+      expect(under.contains(el.querySelector('app-copy-language-picker'))).toBeTrue();
+      expect(
+        Array.from(under.querySelectorAll('app-finish-counter .fc-stepper'), (s) =>
+          s.getAttribute('aria-label'),
+        ),
+      ).toEqual(['Regular', 'Foil', 'Etched']);
+      expect(under.querySelector('.fc-add-row')).toBeNull();
+    });
+
+    it('offers to add only the finishes the viewed printing comes in', async () => {
+      printings.cached.and.returnValue([
+        { ...printing('scry-1'), finishes: ['nonfoil', 'foil'] },
+        { ...printing('scry-2'), finishes: ['nonfoil'] },
       ]);
-      expect(read('.modal-action-btn--remove')).toEqual([
-        {
-          name: 'Remove a regular copy',
-          label: 'Regular',
-          icons: ['bi bi-dash-lg'],
-          type: 'button',
-        },
-        { name: 'Remove a foil copy', label: '✦ Foil', icons: ['bi bi-dash-lg'], type: 'button' },
-        {
-          name: 'Remove an etched copy',
-          label: 'Etched',
-          icons: ['bi bi-dash-lg'],
-          type: 'button',
-        },
-      ]);
+      const { fixture, shown } = render();
+      const row = makeCollectionCard({ quantity: 3 });
+      show(makeCollection([row]));
+      modal.open(row);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.fc-add')!.textContent!.trim()).toBe('Add foil');
+
+      // The other printing, held in no finish here, comes only in regular.
+      shown()!.viewedScryfallIdChange.emit('scry-2');
+      fixture.detectChanges();
+      // The regular row folds away (no animation under the test's noop engine, one tick).
+      await fixture.whenStable();
+      expect(el.querySelector('.fc-row')).toBeNull();
+      expect(el.querySelector('.fc-add')!.textContent!.trim()).toBe('Add regular');
     });
 
     // MtgEngine#418: Move to… is the shared button, in sentence case at the control label type.
@@ -580,69 +593,105 @@ describe('CollectionCardModalComponent', () => {
       modal.modalViewScryfallId = 'scry-2';
     });
 
-    it('a regular or foil add names the language only when it is not English', () => {
-      const cases: [string | null, Record<string, unknown>][] = [
-        ['ja', { language: 'ja' }],
-        ['en', {}],
-        [null, {}],
+    it('adds one copy of the finish on the viewed printing, in the chosen language', () => {
+      const cases: [string | null, string][] = [
+        ['ja', 'ja'],
+        [null, 'en'],
       ];
-      for (const [language, extra] of cases) {
-        modal.modalLanguage = language;
+      for (const [chosen, language] of cases) {
+        modal.modalLanguage = chosen;
         (store.dispatch as jasmine.Spy).calls.reset();
-        modal.modalIncrementNormal(notHeld, card);
-        modal.modalIncrementFoil(notHeld, card);
+        modal.changeFinish(notHeld, card, { finish: 'nonfoil', delta: 1 });
+        modal.changeFinish(notHeld, card, { finish: 'foil', delta: 1 });
+        modal.changeFinish(notHeld, card, { finish: 'etched', delta: 1 });
 
+        const request = (quantity: number, quantityFoil: number, quantityEtched: number) =>
+          add({
+            oracleId: 'oracle-1',
+            scryfallId: 'scry-2',
+            language,
+            quantity,
+            quantityFoil,
+            quantityEtched,
+          });
         expect((store.dispatch as jasmine.Spy).calls.allArgs())
-          .withContext(String(language))
-          .toEqual([
-            [add({ oracleId: 'oracle-1', scryfallId: 'scry-2', quantity: 1, ...extra })],
-            [
-              add({
-                oracleId: 'oracle-1',
-                scryfallId: 'scry-2',
-                quantity: 0,
-                quantityFoil: 1,
-                ...extra,
-              }),
-            ],
-          ]);
+          .withContext(String(chosen))
+          .toEqual([[request(1, 0, 0)], [request(0, 1, 0)], [request(0, 0, 1)]]);
       }
     });
 
-    it('an etched add always names the language, English when none is chosen', () => {
-      const etched = (language: string) =>
-        add({
-          oracleId: 'oracle-1',
-          scryfallId: 'scry-2',
-          language,
-          quantity: 0,
-          quantityFoil: 0,
-          quantityEtched: 1,
-        });
-
-      modal.modalChangeEtched(notHeld, card, 1);
-      modal.modalLanguage = 'ja';
-      modal.modalChangeEtched(notHeld, card, 1);
-
-      expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
-        [etched('en')],
-        [etched('ja')],
-      ]);
+    it('a card opened in its own language adds in that language', () => {
+      modal.modalLanguage = null;
+      modal.changeFinish(notHeld, makeCollectionCard({ language: 'de' }), {
+        finish: 'foil',
+        delta: 1,
+      });
+      expect((store.dispatch as jasmine.Spy).calls.mostRecent().args[0].request.language).toBe(
+        'de',
+      );
     });
 
-    it('etched − on a card the collection does not hold adds nothing', () => {
-      modal.modalChangeEtched(notHeld, card, -1);
+    it('− or no step on a card the collection does not hold adds nothing', () => {
+      modal.changeFinish(notHeld, card, { finish: 'etched', delta: -1 });
+      modal.changeFinish(notHeld, card, { finish: 'etched', delta: 0 });
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
-    it('with no printing picked the add buttons add nothing', () => {
+    it('with no printing picked an add adds nothing', () => {
       modal.modalViewScryfallId = null;
-
-      modal.modalIncrementNormal(notHeld, card);
-      modal.modalIncrementFoil(notHeld, card);
-      modal.modalChangeEtched(notHeld, card, 1);
-
+      modal.changeFinish(notHeld, card, { finish: 'nonfoil', delta: 1 });
       expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('shows the first copy busy until the server answers, then its row', () => {
+      modal.changeFinish(notHeld, card, { finish: 'foil', delta: 1 });
+      expect(modal.counterRow(notHeld, card)).toEqual({
+        quantity: 0,
+        quantityFoil: 1,
+        quantityEtched: 0,
+      });
+      expect(modal.counterBusy(notHeld, card)).toEqual(['foil']);
+
+      const row = makeCollectionCard({
+        id: 'new',
+        scryfallId: 'scry-2',
+        quantity: 0,
+        quantityFoil: 1,
+      });
+      actions$.next(
+        CollectionActions.addCardSuccess({ collectionId: 'col-1', card: row, summary: null }),
+      );
+      const held = makeCollection([row]);
+      expect(modal.counterRow(held, card)).toBe(row);
+      expect(modal.counterBusy(held, card)).toEqual([]);
+    });
+
+    it('drops the busy first copy when the server refuses it', () => {
+      modal.changeFinish(notHeld, card, { finish: 'etched', delta: 1 });
+      actions$.next(
+        CollectionActions.addCardFailure({
+          collectionId: 'col-1',
+          error: "This printing doesn't come in etched.",
+        }),
+      );
+      expect(modal.counterRow(notHeld, card)).toBeNull();
+      expect(modal.counterBusy(notHeld, card)).toEqual([]);
+    });
+
+    it('shows a first copy only on the printing and language it was added to', () => {
+      modal.changeFinish(notHeld, card, { finish: 'foil', delta: 1 });
+      modal.modalViewScryfallId = 'scry-3';
+      expect(modal.counterRow(notHeld, card)).toBeNull();
+      expect(modal.counterBusy(notHeld, card)).toEqual([]);
+      modal.modalViewScryfallId = 'scry-2';
+      modal.modalLanguage = 'ja';
+      expect(modal.counterRow(notHeld, card)).toBeNull();
+    });
+
+    it('opening another card forgets a first copy in flight', () => {
+      modal.changeFinish(notHeld, card, { finish: 'foil', delta: 1 });
+      modal.open(makeCollectionCard({ scryfallId: 'scry-2' }));
+      expect(modal.counterRow(notHeld, card)).toBeNull();
     });
   });
 
@@ -696,109 +745,254 @@ describe('CollectionCardModalComponent', () => {
 
   // ---- removing copies -------------------------------------------
 
-  describe('modalDecrementNormal', () => {
-    beforeEach(() => {
-      create();
-      modal.modalViewScryfallId = 'scry-1';
+  describe('the finish counter on a held row', () => {
+    /** The rendered modal on `row`, and a press of one of its counter's buttons. */
+    function openOn(col: CollectionDetailDto, row: CollectionCardDto) {
+      const { fixture, shown } = render();
+      show(col);
+      modal.open(row);
+      fixture.detectChanges();
+      const press = (name: string) => {
+        (fixture.nativeElement as HTMLElement)
+          .querySelector<HTMLButtonElement>(`app-finish-counter button[aria-label="${name}"]`)!
+          .click();
+        fixture.detectChanges();
+      };
+      return { fixture, press, shown };
+    }
+
+    it('a step keeps the row and writes every finish’s new count', () => {
+      const row = makeCollectionCard({ id: 'c1', quantity: 3, quantityFoil: 1, quantityEtched: 2 });
+      const { press } = openOn(makeCollection([row]), row);
+
+      press('Remove a regular copy');
+      press('Add an etched copy');
+
+      expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+        [
+          CollectionActions.updateCard({
+            collectionId: 'col-1',
+            cardId: 'c1',
+            request: { quantity: 2, quantityFoil: 1 },
+          }),
+        ],
+        [
+          CollectionActions.updateCard({
+            collectionId: 'col-1',
+            cardId: 'c1',
+            request: { quantity: 3, quantityFoil: 1, quantityEtched: 3 },
+          }),
+        ],
+      ]);
     });
 
-    it('dispatches updateCard with quantity-1 (not removeCard) when copies remain', () => {
-      const card = makeCollectionCard({ id: 'c1', quantity: 3, quantityFoil: 0 });
+    it('the card’s last copy removes the row, which leaves the counter at once', async () => {
+      collectionApi.lookupRows.and.callFake(() => of([row]));
+      const row = makeCollectionCard({ id: 'c1', quantity: 0, quantityFoil: 1 });
+      const col = pagedCollection([row]);
+      const { fixture, press } = openOn(col, row);
 
-      modal.modalDecrementNormal(makeCollection([card]), card);
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        CollectionActions.updateCard({
-          collectionId: 'col-1',
-          cardId: 'c1',
-          request: { quantity: 2, quantityFoil: 0 },
-        }),
-      );
-    });
-
-    it('dispatches removeCard only when the last copy of any kind is removed', () => {
-      const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
-
-      modal.modalDecrementNormal(makeCollection([card]), card);
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
-      );
-    });
-
-    it('dispatches updateCard to zero when foil copies still exist', () => {
-      const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 2 });
-
-      modal.modalDecrementNormal(makeCollection([card]), card);
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        CollectionActions.updateCard({
-          collectionId: 'col-1',
-          cardId: 'c1',
-          request: { quantity: 0, quantityFoil: 2 },
-        }),
-      );
-    });
-
-    it('is a no-op when quantity is already 0', () => {
-      const card = makeCollectionCard({ id: 'c1', quantity: 0, quantityFoil: 1 });
-
-      modal.modalDecrementNormal(makeCollection([card]), card);
-
-      expect(store.dispatch).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('modalDecrementFoil', () => {
-    beforeEach(() => {
-      create();
-      modal.modalViewScryfallId = 'scry-1';
-    });
-
-    it('dispatches updateCard with quantityFoil-1 (not removeCard) when foil copies remain', () => {
-      const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 3 });
-
-      modal.modalDecrementFoil(makeCollection([card]), card);
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        CollectionActions.updateCard({
-          collectionId: 'col-1',
-          cardId: 'c1',
-          request: { quantity: 1, quantityFoil: 2 },
-        }),
-      );
-    });
-
-    it('dispatches removeCard only when the last foil and no normal remain', () => {
-      const card = makeCollectionCard({ id: 'c1', quantity: 0, quantityFoil: 1 });
-
-      modal.modalDecrementFoil(makeCollection([card]), card);
+      press('Remove a foil copy');
 
       expect(store.dispatch).toHaveBeenCalledWith(
         CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
       );
+      // A lookup read before the remove landed still lists it: the counter does not.
+      show(pagedCollection([]));
+      fixture.detectChanges();
+      expect(modal.viewedEntry(pagedCollection([]), row)).toBeNull();
+      await fixture.whenStable();
+      expect((fixture.nativeElement as HTMLElement).querySelector('.fc-row')).toBeNull();
     });
 
-    it('dispatches updateCard to zero when normal copies still exist', () => {
-      const card = makeCollectionCard({ id: 'c1', quantity: 2, quantityFoil: 1 });
+    it('a row the remove could not take comes back', () => {
+      collectionApi.lookupRows.and.callFake(() => of([row]));
+      const row = makeCollectionCard({ id: 'c1', quantity: 1 });
+      const col = pagedCollection([row]);
+      openOn(col, row).press('Remove a regular copy');
+      expect(modal.viewedEntry(col, row)).toBeNull();
 
-      modal.modalDecrementFoil(makeCollection([card]), card);
+      actions$.next(CollectionActions.removeCardFailure({ collectionId: 'col-1', error: 'no' }));
 
-      expect(store.dispatch).toHaveBeenCalledWith(
-        CollectionActions.updateCard({
+      expect(modal.viewedEntry(col, row)?.id).toBe('c1');
+    });
+
+    it('a landed remove stops hiding its own row, not another still on its way', () => {
+      const answers = new Subject<CollectionCardDto[]>();
+      collectionApi.lookupRows.and.returnValue(answers);
+      const row = makeCollectionCard({ id: 'c1', quantity: 1 });
+      const other = makeCollectionCard({
+        id: 'c2',
+        scryfallId: 'scry-2',
+        quantity: 0,
+        quantityFoil: 1,
+      });
+      const col = pagedCollection([row]);
+      const { fixture, press, shown } = openOn(col, row);
+      answers.next([row, other]);
+      press('Remove a regular copy');
+      shown()!.viewedScryfallIdChange.emit('scry-2');
+      fixture.detectChanges();
+      press('Remove a foil copy');
+      actions$.next(
+        CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'c1', summary: null }),
+      );
+      // A lookup read before c2's remove landed still lists both.
+      answers.next([row, other]);
+      expect(modal.viewedEntry(col, row)).toBeNull();
+      modal.modalViewScryfallId = 'scry-1';
+      expect(modal.viewedEntry(col, row)?.id).toBe('c1');
+    });
+
+    it('a paged row with a change in flight shows the store’s count, not a lookup read before it', () => {
+      const looked = makeCollectionCard({ id: 'c1', quantity: 2 });
+      collectionApi.lookupRows.and.returnValue(of([looked]));
+      const optimistic = { ...looked, quantity: 3 };
+      const { fixture } = openOn(pagedCollection([looked]), looked);
+
+      show(pagedCollection([optimistic]), { c1: 1 });
+      fixture.detectChanges();
+      expect(modal.viewedEntry(pagedCollection([optimistic]), looked)?.quantity).toBe(3);
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('.fc-num')!.textContent!.trim(),
+      ).toBe('3');
+
+      // Nothing in flight: the lookup is the truth, even where the page differs.
+      show(pagedCollection([optimistic]), {});
+      expect(modal.viewedEntry(pagedCollection([optimistic]), looked)?.quantity).toBe(2);
+    });
+
+    it('a step down that leaves copies keeps the paged row on screen', () => {
+      const row = makeCollectionCard({ id: 'c1', quantity: 3, quantityFoil: 1 });
+      collectionApi.lookupRows.and.returnValue(of([row]));
+      const col = pagedCollection([row]);
+      openOn(col, row).press('Remove a regular copy');
+      expect(modal.viewedEntry(col, row)?.id).toBe('c1');
+    });
+
+    it('a first copy answered twice is one row', () => {
+      const answers = new Subject<CollectionCardDto[]>();
+      collectionApi.lookupRows.and.returnValue(answers);
+      const opened = makeCollectionCard({ id: 'c1', scryfallId: 'scry-1', quantity: 1 });
+      const col = pagedCollection([opened]);
+      openOn(col, opened);
+      answers.next([opened]);
+      const added = makeCollectionCard({ id: 'c2', scryfallId: 'scry-2', quantityFoil: 1 });
+      for (const quantityFoil of [1, 2])
+        actions$.next(
+          CollectionActions.addCardSuccess({
+            collectionId: 'col-1',
+            card: { ...added, quantityFoil },
+            summary: null,
+          }),
+        );
+      modal.modalViewScryfallId = 'scry-2';
+      expect(modal.getAlsoOwnedIds(col)).toEqual(['scry-2']);
+      expect(modal.viewedEntry(col, opened)?.quantityFoil).toBe(2);
+    });
+
+    it('a change the server saved keeps its count until the next lookup reads it', () => {
+      const looked = makeCollectionCard({ id: 'c1', quantity: 2 });
+      collectionApi.lookupRows.and.returnValue(of([looked]));
+      const saved = { ...looked, quantity: 2, quantityEtched: 1 };
+      openOn(pagedCollection([looked]), looked);
+
+      actions$.next(
+        CollectionActions.updateCardSuccess({ collectionId: 'col-1', card: saved, summary: null }),
+      );
+      // Another row's answer leaves this one alone.
+      actions$.next(
+        CollectionActions.updateCardSuccess({
           collectionId: 'col-1',
-          cardId: 'c1',
-          request: { quantity: 2, quantityFoil: 0 },
+          card: makeCollectionCard({ id: 'c9', quantity: 7 }),
+          summary: null,
         }),
       );
+
+      expect(modal.viewedEntry(pagedCollection([]), looked)).toEqual(saved);
     });
 
-    it('is a no-op when quantityFoil is already 0', () => {
-      const card = makeCollectionCard({ id: 'c1', quantity: 2, quantityFoil: 0 });
+    it('an undo read after the remove landed shows the row, with no lookup between', () => {
+      const answers = new Subject<CollectionCardDto[]>();
+      collectionApi.lookupRows.and.returnValue(answers);
+      const row = makeCollectionCard({ id: 'c1', quantity: 1 });
+      const other = makeCollectionCard({ id: 'c2', scryfallId: 'scry-2', quantity: 2 });
+      const col = pagedCollection([row]);
+      const { press } = openOn(col, row);
+      answers.next([row, other]);
+      press('Remove a regular copy');
+      actions$.next(
+        CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'c1', summary: null }),
+      );
+      // The landed remove takes the row out of the rows read so far, and only that row.
+      expect(modal.viewedEntry(col, row)).toBeNull();
+      modal.modalViewScryfallId = 'scry-2';
+      expect(modal.viewedEntry(col, row)?.id).toBe('c2');
+      modal.modalViewScryfallId = 'scry-1';
+      // The lookup that answers the undo is the first one after the remove: it lists the row.
+      answers.next([row, other]);
+      expect(modal.viewedEntry(col, row)?.id).toBe('c1');
+    });
 
-      modal.modalDecrementFoil(makeCollection([card]), card);
+    it('a refused first copy leaves the paged card’s rows as they were', fakeAsync(() => {
+      const opened = makeCollectionCard({ id: 'c1', scryfallId: 'scry-1', quantity: 1 });
+      collectionApi.lookupRows.and.returnValue(of([opened]));
+      const col = pagedCollection([opened]);
+      openOn(col, opened);
+      actions$.next(CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'no' }));
+      flush();
+      expect(modal.viewedEntry(col, opened)).toBe(opened);
+    }));
 
-      expect(store.dispatch).not.toHaveBeenCalled();
+    it('a first copy’s answer keeps the card’s other rows', () => {
+      const opened = makeCollectionCard({ id: 'c1', scryfallId: 'scry-1', quantity: 1 });
+      collectionApi.lookupRows.and.returnValue(of([opened]));
+      const col = pagedCollection([opened]);
+      openOn(col, opened);
+      const added = makeCollectionCard({ id: 'c2', scryfallId: 'scry-2', quantityFoil: 1 });
+      actions$.next(
+        CollectionActions.addCardSuccess({ collectionId: 'col-1', card: added, summary: null }),
+      );
+      expect(modal.viewedEntry(col, opened)).toBe(opened);
+    });
+
+    it('a refused first copy leaves the counter on screen at once', async () => {
+      // A card the binder holds no row of: the lookup finds none.
+      const card = makeCollectionCard({ id: 'grid-1', scryfallId: 'scry-1', quantity: 1 });
+      const { fixture, press } = openOn(pagedCollection([]), card);
+      press('Add a regular copy');
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.fc-row[data-finish=nonfoil] .fc-count.is-busy')).not.toBeNull();
+
+      actions$.next(CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'no' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(el.querySelector('.fc-row')).toBeNull();
+    });
+
+    it('a first copy the server added joins the paged card’s rows at once', () => {
+      const answers = new Subject<CollectionCardDto[]>();
+      collectionApi.lookupRows.and.returnValue(answers);
+      const opened = makeCollectionCard({ id: 'c1', scryfallId: 'scry-1', quantity: 1 });
+      const col = pagedCollection([opened]);
+      const { fixture, shown } = openOn(col, opened);
+      answers.next([opened]);
+      shown()!.viewedScryfallIdChange.emit('scry-2');
+      fixture.detectChanges();
+      const added = makeCollectionCard({
+        id: 'c2',
+        scryfallId: 'scry-2',
+        quantity: 0,
+        quantityFoil: 1,
+      });
+
+      actions$.next(
+        CollectionActions.addCardSuccess({ collectionId: 'col-1', card: added, summary: null }),
+      );
+
+      expect(modal.viewedEntry(col, opened)?.id).toBe('c2');
+      expect(modal.getAlsoOwnedIds(col)).toEqual(['scry-2']);
     });
   });
 
@@ -1007,26 +1201,26 @@ describe('CollectionCardModalComponent', () => {
     });
 
     it('+ adds a regular copy to the owned row', () => {
-      modal.modalIncrementNormal(col, owned);
+      modal.changeFinish(col, owned, { finish: 'nonfoil', delta: 1 });
       expect(store.dispatch).toHaveBeenCalledOnceWith(update({ quantity: 3, quantityFoil: 1 }));
     });
 
     it('foil + adds a foil copy to the owned row', () => {
-      modal.modalIncrementFoil(col, owned);
+      modal.changeFinish(col, owned, { finish: 'foil', delta: 1 });
       expect(store.dispatch).toHaveBeenCalledOnceWith(update({ quantity: 2, quantityFoil: 2 }));
     });
 
-    it('etched + adds an etched copy to the owned row', () => {
-      modal.modalChangeEtched(col, owned, 1);
+    it('etched − takes an etched copy from the owned row, which keeps its others', () => {
+      modal.changeFinish(col, owned, { finish: 'etched', delta: -1 });
       expect(store.dispatch).toHaveBeenCalledOnceWith(
-        update({ quantity: 2, quantityFoil: 1, quantityEtched: 2 }),
+        update({ quantity: 2, quantityFoil: 1, quantityEtched: 0 }),
       );
+      // Copies are left, so the row is not hidden as removed.
+      expect(modal.viewedEntry(col, owned)).toBe(owned);
     });
 
-    it('− and foil − do nothing for a card the collection does not hold', () => {
-      const empty = makeCollection([]);
-      modal.modalDecrementNormal(empty, owned);
-      modal.modalDecrementFoil(empty, owned);
+    it('− does nothing for a card the collection does not hold', () => {
+      modal.changeFinish(makeCollection([]), owned, { finish: 'nonfoil', delta: -1 });
       expect(store.dispatch).not.toHaveBeenCalled();
     });
   });
