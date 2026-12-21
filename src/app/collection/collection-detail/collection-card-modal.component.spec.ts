@@ -899,6 +899,65 @@ describe('CollectionCardModalComponent', () => {
       expect(modal.viewedEntry(pagedCollection([]), looked)).toEqual(saved);
     });
 
+    it('an undo read after the remove landed shows the row, with no lookup between', () => {
+      const answers = new Subject<CollectionCardDto[]>();
+      collectionApi.lookupRows.and.returnValue(answers);
+      const row = makeCollectionCard({ id: 'c1', quantity: 1 });
+      const other = makeCollectionCard({ id: 'c2', scryfallId: 'scry-2', quantity: 2 });
+      const col = pagedCollection([row]);
+      const { press } = openOn(col, row);
+      answers.next([row, other]);
+      press('Remove a regular copy');
+      actions$.next(
+        CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'c1', summary: null }),
+      );
+      // The landed remove takes the row out of the rows read so far, and only that row.
+      expect(modal.viewedEntry(col, row)).toBeNull();
+      modal.modalViewScryfallId = 'scry-2';
+      expect(modal.viewedEntry(col, row)?.id).toBe('c2');
+      modal.modalViewScryfallId = 'scry-1';
+      // The lookup that answers the undo is the first one after the remove: it lists the row.
+      answers.next([row, other]);
+      expect(modal.viewedEntry(col, row)?.id).toBe('c1');
+    });
+
+    it('a refused first copy leaves the paged card’s rows as they were', fakeAsync(() => {
+      const opened = makeCollectionCard({ id: 'c1', scryfallId: 'scry-1', quantity: 1 });
+      collectionApi.lookupRows.and.returnValue(of([opened]));
+      const col = pagedCollection([opened]);
+      openOn(col, opened);
+      actions$.next(CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'no' }));
+      flush();
+      expect(modal.viewedEntry(col, opened)).toBe(opened);
+    }));
+
+    it('a first copy’s answer keeps the card’s other rows', () => {
+      const opened = makeCollectionCard({ id: 'c1', scryfallId: 'scry-1', quantity: 1 });
+      collectionApi.lookupRows.and.returnValue(of([opened]));
+      const col = pagedCollection([opened]);
+      openOn(col, opened);
+      const added = makeCollectionCard({ id: 'c2', scryfallId: 'scry-2', quantityFoil: 1 });
+      actions$.next(
+        CollectionActions.addCardSuccess({ collectionId: 'col-1', card: added, summary: null }),
+      );
+      expect(modal.viewedEntry(col, opened)).toBe(opened);
+    });
+
+    it('a refused first copy leaves the counter on screen at once', async () => {
+      // A card the binder holds no row of: the lookup finds none.
+      const card = makeCollectionCard({ id: 'grid-1', scryfallId: 'scry-1', quantity: 1 });
+      const { fixture, press } = openOn(pagedCollection([]), card);
+      press('Add a regular copy');
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.fc-row[data-finish=nonfoil] .fc-count.is-busy')).not.toBeNull();
+
+      actions$.next(CollectionActions.addCardFailure({ collectionId: 'col-1', error: 'no' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(el.querySelector('.fc-row')).toBeNull();
+    });
+
     it('a first copy the server added joins the paged card’s rows at once', () => {
       const answers = new Subject<CollectionCardDto[]>();
       collectionApi.lookupRows.and.returnValue(answers);

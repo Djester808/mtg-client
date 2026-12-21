@@ -256,6 +256,49 @@ describe('FinishCounterComponent', () => {
     expect(document.activeElement).toBe(addButton());
   });
 
+  it('turns the collapse off under the app’s reduced-motion setting', () => {
+    show(counts(1, 0));
+    const counter = fixture.debugElement.children[0].componentInstance as FinishCounterComponent;
+    document.documentElement.classList.remove('reduce-motion');
+    const before = counter.reducedMotion;
+    document.documentElement.classList.add('reduce-motion');
+    try {
+      expect(counter.reducedMotion).toBeTrue();
+    } finally {
+      document.documentElement.classList.remove('reduce-motion');
+    }
+    expect(before).toBe(matchMedia('(prefers-reduced-motion: reduce)').matches);
+  });
+
+  it('sends focus to the add row when the server refuses a first copy', () => {
+    show(counts(2, 0));
+    addButton().focus();
+    addButton().click();
+    host.busy = ['foil'];
+    show(counts(2, 1));
+    host.busy = [];
+    show(counts(2, 0));
+    // The add row's first control: its select, foil and etched being on offer again.
+    expect(document.activeElement).toBe(select());
+  });
+
+  it('sends focus to the add row when a row it is on is taken back', () => {
+    show(counts(2, 0));
+    addButton().click();
+    show(counts(2, 1));
+    expect(document.activeElement).toBe(button('Add a foil copy'));
+    show(counts(2, 0));
+    expect(document.activeElement).toBe(select());
+  });
+
+  it('leaves focus on another row when a row it is not on goes', () => {
+    show(counts(2, 1));
+    const regular = button('Add a regular copy');
+    regular.focus();
+    show(counts(2, 0));
+    expect(document.activeElement).toBe(regular);
+  });
+
   it('leaves focus where it is when a step keeps the row', () => {
     show(counts(2, 2));
     const remove = button('Remove a foil copy');

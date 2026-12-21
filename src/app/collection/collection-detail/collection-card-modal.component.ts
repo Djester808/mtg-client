@@ -113,20 +113,26 @@ export class CollectionCardModalComponent {
     // The server's answers, kept on the paged card's rows until the next lookup reads them:
     // a first copy's row (or its refusal, which the toast explains), a changed row (else the
     // count falls back to the lookup read before the change, then jumps again when the next
-    // lookup lands), and a refused remove, whose row shows again.
+    // lookup lands), and a refused remove, whose row shows again. A remove that landed leaves
+    // the rows read so far, and stops hiding the row: every lookup from here on is read after
+    // it, so one that lists the row again (an undo) shows it.
     inject(Actions)
       .pipe(
         ofType(
           CollectionActions.addCardSuccess,
           CollectionActions.addCardFailure,
           CollectionActions.updateCardSuccess,
+          CollectionActions.removeCardSuccess,
           CollectionActions.removeCardFailure,
         ),
         takeUntilDestroyed(),
       )
       .subscribe((action) => {
         if (action.type === CollectionActions.removeCardFailure.type) this.removedIds = new Set();
-        else if (action.type === CollectionActions.updateCardSuccess.type)
+        else if (action.type === CollectionActions.removeCardSuccess.type) {
+          this.modalRows = this.modalRows.filter((r) => r.id !== action.cardId);
+          this.removedIds = new Set([...this.removedIds].filter((id) => id !== action.cardId));
+        } else if (action.type === CollectionActions.updateCardSuccess.type)
           this.modalRows = this.modalRows.map((r) => (r.id === action.card.id ? action.card : r));
         else {
           this.pendingAdd = null;

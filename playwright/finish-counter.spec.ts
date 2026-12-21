@@ -228,12 +228,13 @@ async function openSignet(
   context: BrowserContext,
   counts: Counts,
   extra: Partial<Server> = {},
+  printings: Json[] = PRINTINGS,
 ): Promise<{ server: Server; counter: Locator }> {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   const server: Server = { rows: [signetRow(counts)], writes: [], ...extra };
   await serve(page, server);
-  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: PRINTINGS }));
+  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printings }));
   await page.route('**/api/cards/*/rulings', (r) => r.fulfill({ json: [] }));
   // The real Scryfall art, so a capture shows the counter under a real card.
   if (process.env['CAPTURE_DIR'])
@@ -347,13 +348,110 @@ test('− on the last copy of a finish takes its row away; on the card’s last 
   await capture(page, 'last-copy-removed');
 });
 
-test('a refused change puts the count back', async ({ page, context }) => {
-  const { server, counter } = await openSignet(page, context, { ...NONE, quantity: 3 });
-  server.refuseNext = 409;
-  await counter.getByRole('button', { name: 'Add a regular copy' }).click();
-  await expect.poll(() => rowsOf(counter)).toEqual(['Regular 3']);
-  expect(server.rows[0]['quantity']).toBe(3);
-  await capture(page, 'refused-rollback');
+const toast = (page: Page) => page.locator('app-toast-container .toast-stack[role=status] .toast');
+
+for (const [status, verb] of [
+  [409, 'Add'],
+  [400, 'Remove'],
+] as const) {
+  test(`a step refused with ${status} puts the count back, says why and keeps focus`, async ({
+    page,
+    context,
+  }) => {
+    const { server, counter } = await openSignet(page, context, { ...NONE, quantity: 3 });
+    server.refuseNext = status;
+    const button = counter.getByRole('button', { name: `${verb} a regular copy` });
+    await button.click();
+    await expect(toast(page)).toContainText('This printing does not come in that.');
+    await expect.poll(() => rowsOf(counter)).toEqual(['Regular 3']);
+    // The live region reads the count put back (the digit drawn is hidden from it).
+    await expect(counter.getByRole('status')).toMatchAriaSnapshot('- status: Regular, 3 copies');
+    expect(server.rows[0]['quantity']).toBe(3);
+    await expect(button).toBeFocused();
+    if (status === 409) await capture(page, 'refused-rollback');
+  });
+
+  test(`a first copy refused with ${status} takes its row away, says why and returns focus to the add row`, async ({
+    page,
+    context,
+  }) => {
+    const { server, counter } = await openSignet(page, context, { ...NONE, quantity: 1 });
+    // A first copy needs a printing the binder holds no row on.
+    await choosePrinting(page, /^FDC #1,/i);
+    server.refuseNext = status;
+    await counter.locator('.fc-add').click();
+    await expect(toast(page)).toContainText('This printing does not come in that.');
+    await expect(counter.locator('.fc-row')).toHaveCount(0);
+    await expect(counter.locator('.fc-empty')).toHaveText('Not in this binder yet');
+    await expect(counter.getByRole('button', { name: 'Add a foil copy' })).toBeFocused();
+    expect(server.rows).toHaveLength(1);
+  });
+}
+
+test('a refused add of a new finish on a held row takes the row back and focus to the add row', async ({
+  page,
+  context,
+}) => {
+  const { server, counter } = await openSignet(page, context, { ...NONE, quantity: 2 });
+  server.refuseNext = 400;
+  await counter.getByRole('button', { name: 'Add a foil copy' }).click();
+  await expect(toast(page)).toContainText('This printing does not come in that.');
+  await expect.poll(() => rowsOf(counter)).toEqual(['Regular 2']);
+  // The menu moved on to etched while foil was shown held, and keeps it: it is still offered.
+  await expect(counter.getByRole('combobox', { name: 'Finish to add: Etched' })).toBeFocused();
+});
+
+test('undo after the card’s last copy brings its row and count back', async ({ page, context }) => {
+  const { server, counter } = await openSignet(page, context, { ...NONE, quantityEtched: 1 });
+  const before = structuredClone(server.rows);
+  await page.route('**/api/collections/undo/undo-636', (r) => {
+    server.rows = before;
+    return r.fulfill({ status: 204 });
+  });
+  await counter.getByRole('button', { name: 'Remove an etched copy' }).click();
+  await expect(counter.locator('.fc-row')).toHaveCount(0);
+  await page.locator('.collection-undo-banner').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => rowsOf(counter)).toEqual(['◆Etched 1']);
+  await expect(counter.locator('.fc-empty')).toHaveCount(0);
+});
+
+test('a keyboard open rings the phone title in the app’s focus ring', async ({ page, context }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 900, 'the name is a focus stop below $bp-nav');
+  await openSignet(page, context, { ...NONE, quantity: 1 });
+  const name = page.locator('app-card-modal .modal-drag-name');
+  await expect(name).toBeFocused();
+  const ring = await name.evaluate((e) => {
+    const s = getComputedStyle(e);
+    return [e.matches(':focus-visible'), s.outlineStyle, s.outlineWidth, s.outlineOffset];
+  });
+  expect(ring).toEqual([true, 'solid', '2px', '-2px']);
+});
+
+test('a printing with no finishes list (an older cache) offers every finish', async ({
+  page,
+  context,
+}) => {
+  // JSON leaves an undefined field out: the printing arrives with no `finishes` at all.
+  const { counter } = await openSignet(page, context, { ...NONE, quantity: 2 }, {}, [
+    { ...OLD_FRAME, finishes: undefined },
+    ...PRINTINGS.slice(1),
+  ]);
+  expect(await rowsOf(counter)).toEqual(['Regular 2']);
+  await counter.getByRole('combobox', { name: 'Finish to add: Foil' }).click();
+  await expect(page.locator('.asm-menu [role=option]')).toHaveText(['Foil', 'Etched']);
+});
+
+test('a nonfoil-only printing held in regular shows its row and no add row', async ({
+  page,
+  context,
+}) => {
+  const { counter } = await openSignet(page, context, { ...NONE, quantity: 4 }, {}, [
+    { ...OLD_FRAME, finishes: ['nonfoil'] },
+    ...PRINTINGS.slice(1),
+  ]);
+  expect(await rowsOf(counter)).toEqual(['Regular 4']);
+  await expect(counter.locator('.fc-add-row')).toHaveCount(0);
+  await expect(counter.locator('.fc-empty')).toHaveCount(0);
 });
 
 test('a foil-only printing offers foil alone; its first copy waits busy, then gets a row', async ({

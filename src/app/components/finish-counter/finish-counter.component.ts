@@ -86,6 +86,18 @@ export class FinishCounterComponent implements OnChanges, AfterViewChecked {
     this.addable = addableFinishes(row, this.finishes ? { finishes: this.finishes } : null);
     this.options = this.addable.map((f) => ({ value: f, label: finishInfo(f).label }));
     if (!this.choice || !this.addable.includes(this.choice)) this.choice = this.addable[0] ?? null;
+    // A row can go without a press here: the server refused a first copy, or an add it had
+    // shown at once. Focus bound for that row, or still on it, goes to the add row instead of
+    // falling to the page.
+    const held = this.owned.map((o) => o.value);
+    const focused = this.document.activeElement?.closest<HTMLElement>('.fc-row');
+    const gone = (finish: string | undefined) =>
+      !!finish && finish !== 'add' && !held.includes(finish as CardFinish);
+    if (
+      gone(this.focusNext ?? undefined) ||
+      (focused && this.host.nativeElement.contains(focused) && gone(focused.dataset['finish']))
+    )
+      this.focusNext = 'add';
   }
 
   get reducedMotion(): boolean {
