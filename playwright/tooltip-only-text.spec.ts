@@ -44,9 +44,16 @@ async function accountNameWhole(page: Page, name: string, step: SweepStep) {
   await settle(page);
   // The whole name, as text on screen, in the menu that opened (not only in the bar's button).
   await expect(panel.getByText(name, { exact: true })).toBeVisible();
-  await noCutText(page, shown, {
-    where: `${folded ? 'menu drawer' : 'account menu'} ${step.where}`,
-  });
+  const where = `${folded ? 'menu drawer' : 'account menu'} ${step.where}`;
+  await noCutText(page, shown, { where });
+  // A long name makes the drawer taller than the screen: it scrolls, and no row is squeezed
+  // shorter than its own text (a two-line "Account & security" was drawn over its neighbours).
+  const squeezed = await panel.evaluate((el) =>
+    Array.from(el.children)
+      .filter((row) => row.scrollHeight > row.clientHeight + 1)
+      .map((row) => row.textContent?.trim()),
+  );
+  expect(squeezed, `rows shorter than their text in the ${where}`).toEqual([]);
   await capture(page, `701-account-${name.length}-${step.width}-${step.scale}`);
   await toggle.click();
   await expect(panel).toBeHidden();

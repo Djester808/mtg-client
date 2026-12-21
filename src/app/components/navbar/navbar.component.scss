@@ -320,6 +320,12 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   // on a short landscape phone.
   max-height: calc(100dvh - var(--nav-top));
   overflow-y: auto;
+  // The drawer scrolls; its rows keep their height. A row's `min-height` replaces the flex
+  // floor of its content, so a two-line "Account & security" at 200% text was squeezed to
+  // 44px and drawn over its neighbours, and the rule above the name shrank to nothing.
+  > * {
+    flex-shrink: 0;
+  }
   // Drops from under the bar rather than appearing whole.
   animation: nav-drawer-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 
@@ -374,13 +380,13 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
 }
 
 // The signed-in name, read in full: the drawer's row and the account menu's first line wear
-// one style, so the same fact looks the same whichever shape the bar is in.
+// one style, so the same fact looks the same whichever shape the bar is in. The name keeps the
+// case its owner typed, as the bar's button shows it (an uppercase copy right under the mixed
+// case one read as a different name), and 12px is the floor for text a reader has to read.
 .mobile-nav-user,
 .account-dropdown-user {
   font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
