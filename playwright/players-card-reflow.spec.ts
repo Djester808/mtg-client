@@ -124,10 +124,7 @@ test('players: each card gives the name its width and keeps every word on screen
           `players-${who}-${where}`.replace(/\W+/g, '-'),
           page.locator('app-players-list .pl-card').nth(i),
         );
-      // The Sort control in the filter bar above the cards is wider than a 320 px phone at 200%
-      // text; MtgEngine#638 redraws it. The cards are held inside the screen below all the same.
-      if (where !== '320 x 667 at 200% text')
-        await check(() => noHorizontalScroll(page, `at ${where}`));
+      await check(() => noHorizontalScroll(page, `at ${where}`));
       await check(async () => {
         const past = await page.evaluate(() =>
           Array.from(document.querySelectorAll('app-players-list .pl-card'))
