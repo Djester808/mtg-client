@@ -1237,6 +1237,7 @@
       class="side-panel"
       [class.is-open]="sidePanelOpen"
       [attr.inert]="sidePanelOpen ? null : ''"
+      (keydown.escape)="onDrawerKeydown($event, sideTab)"
     >
       <div class="side-panel-header">
         <!-- Same glyph as the toolbar button that opened it, so the sheet says which of
@@ -1254,7 +1255,7 @@
           type="button"
           class="side-panel-close"
           [attr.aria-label]="'Close ' + (sideTab === 'commander' ? 'commander' : 'stats')"
-          (click)="toggleSidePanel()"
+          (click)="closeDrawer(sideTab)"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
@@ -1667,7 +1668,11 @@
     </ng-container>
 
     <!-- Suggestions panel -->
-    <div class="suggestions-panel-wrap" [class.is-open]="showSuggestionsPanel">
+    <div
+      class="suggestions-panel-wrap"
+      [class.is-open]="showSuggestionsPanel"
+      (keydown.escape)="onDrawerKeydown($event, 'suggest')"
+    >
       <app-deck-suggestions-panel
         *ngIf="showSuggestionsPanel"
         [deck]="deck$ | async"
@@ -1676,31 +1681,39 @@
         (cardAdd)="addSuggestedCard($event)"
         (cardRemove)="removeSuggestedCard($event)"
         (commanderRequested)="openCommanderSearch()"
-        (panelClose)="showSuggestionsPanel = false"
+        (panelClose)="closeDrawer('suggest')"
       ></app-deck-suggestions-panel>
     </div>
 
     <!-- Refine panel -->
-    <div class="refine-panel-wrap" [class.is-open]="showRefinePanel">
+    <div
+      class="refine-panel-wrap"
+      [class.is-open]="showRefinePanel"
+      (keydown.escape)="onDrawerKeydown($event, 'refine')"
+    >
       <ng-container *ngIf="deck$ | async as deck">
         <app-deck-refine-panel
           *ngIf="showRefinePanel"
           [deckId]="deckId"
           [mainCount]="boardCount(deck, 'main')"
           (deckChanged)="onRefineApplied()"
-          (panelClose)="showRefinePanel = false"
+          (panelClose)="closeDrawer('refine')"
         ></app-deck-refine-panel>
       </ng-container>
     </div>
 
     <!-- Mana suggestions panel -->
-    <div class="mana-panel-wrap" [class.is-open]="showManaSuggestPanel">
+    <div
+      class="mana-panel-wrap"
+      [class.is-open]="showManaSuggestPanel"
+      (keydown.escape)="onDrawerKeydown($event, 'mana')"
+    >
       <app-mana-suggest-panel
         *ngIf="showManaSuggestPanel"
         [deck]="deck$ | async"
         (cardAdd)="addSuggestedCard($event)"
         (cardRemove)="removeSuggestedCard($event)"
-        (panelClose)="showManaSuggestPanel = false"
+        (panelClose)="closeDrawer('mana')"
       ></app-mana-suggest-panel>
     </div>
   </div>

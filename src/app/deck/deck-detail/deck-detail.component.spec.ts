@@ -1023,17 +1023,17 @@ describe('DeckDetailComponent — side panel', () => {
     localStorage.clear();
   });
 
-  it('toggleSidePanel opens panel', async () => {
+  it('openSidePanel opens the panel', async () => {
     const { component } = await setup();
     component.showSidePanel = false;
-    component.toggleSidePanel();
+    component.openSidePanel('stats');
     expect(component.showSidePanel).toBeTrue();
   });
 
-  it('toggleSidePanel closes panel when already open', async () => {
+  it('closeDrawer closes the panel', async () => {
     const { component } = await setup();
     component.showSidePanel = true;
-    component.toggleSidePanel();
+    component.closeDrawer('stats');
     expect(component.showSidePanel).toBeFalse();
   });
 
@@ -4530,5 +4530,159 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     expect(el.querySelector('.detail-header .tool-btn[title="Stats"]')!.classList).toContain(
       'is-active',
     );
+  });
+});
+
+// ── drawers hand focus back to the control that opened them (MtgEngine#660) ──────────────
+
+describe('DeckDetailComponent — closing a drawer returns focus to its opener', () => {
+  let fixture: ComponentFixture<DeckDetailComponent>;
+  let el: HTMLElement;
+
+  beforeEach(async () => {
+    ({ fixture } = await setup());
+    // On the page, so focus is real.
+    document.body.appendChild(fixture.nativeElement);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.nativeElement.remove();
+    TestBed.resetTestingModule();
+  });
+
+  const OPENERS = [
+    { drawer: 'stats', opener: '.tool-btn[title="Stats"]' },
+    { drawer: 'commander', opener: '.tool-btn--cmdr' },
+  ] as const;
+
+  const opener = (selector: string) => el.querySelector<HTMLElement>(selector)!;
+  const close = () => el.querySelector<HTMLElement>('.side-panel-close')!;
+
+  /** Opens the drawer from its button and leaves keyboard focus on its close button. */
+  function openFocused(selector: string) {
+    opener(selector).click();
+    fixture.detectChanges();
+    close().focus();
+    expect(document.activeElement).withContext('focus starts in the drawer').toBe(close());
+  }
+
+  for (const { drawer, opener: selector } of OPENERS) {
+    it(`${drawer}: the close button hands focus back to the button that opened it`, () => {
+      openFocused(selector);
+      close().click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.showSidePanel).toBeFalse();
+      expect(document.activeElement).toBe(opener(selector));
+    });
+
+    it(`${drawer}: Escape inside the drawer closes it and hands focus back`, () => {
+      openFocused(selector);
+      close().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.showSidePanel).toBeFalse();
+      expect(document.activeElement).toBe(opener(selector));
+    });
+
+    it(`${drawer}: the opener, pressed again, closes it and keeps focus on itself`, () => {
+      opener(selector).focus();
+      opener(selector).click();
+      fixture.detectChanges();
+      opener(selector).click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.showSidePanel).toBeFalse();
+      expect(document.activeElement).toBe(opener(selector));
+    });
+  }
+
+  it('a close that focus was not part of leaves focus where it is', () => {
+    opener('.tool-btn[title="Stats"]').click();
+    fixture.detectChanges();
+    const elsewhere = opener('.tool-btn--mana');
+    elsewhere.focus();
+    fixture.componentInstance.closeDrawer('stats');
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('falls back to another drawer button when the opener cannot take focus', () => {
+    openFocused('.tool-btn[title="Stats"]');
+    (opener('.tool-btn[title="Stats"]') as HTMLButtonElement).disabled = true;
+    close().click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(opener('.tool-btn--cmdr'));
+  });
+
+  // The panels of these three are drawn by components of their own, so the page's close wiring
+  // is tried with a button standing in for focus inside each drawer's element.
+  const FLAGS = {
+    stats: 'showSidePanel',
+    commander: 'showSidePanel',
+    mana: 'showManaSuggestPanel',
+    suggest: 'showSuggestionsPanel',
+    refine: 'showRefinePanel',
+  } as const;
+  const REGIONS = {
+    stats: '.side-panel',
+    commander: '.side-panel',
+    mana: '.mana-panel-wrap',
+    suggest: '.suggestions-panel-wrap',
+    refine: '.refine-panel-wrap',
+  } as const;
+  const OPENER_OF = {
+    stats: '.tool-btn[title="Stats"]',
+    commander: '.tool-btn--cmdr',
+    mana: '.tool-btn--mana',
+    suggest: '.tool-btn--suggest',
+    refine: '.tool-btn--refine',
+  } as const;
+
+  for (const drawer of ['stats', 'commander', 'mana', 'suggest', 'refine'] as const) {
+    it(`closeDrawer(${drawer}) closes only that drawer and hands focus from inside it to its opener`, () => {
+      const component = fixture.componentInstance as unknown as Record<string, boolean>;
+      // The side drawer drawn open, so it is not inert; the three panels are only flagged, never
+      // drawn, since each is a component with services of its own.
+      opener(OPENER_OF.stats).click();
+      fixture.detectChanges();
+      for (const flag of new Set(Object.values(FLAGS))) component[flag] = true;
+      const inside = el
+        .querySelector(REGIONS[drawer])!
+        .appendChild(document.createElement('button'));
+      inside.focus();
+      expect(document.activeElement).withContext('focus starts in the drawer').toBe(inside);
+      const focus = spyOn(opener(OPENER_OF[drawer]), 'focus').and.callThrough();
+      fixture.componentInstance.closeDrawer(drawer);
+      for (const [name, flag] of Object.entries(FLAGS))
+        expect(component[flag])
+          .withContext(`${drawer} closed, ${name} flag`)
+          .toBe(FLAGS[name as keyof typeof FLAGS] !== FLAGS[drawer]);
+      expect(document.activeElement).toBe(opener(OPENER_OF[drawer]));
+      // A scroll jump to the button is not wanted: the page is where the user left it.
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+  }
+
+  it('Escape that closes a drawer keeps the free board selection; Escape on the board clears it', () => {
+    openFocused('.tool-btn[title="Stats"]');
+    const component = fixture.componentInstance;
+    component.viewMode = 'free';
+    component.selectedFreeColId = 'col';
+    const escape = () =>
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    close().dispatchEvent(escape());
+    expect(component.showSidePanel).toBeFalse();
+    expect(component.selectedFreeColId).withContext('after Escape in the drawer').toBe('col');
+    document.body.dispatchEvent(escape());
+    expect(component.selectedFreeColId).withContext('after Escape on the board').toBeNull();
+  });
+
+  it('Escape in a field inside the drawer leaves the drawer open', () => {
+    openFocused('.tool-btn[title="Stats"]');
+    const field = close().parentElement!.appendChild(document.createElement('input'));
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.showSidePanel).toBeTrue();
   });
 });
