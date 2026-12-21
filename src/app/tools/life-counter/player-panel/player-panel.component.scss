@@ -115,11 +115,21 @@
   padding: 6px 8px 8px;
 }
 
+/*
+ * The seat menu is drawn over the head's top right corner (MtgEngine#650), so the head keeps
+ * its width free: the menu's box ($tap-min, 2px in from the face's edge), less the face's own
+ * 8px padding, plus the gap a name keeps from its neighbour. The name sizes itself against what
+ * is left (title-box) and, in one line, is cut with an ellipsis rather than wrapped: the panel
+ * has a fixed height, and a second line pushes the life total into the counter chips below it
+ * at 200% text on a phone held sideways. The whole name stays reachable: its tooltip, the
+ * menu's accessible name, and the title of the sheet the menu opens.
+ */
 .panel-head {
+  @include title-box;
   display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
+  padding-inline-end: $tap-min + 2px - 8px + 4px;
 }
 
 .seat-name {

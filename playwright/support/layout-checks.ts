@@ -155,14 +155,24 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         range.selectNodeContents(node);
         const clips = clipsOf(node.parentElement!);
         for (const r of Array.from(range.getClientRects()).filter((x) => x.width > 0.5)) {
-          lines.push({
-            node: index,
-            text,
-            left: r.left,
-            right: r.right,
-            top: r.top,
-            bottom: r.bottom,
-          });
+          // Only what is drawn can overlap: the part of a line a clipping box hides (past an
+          // ellipsis) is not on screen, so it is cut to the box before the lines are paired.
+          let drawnLeft = r.left;
+          let drawnRight = r.right;
+          for (const a of clips) {
+            const inner = a.getBoundingClientRect().left + a.clientLeft;
+            drawnLeft = Math.max(drawnLeft, inner);
+            drawnRight = Math.min(drawnRight, inner + a.clientWidth);
+          }
+          if (drawnRight - drawnLeft > 0.5)
+            lines.push({
+              node: index,
+              text,
+              left: drawnLeft,
+              right: drawnRight,
+              top: r.top,
+              bottom: r.bottom,
+            });
           if (outside(r, left, right))
             cut.add(`"${text}" ${Math.round(r.left)}..${Math.round(r.right)} runs past the edge`);
           for (const a of clips) {

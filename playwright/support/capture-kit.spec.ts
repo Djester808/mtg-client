@@ -306,6 +306,19 @@ test.describe('helpers', () => {
     await noOverlappingText(page, 'main');
   });
 
+  test('noOverlappingText leaves out the part of a line a clipping box hides', async ({ page }) => {
+    // A name cut by an ellipsis runs on under its neighbour in the DOM, but only the box is drawn.
+    const row = (box: string) => `
+      <main style="font: 20px/1 sans-serif">
+        <div style="display: flex"><span style="width: ${box}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap" title="A long name">A long name that is cut</span><span>menu</span></div>
+      </main>`;
+    await page.setContent(row('60px'));
+    await noOverlappingText(page, 'main');
+    // Nothing clips: the same text runs under the neighbour and is named.
+    await page.setContent(row('60px').replace('overflow: hidden;', 'overflow: visible;'));
+    await expect(noOverlappingText(page, 'main')).rejects.toThrow(/overlaps/);
+  });
+
   test('routeFixtures with worstCase puts long, non-Latin and 0 / 1 / 1234 data on the lists and a double-faced card in the binder', async ({
     page,
     context,

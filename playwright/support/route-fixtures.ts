@@ -48,6 +48,8 @@ export const WORST_CASE = {
   /** 0, 1 and past 999: what a count has to fit. */
   counts: [0, 1, 1234],
   tags: TAGS,
+  /** A seat name near the 40-character limit: words that wrap, and one word that cannot. */
+  seatNames: ['Archmage Zephyrine of the Hollow Tide', 'Wolfeschlegelsteinhausenbergerdorff'],
 } as const;
 
 // Kuja, Genome Sorcerer: a real transform card (FIN 232). Ids, text and image URLs are
