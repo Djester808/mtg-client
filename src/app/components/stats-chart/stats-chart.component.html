@@ -1,6 +1,6 @@
 <ng-container *ngIf="data.length > 0; else noData">
   <!-- Horizontal bar chart -->
-  <div class="sc-bars" *ngIf="type === 'bar'">
+  <div class="sc-bars" *ngIf="drawn === 'bar'">
     <div
       class="sc-bar-row"
       *ngFor="let d of data; let i = index; trackBy: trackEntry"
@@ -12,6 +12,7 @@
       </span>
       <div class="sc-track">
         <div
+          *ngIf="d.value > 0"
           class="sc-fill"
           [style.width.%]="barPct(d.value)"
           [style.background]="color(i, d.color)"
@@ -22,13 +23,7 @@
   </div>
 
   <!-- Vertical bar chart -->
-  <div
-    class="sc-vbars"
-    *ngIf="type === 'vbar'"
-    appScrollEdges
-    [class.sc-vbars--sideways]="sidewaysLabels"
-    [class.sc-vbars--text]="textLabels"
-  >
+  <div class="sc-vbars" *ngIf="drawn === 'vbar'" [class.sc-vbars--sideways]="sidewaysLabels">
     <div
       class="sc-vbar-col"
       *ngFor="let d of data; let i = index; trackBy: trackEntry"
@@ -37,6 +32,7 @@
       <span class="sc-vbar-val">{{ d.value }}</span>
       <div class="sc-vbar-track">
         <div
+          *ngIf="d.value > 0"
           class="sc-vbar-fill"
           [style.height.%]="barPct(d.value)"
           [style.background]="color(i, d.color)"
@@ -50,7 +46,7 @@
   </div>
 
   <!-- Pie chart -->
-  <div class="sc-pie" *ngIf="type === 'pie'">
+  <div class="sc-pie" *ngIf="drawn === 'pie'">
     <app-pie-chart [slices]="pieSlices"></app-pie-chart>
   </div>
 </ng-container>

@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import {
+  capture,
   expect,
   fonts,
   noCutText,
@@ -28,6 +29,7 @@ const TYPES = [
 ] as const;
 
 const CHART = '.side-panel > .panel-block:nth-child(2) app-stats-chart';
+const CURVE = '.side-panel > .panel-block:nth-child(1) app-stats-chart';
 
 async function openPost(page: Page, context: BrowserContext) {
   await routeFixtures(page);
@@ -54,7 +56,7 @@ async function openPost(page: Page, context: BrowserContext) {
   });
 }
 
-test('forum post: every Card Types label and count is read whole at 320, 375, 667 x 375 and 1280, text 100%, 160% and 200%', async ({
+test('forum post: every Mana Curve and Card Types label and count is read whole at 320, 375, 667 x 375 and 1280, text 100%, 160% and 200%', async ({
   page,
   context,
 }) => {
@@ -64,11 +66,15 @@ test('forum post: every Card Types label and count is read whole at 320, 375, 66
   await sweep(page, {
     widths: [320, 375, { width: 667, height: 375 }, 1280],
     scales: [1, 1.6, 2],
-    each: async ({ where }) => {
+    each: async ({ width, scale, where }) => {
+      await capture(page, `731-forum-curve-${width}-${scale}`, page.locator(CURVE));
+      await capture(page, `731-forum-types-${width}-${scale}`, page.locator(CHART));
       // The label's `title` no longer excuses an ellipsis (MtgEngine#687), so noCutText alone
       // names a label narrower than its own text.
-      await noCutText(page, CHART, { where });
-      await noOverlappingText(page, CHART, { where });
+      for (const chart of [CURVE, CHART]) {
+        await noCutText(page, chart, { where: `${where} ${chart}` });
+        await noOverlappingText(page, chart, { where: `${where} ${chart}` });
+      }
       await noHorizontalScroll(page, where);
     },
   });

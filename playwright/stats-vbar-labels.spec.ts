@@ -108,31 +108,17 @@ test('deck stats: every vertical-bar label is read whole at 320, 375, 667 x 375 
       await capture(page, `731-mana-curve-${width}-${scale}`, page.locator(MANA_CURVE));
       // No opt-in: a label marked or titled is still cut when its box is narrower than its text.
       for (const chart of [CARD_TYPES_CHART, CREATURE_TYPES_CHART, MANA_CURVE]) {
-        // At the 12 px floor, ten turned labels at 200% text are wider than the 267 px desktop
-        // drawer, and that chart pans (MtgEngine#731). A pan is the last resort: only a chart
-        // whose every column is as narrow as its text, with its far edge faded.
-        const pan = await page.locator(`${chart} .sc-vbars`).evaluateAll((els) =>
-          els
-            .filter((box) => box.scrollWidth > box.clientWidth + 1)
-            .map((box) => ({
-              faded: box.classList.contains('can-scroll-right'),
-              slack: Array.from(box.children).filter((col) => {
-                const text = Array.from(col.querySelectorAll('.sc-vbar-val, .sc-vbar-label span'));
-                const widest = Math.max(...text.map((t) => t.getBoundingClientRect().width));
-                return col.getBoundingClientRect().width > widest + 1;
-              }).length,
-            })),
-        );
-        for (const p of pan) {
-          expect(p, `${where} ${chart} pans only when its columns cannot narrow`).toEqual({
-            faded: true,
-            slack: 0,
-          });
-        }
-        const skip = pan.length ? ['.sc-vbars'] : [];
-        await noCutText(page, chart, { where: `${where} ${chart}`, skip });
-        await noOverlappingText(page, chart, { where: `${where} ${chart}`, skip });
+        await noCutText(page, chart, { where: `${where} ${chart}` });
+        await noOverlappingText(page, chart, { where: `${where} ${chart}` });
       }
+      // Ten turned labels at 200% text are 316 px, wider than the desktop drawer (267 px) and a
+      // 320 px phone's (288 px): there, and only there, they are drawn as horizontal bars
+      // (MtgEngine#731). Every other chart keeps the vertical bars the reader chose.
+      const rows = scale === 2 && (width === 320 || width === 1280);
+      await expect(page.locator(`${CREATURE_TYPES_CHART} .sc-bar-row`)).toHaveCount(rows ? 10 : 0);
+      await expect(page.locator(`${CREATURE_TYPES_CHART} .sc-vbar-col`)).toHaveCount(rows ? 0 : 10);
+      await expect(page.locator(`${CARD_TYPES_CHART} .sc-vbar-label`)).toHaveText(CARD_TYPES);
+      await expect(page.locator(`${MANA_CURVE} .sc-vbar-label`)).toHaveCount(8);
       await noHorizontalScroll(page, where);
     },
   });
@@ -144,10 +130,13 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
 }) => {
   await openStats(page, context);
   await sweep(page, {
-    widths: [320, 1280],
+    // 375, not 320: at 200% text the ten creature types are horizontal bars there (above).
+    widths: [375, 1280],
     scales: [1, 2],
-    each: async ({ where }) => {
-      for (const chart of [CARD_TYPES_CHART, CREATURE_TYPES_CHART, MANA_CURVE]) {
+    each: async ({ width, scale, where }) => {
+      const charts = [CARD_TYPES_CHART, MANA_CURVE];
+      if (width === 375 || scale === 1) charts.push(CREATURE_TYPES_CHART);
+      for (const chart of charts) {
         const cols = await page.locator(`${chart} .sc-vbar-col`).evaluateAll((els) =>
           els.map((col) => {
             const track = col.querySelector('.sc-vbar-track')!.getBoundingClientRect();
@@ -156,11 +145,7 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
               base: Math.round(track.bottom),
               track: Math.round(track.height),
               gap: Math.round(label.top - track.bottom),
-              // The column, not the track: the 4 px between bars is inside each column, so a
-              // turned label's line may be a few pixels wider than its bar (MtgEngine#731).
-              inside: (({ left, right }) => label.left >= left - 0.5 && label.right <= right + 0.5)(
-                col.getBoundingClientRect(),
-              ),
+              inside: label.left >= track.left - 0.5 && label.right <= track.right + 0.5,
               centred: Math.abs(label.left + label.right - track.left - track.right) <= 1,
             };
           }),
@@ -188,10 +173,17 @@ test('deck stats: every chart title, label and count is at least 12 px times the
   context,
 }) => {
   await openStats(page, context);
+  // Card Types as a pie, so its legend is measured beside the two kinds of bar.
+  await page
+    .getByRole('radiogroup', { name: 'Card Types chart type' })
+    .getByRole('radio', { name: 'Pie chart' })
+    .click();
+  await expect(page.locator(`${CARD_TYPES_CHART} .pc-label`)).toHaveText(CARD_TYPES);
   await sweep(page, {
     widths: [375, 1280],
     scales: [1, 2],
     each: async ({ scale = 1, where }) => {
+      await noCutText(page, CARD_TYPES_CHART, { where });
       const small = await page
         .locator(`.stats-section .curve-header, .stats-section app-stats-chart, ${MANA_CURVE}`)
         .evaluateAll((roots, floor) => {
@@ -214,14 +206,14 @@ test('deck stats: every chart title, label and count is at least 12 px times the
 
 // The Mana Curve was hand-built in deck-detail and its bars were a background fill, which
 // forced colours replace with Canvas: the curve read as bare counts (MtgEngine#730).
-test('deck stats: in forced colours every Mana Curve bar is drawn in a colour other than Canvas', async ({
+test('deck stats: in forced colours every Mana Curve bar with a count is drawn in a colour other than Canvas', async ({
   page,
   context,
 }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await openStats(page, context);
   const bars = await page
-    .locator(`${MANA_CURVE} :is(.curve-bar, .sc-vbar-fill)`)
+    .locator(`${MANA_CURVE} :is(.curve-bar.has-count, .sc-vbar-fill)`)
     .evaluateAll((els) => {
       // [r, g, b, alpha] of a computed colour.
       const rgba = (c: string) => {
@@ -240,8 +232,11 @@ test('deck stats: in forced colours every Mana Curve bar is drawn in a colour ot
         return drawn ? 'drawn' : `${el.className}: ${fill}`;
       });
     });
-  // One bar per mana value, 0 to 7+; on master the counted bar was transparent and the rest Canvas.
-  expect(bars).toEqual(Array(8).fill('drawn'));
+  // One bar per mana value the deck has cards at; on master each was transparent.
+  const counts = await page.locator(`${MANA_CURVE} .sc-vbar-val`).allTextContents();
+  const counted = counts.filter((count) => count !== '0');
+  expect(counted.length, `counts ${counts}`).toBeGreaterThan(0);
+  expect(bars).toEqual(counted.map(() => 'drawn'));
 });
 
 test('deck stats: in forced colours every bar is drawn in the text colour and every track has an edge', async ({

@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideAnimations } from '@angular/platform-browser/animations';
 import { ChartEntry, StatsChartComponent } from './stats-chart.component';
 
 @Component({
@@ -70,29 +71,6 @@ describe('StatsChartComponent vertical bar labels (MtgEngine#686)', () => {
     expect(labels().map((l) => l.mode)).toEqual(['horizontal-tb', 'horizontal-tb']);
   });
 
-  // "7+" at 200% text is wider than a column of a chart that narrow (MtgEngine#731). The host's
-  // text is the page body's at 200% (15 px doubled), as the reader's setting draws it.
-  const at200 = () => {
-    const host: HTMLElement = fixture.nativeElement;
-    host.style.setProperty('--text-scale', '2');
-    host.style.fontSize = '30px';
-  };
-
-  it('turns a narrow chart of short text labels at 200% text', () => {
-    at200();
-    draw(['0', '7+']);
-    expect(labels()).toEqual([
-      { mode: 'sideways-lr', cut: false },
-      { mode: 'sideways-lr', cut: false },
-    ]);
-  });
-
-  it('keeps a narrow chart with a mana symbol upright at 200% text', () => {
-    at200();
-    draw([{ label: 'G', manaSymbol: 'g' }, '7+']);
-    expect(labels().map((l) => l.mode)).toEqual(['horizontal-tb', 'horizontal-tb']);
-  });
-
   it('turns the labels upright again when the chart is given short labels', () => {
     draw(['Creatures']);
     draw(['1', '2']);
@@ -119,6 +97,130 @@ describe('StatsChartComponent vertical bar labels (MtgEngine#686)', () => {
   });
 });
 
+// Columns that are together wider than the chart, each already as narrow as its text, are drawn as
+// horizontal bars: nothing is cut and nothing scrolls sideways (MtgEngine#731).
+describe('StatsChartComponent columns that do not fit (MtgEngine#731)', () => {
+  let fixture: ComponentFixture<StatsChartComponent>;
+  let el: HTMLElement;
+
+  beforeEach(() => {
+    // As the app runs: the animations renderer takes old columns out after the check, not in it.
+    TestBed.configureTestingModule({ providers: [provideAnimations()] });
+    fixture = TestBed.createComponent(StatsChartComponent);
+    el = document.body.appendChild(fixture.nativeElement as HTMLElement);
+    el.style.width = '200px';
+    fixture.componentRef.setInput('type', 'vbar');
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    el.remove();
+  });
+
+  /** Two frames: the resize is reported in one and answered in the next. */
+  const resized = async () => {
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+  };
+
+  /** `n` columns of a four-digit count: about 30 px each at 100% text. */
+  const draw = async (n: number, value = 1234) => {
+    fixture.componentRef.setInput(
+      'data',
+      Array.from({ length: n }, (_, i) => ({ label: `Type ${i}`, value })),
+    );
+    fixture.detectChanges();
+    await resized();
+  };
+  const drawn = () =>
+    `${el.querySelectorAll('.sc-vbar-col').length} columns, ${el.querySelectorAll('.sc-bar-row').length} rows`;
+
+  it('draws columns that fit and horizontal bars for those that do not', async () => {
+    await draw(3);
+    expect(drawn()).toBe('3 columns, 0 rows');
+    await draw(12);
+    expect(drawn()).toBe('0 columns, 12 rows');
+  });
+
+  it('measures the new columns alone when the entries change', async () => {
+    await draw(4);
+    // Four more labels: the four old columns and these four together would not fit.
+    fixture.componentRef.setInput(
+      'data',
+      ['W', 'U', 'B', 'R'].map((label) => ({ label, value: 1234 })),
+    );
+    fixture.detectChanges();
+    await resized();
+    expect(drawn()).toBe('4 columns, 0 rows');
+  });
+
+  it('goes back to columns when the counts shrink to fit', async () => {
+    await draw(7);
+    expect(drawn()).toBe('0 columns, 7 rows');
+    await draw(7, 1);
+    expect(drawn()).toBe('7 columns, 0 rows');
+  });
+
+  it('follows the chart as it narrows and widens', async () => {
+    el.style.width = '600px';
+    await draw(12);
+    expect(drawn()).toBe('12 columns, 0 rows');
+    el.style.width = '200px';
+    await resized();
+    expect(drawn()).toBe('0 columns, 12 rows');
+    el.style.width = '600px';
+    await resized();
+    expect(drawn()).toBe('12 columns, 0 rows');
+  });
+
+  it('follows the text size, which changes what the columns need', async () => {
+    await draw(4);
+    expect(drawn()).toBe('4 columns, 0 rows');
+    // The page body's text at 200%, as the reader's setting draws it.
+    el.style.setProperty('--text-scale', '2');
+    el.style.fontSize = '30px';
+    await resized();
+    expect(drawn()).toBe('0 columns, 4 rows');
+    el.style.setProperty('--text-scale', '1');
+    el.style.fontSize = '15px';
+    await resized();
+    expect(drawn()).toBe('4 columns, 0 rows');
+  });
+
+  it('keeps its rows when the parent hands in the same entries again', async () => {
+    await draw(12);
+    const row = el.querySelector('.sc-bar-row');
+    await draw(12);
+    expect(el.querySelector('.sc-bar-row')).toBe(row);
+  });
+
+  it('draws the pie that is chosen in place of columns that did not fit', async () => {
+    await draw(12);
+    fixture.componentRef.setInput('type', 'pie');
+    fixture.detectChanges();
+    expect(drawn()).toBe('0 columns, 0 rows');
+    expect(el.querySelector('app-pie-chart')).not.toBeNull();
+  });
+
+  it('draws nothing more once it is destroyed', async () => {
+    el.style.width = '600px';
+    await draw(12);
+    const redraw = spyOn(window, 'getComputedStyle').and.callThrough();
+    el.style.width = '200px';
+    // The resize is reported and its frame booked, then the chart goes.
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+    fixture.destroy();
+    redraw.calls.reset();
+    await resized();
+    expect(redraw).not.toHaveBeenCalled();
+  });
+
+  it('draws no bar for a count of zero', async () => {
+    await draw(2, 0);
+    expect(el.querySelectorAll('.sc-vbar-track').length).toBe(2);
+    expect(el.querySelectorAll('.sc-vbar-fill').length).toBe(0);
+  });
+});
+
 // Every word and count the chart draws is at least the app's type floor (`--type-min`, 12 px),
 // on the reader's text size (MtgEngine#731): labels and counts were 9 to 11 px.
 describe('StatsChartComponent type floor (MtgEngine#731)', () => {
@@ -132,7 +234,7 @@ describe('StatsChartComponent type floor (MtgEngine#731)', () => {
   afterEach(() => host.remove());
 
   /** The font size of every element that draws text of its own, by its class. */
-  const textSizes = (type: 'bar' | 'vbar', data: ChartEntry[]) => {
+  const textSizes = (type: 'bar' | 'vbar' | 'pie', data: ChartEntry[]) => {
     const fixture = TestBed.createComponent(StatsChartComponent);
     host.appendChild(fixture.nativeElement);
     fixture.componentRef.setInput('type', type);
@@ -174,6 +276,15 @@ describe('StatsChartComponent type floor (MtgEngine#731)', () => {
           `sc-vbar-label: ${px}`,
           `sc-vbar-val: ${px}`,
           `sc-vbar-label: ${px}`,
+        ]);
+      });
+
+      it("draws the pie's labels and shares at the floor", () => {
+        expect(textSizes('pie', DATA)).toEqual([
+          `pc-label: ${px}`,
+          `pc-pct: ${px}`,
+          `pc-label: ${px}`,
+          `pc-pct: ${px}`,
         ]);
       });
 

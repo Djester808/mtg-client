@@ -14,8 +14,8 @@ export interface DeckStats {
   planeswalkers: number;
   other: number;
   avgCmc: number;
-  /** One bar per mana value, `0` to `7+`, as `app-stats-chart` draws it. */
-  curve: { cmc: number; value: number; label: string }[];
+  /** One bar per mana value, `0` to `7+`, as `app-stats-chart` draws it: one series, one colour. */
+  curve: { cmc: number; value: number; label: string; color: string }[];
   manaPips: { color: string; count: number }[];
   manaProduction: { color: string; count: number }[];
   creatureSubtypes: { name: string; count: number }[];
@@ -102,6 +102,7 @@ export class DeckStatsService {
       cmc,
       value: curveData.get(cmc) ?? 0,
       label: cmc === 7 ? '7+' : String(cmc),
+      color: 'var(--accent)',
     }));
 
     const ALL_COLORS = ['W', 'U', 'B', 'R', 'G'];

@@ -1,8 +1,18 @@
-import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
+import {
+  AfterViewChecked,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  Input,
+  NgZone,
+  OnChanges,
+  OnDestroy,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PieChartComponent, PieSlice } from './pie-chart.component';
 import { ChartType } from '../chart-type-toggle/chart-type-toggle.component';
-import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 
 export interface ChartEntry {
   label: string;
@@ -13,25 +23,23 @@ export interface ChartEntry {
 
 /**
  * The longest label a vertical bar draws upright (re-measured at the 12 px floor, MtgEngine#731):
- * two characters ("7+") measure 17.7 px of DejaVu Sans at 100% text, inside the Mana Curve's
- * narrowest column (29.9 px, the desktop drawer). At 200% "7+" measures 35.4 px, and a chart
- * that narrow turns its labels too (the stylesheet's container query on `sc-vbars--text`).
+ * two characters ("7+") are 17.7 px of DejaVu Sans at 100% text and 35.4 px at 200%. A column
+ * grows to its text, so the curve's eight still fit the 267 px desktop drawer at 200%.
  */
 const UPRIGHT_MAX = 2;
 
 @Component({
   selector: 'app-stats-chart',
   standalone: true,
-  imports: [CommonModule, PieChartComponent, ScrollEdgesDirective],
+  imports: [CommonModule, PieChartComponent],
   templateUrl: './stats-chart.component.html',
   styleUrls: ['./stats-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class StatsChartComponent {
+export class StatsChartComponent implements OnChanges, AfterViewChecked, OnDestroy {
   @Input() set data(data: ChartEntry[]) {
     this.entries = data;
     this.sidewaysLabels = data.some((d) => !d.manaSymbol && d.label.length > UPRIGHT_MAX);
-    this.textLabels = !data.some((d) => d.manaSymbol);
   }
   get data(): ChartEntry[] {
     return this.entries;
@@ -49,11 +57,28 @@ export class StatsChartComponent {
   sidewaysLabels = false;
 
   /**
-   * Whether every label is text, none a mana symbol: such a chart turns its upright labels too
-   * where it is narrow for its text size (MtgEngine#731). A mana symbol is never turned.
+   * Whether vertical bars are drawn as horizontal ones, because the columns, each as narrow as
+   * its text, are together wider than the chart (MtgEngine#731): ten creature types at 200% text
+   * in the 267 px desktop drawer, or four-digit counts. Horizontal bars give each label and count
+   * a line of its own, so nothing is cut and nothing scrolls sideways.
    */
-  // mutation-gate equivalent `true`: with no data the chart draws "No data" and no bars, and data arriving sets it.
-  textLabels = false;
+  private crowded = false;
+  /** The least width the columns were seen to need, in the chart's own text size (`em`). */
+  private crowdedBelow = 0;
+  /** The chart type and entries `crowdedBelow` belongs to; see ngOnChanges. */
+  private signature = '';
+  private unmeasured = false;
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly zone = inject(NgZone);
+  private frame = 0;
+  /** The chart's width, or its text size (which changes its height), may let the columns fit. */
+  private readonly resized = new ResizeObserver(() => this.fitNextFrame());
+
+  constructor() {
+    this.resized.observe(this.host);
+  }
 
   private entries: ChartEntry[] = [];
 
@@ -69,6 +94,56 @@ export class StatsChartComponent {
     '#f472b6',
     '#a78bfa',
   ];
+
+  // ── Fit ───────────────────────────────────────────────
+
+  /** The chart on screen: the chosen type, or horizontal bars where the vertical ones do not fit. */
+  get drawn(): ChartType {
+    return this.crowded ? 'bar' : this.type;
+  }
+
+  ngOnChanges(): void {
+    // The parent hands in a new array on every change-detection pass, so only entries that
+    // differ are measured again; otherwise a crowded chart would redraw on every mouse move.
+    const signature = [this.type, ...this.data.map((d) => `${d.label}:${d.value}`)].join('|');
+    if (signature === this.signature) return;
+    this.signature = signature;
+    this.crowdedBelow = 0;
+    this.crowded = false;
+    this.unmeasured = true;
+  }
+
+  ngAfterViewChecked(): void {
+    if (!this.unmeasured) return;
+    this.unmeasured = false;
+    this.fitNextFrame();
+  }
+
+  ngOnDestroy(): void {
+    this.resized.disconnect();
+    cancelAnimationFrame(this.frame);
+  }
+
+  /**
+   * Fits before the next paint, never at once: the columns of the last entries stay in the page
+   * until Angular's animations end the check, and would be measured beside the new ones; and a
+   * redraw inside the resize callback would resize the chart there.
+   */
+  private fitNextFrame(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = this.zone.runOutsideAngular(() => requestAnimationFrame(() => this.fit()));
+  }
+
+  private fit(): void {
+    const em = parseFloat(getComputedStyle(this.host).fontSize);
+    const columns = this.host.querySelector('.sc-vbars');
+    if (columns && columns.scrollWidth > columns.clientWidth)
+      this.crowdedBelow = columns.scrollWidth / em;
+    const crowded = this.host.clientWidth / em < this.crowdedBelow;
+    if (crowded === this.crowded) return;
+    this.crowded = crowded;
+    this.cdr.detectChanges();
+  }
 
   // ── Common ────────────────────────────────────────────
 
@@ -89,10 +164,6 @@ export class StatsChartComponent {
 
   barPct(value: number): number {
     return (value / this.max) * 100;
-  }
-
-  isCmcNumeric(label: string): boolean {
-    return /^\d+$/.test(label);
   }
 
   // ── Pie (from data[]) ─────────────────────────────────

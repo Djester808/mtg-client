@@ -291,6 +291,8 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     return [1, 2, 3, 4, 5, 6, 7].map((cmc) => ({
       label: cmc === 7 ? '7+' : String(cmc),
       value: counts.get(cmc) ?? 0,
+      // One series, one colour, as the deck's own Mana Curve is drawn (MtgEngine#730).
+      color: 'var(--accent)',
     }));
   }
 
