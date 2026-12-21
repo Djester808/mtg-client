@@ -82,6 +82,11 @@ describe('PriceHistoryChartComponent table', () => {
     expect(note()).toBeUndefined();
     expect(el.querySelector('svg.chart-svg')).not.toBeNull();
     expect(el.querySelector('.chart-legend')).not.toBeNull();
+
+    fixture.componentRef.setInput('view', 'table');
+    fixture.detectChanges();
+    expect(el.querySelectorAll('tbody tr').length).toBe(3);
+    expect(el.querySelector('svg')).withContext('no plot beside the table').toBeNull();
   });
 
   it('writes the empty message in upright 12 px body text (MtgEngine#435)', () => {
