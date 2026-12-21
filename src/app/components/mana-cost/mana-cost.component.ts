@@ -16,12 +16,20 @@ interface Pip {
   `,
   styles: [
     `
+      /* The symbols are drawn in em, so a long cost grows with the row type (text size and zoom).
+         The cost never runs past its container's width: past it the symbols wrap onto another
+         line, as a seven-symbol cost does at 200% text and zoom 2 on a phone (MtgEngine#657).
+         It does not shrink beside other content in a flex row: it wraps only when it alone is
+         wider than the row, as before the wrap, when a row that would not wrap never shrank. */
       :host {
         display: inline-flex;
         align-items: center;
+        flex-shrink: 0;
+        max-width: 100%;
       }
       .mana-cost-row {
         display: inline-flex;
+        flex-wrap: wrap;
         gap: 1px;
         align-items: center;
       }
