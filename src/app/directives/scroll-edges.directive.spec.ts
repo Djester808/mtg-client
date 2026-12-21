@@ -48,6 +48,14 @@ function scrollTo(el: HTMLElement, left: number) {
   el.dispatchEvent(new Event('scroll'));
 }
 
+/**
+ * Focus landing on an element, as the directive hears it. Dispatched rather than `focus()`: a
+ * runner window without the system focus (Stryker's parallel browsers) fires no focus events.
+ */
+function focusIn(el: HTMLElement) {
+  el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+}
+
 describe('ScrollEdgesDirective', () => {
   beforeEach(() => TestBed.configureTestingModule({ imports: [HostComponent] }));
 
@@ -214,6 +222,30 @@ describe('ScrollEdgesDirective', () => {
       el.remove();
     });
 
+    it('leaves focus to the browser unless asked to follow it', () => {
+      // The deck's free board and the card modal's name pan too, and never asked.
+      const { el, directive } = strip();
+      const wide = el.lastElementChild as HTMLElement;
+
+      focusIn(wide);
+
+      expect(el.scrollLeft).toBe(0);
+      directive.ngOnDestroy();
+      el.remove();
+    });
+
+    it('stops following focus once destroyed', () => {
+      const { el, directive } = strip();
+      const wide = el.lastElementChild as HTMLElement;
+      directive.scrollEdgesFollowFocus = true;
+      directive.ngOnDestroy();
+
+      focusIn(wide);
+
+      expect(el.scrollLeft).toBe(0);
+      el.remove();
+    });
+
     it('stops measuring once destroyed', async () => {
       const { el, directive } = strip();
       (el.lastElementChild as HTMLElement).style.width = '0';
@@ -228,5 +260,128 @@ describe('ScrollEdgesDirective', () => {
       expect(el.classList.contains('can-scroll-right')).toBeFalse();
       el.remove();
     });
+  });
+
+  // A strip of controls: its chosen item in view when it opens, and the item focus lands on
+  // clear of the fade (MtgEngine#654, #680). Eight 80 px chips in a 120 px strip: the first shows
+  // whole and the second half, the case Chrome's own focus scrolling leaves alone.
+  describe('a strip of controls', () => {
+    @Component({
+      standalone: true,
+      imports: [ScrollEdgesDirective],
+      template: `
+        <div
+          class="strip"
+          appScrollEdges
+          [scrollEdgesChosen]="chosen"
+          [scrollEdgesFollowFocus]="follow"
+          style="display: flex; width: 120px; overflow-x: auto; scrollbar-width: none"
+        >
+          @for (i of chips; track i) {
+            <button [class.on]="i === on" style="flex: none; width: 80px; padding: 0; border: 0">
+              {{ i }}
+            </button>
+          }
+        </div>
+      `,
+    })
+    class ChipsComponent {
+      readonly chips = [0, 1, 2, 3, 4, 5, 6, 7];
+      chosen: string | null = '.on';
+      follow = false;
+      on = -1;
+    }
+
+    async function chips(set: Partial<ChipsComponent>) {
+      const fixture = TestBed.createComponent(ChipsComponent);
+      Object.assign(fixture.componentInstance, set);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const el = fixture.nativeElement.querySelector('.strip') as HTMLElement;
+      const buttons = Array.from(el.querySelectorAll('button'));
+      return { fixture, el, buttons, done: () => document.body.removeChild(fixture.nativeElement) };
+    }
+
+    /** px between a chip's centre and the strip's, as drawn. */
+    const offCentre = (el: HTMLElement, chip: HTMLElement) => {
+      const [s, c] = [el.getBoundingClientRect(), chip.getBoundingClientRect()];
+      return c.left + c.width / 2 - (s.left + s.width / 2);
+    };
+
+    it('centres a half-shown chip that focus lands on', async () => {
+      const { el, buttons, done } = await chips({ follow: true });
+
+      focusIn(buttons[1]);
+
+      expect(el.scrollLeft).withContext('panned').toBeGreaterThan(0);
+      expect(offCentre(el, buttons[1])).toBeCloseTo(0, 0);
+      done();
+    });
+
+    it('centres a focused chip in a dialog that is still zooming in', async () => {
+      // A dialog opens with a scale transform, and focus can land on a chip before it ends:
+      // scrollLeft counts the strip's own pixels, not the drawn ones.
+      const { fixture, el, buttons, done } = await chips({ follow: true });
+      (fixture.nativeElement as HTMLElement).style.cssText =
+        'display: block; transform: scale(0.5); transform-origin: 0 0';
+
+      focusIn(buttons[2]);
+
+      // Chip 2 spans 160-240 of the strip's own 120 px window: centred, it sits at 140.
+      expect(el.scrollLeft).toBeCloseTo(140, 0);
+      done();
+    });
+
+    it('leaves the strip where it is on focus unless asked to follow it', async () => {
+      const { el, buttons, done } = await chips({ follow: false });
+
+      focusIn(buttons[1]);
+
+      expect(el.scrollLeft).toBe(0);
+      done();
+    });
+
+    it('opens on its chosen chip, centred', async () => {
+      const { el, buttons, done } = await chips({ on: 5 });
+
+      expect(offCentre(el, buttons[5])).toBeCloseTo(0, 0);
+      done();
+    });
+
+    it('opens at the start when nothing matches the chosen selector', async () => {
+      const { el, done } = await chips({ on: -1 });
+
+      expect(el.scrollLeft).toBe(0);
+      done();
+    });
+
+    /** A resize, which re-measures, as the fonts landing or a larger text size do. */
+    async function resize(el: HTMLElement, width: number) {
+      el.style.width = `${width}px`;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    it('keeps its chosen chip centred while the strip changes size', async () => {
+      const { el, buttons, done } = await chips({ on: 5 });
+
+      await resize(el, 200);
+
+      expect(offCentre(el, buttons[5])).toBeCloseTo(0, 0);
+      done();
+    });
+
+    for (const type of ['touchstart', 'wheel', 'pointerdown', 'focusin']) {
+      it(`leaves the strip where the reader put it after a ${type}`, async () => {
+        const { el, done } = await chips({ on: 5 });
+        el.dispatchEvent(new Event(type, { bubbles: true }));
+        scrollTo(el, 40);
+
+        await resize(el, 200);
+
+        expect(el.scrollLeft).toBe(40);
+        done();
+      });
+    }
   });
 });

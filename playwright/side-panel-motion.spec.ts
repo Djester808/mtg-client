@@ -11,6 +11,17 @@ import { expect, fonts, openRoute, routeFixtures, settle, test } from './support
 const DECK = 'd0000000-0000-4000-8000-000000000103';
 /** 300 ms of transition takes 3 s of wall time, so a rAF loop sees about 180 frames of it. */
 const SLOW = 0.1;
+/**
+ * The fastest the drawer may move, in px per ms of animation time (the document timeline,
+ * which SLOW scales, so it does not depend on how late a frame is drawn). It travels 300 px in
+ * 300 ms: 1 px/ms on average, and `--ease-drawer` peaks at 4.2 on the close and on the reversed
+ * open alike, on every run, loaded or not. The drawer is 300 px wide at every width it slides
+ * at, so that peak is the same on desktop-1280 and desktop-1920. 5 leaves 19% over it and is
+ * still far below a snap, which covers 100 px or more in one frame.
+ */
+const MAX_PX_PER_MS = 5;
+/** Sub-pixel rounding between two reads. */
+const STEP_SLACK_PX = 2;
 /** At or above this width the drawer is a column beside the board; below it, a phone sheet. */
 const BP_NAV = 900;
 
@@ -20,6 +31,8 @@ const TABS = [
 ] as const;
 
 interface Frame {
+  /** The document timeline's time when the frame was read, in ms of animation time. */
+  t: number;
   /** The drawer's border box, transform included. */
   drawer: { left: number; right: number; width: number };
   close: { left: number; right: number; top: number; bottom: number };
@@ -85,6 +98,7 @@ function framesOf(
           }))
           .filter((a) => a.ms > 0);
         return {
+          t: Number(document.timeline.currentTime),
           drawer: { left: d.left, right: d.right, width: d.width },
           close: { left: c.left, right: c.right, top: c.top, bottom: c.bottom },
           header: { top: h.top, bottom: h.bottom },
@@ -111,6 +125,12 @@ function framesOf(
         if (then && turned < 0 && frames.at(-1)!.drawer.left >= then.left) {
           turned = frames.length;
           document.querySelector<HTMLElement>(then.click)!.click();
+          // Read again in the same task: no animation time has passed since the last read, so
+          // the drawer must stand where it was. This catches a snap to the open or closed
+          // position however late the next frame comes (MtgEngine#688).
+          if (!drawer.classList.contains('is-open'))
+            throw new Error('the second click did not open the drawer in its own task');
+          frames.push(read());
         }
         await frame();
         frames.push(read());
@@ -238,8 +258,20 @@ test.describe('the deck side drawer beside the board', () => {
       frames.every((f) => f.shown),
       'drawn on every frame',
     ).toBe(true);
-    const steps = frames.slice(1).map((f, i) => Math.abs(f.drawer.left - frames[i].drawer.left));
-    expect(Math.max(...steps), 'largest move between two frames (px)').toBeLessThan(20);
+    // Each move is judged against the animation time that passed since the last read, not the
+    // frame index: under load a frame comes late and covers more of the slide without the
+    // drawer jumping (MtgEngine#688). A snap to the closed or open position moves far more
+    // than that time allows, and the read taken in the click's own task, with no time passed,
+    // allows only the slack.
+    const tooFast = frames.slice(1).flatMap((f, i) => {
+      const step = Math.abs(f.drawer.left - frames[i].drawer.left);
+      const allowed = (f.t - frames[i].t) * MAX_PX_PER_MS + STEP_SLACK_PX;
+      return step > allowed ? [{ frame: i + 1, step, allowed }] : [];
+    });
+    expect(
+      tooFast,
+      'moves between two frames beyond what the elapsed animation time allows (px)',
+    ).toEqual([]);
     expect(frames.at(-1)!.drawer.left, 'at rest again').toBe(rest.drawer.left);
     expect(frames.at(-1)!.boardRight, 'the board beside it again').toBe(rest.boardRight);
   });

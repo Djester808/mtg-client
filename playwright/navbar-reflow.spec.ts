@@ -37,8 +37,8 @@ async function setType(page: Page, font: string | null, scale: string) {
 /**
  * Every control the bar draws, checked against the others and against the bar. Returns one
  * line per defect: two controls that overlap, a control outside the bar or the window, text
- * cut off with no title to read it by, a control whose centre lands on something else, and a
- * page wider than the window.
+ * cut off (a title tooltip does not excuse it), a control whose centre lands on something
+ * else, and a page wider than the window.
  */
 function audit(page: Page, where: string): Promise<string[]> {
   return page.evaluate((at) => {
@@ -70,13 +70,11 @@ function audit(page: Page, where: string): Promise<string[]> {
           `${at}: "${a.label}" runs outside the bar (${box.left.toFixed(1)}–${box.right.toFixed(1)})`,
         );
       }
+      // A `title` tooltip is no way to read cut text: a finger cannot open it (MtgEngine#699).
       for (const node of [a.el, ...Array.from(a.el.querySelectorAll<HTMLElement>('*'))]) {
         const text = node.textContent?.trim() ?? '';
         if (!text || node.clientWidth === 0 || node.scrollWidth <= node.clientWidth + 1) continue;
-        if (node.closest('[title]')?.getAttribute('title') === text) continue;
-        defects.push(
-          `${at}: "${text}" is cut to ${node.clientWidth} of ${node.scrollWidth} px with no title`,
-        );
+        defects.push(`${at}: "${text}" is cut to ${node.clientWidth} of ${node.scrollWidth} px`);
       }
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
       if (!hit || !a.el.contains(hit)) {

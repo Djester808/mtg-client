@@ -251,7 +251,8 @@
 
     <!-- Types on their own row: mana value and sort read as one control each and were
          being split across the wrap when they shared a row with seven type chips. -->
-    <div class="sugg-more-filters">
+    <!-- Each row pans; a chip that focus lands on is centred clear of the fade (MtgEngine#680). -->
+    <div class="sugg-more-filters" appScrollEdges scrollEdgesFollowFocus>
       <button
         type="button"
         class="sugg-chip"
@@ -264,14 +265,21 @@
       </button>
     </div>
 
-    <div class="sugg-more-filters sugg-more-filters--secondary">
+    <!-- The sort is kept between opens, so a chosen sort can sit past the edge: the row opens
+         on any choice other than its group's first (Any, Relevance), centred. -->
+    <div
+      class="sugg-more-filters sugg-more-filters--secondary"
+      appScrollEdges
+      scrollEdgesChosen="[role='radio'][aria-checked='true']:not(:first-of-type)"
+      scrollEdgesFollowFocus
+    >
       <!-- Mana value and sort are each one of N, so radio groups (MtgEngine#648). -->
       <div class="sugg-filter-group" role="radiogroup" aria-label="Mana value" appTabKeys>
         <span class="sugg-filter-label" aria-hidden="true">MV</span>
         <button
           type="button"
           role="radio"
-          class="sugg-chip sugg-chip--cmc"
+          class="sugg-chip"
           *ngFor="let c of cmcFilters; let i = index"
           [class.is-active]="cmcIndex === i"
           [attr.aria-checked]="cmcIndex === i"
@@ -305,12 +313,13 @@
       </div>
 
       <button
+        type="button"
         class="sugg-chip sugg-chip--clear"
         *ngIf="hasMoreFilters"
         (click)="clearMoreFilters()"
         title="Clear search and filters"
       >
-        <i class="bi bi-x-circle"></i> Clear
+        <i class="bi bi-x-circle" aria-hidden="true"></i> Clear
       </button>
     </div>
 
