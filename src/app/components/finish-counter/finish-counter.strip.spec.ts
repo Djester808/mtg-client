@@ -221,6 +221,14 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     expect(host.pressed).toEqual([{ finish: 'foil', delta: 1 }]);
   });
 
+  it('stays on a finish picked at zero while the counts of the others change', () => {
+    show(counts(2));
+    open();
+    choose('Foil');
+    show(counts(3));
+    expect(shown()).toBe('✦0');
+  });
+
   it('opens again on the finish last used on that card, each card its own', () => {
     show(counts(2, 1, 1));
     open();
@@ -364,6 +372,9 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     open();
     escape();
     expect(host.opened).toBe(1);
+    open();
+    click(middle());
+    expect(host.opened).toBe(2);
   });
 
   it('shows one printing as text that does nothing', () => {
