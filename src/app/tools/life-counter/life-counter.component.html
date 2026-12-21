@@ -45,7 +45,7 @@
         </button>
       </div>
       <p class="setup-note">
-        Commander starts at 40 (CR 903.7); a two-player game starts at 20 (CR 103.3).
+        Commander starts at 40 (CR&nbsp;903.7); a two-player game starts at 20 (CR&nbsp;103.3).
       </p>
     </fieldset>
 
@@ -64,22 +64,26 @@
 
   <!-- ---- The table --------------------------------------------------------------------- -->
   <ng-template #table>
+    <!-- Two pairs, so a bar too narrow for all four wraps a pair, never one control alone. -->
     <header class="lc-bar">
-      <button type="button" class="bar-btn" (click)="openSetup()">New game</button>
-      <button type="button" class="bar-btn" [disabled]="!canUndo()" (click)="undo()">Undo</button>
-      <span class="bar-spacer"></span>
-      <button
-        type="button"
-        class="bar-btn bar-toggle"
-        role="switch"
-        [class.active]="flipAcross()"
-        [attr.aria-checked]="flipAcross()"
-        (click)="flipAcross.set(!flipAcross())"
-        title="Turn the far side of the table to face the players sitting there"
-      >
-        Face across
-      </button>
-      <a class="bar-btn" routerLink="/tools">Tools</a>
+      <div class="bar-group">
+        <button type="button" class="bar-btn" (click)="openSetup()">New game</button>
+        <button type="button" class="bar-btn" [disabled]="!canUndo()" (click)="undo()">Undo</button>
+      </div>
+      <div class="bar-group">
+        <button
+          type="button"
+          class="bar-btn bar-toggle"
+          role="switch"
+          [class.active]="flipAcross()"
+          [attr.aria-checked]="flipAcross()"
+          (click)="flipAcross.set(!flipAcross())"
+          title="Turn the far side of the table to face the players sitting there"
+        >
+          Face across
+        </button>
+        <a class="bar-btn" routerLink="/tools">Tools</a>
+      </div>
     </header>
 
     <p class="lc-warning" *ngIf="storageWarning()">{{ storageWarning() }}</p>

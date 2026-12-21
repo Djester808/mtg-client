@@ -53,7 +53,8 @@ export const COUNTER_SPECS: readonly CounterSpec[] = [
     label: 'Poison',
     short: 'PSN',
     rule: 'CR 704.5c',
-    note: 'Ten and the player loses. Infect and toxic deal these instead of damage (CR 702.90b).',
+    // A no-break space (\u00a0) keeps "CR" with its number when the note wraps (MtgEngine#629).
+    note: 'Ten and the player loses. Infect and toxic deal these instead of damage (CR\u00a0702.90b).',
     lethalAt: 10,
   },
   {

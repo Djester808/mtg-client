@@ -122,57 +122,37 @@
 
 // ---- The bar over the table --------------------------------------------------------------
 
+// The bar is chrome the app lays out, so it reflows rather than pans (MtgEngine#627). At 160%
+// and 200% text on a phone the four controls are wider than the screen: the second pair wraps
+// to its own line, keeping to the right as it does on one line, and a label that still does
+// not fit wraps between words inside its button (`ctl-wrap`).
 .lc-bar {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
   border-bottom: 1px solid var(--border-dim);
   flex-shrink: 0;
 }
 
-.bar-spacer {
-  flex: 1;
+.bar-group {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+
+  & + & {
+    margin-inline-start: auto;
+  }
 }
 
 .bar-btn {
-  min-height: 34px;
-  padding: 0 10px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 8px;
-  border: 1px solid var(--border-dim);
-  background: var(--bg-raised);
-  color: var(--text-secondary);
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  @include ctl-button;
+  @include ctl-wrap;
   text-decoration: none;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    color: var(--text-primary);
-    background: var(--bg-hover);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
 }
 
-/*
- * A deliberate density exception, and the only one on this screen: the bar sits above a
- * grid that wants every pixel of height, and these are chrome that a player touches between
- * games rather than during one. Everything inside a panel clears $tap-min.
- */
 .bar-toggle.active {
-  border-color: var(--gold-dim);
-  color: var(--accent-text);
-
-  @include ctl-chosen-forced;
+  @include ctl-on-kept;
 }
 
 .lc-warning {

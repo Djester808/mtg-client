@@ -306,7 +306,8 @@ test('the life counter bar toggle, seat tabs and partner pair show the choice', 
   if (!(await toggle.evaluate((e) => e.classList.contains('active')))) await toggle.click();
   await expect(toggle).toHaveClass(/active/);
   await page.mouse.move(0, 0);
-  await expectChoiceShows(page.locator('.lc-bar'), 'bar toggle');
+  // The bar holds two pairs (MtgEngine#627): the toggle's pair is its row.
+  await expectChoiceShows(page.locator('.lc-bar .bar-group').filter({ has: toggle }), 'bar toggle');
 
   await page
     .getByRole('button', { name: /^Options for / })

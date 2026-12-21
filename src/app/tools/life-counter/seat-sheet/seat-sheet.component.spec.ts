@@ -243,6 +243,18 @@ describe('SeatSheetComponent', () => {
     expect(component.isLethal(energy)).toBeFalse();
   });
 
+  // MtgEngine#629: at large text "CR" ended one line and "702.90b" began the next. The layout is
+  // proved in playwright/seat-sheet-rule-refs.spec.ts; this pins the no-break space it rests on.
+  it('joins "CR" to its number with a no-break space in the poison note', () => {
+    const notes = Array.from(
+      fixture.nativeElement.querySelectorAll('.row-note') as NodeListOf<HTMLElement>,
+      (note) => note.textContent!.trim(),
+    );
+    expect(notes[0]).toBe(
+      'Ten and the player loses. Infect and toxic deal these instead of damage (CR\u00a0702.90b).',
+    );
+  });
+
   // ---- Leaving by hand --------------------------------------------------------------------
 
   it('offers to bring back a player who was taken out by hand', () => {
