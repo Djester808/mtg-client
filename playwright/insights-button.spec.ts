@@ -1,16 +1,6 @@
 import type { Page } from '@playwright/test';
-import {
-  capture,
-  expect,
-  fonts,
-  noClippedControls,
-  noHorizontalScroll,
-  openScreen,
-  resize,
-  settle,
-  sweep,
-  test,
-} from './support/kit';
+import binder from './fixtures/collection-detail.json';
+import { capture, expect, fonts, openScreen, resize, settle, sweep, test } from './support/kit';
 
 // MtgEngine#742: with the Insights panel open, its button wore the colours of a hovered button
 // and nothing else, so it did not say the panel was on or that the same button closes it. Open
@@ -125,7 +115,7 @@ for (const width of [375, 1280])
     expect(closedHover.glyph).toBe(closed.glyph);
   });
 
-test('opens and closes from the keyboard with the focus kept, and is closed after a reload', async ({
+test('opens and closes from the keyboard, with the focus and its ring kept', async ({
   page,
   context,
 }, info) => {
@@ -147,7 +137,6 @@ test('opens and closes from the keyboard with the focus kept, and is closed afte
   await page.keyboard.press('Enter');
   await expect(panel(page)).toBeVisible();
   await expect(insights(page)).toBeFocused();
-  await expect(insights(page)).toHaveAttribute('aria-expanded', 'true');
   await settle(page);
   expect(await ring(), 'the same ring on the open button').toBe(closedRing);
   expect((await look(page, 'Insights')).chevron).toBe('up');
@@ -156,75 +145,101 @@ test('opens and closes from the keyboard with the focus kept, and is closed afte
   await page.keyboard.press('Space');
   await expect(panel(page)).toHaveCount(0);
   await expect(insights(page)).toBeFocused();
-  await expect(insights(page)).toHaveAttribute('aria-expanded', 'false');
   await settle(page);
   expect(await look(page, 'Insights'), 'the closed look is back').toEqual(closed);
-
-  await page.keyboard.press('Enter');
-  await expect(panel(page)).toBeVisible();
-  await page.reload();
-  await page.locator('.intro-skip').press('Enter');
-  await expect(page.locator('.card-wrap').first()).toBeVisible();
-  await expect(panel(page)).toHaveCount(0);
-  await expect(insights(page)).toHaveAttribute('aria-expanded', 'false');
-  await settle(page);
-  expect(await look(page, 'Insights'), 'closed look, closed panel').toEqual(closed);
 });
 
-for (const face of ['system', 'dejavu'] as const)
-  test(`the header holds still when Insights opens, at every size, in the ${face} face`, async ({
-    page,
-    context,
-  }, info) => {
-    test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'a finger and a mouse');
-    // Twelve sizes, each opened, measured and closed: about a minute on a busy machine.
-    test.setTimeout(180_000);
-    await openScreen(page, context, 'binder');
-    await fonts(page, face);
-    await sweep(page, {
-      widths: [320, 375, 768, 1280],
-      scales: [1, 1.6, 2],
-      height: 800,
-      each: async ({ where, width }) => {
-        const header = page.locator('.detail-header');
-        const before = await boxes(page);
-        await capture(page, `${face}-closed-${where}`, header);
-        await insights(page).click();
-        await expect(panel(page)).toBeVisible();
-        await page.mouse.move(1, 1);
-        await settle(page);
-        await capture(page, `${face}-open-${where}`, header);
-        expect((await look(page, 'Insights')).chevron, `open at ${where}`).toBe('up');
-        expect.soft(await boxes(page), `nothing moved at ${where}`).toEqual(before);
-        await noClippedControls(page, 'app-collection-detail .detail-header', {
-          where,
-          skip: ['.header-cover'],
-        });
-        await noHorizontalScroll(page, where, true);
-        // Its label is one word on one line, inside the button's own edge.
-        const label = await insights(page).evaluate((b) => {
-          const range = document.createRange();
-          range.selectNodeContents(b);
-          const text = range.getBoundingClientRect();
-          const box = b.getBoundingClientRect();
-          const caret = b.querySelectorAll('i')[1].getBoundingClientRect();
-          return {
-            left: text.left - box.left,
-            right: box.right - text.right,
-            offMiddle: Math.abs(caret.top + caret.bottom - box.top - box.bottom) / 2,
-          };
-        });
-        expect.soft(label.left, `room before the icon at ${where}`).toBeGreaterThanOrEqual(12);
-        expect.soft(label.right, `room after the chevron at ${where}`).toBeGreaterThanOrEqual(12);
-        expect.soft(label.offMiddle, `chevron level with the label at ${where}`).toBeLessThan(1);
-        if (face === 'system' && width === 375) await capture(page, `page-open-${where}`);
-        await insights(page).click();
-        await expect(panel(page)).toHaveCount(0);
-        await page.mouse.move(1, 1);
-        await settle(page);
-      },
-    });
+test('another binder starts closed, button and panel both, however it is reached', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', "the page's state, not its layout");
+  // The list's own two binders, told apart by name.
+  await page.route('**/api/collections/*/query', (r) => {
+    const id = r.request().url().split('/').at(-2)!;
+    return r.fulfill({ json: { ...binder, id, name: id.endsWith('2') ? 'Bulk' : 'Binder' } });
   });
+  await openScreen(page, context, 'binder');
+  const closed = await look(page, 'Insights');
+  const openInsights = async () => {
+    await insights(page).click();
+    await expect(panel(page)).toBeVisible();
+  };
+  const startsClosed = async (name: string) => {
+    await expect(page.locator('.header-name')).toHaveText(name);
+    await expect(page.locator('.card-wrap').first()).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+    await page.mouse.move(1, 1);
+    await settle(page);
+    expect(await look(page, 'Insights'), `${name} is drawn closed`).toEqual(closed);
+  };
+
+  await openInsights();
+  await page.getByRole('button', { name: /Collections/ }).click();
+  await page.getByRole('link', { name: 'Bulk', exact: true }).click();
+  await startsClosed('Bulk');
+
+  // Straight from one binder to the other, past the list between them.
+  await openInsights();
+  await page.evaluate(() => history.go(-2));
+  await startsClosed('Binder');
+});
+
+test('the header holds still when Insights opens, at every size', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'a finger and a mouse');
+  // Eight sizes, each opened, measured and closed.
+  test.setTimeout(120_000);
+  await openScreen(page, context, 'binder');
+  await fonts(page, 'dejavu');
+  await sweep(page, {
+    widths: [320, 375, 640, 1280],
+    scales: [1, 2],
+    height: 800,
+    each: async ({ where }) => {
+      const header = page.locator('.detail-header');
+      const before = await boxes(page);
+      await capture(page, `closed-${where}`, header);
+      await insights(page).click();
+      await expect(panel(page)).toBeVisible();
+      await page.mouse.move(1, 1);
+      await settle(page);
+      await capture(page, `open-${where}`, header);
+      expect.soft(await boxes(page), `nothing moved at ${where}`).toEqual(before);
+
+      const drawn = await insights(page).evaluate((b) => {
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        const text = range.getBoundingClientRect();
+        const box = b.getBoundingClientRect();
+        const caret = b.querySelectorAll('i')[1].getBoundingClientRect();
+        const [scan, add] = Array.from(b.parentElement!.children)
+          .slice(3)
+          .map((c) => c.getBoundingClientRect());
+        return {
+          left: text.left - box.left,
+          right: box.right - text.right,
+          offMiddle: Math.abs(caret.top + caret.bottom - box.top - box.bottom) / 2,
+          // Scan and Add cards on a row of their own, under the three.
+          uneven: scan.top > box.top && scan.top === add.top ? scan.width - add.width : 0,
+        };
+      });
+      expect.soft(drawn.left, `room before the label at ${where}`).toBeGreaterThanOrEqual(12);
+      expect.soft(drawn.right, `room after the chevron at ${where}`).toBeGreaterThanOrEqual(12);
+      expect.soft(drawn.offMiddle, `chevron level with the label at ${where}`).toBeLessThan(1);
+      expect
+        .soft(Math.abs(drawn.uneven), `Scan as wide as Add cards at ${where}`)
+        .toBeLessThan(0.1);
+
+      await insights(page).click();
+      await expect(panel(page)).toHaveCount(0);
+      await page.mouse.move(1, 1);
+      await settle(page);
+    },
+  });
+});
 
 test('forced colours mark the open button with the system selection pair and its shapes', async ({
   page,

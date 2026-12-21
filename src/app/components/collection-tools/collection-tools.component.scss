@@ -66,12 +66,12 @@
 .header-actions > button,
 .value-toggle {
   @include ctl-button;
+}
 
-  // Export with its menu open reads like an open select.
-  &[aria-expanded='true'] {
-    background: var(--ctl-hover);
-    border-color: var(--ctl-border-hover);
-  }
+// Export with its menu open reads like an open select.
+.header-actions > .export-btn[aria-expanded='true'] {
+  background: var(--ctl-hover);
+  border-color: var(--ctl-border-hover);
 }
 
 // Insights while its panel is open (MtgEngine#742): the accent tint and edge, which neither a

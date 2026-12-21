@@ -55,21 +55,23 @@
   }
 }
 
-/// The binder's five header actions as three over two, in equal columns (MtgEngine#429, #603);
-/// where a button is wider than its third, its columns grow to it and the others give way.
-/// Six columns with every button spanning three draw the same two equal columns as two, so
-/// only a first child with four siblings after it narrows itself and the next two. Counted
-/// from the children, not with `:has(> :nth-child(5))`: that made Chromium restyle every drawn
-/// card tile on each tile the binder inserted (MtgEngine#552).
+/// The binder's five header actions as three over two, equal in each row (MtgEngine#429, #603);
+/// where a button is wider than its third, it keeps its width and the others in its row share
+/// the rest. Wrapping rows, not one grid: a grid's columns run through both, so a wide Insights
+/// also made Scan wider than Add cards (MtgEngine#742). Each button starts under its share (40%
+/// of a two, 26% of a three) and grows to it, so the gaps always fit and a fourth never does.
+/// Four buttons are two by two: only a first child with four siblings after it narrows itself
+/// and the next two. Counted from the children, not with `:has(> :nth-child(5))`: that made
+/// Chromium restyle every drawn card tile on each tile the binder inserted (MtgEngine#552).
 @mixin actions-three-over-two {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   > * {
-    grid-column: span 3;
+    flex: 1 1 40%;
   }
   > :first-child:nth-last-child(n + 5),
   > :first-child:nth-last-child(n + 5) ~ :nth-child(-n + 3) {
-    grid-column: span 2;
+    flex-basis: 26%;
   }
 }
 
