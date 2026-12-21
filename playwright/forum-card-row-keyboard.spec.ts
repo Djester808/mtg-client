@@ -76,9 +76,12 @@ const ringOverlaps = (stop: Locator) =>
       if (child === button) continue;
       const range = document.createRange();
       range.selectNodeContents(child);
-      const box = child.children.length
-        ? child.getBoundingClientRect()
-        : range.getBoundingClientRect();
+      // A clipped name (an ellipsis) draws only what its own box shows: its Range runs on past it.
+      const clips = getComputedStyle(child).overflowX !== 'visible';
+      const box =
+        child.children.length || clips
+          ? child.getBoundingClientRect()
+          : range.getBoundingClientRect();
       if (!box.width) continue;
       const gaps = [box.left - b.left, b.right - box.right];
       if (gaps.some((g) => g < band - 0.5))

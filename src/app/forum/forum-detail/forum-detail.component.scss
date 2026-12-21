@@ -426,7 +426,9 @@ $fd-page-width: 1300px;
   align-items: center;
   gap: 8px;
   padding: calc(3px * var(--zoom, 1)) 0;
-  font-size: calc(13px * var(--zoom, 1));
+  // Row type is the type floor (--type-min, 12 px) on the reader's text setting, as the deck's
+  // rows are; the zoom slider only grows it (MtgEngine#640).
+  font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--zoom, 1)));
   color: var(--text-secondary);
   // A rule between rows that is felt more than seen: the divider at a fifth of its strength.
   border-bottom: 1px solid var(--row-rule);
@@ -451,11 +453,12 @@ $fd-page-width: 1300px;
 }
 
 .card-qty {
-  // Scales with its own font size, so a two-digit count stays inside its column at 200% text.
-  width: calc(18px * var(--text-scale, 1));
+  // Two digits wide in its own font size, so a two-digit count stays inside its column at 200%
+  // text and at the zoom slider's top end.
+  width: 2ch;
   text-align: right;
   color: var(--text-secondary);
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--zoom, 1)));
   flex-shrink: 0;
 }
 
@@ -574,14 +577,14 @@ $fd-page-width: 1300px;
 }
 
 .text-qty {
-  font-size: calc(11px * var(--zoom, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--zoom, 1)));
   color: var(--text-dim);
-  width: 24px;
+  min-width: 3ch;
   flex-shrink: 0;
 }
 
 .text-name {
-  font-size: calc(12px * var(--zoom, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(--zoom, 1)));
   color: var(--text-secondary);
 }
 
