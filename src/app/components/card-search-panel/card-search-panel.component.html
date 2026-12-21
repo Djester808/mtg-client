@@ -298,7 +298,7 @@
              quantity sheet instead (MtgEngine#244). -->
           <div class="card-bottom" (click)="$event.stopPropagation()">
             <ng-container
-              *ngTemplateOutlet="resultControls; context: { $implicit: card }"
+              *ngTemplateOutlet="resultControls; context: { $implicit: card, density: 'strip' }"
             ></ng-container>
           </div>
         </div>
@@ -460,15 +460,10 @@
   [countWhere]="isDeckContext ? 'in deck' : ''"
   (closed)="closePreview()"
 >
-  <!-- Adds ride above the art; counts sit beside the name; removes below. -->
-  <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
-    <app-copy-language-picker *ngIf="collectionId && previewCard" [(value)]="addLanguage" />
-    <!-- Icons and the foil mark stay out of the names: a Bootstrap Icons glyph is a
-         private-use character, and it made the add and remove of one finish sound alike
-         (MtgEngine#453). Each finish button says what it does; the label stays in the name. -->
+  <!-- Deck: the add rides above the art and the remove below it. -->
+  <div extra-top class="modal-extra-wrap modal-extra-wrap--top" *ngIf="isDeckContext">
     <button
       type="button"
-      *ngIf="isDeckContext"
       class="modal-action-btn"
       [disabled]="!previewScryfallId"
       (click)="addPreviewCard()"
@@ -482,65 +477,27 @@
             : 'Add to Deck'
       }}
     </button>
-    <div *ngIf="!isDeckContext" class="modal-btn-pair">
-      <button
-        type="button"
-        class="modal-action-btn"
-        [disabled]="!previewScryfallId"
-        (click)="addPreviewNormal()"
-        aria-label="Add a regular copy"
-      >
-        <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ ('nonfoil' | finish).label }}
-      </button>
-      <button
-        type="button"
-        class="modal-action-btn"
-        [disabled]="!previewScryfallId"
-        (click)="addPreviewFoil()"
-        aria-label="Add a foil copy"
-      >
-        <i class="bi bi-plus-lg" aria-hidden="true"></i
-        ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span> {{ ('foil' | finish).label }}
-      </button>
-    </div>
   </div>
-  <div
-    extra
-    class="modal-extra-wrap"
-    *ngIf="isDeckContext ? isInDeck(previewCard!) : !!ownedEntry(previewCard!.oracleId)"
-  >
-    <div class="modal-btn-pair" *ngIf="!isDeckContext">
-      <ng-container *ngIf="ownedEntry(previewCard!.oracleId) as owned">
-        <button
-          type="button"
-          class="modal-action-btn modal-action-btn--remove"
-          [disabled]="owned.quantity <= 0"
-          (click)="decrementPreviewNormal()"
-          aria-label="Remove a regular copy"
-        >
-          <i class="bi bi-dash-lg" aria-hidden="true"></i> {{ ('nonfoil' | finish).label }}
-        </button>
-        <button
-          type="button"
-          class="modal-action-btn modal-action-btn--remove"
-          [disabled]="owned.quantityFoil <= 0"
-          (click)="decrementPreviewFoil()"
-          aria-label="Remove a foil copy"
-        >
-          <i class="bi bi-dash-lg" aria-hidden="true"></i
-          ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
-          {{ ('foil' | finish).label }}
-        </button>
-      </ng-container>
-    </div>
+  <div extra class="modal-extra-wrap" *ngIf="isDeckContext && isInDeck(previewCard!)">
     <button
       type="button"
-      *ngIf="isDeckContext"
       class="modal-action-btn modal-action-btn--remove"
       (click)="removePreviewCard()"
     >
       <i class="bi bi-dash-lg" aria-hidden="true"></i> Remove
     </button>
+  </div>
+  <!-- Collection: the copy's language, then the collection card modal's finish counter under
+       the art (MtgEngine#636, #637), for the printing on view. -->
+  <div extra class="modal-extra-wrap" *ngIf="collectionId">
+    <app-copy-language-picker label="Language" [row]="true" [(value)]="addLanguage" />
+    <app-finish-counter
+      *ngIf="previewScryfallId"
+      [row]="counterRow(previewCard!.oracleId, previewScryfallId)"
+      [finishes]="counterFinishes(previewCard!.oracleId, previewScryfallId)"
+      [busy]="counterBusy(previewCard!.oracleId, previewScryfallId)"
+      (countChange)="changePreviewFinish($event)"
+    ></app-finish-counter>
   </div>
 </app-card-modal>
 
@@ -555,13 +512,15 @@
   <!-- On <body>, outside this panel: .result-sheet-controls is what the strip's styles
        answer to there (global.scss). -->
   <div class="result-sheet-controls">
-    <ng-container *ngTemplateOutlet="resultControls; context: { $implicit: card }"></ng-container>
+    <ng-container
+      *ngTemplateOutlet="resultControls; context: { $implicit: card, density: 'full' }"
+    ></ng-container>
   </div>
 </app-tile-qty-sheet>
 
 <!-- One result's printing picker and quantity buttons: the tile's hover strip and the touch
      sheet both render this, so the two can never drift apart. -->
-<ng-template #resultControls let-card>
+<ng-template #resultControls let-card let-density="density">
   <!-- One known printing → nothing to pick, plain text instead of a menu -->
   <span class="set-static" *ngIf="singlePrintingOption(card.oracleId) as single">
     <app-set-icon [setCode]="single.iconCode" [setName]="single.title"></app-set-icon>
@@ -623,55 +582,17 @@
     </button>
   </div>
 
-  <!-- Collection context: the same normal/foil pairs as the collection grid -->
-  <div class="ctrl-strip-row" *ngIf="!isDeckContext">
-    <div class="ctrl-row">
-      <button
-        class="ctrl-btn ctrl-dec"
-        [disabled]="!ownedEntry(card.oracleId)?.quantity"
-        (click)="decrementOwned(card.oracleId, false)"
-        title="Remove regular"
-      >
-        −
-      </button>
-      <span class="ctrl-label"
-        ><i class="bi bi-layers"></i> {{ ownedEntry(card.oracleId)?.quantity ?? 0 }}</span
-      >
-      <button class="ctrl-btn ctrl-inc" (click)="addCard(card, $event)" title="Add regular">
-        +
-      </button>
-    </div>
-    <div
-      class="ctrl-row ctrl-row-foil"
-      [class.has-foil]="(ownedEntry(card.oracleId)?.quantityFoil ?? 0) > 0"
-    >
-      <button
-        class="ctrl-btn ctrl-dec"
-        [disabled]="!ownedEntry(card.oracleId)?.quantityFoil"
-        (click)="decrementOwned(card.oracleId, true)"
-        title="Remove foil"
-      >
-        −
-      </button>
-      <span class="ctrl-label ctrl-label-foil"
-        ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span
-        ><span class="sr-only">{{ ('foil' | finish).label }}</span>
-        {{ ownedEntry(card.oracleId)?.quantityFoil ?? 0 }}</span
-      >
-      <button class="ctrl-btn ctrl-inc" (click)="addCard(card, $event, true)" title="Add foil">
-        +
-      </button>
-    </div>
-  </div>
-
-  <button
+  <!-- Collection context: the card modal's finish counter, as on the collection grid
+       (MtgEngine#637): the finishes this collection holds, then a `+` for the rest. -->
+  <app-finish-counter
     *ngIf="collectionId"
-    class="ctrl-btn ctrl-inc"
-    (click)="addCard(card, $event, false, true)"
-    title="Add etched"
-  >
-    + {{ ('etched' | finish).label }}
-  </button>
+    [density]="density"
+    [row]="counterRow(card.oracleId)"
+    [finishes]="counterFinishes(card.oracleId)"
+    [busy]="counterBusy(card.oracleId)"
+    [subject]="card.name"
+    (countChange)="changeFinish(card, $event)"
+  ></app-finish-counter>
   <div class="fit-reason tile-fit-reason" *ngIf="getSynergyScore(card.oracleId) as score">
     {{ score.reason }}
   </div>

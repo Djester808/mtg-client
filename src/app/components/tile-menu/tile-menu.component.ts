@@ -24,7 +24,12 @@ export interface TileMenuItem {
   id: string;
   label: string;
   /** A Bootstrap Icons class, e.g. `bi-pencil`. */
-  icon: string;
+  icon?: string;
+  /**
+   * A text mark in the icon's place, hidden from assistive tech, as a finish's ✦ (MtgEngine#637).
+   * An empty one keeps the slot, so a row without a mark lines up with the rows that have one.
+   */
+  glyph?: string;
   danger?: boolean;
 }
 
@@ -75,7 +80,11 @@ export interface TileMenuItem {
         [attr.title]="offline() ? needsConnection : null"
         (click)="choose(item)"
       >
-        <i class="bi" [class]="item.icon" aria-hidden="true"></i>{{ item.label }}
+        <i *ngIf="item.icon" class="bi" [class]="item.icon" aria-hidden="true"></i
+        ><span *ngIf="item.glyph !== undefined" class="menu-glyph" aria-hidden="true">{{
+          item.glyph
+        }}</span
+        >{{ item.label }}
       </button>
     </ng-container>
   </div>`,

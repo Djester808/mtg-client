@@ -265,6 +265,8 @@
                       [class.is-selected]="moves.selectMode && moves.isSelected(card)"
                       [attr.inert]="moves.selectMode ? '' : null"
                       [class.is-foil]="card.quantityFoil > 0"
+                      [style.--strip-cells]="stripCells(card)"
+                      [class.strip-tall]="stripCells(card) > 2"
                       [card]="card"
                       [image]="tileImage(card)"
                       [hasBack]="tileHasBack(card)"
@@ -273,11 +275,14 @@
                       (artClick)="onTileClick(card, $event)"
                       (details)="openCard(card)"
                     >
-                      <!-- Hover strip: set picker + normal/foil quantities. A touch tap has
+                      <!-- Hover strip: set picker + a counter per owned finish. A touch tap has
                            no hover, so it raises the same controls in a sheet instead. -->
                       <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
                         <ng-container
-                          *ngTemplateOutlet="tileControls; context: { $implicit: card }"
+                          *ngTemplateOutlet="
+                            tileControls;
+                            context: { $implicit: card, density: 'strip' }
+                          "
                         ></ng-container>
                       </div>
                     </app-card-tile>
@@ -340,7 +345,7 @@
           >
             <div class="qty-sheet-controls">
               <ng-container
-                *ngTemplateOutlet="tileControls; context: { $implicit: card }"
+                *ngTemplateOutlet="tileControls; context: { $implicit: card, density: 'full' }"
               ></ng-container>
             </div>
           </app-tile-qty-sheet> </ng-container
@@ -357,13 +362,7 @@
       [ownedCards]="collection()?.cards ?? []"
       (cardAdd)="onPanelCardAdd($event)"
       (cardRemove)="onPanelCardRemove($event)"
-      (cardDecrementNormal)="onPanelDecrementNormal($event)"
-      (copyDecrement)="
-        $event.foil
-          ? onPanelDecrementFoil($event.oracleId, $event)
-          : onPanelDecrementNormal($event.oracleId, $event)
-      "
-      (cardDecrementFoil)="onPanelDecrementFoil($event)"
+      (copyDecrement)="onPanelDecrement($event)"
       (panelClose)="onSearchPanelClose()"
     ></app-card-search-panel>
 
@@ -545,7 +544,7 @@
 
 <!-- One card's printing picker and quantity buttons: the tile's hover strip and the touch
      sheet both render this, so the two can never drift apart. -->
-<ng-template #tileControls let-card>
+<ng-template #tileControls let-card let-density="density">
   <!-- A dropdown that can only ever pick what is already selected is noise; one printing
        renders as a plain label instead. -->
   <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only" [title]="only">
@@ -563,54 +562,12 @@
     (valueChange)="onSetChange(card, $event)"
   ></app-select-menu>
 
-  <div class="ctrl-strip-row">
-    <div class="ctrl-row">
-      <button
-        class="ctrl-btn ctrl-dec"
-        (click)="decrementNormal(card)"
-        appNeedsConnection
-        title="Remove regular"
-        [attr.aria-label]="'Remove regular ' + (card.cardDetails?.name ?? '')"
-      >
-        −
-      </button>
-      <span class="ctrl-label"
-        ><i class="bi bi-layers ctrl-glyph" aria-hidden="true"></i> {{ card.quantity }}</span
-      >
-      <button
-        class="ctrl-btn ctrl-inc"
-        (click)="incrementNormal(card)"
-        appNeedsConnection
-        title="Add regular"
-        [attr.aria-label]="'Add regular ' + (card.cardDetails?.name ?? '')"
-      >
-        +
-      </button>
-    </div>
-
-    <div class="ctrl-row ctrl-row-foil" [class.has-foil]="card.quantityFoil > 0">
-      <button
-        class="ctrl-btn ctrl-dec"
-        (click)="decrementFoil(card)"
-        appNeedsConnection
-        title="Remove foil"
-        [attr.aria-label]="'Remove foil ' + (card.cardDetails?.name ?? '')"
-      >
-        −
-      </button>
-      <span class="ctrl-label ctrl-label-foil"
-        ><span class="ctrl-glyph" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
-        {{ card.quantityFoil }}</span
-      >
-      <button
-        class="ctrl-btn ctrl-inc"
-        (click)="incrementFoil(card)"
-        appNeedsConnection
-        title="Add foil"
-        [attr.aria-label]="'Add foil ' + (card.cardDetails?.name ?? '')"
-      >
-        +
-      </button>
-    </div>
-  </div>
+  <!-- The card modal's finish counter (MtgEngine#637): tight on the strip, full in the sheet. -->
+  <app-finish-counter
+    [density]="density"
+    [row]="card"
+    [finishes]="tileFinishes(card)"
+    [subject]="card.cardDetails?.name ?? ''"
+    (countChange)="changeTileFinish(card, $event)"
+  ></app-finish-counter>
 </ng-template>

@@ -1675,8 +1675,10 @@ app-card-search-panel {
     @include tile-hover-strip;
   }
 
+  // The finish counter's add menu sits on <body>: the strip stays up under it (MtgEngine#637).
   .result-tile:hover .card-bottom,
-  .result-tile:focus-within .card-bottom {
+  .result-tile:focus-within .card-bottom,
+  .result-tile:has(.fc-menu-open) .card-bottom {
     @include tile-hover-strip-visible;
   }
 
@@ -1690,7 +1692,7 @@ app-card-search-panel {
   // tap leaves behind, and the focus the sheet hands back to the card, must not slide the
   // strip up too. It rises only for a key on one of its own controls.
   @include touch {
-    .result-tile .card-bottom:not(:has(:focus-visible)) {
+    .result-tile .card-bottom:not(:has(:focus-visible, .fc-menu-open)) {
       @include tile-hover-strip-hidden;
     }
   }
@@ -1725,9 +1727,6 @@ app-card-search-panel,
     white-space: nowrap;
     padding: 3px 6px;
   }
-
-  // Collection-context strip: the same normal/foil quantity pairs as the collection grid.
-  @include tile-ctrl-family;
 
   .tile-fit-reason {
     font-size: calc(10px * var(--text-scale, 1));
@@ -6545,8 +6544,24 @@ app-deck-detail {
 // the count pills (top right) and the P/T box (lower right). When the strip rises Flip rides
 // up with it, on the strip's own curve, into the slot before the printing in its first row
 // (`--flip-rise`). On a tile too narrow for the strip to fit the art, Flip appears only with
-// the strip, under the name line, and the strip starts below it. The shapes, `--strip-rows`
+// the strip, under the name line, and the strip starts below it. The shapes, `--strip-cells`
 // and the tile widths are in the collection grid's stylesheet.
+
+/// Flip on a strip that runs under the name line: hidden at rest, then in the strip's place.
+@mixin flip-under-name {
+  .ct-flip {
+    inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  &:is(:hover, :focus-within, :has(.fc-menu-open)) .ct-flip {
+    translate: none;
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
 app-collection-detail .card-tile {
   .ct-flip {
     width: var(--ctl-h);
@@ -6574,22 +6589,20 @@ app-collection-detail .card-tile {
     display: none;
   }
 
+  // The counter's add menu sits on <body> (MtgEngine#637): Flip stays up with the strip.
   @include can-hover {
-    &:is(:hover, :focus-within) .ct-flip {
+    &:is(:hover, :focus-within, :has(.fc-menu-open)) .ct-flip {
       translate: var(--flip-shift, 0) calc(-1 * var(--flip-rise));
     }
 
     @include tile-strip-upto($tile-strip-min) {
-      .ct-flip {
-        inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
-        opacity: 0;
-        visibility: hidden;
-      }
+      @include flip-under-name;
+    }
 
-      &:is(:hover, :focus-within) .ct-flip {
-        translate: none;
-        opacity: 1;
-        visibility: visible;
+    // Three counter rows cannot fit the art: the strip takes the narrow shape (MtgEngine#637).
+    &.strip-tall {
+      @include tile-strip-upto($tile-strip-set, 3) {
+        @include flip-under-name;
       }
     }
   }
@@ -6608,6 +6621,13 @@ app-collection-detail .card-tile {
     translate: var(--flip-shift, 0) calc(-1 * var(--flip-rise));
 
     @include tile-strip-upto($tile-strip-min) {
+      inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
+      translate: none;
+    }
+  }
+
+  &.strip-tall:has(.card-bottom :focus-visible) .ct-flip {
+    @include tile-strip-upto($tile-strip-set, 3) {
       inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
       translate: none;
     }

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
 import {
   ApplicationRef,
@@ -29,7 +30,12 @@ import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { CollectionActions } from '../../store/collection/collection.actions';
-import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
+import {
+  CollectionDetailDto,
+  CollectionCardDto,
+  PrintingDto,
+  SetSummaryDto,
+} from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
 import { ScannedCard } from '../../components/card-scanner/card-scanner.component';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
@@ -129,6 +135,8 @@ async function setupTestBed(actions: Actions = new Actions(NEVER)) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideMockStore({ initialState: INITIAL_STATE }),
+      // The tiles' finish counters fold a finish away with an Angular animation (MtgEngine#637).
+      provideNoopAnimations(),
       { provide: Actions, useValue: actions },
       { provide: CollectionApiService, useValue: collectionApi },
       {
@@ -1102,7 +1110,7 @@ describe('CollectionDetailComponent — active binder reads', () => {
     expect(fixture.nativeElement.querySelector('.select-bar')).not.toBeNull();
     page.onFiltersChanged();
     show(store, makeCollection([makeCollectionCard({ id: 'other' }), { ...stale, quantity: 4 }]));
-    page.incrementNormal(stale);
+    page.changeTileFinish(stale, { finish: 'nonfoil', delta: 1 });
     expect(dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
         collectionId: 'col-1',
@@ -1111,7 +1119,7 @@ describe('CollectionDetailComponent — active binder reads', () => {
       }),
     );
     store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: null } });
-    page.incrementNormal(stale);
+    page.changeTileFinish(stale, { finish: 'nonfoil', delta: 1 });
     expect(dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
         collectionId: 'col-1',
@@ -1139,6 +1147,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  // The swap-mode side list's − / + pairs.
   it('incrementNormal dispatches updateCard with quantity+1', () => {
     const card = makeCollectionCard({ id: 'c1', quantity: 2, quantityFoil: 0 });
     component.incrementNormal(card);
@@ -1160,14 +1169,6 @@ describe('CollectionDetailComponent — quantity mutations', () => {
         cardId: 'c1',
         request: { quantity: 2, quantityFoil: 0 },
       }),
-    );
-  });
-
-  it('decrementNormal dispatches removeCard when quantity is 1 and no foil', () => {
-    const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
-    component.decrementNormal(card);
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
     );
   });
 
@@ -1195,6 +1196,124 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
     );
+  });
+
+  // The tile's finish counter (MtgEngine#637) names the registry's finishes; `nonfoil` is the
+  // row's regular copies.
+  it('a regular + on a tile adds a regular copy to the row', () => {
+    const card = makeCollectionCard({ id: 'c1', quantity: 2, quantityFoil: 0 });
+    component.changeTileFinish(card, { finish: 'nonfoil', delta: 1 });
+    expect(store.dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'c1',
+        request: { quantity: 3, quantityFoil: 0 },
+      }),
+    );
+  });
+
+  it('a regular − on a tile takes one regular copy', () => {
+    const card = makeCollectionCard({ id: 'c1', quantity: 3, quantityFoil: 0 });
+    component.changeTileFinish(card, { finish: 'nonfoil', delta: -1 });
+    expect(store.dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'c1',
+        request: { quantity: 2, quantityFoil: 0 },
+      }),
+    );
+  });
+
+  it('a − on a tile’s last copy removes the row', () => {
+    const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
+    component.changeTileFinish(card, { finish: 'nonfoil', delta: -1 });
+    expect(store.dispatch).toHaveBeenCalledWith(
+      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
+    );
+  });
+
+  it('a foil + on a tile adds a foil copy', () => {
+    const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
+    component.changeTileFinish(card, { finish: 'foil', delta: 1 });
+    expect(store.dispatch).toHaveBeenCalledWith(
+      CollectionActions.updateCard({
+        collectionId: 'col-1',
+        cardId: 'c1',
+        request: { quantity: 1, quantityFoil: 1 },
+      }),
+    );
+  });
+
+  it('an etched + and − on a tile change the etched copies', () => {
+    const card = makeCollectionCard({ id: 'c1', quantity: 2, quantityFoil: 0, quantityEtched: 1 });
+    component.changeTileFinish(card, { finish: 'etched', delta: 1 });
+    component.changeTileFinish(card, { finish: 'etched', delta: -1 });
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+      [
+        CollectionActions.updateCard({
+          collectionId: 'col-1',
+          cardId: 'c1',
+          request: { quantity: 2, quantityFoil: 0, quantityEtched: 2 },
+        }),
+      ],
+      [
+        CollectionActions.updateCard({
+          collectionId: 'col-1',
+          cardId: 'c1',
+          request: { quantity: 2, quantityFoil: 0, quantityEtched: 0 },
+        }),
+      ],
+    ]);
+  });
+});
+
+describe('CollectionDetailComponent — tile strip cells (MtgEngine#637)', () => {
+  let component: CollectionDetailComponent;
+
+  beforeEach(async () => {
+    await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** Arcane Signet's printings as the API reports their finishes (MtgEngine#633). */
+  const cached = () => TestBed.inject(PrintingsService).cached as jasmine.Spy;
+
+  function withPrintings(finishes: CardFinish[]): void {
+    cached().and.returnValue([
+      { scryfallId: 'scry-1', finishes } as PrintingDto,
+      { scryfallId: 'scry-2', finishes: ['nonfoil'] } as PrintingDto,
+    ]);
+  }
+
+  it('counts one strip row per owned finish and one for the add, while one is left', () => {
+    withPrintings(['nonfoil', 'foil', 'etched']);
+    const card = makeCollectionCard({ quantity: 2, quantityFoil: 0, quantityEtched: 1 });
+    expect(component.tileFinishes(card)).toEqual(['nonfoil', 'foil', 'etched']);
+    expect(component.stripCells(card)).toBe(3);
+  });
+
+  it('counts no add row once every finish the printing comes in is owned', () => {
+    withPrintings(['nonfoil', 'etched']);
+    expect(
+      component.stripCells(makeCollectionCard({ quantity: 2, quantityFoil: 0, quantityEtched: 1 })),
+    ).toBe(2);
+  });
+
+  it('counts an add row for every finish while the printings have not loaded', () => {
+    expect(component.tileFinishes(makeCollectionCard())).toBeNull();
+    expect(component.stripCells(makeCollectionCard({ quantity: 1 }))).toBe(2);
+  });
+
+  it('answers the same row from its memo until the printing’s finishes change', () => {
+    withPrintings(['nonfoil']);
+    const card = makeCollectionCard({ quantity: 1 });
+    expect(component.stripCells(card)).toBe(1);
+    cached().and.returnValue([{ scryfallId: 'scry-1', finishes: ['nonfoil', 'foil'] } as PrintingDto]);
+    expect(component.stripCells(card)).toBe(2);
   });
 });
 
@@ -1339,7 +1458,12 @@ function withCards(store: MockStore, cards: CollectionCardDto[]): void {
   });
 }
 
-describe('CollectionDetailComponent — onPanelDecrementNormal', () => {
+/** A `−` on the search panel's counter, for the printing and language the panel shows. */
+function panelCopy(finish: CardFinish) {
+  return { oracleId: 'oracle-1', scryfallId: 'scry-1', language: 'en', finish };
+}
+
+describe('CollectionDetailComponent — a panel − on a regular copy', () => {
   let component: CollectionDetailComponent;
   let store: MockStore;
 
@@ -1359,7 +1483,7 @@ describe('CollectionDetailComponent — onPanelDecrementNormal', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 3, quantityFoil: 1 }),
     ]);
-    component.onPanelDecrementNormal('oracle-1');
+    component.onPanelDecrement(panelCopy('nonfoil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
         collectionId: 'col-1',
@@ -1373,7 +1497,7 @@ describe('CollectionDetailComponent — onPanelDecrementNormal', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 1, quantityFoil: 0 }),
     ]);
-    component.onPanelDecrementNormal('oracle-1');
+    component.onPanelDecrement(panelCopy('nonfoil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
     );
@@ -1383,7 +1507,7 @@ describe('CollectionDetailComponent — onPanelDecrementNormal', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 1, quantityFoil: 2 }),
     ]);
-    component.onPanelDecrementNormal('oracle-1');
+    component.onPanelDecrement(panelCopy('nonfoil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
         collectionId: 'col-1',
@@ -1397,7 +1521,7 @@ describe('CollectionDetailComponent — onPanelDecrementNormal', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 0, quantityFoil: 2 }),
     ]);
-    component.onPanelDecrementNormal('oracle-1');
+    component.onPanelDecrement(panelCopy('nonfoil'));
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
@@ -1405,12 +1529,12 @@ describe('CollectionDetailComponent — onPanelDecrementNormal', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 2, quantityFoil: 0 }),
     ]);
-    component.onPanelDecrementNormal('oracle-unknown');
+    component.onPanelDecrement({ ...panelCopy('nonfoil'), oracleId: 'oracle-unknown' });
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
 
-describe('CollectionDetailComponent — onPanelDecrementFoil', () => {
+describe('CollectionDetailComponent — a panel − on a foil or etched copy', () => {
   let component: CollectionDetailComponent;
   let store: MockStore;
 
@@ -1430,7 +1554,7 @@ describe('CollectionDetailComponent — onPanelDecrementFoil', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 2, quantityFoil: 3 }),
     ]);
-    component.onPanelDecrementFoil('oracle-1');
+    component.onPanelDecrement(panelCopy('foil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
         collectionId: 'col-1',
@@ -1444,7 +1568,7 @@ describe('CollectionDetailComponent — onPanelDecrementFoil', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 0, quantityFoil: 1 }),
     ]);
-    component.onPanelDecrementFoil('oracle-1');
+    component.onPanelDecrement(panelCopy('foil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
     );
@@ -1454,7 +1578,7 @@ describe('CollectionDetailComponent — onPanelDecrementFoil', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 2, quantityFoil: 1 }),
     ]);
-    component.onPanelDecrementFoil('oracle-1');
+    component.onPanelDecrement(panelCopy('foil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
         collectionId: 'col-1',
@@ -1468,7 +1592,7 @@ describe('CollectionDetailComponent — onPanelDecrementFoil', () => {
     withCards(store, [
       makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 2, quantityFoil: 0 }),
     ]);
-    component.onPanelDecrementFoil('oracle-1');
+    component.onPanelDecrement(panelCopy('foil'));
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
@@ -2248,15 +2372,31 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
       cardDetails: { name: 'Lightning Bolt' } as CollectionCardDto['cardDetails'],
     });
     const { el } = await render([card]);
-    const labels = Array.from(el.querySelectorAll('.ctrl-btn')).map((b) =>
-      b.getAttribute('aria-label'),
+    // The tile's finish counter (MtgEngine#637): a stepper per owned finish, then one + for
+    // the finishes left to add.
+    const labels = Array.from(el.querySelectorAll('.card-bottom app-finish-counter button')).map(
+      (b) => b.getAttribute('aria-label'),
     );
     expect(labels).toEqual([
-      'Remove regular Lightning Bolt',
-      'Add regular Lightning Bolt',
-      'Remove foil Lightning Bolt',
-      'Add foil Lightning Bolt',
+      'Remove a regular copy of Lightning Bolt',
+      'Add a regular copy of Lightning Bolt',
+      'Remove a foil copy of Lightning Bolt',
+      'Add a foil copy of Lightning Bolt',
+      'Add a copy of Lightning Bolt',
     ]);
+    // The strip is sized from its rows: two finishes and the add make three, too many for
+    // the art of a narrow tile, which then takes the shape under the name line.
+    const tile = el.querySelector<HTMLElement>('.card-tile')!;
+    expect(tile.style.getPropertyValue('--strip-cells')).toBe('3');
+    expect(tile.classList).toContain('strip-tall');
+    expect(el.querySelector('.card-bottom app-finish-counter')!.classList).toContain('fc-strip');
+  });
+
+  it('keeps a tile with one finish and an add in the art', async () => {
+    const { el } = await render([makeCollectionCard({ quantity: 2 })]);
+    const tile = el.querySelector<HTMLElement>('.card-tile')!;
+    expect(tile.style.getPropertyValue('--strip-cells')).toBe('2');
+    expect(tile.classList).not.toContain('strip-tall');
   });
 
   it('offline, the header writes and every quantity button say why they are off (MtgEngine#475)', async () => {
@@ -2265,10 +2405,11 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     fixture.detectChanges();
     const off = Array.from(
       el.querySelectorAll<HTMLButtonElement>(
-        '.header-cover, .scan-btn-header, .add-btn, .ctrl-btn',
+        '.header-cover, .scan-btn-header, .add-btn, .card-bottom app-finish-counter button',
       ),
     );
-    expect(off.length).toBe(7);
+    // Three header writes, then the tile's regular − and +, and its add.
+    expect(off.length).toBe(6);
     for (const b of off) {
       expect(b.disabled).withContext(b.className).toBeTrue();
       expect(b.title).withContext(b.className).toBe(NEEDS_CONNECTION);
@@ -2346,18 +2487,21 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     const { el, tap, sheet } = await render([bolt()]);
     tap(pointerClick('touch'));
     expect(sheet()?.querySelector('.qty-sheet-title')?.textContent?.trim()).toBe('Lightning Bolt');
-    const labels = Array.from(sheet()!.querySelectorAll('.ctrl-btn')).map((b) =>
+    // The same finish counter as the tile's strip, at full density (MtgEngine#637).
+    const counter = sheet()!.querySelector('app-finish-counter')!;
+    expect(counter.classList).not.toContain('fc-strip');
+    const labels = Array.from(counter.querySelectorAll('.fc-row button')).map((b) =>
       b.getAttribute('aria-label'),
     );
     expect(labels).toEqual([
-      'Remove regular Lightning Bolt',
-      'Add regular Lightning Bolt',
-      'Remove foil Lightning Bolt',
-      'Add foil Lightning Bolt',
+      'Remove a regular copy of Lightning Bolt',
+      'Add a regular copy of Lightning Bolt',
+      'Remove a foil copy of Lightning Bolt',
+      'Add a foil copy of Lightning Bolt',
     ]);
-    expect(Array.from(sheet()!.querySelectorAll('.ctrl-label')).map((l) => l.textContent?.trim()))
+    expect(Array.from(counter.querySelectorAll('.fc-num')).map((l) => l.textContent?.trim()))
       .withContext('the sheet shows the counts it changes')
-      .toEqual(['2', '✦ 1']);
+      .toEqual(['2', '1']);
     expect(el.querySelector('.card-info-panel')).toBeNull();
   });
 
@@ -2436,7 +2580,9 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     const { store, tap, sheet } = await render([bolt()]);
     const dispatch = spyOn(store, 'dispatch').and.callThrough();
     tap(pointerClick('touch'));
-    sheet()!.querySelector<HTMLButtonElement>('[aria-label="Add regular Lightning Bolt"]')!.click();
+    sheet()!
+      .querySelector<HTMLButtonElement>('[aria-label="Add a regular copy of Lightning Bolt"]')!
+      .click();
     expect(dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
         collectionId: 'col-1',
@@ -2451,7 +2597,7 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     tap(pointerClick('touch'));
     withCards(store, [{ ...bolt(), quantity: 5 }]);
     fixture.detectChanges();
-    expect(sheet()!.querySelector('.ctrl-label')!.textContent!.trim()).toBe('5');
+    expect(sheet()!.querySelector('.fc-num')!.textContent!.trim()).toBe('5');
   });
 
   it('removing the last copy closes the sheet, and an undo does not reopen it', async () => {

@@ -7,9 +7,11 @@
     [attr.data-finish]="info.value"
     @collapse
   >
+    <!-- On a narrow strip the name gives way to the glyph (MtgEngine#637); the stepper's group
+         keeps it as its accessible name. -->
     <span class="fc-label"
       ><span class="fc-glyph" *ngIf="info.glyph" aria-hidden="true">{{ info.glyph }}</span
-      >{{ info.label }}</span
+      ><span class="fc-name">{{ info.label }}</span></span
     >
     <div class="fc-stepper" role="group" [attr.aria-label]="info.label">
       <button
@@ -37,11 +39,37 @@
     </div>
   </div>
 
-  <p class="fc-empty" *ngIf="!owned.length">Not in this binder yet</p>
+  <p class="fc-empty" *ngIf="!owned.length && !strip">Not in this binder yet</p>
+
+  <!-- The strip's add row: one + whose menu lists the finishes left to add (MtgEngine#637). -->
+  <div class="fc-add-row" *ngIf="strip && addable.length">
+    <button
+      #addTrigger
+      type="button"
+      class="fc-add-trigger"
+      appNeedsConnection
+      aria-haspopup="menu"
+      [attr.aria-expanded]="menuOpen"
+      [attr.aria-controls]="menuOpen ? menuId : null"
+      [attr.aria-label]="addName"
+      (click)="toggleMenu()"
+    >
+      <i class="bi bi-plus-lg" aria-hidden="true"></i>
+    </button>
+    <app-tile-menu
+      *ngIf="menuOpen"
+      [anchor]="addTrigger"
+      [menuId]="menuId"
+      label="Finish to add"
+      [items]="menuItems"
+      (pick)="pickFinish($event)"
+      (closed)="closeMenu()"
+    ></app-tile-menu>
+  </div>
 
   <!-- The finishes this printing comes in that are not held yet. One left: the button names
        it and there is nothing to choose. -->
-  <div class="fc-add-row" *ngIf="addable.length">
+  <div class="fc-add-row" *ngIf="!strip && addable.length">
     <app-select-menu
       *ngIf="addable.length > 1"
       class="fc-select"

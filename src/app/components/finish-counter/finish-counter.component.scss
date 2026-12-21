@@ -1,3 +1,4 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/form-controls' as *;
 
@@ -150,10 +151,158 @@
   flex: 1 0 auto;
 }
 
+// ---- Strip density (MtgEngine#637) ------------------------------------------------------
+//
+// The counter on a tile's hover strip. The host is its own container, so the counter shapes
+// itself to the strip it is given, whatever the tile, zoom or text size:
+//
+//   from 14rem                     [✦ Foil      − 2 +]   name and glyph, stepper on the right
+//   from 124 px (140 px at 44 px)  [✦ − 9999 +]          the glyph alone; the group keeps the name
+//   from 108 px (124 px at 44 px)  [− 9999 +]            the count meets its buttons
+//   narrower                       + / n / − columns, side by side as the width allows
+//
+// Each owned row and the add row are one strip row: `--ctl-h` with its 1 px edge outside it,
+// so `−`, `+` and the add button are whole targets (36 px with a mouse, 44 px on touch). The
+// add row is one `+` whose menu (the app's tile menu) lists the finishes left to add. A count
+// steps its size down from the text setting towards `--type-min` until four digits, the most
+// a card holds, fit the room its row leaves it, `--fc-room` (2.9 em is "9999" in bold DejaVu
+// Sans, the widest system face).
+:host(.fc-strip) {
+  container-type: inline-size;
+  --fc-room: calc(100cqi - 2 * var(--ctl-h) - 2px - 1em - var(--tile-gap));
+
+  .fc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--tile-gap);
+  }
+
+  .fc-row {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    gap: var(--tile-gap);
+    min-height: 0;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .fc-label {
+    flex: none;
+    gap: var(--tile-gap);
+  }
+
+  // The glyph's slot is one width in every row, so the steppers share one left edge whether a
+  // row has a glyph (foil, etched) or not (regular).
+  .fc-glyph {
+    width: 1em;
+    text-align: center;
+  }
+
+  .fc-label:not(:has(.fc-glyph))::before {
+    content: '';
+    width: 1em;
+  }
+
+  .fc-stepper {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .fc-count {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    font-size: min(
+      calc(var(--ctl-font-size) * var(--text-scale, 1)),
+      max(var(--type-min), calc(var(--fc-room) / 2.9))
+    );
+  }
+
+  .fc-add-row {
+    flex: 1 1 100%;
+    padding-top: 0;
+  }
+
+  .fc-add-trigger {
+    @include ctl-button;
+    // The stepper's geometry: the edge outside the control height, so the row lines up.
+    box-sizing: content-box;
+    width: calc(100% - 2px);
+    height: var(--ctl-h);
+    min-height: 0;
+    padding: 0;
+  }
+}
+
+// Wide enough for the finish's name beside its glyph.
+@container (max-width: 13.99rem) {
+  :host(.fc-strip) .fc-name {
+    display: none;
+  }
+}
+
+// The glyph goes too, so a four-digit count still fits between − and +.
+:host(.fc-strip) {
+  @include tile-strip-upto(124px) {
+    --fc-room: calc(100cqi - 2 * var(--ctl-h) - 2px);
+
+    .fc-label {
+      display: none;
+    }
+  }
+
+  // Too narrow for − n + across: each finish is a column, + over its count over −.
+  @include tile-strip-upto(108px) {
+    --fc-room: var(--ctl-h);
+
+    .fc-row {
+      flex: none;
+      flex-direction: column;
+    }
+
+    .fc-stepper {
+      flex-direction: column-reverse;
+      flex: none;
+      width: var(--ctl-h);
+      height: auto;
+    }
+
+    .fc-btn {
+      height: var(--ctl-h);
+    }
+
+    .fc-dec {
+      border-right: 0;
+      border-top: 1px solid var(--ctl-border);
+      border-radius: 0 0 calc(var(--ctl-radius) - 1px) calc(var(--ctl-radius) - 1px);
+    }
+
+    .fc-inc {
+      border-left: 0;
+      border-bottom: 1px solid var(--ctl-border);
+      border-radius: calc(var(--ctl-radius) - 1px) calc(var(--ctl-radius) - 1px) 0 0;
+    }
+
+    .fc-count {
+      min-height: var(--ctl-h);
+    }
+
+    .fc-add-row {
+      flex: none;
+    }
+
+    .fc-add-trigger {
+      width: var(--ctl-h);
+    }
+  }
+}
+
 @media (forced-colors: active) {
   .fc-stepper,
   .fc-dec,
-  .fc-inc {
+  .fc-inc,
+  .fc-add-trigger {
     border-color: ButtonText;
   }
 }

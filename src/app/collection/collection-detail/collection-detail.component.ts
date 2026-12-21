@@ -56,7 +56,13 @@ import { CardGridFiltersComponent } from '../../components/card-grid-filters/car
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { CountTabComponent } from '../../components/count-tab/count-tab.component';
-import { FinishCounts, finishTotal } from '../../models/card-finishes';
+import {
+  FinishCounts,
+  addableFinishes,
+  finishTotal,
+  ownedFinishes,
+} from '../../models/card-finishes';
+import { CardFinish } from '../../models/collection.models';
 import { buildTypeLine } from '../../utils/card.utils';
 import { PrintingsService } from '../../services/printings.service';
 import {
@@ -71,7 +77,10 @@ import { CardLanguagesService } from '../../services/card-languages.service';
 import { CollectionPrintingOptions } from './collection-printing-options';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { FinishPipe } from '../../pipes/finish.pipe';
+import {
+  FinishChange,
+  FinishCounterComponent,
+} from '../../components/finish-counter/finish-counter.component';
 import { CollectionBulkToolsComponent } from '../../components/collection-bulk-tools/collection-bulk-tools.component';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
@@ -108,6 +117,11 @@ type PanelCopyContext = { scryfallId?: string | null; language: string };
 
 const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
 
+/** The registry's finish as the copies service names it: the registry's `nonfoil` is `normal`. */
+function copyFinish(finish: CardFinish): CopyFinish {
+  return finish === 'nonfoil' ? 'normal' : finish;
+}
+
 @Component({
   selector: 'app-collection-detail',
   standalone: true,
@@ -120,7 +134,7 @@ const NO_MEMBERS: ReadonlyMap<string, CollectionCardDto[]> = new Map();
     FormsModule,
     ManaCostComponent,
     OracleSymbolsPipe,
-    FinishPipe,
+    FinishCounterComponent,
     CollectionCardModalComponent,
     CollectionBulkToolsComponent,
     CollectionSelectBarComponent,
@@ -544,22 +558,17 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  onPanelDecrementNormal(oracleId: string, context?: PanelCopyContext): void {
-    this.panelDecrement(oracleId, 'normal', context);
-  }
-
-  onPanelDecrementFoil(oracleId: string, context?: PanelCopyContext): void {
-    this.panelDecrement(oracleId, 'foil', context);
-  }
-
-  /** The search panel names a card, and the printing and language when it knows them. */
-  private panelDecrement(oracleId: string, finish: CopyFinish, context?: PanelCopyContext): void {
-    this.collectionForOracle(oracleId).subscribe((col) => {
+  /** A `−` on the search panel's finish counter: one copy of the printing and language it shows. */
+  onPanelDecrement(event: PanelCopyContext & { oracleId: string; finish: CardFinish }): void {
+    this.collectionForOracle(event.oracleId).subscribe((col) => {
       if (!col) return;
-      const card = context
-        ? this.filterRules.ownedEntry(col.cards, oracleId, context.scryfallId, context.language)
-        : col.cards.find((c) => c.oracleId === oracleId);
-      if (card) this.copies.adjustCopies(this.collectionId, card, finish, -1);
+      const card = this.filterRules.ownedEntry(
+        col.cards,
+        event.oracleId,
+        event.scryfallId,
+        event.language,
+      );
+      if (card) this.copies.adjustCopies(this.collectionId, card, copyFinish(event.finish), -1);
     });
   }
 
@@ -862,6 +871,36 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   decrementFoil(card: CollectionCardDto): void {
     this.adjustCurrent(card, 'foil', -1);
   }
+
+  /** A press of a tile's finish counter (MtgEngine#637): the tile is a row the binder holds. */
+  changeTileFinish(card: CollectionCardDto, change: FinishChange): void {
+    this.adjustCurrent(card, copyFinish(change.finish), change.delta);
+  }
+
+  /** The finishes the tile's printing comes in, once its printings are loaded; else null. */
+  tileFinishes(card: CollectionCardDto): readonly CardFinish[] | null {
+    return this.tilePrintings.finishes(card, this.printings.cached(card.oracleId));
+  }
+
+  /**
+   * The strip's counter rows: one per owned finish, and the add row while a finish is left to
+   * add. The grid's stylesheet sizes the strip and Flip's ride from it.
+   */
+  stripCells(card: CollectionCardDto): number {
+    const finishes = this.tileFinishes(card);
+    const hit = this.stripMemo.get(card);
+    if (hit && hit.finishes === finishes) return hit.cells;
+    const cells =
+      ownedFinishes(card).length + (addableFinishes(card, finishes && { finishes }).length ? 1 : 0);
+    this.stripMemo.set(card, { finishes, cells });
+    return cells;
+  }
+
+  /** Rows are immutable: a row's cells hold until it or its printing's finishes change. */
+  private stripMemo = new WeakMap<
+    CollectionCardDto,
+    { finishes: readonly CardFinish[] | null; cells: number }
+  >();
 
   // ---- Display helpers ------------------------------------------
 

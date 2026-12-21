@@ -2,6 +2,7 @@ import { SelectMenuOption } from '../../components/select-menu/select-menu.compo
 import { CollectionCardDto, PrintingDto } from '../../models/card.models';
 import { printingOption, setCodeOption } from '../../utils/printing-options';
 import { finishTotal } from '../../models/card-finishes';
+import { CardFinish } from '../../models/collection.models';
 
 /** The tile and the quantity sheet offer only owned printings. */
 export class CollectionPrintingOptions {
@@ -49,6 +50,11 @@ export class CollectionPrintingOptions {
     return printing
       ? printingOption(printing, { value: row.id, suffix })
       : setCodeOption(row.id, row.cardDetails?.setCode, suffix);
+  }
+
+  /** The finishes the row's printing comes in (MtgEngine#633); null until its printings load. */
+  finishes(card: CollectionCardDto, printings: PrintingDto[] | null): readonly CardFinish[] | null {
+    return this.lookup(card, printings)?.finishes ?? null;
   }
 
   private lookup(
