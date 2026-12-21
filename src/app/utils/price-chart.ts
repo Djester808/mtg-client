@@ -213,8 +213,7 @@ export function buildPriceChart(
   const tSpan = tMax - tMin;
 
   // One day has no span, and is never drawn: `startsOn` puts a note in the plot's place.
-  const xAt = (iso: string): number =>
-    plot.x + ((new Date(iso).getTime() - tMin) / tSpan) * plot.w;
+  const xAt = (iso: string): number => plot.x + ((new Date(iso).getTime() - tMin) / tSpan) * plot.w;
   const yAt = (value: number): number => plot.y + plot.h - ((value - axisMin) / span) * plot.h;
 
   const buildSeries = (
