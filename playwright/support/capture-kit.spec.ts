@@ -308,15 +308,61 @@ test.describe('helpers', () => {
 
   test('noOverlappingText leaves out the part of a line a clipping box hides', async ({ page }) => {
     // A name cut by an ellipsis runs on under its neighbour in the DOM, but only the box is drawn.
-    const row = (box: string) => `
+    const row = (overflow: string) => `
       <main style="font: 20px/1 sans-serif">
-        <div style="display: flex"><span style="width: ${box}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap" title="A long name">A long name that is cut</span><span>menu</span></div>
+        <div style="display: flex"><span style="width: 60px; overflow: ${overflow}; text-overflow: ellipsis; white-space: nowrap" title="A long name">A long name that is cut</span><span>menu</span></div>
       </main>`;
-    await page.setContent(row('60px'));
+    await page.setContent(row('hidden'));
     await noOverlappingText(page, 'main');
     // Nothing clips: the same text runs under the neighbour and is named.
-    await page.setContent(row('60px').replace('overflow: hidden;', 'overflow: visible;'));
-    await expect(noOverlappingText(page, 'main')).rejects.toThrow(/overlaps/);
+    await page.setContent(row('visible'));
+    await expect(noOverlappingText(page, 'main')).rejects.toThrow(
+      /A long name that is cut\W+ overlaps \W+menu/,
+    );
+    // A second line under the box's bottom edge is hidden too, unless that axis is left visible.
+    const below = (overflow: string) => `
+      <main style="position: relative; font: 20px/1 sans-serif">
+        <div style="width: 300px; height: 20px; ${overflow}">First line<br>Hidden line</div>
+        <span style="position: absolute; top: 22px; left: 0">menu</span>
+      </main>`;
+    await page.setContent(below('overflow: hidden'));
+    await noOverlappingText(page, 'main');
+    await page.setContent(below('overflow-x: clip; overflow-y: visible'));
+    await expect(noOverlappingText(page, 'main')).rejects.toThrow(
+      /Hidden line\W+ overlaps \W+menu/,
+    );
+    // Positioned text is still clipped by the positioned box that holds it.
+    await page.setContent(`
+      <main style="position: relative; font: 20px/1 sans-serif">
+        <div style="position: relative; overflow: hidden; width: 60px; height: 20px">
+          <span style="position: absolute; top: 0; left: 0; white-space: nowrap">A long name that is cut</span></div>
+        <span style="position: absolute; top: 0; left: 100px">menu</span>
+      </main>`);
+    await noOverlappingText(page, 'main');
+  });
+
+  test('noOverlappingText still names text drawn past a box that does not clip it', async ({
+    page,
+  }) => {
+    const named = /A long name that is cut\W+ overlaps \W+menu/;
+    const at = (html: string) =>
+      page.setContent(`<main style="position: relative; font: 20px/1 sans-serif">${html}</main>`);
+    // The text's own box lets it run on; the clipping parent is wide enough to show it over the menu.
+    await at(`<div style="overflow: hidden; width: 300px; display: flex">
+        <span style="width: 60px; overflow: visible; white-space: nowrap">A long name that is cut</span><span>menu</span></div>`);
+    await expect(noOverlappingText(page, 'main')).rejects.toThrow(named);
+    // Positioned out of the clipping box: its containing block is outside it, so nothing is cut.
+    for (const position of ['absolute', 'fixed']) {
+      await at(`<div style="overflow: hidden; width: 60px; height: 20px">
+          <span style="position: ${position}; top: 0; left: 0; white-space: nowrap">A long name that is cut</span></div>
+        <span style="position: absolute; top: 0; left: 100px">menu</span>`);
+      await expect(noOverlappingText(page, 'main'), position).rejects.toThrow(named);
+    }
+    // A scaled clipping box clips at its drawn edge, not at its layout width.
+    await at(`<div style="overflow: hidden; width: 60px; transform: scale(3); transform-origin: 0 0">
+        <span style="font-size: 7px; white-space: nowrap">A long name that is cut</span></div>
+      <span style="position: absolute; top: 0; left: 100px">menu</span>`);
+    await expect(noOverlappingText(page, 'main')).rejects.toThrow(named);
   });
 
   test('routeFixtures with worstCase puts long, non-Latin and 0 / 1 / 1234 data on the lists and a double-faced card in the binder', async ({

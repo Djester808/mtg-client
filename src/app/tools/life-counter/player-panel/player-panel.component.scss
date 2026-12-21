@@ -113,23 +113,21 @@
   display: grid;
   grid-template-rows: auto 1fr auto;
   padding: 6px 8px 8px;
+  // The face's height decides whether the name may take a second line (.seat-name).
+  container: seat-face / size;
 }
 
 /*
  * The seat menu is drawn over the head's top right corner (MtgEngine#650), so the head keeps
- * its width free: the menu's box ($tap-min, 2px in from the face's edge), less the face's own
- * 8px padding, plus the gap a name keeps from its neighbour. The name sizes itself against what
- * is left (title-box) and, in one line, is cut with an ellipsis rather than wrapped: the panel
- * has a fixed height, and a second line pushes the life total into the counter chips below it
- * at 200% text on a phone held sideways. The whole name stays reachable: its tooltip, the
- * menu's accessible name, and the title of the sheet the menu opens.
+ * its width free: the menu's box ($tap-min, 2px in from the face's right edge), less the face's
+ * own 8px padding, plus the gap a name keeps from its neighbour.
  */
 .panel-head {
-  @include title-box;
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-inline-end: $tap-min + 2px - 8px + 4px;
+  min-width: 0;
+  padding-right: $tap-min + 2px - 8px + 4px;
 }
 
 .seat-name {
@@ -142,6 +140,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+
+  /*
+   * A name the reader typed wraps between words before it is cut (title-box). The panel has a
+   * fixed height, though, and a second line pushes the life total into the counter chips when
+   * the face is short (a phone held sideways at 160% text and up, or five seats and more
+   * there). So the name takes a second line only while the face's content box (the query
+   * measures inside the padding) holds the life total, a 4px gap and, in `rem` (which follows
+   * the reader's text setting), two name lines (1.1rem each) and the chip row (under 1.3rem); it
+   * is cut on its last line after that. The whole name stays reachable: its tooltip, the menu's
+   * accessible name, and the title of the sheet the menu opens.
+   */
+  @container seat-face (min-height: calc(clamp(34px, 9vmin, 76px) + 4px + 3.5rem)) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
 }
 
 .seat-account {

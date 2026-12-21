@@ -2,6 +2,7 @@ import {
   capture,
   expect,
   fonts,
+  noCutText,
   noHorizontalScroll,
   noOverlappingText,
   openRoute,
@@ -97,13 +98,14 @@ test('a seat name never runs under its seat menu, in 2 and 4 seats, Face across 
   expect(failures.join('\n\n')).toBe('');
 });
 
-test('a name cut with an ellipsis is still read in full: tooltip, menu name and sheet title', async ({
+test('a long name takes a second line where the face has the height for it, and keeps to one where it does not', async ({
   page,
   context,
 }, info) => {
-  test.skip(info.project.name !== 'se-375', 'the names do not depend on the device');
+  test.skip(info.project.name !== 'se-375', 'the sizes are set here');
   await openRoute(page, context, LIFE_COUNTER);
   await fonts(page, 'dejavu');
+  await page.getByRole('radio', { name: '4', exact: true }).click();
   await page.getByRole('button', { name: 'Start' }).click();
   const [name] = WORST_CASE.seatNames;
   await page
@@ -113,14 +115,64 @@ test('a name cut with an ellipsis is still read in full: tooltip, menu name and 
   await page.getByRole('tab', { name: 'Seat' }).click();
   await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const lines = () =>
+    page
+      .locator(`${panel(1)} .seat-name`)
+      .evaluate((el) =>
+        Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+      );
+
+  // Measured faces (DejaVu): 266 px at 375 x 667, 190 px at 320 x 568, 120 px sideways.
+  for (const [size, scale, expected] of [
+    [{ width: 375, height: 667 }, 1, 2],
+    [{ width: 320, height: 568 }, 2, 2],
+    [{ width: 667, height: 375 }, 1, 2],
+    [{ width: 667, height: 375 }, 1.6, 1],
+    [{ width: 667, height: 375 }, 2, 1],
+  ] as const) {
+    await resize(page, size);
+    await textScale(page, scale);
+    expect(
+      await lines(),
+      `lines of the name at ${size.width} x ${size.height}, ${scale * 100}%`,
+    ).toBe(expected);
+  }
+});
+
+test('a name cut with an ellipsis is still read in full: tooltip, menu name and sheet title', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'the names do not depend on the device');
+  await openRoute(page, context, LIFE_COUNTER);
+  await fonts(page, 'dejavu');
+  await page.getByRole('button', { name: 'Start' }).click();
   await textScale(page, 2);
   await resize(page, { width: 320, height: 667 });
 
-  const shown = page.locator(`${panel(1)} .seat-name`);
-  const cut = await shown.evaluate((el) => el.scrollWidth > el.clientWidth);
-  expect(cut, 'the name is cut here, so the rest of the test means something').toBe(true);
-  await expect(shown).toHaveAttribute('title', name);
-  const menu = page.getByRole('button', { name: `Options for ${name}` });
-  await menu.click();
-  await expect(page.getByRole('dialog').getByRole('heading', { name })).toBeVisible();
+  // A finger has no tooltip: the sheet the menu opens is where a phone reads the whole name, so
+  // its title must show all of it, the one long word included.
+  for (const [i, name] of WORST_CASE.seatNames.entries()) {
+    await page
+      .getByRole('button', { name: /^Options for / })
+      .nth(i)
+      .click();
+    await page.getByRole('tab', { name: 'Seat' }).click();
+    await page.getByLabel('Name').fill(name);
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const shown = page.locator(`${panel(i + 1)} .seat-name`);
+    const cut = await shown.evaluate(
+      (el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+    );
+    expect(cut, `"${name}" is cut here, so the rest of the test means something`).toBe(true);
+    await expect(shown).toHaveAttribute('title', name);
+    await page.getByRole('button', { name: `Options for ${name}` }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByRole('heading', { name })).toBeVisible();
+    await noCutText(page, '.sheet-header', { where: `the sheet title for "${name}"` });
+    await sheet.getByRole('button', { name: 'Close' }).click();
+  }
 });

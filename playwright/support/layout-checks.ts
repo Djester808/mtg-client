@@ -83,6 +83,8 @@ interface TextLine {
   right: number;
   top: number;
   bottom: number;
+  /** The whole line's height, before a clipping box cut it: the overlap threshold's measure. */
+  height: number;
 }
 
 /** What the page reports: the cut text, and every drawn line for the overlap check. */
@@ -140,11 +142,31 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         r.left < from - 0.5 || r.right > to + 0.5;
 
       // The boxes between the text and the scope that clip what runs past them (an ellipsis is
-      // only paint: the text's own box still runs on past the clipping box).
+      // only paint: the text's own box still runs on past the clipping box). A box clips a
+      // positioned descendant only when it is that descendant's containing block or holds it:
+      // text positioned out of a box (`absolute` past a static box, `fixed` past any box without
+      // a transform, filter or containment) is drawn past its edge.
+      const holdsFixed = (s: CSSStyleDeclaration) =>
+        s.transform !== 'none' ||
+        s.perspective !== 'none' ||
+        s.filter !== 'none' ||
+        s.backdropFilter !== 'none' ||
+        s.containerType !== 'normal' ||
+        /layout|paint|strict|content/.test(s.contain) ||
+        /transform|perspective|filter/.test(s.willChange);
       const clipsOf = (el: HTMLElement) => {
         const clips: HTMLElement[] = [];
-        for (let a: HTMLElement | null = el; a && a !== host; a = a.parentElement)
-          if (getComputedStyle(a).overflowX !== 'visible') clips.push(a);
+        let escaping: '' | 'absolute' | 'fixed' = '';
+        for (let a: HTMLElement | null = el; a && a !== host; a = a.parentElement) {
+          const s = getComputedStyle(a);
+          if (
+            (escaping === 'absolute' && (s.position !== 'static' || holdsFixed(s))) ||
+            (escaping === 'fixed' && holdsFixed(s))
+          )
+            escaping = '';
+          if (!escaping && s.overflowX !== 'visible') clips.push(a);
+          if (s.position === 'absolute' || s.position === 'fixed') escaping = s.position;
+        }
         return clips;
       };
 
@@ -156,23 +178,21 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         const clips = clipsOf(node.parentElement!);
         for (const r of Array.from(range.getClientRects()).filter((x) => x.width > 0.5)) {
           // Only what is drawn can overlap: the part of a line a clipping box hides (past an
-          // ellipsis) is not on screen, so it is cut to the box before the lines are paired.
-          let drawnLeft = r.left;
-          let drawnRight = r.right;
+          // ellipsis) is not on screen, so it is cut to the box before the lines are paired. The
+          // box is taken as drawn (its border box on screen), so a scaled or turned box clips
+          // where it is painted, and a border is kept in: the check errs towards an overlap.
+          const drawn = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
           for (const a of clips) {
-            const inner = a.getBoundingClientRect().left + a.clientLeft;
-            drawnLeft = Math.max(drawnLeft, inner);
-            drawnRight = Math.min(drawnRight, inner + a.clientWidth);
+            const c = a.getBoundingClientRect();
+            drawn.left = Math.max(drawn.left, c.left);
+            drawn.right = Math.min(drawn.right, c.right);
+            // `overflow-x: clip` may leave the other axis visible.
+            if (getComputedStyle(a).overflowY === 'visible') continue;
+            drawn.top = Math.max(drawn.top, c.top);
+            drawn.bottom = Math.min(drawn.bottom, c.bottom);
           }
-          if (drawnRight - drawnLeft > 0.5)
-            lines.push({
-              node: index,
-              text,
-              left: drawnLeft,
-              right: drawnRight,
-              top: r.top,
-              bottom: r.bottom,
-            });
+          if (drawn.right - drawn.left > 0.5 && drawn.bottom - drawn.top > 0.5)
+            lines.push({ node: index, text, ...drawn, height: r.height });
           if (outside(r, left, right))
             cut.add(`"${text}" ${Math.round(r.left)}..${Math.round(r.right)} runs past the edge`);
           for (const a of clips) {
@@ -231,7 +251,7 @@ function overlapsOf(lines: TextLine[]): string[] {
       if (a.node === b.node) continue;
       const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
       const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      if (w > 1 && h > Math.min(a.bottom - a.top, b.bottom - b.top) / 4)
+      if (w > 1 && h > Math.min(a.height, b.height) / 4)
         overlaps.push(`"${a.text}" overlaps "${b.text}" by ${Math.round(w)} x ${Math.round(h)}`);
     }
   });
