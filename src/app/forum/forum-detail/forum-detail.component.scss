@@ -166,8 +166,11 @@ $fd-page-width: 1300px;
   opacity: 0.85;
 }
 
+// At 320 px with 200% text the format label and the colour pips are wider than the column: the
+// pips wrap under the label rather than run 21 px past the gutter to the screen's edge.
 .header-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-bottom: 8px;
@@ -236,13 +239,10 @@ $fd-page-width: 1300px;
   margin-top: 12px;
   flex-wrap: wrap;
 
+  // Copy already shrinks (flex's initial `0 1 auto`) and may go narrower than its label
+  // (`min-width: 0` from ctl-wrap), and the menu's host is `flex: none`: only the wrap changes.
   &:has(> .post-menu) {
     flex-wrap: nowrap;
-
-    > .copy-deck-btn {
-      flex: 0 1 auto;
-      min-width: 0;
-    }
   }
 }
 

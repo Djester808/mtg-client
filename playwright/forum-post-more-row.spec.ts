@@ -5,6 +5,7 @@ import {
   expect,
   fonts,
   noClippedControls,
+  noCutText,
   noHorizontalScroll,
   noOverlappingText,
   openRoute,
@@ -30,12 +31,13 @@ async function onOneRow(page: Page, { where }: SweepStep): Promise<void> {
   const header = await page.locator('.detail-header').boundingBox();
   expect(copy, `Copy to My Decks at ${where}`).not.toBeNull();
   expect(more, `More at ${where}`).not.toBeNull();
-  const copyMiddle = copy!.y + copy!.height / 2;
-  // One row: More's box crosses Copy's middle line, so it is beside Copy and not under it.
-  expect(more!.y, `More starts above Copy's middle at ${where}`).toBeLessThan(copyMiddle);
-  expect(more!.y + more!.height, `More ends below Copy's middle at ${where}`).toBeGreaterThan(
-    copyMiddle,
-  );
+  // One row: More sits beside Copy, centred on it (the same top while Copy is one line tall,
+  // centred on its two lines once the label wraps), and not under it.
+  expect(
+    Math.abs(more!.y + more!.height / 2 - (copy!.y + copy!.height / 2)),
+    `More centred on Copy's row at ${where}`,
+  ).toBeLessThanOrEqual(1);
+  expect(more!.x, `More after Copy at ${where}`).toBeGreaterThan(copy!.x + copy!.width);
   // The tap target keeps its floor.
   expect(more!.width, `More width at ${where}`).toBeGreaterThanOrEqual(44);
   expect(more!.height, `More height at ${where}`).toBeGreaterThanOrEqual(44);
@@ -44,6 +46,15 @@ async function onOneRow(page: Page, { where }: SweepStep): Promise<void> {
     header!.x + header!.width,
   );
   expect(copy!.x, `Copy inside the header at ${where}`).toBeGreaterThanOrEqual(header!.x);
+  // The colour pips stay inside the text column, short of the 24 px gutter.
+  const column = await page.locator('.detail-header .header-text').boundingBox();
+  for (const pip of await page.locator('.header-pips .ms').all()) {
+    const box = await pip.boundingBox();
+    expect(box!.x + box!.width, `pip inside the column at ${where}`).toBeLessThanOrEqual(
+      column!.x + column!.width + 0.5,
+    );
+  }
+  await noCutText(page, SCOPE, { where });
   await noClippedControls(page, SCOPE, { where });
   await noOverlappingText(page, SCOPE, { where });
   await noHorizontalScroll(page, where);
