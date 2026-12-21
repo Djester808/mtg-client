@@ -48,6 +48,14 @@ function scrollTo(el: HTMLElement, left: number) {
   el.dispatchEvent(new Event('scroll'));
 }
 
+/**
+ * Focus landing on an element, as the directive hears it. Dispatched rather than `focus()`: a
+ * runner window without the system focus (Stryker's parallel browsers) fires no focus events.
+ */
+function focusIn(el: HTMLElement) {
+  el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+}
+
 describe('ScrollEdgesDirective', () => {
   beforeEach(() => TestBed.configureTestingModule({ imports: [HostComponent] }));
 
@@ -218,9 +226,8 @@ describe('ScrollEdgesDirective', () => {
       // The deck's free board and the card modal's name pan too, and never asked.
       const { el, directive } = strip();
       const wide = el.lastElementChild as HTMLElement;
-      wide.tabIndex = 0;
 
-      wide.focus();
+      focusIn(wide);
 
       expect(el.scrollLeft).toBe(0);
       directive.ngOnDestroy();
@@ -230,11 +237,10 @@ describe('ScrollEdgesDirective', () => {
     it('stops following focus once destroyed', () => {
       const { el, directive } = strip();
       const wide = el.lastElementChild as HTMLElement;
-      wide.tabIndex = 0;
       directive.scrollEdgesFollowFocus = true;
       directive.ngOnDestroy();
 
-      wide.focus();
+      focusIn(wide);
 
       expect(el.scrollLeft).toBe(0);
       el.remove();
@@ -306,7 +312,7 @@ describe('ScrollEdgesDirective', () => {
     it('centres a half-shown chip that focus lands on', async () => {
       const { el, buttons, done } = await chips({ follow: true });
 
-      buttons[1].focus();
+      focusIn(buttons[1]);
 
       expect(el.scrollLeft).withContext('panned').toBeGreaterThan(0);
       expect(offCentre(el, buttons[1])).toBeCloseTo(0, 0);
@@ -320,7 +326,7 @@ describe('ScrollEdgesDirective', () => {
       (fixture.nativeElement as HTMLElement).style.cssText =
         'display: block; transform: scale(0.5); transform-origin: 0 0';
 
-      buttons[2].focus();
+      focusIn(buttons[2]);
 
       // Chip 2 spans 160-240 of the strip's own 120 px window: centred, it sits at 140.
       expect(el.scrollLeft).toBeCloseTo(140, 0);
@@ -330,7 +336,7 @@ describe('ScrollEdgesDirective', () => {
     it('leaves the strip where it is on focus unless asked to follow it', async () => {
       const { el, buttons, done } = await chips({ follow: false });
 
-      buttons[1].focus();
+      focusIn(buttons[1]);
 
       expect(el.scrollLeft).toBe(0);
       done();

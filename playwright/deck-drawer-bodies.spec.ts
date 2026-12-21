@@ -215,10 +215,18 @@ interface PoolCard {
   cardId: string;
   oracleId: string;
   name: string;
+  imageUriArtCrop?: string;
 }
 
 function pool() {
   const [, ...cards] = commanderDeck().cards;
+  // Scryfall's own art for each card, so a capture shows the real list rather than broken images
+  // (the deck fixture's art URLs are placeholders).
+  const art: Record<string, string> = {
+    'Spellstutter Sprite': `${ART}/3/8/3899605d-2203-4ab6-9ff5-69490382eea4.jpg?1783939994`,
+    Island: `${ART}/9/4/947702ca-d065-4368-9f26-f859d4642cb6.jpg?1783909424`,
+    [LAND.name]: LAND.art,
+  };
   const details: PoolCard[] = cards.map((c: { cardDetails: PoolCard }) => c.cardDetails);
   details.push({
     ...details[details.length - 1],
@@ -226,6 +234,7 @@ function pool() {
     cardId: LAND.scryfallId,
     name: LAND.name,
   });
+  for (const card of details) card.imageUriArtCrop = art[card.name];
   return {
     total: details.length,
     cards: details.map((card) => ({
