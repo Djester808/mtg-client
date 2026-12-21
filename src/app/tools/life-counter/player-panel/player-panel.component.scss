@@ -92,8 +92,10 @@ $life-fit: min(100cqh, calc((100cqw - 2 * #{$hint-room}) / 1.9));
   // Never taller than the block it sits in (it would reach the name above), never under the floor.
   font-size: max($floor, min($hint-size, 100cqh));
   line-height: 1;
+  // A graphic needed to understand the control (WCAG 1.4.11, 3:1), so no `opacity` here: it
+  // took the hint to 2.36:1 on a resting panel and 1.5:1 on an Out seat or over a light
+  // backdrop (MtgEngine#683).
   color: var(--text-dim);
-  opacity: 0.5;
 }
 
 /*
@@ -113,15 +115,27 @@ $life-fit: min(100cqh, calc((100cqw - 2 * #{$hint-room}) / 1.9));
 
 .hint-down {
   left: 2px;
+  transform-origin: left bottom;
 }
 
 .hint-up {
   right: 2px;
+  transform-origin: right bottom;
 }
 
 .tap-down:active ~ .panel-face .hint-down,
 .tap-up:active ~ .panel-face .hint-up {
-  opacity: 1;
+  color: var(--text-primary);
+  // Size as well as colour: forced colours draw both hints in one colour, and a pressed hint
+  // that looks like a resting one says nothing about which half is counting. It grows from the
+  // corner it is anchored in, so it reaches no nearer the name above it than the block's top
+  // edge, and it is a state, not a transition: reduced motion has nothing to remove.
+  transform: scale(1.25);
+}
+
+// An Out seat's face is drawn at 0.62 opacity (see .is-out .panel-face), which takes --text-dim
+// to 2.6:1 over a light backdrop. The hints still count life there, so they take the brighter grey.
+.is-out .tap-hint {
   color: var(--text-primary);
 }
 
