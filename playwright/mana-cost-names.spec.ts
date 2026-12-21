@@ -149,10 +149,9 @@ test('a commander’s page reads every cost once, as words, in its links and its
   await page.getByRole('button', { name: 'Get AI Recommendations' }).click();
   await expect(page.locator('.suggest-card')).toBeVisible();
   await expect(page.locator('.similar-card')).toHaveCount(2);
-  for (const part of ['hero-info', 'suggestions', 'card-list', 'decks-section'])
-    await capture(page, part, page.locator(`.cd-${part}`));
-  for (const chart of await page.locator('.chart-card').all())
-    await capture(page, (await chart.locator('h3').innerText()).trim(), chart);
+  for (const part of ['cd-hero-content', 'cd-suggestions', 'charts-row', 'similar-grid'])
+    await capture(page, part, page.locator(`.${part}`));
+  await capture(page, 'cd-card-list', page.locator('.cd-card-list'));
 
   await expect(page.locator('.cd-mana-icons')).toMatchAriaSnapshot(
     `- img "green, white, blue, black"`,
