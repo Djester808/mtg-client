@@ -35,7 +35,7 @@ describe('PieChartComponent', () => {
     });
 
   it('keeps a word in one piece, its share dropping under it where both do not fit a line', () => {
-    host.style.width = '100px';
+    // 120 px has room for the word (90 px in DejaVu Sans, 75 in Segoe UI) but not for the share too.
     const el = draw('Planeswalkers');
     const label = el.querySelector('.pc-label')!.getBoundingClientRect();
     const share = el.querySelector('.pc-pct')!.getBoundingClientRect();
