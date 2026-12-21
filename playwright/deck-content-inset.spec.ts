@@ -5,8 +5,10 @@ import {
   fonts,
   noHorizontalScroll,
   openRoute,
+  resize,
   routeFixtures,
   settle,
+  settleLayout,
   sweep,
   test,
 } from './support/kit';
@@ -167,14 +169,60 @@ for (const view of VIEWS) {
         await noHorizontalScroll(page, `${view.name} at ${where}`);
         // The board pans inside its own scroll box, which the page-level check above does not
         // see: on master the bands' -24 px bleed made list view's board 48 px wider than its
-        // box, so it scrolled sideways and faded its right edge (`can-scroll-right`). The fade
-        // class itself is not asserted: it can outlive a resize (MtgEngine#642).
-        const pan = await page.evaluate(() => {
-          const area = document.querySelector<HTMLElement>('app-deck-detail .groups-area')!;
-          return area.scrollWidth - area.clientWidth;
-        });
-        expect.soft(pan, `${view.name} at ${where}: px the board pans sideways`).toBe(0);
+        // box, so it scrolled sideways and faded its right edge (`can-scroll-right`).
+        const board = await boardEdges(page);
+        expect.soft(board.pan, `${view.name} at ${where}: px the board pans sideways`).toBe(0);
+        expect
+          .soft(board.fade, `${view.name} at ${where}: the fade classes match the overflow`)
+          .toEqual(board.overflow);
       },
     });
   });
 }
+
+/**
+ * The board's real overflow and the fade classes `appScrollEdges` put on it. The directive's
+ * own 2 px slack is the same here, so a fractional scrollLeft at an end is not a mismatch.
+ */
+function boardEdges(page: Page) {
+  return page.evaluate(() => {
+    const area = document.querySelector<HTMLElement>('app-deck-detail .groups-area')!;
+    return {
+      pan: area.scrollWidth - area.clientWidth,
+      overflow: {
+        left: area.scrollLeft > 2,
+        right: area.scrollLeft + area.clientWidth < area.scrollWidth - 2,
+      },
+      fade: {
+        left: area.classList.contains('can-scroll-left'),
+        right: area.classList.contains('can-scroll-right'),
+      },
+    };
+  });
+}
+
+// MtgEngine#642: the board's fade class outlived a resize. The page opens at 1920 px, where
+// the visual view's columns overflow nothing, then goes down to 320 and back; the class has to
+// follow the real overflow after each step, not the geometry of the step before.
+test('deck visual: the board fade classes follow its overflow through resizes', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, VIEWS[2]);
+  const steps = [
+    { width: 1920, height: 800 },
+    { width: 320, height: 800 },
+    { width: 1920, height: 800 },
+    { width: 375, height: 667 },
+    { width: 1280, height: 800 },
+    { width: 320, height: 800 },
+  ];
+  for (const size of steps) {
+    await resize(page, size);
+    await settleLayout(page);
+    const board = await boardEdges(page);
+    expect
+      .soft(board.fade, `${size.width} x ${size.height}: scrollWidth - clientWidth = ${board.pan}`)
+      .toEqual(board.overflow);
+  }
+});

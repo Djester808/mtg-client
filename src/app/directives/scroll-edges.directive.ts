@@ -24,7 +24,7 @@ export class ScrollEdgesDirective implements OnDestroy {
   private readonly renderer = inject(Renderer2);
 
   private onScroll = () => this.update();
-  private ro?: ResizeObserver;
+  private readonly observers: Array<ResizeObserver | MutationObserver> = [];
   private left = false;
   private right = false;
 
@@ -35,10 +35,33 @@ export class ScrollEdgesDirective implements OnDestroy {
       // The content is not its final width on first paint — card art and web fonts land
       // after — and a scroller only becomes scrollable once it is. Measuring once would
       // fade against a geometry that no longer exists a frame later.
+      //
+      // Every child is watched, not just the first, and the set is kept in step with the
+      // host's children: a directive is created before Angular appends the host's content, so
+      // at construction there is nothing to watch yet, and a later child can be the one that
+      // gives the overflow. Watching only the host and the first child left `can-scroll-right`
+      // on after the content shrank (MtgEngine#642).
       if (typeof ResizeObserver !== 'undefined') {
-        this.ro = new ResizeObserver(() => this.update());
-        this.ro.observe(this.host);
-        if (this.host.firstElementChild) this.ro.observe(this.host.firstElementChild);
+        const ro = new ResizeObserver((entries) => {
+          // A child that has left reports its size of zero once, and that report is all it
+          // is still needed for: an observer holds on to what it watches, so without this a
+          // view switch would keep the whole replaced board alive until the page closes.
+          for (const { target } of entries)
+            if (target !== this.host && target.parentNode !== this.host) ro.unobserve(target);
+          this.update();
+        });
+        // Observing an element twice is a no-op, so this can run over the whole child list.
+        const watchChildren = () => {
+          for (const child of Array.from(this.host.children)) ro.observe(child);
+        };
+        ro.observe(this.host);
+        watchChildren();
+        // No measure here: a child that joins reports its size when first observed, and one
+        // that leaves reports a size of zero (and is let go), so the resize observer already
+        // calls update().
+        const mo = new MutationObserver(watchChildren);
+        mo.observe(this.host, { childList: true });
+        this.observers.push(ro, mo);
       }
       this.update();
     });
@@ -46,7 +69,7 @@ export class ScrollEdgesDirective implements OnDestroy {
 
   ngOnDestroy(): void {
     this.host.removeEventListener('scroll', this.onScroll);
-    this.ro?.disconnect();
+    for (const observer of this.observers) observer.disconnect();
   }
 
   private update(): void {
