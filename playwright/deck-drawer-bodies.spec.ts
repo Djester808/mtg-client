@@ -203,3 +203,233 @@ test('suggestions drawer: Generate and the focus field are a whole control, 44 p
     expect(box.width, `${name} width`).toBeGreaterThanOrEqual(control);
   }
 });
+
+// ---- Show more: the filter chips (MtgEngine#680) ----------------------------------------------
+//
+// The pool dialog's type, mana value, sort and Clear chips were 19 px tall with 9-10 px text on a
+// phone and with a mouse. They are controls: 44 px with a finger, 36 with a mouse, text at the
+// 12 px floor, and the chosen chip's label readable on its fill.
+
+/** The fixture deck's cards and the drawer's land, as the pool the server would page. */
+interface PoolCard {
+  cardId: string;
+  oracleId: string;
+  name: string;
+}
+
+function pool() {
+  const [, ...cards] = commanderDeck().cards;
+  const details: PoolCard[] = cards.map((c: { cardDetails: PoolCard }) => c.cardDetails);
+  details.push({
+    ...details[details.length - 1],
+    ...LAND,
+    cardId: LAND.scryfallId,
+    name: LAND.name,
+  });
+  return {
+    total: details.length,
+    cards: details.map((card) => ({
+      card,
+      scryfallId: card.cardId,
+      setCode: 'dsk',
+      setName: 'Duskmourn: House of Horror',
+      score: null,
+    })),
+  };
+}
+
+/** The suggestions drawer, generated, with Show more open on its first list. */
+async function openShowMore(page: Page, context: BrowserContext) {
+  const [, sprite] = commanderDeck().cards;
+  const suggested = {
+    name: sprite.cardDetails.name,
+    reason: 'Counters a cheap spell on the turn it is cast.',
+    score: 82,
+    scryfallId: sprite.cardDetails.cardId,
+    card: sprite.cardDetails,
+  };
+  const lists = { latestSet: [suggested], topSynergy: [suggested], gameChangers: [suggested] };
+  await page.route('**/api/decks/suggestions/stream', (r) =>
+    r.fulfill({
+      contentType: 'text/event-stream',
+      body: `event: final\ndata: ${JSON.stringify(lists)}\n\n`,
+    }),
+  );
+  await page.route('**/api/cards/candidates*', (r) => r.fulfill(json(pool())));
+  await page.route('**/api/decks/synergy/batch', (r) =>
+    r.fulfill(
+      json(
+        pool().cards.map((c) => ({
+          oracleId: c.card.oracleId,
+          score: 74,
+        })),
+      ),
+    ),
+  );
+  await openDrawer(page, context, DRAWERS[1]);
+  await page.locator('.sugg-generate-btn').click();
+  await page.locator('.sugg-more-btn').first().click();
+  await expect(page.locator('.sugg-more-modal .sugg-card').first()).toBeVisible();
+  // A chosen type puts the Clear chip on the row, so every kind of chip is measured.
+  await page.locator('.sugg-more-modal .sugg-chip', { hasText: 'Creature' }).click();
+  await expect(page.locator('.sugg-more-modal .sugg-chip--clear')).toBeVisible();
+  await settle(page);
+}
+
+/** Every chip's box and type size, and the chosen chips' label contrast on their fill. */
+async function measureChips(page: Page) {
+  return page.locator('.sugg-more-modal').evaluate((modal) => {
+    const channel = (v: number) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const rgba = (css: string) => {
+      const [r, g, b, a = 1] = css.match(/[\d.]+/g)!.map(Number);
+      return [r, g, b, a];
+    };
+    const luminance = ([r, g, b]: number[]) =>
+      0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    // The fill as drawn: each translucent layer laid over the boxes behind it, down to the
+    // first opaque one (a chosen chip was an 18 % accent tint over the dialog).
+    const fillOf = (el: Element | null): number[] => {
+      if (!el) return [0, 0, 0];
+      const [r, g, b, a] = rgba(getComputedStyle(el).backgroundColor);
+      if (a >= 1) return [r, g, b];
+      const [br, bg, bb] = fillOf(el.parentElement);
+      return [r * a + br * (1 - a), g * a + bg * (1 - a), b * a + bb * (1 - a)];
+    };
+    const contrast = (el: HTMLElement) => {
+      const fill = fillOf(el);
+      const [r, g, b, a] = rgba(getComputedStyle(el).color);
+      const ink = [r * a + fill[0] * (1 - a), g * a + fill[1] * (1 - a), b * a + fill[2] * (1 - a)];
+      const [hi, lo] = [luminance(ink), luminance(fill)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const chips = Array.from(modal.querySelectorAll<HTMLElement>('.sugg-chip')).map((el) => {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const chosen =
+        el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true';
+      return {
+        label: el.textContent!.trim(),
+        width: box.width,
+        height: box.height,
+        font: parseFloat(style.fontSize),
+        contrast: chosen ? contrast(el) : null,
+        // The label runs past its own chip (the rows are skipped by the shared cut checks).
+        cut: el.scrollWidth > el.clientWidth + 1,
+        // The row it pans in cuts its top or bottom off (a squeezed scroller clips, it does not
+        // shrink the chip, so the chip's own box still reads 44).
+        squeezed: (() => {
+          const row = el.closest('.sugg-more-filters')!.getBoundingClientRect();
+          return box.top < row.top - 0.5 || box.bottom > row.bottom + 0.5;
+        })(),
+      };
+    });
+    // Every drawn word in the two filter rows: chips, the MV and Sort captions, the Clear glyph.
+    const smallest = Array.from(modal.querySelectorAll<HTMLElement>('.sugg-more-filters *'))
+      .filter((el) =>
+        Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent!.trim()),
+      )
+      .map((el) => ({
+        text: el.textContent!.trim(),
+        font: parseFloat(getComputedStyle(el).fontSize),
+      }))
+      .sort((a, b) => a.font - b.font)[0];
+    // How many lines each filter row draws its chips on, and how tall the list under them is.
+    const lines = Array.from(modal.querySelectorAll('.sugg-more-filters')).map(
+      (row) =>
+        new Set(
+          Array.from(row.querySelectorAll('.sugg-chip')).map((c) =>
+            Math.round(c.getBoundingClientRect().top),
+          ),
+        ).size,
+    );
+    const list = modal.querySelector('.sugg-more-list')!.getBoundingClientRect().height;
+    // Whether any row has chips scrolled out of view.
+    const pans = Array.from(modal.querySelectorAll('.sugg-more-filters')).some(
+      (row) => row.scrollWidth > row.clientWidth + 1,
+    );
+    return { chips, smallest, lines, list, pans };
+  });
+}
+
+/** The phone floor, the SE, the SE on its side, and desktop. */
+const MORE_WIDTHS: Record<string, (number | { width: number; height: number })[]> = {
+  'se-375': [320, 375, { width: 667, height: 375 }],
+  'desktop-1280': [1280],
+};
+
+test('Show more: every filter chip is a whole control with text at the 12 px floor, each row one panning line, at 100, 160 and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  const widths = MORE_WIDTHS[info.project.name];
+  test.skip(!widths, 'the phone floor, the SE, the SE on its side and desktop');
+  await openShowMore(page, context);
+  const control = info.project.use.hasTouch ? 44 : 36;
+  // The text floor scales with the reader's text size; the tolerance is float noise (12 x 1.6).
+  const below = (font: number, scale: number) => font < 12 * scale - 0.01;
+  const failures: string[] = [];
+  await sweep(page, {
+    widths,
+    scales: [1, 1.6, 2],
+    each: async ({ width, height, scale = 1, where }) => {
+      await capture(page, `sugg-more-chips-${width}x${height}-x${scale}`);
+      const { chips, smallest, lines, list, pans } = await measureChips(page);
+      // A mouse has no swipe: at desktop and normal text every chip is in view.
+      if (width === 1280 && scale === 1 && pans)
+        failures.push(`${where}: a filter row pans at normal text on desktop`);
+      // Wrapped, the chips took seven lines at 375 px, left "5+" and Clear alone on a line and,
+      // at 200 % text, pushed the list out of the dialog. Each row is one line that pans.
+      if (lines.some((n) => n !== 1))
+        failures.push(`${where}: the filter rows draw on ${lines.join(' and ')} lines, not 1 each`);
+      // The list keeps at least a control's height: 87 px at 667 x 375 and 200 % text, where
+      // the header and the search field take the rest of a 375 px screen.
+      if (list < control)
+        failures.push(`${where}: the list under the filters is ${list.toFixed(0)} px tall`);
+      for (const chip of chips) {
+        if (chip.cut) failures.push(`${where}: "${chip.label}" runs past its chip`);
+        if (chip.squeezed) failures.push(`${where}: "${chip.label}" is cut by its row`);
+        if (Math.round(chip.height) < control)
+          failures.push(
+            `${where}: "${chip.label}" is ${chip.height.toFixed(1)} px tall, under ${control}`,
+          );
+        if (Math.round(chip.width) < control)
+          failures.push(
+            `${where}: "${chip.label}" is ${chip.width.toFixed(1)} px wide, under ${control}`,
+          );
+        if (below(chip.font, scale))
+          failures.push(`${where}: "${chip.label}" text is ${chip.font} px, under ${12 * scale}`);
+        if (chip.contrast !== null && chip.contrast < 4.5)
+          failures.push(
+            `${where}: chosen "${chip.label}" reads ${chip.contrast.toFixed(2)}:1, under 4.5:1`,
+          );
+      }
+      if (below(smallest.font, scale))
+        failures.push(
+          `${where}: "${smallest.text}" in the filter rows is ${smallest.font} px, under ${12 * scale}`,
+        );
+      for (const check of [
+        // The rows pan on purpose, so a chip scrolled past the edge is not cut; the list is
+        // content, and the search field's placeholder is MtgEngine#608.
+        () => noClippedControls(page, '.sugg-more-modal', { where, skip: ['.sugg-more-filters'] }),
+        () =>
+          noCutText(page, '.sugg-more-modal', {
+            where,
+            skip: ['.sugg-more-filters', '.sugg-more-list', '.sugg-more-search'],
+          }),
+        () => noOverlappingText(page, '.sugg-more-modal', { where }),
+      ])
+        await check().catch((e: Error) => failures.push(e.message));
+    },
+  });
+  // The three kinds of chosen chip were all measured: a type, a mana value and a sort.
+  const { chips } = await measureChips(page);
+  expect(chips.filter((c) => c.contrast !== null).map((c) => c.label)).toEqual([
+    'Creature',
+    'Any',
+    'Relevance',
+  ]);
+  expect(failures.join('\n')).toBe('');
+});
