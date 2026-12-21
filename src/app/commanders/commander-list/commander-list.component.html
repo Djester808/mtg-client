@@ -127,15 +127,17 @@
       class="commander-card"
       [routerLink]="['/commanders', cmd.oracleId]"
     >
+      <!-- The art adds nothing to the link's name: the title below names the card, so the link
+           reads "#1 Atraxa, Praetors' Voice 12 decks": the name once, rank first, as drawn. -->
       <div class="commander-card-img-wrap">
         <img
           *ngIf="cmd.imageUri"
           [src]="cmd.imageUri"
-          [alt]="cmd.name"
+          alt=""
           class="commander-card-img"
           loading="lazy"
         />
-        <div class="commander-card-placeholder" *ngIf="!cmd.imageUri">
+        <div class="commander-card-placeholder" *ngIf="!cmd.imageUri" aria-hidden="true">
           <span>{{ cmd.name[0] }}</span>
         </div>
       </div>

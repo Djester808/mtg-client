@@ -3,6 +3,7 @@ import {
   capture,
   expect,
   fonts,
+  noCutText,
   noOverlappingText,
   openRoute,
   routeFixtures,
@@ -13,9 +14,9 @@ import {
 // MtgEngine#696: on /community/commanders the rank ("#1") sat on the card image's top-left
 // corner, which is where the card prints its name, so "Atraxa" read "…xa, Praetors' Voice",
 // and at 200% text the badge covered the start of the name bar and its full height. The rank
-// must never sit on the printed name, must stay on the card, and must keep its place in the
-// link's accessible name (right after the card's name), at every width and text size, in
-// DejaVu Sans (CI's face) on both font tokens.
+// must never sit on the art, must stay on the card, and must lead the link's accessible name
+// as it leads the drawn title, with the card's name read once, at every width and text size,
+// in DejaVu Sans (CI's face) on both font tokens.
 
 const route = {
   id: 'commanders',
@@ -80,18 +81,17 @@ const COMMANDERS = [
 }));
 
 /**
- * The printed name band: the top 12 % of the card image, across its whole width.
+ * The badge must stay off the whole card image, not only its printed name band.
  *
- * The image box is 2:3 and the art fills it with `object-fit: cover`. A Scryfall card is
- * 488 x 680 (0.718), wider than 2:3 (0.667), so the art is scaled to the box's full height and
- * trimmed at the sides: the card's top edge is the box's top edge and its height is the box's
- * height. On the modern frame the name bar ends 70 px down the 680 px card (10.3 %,
- * collection-tile.spec.ts); on the 1993 frame (Nicol Bolas, Rasputin Dreamweaver, LEG) the
- * name sits in the black border above the art box, which starts about 11 % down. 12 % holds
- * both with a margin and is the band the issue's acceptance names. The mana cost shares that
- * band, top right, so the whole width is covered.
+ * The issue's acceptance names the top 12 % of the image. The image box is 2:3 and the art
+ * fills it with `object-fit: cover`; a Scryfall card is 488 x 680, wider than 2:3, so the
+ * card's top edge is the box's top edge. Its name bar ends about 52 px down on the 1993 frame
+ * (Nicol Bolas, LEG: 7.6 %) and 70 px on the modern frame (10.3 %), but about 80 px on a
+ * showcase frame (Peregrin Took, LTR scroll; Mondrak, ONE: 11.8 %), so 12 % holds with almost
+ * no margin, and some showcase frames print the name lower still. Every corner of every frame
+ * holds card text, so the only safe place is off the art: the badge box must not meet the
+ * image box at all, which covers the 12 % band and any frame.
  */
-const NAME_BAND = 0.12;
 
 interface Box {
   left: number;
@@ -110,26 +110,23 @@ const inside = (a: Box, b: Box) =>
   a.top >= b.top - 0.5 &&
   a.bottom <= b.bottom + 0.5;
 
-/** Each card's link, image box, name band and rank badge, as drawn. */
+/** Each card's link, image box, meta row and rank badge, as drawn. */
 function cards(page: Page) {
-  return page.locator('.commander-card').evaluateAll(
-    (links, band) =>
-      links.map((link) => {
-        const box = (e: Element) => {
-          const r = e.getBoundingClientRect();
-          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-        };
-        const image = box(link.querySelector('.commander-card-img-wrap')!);
-        const rank = link.querySelector('.commander-rank');
-        return {
-          name: link.querySelector('.commander-name')!.textContent!.trim(),
-          card: box(link),
-          nameBand: { ...image, bottom: image.top + (image.bottom - image.top) * band },
-          rank: rank ? box(rank) : null,
-          rankText: rank?.textContent?.trim() ?? '',
-        };
-      }),
-    NAME_BAND,
+  return page.locator('.commander-card').evaluateAll((links) =>
+    links.map((link) => {
+      const box = (e: Element) => {
+        const r = e.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      };
+      const rank = link.querySelector('.commander-rank');
+      return {
+        name: link.querySelector('.commander-name')!.textContent!.trim(),
+        card: box(link),
+        image: box(link.querySelector('.commander-card-img-wrap')!),
+        meta: box(link.querySelector('.commander-meta')!),
+        rank: rank ? box(rank) : null,
+      };
+    }),
   );
 }
 
@@ -144,7 +141,7 @@ async function open(page: Page, context: Parameters<typeof openRoute>[1]) {
   await expect(page.locator('.commander-card')).toHaveCount(COMMANDERS.length);
 }
 
-test('the rank badge stays off every card’s printed name band and on its card, 320 to 1280 px, 100% and 200% text', async ({
+test('the rank badge stays off every card’s art and on its card, the name is never cut, and each grid row’s meta lines up, 320 to 1280 px, 100% and 200% text', async ({
   page,
   context,
 }, info) => {
@@ -161,13 +158,27 @@ test('the rank badge stays off every card’s printed name band and on its card,
         expect(c.rank, `${at}: a rank badge`).not.toBeNull();
         expect
           .soft(
-            intersects(c.rank!, c.nameBand),
-            `${at}: badge ${JSON.stringify(c.rank)} on the name band ${JSON.stringify(c.nameBand)}`,
+            intersects(c.rank!, c.image),
+            `${at}: badge ${JSON.stringify(c.rank)} on the art ${JSON.stringify(c.image)}`,
           )
           .toBe(false);
         expect.soft(inside(c.rank!, c.card), `${at}: badge on its own card`).toBe(true);
       }
+      // The cards of one grid row are as tall as its longest name, and each meta row keeps to
+      // its card's foot, so a one-line name does not leave its deck count floating mid-card.
+      const rows = new Map<number, number[]>();
+      for (const c of all) {
+        const row = Math.round(c.card.top);
+        rows.set(row, [...(rows.get(row) ?? []), Math.round(c.meta.bottom)]);
+      }
+      for (const [top, feet] of rows)
+        expect
+          .soft(new Set(feet).size, `${where}: meta rows of the grid row at y ${top}: ${feet}`)
+          .toBe(1);
       await noOverlappingText(page, '.commander-grid', { where });
+      // Names wrap whole, a long one-word name breaking inside; the meta row's large-text
+      // clipping is MtgEngine#703's.
+      await noCutText(page, '.commander-grid', { where, skip: ['.commander-meta'] });
       // A modern-frame and an old-frame card, each whole, for the reader to look at.
       for (const i of [0, 1])
         await capture(
@@ -179,15 +190,17 @@ test('the rank badge stays off every card’s printed name band and on its card,
   });
 });
 
-test('each card link is still named with its rank right after the card’s name', async ({
+test('each card link is named as it is drawn: the rank, then the card’s name once, then its deck count', async ({
   page,
   context,
 }) => {
   await open(page, context);
   for (const c of COMMANDERS) {
     const link = page.locator('.commander-card', { has: page.getByText(c.name, { exact: true }) });
+    const name = c.name.replace(/[.*+?^${}()|[\]\\']/g, '\\$&');
+    // The art's alt used to repeat the name ahead of the rank: "Atraxa… #1 Atraxa… 12 decks".
     await expect(link).toHaveAccessibleName(
-      new RegExp(`^${c.name.replace(/[.*+?^${}()|[\]\\']/g, '\\$&')} #${c.rank} `),
+      new RegExp(`^#${c.rank}\\s+${name}\\s+${c.deckCount} decks?\\b`),
     );
   }
 });
