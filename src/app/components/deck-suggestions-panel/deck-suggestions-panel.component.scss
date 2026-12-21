@@ -651,7 +651,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 6px;
+  // No left margin: the space before it is the template's `&ngsp;`, so a chip that wraps to a new line
+  // starts at the text's left edge.
   padding: 0 4px;
   border: 1px solid var(--border-subtle);
   border-radius: 3px;
@@ -979,6 +980,13 @@
   border-radius: 8px;
   background: var(--text-dim-15);
   color: var(--text-dim);
+
+  // Forced colours drop the chip's fill; an edge keeps the slot readable as a chip. An outline
+  // takes no room, so the line does not move.
+  @media (forced-colors: active) {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
 
   &--mid {
     background: var(--score-mid-tint);

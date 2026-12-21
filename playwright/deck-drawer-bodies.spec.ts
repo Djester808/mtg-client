@@ -891,8 +891,26 @@ async function measureRows(page: Page, scope: string) {
           if (hits(box.getBoundingClientRect(), add)) covered.push(box.className);
         const score = row.querySelector<HTMLElement>('.sugg-score')?.getBoundingClientRect();
         const lines = Array.from(name.getClientRects());
+        const chipEl = row.querySelector<HTMLElement>('.sugg-set-chip');
+        const chip = chipEl?.getBoundingClientRect();
+        // The type line's own words: a chip with one before it on its line does not open the line.
+        const words = Array.from(row.querySelector('.sugg-card-type')?.childNodes ?? [])
+          .filter((n) => n !== chipEl && n.textContent!.trim())
+          .flatMap((n) => {
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            return Array.from(range.getClientRects()).filter((r) => r.width > 1);
+          });
+        const before = words.filter(
+          (r) => chip && r.left < chip.left && r.bottom > chip.top + 4 && r.top < chip.bottom - 4,
+        );
+        const opensLine = !!chip && !!score && chip.top >= score.bottom - 1 && !before.length;
         return {
           name: name.textContent!.trim(),
+          // The space between a set chip and the word before it on its line.
+          chipGap: before.length ? chip!.left - Math.max(...before.map((r) => r.right)) : null,
+          // How far a set chip that opens a line of its own starts from the text's left edge.
+          chipIndent: opensLine ? chip!.left - score!.left : 0,
           add: { width: add.width, height: add.height },
           covered,
           score: score
@@ -941,6 +959,16 @@ test('suggestion rows: the add button covers no text and the score sits in one s
         for (const row of scored)
           if (!row.score!.belowName)
             failures.push(`${where}: ${label} "${row.name}": the score sits beside the name`);
+        for (const row of rows)
+          if (Math.abs(row.chipIndent) > 0.5)
+            failures.push(
+              `${where}: ${label} "${row.name}": the wrapped set chip starts ${row.chipIndent.toFixed(1)} px off the text's edge`,
+            );
+        for (const row of rows)
+          if (row.chipGap !== null && row.chipGap < 3)
+            failures.push(
+              `${where}: ${label} "${row.name}": the set chip is ${row.chipGap.toFixed(1)} px from the type`,
+            );
         const lefts = scored.map((r) => r.score!.left);
         if (lefts.length && Math.max(...lefts) - Math.min(...lefts) > 0.5)
           failures.push(
@@ -971,6 +999,21 @@ test('suggestion rows: the add button covers no text and the score sits in one s
     },
   });
   expect(failures.join('\n')).toBe('');
+});
+
+// Forced colours drop every fill, and a score centred in a slot nobody can see reads as text
+// indented for no reason.
+test('suggestion rows: a score keeps a visible edge in forced colours', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'forced-colors', 'forced colours only');
+  await openShowMore(page, context);
+  const score = page.locator('.sugg-more-list .sugg-score').first();
+  await expect(score).toHaveText('74%');
+  await capture(page, 'sugg-rows-forced');
+  await expect(score).toHaveCSS('outline-style', 'solid');
+  await expect(score).toHaveCSS('outline-width', '1px');
 });
 
 // While the pool is being scored, each row's score slot holds a pulsing dot, centred in the chip

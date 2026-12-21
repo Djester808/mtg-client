@@ -384,7 +384,7 @@
               <ng-container *ngIf="c.card.subtypes?.length">
                 — {{ c.card.subtypes.join(' ') }}</ng-container
               >
-              <span class="sugg-set-chip" *ngIf="c.setCode" [title]="c.setName || c.setCode">
+              &ngsp;<span class="sugg-set-chip" *ngIf="c.setCode" [title]="c.setName || c.setCode">
                 <app-set-icon [setCode]="c.setCode" [setName]="c.setName"></app-set-icon>
                 {{ c.setCode }}
               </span>
