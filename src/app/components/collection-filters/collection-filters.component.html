@@ -26,8 +26,12 @@
   [attr.aria-expanded]="expanded"
   (click)="toggle()"
 >
-  <i class="bi bi-funnel" aria-hidden="true"></i> Filters
-  <span class="badge-count" *ngIf="tokens.length">{{ tokens.length }}</span>
+  <!-- One box for the icon, the word and the badge: in a half-row cell the button measures
+       itself and lays this out whole or narrow (MtgEngine#646). -->
+  <span class="filters-face">
+    <i class="bi bi-funnel" aria-hidden="true"></i> Filters
+    <span class="badge-count" *ngIf="tokens.length">{{ tokens.length }}</span>
+  </span>
 </button>
 <section
   #panel

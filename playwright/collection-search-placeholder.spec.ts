@@ -3,7 +3,9 @@ import { openAddCardsPanel } from './support/add-cards-panel';
 import { forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
-import { resize } from './support/sweep';
+import { openScreen } from './support/dialogs';
+import { fonts } from './support/look';
+import { resize, sweep } from './support/sweep';
 
 // MtgEngine#514: with the Add Cards panel open at 1280 px and 200% text, the collection search
 // field was 213 px wide and its placeholder was cut to "Se…" (DejaVu Sans, CI's system font) or
@@ -291,5 +293,48 @@ for (const [label, font, scale] of [
     }
     // 900 .. 1920 in 20 px steps: the sweep must reach the layout it is about.
     expect(beside, 'widths at which the panel sits beside the bar').toBe(52);
+  });
+}
+
+// MtgEngine#647: in the header rail of a landscape phone at 200% text the field shares its row
+// with the three search toggles, and "Search cards" was cut to "Search c…" at 667 x 375. The
+// rail is never wider at 200% text than at 640 px, where the field's text has 129 px in
+// DejaVu Sans; the placeholder names what is searched and the magnifier says the rest. The
+// accessible name keeps the full words.
+const RAIL_SIZES = [
+  { width: 640, height: 375 },
+  { width: 667, height: 375 },
+  { width: 844, height: 390 },
+  { width: 932, height: 430 },
+];
+
+for (const face of ['dejavu', 'system'] as const) {
+  test(`the collection search placeholder is read in full in the landscape rail (${face})`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'phone-landscape', 'one project sweeps the rail sizes');
+    await openScreen(page, context, 'binder');
+    await fonts(page, face);
+    await sweep(page, {
+      widths: RAIL_SIZES,
+      scales: [1, 1.6, 2],
+      each: async ({ where }) => {
+        const m = await measure(page);
+        expect
+          .soft(
+            m.text,
+            `"${m.placeholder}" needs ${m.text}px, the field has ${m.room}px at ${where}`,
+          )
+          .toBeLessThanOrEqual(m.room);
+        expect.soft(m.toggleCount, `search toggles drawn at ${where}`).toBe(3);
+        expect
+          .soft(m.togglesRight, `toggles inside the field at ${where}`)
+          .toBeLessThanOrEqual(m.fieldRight);
+        expect
+          .soft((await field(page)).name, `the field's accessible name at ${where}`)
+          .toBe('Search this collection by name');
+      },
+    });
   });
 }

@@ -229,6 +229,13 @@ app-select-menu.sort-select-menu {
     align-self: stretch;
   }
 }
+// In the landscape rail View always has a row of its own (card-grid-filters, MtgEngine#646):
+// it fills it, as on a phone, rather than stopping at 20em short of the rail's edge.
+@include short-landscape {
+  .view-trigger {
+    max-width: none;
+  }
+}
 @include upto($bp-phone) {
   .view-trigger {
     padding-inline: 6px;

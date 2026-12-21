@@ -31,38 +31,81 @@ button:not(.ctl-switch, .search-mode) {
     color: var(--accent-text);
   }
 }
+// Icon, word and badge on one line: Filters' own look.
+@mixin filters-whole {
+  flex-direction: row;
+  i {
+    display: inline;
+  }
+  .badge-count {
+    min-width: 1.55em;
+    min-height: 1.55em;
+    border-radius: 50%;
+  }
+}
+// No room for that: the icon goes and the badge sits under the word.
+@mixin filters-narrow {
+  flex-direction: column;
+  i {
+    display: none;
+  }
+  .badge-count {
+    min-height: 1.1em;
+    min-width: 1.1em;
+    border-radius: var(--ctl-radius);
+  }
+}
+// In a half-row cell (card-grid-filters `view-row`) the bar's grid sizes Filters and it
+// measures its own box (`--cgf-cell`); anywhere else it is as wide as its label and measures
+// nothing.
 .filters-trigger {
   grid-area: facets;
-  justify-self: start;
   white-space: nowrap;
-  // In the header rail of a short landscape screen the bar takes a phone's rows, so Filters
-  // fills its half of the row beside Select, as on a phone (MtgEngine#573).
-  @include short-landscape {
-    justify-self: stretch;
+  container-name: cgf-cell;
+  container-type: var(--cgf-cell, normal);
+}
+// In the header rail of a short landscape screen Filters always has half a row: the tight
+// inset gives its label the room first, as Select's and View's on a phone (MtgEngine#646).
+// Through the inset's own token, which the shared button rule above reads.
+@include short-landscape {
+  .filters-trigger {
+    --ctl-pad-x: var(--ctl-pad-x-tight);
   }
+}
+.filters-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  @include filters-whole;
 }
 .badge-count {
   display: grid;
   place-items: center;
-  min-width: 1.55em;
-  min-height: 1.55em;
   color: white;
   background: var(--accent);
-  border-radius: 50%;
 }
-// The narrow bar, in ch so it follows the system font's width (see collection-view).
+// The narrow bar, in ch so it follows the system font's width (see collection-view): where
+// Filters, View and Select share one row, the bar's width decides for all three.
 @container cgf (max-width: 37ch) {
   .filters-trigger {
     align-self: stretch;
-    flex-direction: column;
-    i {
-      display: none;
-    }
-    .badge-count {
-      min-height: 1.1em;
-      min-width: 1.1em;
-      border-radius: var(--ctl-radius);
-    }
+  }
+  .filters-face {
+    @include filters-narrow;
+  }
+}
+// In a half-row cell Filters decides from its own content box, either way, after the bar's
+// rule (MtgEngine#646: in the landscape rail the bar is narrow while each half holds the whole
+// label). Whole: the icon and the badge (2.55em), "Filters" (5.5ch of the button's bold face:
+// 5.2ch in DejaVu Sans, the widest) and two 6 px gaps.
+@container cgf-cell (min-width: calc(2.55em + 5.5ch + 12px)) {
+  .filters-face {
+    @include filters-whole;
+  }
+}
+@container cgf-cell (max-width: calc(2.55em + 5.5ch + 11.98px)) {
+  .filters-face {
+    @include filters-narrow;
   }
 }
 
