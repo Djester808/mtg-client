@@ -57,6 +57,11 @@ test('the Sort control fits the filter bar at 320, 375, 667 x 375 and 1280 px, 1
         return {
           ctlH,
           bar: box(root),
+          // The bar's inner right edge: where its content may end.
+          innerRight:
+            box(root).right -
+            parseFloat(getComputedStyle(root).borderRightWidth) -
+            parseFloat(getComputedStyle(root).paddingRight),
           group: group ? box(group) : null,
           options: Array.from(root.querySelectorAll('[role="radio"]'), (r) => box(r).height),
           field: box(root.querySelector('.si-input')),
@@ -77,14 +82,46 @@ test('the Sort control fits the filter bar at 320, 375, 667 x 375 and 1280 px, 1
         const g = m.group!;
         expect(g.left, `${at}: Sort starts inside the bar`).toBeGreaterThanOrEqual(m.bar.left);
         expect(g.right, `${at}: Sort ends inside the bar`).toBeLessThanOrEqual(m.bar.right + 0.5);
-        // On one line with the field, the two are one height.
-        if (g.top < m.field.bottom && m.field.top < g.bottom)
+        // On one line with the field, the two are one height, and Sort ends on the bar's inner
+        // edge as the field starts on the other: no slack left after it.
+        if (g.top < m.field.bottom && m.field.top < g.bottom) {
           expect(
             Math.abs(g.height - m.field.height),
             `${at}: Sort and field share a height`,
           ).toBeLessThanOrEqual(0.5);
+          expect(
+            Math.abs(m.innerRight - g.right),
+            `${at}: Sort ends on the bar's inner edge`,
+          ).toBeLessThanOrEqual(0.5);
+        }
       });
     },
   });
   expect(failures, 'players filter bar').toEqual([]);
+});
+
+test('an option not chosen lightens under the mouse, and the chosen one keeps its colour', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!!info.project.use.hasTouch, 'hover needs a mouse');
+  await routeFixtures(page);
+  await openRoute(page, context, PLAYERS);
+  const group = page.getByRole('radiogroup', { name: 'Sort' });
+  const colour = (name: string) =>
+    group.getByRole('radio', { name }).evaluate((el) => getComputedStyle(el).color);
+  const tokens = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    document.body.append(probe);
+    const read = (v: string) => ((probe.style.color = `var(${v})`), getComputedStyle(probe).color);
+    const t = { primary: read('--text-primary'), secondary: read('--text-secondary') };
+    probe.remove();
+    return t;
+  });
+  const chosen = await colour('Decks');
+  expect(await colour('Comments'), 'at rest').toBe(tokens.secondary);
+  await group.getByRole('radio', { name: 'Comments' }).hover();
+  await expect.poll(() => colour('Comments'), { message: 'under the mouse' }).toBe(tokens.primary);
+  await group.getByRole('radio', { name: 'Decks' }).hover();
+  expect(await colour('Decks'), 'the chosen option under the mouse').toBe(chosen);
 });

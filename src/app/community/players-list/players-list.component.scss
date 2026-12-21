@@ -134,6 +134,9 @@ $sort-row: calc(27ch + 42px);
   --seg-count: 3;
   width: max-content;
   max-width: 100%;
+  // It takes the slack its line leaves, so beside the field it ends on the bar's inner edge,
+  // as the field starts on the other: the basis above leaves room to spare for a wider face.
+  flex-grow: 1;
 
   // On a phone the control has a line of its own and fills it, as the board switch does.
   @include upto($bp-phone) {
@@ -143,12 +146,6 @@ $sort-row: calc(27ch + 42px);
   > button {
     padding-inline: var(--ctl-pad-x-tight);
     white-space: nowrap;
-
-    @include can-hover {
-      &:hover:not([aria-checked='true']) {
-        color: var(--text-primary);
-      }
-    }
   }
 }
 

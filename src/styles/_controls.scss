@@ -428,6 +428,15 @@
     font: inherit;
     cursor: pointer;
 
+    // An option not chosen lightens under the mouse. One rule here: the board switch and the
+    // players Sort each wrote it by hand, and the other segmented controls had none
+    // (MtgEngine#638).
+    @include can-hover {
+      &:hover:not(:disabled, [aria-checked='true'], [aria-selected='true'], [aria-pressed='true']) {
+        color: var(--text-primary);
+      }
+    }
+
     &[aria-checked='true'],
     &[aria-selected='true'],
     &[aria-pressed='true'] {
