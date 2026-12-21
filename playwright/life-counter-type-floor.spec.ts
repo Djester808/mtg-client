@@ -3,15 +3,16 @@ import {
   capture,
   expect,
   fonts,
+  LIFE_TABLE,
   noClippedControls,
   noCutText,
   noHorizontalScroll,
   noOverlappingText,
   openRoute,
+  seedTable,
   sweep,
   test,
 } from './support/kit';
-import { seedTable } from './support/life-table';
 
 // MtgEngine#668. Three texts on a player panel drew at 9 px, under the app's 12 px floor
 // (`--type-min`): the counter chips (poison, the number that ends a game), the signed-in
@@ -20,8 +21,6 @@ import { seedTable } from './support/life-table';
 // without one text drawn over another. #650 made the face a size container that decides how
 // many lines the name may take from the chip row's height, so a taller chip row is checked here
 // at the sizes where that budget is tightest.
-
-const LIFE_COUNTER = { id: 'life-counter', path: '/tools/life-counter', ready: '.lc-grid' };
 
 /** The floor in `global.scss` (`--type-min`). Read from the page too, so the two cannot drift. */
 const TYPE_MIN = 12;
@@ -64,7 +63,7 @@ for (const seats of [2, 4, 6]) {
     test.skip(!sizes, 'the phone floor, the SE, a phone sideways, desktop and forced colours');
     test.setTimeout(240_000);
     await seedTable(context, seats);
-    await openRoute(page, context, LIFE_COUNTER);
+    await openRoute(page, context, LIFE_TABLE);
     await fonts(page, 'dejavu');
     await expect(page.locator('app-player-panel')).toHaveCount(seats);
     const failures: string[] = [];
@@ -122,7 +121,7 @@ for (const seats of [2, 4, 6]) {
       );
       test.setTimeout(240_000);
       await seedTable(context, seats, rich);
-      await openRoute(page, context, LIFE_COUNTER);
+      await openRoute(page, context, LIFE_TABLE);
       await fonts(page, 'dejavu');
       await expect(page.locator('app-player-panel')).toHaveCount(seats);
       const toggle = page.getByRole('switch', { name: 'Face across' });
@@ -187,7 +186,7 @@ test('a phone held sideways at four seats keeps the − and + hints on every pan
 }, info) => {
   test.skip(info.project.name !== 'phone-landscape', 'a phone held sideways');
   await seedTable(context, 4, false);
-  await openRoute(page, context, LIFE_COUNTER);
+  await openRoute(page, context, LIFE_TABLE);
   await fonts(page, 'dejavu');
   await expect(page.locator('app-player-panel')).toHaveCount(4);
   for (const hint of ['.hint-down', '.hint-up']) {

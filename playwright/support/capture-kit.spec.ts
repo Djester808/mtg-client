@@ -7,6 +7,7 @@ import {
   DIALOG_NAMES,
   expect,
   fonts,
+  LIFE_TABLE,
   noClippedControls,
   noCutText,
   noHorizontalScroll,
@@ -15,6 +16,7 @@ import {
   openRoute,
   openScreen,
   resize,
+  seedTable,
   settle,
   sweep,
   test,
@@ -379,6 +381,34 @@ test.describe('helpers', () => {
       WORST_CASE.binderName,
     );
     await expect(page.locator('.card-wrap img[src*="008782d2"]').first()).toBeAttached();
+  });
+
+  test('seedTable opens the life counter on its table: seat count, hues, backdrop art, the signed-in seat and the seats that are out', async ({
+    page,
+    context,
+  }) => {
+    await seedTable(context, 4, true, { hues: [10, 20, 30, 40], art: [2, 4] });
+    await openRoute(page, context, LIFE_TABLE);
+    const panels = page.locator('app-player-panel');
+    await expect(panels).toHaveCount(4);
+    const seats = await panels.evaluateAll((els) =>
+      els.map((el) => {
+        const panel = el.querySelector<HTMLElement>('.panel')!;
+        return {
+          hue: panel.style.getPropertyValue('--seat-hue'),
+          art: !!el.querySelector('.panel-art'),
+          signedIn: !!el.querySelector('.seat-account'),
+          out: panel.classList.contains('is-out'),
+        };
+      }),
+    );
+    // Rich: seat 1 signed in, seat 2 out on life, seat 3 out on poison, seat 4 plain.
+    expect(seats).toEqual([
+      { hue: '10', art: false, signedIn: true, out: false },
+      { hue: '20', art: true, signedIn: false, out: true },
+      { hue: '30', art: false, signedIn: false, out: true },
+      { hue: '40', art: true, signedIn: false, out: false },
+    ]);
   });
 
   test('the api fixture and openRoute share one ledger that records an unanswered call', async ({

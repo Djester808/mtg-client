@@ -1,6 +1,9 @@
 import type { BrowserContext } from '@playwright/test';
 import { WORST_CASE } from './route-fixtures';
 
+/** The life counter as a seeded table opens it: on the grid of panels, not the setup screen. */
+export const LIFE_TABLE = { id: 'life-counter', path: '/tools/life-counter', ready: '.lc-grid' };
+
 /** What `seedTable` can set besides the number of seats and how rich the table is. */
 export interface TableOptions {
   /** Seat hues, in seat order, repeated to fill the table. Default: the six the type-floor spec shipped with. */
@@ -28,7 +31,7 @@ export async function seedTable(
         startingLife: 40,
         startedAt: '2026-06-15T16:00:00.000Z',
         recorded: false,
-        clientMatchId: 'type-floor',
+        clientMatchId: 'life-table',
         seats: Array.from({ length: n }, (_, i) => ({
           id: id(i),
           name: i === 0 ? names[0] : i === 1 ? names[1] : `Player ${i + 1}`,

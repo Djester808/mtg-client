@@ -1,6 +1,14 @@
 import type { Page } from '@playwright/test';
-import { capture, expect, fonts, openRoute, test, textScale } from './support/kit';
-import { seedTable } from './support/life-table';
+import {
+  capture,
+  expect,
+  fonts,
+  LIFE_TABLE,
+  openRoute,
+  seedTable,
+  test,
+  textScale,
+} from './support/kit';
 
 // MtgEngine#683. The − and + on a player panel are the only thing on screen that says which half
 // takes life and which gives it. They drew in `--text-dim` at `opacity: 0.5`: 2.36:1 against the
@@ -18,8 +26,6 @@ const HUES = [
   [42, 205, 145, 0],
   [275, 25, 320, 180],
 ];
-
-const LIFE_COUNTER = { id: 'life-counter', path: '/tools/life-counter', ready: '.lc-grid' };
 
 const panel = (n: number) => `app-player-panel:nth-of-type(${n})`;
 
@@ -121,18 +127,26 @@ async function measure(page: Page, where: string): Promise<Seen[]> {
 }
 
 /**
- * How much of its box a hint inks: the pixels at least half way from the background to the ink it
- * is drawn in. Half way from its own ink, not a fixed distance, so a change of colour alone
- * does not count as a change of shape.
+ * How much of its box a hint inks: the pixels at least half way from the background to its ink.
+ * The hints are drawn in one colour at full opacity while they are photographed, so only the
+ * glyph's shape and size count. A threshold relative to each state's own ink is not enough:
+ * the rasteriser's gamma and contrast tuning anti-aliases a bright glyph wider than a dim one,
+ * and on master's colour-only pressed state the + inked 58 px against 46 px at rest.
  */
 async function inkArea(page: Page, h: Hint, bg: number[]): Promise<number> {
-  const fg = ink(h, bg);
+  const pin = await page.addStyleTag({
+    content: '.tap-hint { color: rgb(255 255 255) !important; opacity: 1 !important; }',
+  });
+  // Forced colours repaint the pinned colour too, so the ink is read back, not assumed.
+  const pinned = (await hintsOnScreen(page)).find((x) => x.seat === h.seat && x.which === h.which)!;
+  const fg = ink(pinned, bg);
   const reach = fg.reduce((sum, c, i) => sum + Math.abs(c - bg[i]), 0);
   const shot = (
     await page.screenshot({
       clip: { x: h.rect.x - 4, y: h.rect.y - 4, width: h.rect.w + 8, height: h.rect.h + 8 },
     })
   ).toString('base64');
+  await pin.evaluate((el) => (el as Element).remove());
   return page.evaluate(
     async ({ shot, bg, reach }) => {
       const bytes = Uint8Array.from(atob(shot), (c) => c.charCodeAt(0));
@@ -165,7 +179,7 @@ for (const [i, hues] of HUES.entries()) {
       );
       test.setTimeout(120_000);
       await seedTable(context, 4, rich, { hues, art: [2, 4] });
-      await openRoute(page, context, LIFE_COUNTER);
+      await openRoute(page, context, LIFE_TABLE);
       await fonts(page, 'dejavu');
       await expect(page.locator('app-player-panel')).toHaveCount(4);
       await expect(page.locator('app-player-panel .panel-art')).toHaveCount(2);
@@ -207,7 +221,7 @@ for (const which of ['down', 'up'] as const) {
       'the 375 floor, 1280 and forced colours',
     );
     await seedTable(context, 2, false);
-    await openRoute(page, context, LIFE_COUNTER);
+    await openRoute(page, context, LIFE_TABLE);
     await fonts(page, 'dejavu');
     const hintsAt = async () => {
       const all = await hintsOnScreen(page);
