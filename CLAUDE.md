@@ -98,9 +98,10 @@ drag interactions, empty and error states. A feature that works at 1440px is not
   wrap (the WAI-ARIA APG radio pattern). `aria-pressed` is only for a button that turns on and
   off by itself (Build, Show as table, match case), and an on/off setting with a visible
   label may also be `role="switch"` with `aria-checked`. `ctl-segmented` draws either state.
-  MtgEngine#588 moved the segmented hosts over; the one-of-N groups still on `role="group"` +
-  `aria-pressed` (scanner, deck Format pickers, suggestions MV/Sort) move in MtgEngine#648. Do
-  not add another. Specs read a group with `src/app/testing/radio-group.ts`.
+  MtgEngine#588 and #648 moved every one-of-N host over; do not add another. When choosing
+  must not act at once (the cover picker writes the cover), the radios only check, as focus
+  moves, and a button beside them acts; Enter on a radio acts too, as it submits a native
+  form. Specs read a group with `src/app/testing/radio-group.ts`.
 - **Nothing may overflow the document.** `document.scrollWidth === innerWidth` at 375px.
   A layout wider than the screen is a defect even when it scrolls.
 - **Derived layouts reflow; authored layouts pan.** A grid the app computed (visual view's

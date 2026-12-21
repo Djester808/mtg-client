@@ -1,0 +1,38 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/dialog' as *;
+
+// The deck dialogs' Format choice (New Deck, Import Deck, Set Format), moved here from
+// deck-list.component.scss unchanged when the three copies became one component (#648).
+
+.format-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.format-opt {
+  @include dialog-action-btn;
+  // Equal halves while the labels fit; a row that cannot hold them whole wraps (MtgEngine#544).
+  flex: 1 1 0;
+  min-width: fit-content;
+  padding: 9px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-secondary);
+
+  &:hover {
+    border-color: var(--border-lit);
+    color: var(--text-primary);
+  }
+
+  &[aria-checked='true'] {
+    background: rgba(124, 58, 237, 0.18);
+    border-color: rgba(167, 139, 250, 0.6);
+    color: #a78bfa;
+
+    // Forced colours replace the tint, the edge and the accent text, so the checked format
+    // looked like the other; it takes the system selection pair (MtgEngine#567, #648).
+    @include ctl-chosen-forced;
+  }
+}

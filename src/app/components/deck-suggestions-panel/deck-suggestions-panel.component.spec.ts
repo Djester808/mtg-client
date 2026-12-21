@@ -7,6 +7,7 @@ import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { CollectionCardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 /**
  * The empty state is the whole panel until Generate has run, and Generate itself lives on
@@ -112,9 +113,10 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     ).toBe(component.categories[0].label);
     expect(dialog.contains(document.activeElement)).toBeTrue();
     expect(dialog.querySelector('.sugg-more-close')!.getAttribute('aria-label')).toBe('Close');
-    const chips = Array.from(dialog.querySelectorAll('.sugg-chip'));
-    expect(chips.length).toBeGreaterThan(0);
-    expect(chips.every((c) => c.hasAttribute('aria-pressed'))).toBeTrue();
+    // Types are many-of-N, so each is a toggle; mana value and sort are radio groups (#648).
+    const typeChips = Array.from(dialog.querySelectorAll('.sugg-chip:not([role="radio"])'));
+    expect(typeChips.length).toBe(component.typeFilters.length);
+    expect(typeChips.every((c) => c.hasAttribute('aria-pressed'))).toBeTrue();
 
     document.activeElement!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
@@ -123,6 +125,99 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     expect(component.moreCategory).toBeNull();
     expect(document.querySelector('.sugg-more-modal')).toBeNull();
     fixture.destroy();
+  });
+
+  // MtgEngine#648: mana value and sort are each one of N, so radio groups the arrows choose in.
+  describe('mana value and sort radio groups', () => {
+    let pages: Subject<{ cards: never[]; total: number }>;
+    let api: jasmine.SpyObj<CardApiService>;
+    const dialog = () => document.querySelector<HTMLElement>('.sugg-more-modal')!;
+    const lastQuery = () => api.getCandidates.calls.mostRecent().args[3]!;
+
+    beforeEach(() => {
+      api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+      // A page that never answers keeps the list loading from scratch, as on a slow network.
+      pages = new Subject();
+      api.getCandidates.and.returnValue(pages);
+      component.deck = makeDeck();
+      component.commanderCard = makeCard();
+      fixture.detectChanges();
+      component.openMore(component.categories[0]);
+      fixture.detectChanges();
+    });
+
+    afterEach(() => fixture.destroy());
+
+    it('Mana value starts on Any; Left wraps to 5+ and asks for 5 and up', () => {
+      const group = () => radioGroup(dialog(), 'Mana value');
+      expect(radios(group()).map((r) => r.textContent!.trim())).toEqual([
+        'Any',
+        '0–1',
+        '2',
+        '3',
+        '4',
+        '5+',
+      ]);
+      expect(radioStates(group())).toEqual(checkedAt(0, 6));
+      radios(group())[0].focus();
+      pressKey('ArrowLeft');
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(radios(group())[5]);
+      expect(radioStates(group())).toEqual(checkedAt(5, 6));
+      expect([lastQuery().cmcMin, lastQuery().cmcMax]).toEqual([5, null]);
+      pressKey('ArrowDown');
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(radios(group())[0]);
+      expect([lastQuery().cmcMin, lastQuery().cmcMax]).toEqual([null, null]);
+    });
+
+    it('Sort keeps focus on the order just chosen while the reordered list loads', () => {
+      const group = () => radioGroup(dialog(), 'Sort');
+      expect(radios(group()).map((r) => r.textContent!.trim())).toEqual(['Relevance', 'Synergy']);
+      expect(radioStates(group())).toEqual(checkedAt(0, 2));
+      radios(group())[0].focus();
+      pressKey('ArrowRight');
+      fixture.detectChanges();
+      expect(component.moreReloading).withContext('still loading').toBeTrue();
+      expect(document.activeElement).toBe(radios(group())[1]);
+      expect(radioStates(group())).toEqual(checkedAt(1, 2));
+      expect(lastQuery().rank).toBe('synergy');
+      // A second arrow while the first order is still loading goes on choosing.
+      pressKey('ArrowRight');
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(radios(group())[0]);
+      expect(lastQuery().rank).toBe('relevance');
+    });
+
+    // #234 review: Sort stays live while a list loads, so a second order can be chosen before
+    // the first answers. The first query is dropped, and its late answer never reaches the list.
+    it('a sort chosen mid-load cancels the first query, and its late answer is not shown', () => {
+      const candidate = (name: string) => ({
+        card: makeCard({ oracleId: `oracle-${name}`, name }),
+        scryfallId: null,
+        setCode: null,
+        setName: null,
+        score: 50,
+      });
+      const synergy = new Subject<{ cards: ReturnType<typeof candidate>[]; total: number }>();
+      api.getCandidates.and.returnValue(synergy as never);
+      const relevance = pages;
+      radios(radioGroup(dialog(), 'Sort'))[0].focus();
+      pressKey('ArrowRight');
+      fixture.detectChanges();
+      expect(relevance.observed)
+        .withContext('the relevance query is still listened to')
+        .toBeFalse();
+
+      // The delayed first answer lands after the switch, before the new one.
+      (relevance as Subject<unknown>).next({ cards: [candidate('Stale Relevance')], total: 9 });
+      synergy.next({ cards: [candidate('Synergy Pick')], total: 1 });
+      fixture.detectChanges();
+      const names = () =>
+        Array.from(dialog().querySelectorAll('.sugg-card-name')).map((n) => n.textContent!.trim());
+      expect(names()).toEqual(['Synergy Pick']);
+      expect(component.moreTotal).toBe(1);
+    });
   });
 
   it('points at Generate only when the commander bar that carries it is on screen', () => {

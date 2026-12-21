@@ -290,7 +290,7 @@ test('the scanner Finish control shows the chosen finish', async ({ page, contex
   await page.getByRole('button', { name: 'Scan', exact: true }).click();
   const scanner = page.getByRole('dialog', { name: 'Scan Card' });
   await scanner.getByRole('button', { name: 'Open Camera' }).click();
-  const finish = scanner.getByRole('group', { name: 'Finish' });
+  const finish = scanner.getByRole('radiogroup', { name: 'Finish' });
   await expect(finish).toBeVisible({ timeout: 15000 });
   await finish.scrollIntoViewIfNeeded();
   await expectChoiceShows(finish, 'finish');

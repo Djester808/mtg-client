@@ -1,10 +1,11 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { of } from 'rxjs';
 import { CoverPickerModalComponent } from './cover-picker-modal.component';
 import { CardApiService } from '../../services/card-api.service';
 import { CardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
+import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 function makeCardDto(overrides: Partial<CardDto> = {}): CardDto {
   return makeCard({
@@ -130,31 +131,163 @@ describe('CoverPickerModalComponent — isSelected', () => {
     const card = makeCardDto({ imageUriArtCrop: 'art.jpg', imageUriNormal: 'normal.jpg' });
     expect(component.isSelected(card)).toBeFalse();
   });
+
+  // MtgEngine#648: the current cover opens checked, so "no cover" must not match a card
+  // that has no art crop either.
+  it('returns false with no cover for a card that has no art crop', async () => {
+    const { component } = await setup(null);
+    const card = makeCardDto({ imageUriArtCrop: null, imageUriNormal: 'normal.jpg' });
+    expect(component.isSelected(card)).toBeFalse();
+  });
 });
 
-describe('CoverPickerModalComponent — selectCard', () => {
+// ── Choosing a cover: a radio group, then Set cover (MtgEngine#648) ──────────
+
+describe('CoverPickerModalComponent — choosing a cover', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('emits imageUriArtCrop when available', async () => {
-    const { component } = await setup();
-    spyOn(component.coverSelected, 'emit');
-    component.selectCard(makeCardDto({ imageUriArtCrop: 'art.jpg', imageUriNormal: 'normal.jpg' }));
-    expect(component.coverSelected.emit).toHaveBeenCalledWith('art.jpg');
-  });
+  /** `setup` without the await, so the debounce runs on the fakeAsync clock. */
+  function make(currentCoverUri: string | null = null) {
+    const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', ['searchCards']);
+    TestBed.configureTestingModule({
+      imports: [CoverPickerModalComponent],
+      providers: [{ provide: CardApiService, useValue: gameApi }],
+    });
+    const fixture = TestBed.createComponent(CoverPickerModalComponent);
+    fixture.componentInstance.currentCoverUri = currentCoverUri;
+    fixture.detectChanges();
+    return { component: fixture.componentInstance, fixture, gameApi };
+  }
 
-  it('emits imageUriNormal when artCrop is null', async () => {
-    const { component } = await setup();
-    spyOn(component.coverSelected, 'emit');
-    component.selectCard(makeCardDto({ imageUriArtCrop: null, imageUriNormal: 'normal.jpg' }));
-    expect(component.coverSelected.emit).toHaveBeenCalledWith('normal.jpg');
-  });
+  /** Types a name and lets the debounced search answer with `cards`. */
+  function search(ctx: ReturnType<typeof make>, cards: CardDto[], query = 'elves'): HTMLElement {
+    ctx.gameApi.searchCards.and.returnValue(of(cards));
+    ctx.component.searchText = query;
+    ctx.component.onInput();
+    tick(350);
+    ctx.fixture.detectChanges();
+    return ctx.fixture.nativeElement as HTMLElement;
+  }
+  const group = (el: HTMLElement) => radioGroup(el, 'Cards found');
+  const setCover = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent!.trim() === 'Set cover',
+    )!;
+  const ELVES = makeCardDto({ name: 'Llanowar Elves' });
+  const FOREST = makeCardDto({ name: 'Forest', imageUriArtCrop: 'forest.jpg' });
+  const SWAMP = makeCardDto({ name: 'Swamp', imageUriArtCrop: 'swamp.jpg' });
 
-  it('emits null when both artCrop and imageUriNormal are null', async () => {
-    const { component } = await setup();
-    spyOn(component.coverSelected, 'emit');
-    component.selectCard(makeCardDto({ imageUriArtCrop: null, imageUriNormal: null }));
-    expect(component.coverSelected.emit).toHaveBeenCalledWith(null);
-  });
+  it('checks the current cover among the results; the arrows choose without closing', fakeAsync(() => {
+    const ctx = make('art.jpg');
+    const el = search(ctx, [ELVES, FOREST, SWAMP]);
+    document.body.appendChild(el);
+    const emitted = spyOn(ctx.component.coverSelected, 'emit');
+    try {
+      expect(radios(group(el)).map((r) => r.getAttribute('aria-label'))).toEqual([
+        'Llanowar Elves',
+        'Forest',
+        'Swamp',
+      ]);
+      expect(radioStates(group(el))).toEqual(checkedAt(0, 3));
+      radios(group(el))[0].focus();
+      for (const [key, at] of [
+        ['ArrowLeft', 2],
+        ['ArrowRight', 0],
+        ['ArrowDown', 1],
+      ] as const) {
+        pressKey(key);
+        ctx.fixture.detectChanges();
+        expect(document.activeElement)
+          .withContext(key)
+          .toBe(radios(group(el))[at]);
+        expect(radioStates(group(el)))
+          .withContext(key)
+          .toEqual(checkedAt(at, 3));
+      }
+      // The check mark follows the choice.
+      expect(radios(group(el)).map((r) => r.querySelector('.cp-check') !== null)).toEqual([
+        false,
+        true,
+        false,
+      ]);
+      expect(emitted).not.toHaveBeenCalled();
+
+      setCover(el).click();
+      expect(emitted).toHaveBeenCalledOnceWith('forest.jpg');
+    } finally {
+      el.remove();
+    }
+  }));
+
+  it('a click chooses, and Set cover sets the normal image when the card has no art crop', fakeAsync(() => {
+    const ctx = make();
+    const el = search(ctx, [ELVES, makeCardDto({ name: 'Plains', imageUriArtCrop: null })]);
+    const emitted = spyOn(ctx.component.coverSelected, 'emit');
+    radios(group(el))[1].click();
+    ctx.fixture.detectChanges();
+    expect(radioStates(group(el))).toEqual(checkedAt(1, 2));
+    setCover(el).click();
+    expect(emitted).toHaveBeenCalledOnceWith('normal.jpg');
+  }));
+
+  it('with no cover among the results, the first card is the Tab stop and Set cover waits for a choice', fakeAsync(() => {
+    const ctx = make('other.jpg');
+    const el = search(ctx, [ELVES, FOREST]);
+    const emitted = spyOn(ctx.component.coverSelected, 'emit');
+    expect(radioStates(group(el))).toEqual([
+      { checked: 'false', tabStop: true },
+      { checked: 'false', tabStop: false },
+    ]);
+    expect(setCover(el).disabled).toBeTrue();
+    ctx.component.confirm();
+    expect(emitted).not.toHaveBeenCalled();
+  }));
+
+  it('a new search starts the choice again from the current cover', fakeAsync(() => {
+    const ctx = make('art.jpg');
+    let el = search(ctx, [ELVES, FOREST]);
+    radios(group(el))[1].click();
+    ctx.fixture.detectChanges();
+    el = search(ctx, [SWAMP, ELVES], 'land');
+    expect(radioStates(group(el))).toEqual(checkedAt(1, 2));
+    el = search(ctx, [], '');
+    expect(el.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(setCover(el)).toBeUndefined();
+  }));
+
+  // #234 review: the keyboard path is the arrows then Enter, as in a form of native radios.
+  it('Enter on a card sets that card as the cover at once', fakeAsync(() => {
+    const ctx = make('art.jpg');
+    const el = search(ctx, [ELVES, FOREST, SWAMP]);
+    document.body.appendChild(el);
+    const emitted = spyOn(ctx.component.coverSelected, 'emit');
+    try {
+      radios(group(el))[0].focus();
+      pressKey('ArrowLeft');
+      ctx.fixture.detectChanges();
+      expect(emitted).not.toHaveBeenCalled();
+      const enter = pressKey('Enter');
+      expect(enter.defaultPrevented)
+        .withContext('the default would only click the card')
+        .toBeTrue();
+      expect(emitted).toHaveBeenCalledOnceWith('swamp.jpg');
+    } finally {
+      el.remove();
+    }
+  }));
+
+  it('Cancel closes without setting a cover', fakeAsync(() => {
+    const ctx = make('art.jpg');
+    const el = search(ctx, [ELVES, FOREST]);
+    const emitted = spyOn(ctx.component.coverSelected, 'emit');
+    const closed = spyOn(ctx.component.closed, 'emit');
+    radios(group(el))[1].click();
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Cancel')!
+      .click();
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(emitted).not.toHaveBeenCalled();
+  }));
 });
 
 describe('CoverPickerModalComponent — close / overlayClick', () => {
@@ -217,7 +350,7 @@ describe('CoverPickerModalComponent — keyboard and screen readers', () => {
     expect(component.closed.emit).toHaveBeenCalledTimes(1);
   });
 
-  it('each result is a button named after its card that says whether it is the cover', async () => {
+  it('each result is a button named after its card, and the count is announced', async () => {
     const { component, fixture } = await setup('art.jpg');
     component.results = [
       makeCardDto({ name: 'Llanowar Elves' }),
@@ -231,15 +364,10 @@ describe('CoverPickerModalComponent — keyboard and screen readers', () => {
     );
     expect(thumbs.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON']);
     expect(thumbs.map((t) => t.getAttribute('aria-label'))).toEqual(['Llanowar Elves', 'Forest']);
-    expect(thumbs.map((t) => t.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
     // The name is the button's; the image inside repeats nothing.
     expect(thumbs[0].querySelector('img')!.getAttribute('alt')).toBe('');
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent!.trim(),
     ).toBe('2 results');
-
-    spyOn(component.coverSelected, 'emit');
-    thumbs[1].click();
-    expect(component.coverSelected.emit).toHaveBeenCalledOnceWith('forest.jpg');
   });
 });

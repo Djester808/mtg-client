@@ -202,28 +202,13 @@
             autofocus
           />
         </div>
-        <div class="form-field" role="group" aria-labelledby="create-deck-format">
+        <div class="form-field">
           <span class="form-label" id="create-deck-format">Format</span>
-          <div class="format-picker">
-            <button
-              type="button"
-              class="format-opt"
-              [class.is-active]="!createForm.value.format"
-              [attr.aria-pressed]="!createForm.value.format"
-              (click)="createForm.patchValue({ format: null })"
-            >
-              None
-            </button>
-            <button
-              type="button"
-              class="format-opt"
-              [class.is-active]="createForm.value.format === 'commander'"
-              [attr.aria-pressed]="createForm.value.format === 'commander'"
-              (click)="createForm.patchValue({ format: 'commander' })"
-            >
-              Commander
-            </button>
-          </div>
+          <app-deck-format-picker
+            labelledBy="create-deck-format"
+            [value]="createForm.value.format ?? null"
+            (valueChange)="createForm.patchValue({ format: $event })"
+          ></app-deck-format-picker>
         </div>
         <div class="modal-actions">
           <button type="button" class="cancel-btn" (click)="closeCreateForm()">Cancel</button>
@@ -351,32 +336,16 @@
         </div>
 
         <!-- Format -->
-        <div class="form-field" role="group" aria-labelledby="import-deck-format">
+        <div class="form-field">
           <span class="form-label" id="import-deck-format"
             >Format <span class="form-hint">(optional — auto-detected)</span></span
           >
-          <div class="format-picker">
-            <button
-              type="button"
-              class="format-opt"
-              [class.is-active]="!importFormat"
-              [attr.aria-pressed]="!importFormat"
-              (click)="importFormat = null"
-              [disabled]="importState === 'loading'"
-            >
-              None
-            </button>
-            <button
-              type="button"
-              class="format-opt"
-              [class.is-active]="importFormat === 'commander'"
-              [attr.aria-pressed]="importFormat === 'commander'"
-              (click)="importFormat = 'commander'"
-              [disabled]="importState === 'loading'"
-            >
-              Commander
-            </button>
-          </div>
+          <app-deck-format-picker
+            labelledBy="import-deck-format"
+            [value]="importFormat"
+            [disabled]="importState === 'loading'"
+            (valueChange)="importFormat = $event"
+          ></app-deck-format-picker>
         </div>
 
         <div class="modal-actions">
@@ -489,28 +458,13 @@
         </button>
       </div>
       <div class="modal-body">
-        <div class="form-field" role="group" aria-labelledby="format-deck-label">
+        <div class="form-field">
           <span class="form-label" id="format-deck-label">Format</span>
-          <div class="format-picker">
-            <button
-              type="button"
-              class="format-opt"
-              [class.is-active]="!formatDraft"
-              [attr.aria-pressed]="!formatDraft"
-              (click)="formatDraft = null"
-            >
-              None
-            </button>
-            <button
-              type="button"
-              class="format-opt"
-              [class.is-active]="formatDraft === 'commander'"
-              [attr.aria-pressed]="formatDraft === 'commander'"
-              (click)="formatDraft = 'commander'"
-            >
-              Commander
-            </button>
-          </div>
+          <app-deck-format-picker
+            labelledBy="format-deck-label"
+            [value]="formatDraft"
+            (valueChange)="formatDraft = $event"
+          ></app-deck-format-picker>
         </div>
         <div class="modal-actions">
           <button type="button" class="cancel-btn" (click)="closeFormatModal()">Cancel</button>
