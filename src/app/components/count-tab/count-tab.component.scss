@@ -79,7 +79,9 @@
 
 // The exact split. It shows while the tile is hovered or holds keyboard focus (the page sets
 // --count-tab-tip to `visible` on the tab), while the pointer is on the tab, and after a long
-// press. Hidden, it is not drawn at all, so it never counts as text over the card.
+// press. Hidden, it is not drawn at all, so it never counts as text over the card. A host whose
+// card raises a strip of finish counts sets it back to `hidden` while the strip is up
+// (count-tab-yields-to-strip in _add-controls.scss, MtgEngine#715).
 .count-tab-tip {
   position: absolute;
   top: calc(100% + var(--tile-gap));

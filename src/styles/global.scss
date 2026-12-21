@@ -612,7 +612,8 @@ body.is-dragging-card * {
  * so the cell keeps that overhang as padding above and left of the card: the tab is never
  * clipped by the cell and never reaches the card beside or above. It rides over the card's
  * flip and strip layers, and the split it holds shows while the cell is hovered or holds
- * keyboard focus.
+ * keyboard focus, except while the card's strip is up: the strip says the split itself
+ * (count-tab-yields-to-strip, MtgEngine#715).
  */
 .count-tab-cell {
   // The tab's own scale: it follows the grid zoom and never shrinks under 100 %.
@@ -1674,6 +1675,11 @@ app-card-search-panel {
   .result-tile:has(.fc-menu-open) .card-bottom {
     @include tile-hover-strip-visible;
   }
+
+  // As on the collection's tiles: the raised strip says the split, the count tab's tip yields.
+  // An open description keeps the strip down but fills the card with text the tip would cover,
+  // so the tip yields there too; the tab's own hover still shows it.
+  @include count-tab-yields-to-strip('.result-tile');
 
   // While the description overlay is open, the strip stays down — otherwise it covers
   // the overlay's bottom (you are necessarily hovering while reading).
