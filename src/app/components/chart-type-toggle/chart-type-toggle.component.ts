@@ -1,5 +1,6 @@
 import { NgClass, NgFor } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 /** How a deck stats section draws its numbers. */
 export type ChartType = 'bar' | 'vbar' | 'pie';
@@ -15,27 +16,31 @@ interface ChartTypeOption {
  * bars or a pie. It is the app's segmented control (`ctl-segmented`, the same one the
  * collection View panel's Layout uses), so each option is a `--ctl-h` square (36 px with a
  * mouse, 44 px on touch or a phone), wears the shared focus ring, and says which chart it
- * draws by name. `aria-pressed` marks the chart on now; the host page owns
- * the choice and hears a change through `chartChange`.
+ * draws by name. It is a radio group (MtgEngine#588): the chart on now is the checked radio and
+ * the group's one Tab stop, and the arrows choose. The host page owns the choice and hears a
+ * change through `chartChange`.
  */
 @Component({
   selector: 'app-chart-type-toggle',
   standalone: true,
-  imports: [NgClass, NgFor],
+  imports: [NgClass, NgFor, TabKeysDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
       class="chart-type-group"
-      role="group"
+      role="radiogroup"
       [attr.aria-label]="label + ' chart type'"
+      appTabKeys
       [style.--seg-index]="segIndex[chart]"
     >
       <span class="ctl-seg-thumb" aria-hidden="true"></span>
       <button
         *ngFor="let option of options"
         type="button"
+        role="radio"
         [attr.aria-label]="option.name"
-        [attr.aria-pressed]="chart === option.type"
+        [attr.aria-checked]="chart === option.type"
+        [attr.tabindex]="chart === option.type ? 0 : -1"
         [title]="option.name"
         (click)="chartChange.emit(option.type)"
       >

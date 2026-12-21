@@ -386,9 +386,9 @@ for (const { step, width, scale, shown } of STEPS)
     await openDeck(page, context);
     await resize(page, { width, height: 800 });
     await setLook(page, { font: DEJAVU_200.font, scale });
-    const side = page.getByRole('button', { name: 'Sideboard (100)', exact: true });
+    const side = page.getByRole('radio', { name: 'Sideboard (100)', exact: true });
     await side.click();
-    await expect(side).toHaveAttribute('aria-pressed', 'true');
+    await expect(side).toHaveAttribute('aria-checked', 'true');
     await settle(page);
 
     const state = await page.locator('.board-tabs').evaluate((group) => {
@@ -396,7 +396,7 @@ for (const { step, width, scale, shown } of STEPS)
         const r = n.getBoundingClientRect();
         return [r.left, r.top, r.width, r.height].map(Math.round);
       };
-      const on = group.querySelector<HTMLElement>('[aria-pressed="true"]')!;
+      const on = group.querySelector<HTMLElement>('[aria-checked="true"]')!;
       const name = on.querySelector('.board-tab-name')!;
       return {
         thumb: box(group.querySelector('.ctl-seg-thumb')!),
@@ -420,7 +420,7 @@ for (const { step, width, scale, shown } of STEPS)
     expect(state.thumb).toEqual(state.on);
     expect(state.nameText).toBe('Sideboard');
     expect(Math.abs(state.seen - nameWidth)).toBeLessThan(1);
-    await expect(page.getByRole('group', { name: 'Board' }).getByRole('button')).toHaveText([
+    await expect(page.getByRole('radiogroup', { name: 'Board' }).getByRole('radio')).toHaveText([
       /^Mainboard\s*\(100\)$/,
       /^Sideboard\s*\(100\)$/,
       /^Maybeboard\s*\(100\)$/,

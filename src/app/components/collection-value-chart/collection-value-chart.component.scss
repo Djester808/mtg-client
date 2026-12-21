@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 
 // The range switch wears the app's segmented control (`.sort-group` / `.sort-btn` in
 // global.scss); only the tap target is raised here, since this one is a primary control.
@@ -20,6 +21,12 @@
   min-height: $tap-min;
   min-width: $tap-min;
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+
+  // Forced colours replace the global `.sort-btn.is-active` tint and text, so the checked range
+  // looked like the rest; it takes the system selection pair (MtgEngine#567, #588).
+  &.is-active {
+    @include ctl-chosen-forced;
+  }
 }
 
 .view-btn {

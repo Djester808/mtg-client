@@ -309,7 +309,8 @@ test('summarizes View, keeps the sort while grouped and returns keyboard focus',
   );
   await trigger.press('Enter');
   const view = page.getByRole('dialog', { name: 'View', exact: true });
-  await expect(view.getByRole('button', { name: 'List', exact: true })).toBeFocused();
+  // Focus enters on the checked layout, the Layout radio group's one Tab stop (MtgEngine#588).
+  await expect(view.getByRole('radio', { name: 'Grid', exact: true })).toBeFocused();
   const sort = view.getByRole('combobox', { name: /^Sort by:/ });
   const direction = view.getByRole('button', { name: /Sort direction/ });
   await sort.click();
@@ -330,9 +331,9 @@ test('summarizes View, keeps the sort while grouped and returns keyboard focus',
   await view.getByRole('option', { name: 'No grouping' }).click();
   await expect(trigger).toContainText('Grid · Rarity ↓');
   await expect(sort).toBeEnabled();
-  await view.getByRole('button', { name: 'List', exact: true }).click();
-  await expect(view.getByRole('button', { name: 'Thumbnail' })).toHaveAttribute(
-    'aria-pressed',
+  await view.getByRole('radio', { name: 'List', exact: true }).click();
+  await expect(view.getByRole('radio', { name: 'Thumbnail' })).toHaveAttribute(
+    'aria-checked',
     'true',
   );
   await view.getByRole('button', { name: 'Zoom in' }).click();

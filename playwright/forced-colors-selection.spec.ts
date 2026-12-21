@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openFirstCard } from './support/open-card-modal';
 import { noUnansweredApi, openRoute } from './support/open-route';
+import { routeFixtures } from './support/route-fixtures';
 import { settle } from './support/settle';
 
 // MtgEngine#567. In Windows High Contrast the browser replaces every author colour with a
@@ -155,7 +156,7 @@ test('chart type toggles show the chosen chart', async ({ page, context }) => {
     signedIn: true,
   });
   await page.locator('.tool-btn[title="Stats"]').first().click();
-  const groups = page.locator('.side-panel app-chart-type-toggle').getByRole('group');
+  const groups = page.locator('.side-panel app-chart-type-toggle').getByRole('radiogroup');
   await expect(groups.first()).toBeVisible();
   await settle(page);
   await expectChoiceShows(groups.first(), 'chart type');
@@ -191,8 +192,8 @@ test('the collection View panel shows the chosen layout and the chosen Show opti
   const panel = page.getByRole('dialog', { name: 'View', exact: true });
   await expect(panel).toBeVisible();
   await settle(page);
-  await expectChoiceShows(panel.getByRole('group', { name: 'Layout' }), 'layout');
-  await expectChoiceShows(panel.getByRole('group', { name: 'Show' }), 'show');
+  await expectChoiceShows(panel.getByRole('radiogroup', { name: 'Layout' }), 'layout');
+  await expectChoiceShows(panel.getByRole('radiogroup', { name: 'Show' }), 'show');
   noUnansweredApi(api);
 });
 
@@ -296,17 +297,50 @@ test('the scanner Finish control shows the chosen finish', async ({ page, contex
   noUnansweredApi(api);
 });
 
+// MtgEngine#588 review: these two drew the checked option with an author tint and text colour
+// only, so forced colours painted it like the rest.
+test('the collection value range shows the chosen range', async ({ page, context }) => {
+  await routeFixtures(page);
+  await page.route('**/value-history*', (r) => r.fulfill({ json: [] }));
+  const api = await openRoute(page, context, {
+    id: 'collection-detail',
+    path: '/collection/' + binder.id,
+    ready: '.card-wrap',
+    signedIn: true,
+  });
+  await page.getByRole('button', { name: 'Insights' }).click();
+  const group = page.getByRole('radiogroup', { name: 'Value history range' });
+  await expect(group).toBeVisible();
+  await settle(page);
+  await expectChoiceShows(group, 'value range');
+  noUnansweredApi(api);
+});
+
+test('the commander hub period shows the chosen period', async ({ page, context }) => {
+  await openRoute(page, context, {
+    id: 'commanders',
+    path: '/community/commanders',
+    ready: '.commander-card',
+  });
+  await page.locator('.clf-menu-btn').click();
+  const group = page.getByRole('radiogroup', { name: 'Period' });
+  await expect(group).toBeVisible();
+  await settle(page);
+  await expectChoiceShows(group, 'period');
+});
+
 test('the life counter bar toggle, seat tabs and partner pair show the choice', async ({
   page,
   context,
 }) => {
   await openRoute(page, context, { id: 'lc', path: '/tools/life-counter', ready: '.setup' });
   await page.getByRole('button', { name: 'Start' }).click();
-  const toggle = page.locator('.bar-toggle');
-  if (!(await toggle.evaluate((e) => e.classList.contains('active')))) await toggle.click();
-  await expect(toggle).toHaveClass(/active/);
+  const toggle = page.getByRole('switch', { name: 'Face across' });
+  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await page.mouse.move(0, 0);
-  await expectChoiceShows(page.locator('.lc-bar'), 'bar toggle');
+  // The bar holds two pairs (MtgEngine#627): the toggle's pair is its row.
+  await expectChoiceShows(page.locator('.lc-bar .bar-group').filter({ has: toggle }), 'bar toggle');
 
   await page
     .getByRole('button', { name: /^Options for / })

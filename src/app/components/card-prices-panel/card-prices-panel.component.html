@@ -95,19 +95,23 @@
   </button>
 </div>
 <!-- The range is the app's segmented control (MtgEngine#556). When its five options do not
-     fit in a row they stack, one a line; they never pan. -->
+     fit in a row they stack, one a line; they never pan. One of five, so a radio group
+     (MtgEngine#588): the checked range is the one Tab stop and the arrows choose. -->
 <div class="range-box">
   <div
     class="range-group"
-    role="group"
+    role="radiogroup"
     aria-label="Price history range"
+    appTabKeys
     [style.--seg-index]="rangeIndex"
   >
     <span class="ctl-seg-thumb" aria-hidden="true"></span>
     <button
       type="button"
+      role="radio"
       *ngFor="let r of PRICE_RANGES"
-      [attr.aria-pressed]="rangeDays === r.days"
+      [attr.aria-checked]="rangeDays === r.days"
+      [attr.tabindex]="rangeDays === r.days ? 0 : -1"
       (click)="selectRange(r.days)"
     >
       {{ r.label }}

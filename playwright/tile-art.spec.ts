@@ -44,9 +44,9 @@ for (const id of ['collection', 'deck'] as const) {
     if (collection) {
       await page.getByRole('button', { name: /^View: / }).click();
       const view = page.getByRole('dialog', { name: 'View' });
-      const name = view.getByRole('button', { name: 'Name', exact: true });
+      const name = view.getByRole('radio', { name: 'Name', exact: true });
       await name.click();
-      await expect(name).toHaveAttribute('aria-pressed', 'true');
+      await expect(name).toHaveAttribute('aria-checked', 'true');
       await view.getByRole('button', { name: 'Done' }).click();
       await expect(view).toBeHidden();
     } else {

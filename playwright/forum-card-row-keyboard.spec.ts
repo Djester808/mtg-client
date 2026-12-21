@@ -145,13 +145,12 @@ test.describe('forum post card rows from the keyboard', () => {
 
   test('a text-view row opens its card with Enter too', async ({ page, context }) => {
     await openPost(page, context);
-    // The Layout buttons are named only by their title (#93), so pick the view as they do.
-    await page.evaluate(() => {
-      const host = document.querySelector('app-forum-detail')!;
-      const ng = (window as unknown as { ng: Record<string, (el: Element) => unknown> }).ng;
-      (ng['getComponent'](host) as { setViewMode(v: string): void }).setViewMode('text');
-      ng['applyChanges'](host);
-    });
+    // Pick the view through the Layout button's own click (it is named only by its title, #93),
+    // never by calling the component from the page: rows a script renders get their listeners
+    // outside Angular's zone, so Enter set the card and no change detection drew the dialog
+    // (MtgEngine#653, 5 runs in 20 on desktop-1920). dispatchEvent reaches the button wherever
+    // the filter bar folds it away.
+    await page.locator('button.sort-btn[title="Text only"]').dispatchEvent('click');
     const stop = page
       .locator('.text-row')
       .first()

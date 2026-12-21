@@ -1,6 +1,7 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/list-row' as *;
 
 // The page's own buttons wear the control system (MtgEngine#500): the back link, Copy to My
 // Decks and Delete Post share one `ctl-button` rule, as the collection page does, and the
@@ -426,7 +427,13 @@ $fd-page-width: 1300px;
   align-items: center;
   gap: 8px;
   padding: calc(3px * var(--zoom, 1)) 0;
-  font-size: calc(13px * var(--zoom, 1));
+  // The deck's row type: the type floor on the reader's text setting, which the zoom slider
+  // only grows (MtgEngine#640).
+  @include row-type(--zoom);
+  // A long name wraps and the mana cost moves to the next line, at the right, as in the deck's
+  // text list: at 200% text on a phone a seven-symbol cost left the name no room at all.
+  flex-wrap: wrap;
+  row-gap: 0;
   color: var(--text-secondary);
   // A rule between rows that is felt more than seen: the divider at a fifth of its strength.
   border-bottom: 1px solid var(--row-rule);
@@ -451,23 +458,27 @@ $fd-page-width: 1300px;
 }
 
 .card-qty {
-  // Scales with its own font size, so a two-digit count stays inside its column at 200% text.
-  width: calc(18px * var(--text-scale, 1));
+  // At least two digits wide in the row's type, as the deck's count is: the column lines up,
+  // and a three-digit count widens it rather than running into the name.
+  min-width: 2ch;
   text-align: right;
   color: var(--text-secondary);
-  font-size: calc(12px * var(--text-scale, 1));
   flex-shrink: 0;
 }
 
+// The name takes its whole length, up to the rest of the line beside a three-digit count, and
+// wraps past that; when it and the cost do not fit on one line the cost moves down, so a long
+// name is read in full rather than cut to "Jace, Vr..." (MtgEngine#640).
 .card-name {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 3ch - 8px);
+  overflow-wrap: anywhere;
 }
 
 .card-cost {
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 // ---- Visual view ----
@@ -564,6 +575,7 @@ $fd-page-width: 1300px;
   display: flex;
   align-items: baseline;
   gap: 6px;
+  @include row-type(--zoom);
   padding: 2px 0;
   cursor: pointer;
   transition: color 0.12s;
@@ -574,14 +586,14 @@ $fd-page-width: 1300px;
 }
 
 .text-qty {
-  font-size: calc(11px * var(--zoom, 1));
   color: var(--text-dim);
-  width: 24px;
+  min-width: 3ch;
   flex-shrink: 0;
 }
 
 .text-name {
-  font-size: calc(12px * var(--zoom, 1));
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
 }
 
