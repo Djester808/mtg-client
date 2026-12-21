@@ -74,13 +74,23 @@ describe('CommunityComponent', () => {
     return { strip, tabs };
   }
 
-  /** px between a tab's centre and the strip's, as drawn. */
-  const offCentre = (strip: HTMLElement, tab: HTMLElement) =>
-    tab.offsetLeft + tab.clientWidth / 2 - strip.scrollLeft - strip.clientWidth / 2;
+  /** px between a tab's centre and the strip's, as drawn (fractional, as `appScrollEdges` measures). */
+  const offCentre = (strip: HTMLElement, tab: HTMLElement) => {
+    const s = strip.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    return t.left + t.width / 2 - (s.left + strip.clientLeft + strip.clientWidth / 2);
+  };
 
-  it('centres the active tab once the strip pans', async () => {
-    // Drawn by the router, as the app draws it: a bare TestBed fixture runs the component's
-    // after-render work in the zone's tick before its first draw, when there is no strip yet.
+  /** Two frames: the strip's ResizeObserver reports a size change in the next one. */
+  const frames = () =>
+    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+
+  /**
+   * The strip on /c/players, drawn by the router as the app draws it: a bare TestBed fixture
+   * runs the component's after-render work in the zone's tick before its first draw, when
+   * there is no strip yet. Players, the last tab, is the active one.
+   */
+  async function routedStrip() {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -96,13 +106,17 @@ describe('CommunityComponent', () => {
     const harness = await RouterTestingHarness.create('/c/players');
     const strip: HTMLElement = harness.routeNativeElement!.querySelector('.community-tabs')!;
     const { tabs } = narrowStrip(strip);
-    const players = tabs[3];
+    return { strip, tabs, players: tabs[3] };
+  }
+
+  it('centres the active tab once the strip pans', async () => {
+    const { strip, players } = await routedStrip();
     expect(players.classList).withContext('the active tab').toContain('active');
 
-    // The strip's ResizeObserver sees it become scrollable on the next frame.
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await frames();
 
-    expect(offCentre(strip, players)).toBeCloseTo(0, 0);
+    // Within a px: scrollLeft lands on whole device pixels.
+    expect(Math.abs(offCentre(strip, players))).toBeLessThanOrEqual(1);
   });
 
   describe('keyboard focus on a strip that pans', () => {
@@ -120,7 +134,7 @@ describe('CommunityComponent', () => {
 
       commanders.focus();
 
-      expect(offCentre(strip, commanders)).toBeCloseTo(0, 0);
+      expect(Math.abs(offCentre(strip, commanders))).toBeLessThanOrEqual(1);
       fixture.destroy();
     });
 

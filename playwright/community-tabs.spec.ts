@@ -123,6 +123,46 @@ test('every community tab holds its label and none is drawn over another, at 320
   });
 });
 
+// MtgEngine#670: the labels were 0.66rem (10.56 px) below the nav breakpoint, under the 12 px type
+// floor. Fixed widths, so the sizes do not depend on the project: it runs once, in se-375.
+test('every community tab label is at least 12 px at 320, 344, 375, 667 x 375 and 1280 px, 100% to 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'fixed sizes: one project measures them all');
+  const FLOOR = 12;
+  await routeFixtures(page);
+  await openRoute(page, context, COMMANDERS);
+  await fonts(page, 'dejavu');
+  await sweep(page, {
+    widths: [320, 344, 375, { width: 667, height: 375 }, 1280],
+    scales: [1, 1.6, 2],
+    height: 667,
+    each: async ({ where, scale, width }) => {
+      // The bigger label must not cost the fit: at 100% text all four tabs sit in the strip
+      // from 344 px (the fold) up with nothing to pan. At 320 px, in DejaVu, they are 16 px too
+      // wide and pan under the fade, the fallback #654 allowed for.
+      if (scale === 1) {
+        const pans = await page.$eval(STRIP, (s) => s.scrollWidth > s.clientWidth);
+        expect(pans, `strip pans at ${where}`).toBe(width < 344);
+      }
+      const sizes = await page.$$eval(TAB, (tabs) =>
+        tabs.map((t) => ({
+          label: t.textContent!.trim(),
+          px: parseFloat(getComputedStyle(t).fontSize),
+        })),
+      );
+      expect(sizes).toHaveLength(4);
+      for (const { label, px } of sizes) {
+        // 12 x 1.6 is 19.200000000000003 in floating point, so allow a hundredth of a px.
+        expect
+          .soft(px, `"${label}" font-size at ${where}`)
+          .toBeGreaterThanOrEqual(FLOOR * scale! - 0.01);
+      }
+    },
+  });
+});
+
 for (const route of [FORUM, COMMANDERS, PLAYERS]) {
   test(`opened on ${route.id} at 320 px and 200% text, the strip centres that tab, clear of the fade`, async ({
     page,
