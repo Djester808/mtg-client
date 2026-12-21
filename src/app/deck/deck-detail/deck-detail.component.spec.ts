@@ -4713,6 +4713,8 @@ describe('DeckDetailComponent — layout dialogs', () => {
     fixture.destroy();
     fixture.nativeElement.remove();
     TestBed.resetTestingModule();
+    // Leaving free view saves the layout choice; later suites expect the default.
+    localStorage.clear();
   });
 
   /** Free view with an unsaved layout, then List view: the Unsaved Layout dialog opens. */
@@ -4770,14 +4772,40 @@ describe('DeckDetailComponent — layout dialogs', () => {
     expect(component.freeLayoutDirty).toBeFalse();
   });
 
-  it('gives focus to the bar menu when the control that opened the dialog is folded away', () => {
-    // A phone: the bar folds its controls into a closed menu, so nothing in it takes focus.
-    style.textContent =
-      '.cgf-clusters { display: none !important; } .cgf-menu-btn { display: flex !important; }';
-    document.head.appendChild(style);
+  /** Free view, then a new Group By: the Reset Layout? dialog opens. */
+  const askReset = () => {
+    const deck = makeDeck([makeDeckCard({ id: 'c1' })]);
+    component.setViewMode('free', deck);
+    component.setSortMode('type', deck);
+    fixture.detectChanges();
+  };
+  const ANSWERS = [
+    { dialog: 'Reset Layout?', ask: askReset, output: 'confirmed' },
+    { dialog: 'Reset Layout?', ask: askReset, output: 'cancelled' },
+    { dialog: 'Unsaved Layout', ask: askUnsaved, output: 'confirmed' },
+    { dialog: 'Unsaved Layout', ask: askUnsaved, output: 'discarded' },
+    { dialog: 'Unsaved Layout', ask: askUnsaved, output: 'cancelled' },
+  ] as const;
+  for (const { dialog, ask, output } of ANSWERS) {
+    it(`gives focus to the bar menu after "${dialog}" is ${output} with its opener folded away`, () => {
+      // A phone: the bar folds its controls into a closed menu, so nothing in it takes focus.
+      style.textContent =
+        '.cgf-clusters { display: none !important; } .cgf-menu-btn { display: flex !important; }';
+      document.head.appendChild(style);
+      ask();
+      fixture.debugElement.query(By.directive(ConfirmDialogComponent)).triggerEventHandler(output);
+      settle();
+      expect(document.activeElement).toBe(menuButton());
+    });
+  }
+
+  it('closes quietly when the bar has no menu button', () => {
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
     askUnsaved();
+    menuButton().remove();
     cancelFromDialog();
-    expect(document.activeElement).toBe(menuButton());
+    expect(component.showUnsavedLayoutModal).toBeFalse();
+    expect(errors).not.toHaveBeenCalled();
   });
 
   it('leaves focus on the opener when it is still on screen', () => {
