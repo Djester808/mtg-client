@@ -1,13 +1,14 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/layers';
 
 // The frame the location picker and the location manager share (MtgEngine#440): the dialog
 // panel over the card modal, its header and close button, its messages and its search field,
 // and a bottom sheet on a phone. Include it on the overlay element.
 @mixin location-sheet {
   @include dialog-overlay;
-  z-index: 1500;
+  z-index: layers.$z-place-sheet;
   section {
     @include dialog-panel;
     height: min(460px, 88dvh);

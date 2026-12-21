@@ -3,6 +3,7 @@ import {
   capture,
   expect,
   fonts,
+  noClippedControls,
   noCutText,
   openRoute,
   openScreen,
@@ -126,3 +127,59 @@ for (const query of WORST_CASE.searches) {
     });
   });
 }
+
+// MtgEngine#710: a filter token and "Clear all" were drawn 28 px tall, under the 36 px a mouse
+// is owed (`--ctl-h`); a touch screen already got 44 px. Each is measured at the floor of the
+// pointer the project drives, with a long wrapped token in the row (MtgEngine#701).
+test(`every filter token and Clear all meets the control floor of its pointer at 320, 375 and 1280 px, 100% and 200% text`, async ({
+  page,
+  context,
+}, info) => {
+  const floor = info.project.use.hasTouch ? 44 : 36;
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/collections/*/query', async (route) => {
+    if (!route.request().postDataJSON()?.query) return route.fallback();
+    await route.fulfill({
+      json: { ...binder, cards: [], pageData: { ...binder.pageData, total: 0 } },
+    });
+  });
+  await page
+    .locator('app-binder-search .filter-input:visible')
+    .first()
+    .fill(WORST_CASE.searches[0]);
+  await expect(page.locator('.filter-token').first()).toBeVisible();
+  await sweep(page, {
+    widths: WIDTHS,
+    scales: [...SCALES],
+    each: async (step) => {
+      const boxes = await page.locator('.filter-tokens button').evaluateAll((buttons) =>
+        buttons.map((b) => {
+          const r = b.getBoundingClientRect();
+          const icon = b.querySelector('i.bi-x')?.getBoundingClientRect();
+          return {
+            name: b.textContent!.trim().slice(0, 24),
+            height: r.height,
+            // How far the remove icon's middle sits from the chip's middle.
+            iconOff: icon ? Math.abs(icon.top + icon.height / 2 - (r.top + r.height / 2)) : 0,
+          };
+        }),
+      );
+      expect(boxes.length, `token buttons ${step.where}`).toBeGreaterThanOrEqual(2);
+      for (const box of boxes) {
+        expect(box.height, `"${box.name}" height ${step.where}`).toBeGreaterThanOrEqual(floor);
+        expect(box.iconOff, `"${box.name}" remove icon off centre ${step.where}`).toBeLessThan(1.5);
+      }
+      // The tokens row pans by design (#701), so its own boxes are measured above; the bar
+      // around it must stay whole when the row grows.
+      await noClippedControls(page, 'app-collection-filters', {
+        where: step.where,
+        // The search field holds the long query and scrolls it, as any input does.
+        // "Clear all" can sit past the edge of the panning row at 320 px (MtgEngine#716), so it
+        // alone is skipped; every token is still held to the screen.
+        skip: ['.filter-tokens .clear', 'app-binder-search'],
+      });
+      await capture(page, `710-tokens-${step.width}-${step.scale}`);
+    },
+  });
+});

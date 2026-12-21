@@ -1,4 +1,5 @@
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/layers';
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/list-row' as *;
@@ -34,7 +35,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: layers.local(0);
 }
 
 .bg-orb {
@@ -63,7 +64,7 @@
 
 .detail-content {
   position: relative;
-  z-index: 1;
+  z-index: layers.local(1);
 }
 
 // The page width, shared by the header, the board tabs and filter bar, and the two columns, so
@@ -94,7 +95,7 @@ $fd-page-width: 1300px;
 
 .header-inner {
   position: relative;
-  z-index: 1;
+  z-index: layers.local(1);
   width: 100%;
   max-width: $fd-page-width;
   margin: 0 auto;
@@ -166,8 +167,11 @@ $fd-page-width: 1300px;
   opacity: 0.85;
 }
 
+// At 320 px with 200% text the format label and the colour pips are wider than the column: the
+// pips wrap under the label rather than run 21 px past the gutter to the screen's edge.
 .header-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-bottom: 8px;
@@ -224,12 +228,23 @@ $fd-page-width: 1300px;
   max-width: 600px;
 }
 
+// A reader sees Copy to My Decks beside the post's More menu. They stay on one row at every width
+// and text size: the primary action gives up width (it wraps its label inside, ctl-wrap) before
+// the menu can drop to a row of its own, a 44 px control alone under a full-width button
+// (MtgEngine#697). The author has no menu and keeps two whole labels, each on one line, wrapping
+// the row instead (MtgEngine#575).
 .header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
   flex-wrap: wrap;
+
+  // Copy already shrinks (flex's initial `0 1 auto`) and may go narrower than its label
+  // (`min-width: 0` from ctl-wrap), and the menu's host is `flex: none`: only the wrap changes.
+  &:has(> .post-menu) {
+    flex-wrap: nowrap;
+  }
 }
 
 .copy-deck-btn {
@@ -516,7 +531,7 @@ $fd-page-width: 1300px;
     transform: translateY(-3px) scale(1.03);
     box-shadow: 0 10px 28px var(--scrim-60);
     border-color: var(--accent-30);
-    z-index: 2;
+    z-index: layers.local(2);
   }
 
   &.no-image {

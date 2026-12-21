@@ -1,6 +1,7 @@
 // Three levels to src/ — this component sits at app/components/keyword-sheet/.
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
 
 :host {
@@ -10,7 +11,7 @@
 .kws-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: layers.$z-dialog;
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(2px);
 }
@@ -20,7 +21,7 @@
 // the point: the card stays where it was, underneath.
 .kws-panel {
   position: fixed;
-  z-index: 1201;
+  z-index: layers.$z-dialog + 1;
   top: 0;
   right: 0;
   bottom: 0;

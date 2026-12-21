@@ -89,6 +89,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node tools/check-literal-colours.js
 
+      - name: Every z-index reads a layer from _layers.scss
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/check-z-index.js
+
       - name: Shared treatments
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
         run: node tools/check-shared-treatments.js --base "$DIFF_BASE"

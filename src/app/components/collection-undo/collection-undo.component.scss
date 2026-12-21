@@ -1,4 +1,5 @@
 @use '../../../styles/controls' as *;
+@use '../../../styles/layers';
 :host {
   display: contents;
 }
@@ -10,10 +11,10 @@
   // height, so the banner sits above Done and never over "← Collections" (MtgEngine#441).
   bottom: calc(16px + var(--safe-bottom) + var(--selection-dock, 0px));
   right: calc(16px + var(--safe-right));
-  // Above the card modal (1100), under every dialog overlay (1200): Select mode keeps the page
+  // Above the card modal, under every dialog overlay: Select mode keeps the page
   // live after a Move, so Edit… can open while the banner still shows, and the banner must not
   // cover the dialog's text (MtgEngine#367).
-  z-index: 1150;
+  z-index: layers.$z-undo;
   box-sizing: border-box;
   max-width: calc(100vw - 32px - var(--safe-left) - var(--safe-right));
   display: flex;

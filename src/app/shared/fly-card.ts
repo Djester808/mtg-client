@@ -53,6 +53,10 @@ export function flyCardGhost(opts: {
   }
 
   const ghost = document.createElement('div');
+  // Its layer, $z-flight in global.scss: over the dialog layer and a card modal raised over
+  // it, so a card added from a row in Suggestions' Show more flies out of the dialog, not
+  // under it (MtgEngine#700).
+  ghost.className = 'fly-card-ghost';
   ghost.style.cssText = [
     'position: fixed',
     `left: ${from.left}px`,
@@ -66,9 +70,6 @@ export function flyCardGhost(opts: {
     `border-radius: ${from.width * 0.048}px`,
     'box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55)',
     'pointer-events: none',
-    // Over the dialog layer ($z-dialog, 1200) and a card modal raised over it, so a card added
-    // from a row in Suggestions' Show more flies out of the dialog, not under it (MtgEngine#700).
-    'z-index: 1250',
   ].join(';');
   document.body.appendChild(ghost);
 

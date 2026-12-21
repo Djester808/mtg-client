@@ -127,25 +127,31 @@
       class="commander-card"
       [routerLink]="['/commanders', cmd.oracleId]"
     >
+      <!-- The art adds nothing to the link's name: the title below names the card, so the link
+           reads "#1 Atraxa, Praetors' Voice 12 decks": the name once, rank first, as drawn. -->
       <div class="commander-card-img-wrap">
         <img
           *ngIf="cmd.imageUri"
           [src]="cmd.imageUri"
-          [alt]="cmd.name"
+          alt=""
           class="commander-card-img"
           loading="lazy"
         />
-        <div class="commander-card-placeholder" *ngIf="!cmd.imageUri">
+        <div class="commander-card-placeholder" *ngIf="!cmd.imageUri" aria-hidden="true">
           <span>{{ cmd.name[0] }}</span>
         </div>
-        <span class="commander-rank">#{{ cmd.rank }}</span>
       </div>
 
       <div class="commander-card-body">
-        <div class="commander-name">{{ cmd.name }}</div>
+        <!-- The rank leads the name below the art, never over it: every corner of a printed
+             card holds card text, and the top-left one is the name (MtgEngine#696). -->
+        <div class="commander-title">
+          <span class="commander-rank">#{{ cmd.rank }}</span>
+          <span class="commander-name">{{ cmd.name }}</span>
+        </div>
         <div class="commander-meta">
           <span class="deck-count">
-            <i class="bi bi-stack"></i>
+            <i class="bi bi-stack" aria-hidden="true"></i>
             {{ cmd.deckCount }} deck{{ cmd.deckCount === 1 ? '' : 's' }}
           </span>
           <div

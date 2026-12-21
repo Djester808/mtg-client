@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
 @use '../../../styles/controls' as *;
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/detail-page' as *;
@@ -45,9 +46,9 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   // default 0 suits a bar with nothing above it.
   position: sticky;
   top: var(--cgf-sticky-top, 0);
-  // Above the tiles' flip buttons (z 300), which otherwise punch through the bar as the
-  // cards scroll under it. Still below the select menu popup (z 400).
-  z-index: 350;
+  // Above the tiles' flip buttons ($z-tile-flip), which otherwise punch through the bar as
+  // the cards scroll under it. Still below the select menu popup ($z-drawer).
+  z-index: layers.$z-filter-bar;
   // Opaque, not translucent — card art read through a semi-transparent bar. The page
   // owns the padding that carries this background; spacing below the bar must be padding
   // rather than margin, or cards scroll up through the transparent strip a margin leaves.
@@ -80,7 +81,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   left: 0;
   top: 50%;
   transform: translateY(-50%);
-  z-index: 1;
+  z-index: layers.local(1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -127,7 +128,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  z-index: 360;
+  z-index: layers.$z-filter-panel;
   display: none;
   flex-direction: column;
   // Centred throughout: the chip rows centre themselves, so left-aligned control rows

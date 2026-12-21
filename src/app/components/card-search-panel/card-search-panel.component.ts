@@ -16,6 +16,7 @@ import {
   HostBinding,
   HostListener,
   ElementRef,
+  Injector,
   ViewChild,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -49,7 +50,10 @@ import {
 import { CardType } from '../../models/enums';
 import { buildTypeLine, colorIdentityViolations } from '../../utils/card.utils';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { FinishPipe } from '../../pipes/finish.pipe';
+import { FinishChange, FinishCounterComponent } from '../finish-counter/finish-counter.component';
+import { Actions, ofType } from '@ngrx/effects';
+import { CollectionActions } from '../../store/collection/collection.actions';
+import { CardFinish } from '../../models/collection.models';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
@@ -59,7 +63,7 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { FilterFacetsComponent } from '../filter-facets/filter-facets.component';
 import { FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { CountTabComponent } from '../count-tab/count-tab.component';
-import { FinishCounts, finishTotal } from '../../models/card-finishes';
+import { FinishCounts, finishTotal, withFinishQuantity } from '../../models/card-finishes';
 import { printingOptions as buildPrintingOptions } from '../../utils/printing-options';
 import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase } from '../card-search-base';
@@ -67,6 +71,17 @@ import { LoadErrorComponent } from '../load-error/load-error.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { describeHttpError, neverReachedApi } from '../../utils/http-error.utils';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
+
+/** An add this panel sent, waiting for the server's answer. */
+interface PanelAdd {
+  oracleId: string;
+  scryfallId: string;
+  language: string;
+  finish: CardFinish;
+}
+
+const NOT_BUSY: readonly CardFinish[] = [];
+const NO_COPIES: FinishCounts = { quantity: 0, quantityFoil: 0, quantityEtched: 0 };
 
 /** Gap kept between the set menu and the edge of the panel that clips it. */
 /** What a failed card search says, in place of "No cards found". */
@@ -123,7 +138,7 @@ export function setMenuPlacement(
     FilterChipsComponent,
     FilterFacetsComponent,
     OracleSymbolsPipe,
-    FinishPipe,
+    FinishCounterComponent,
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,
@@ -135,14 +150,27 @@ export function setMenuPlacement(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CardSearchPanelComponent extends CardSearchBase implements OnInit, OnDestroy {
-  @Input() collectionId: string | null = null;
+  @Input() set collectionId(id: string | null) {
+    this.currentCollectionId = id;
+    if (id && !this.hearingAnswers) {
+      this.hearingAnswers = true;
+      this.listenForAnswers();
+    }
+  }
+  get collectionId(): string | null {
+    return this.currentCollectionId;
+  }
+  private currentCollectionId: string | null = null;
+  private hearingAnswers = false;
+  private readonly injector = inject(Injector);
   private readonly gridRules = inject(CardGridFilterService);
   addLanguage = 'en';
+  /** A `−` on a result's finish counter: one copy of that finish, of the printing and language on view. */
   @Output() copyDecrement = new EventEmitter<{
     oracleId: string;
     scryfallId?: string | null;
     language: string;
-    foil: boolean;
+    finish: CardFinish;
   }>();
   private currentOwnedCards: CollectionCardDto[] = [];
   /**
@@ -211,8 +239,6 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @Output() fitRequested = new EventEmitter<{ card: CardDto; commanderCard: CardDto }>();
   @Output() cardRemove = new EventEmitter<string>(); // emits oracleId
-  @Output() cardDecrementNormal = new EventEmitter<string>(); // emits oracleId
-  @Output() cardDecrementFoil = new EventEmitter<string>(); // emits oracleId
 
   // ---- Synergy scores per oracle ID --------------------------------
   synergyScores = new Map<string, SynergyScore | 'loading'>();
@@ -337,7 +363,6 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   previewPrintings: PrintingDto[] = [];
   previewScryfallId: string | null = null;
   previewFlipped = false;
-  previewFoil = false;
 
   // ---- Internal -----------------------------------------------------
 
@@ -697,16 +722,127 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       ) ?? undefined
     );
   }
-  decrementOwned(oracleId: string, foil: boolean, printing?: string | null): void {
-    if (this.collectionId)
-      this.copyDecrement.emit({
-        oracleId,
-        scryfallId: printing ?? this.searchSelectedScryfallId.get(oracleId),
-        language: this.addLanguage,
-        foil,
+  decrementOwned(oracleId: string, finish: CardFinish, printing?: string | null): void {
+    this.copyDecrement.emit({
+      oracleId,
+      scryfallId: printing ?? this.searchSelectedScryfallId.get(oracleId),
+      language: this.addLanguage,
+      finish,
+    });
+  }
+
+  // ---- Finish counters (MtgEngine#637) ------------------------------
+  //
+  // Each result's strip, its touch sheet and the preview modal carry the collection card
+  // modal's finish counter. A `+` goes out as an add (a delta, so it is right whatever the
+  // panel last read), a `−` as the host's copy change. An add is not shown until the server
+  // answers: a first copy waits busy on a stand-in row, then takes the answered row.
+
+  /** The copies the collection holds of the printing on view, or the stand-in of a first add. */
+  counterRow(oracleId: string, printing?: string | null): FinishCounts | null {
+    return this.ownedEntry(oracleId, printing) ?? this.pendingAdd(oracleId, printing)?.row ?? null;
+  }
+
+  /** A first copy has no row to show until the server answers: its finish waits busy. */
+  counterBusy(oracleId: string, printing?: string | null): readonly CardFinish[] {
+    return (
+      (!this.ownedEntry(oracleId, printing) && this.pendingAdd(oracleId, printing)?.busy) ||
+      NOT_BUSY
+    );
+  }
+
+  /** The finishes the printing on view comes in; null (all three) until its printings load. */
+  counterFinishes(oracleId: string, printing?: string | null): readonly CardFinish[] | null {
+    const id = printing ?? this.addPrintingId(oracleId);
+    return this.printings.cached(oracleId)?.find((p) => p.scryfallId === id)?.finishes ?? null;
+  }
+
+  changeFinish(card: CardDto, change: FinishChange): void {
+    if (change.delta > 0) this.addCard(card, undefined, change.finish);
+    else this.decrementOwned(card.oracleId, change.finish);
+  }
+
+  changePreviewFinish(change: FinishChange): void {
+    if (!this.previewCard) return;
+    if (change.delta > 0) this.addPreviewCard(change.finish);
+    else this.decrementOwned(this.previewCard.oracleId, change.finish, this.previewScryfallId);
+  }
+
+  /** The adds this panel has sent and the server has not answered, oldest first. */
+  private addsInFlight: PanelAdd[] = [];
+
+  private pendingAdd(
+    oracleId: string,
+    printing?: string | null,
+  ): { row: FinishCounts; busy: CardFinish[] } | null {
+    const scryfallId = printing ?? this.addPrintingId(oracleId);
+    const finishes = this.addsInFlight
+      .filter(
+        (a) =>
+          a.oracleId === oracleId && a.scryfallId === scryfallId && a.language === this.addLanguage,
+      )
+      .map((a) => a.finish);
+    if (!finishes.length) return null;
+    const key = `${oracleId}|${scryfallId}|${this.addLanguage}|${finishes.join()}`;
+    let hit = this.standIns.get(key);
+    if (!hit) {
+      const row = finishes.reduce((r, f) => withFinishQuantity(r, f, 1), NO_COPIES as FinishCounts);
+      hit = { row, busy: finishes };
+      this.standIns.set(key, hit);
+    }
+    return hit;
+  }
+
+  /** One stand-in per pending set, so a counter sees no change between checks. */
+  private standIns = new Map<string, { row: FinishCounts; busy: CardFinish[] }>();
+
+  private trackAdd(oracleId: string, scryfallId: string, finish: CardFinish): void {
+    if (!this.collectionId) return;
+    this.addsInFlight = [
+      ...this.addsInFlight,
+      { oracleId, scryfallId, language: this.addLanguage, finish },
+    ];
+  }
+
+  /**
+   * The server's answers, heard from the first collection on (a deck has none to hear). An
+   * add's answer ends its wait (the answered row reaches the page through `ownedCards`). A
+   * row the page does not hold changes only here: the store patches the rows on the page,
+   * and the panel reads rows from every page.
+   */
+  private listenForAnswers(): void {
+    this.injector
+      .get(Actions)
+      .pipe(
+        ofType(
+          CollectionActions.addCardSuccess,
+          CollectionActions.addCardFailure,
+          CollectionActions.updateCardSuccess,
+          CollectionActions.removeCardSuccess,
+        ),
+        takeUntil(this.destroy$),
+      )
+      .subscribe((action) => {
+        if (action.collectionId !== this.collectionId) return;
+        if (action.type === CollectionActions.removeCardSuccess.type)
+          this.resultOwned = this.resultOwned.filter((r) => r.id !== action.cardId);
+        else if (action.type === CollectionActions.updateCardSuccess.type) {
+          if (!this.ownedCards.some((r) => r.id === action.card.id))
+            this.resultOwned = this.resultOwned.map((r) =>
+              r.id === action.card.id ? action.card : r,
+            );
+        } else {
+          const answered =
+            action.type === CollectionActions.addCardSuccess.type
+              ? this.addsInFlight.findIndex(
+                  (a) =>
+                    a.oracleId === action.card.oracleId && a.scryfallId === action.card.scryfallId,
+                )
+              : 0;
+          this.addsInFlight = this.addsInFlight.filter((_, i) => i !== Math.max(answered, 0));
+        }
+        this.cdr.markForCheck();
       });
-    else if (foil) this.cardDecrementFoil.emit(oracleId);
-    else this.cardDecrementNormal.emit(oracleId);
   }
 
   isInDeck(card: CardDto): boolean {
@@ -767,12 +903,16 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return !isBasic && this.deckCount(card.oracleId) >= 1;
   }
 
-  addCard(card: CardDto, e?: Event, foil = false, etched = false): void {
-    let scryfallId = this.searchSelectedScryfallId.get(card.oracleId);
-    if (!scryfallId) {
-      const printings = this.printings.cached(card.oracleId);
-      if (printings?.length === 1) scryfallId = printings[0].scryfallId;
-    }
+  /** The id of the printing an add takes: the result's picked printing, or its only one. */
+  private addPrintingId(oracleId: string): string | undefined {
+    const picked = this.searchSelectedScryfallId.get(oracleId);
+    if (picked) return picked;
+    const printings = this.printings.cached(oracleId);
+    return printings?.length === 1 ? printings[0].scryfallId : undefined;
+  }
+
+  addCard(card: CardDto, e?: Event, finish: CardFinish = 'nonfoil'): void {
+    const scryfallId = this.addPrintingId(card.oracleId);
     if (!scryfallId) {
       this.addErrors.add(card.oracleId);
       this.cdr.markForCheck();
@@ -788,11 +928,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       oracleId: card.oracleId,
       scryfallId,
       isCommanderEligible: isLegendary && isCreatureOrPw,
-      foil,
-      ...(etched ? { etched: true } : {}),
+      foil: finish === 'foil',
+      ...(finish === 'etched' ? { etched: true } : {}),
       ...(this.addLanguage === 'en' ? {} : { language: this.addLanguage }),
       flight: this.rowFlight(e, card),
     });
+    this.trackAdd(card.oracleId, scryfallId, finish);
     if (card.name) this.saveSearchTerm(card.name);
   }
 
@@ -865,7 +1006,6 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   openPreview(card: CardDto): void {
     this.previewCard = card;
     this.previewFlipped = false;
-    this.previewFoil = false;
     const cached = this.printings.cached(card.oracleId);
     this.previewPrintings = cached ?? [];
     this.previewScryfallId = cached?.[0]?.scryfallId ?? null;
@@ -878,7 +1018,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.cdr.markForCheck();
   }
 
-  addPreviewCard(): void {
+  addPreviewCard(finish: CardFinish = 'nonfoil'): void {
     if (!this.previewCard) return;
     const scryfallId =
       this.previewScryfallId ??
@@ -895,34 +1035,17 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       oracleId: this.previewCard.oracleId,
       scryfallId,
       isCommanderEligible: isLegendary && isCreatureOrPw,
-      foil: this.previewFoil,
+      foil: finish === 'foil',
+      ...(finish === 'etched' ? { etched: true } : {}),
       ...(this.addLanguage === 'en' ? {} : { language: this.addLanguage }),
       flight: from ? { from, imageUrl: this.previewModal?.artImageUrl ?? null } : undefined,
     });
-  }
-
-  addPreviewNormal(): void {
-    this.previewFoil = false;
-    this.addPreviewCard();
-  }
-  addPreviewFoil(): void {
-    this.previewFoil = true;
-    this.addPreviewCard();
+    this.trackAdd(this.previewCard.oracleId, scryfallId, finish);
   }
 
   removePreviewCard(): void {
     if (!this.previewCard) return;
     this.cardRemove.emit(this.previewCard.oracleId);
-  }
-
-  decrementPreviewNormal(): void {
-    if (!this.previewCard) return;
-    this.decrementOwned(this.previewCard.oracleId, false, this.previewScryfallId);
-  }
-
-  decrementPreviewFoil(): void {
-    if (!this.previewCard) return;
-    this.decrementOwned(this.previewCard.oracleId, true, this.previewScryfallId);
   }
 
   close(): void {

@@ -1,6 +1,7 @@
 // Three levels to src/ — this component sits at app/forum/forum-list/.
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/filter-bar' as *;
+@use '../../../styles/layers';
 @use '../../../styles/detail-page' as *;
 
 .forum-shell {
@@ -14,7 +15,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: layers.local(0);
 }
 
 .bg-orb {
@@ -42,7 +43,7 @@
 
 .forum-content {
   position: relative;
-  z-index: 1;
+  z-index: layers.local(1);
   max-width: 1200px;
   margin: 0 auto;
   padding: 40px 24px;
