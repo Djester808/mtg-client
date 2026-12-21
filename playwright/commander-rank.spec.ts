@@ -2,10 +2,12 @@ import type { Page } from '@playwright/test';
 import {
   capture,
   expect,
+  faintInks,
   fonts,
   noCutText,
   noOverlappingText,
   openRoute,
+  readInk,
   routeFixtures,
   sweep,
   test,
@@ -168,29 +170,6 @@ function cards(page: Page) {
           .filter((r) => r.width > 0.5)
           .map((r) => Math.round(r.top)),
       ).size;
-      // WCAG contrast of the count's ink on what is behind it: the body's translucent fill and
-      // every layer above it are composited over the page, then the (translucent) ink over that.
-      const channels = (css: string) => {
-        const [r, g, b, a = 1] = css.match(/[\d.]+/g)!.map(Number);
-        return { c: [r, g, b], a };
-      };
-      let back = [255, 255, 255];
-      const layers: Element[] = [];
-      for (let e: Element | null = count; e; e = e.parentElement) layers.unshift(e);
-      for (const e of layers) {
-        const { c, a } = channels(getComputedStyle(e).backgroundColor);
-        back = back.map((v, i) => c[i] * a + v * (1 - a));
-      }
-      const ink = channels(getComputedStyle(count).color);
-      const drawn = ink.c.map((v, i) => v * ink.a + back[i] * (1 - ink.a));
-      const lum = (rgb: number[]) => {
-        const [r, g, b] = rgb.map((v) => {
-          const s = v / 255;
-          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-        });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      };
-      const [hi, lo] = [lum(drawn), lum(back)].sort((x, y) => y - x);
       return {
         name: link.querySelector('.commander-name')!.textContent!.trim(),
         card: box(link),
@@ -200,7 +179,6 @@ function cards(page: Page) {
         rank: rank ? box(rank) : null,
         pips: Array.from(link.querySelectorAll('.commander-mana .ms')).map(box),
         countLines,
-        countContrast: (hi + 0.05) / (lo + 0.05),
       };
     }),
   );
@@ -250,11 +228,14 @@ test('the rank badge stays off every card’s art and on its card, no text is cu
           )
           .toBe(0);
         expect.soft(c.countLines, `${at}: the deck count on one line`).toBe(1);
-        // MtgEngine#722: the count is 12 px text, which WCAG 2.2 AA reads at 4.5:1 or better.
-        expect
-          .soft(c.countContrast, `${at}: the deck count's contrast on its card body`)
-          .toBeGreaterThanOrEqual(4.5);
       }
+      // MtgEngine#722: the count is 12 px text, which WCAG 2.2 AA reads at 4.5:1 or better.
+      const { inks, unread } = await readInk(page, '.deck-count');
+      expect.soft(unread, `${where}: deck counts nobody measured`).toEqual([]);
+      expect
+        .soft(inks.filter((i) => i.what.startsWith('text')).length, `${where}: deck counts read`)
+        .toBe(all.length);
+      expect.soft(faintInks(inks), `${where}: deck counts under their contrast`).toEqual([]);
       // The cards of one grid row are as tall as its longest name, and each meta row keeps to
       // its card's foot, so a one-line name does not leave its deck count floating mid-card.
       const rows = new Map<number, number[]>();

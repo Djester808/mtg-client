@@ -257,6 +257,18 @@
   }
 }
 
+/// A deck's bracket colour, on an element that carries `bracket-1` to `bracket-4`: one hue per
+/// bracket on every screen (the forum post's badge, the commander page's badge and filter).
+@mixin bracket-ink {
+  @each $n in (1, 2, 3, 4) {
+    &.bracket-#{$n} {
+      color: var(--bracket-#{$n});
+      border-color: var(--bracket-#{$n}-edge);
+      background: var(--bracket-#{$n}-tint);
+    }
+  }
+}
+
 /// A button whose label may outgrow its box (MtgEngine#575). At 200% text a header's action
 /// is wider than a 320 px phone, and `ctl-button`'s one line then ran past the edge or was cut
 /// to "N..". The label wraps inside the box, balanced so no line is a lone word, and the box
