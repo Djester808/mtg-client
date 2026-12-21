@@ -26,7 +26,14 @@ async function openSignet(page: Page, context: BrowserContext) {
   // CI's face, the wider one: it gives the tallest controls.
   await fonts(page, 'dejavu');
   await routeFixtures(page);
-  // The real art when CAPTURE_DIR is set.
+  // A picture the size of Scryfall's: on the sheet the art's box follows the picture's own
+  // width, and the suite's stand-in is a few pixels wide. The real art when CAPTURE_DIR is set.
+  await page.route('https://cards.scryfall.io/**', (r) =>
+    r.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="672" height="936"><rect width="672" height="936" fill="#555"/></svg>',
+    }),
+  );
   await servePrintings(page);
   await openFirstCard(
     page,
@@ -177,11 +184,10 @@ test.describe('card window magnifier (mouse)', () => {
     page,
     context,
   }) => {
-    await openSignet(page, context);
     // 200 % text in the smallest window: the three finishes do not fit under the art.
-    await textScale(page, 2);
     await resize(page, { width: 900, height: 540 });
-    await settle(page);
+    await openSignet(page, context);
+    await textScale(page, 2);
     const [, x, y] = (await places(page))[0];
     await page.mouse.move(x, y);
     await expect(lens(page)).toBeVisible();
@@ -211,9 +217,9 @@ test.describe('card window magnifier (mouse)', () => {
       page,
       context,
     }) => {
-      await openSignet(page, context);
+      // Sized first: a resize takes the lens away, and Chromium reports it a frame late.
       await resize(page, size);
-      await settle(page);
+      await openSignet(page, context);
       for (const [where, x, y] of await places(page)) {
         await page.mouse.move(x, y);
         await expectWholeLens(page, where, x, y);
