@@ -1,5 +1,4 @@
 @use '../../../styles/controls' as *;
-@use '../../../styles/detail-page' as *;
 @use '../../../styles/dialog' as *;
 
 // The page's dialog frame (styles/_dialog.scss), the one the Move picker wears beside it.
@@ -20,31 +19,25 @@
 
 .bulk-header {
   @include dialog-header;
-  gap: 12px;
-
-  h2 {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-}
-
-.bulk-close {
-  @include drawer-close;
 }
 
 // The panel never scrolls as a whole: the body does, so Cancel and the action stay on
-// screen however many tags the selection carries (mtg-client#125).
+// screen however many tags the selection carries (mtg-client#125). Only where the actions leave
+// the body no room for a field (large text over the on-screen keyboard) does the form scroll
+// under its title bar (MtgEngine#709).
 .bulk-form {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .bulk-body {
   // The tabs' font, so the tab rows below switch on label widths at every text size.
   container: bulk-body / inline-size;
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-  min-height: 0;
+  // Two rows of touch height: a field and its label's end.
+  min-height: 88px;
   overflow-y: auto;
   padding: 16px 16px 8px;
 }

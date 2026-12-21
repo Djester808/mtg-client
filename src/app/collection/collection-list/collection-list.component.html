@@ -137,7 +137,12 @@
     >
       <div class="modal-header">
         <h2 id="create-collection-title">New Collection</h2>
-        <button type="button" class="modal-close" aria-label="Close" (click)="closeCreateForm()">
+        <button
+          type="button"
+          class="modal-close-btn"
+          aria-label="Close"
+          (click)="closeCreateForm()"
+        >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
@@ -149,7 +154,7 @@
             class="form-input"
             type="text"
             formControlName="name"
-            placeholder="e.g. Modern Staples"
+            placeholder="e.g. Modern"
             autofocus
           />
         </div>

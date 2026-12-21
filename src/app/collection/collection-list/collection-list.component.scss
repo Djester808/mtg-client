@@ -1,6 +1,7 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/layers';
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls';
 @use '../../../styles/dialog' as dialog;
 @use '../../../styles/tile-name' as *;
 
@@ -378,77 +379,24 @@
 
 // ---- Create modal ----------------------------------------
 
+// The shared dialog, as New Deck's: its own copy of the panel was narrower than its content on a
+// 320 px phone, which cut the title, Close and Cancel (MtgEngine#709).
 @include dialog.dialog-keyframes;
 
-// The dialog layer, over the navbar (MtgEngine#700), centred in the safe area: the shared
-// overlay, a little darker and blurrier, as the cover picker's.
 .modal-overlay {
   @include dialog.dialog-overlay;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(4px);
 }
 
 .modal {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-lit);
-  border-radius: 16px;
-  width: 440px;
-  max-width: calc(100vw - 40px);
-  // Inside the overlay's safe-area padding; a landscape phone scrolls it rather than clip it.
-  max-height: 100%;
-  overflow-y: auto;
-  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.8);
-  animation: modal-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes modal-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95) translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+  @include dialog.dialog-panel;
 }
 
 .modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px 0;
-
-  h2 {
-    font-family: var(--font-display);
-    font-size: calc(16px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-primary);
-    margin: 0;
-  }
-}
-
-.modal-close {
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(16px * var(--text-scale, 1));
-  padding: 4px 6px;
-  border-radius: 4px;
-  transition: color 0.2s;
-
-  &:hover {
-    color: var(--text-primary);
-  }
+  @include dialog.dialog-header;
 }
 
 .modal-body {
-  padding: 20px 24px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  @include dialog.dialog-form;
 }
 
 .form-field {
@@ -458,18 +406,12 @@
 }
 
 .form-label {
-  font-family: var(--font-display);
-  font-size: calc(13px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  @include controls.ctl-caption;
   color: var(--text-secondary);
 
   .optional {
     color: var(--text-dim);
-    text-transform: none;
-    letter-spacing: 0;
-    font-size: calc(13px * var(--text-scale, 1));
+    font-weight: 400;
   }
 }
 
@@ -494,55 +436,17 @@
 }
 
 .modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 4px;
+  @include dialog.dialog-actions-pair;
+  // The form's own gap sits above the row.
+  margin-top: 0;
 }
 
 .cancel-btn {
-  background: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  color: var(--text-secondary);
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  padding: 10px 20px;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    border-color: var(--border-lit);
-    color: var(--text-primary);
-  }
+  @include controls.ctl-button;
 }
 
 .submit-btn {
-  padding: 10px 24px;
-  background: var(--gold);
-  border: none;
-  border-radius: 8px;
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #ffffff;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover:not(:disabled) {
-    background: #ca33e9;
-    box-shadow: 0 4px 16px rgba(184, 0, 224, 0.3);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+  @include controls.ctl-button(primary);
 }
 
 .back-btn,
@@ -584,15 +488,9 @@
   z-index: layers.local(2);
 }
 
-.menu-btn,
-.modal-close {
+.menu-btn {
   &:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
-}
-
-.modal-close {
-  min-height: $tap-min;
-  min-width: $tap-min;
 }

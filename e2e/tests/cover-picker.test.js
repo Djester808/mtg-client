@@ -143,7 +143,7 @@ describe('Cover Picker Modal — Open, Search, Select, Dismiss', () => {
   });
 
   test('picker has a close button', async () => {
-    const btn = await page.isPresent(By.css('.cp-close'), 2000);
+    const btn = await page.isPresent(By.css('.cp-header .modal-close-btn'), 2000);
     expect(btn).toBe(true);
   });
 
@@ -207,7 +207,7 @@ describe('Cover Picker Modal — Open, Search, Select, Dismiss', () => {
 
   test('close button dismisses the picker', async () => {
     await openCoverPicker();
-    const btn = await driver.findElement(By.css('.cp-close'));
+    const btn = await driver.findElement(By.css('.cp-header .modal-close-btn'));
     await btn.click();
     await driver.sleep(300);
     const gone = !(await page.isPresent(By.css('.cp-overlay'), 1000));

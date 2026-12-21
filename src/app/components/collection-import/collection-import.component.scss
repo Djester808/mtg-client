@@ -2,7 +2,6 @@
 @use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
 @use '../../../styles/dialog' as *;
-@use '../../../styles/detail-page' as *;
 
 // The sheet wears the bulk editor's geometry (centred under the bar, full screen on a phone)
 // and the dialog vocabulary's header and action buttons.
@@ -25,6 +24,13 @@
   padding: 16px;
   @include safe-area-padding(right bottom left, $gap: 16px);
   animation: dialog-fade-in 0.15s ease;
+
+  // A phone on its side, or with the keyboard up: the sheet takes the navbar's height too, or
+  // its title bar and its actions do not both fit (MtgEngine#709).
+  @include short {
+    top: 0;
+    @include safe-area-padding(top, $gap: 16px);
+  }
 }
 
 .import-sheet {
@@ -41,19 +47,6 @@
 
 .import-header {
   @include dialog-header;
-  flex-shrink: 0;
-}
-
-.import-close {
-  @include drawer-close;
-  min-width: $tap-min;
-  min-height: $tap-min;
-  border-radius: 8px;
-
-  &:hover {
-    color: var(--text-primary);
-    background: var(--bg-hover);
-  }
 }
 
 .import-body {
@@ -400,6 +393,10 @@ app-select-menu {
   .import-backdrop {
     padding: 0;
     align-items: stretch;
+
+    @include short {
+      @include safe-area-padding(top);
+    }
   }
 
   .import-sheet {

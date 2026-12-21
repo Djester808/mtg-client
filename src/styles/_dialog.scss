@@ -65,11 +65,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  // The body gives way on a short screen, never the title and Close (MtgEngine#709).
+  flex-shrink: 0;
+  // For the title's own query below.
+  container-type: inline-size;
   padding: 14px 18px 12px;
   background: var(--bg-raised);
   border-bottom: 1px solid var(--border-dim);
 
   h2 {
+    min-width: 0;
     margin: 0;
     font-family: var(--font-display);
     font-size: calc(13px * var(--text-scale, 1));
@@ -77,7 +83,31 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-secondary);
+    overflow-wrap: anywhere;
+
+    // Under ten body-text ems (a 320 px phone at 200% text, as in drawer-title) the tracking
+    // goes, so "COLLECTION" stays whole beside Close.
+    @container (width < 10em) {
+      letter-spacing: 0;
+    }
   }
+
+  // Close (`.modal-close-btn`, a control's height) sets the bar's height, not the padding.
+  &:has(> button) {
+    padding-block: 6px;
+  }
+}
+
+/// The body of a small form dialog (New Collection, New Deck): its fields and its action row,
+/// scrolling under the title bar when the screen or the on-screen keyboard leaves no room.
+@mixin dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 18px;
 }
 
 @mixin dialog-lead {

@@ -1,9 +1,10 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
+@use '../../../styles/layers';
 
 // The search row's side padding: the glyph is placed from it.
-$cp-pad-x: 24px;
+$cp-pad-x: 18px;
 @include dialog-keyframes;
 
 // The dialog layer, over the navbar, like every centred dialog (MtgEngine#700); a little darker
@@ -14,63 +15,24 @@ $cp-pad-x: 24px;
   backdrop-filter: blur(4px);
 }
 
+// The results scroll between the search and the footer. Where those leave no room for a row of
+// covers (large text, a phone on its side, the on-screen keyboard), the whole panel scrolls
+// under its title bar instead (MtgEngine#709).
 .cp-modal {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-lit);
-  border-radius: 16px;
-  width: 680px;
-  max-width: calc(100vw - 40px);
-  // The overlay is over the bar (MtgEngine#700), so the modal no longer has to clear it: 100% is
-  // the overlay's safe area, smaller than 82vh only on a short or notched phone, as in
-  // dialog-panel. A landscape phone gets the 104 px the old cap gave to the bar twice.
-  max-height: min(82vh, 100%);
-  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  animation: cp-modal-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes cp-modal-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95) translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+  @include dialog-panel;
+  width: min(680px, 92vw);
+  overflow: hidden auto;
 }
 
 .cp-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px 0;
-  flex-shrink: 0;
-
-  h2 {
-    font-family: var(--font-display);
-    font-size: calc(16px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-primary);
-    margin: 0;
-  }
-}
-
-.cp-close {
-  @include drawer-close;
-  background: transparent;
-  font-size: calc(16px * var(--text-scale, 1));
-  transition: color 0.2s;
-  &:hover {
-    color: var(--text-primary);
-  }
+  @include dialog-header;
+  position: sticky;
+  top: 0;
+  z-index: layers.local(1);
 }
 
 .cp-search-wrap {
+  flex-shrink: 0;
   // A 16px glyph 14px in from the text column's edge, 6px clear of the text.
   @include search-glyph(16px, 6px, 14px);
   position: relative;
@@ -100,8 +62,9 @@ $cp-pad-x: 24px;
 .cp-body {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 24px 24px;
-  min-height: 0;
+  padding: 4px $cp-pad-x 18px;
+  // One row of covers, at the grid's 100 px floor.
+  min-height: 160px;
   scrollbar-width: thin;
   &::-webkit-scrollbar {
     width: 5px;
@@ -109,15 +72,6 @@ $cp-pad-x: 24px;
   &::-webkit-scrollbar-thumb {
     background: var(--border-subtle);
     border-radius: 3px;
-  }
-
-  // Empty / loading / no-results state text
-  > div:not(.cp-loading):not([style]) {
-    text-align: center;
-    padding: 40px 0;
-    font-size: calc(13px * var(--text-scale, 1));
-    color: var(--text-dim);
-    font-style: italic;
   }
 }
 
