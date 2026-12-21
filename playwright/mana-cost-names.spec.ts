@@ -34,7 +34,7 @@ const ATRAXA = {
   manaCost: '{G}{W}{U}{B}',
   deckCount: 12,
   rank: 1,
-  oracleText: '{1}{G/P}, {T}: Add {C}.',
+  oracleText: '{1}{G/P}, {T}: Add {C}.\n+1: Draw a card.\n−X: You win.\n0: Untap.',
   topTags: [],
 };
 
@@ -164,6 +164,12 @@ test('a commander’s page reads every cost once, as words, in its links and its
       - text: ": Add"
       - img "colorless"
       - text: "."
+      - img "plus 1 loyalty"
+      - text: ": Draw a card."
+      - img "minus X loyalty"
+      - text: ": You win."
+      - img "0 loyalty"
+      - text: ": Untap."
   `);
   await expect(page.locator('.suggest-card')).toHaveAccessibleName(
     /Dismember 1 generic, Phyrexian black, Phyrexian black Fits/,
@@ -177,6 +183,10 @@ test('a commander’s page reads every cost once, as words, in its links and its
 
   await page.locator('.deck-search').fill('Count');
   await expect(page.locator('.deck-search-clear')).toHaveAccessibleName('Clear deck search');
+  // An icon beside text is in no name, but it is still read out unless it is hidden.
+  await expect(page.locator('.commander-detail-page i.bi:not([aria-hidden="true"])')).toHaveCount(
+    0,
+  );
   expect(await unspeakableNames(page)).toEqual([]);
 });
 

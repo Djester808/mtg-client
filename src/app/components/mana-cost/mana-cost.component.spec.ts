@@ -39,10 +39,11 @@ describe('ManaCostComponent', () => {
       Array.from(draw(cost).querySelectorAll('i')).map((i) =>
         Array.from(i.classList).filter((c) => !['ms', 'ms-cost', 'ms-shadow'].includes(c)),
       );
-    expect(glyphs('{X}{12}{W/U}{2/G}{T}{chaos}')).toEqual([
+    expect(glyphs('{X}{12}{W/U}{G/U/P}{2/G}{T}{chaos}')).toEqual([
       ['ms-x'],
       ['ms-12'],
       ['ms-wu'],
+      ['ms-gup'],
       ['ms-2g'],
       ['ms-tap'],
       ['ms-chaos'],

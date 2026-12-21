@@ -88,7 +88,7 @@ function parseCost(cost: string): Pip[] {
       if (/^\d+$/.test(sym)) {
         pips.push({ symbol: sym, cls: `ms-${sym}` });
       } else if (sym.includes('/')) {
-        pips.push({ symbol: sym, cls: `ms-${sym.replace('/', '').toLowerCase()}` });
+        pips.push({ symbol: sym, cls: `ms-${sym.replace(/\//g, '').toLowerCase()}` });
       } else {
         pips.push({ symbol: sym, cls: COLOR_CLASS[sym] ?? `ms-${sym.toLowerCase()}` });
       }

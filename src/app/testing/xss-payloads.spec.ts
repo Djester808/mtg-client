@@ -25,6 +25,11 @@ describe('scriptSurface', () => {
     ]);
   });
 
+  it('reports a glyph turned into a control, or hidden with anything but true', () => {
+    expect(scriptSurface('<i role="button"></i>')).toEqual(['role "button" on <i>']);
+    expect(scriptSurface('<i aria-hidden="false"></i>')).toEqual(['aria-hidden "false" on <i>']);
+  });
+
   it('still reports any other attribute on a glyph', () => {
     expect(scriptSurface('<i title="white"></i>')).toEqual(['attribute title on <i>']);
   });

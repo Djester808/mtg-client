@@ -42,6 +42,14 @@ const SYMBOL_TEXT: Record<string, string> = {
   '½': 'one half',
   CHAOS: 'chaos',
   PW: 'planeswalker',
+  P: 'pawprint',
+  A: 'acorn',
+  TK: 'ticket',
+  D: 'land drop',
+  L: 'legendary',
+  H: 'Phyrexian',
+  HW: 'half white',
+  HR: 'half red',
 };
 
 /**

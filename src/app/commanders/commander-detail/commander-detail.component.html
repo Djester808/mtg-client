@@ -32,7 +32,7 @@
           <span>{{ profile.name[0] }}</span>
         </div>
         <div class="cd-card-hover-hint">
-          <i class="bi bi-search"></i>
+          <i class="bi bi-search" aria-hidden="true"></i>
         </div>
       </div>
 
@@ -102,8 +102,8 @@
     </div>
 
     <div class="suggest-error" *ngIf="!suggestionsLoading && !suggestions">
-      <i class="bi bi-exclamation-circle"></i> Could not load recommendations. Check API key
-      configuration.
+      <i class="bi bi-exclamation-circle" aria-hidden="true"></i> Could not load recommendations.
+      Check API key configuration.
     </div>
 
     <div class="suggest-sections" *ngIf="suggestions && !suggestionsLoading">
@@ -310,7 +310,7 @@
       <div class="deck-filters" *ngIf="!decksLoading && decks.length > 0">
         <!-- Search -->
         <div class="deck-search-wrap">
-          <i class="bi bi-search deck-search-icon"></i>
+          <i class="bi bi-search deck-search-icon" aria-hidden="true"></i>
           <input
             class="deck-search"
             type="text"
