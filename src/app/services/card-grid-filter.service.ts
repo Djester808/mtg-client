@@ -3,7 +3,7 @@ import { escapeRegExp } from '../utils/regex.utils';
 import { Injectable } from '@angular/core';
 import { CollectionCardDto, CardType, ManaColor } from '../models/card.models';
 import { CardFilterState } from '../models/card-filters';
-import { CARD_FINISHES, finishQuantity } from '../models/card-finishes';
+import { CARD_FINISHES, FinishCounts, finishQuantity, finishTotal } from '../models/card-finishes';
 import { CardFinish } from '../models/collection.models';
 import { SelectMenuOption } from '../components/select-menu/select-menu.component';
 import { matchesColorSelection } from '../utils/color-filter';
@@ -152,12 +152,8 @@ function unitPrice(card: CollectionCardDto): number | null {
   );
 }
 
-function count(card: CollectionCardDto): number {
-  return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
-}
-
 export function section(label: string, key: string, cards: CollectionCardDto[]): CardSection {
-  return { label, key, cards, totalCount: cards.reduce((s, c) => s + count(c), 0) };
+  return { label, key, cards, totalCount: cards.reduce((s, c) => s + finishTotal(c), 0) };
 }
 
 /** Groups by a per-card key, preserving first-seen order of the keys. */
@@ -254,7 +250,7 @@ export class CardGridFilterService {
       (!s.finish || finishQuantity(card, s.finish as CardFinish) > 0) &&
       this.matchesFinishMetadata(card, s) &&
       (!s.language || card.language?.toLowerCase() === s.language.toLowerCase()) &&
-      (!s.duplicatesOnly || count(card) > 1) &&
+      (!s.duplicatesOnly || finishTotal(card) > 1) &&
       (!s.location || (card.storageLocationId ?? 'none') === s.location) &&
       (!s.set || d?.setCode?.toLowerCase() === s.set) &&
       matchesColorSelection(d?.colorIdentity ?? [], s.colors) &&
@@ -322,7 +318,7 @@ export class CardGridFilterService {
               case 'cmc':
                 return mv(c);
               case 'quantity':
-                return count(c);
+                return finishTotal(c);
               case 'added':
                 return c.addedAt;
               case 'set':
@@ -396,15 +392,13 @@ export class CardGridFilterService {
   }
 
   /** Combined copies for a grouped card, or null when it is not grouped. */
-  totals(
-    members: ReadonlyMap<string, CollectionCardDto[]>,
-    oracleId: string,
-  ): { quantity: number; quantityFoil: number } | null {
+  totals(members: ReadonlyMap<string, CollectionCardDto[]>, oracleId: string): FinishCounts | null {
     const rows = members.get(oracleId);
     if (!rows || rows.length < 2) return null;
     return {
       quantity: rows.reduce((n, r) => n + r.quantity, 0),
       quantityFoil: rows.reduce((n, r) => n + r.quantityFoil, 0),
+      quantityEtched: rows.reduce((n, r) => n + (r.quantityEtched ?? 0), 0),
     };
   }
 

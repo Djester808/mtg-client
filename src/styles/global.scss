@@ -151,15 +151,26 @@
   --chip-disc: 36px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
-  // The smallest text the app draws: count pills, strip labels, captions (MtgEngine#413).
+  // The smallest text the app draws: count tabs, strip labels, captions (MtgEngine#413).
   --type-min: 12px;
-  // Owned-count pills on card tiles. Near-opaque so the count keeps 4.5:1 over any art.
-  --pill-ink: #4ade80;
-  --pill-bg: rgba(8, 20, 12, 0.92);
-  --pill-border: rgba(74, 222, 128, 0.45);
-  --pill-foil-ink: var(--accent-text);
-  --pill-foil-bg: rgba(24, 18, 6, 0.92);
-  --pill-foil-border: rgba(184, 0, 224, 0.5);
+  // "Found": the scanner's status once it reads a card. The green the old count pills wore,
+  // kept for it when the count tab replaced them (MtgEngine#635).
+  --found-ink: #4ade80;
+  --found-edge: rgba(74, 222, 128, 0.45);
+  // The owned-count tab (app-count-tab, MtgEngine#635): one opaque light fill over any art,
+  // ringed in the page colour so it lifts off the card. Ink 16.3:1 on the fill, the foil glyph
+  // 4.2:1 and the etched glyph 4.9:1; the fill against the page 16.3:1.
+  --count-tab-bg: var(--text-primary);
+  --count-tab-ink: var(--bg-void);
+  --count-tab-ring: var(--bg-void);
+  --count-tab-foil: var(--accent);
+  --count-tab-etched: #56657a;
+  // Its size at 100 %, and how it hangs off the card's top-left corner: at most 8 px of its
+  // 22 px sit on the card (it rises 14 px above it) and it reaches 10 px left of it.
+  --count-tab-h: 22px;
+  --count-tab-ring-w: 2px;
+  --count-tab-sink: 8px;
+  --count-tab-reach: 10px;
   // The gap inside and around a tile's overlaid controls (strip padding, Flip's inset).
   --tile-gap: 4px;
   // A popover or menu's shadow (styles/_popup-menu: the tile, content and Export menus).
@@ -173,6 +184,9 @@
   --dur-hover: 150ms;
   --dur-popover-in: 150ms;
   --dur-popover-out: 100ms;
+  // The longest a fade runs under Reduce motion (the motion table's limit). Its own token, so
+  // retuning popovers never moves it.
+  --dur-reduced-fade: 100ms;
   --dur-dialog: 200ms;
   --dur-sheet: 300ms;
   --dur-backdrop: 200ms;
@@ -594,53 +608,50 @@ body.is-dragging-card * {
 }
 
 /*
- * Owned-count pills overlaid on card tiles (deck and collection grids) — the same
- * green/gold language as the card modal's name badges. Components position the
- * .tile-badges container; the pills carry the look.
+ * A grid cell whose card wears a count tab (app-count-tab, MtgEngine#635): the collection's
+ * tiles and Add Cards' board tiles. The tab sits on the card's top-left corner, half off it,
+ * so the cell keeps that overhang as padding above and left of the card: the tab is never
+ * clipped by the cell and never reaches the card beside or above. It rides over the card's
+ * flip and strip layers, and the split it holds shows while the cell is hovered or holds
+ * keyboard focus.
  */
-.tile-badges {
-  position: absolute;
-  // Sits below the printed mana cost, which occupies the card's top-right corner — at
-  // 6px the pills covered it.
-  // Scaled by the grid zoom so the pills keep their place relative to the art.
-  top: calc(30px * var(--card-zoom, 1));
-  right: calc(6px * var(--card-zoom, 1));
-  z-index: 4;
-  display: flex;
-  gap: calc(4px * var(--card-zoom, 1));
-  pointer-events: none;
+.count-tab-cell {
+  // The tab's own scale: it follows the grid zoom and never shrinks under 100 %.
+  --count-tab-scale: max(1, var(--card-zoom, 1));
+  // How far the tab's fill sits on the card: 8 px, but its ring must end above the printed
+  // name on every frame. The old frame (Alpha to 8th Edition) prints its name highest: its
+  // capitals start 3.4 % of the card's width down (Scryfall's Llanowar Elves, LEA), where the
+  // modern frame's start at 8.6 %. So fill and ring together take at most 3 % of the width,
+  // and the fill keeps 1 px on the card at the smallest tile. The card's width is
+  // --count-tab-card-w where the host fixes it (Add Cards), else 100cqi: the collection's
+  // card-wrap is a size container, and the tab and select box read this inside it.
+  --count-tab-on-card: max(
+    1px,
+    min(
+      var(--count-tab-sink) * var(--count-tab-scale),
+      var(--count-tab-card-w, 100cqi) * 0.03 - var(--count-tab-ring-w)
+    )
+  );
+  position: relative;
+  padding: calc(var(--count-tab-h) * var(--count-tab-scale)) 0 0
+    calc(var(--count-tab-reach) * var(--count-tab-scale));
+
+  > .tile-count {
+    position: absolute;
+    top: var(--count-tab-on-card);
+    left: 0;
+    z-index: 5;
+  }
+
+  &:has(:focus-visible) > .tile-count {
+    --count-tab-tip: visible;
+  }
 }
 
-// Unavailable art has no printed mana cost. Keep the pills above the fallback label.
-.card-face.no-cover ~ .tile-badges {
-  top: 4px;
-}
-
-// The collection sets its pills below the printed name line; without art there is none,
-// so they go back to the top, above the fallback name and its icon.
-app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
-  top: var(--tile-gap);
-}
-
-.qty-pill {
-  // Zoom-scaled above 100% (at 175% a fixed pill reads as a speck against the card art),
-  // never under the smallest text size below it (MtgEngine#413).
-  font-size: calc(var(--type-min) * max(1, var(--card-zoom, 1)));
-  font-weight: 700;
-  line-height: 1;
-  color: var(--pill-ink);
-  background: var(--pill-bg);
-  border: 1px solid var(--pill-border);
-  border-radius: calc(var(--ctl-radius) * var(--card-zoom, 1));
-  padding: calc(var(--tile-gap) * var(--card-zoom, 1))
-    calc(2 * var(--tile-gap) * var(--card-zoom, 1));
-  white-space: nowrap;
-}
-
-.qty-pill--foil {
-  color: var(--pill-foil-ink);
-  background: var(--pill-foil-bg);
-  border-color: var(--pill-foil-border);
+@include can-hover {
+  .count-tab-cell:hover > .tile-count {
+    --count-tab-tip: visible;
+  }
 }
 
 /*
@@ -674,6 +685,16 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  // The name has the first claim on the line: when it and the cost do not both fit, the cost
+  // moves under it rather than leaving the name no width (MtgEngine#672).
+  flex-wrap: wrap;
+
+  // The cost sits at the right, also on a line of its own, and a cost wider than the header
+  // wraps with its lines ending there.
+  app-mana-cost {
+    margin-left: auto;
+    justify-content: flex-end;
+  }
 }
 
 .info-name {
@@ -682,7 +703,8 @@ app-collection-detail .card-tile:has(.card-face.no-cover) .tile-badges {
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--text-primary);
-  flex: 1;
+  // Its whole width is its claim, so the cost wraps under a name that needs the line.
+  flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -1593,11 +1615,17 @@ app-card-search-panel {
 
   // ---- Board-mode result tiles (full card, hover-reveal controls) --------
 
+  // The flex item: the tile and the count tab's room (.count-tab-cell).
+  .result-cell {
+    --count-tab-card-w: 220px;
+    flex: 0 0 auto;
+  }
+
   .result-tile {
     @include card-surface;
     border: 1px solid var(--border-dim);
     flex: 0 0 auto;
-    width: 220px;
+    width: var(--count-tab-card-w);
     cursor: grab;
     animation: card-tile-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: min(calc(var(--i, 0) * 18ms), 350ms);
@@ -2386,19 +2414,6 @@ app-card-search-panel,
     margin-left: auto;
   }
 
-  .owned-qty {
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    color: var(--accent-text);
-    background: rgba(184, 0, 224, 0.12);
-    border: 1px solid rgba(184, 0, 224, 0.3);
-    border-radius: 8px;
-    padding: 2px 6px;
-    white-space: nowrap;
-    letter-spacing: 0.04em;
-  }
-
   // Same button family as the suggestion rows, so every add control reads the same.
   .add-result-btn {
     @include icon-action-btn;
@@ -2445,17 +2460,6 @@ app-card-search-panel,
       opacity: 0.4;
       cursor: default;
     }
-  }
-
-  .deck-qty-badge {
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    color: #4ade80;
-    background: rgba(74, 222, 128, 0.12);
-    border: 1px solid rgba(74, 222, 128, 0.3);
-    border-radius: 8px;
-    padding: 2px 6px;
-    white-space: nowrap;
   }
 
   .remove-deck-btn {
@@ -3367,6 +3371,8 @@ app-deck-detail {
     flex-shrink: 0;
     display: flex;
     align-items: center;
+    // A cost wider than the row wraps with its lines ending at the right, as the row does.
+    justify-content: flex-end;
     gap: 1px;
   }
 
@@ -3435,16 +3441,27 @@ app-deck-detail {
     opacity: 0.3;
   }
 
+  // The image row's name, type and cost beside its - / + control. The name gets the width first
+  // (MtgEngine#664): the info asks for twelve name-widths of 12 px at the reader's text size, and
+  // when the row cannot give it that beside the control, the control wraps under the info (a
+  // 320 px phone at 200% text, or at zoom 2), sharing the info's left edge.
+  .card-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px var(--space-2);
+  }
+
   .card-info {
-    flex: 1;
+    flex: 1 1 calc(144px * var(--text-scale, 1));
     min-width: 0;
     cursor: pointer;
   }
 
-  // The name and its admission badge share the row. The ellipsis moves onto the name's own
-  // span rather than the line: with it on the line, the badge is what the overflow eats, and a
-  // badge that disappears on a long card name is worse than no badge — the row then reads as
-  // "the engine plays this" for exactly the cards whose names are too long to check.
+  // A card name and its type line wrap between words, and break inside a word only when one word
+  // is wider than the line (Asmoranomardicadaistinaculdacar): never cut to "Prog…" (MtgEngine#664).
   .card-name {
     display: flex;
     align-items: center;
@@ -3457,9 +3474,7 @@ app-deck-detail {
 
     > span {
       min-width: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      overflow-wrap: anywhere;
     }
   }
 
@@ -3467,9 +3482,7 @@ app-deck-detail {
     font-family: var(--font-body);
     font-size: calc(11px * var(--text-scale, 1));
     color: var(--text-dim);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .card-mana {
@@ -4971,7 +4984,7 @@ app-deck-detail {
   // ============================================================
 
   // Deck actions flanking the art: Add Another rides above the image (extra-top slot),
-  // Remove sits below it. The in-deck count lives beside the card name (countBadge).
+  // Remove sits below it. The in-deck count lives beside the card name (countRow).
   @include modal-extra-chrome;
 
   // ---- Format selector (header) ----------------------------
@@ -6916,21 +6929,10 @@ app-collection-detail .card-tile {
   // list view actually renders, and its name and type were crushed to a few characters
   // while the quantity controls sat off the right edge.
   //
-  // Only the text column gives; the thumb, mana and controls keep their size.
+  // Only the text column gives; the thumb, mana and controls keep their size. The image row's
+  // name and type wrap rather than cut, and its controls move under them (.card-body above).
   app-deck-detail .card-row {
     gap: 8px;
-
-    .card-info {
-      flex: 1 1 auto;
-      min-width: 0;
-    }
-
-    .card-name,
-    .card-type {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
 
     .card-thumb,
     .card-mana,
@@ -7002,7 +7004,10 @@ html.reduce-motion *::before,
 html.reduce-motion *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.12s !important;
+  // A fade under reduced motion is at most `--dur-reduced-fade`, the motion table's limit. A
+  // staggered entrance (`both` fill) holds its tiles hidden for its delay, so none waits.
+  animation-delay: 0s !important;
+  transition-duration: var(--dur-reduced-fade) !important;
   scroll-behavior: auto !important;
 }
 @include from($bp-nav) {

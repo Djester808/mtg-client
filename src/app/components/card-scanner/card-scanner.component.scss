@@ -210,8 +210,8 @@
     border-color 0.2s;
 
   &.detected {
-    color: var(--pill-ink);
-    border-color: var(--pill-border);
+    color: var(--found-ink);
+    border-color: var(--found-edge);
   }
 
   &.scanning {

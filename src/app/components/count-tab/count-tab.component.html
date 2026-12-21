@@ -1,0 +1,10 @@
+<ng-container *ngIf="total">
+  <span class="count-tab-face" aria-hidden="true"
+    ><span class="count-tab-total">{{ total }}</span
+    ><span class="count-tab-glyph" *ngFor="let f of marks.shown" [attr.data-finish]="f.value">{{
+      f.glyph
+    }}</span
+    ><span class="count-tab-more" *ngIf="marks.more">+{{ marks.more }}</span></span
+  >
+  <span class="count-tab-tip" aria-hidden="true">{{ split }}</span>
+</ng-container>

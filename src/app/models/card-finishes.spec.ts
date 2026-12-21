@@ -1,10 +1,14 @@
+import { CardFinish } from './collection.models';
 import {
   CARD_FINISHES,
   FinishCounts,
+  FinishInfo,
   addableFinishes,
   finishInfo,
+  finishMarks,
   finishQuantity,
   finishSplit,
+  finishTotal,
   ownedFinishes,
   withFinishQuantity,
 } from './card-finishes';
@@ -88,5 +92,50 @@ describe('card finishes', () => {
 
   it('spells the split of three finishes in registry order', () => {
     expect(finishSplit(row(2, 1, 2))).toBe('2 regular · 1 foil · 2 etched');
+  });
+
+  it('totals the copies of every finish', () => {
+    expect(finishTotal(row(2, 1, 2))).toBe(5);
+    expect(finishTotal(row(0, 0, 7))).toBe(7);
+  });
+
+  it('totals a row from an API that predates etched without it', () => {
+    expect(finishTotal(row(3, 4))).toBe(7);
+  });
+
+  describe('finish marks', () => {
+    // A fourth finish the registry does not have, to reach the +N rule.
+    const gilded: FinishInfo = {
+      value: 'gilded' as CardFinish,
+      label: 'Gilded',
+      short: 'gilded',
+      glyph: '★',
+    };
+    const owned = (...values: string[]) =>
+      [...CARD_FINISHES, gilded].filter((f) => values.includes(f.value));
+    const drawn = (list: FinishInfo[]) => {
+      const { shown, more } = finishMarks(list);
+      return { glyphs: shown.map((f) => f.glyph), more };
+    };
+
+    it('draws no mark for regular copies alone', () => {
+      expect(drawn(owned('nonfoil'))).toEqual({ glyphs: [], more: 0 });
+    });
+
+    it('draws the foil and etched glyphs in registry order', () => {
+      expect(drawn(owned('nonfoil', 'foil', 'etched'))).toEqual({ glyphs: ['✦', '◆'], more: 0 });
+      expect(drawn(owned('etched'))).toEqual({ glyphs: ['◆'], more: 0 });
+    });
+
+    it('draws two glyphs at most and counts the rest as more', () => {
+      expect(drawn(owned('nonfoil', 'foil', 'etched', 'gilded'))).toEqual({
+        glyphs: ['✦', '◆'],
+        more: 1,
+      });
+    });
+
+    it('draws nothing for no owned finishes', () => {
+      expect(drawn([])).toEqual({ glyphs: [], more: 0 });
+    });
   });
 });

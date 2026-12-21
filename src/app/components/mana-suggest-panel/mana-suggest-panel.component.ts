@@ -21,6 +21,7 @@ import {
   ManaLandSuggestion,
 } from '../../services/deck-api.service';
 import { FlightSource } from '../../shared/fly-card';
+import { finishTotal } from '../../models/card-finishes';
 
 type ManaColor = 'W' | 'U' | 'B' | 'R' | 'G';
 
@@ -232,10 +233,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
     return (
       deck.cards
         .filter((c) => (c.board ?? 'main') === 'main')
-        .map(
-          (c) =>
-            `${c.cardDetails?.name ?? c.oracleId}:${c.quantity + c.quantityFoil + (c.quantityEtched ?? 0)}`,
-        )
+        .map((c) => `${c.cardDetails?.name ?? c.oracleId}:${finishTotal(c)}`)
         .sort()
         .join('|') +
       '|' +
@@ -269,7 +267,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
     const cards = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
     const isLand = (c: CollectionCardDto) =>
       c.cardDetails?.cardTypes.includes(CardType.Land) ?? false;
-    const qty = (c: CollectionCardDto) => c.quantity + c.quantityFoil + (c.quantityEtched ?? 0);
+    const qty = finishTotal;
 
     const nonLands = cards.filter((c) => !isLand(c));
     const lands = cards.filter((c) => isLand(c));

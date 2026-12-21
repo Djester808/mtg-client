@@ -24,9 +24,10 @@ import { CopyLanguagePickerComponent } from '../../components/copy-language-pick
 import { CollectionMetadataComponent } from '../../components/collection-metadata/collection-metadata.component';
 import { CollectionCopiesService } from './collection-copies.service';
 import { FinishPipe } from '../../pipes/finish.pipe';
+import { FinishCounts } from '../../models/card-finishes';
 
 /** Combined copies behind a grouped tile, or null when the card isn't grouped. */
-export type GroupedTotals = (oracleId: string) => { quantity: number; quantityFoil: number } | null;
+export type GroupedTotals = (oracleId: string) => FinishCounts | null;
 
 /**
  * The collection page's card modal: which card is open, which printing and language it
@@ -157,18 +158,8 @@ export class CollectionCardModalComponent {
   }
 
   /** Copies to show beside the name in the modal — the group total when grouped. */
-  modalCount(col: CollectionDetailDto, card: CollectionCardDto): number | null {
-    return (
-      this.groupedTotals(card.oracleId)?.quantity ?? this.viewedEntry(col, card)?.quantity ?? null
-    );
-  }
-
-  modalFoilCount(col: CollectionDetailDto, card: CollectionCardDto): number | null {
-    return (
-      this.groupedTotals(card.oracleId)?.quantityFoil ??
-      this.viewedEntry(col, card)?.quantityFoil ??
-      null
-    );
+  modalCounts(col: CollectionDetailDto, card: CollectionCardDto): FinishCounts | null {
+    return this.groupedTotals(card.oracleId) ?? this.viewedEntry(col, card);
   }
 
   // ---- Modal quantity controls ----------------------------------

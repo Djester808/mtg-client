@@ -31,8 +31,8 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { buildTypeLine } from '../../utils/card.utils';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { FinishPipe } from '../../pipes/finish.pipe';
-import { CARD_FINISHES } from '../../models/card-finishes';
+import { CARD_FINISHES, FinishCounts } from '../../models/card-finishes';
+import { CountTabComponent } from '../count-tab/count-tab.component';
 import { CardFinish } from '../../models/collection.models';
 import { CardApiService } from '../../services/card-api.service';
 import { ToBodyDirective } from '../../shared/to-body.directive';
@@ -76,10 +76,10 @@ export interface PriceDelta {
   imports: [
     CardCommunityComponent,
     OwnedCardBadgeComponent,
+    CountTabComponent,
     CommonModule,
     ManaCostComponent,
     OracleSymbolsPipe,
-    FinishPipe,
     CardHistoryPanelComponent,
     CardPricesPanelComponent,
     CardPrintingsComponent,
@@ -121,17 +121,19 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   /** Optional: scryfallIds of other printings the user also owns (shows blue "Owned" banner). */
   @Input() alsoOwnedIds: string[] = [];
 
-  /** Optional: copies of this card the viewer owns (deck or collection) — shown beside the name. */
-  @Input() countBadge: number | null = null;
+  /**
+   * Optional: the copies of this card, per finish, that the host counts (owned in a
+   * collection, in the deck on a deck) — a compact count tab beside the name (MtgEngine#635).
+   */
+  @Input() countRow: FinishCounts | null = null;
+  /** Where those copies are, read after their split ("in deck"); owned copies need none. */
+  @Input() countWhere = '';
 
   /**
    * Optional: the collection/deck entry this card was opened from. Supplies when it was
    * added and what it cost then, which the Details tab compares against today's price.
    */
   @Input() ownedEntry: CollectionCardDto | null = null;
-
-  /** Optional: foil copies owned — a gold companion badge to countBadge (collections). */
-  @Input() foilCountBadge: number | null = null;
 
   /**
    * Optional: label for a host-provided extra info tab (projected via [info-tab]),
@@ -404,7 +406,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    * ends up showing the event even if the write was slow.
    */
   get historyReloadKey(): string {
-    return `${this.countBadge ?? 0}:${this.foilCountBadge ?? 0}:${this.ownedEntry?.quantityEtched ?? 0}:${this.ownedEntry?.scryfallId ?? ''}`;
+    const row = this.countRow;
+    return `${row?.quantity ?? 0}:${row?.quantityFoil ?? 0}:${this.ownedEntry?.quantityEtched ?? 0}:${this.ownedEntry?.scryfallId ?? ''}`;
   }
 
   get hasBack(): boolean {
@@ -439,6 +442,20 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     if (!this.hasBack) return name;
     const parts = name.split(' // ');
     return this.flipped && parts.length > 1 ? parts[1] : parts[0];
+  }
+
+  /**
+   * The name up to its last word, and that word. The title draws the last word and the count
+   * tab together, so a long name wraps a word down with the tab, never the tab alone.
+   */
+  get nameLead(): string {
+    const name = this.displayName;
+    return name.slice(0, name.lastIndexOf(' ') + 1);
+  }
+
+  get nameTail(): string {
+    const name = this.displayName;
+    return name.slice(name.lastIndexOf(' ') + 1);
   }
 
   /** Active face oracle text — handles DFC split. */

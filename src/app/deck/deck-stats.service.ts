@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { CollectionCardDto, CardType } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
+import { finishTotal } from '../models/card-finishes';
 
 export interface DeckStats {
   total: number;
@@ -42,7 +43,7 @@ export class DeckStatsService {
   private cache: { deck: DeckDetailDto; stats: DeckStats } | null = null;
 
   private cardCount(card: CollectionCardDto): number {
-    return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
+    return finishTotal(card);
   }
 
   private isLand(card: CollectionCardDto): boolean {

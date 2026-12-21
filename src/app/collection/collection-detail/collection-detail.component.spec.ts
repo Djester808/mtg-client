@@ -1654,6 +1654,7 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
     expect(component.groupedTotalsFor(col.cards[0].oracleId)).toEqual({
       quantity: 3,
       quantityFoil: 1,
+      quantityEtched: 0,
     });
   });
 

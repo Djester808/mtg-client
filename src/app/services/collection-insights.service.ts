@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { CollectionCardDto } from '../models/card.models';
-import { CARD_FINISHES, finishQuantity } from '../models/card-finishes';
+import { CARD_FINISHES, finishQuantity, finishTotal } from '../models/card-finishes';
 export interface CollectionInsight {
   title: string;
   money?: boolean;
@@ -19,7 +19,7 @@ export class CollectionInsightsService {
         maps[index].set(label, (maps[index].get(label) ?? 0) + value);
     };
     for (const row of cards) {
-      const count = row.quantity + row.quantityFoil + (row.quantityEtched ?? 0);
+      const count = finishTotal(row);
       if (count <= 0) continue;
       const card = row.cardDetails;
       add(

@@ -11,6 +11,7 @@ import { CommonModule } from '@angular/common';
 import { CollectionCardDto } from '../../models/card.models';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { FinishPipe } from '../../pipes/finish.pipe';
+import { finishTotal } from '../../models/card-finishes';
 
 /**
  * Compact Arena-style list of the cards a deck or collection holds, used as the
@@ -134,7 +135,7 @@ export class CardSideListComponent implements OnDestroy {
   }
 
   qty(card: CollectionCardDto): number {
-    return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
+    return finishTotal(card);
   }
 
   art(card: CollectionCardDto): string | null {

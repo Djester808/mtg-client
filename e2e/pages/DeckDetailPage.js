@@ -253,7 +253,7 @@ class DeckDetailPage extends BasePage {
   }
 
   async waitForDeckQtyBadge(timeoutMs = 8000) {
-    await this.waitForVisible(By.css('.deck-qty-badge'), timeoutMs);
+    await this.waitForVisible(By.css('.result-action app-count-tab'), timeoutMs);
   }
 
   async closeSearchPanel() {

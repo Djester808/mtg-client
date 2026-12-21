@@ -23,7 +23,7 @@ import {
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { ForumPostDetail, ForumComment, PublicDeckCard } from '../../models/forum.models';
 import { CollectionCardDto, CardType, PrintingDto } from '../../models/card.models';
-import { FinishCounts } from '../../models/card-finishes';
+import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import {
   StatsChartComponent,
@@ -189,7 +189,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   }
 
   cardCount(card: FinishCounts): number {
-    return card.quantity + card.quantityFoil + (card.quantityEtched ?? 0);
+    return finishTotal(card);
   }
 
   // ---- The shared filter bar --------------------------------------

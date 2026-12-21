@@ -290,11 +290,11 @@ describe('CardGridFilterService', () => {
 
   it('reports totals only for cards that are actually grouped', () => {
     const cards = [
-      card({ id: 'r1', scryfallId: 'a', quantity: 1 }),
-      card({ id: 'r2', scryfallId: 'b', quantity: 2, quantityFoil: 3 }),
+      card({ id: 'r1', scryfallId: 'a', quantity: 1, quantityEtched: 2 }),
+      card({ id: 'r2', scryfallId: 'b', quantity: 2, quantityFoil: 3, quantityEtched: 4 }),
     ];
     const { members } = svc.group(cards, new Map());
-    expect(svc.totals(members, 'o1')).toEqual({ quantity: 3, quantityFoil: 3 });
+    expect(svc.totals(members, 'o1')).toEqual({ quantity: 3, quantityFoil: 3, quantityEtched: 6 });
 
     const single = svc.group([card()], new Map());
     expect(svc.totals(single.members, 'o1')).toBeNull();
