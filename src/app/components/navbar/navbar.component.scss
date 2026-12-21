@@ -373,6 +373,17 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   background: var(--border-dim);
 }
 
+// The signed-in name, read in full: the drawer's row and the account menu's first line wear
+// one style, so the same fact looks the same whichever shape the bar is in.
+.mobile-nav-user,
+.account-dropdown-user {
+  font-family: var(--font-display);
+  font-size: calc(10px * var(--text-scale, 1));
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
 .mobile-nav-user {
   // A row now that it carries the avatar beside the name, not just a caption.
   display: flex;
@@ -380,11 +391,6 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   gap: 10px;
   margin: 4px 0 0;
   padding: 0 12px;
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-dim);
 
   span {
     // Wraps rather than ellipsising: a display name is the one thing on this line worth
@@ -520,7 +526,8 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   color: var(--text-primary);
   // In ch, so the room grows with the text it holds: a flat 120px cut "Fixture Planeswalker"
   // to "Fixtur…" at 200% text (MtgEngine#536). 22ch holds that name in DejaVu Sans at any
-  // size; a longer one is still cut, and its title reads it in full.
+  // size; a longer one is still cut, and the account menu's first line reads it in full
+  // (MtgEngine#701: a title tooltip cannot be opened on touch).
   max-width: 22ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -553,6 +560,17 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   border-radius: 10px;
   padding: 6px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+
+// The whole name the button above cuts at 22ch. It wraps at the menu's width and never sets
+// it: `contain: inline-size` keeps it out of the menu's `max-content` floor, so a 64-character
+// name gives the menu more lines, not a width wider than the window.
+.account-dropdown-user {
+  contain: inline-size;
+  margin: 0 0 4px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border-dim);
 }
 
 .dropdown-item {

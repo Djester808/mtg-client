@@ -50,6 +50,16 @@ export const WORST_CASE = {
   tags: TAGS,
   /** A seat name near the 40-character limit: words that wrap, and one word that cannot. */
   seatNames: ['Archmage Zephyrine of the Hollow Tide', 'Wolfeschlegelsteinhausenbergerdorff'],
+  /** Display names at the API's 64-character limit (ProfileDtos): words, and one long word. */
+  displayNames: [
+    'Archmage Zephyrine of the Hollow Tide, Keeper of Forgotten Ink',
+    'Wolfeschlegelsteinhausenbergerdorff',
+  ],
+  /** Searches a reader types or pastes: a phrase from rules text, and a pasted card link. */
+  searches: [
+    'whenever another creature you control enters, put a +1/+1 counter on it',
+    'https://scryfall.com/card/fin/232/kuja-genome-sorcerer-trance-kuja-fate-defied',
+  ],
 } as const;
 
 // Kuja, Genome Sorcerer: a real transform card (FIN 232). Ids, text and image URLs are
