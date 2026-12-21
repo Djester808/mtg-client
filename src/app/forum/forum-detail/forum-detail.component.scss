@@ -479,6 +479,8 @@ $fd-page-width: 1300px;
 .card-cost {
   flex-shrink: 0;
   margin-left: auto;
+  // A cost wider than the row wraps with its lines ending at the right, where the cost sits.
+  justify-content: flex-end;
 }
 
 // ---- Visual view ----

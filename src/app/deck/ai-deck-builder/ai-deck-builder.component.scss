@@ -578,6 +578,8 @@
 .ab-row-mana {
   flex-shrink: 0;
   margin-left: auto;
+  // A cost wider than the row wraps with its lines ending at the right, where it sits.
+  justify-content: flex-end;
   font-size: calc(11px * var(--text-scale, 1));
 }
 
