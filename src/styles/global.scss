@@ -173,6 +173,9 @@
   --dur-hover: 150ms;
   --dur-popover-in: 150ms;
   --dur-popover-out: 100ms;
+  // The longest a fade runs under Reduce motion (the motion table's limit). Its own token, so
+  // retuning popovers never moves it.
+  --dur-reduced-fade: 100ms;
   --dur-dialog: 200ms;
   --dur-sheet: 300ms;
   --dur-backdrop: 200ms;
@@ -7002,8 +7005,10 @@ html.reduce-motion *::before,
 html.reduce-motion *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  // A fade under reduced motion is at most `--dur-popover-out`, the motion table's limit.
-  transition-duration: var(--dur-popover-out) !important;
+  // A fade under reduced motion is at most `--dur-reduced-fade`, the motion table's limit. A
+  // staggered entrance (`both` fill) holds its tiles hidden for its delay, so none waits.
+  animation-delay: 0s !important;
+  transition-duration: var(--dur-reduced-fade) !important;
   scroll-behavior: auto !important;
 }
 @include from($bp-nav) {

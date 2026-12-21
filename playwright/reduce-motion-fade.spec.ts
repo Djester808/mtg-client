@@ -12,7 +12,7 @@ import {
 
 // MtgEngine#659: the `html.reduce-motion` rule in styles/global.scss forced every transition to
 // 0.12 s. The motion table (mtg-client/CLAUDE.md "Controls, motion and card assets", mtg-client#92)
-// allows a fade of 100 ms or less under reduced motion (`--dur-popover-out`). The app's Reduce
+// allows a fade of 100 ms or less under reduced motion (`--dur-reduced-fade`). The app's Reduce
 // motion setting is the `reduce-motion` class on <html>; it follows the system setting until the
 // user picks their own, so the system setting turns it on here. One sheet, one modal, the deck's
 // side drawer and a toast are each read for what the rule leaves them: which properties transition
@@ -108,4 +108,36 @@ test('a toast fades for 100 ms or less and tweens only opacity', async ({ page, 
   await expect(toast).toBeVisible();
   await expectReduceMotionOn(page);
   await expectOnlyShortOpacity('toast', toast);
+});
+
+test('no entrance animation waits to start, so a staggered list is not held hidden', async ({
+  page,
+  context,
+}) => {
+  await routeFixtures(page);
+  await fonts(page, 'dejavu');
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + DECK,
+    ready: '.tool-btn',
+    signedIn: true,
+  });
+  await expectReduceMotionOn(page);
+  // An entrance keyframe with `both` fill holds its first frame (opacity 0) for its delay, so
+  // a stagger of up to 600 ms hides the later tiles; under Reduce motion each starts at once.
+  const { animated, waiting } = await page.evaluate(() => {
+    const seconds = (v: string) => (v.endsWith('ms') ? parseFloat(v) / 1000 : parseFloat(v));
+    let animated = 0;
+    const waiting: string[] = [];
+    for (const el of Array.from(document.querySelectorAll('*'))) {
+      const style = getComputedStyle(el);
+      if (style.animationName === 'none') continue;
+      animated++;
+      if (style.animationDelay.split(',').some((d) => seconds(d.trim()) > 0))
+        waiting.push(el.tagName.toLowerCase() + '.' + String(el.className));
+    }
+    return { animated, waiting };
+  });
+  expect(animated, 'elements that carry an entrance animation').toBeGreaterThan(0);
+  expect(waiting, 'elements whose animation waits before it starts').toEqual([]);
 });
