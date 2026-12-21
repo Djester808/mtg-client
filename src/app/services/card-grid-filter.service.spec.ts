@@ -62,6 +62,12 @@ describe('CardGridFilterService', () => {
     expect(svc.apply(rows, f.toState())).toEqual(rows);
   });
 
+  it('treats a missing color identity as colorless', () => {
+    const row = card({}, { colorIdentity: undefined });
+    expect(svc.matches(row, state({ colorMode: 'only', colors: new Set(['C']) }))).toBeTrue();
+    expect(svc.matches(row, state({ colorMode: 'includes', colors: new Set(['G']) }))).toBeFalse();
+  });
+
   it('sorts and groups etched-only rows by the etched price', () => {
     const etched = card(
       { id: 'etched', quantity: 0, quantityEtched: 1 },

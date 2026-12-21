@@ -267,6 +267,66 @@ describe('CardSearchPanelComponent — search flags (API args)', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('requests sets once per distinct color mode after the debounce', fakeAsync(() => {
+    component.toggleColor('G');
+    initComponent(fixture);
+    expect(gameApi.getSets.calls.allArgs()).toEqual([['c:g', 'includes']]);
+
+    component.setColorMode('only');
+    tick(349);
+    expect(gameApi.getSets.calls.count()).toBe(1);
+    tick(1);
+    expect(gameApi.getSets.calls.allArgs()).toEqual([
+      ['c:g', 'includes'],
+      ['c:g', 'only'],
+    ]);
+    component.setColorMode('only');
+    tick(400);
+    expect(gameApi.getSets.calls.count()).toBe(2);
+    component.clearFilters();
+    tick(400);
+    expect(gameApi.getSets.calls.mostRecent().args).toEqual([undefined, undefined]);
+  }));
+
+  it('requests all sets without a query on an empty search and after a reset', fakeAsync(() => {
+    initComponent(fixture);
+    expect(gameApi.getSets.calls.allArgs()).toEqual([[undefined, undefined]]);
+    component.searchText.setValue('rat');
+    tick(400);
+    component.searchText.reset();
+    tick(400);
+    expect(gameApi.getSets.calls.allArgs()).toEqual([
+      [undefined, undefined],
+      ['(name:"rat" or o:"rat")', undefined],
+      [undefined, undefined],
+    ]);
+  }));
+
+  it('empties the set picker on failure and repopulates it on the next search', fakeAsync(() => {
+    const alpha = { code: 'lea', name: 'Alpha', cardCount: 1, releasedAt: null };
+    const beta = { ...alpha, code: 'leb', name: 'Beta' };
+    gameApi.getSets.and.returnValues(
+      of([alpha]),
+      throwError(() => new Error('Offline')),
+      of([beta]),
+    );
+    initComponent(fixture);
+    component.openSetDrop();
+    const options = () => {
+      fixture.detectChanges();
+      const root: HTMLElement = fixture.nativeElement;
+      return Array.from(root.querySelectorAll('.set-opt-name'), (el) => el.textContent);
+    };
+    expect(options()).toEqual(['Alpha']);
+    component.searchText.setValue('rat');
+    tick(400);
+    expect(options()).toEqual([]);
+    expect(fixture.nativeElement.querySelector('.set-no-results')).not.toBeNull();
+    component.searchText.setValue('elf');
+    tick(400);
+    expect(options()).toEqual(['Beta']);
+  }));
+
   it('passes matchCase=true to searchCards when flag is active', fakeAsync(() => {
     initComponent(fixture);
     component.matchCase = true;

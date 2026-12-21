@@ -1,4 +1,6 @@
 import { ChangeDetectorRef, ElementRef, NgZone } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { HttpClientTestingModule } from '@angular/common/http/testing';
 import {
   barPins,
   CardGridFiltersComponent,
@@ -6,6 +8,7 @@ import {
 } from './card-grid-filters.component';
 import { CardFilters } from '../../models/card-filters';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { checkedAt, radioGroup, radios, radioStates } from '../../testing/radio-group';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
 
 /**
@@ -225,6 +228,71 @@ describe('CardGridFiltersComponent', () => {
     expect(c.filters.hasAny).toBeFalse();
     expect(c.filters.query).toBe('');
     expect(c.filters.rarities.size).toBe(0);
+  });
+});
+
+describe('Grid color matching', () => {
+  function render(ownableTypes = false) {
+    TestBed.configureTestingModule({
+      imports: [CardGridFiltersComponent, HttpClientTestingModule],
+    });
+    const fixture = TestBed.createComponent(CardGridFiltersComponent);
+    const filters = new CardFilters();
+    filters.toggleColor('G');
+    filters.colorMode = 'only';
+    fixture.componentRef.setInput('filters', filters);
+    fixture.componentRef.setInput('facets', true);
+    fixture.componentRef.setInput('ownableTypes', ownableTypes);
+    const bar = fixture.componentInstance;
+    const modes: string[] = [];
+    bar.filtersChange.subscribe(() => modes.push(filters.colorMode));
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    return { fixture, root, bar, modes };
+  }
+
+  it('switches the deck from Only to Includes, notifies the host and focuses search', () => {
+    const { bar, root, modes } = render();
+    bar.includeColors();
+    expect(modes).toEqual(['includes']);
+    expect(document.activeElement).toBe(root.querySelector('input.filter-input'));
+  });
+
+  it('still reports Includes when the deck hides its search field', () => {
+    const { fixture, root, bar, modes } = render();
+    fixture.componentRef.setInput('showQuery', false);
+    fixture.detectChanges();
+    expect(root.querySelector('.filter-input')).toBeNull();
+    bar.includeColors();
+    expect(modes).toEqual(['includes']);
+  });
+
+  it('updates the binder token, notifies the host and focuses the Filters button', () => {
+    const { fixture, bar, root, modes } = render(true);
+    const token = () => root.querySelector('.filter-token')!.textContent?.trim();
+    expect(token()).toBe('Only green');
+    bar.includeColors();
+    fixture.detectChanges();
+    expect(modes).toEqual(['includes']);
+    expect(token()).toBe('Includes green');
+    expect(document.activeElement).toBe(root.querySelector('button.filters-trigger'));
+  });
+
+  it('shows the switch only when enabled and reports Exactly to the host', () => {
+    const { fixture, root, modes } = render();
+    root.querySelector<HTMLButtonElement>('.cgf-menu-btn')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[aria-label="Color matching"]')).toBeNull();
+    fixture.componentRef.setInput('showColorMode', true);
+    fixture.detectChanges();
+    const group = radioGroup(root, 'Color matching');
+    expect(radioStates(group)).toEqual(checkedAt(1, 3));
+    const exactly = radios(group).find((r) => r.textContent?.trim() === 'Exactly')!;
+    exactly.click();
+    fixture.detectChanges();
+    expect(modes).toEqual(['exactly']);
+    expect(radioStates(group)).toEqual(checkedAt(2, 3));
+    expect(root.textContent).toContain('All your colors, no others.');
   });
 });
 
