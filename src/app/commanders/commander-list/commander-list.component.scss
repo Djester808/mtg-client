@@ -345,39 +345,50 @@
   font-weight: 700;
 }
 
-.commander-rank {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  background: rgba(8, 6, 14, 0.85);
-  color: var(--accent-text);
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1px solid rgba(184, 0, 224, 0.25);
-  letter-spacing: 0.04em;
-}
-
+// Fills the card below the art, so the meta row (margin-top: auto) sits on the card's foot and
+// lines up across a grid row whatever the length of each name above it.
 .commander-card-body {
+  flex: 1 0 auto;
   padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.commander-name {
+// The rank and the name share one line of text, so the rank takes room only on the first
+// line and the name wraps under it (MtgEngine#696). A card name is never cut: it wraps between
+// words, and a word wider than the card (a long one-word name at a large text size) breaks
+// inside, as `.sugg-cmdr-name` and `title-fit` do. The card grows to hold it, and the meta row
+// keeps to the card's foot, so the cards of one grid row still line up.
+.commander-title {
   font-size: 0.8rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+// On its own backplate, so it reads the same over any card body: --accent-text on the plate.
+.commander-rank {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 6px;
+  background: rgba(8, 6, 14, 0.85);
+  color: var(--accent-text);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  font-weight: 700;
+  line-height: inherit;
+  border-radius: 6px;
+  border: 1px solid rgba(184, 0, 224, 0.25);
+  letter-spacing: 0.04em;
+}
+
+.commander-name {
   font-weight: 600;
   color: rgba(230, 220, 195, 0.92);
-  line-height: 1.3;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .commander-meta {
+  margin-top: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
