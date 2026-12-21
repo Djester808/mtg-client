@@ -26,19 +26,21 @@ let nextId = 0;
 
 /** Space between the trigger and the menu, and the menu and the screen edge. */
 const MENU_GAP = 4;
-/** The menu's width; narrower only when the screen leaves less room. */
+/** The menu's width at 100% text; narrower only when the screen leaves less room. */
 const MENU_WIDTH = 200;
 
 const NOUN: Record<ContentKind, string> = { Post: 'deck', Comment: 'comment', Profile: 'profile' };
 
 /**
  * The "⋯" menu a signed-in member opens on someone else's deck post, comment or profile:
- * Report, Hide (posts and comments) and Block / Unblock the author (MtgEngine#139).
+ * Report, Hide (posts and comments) and Block / Unblock the author (MtgEngine#139). On the
+ * member's own deck post (`own`) it holds Delete post alone (MtgEngine#717).
  *
  * It runs the whole action itself — the report dialog, the block confirmation, the request,
  * the toast — and tells the host only what changed, so the three hosts cannot drift apart.
  * `removed` means this item is gone for the member (hidden, reported, or its author blocked);
- * `blockedChange` carries the new block state.
+ * `blockedChange` carries the new block state. Delete is the exception: `deleteRequested`
+ * hands it to the host, which asks first and deletes.
  */
 @Component({
   selector: 'app-content-menu',
@@ -61,9 +63,15 @@ export class ContentMenuComponent implements OnDestroy {
   @Input({ required: true }) author = '';
   /** Profile only: whether the member already blocks this player. */
   @Input() blocked = false;
+  /**
+   * Post only: the post is the member's own. The menu offers only Delete post, and the host
+   * asks and deletes. A member's own comment keeps its inline Edit and Delete.
+   */
+  @Input() own = false;
 
   @Output() readonly removed = new EventEmitter<void>();
   @Output() readonly blockedChange = new EventEmitter<boolean>();
+  @Output() readonly deleteRequested = new EventEmitter<void>();
 
   @ViewChild('trigger') private trigger?: ElementRef<HTMLButtonElement>;
   @ViewChild('menu') private menu?: ElementRef<HTMLElement>;
@@ -96,6 +104,7 @@ export class ContentMenuComponent implements OnDestroy {
 
   /** What the trigger's accessible name says the menu acts on. */
   get subject(): string {
+    if (this.own) return `your ${this.noun}`;
     return this.kind === 'Profile' ? `${this.author}'s profile` : `${this.noun} by ${this.author}`;
   }
 
@@ -163,14 +172,19 @@ export class ContentMenuComponent implements OnDestroy {
     const safe = safeAreaBox(this.document);
     this.align = rect.left + rect.width / 2 >= (safe.left + safe.right) / 2 ? 'end' : 'start';
     // Each item is a 44px row; the panel adds a 1px border top and bottom.
-    const height = (this.kind === 'Profile' ? 2 : 3) * 44 + 2;
-    const at = placeMenu(rect, { width: MENU_WIDTH, height }, safe, {
+    const height = (this.own ? 1 : this.kind === 'Profile' ? 2 : 3) * 44 + 2;
+    // The width grows with the reader's text size (the root font size follows it), so "Delete
+    // post" or "Report deck" stays on one line at 200% text wherever the screen has the room
+    // (MtgEngine#717).
+    const rem = parseFloat(getComputedStyle(this.document.documentElement).fontSize);
+    const want = (MENU_WIDTH * rem) / 16;
+    const at = placeMenu(rect, { width: want, height }, safe, {
       align: this.align,
       gap: MENU_GAP,
       edge: MENU_GAP,
     });
     this.left = at.left;
-    this.width = Math.min(MENU_WIDTH, at.maxWidth);
+    this.width = Math.min(want, at.maxWidth);
     // Upward, the bottom edge is pinned, so a long name that wraps grows the menu up, away
     // from the trigger, instead of down over it, as far as the top of the safe area.
     if (at.bottom === null) {
@@ -187,6 +201,11 @@ export class ContentMenuComponent implements OnDestroy {
   /** The corner the open animation grows from: the one touching the trigger. */
   get origin(): string {
     return `${this.top === null ? 'bottom' : 'top'} ${this.align === 'end' ? 'right' : 'left'}`;
+  }
+
+  requestDelete(): void {
+    this.close();
+    this.deleteRequested.emit();
   }
 
   startReport(): void {

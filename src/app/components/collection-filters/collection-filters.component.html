@@ -202,9 +202,11 @@
      order is the order the bar is drawn in: the tokens row sits under the whole bar. -->
 <ng-content></ng-content>
 <!-- The tokens pan in their own rail; Clear all keeps a slot of its own at the row's end, so a
-     long token never pushes it off the screen (MtgEngine#716). -->
+     long token never pushes it off the screen (MtgEngine#716). appScrollEdges marks which side
+     has more tokens past it, for the stylesheet's faded edge, and brings the token keyboard
+     focus lands on clear of that fade (MtgEngine#461). -->
 <div *ngIf="tokens.length" class="filter-tokens" role="group" aria-label="Active filters">
-  <div class="token-rail">
+  <div class="token-rail" appScrollEdges scrollEdgesFollowFocus>
     <button
       type="button"
       class="filter-token"

@@ -134,54 +134,17 @@ test('the back link draws the control label at the control height', async ({
   expect(back.height, 'control height').toBe(info.project.name === 'se-375' ? 44 : 36);
 });
 
-test('the author sees Delete Post in the same label as the other buttons', async ({
+// The author's Copy to My Decks wears the same label as for a reader; Delete moved into the More
+// menu beside it (MtgEngine#717), whose item draws the shared danger style.
+test('the author sees Copy to My Decks in the same label as the other buttons', async ({
   page,
   context,
 }) => {
   await openPost(page, context, 'fixture-planeswalker');
   const want = labelOnly(await control(page));
-  for (const name of [/Copy to My Decks/, /Delete Post/]) {
-    const button = page.getByRole('button', { name });
-    await expect(button, `${name}`).toBeVisible();
-    expect(labelOnly(await lookOf(button)), `${name}`).toEqual(want);
-  }
-});
-
-// The destructive action wears the shared danger variant (--red-accent fill, on-accent label),
-// read from the page's tokens, so it is set apart from the accent-filled primary beside it.
-test('Delete Post wears the shared danger variant', async ({ page, context }) => {
-  await openPost(page, context, 'fixture-planeswalker');
-  const want = await page.evaluate(() => {
-    const probe = document.createElement('button');
-    probe.style.cssText = 'background: var(--red-accent); color: var(--on-accent);';
-    document.body.append(probe);
-    const s = getComputedStyle(probe);
-    const look = { background: s.backgroundColor, color: s.color };
-    probe.remove();
-    return look;
-  });
-  const del = await lookOf(page.getByRole('button', { name: /Delete Post/ }));
-  expect({ background: del.background, color: del.color }).toEqual(want);
-});
-
-// Hover is a mouse state: it fills with the darker danger token and keeps the label.
-test('Delete Post darkens on hover with a mouse', async ({ page, context }, info) => {
-  test.skip(info.project.name !== 'desktop-1280', 'hover needs a mouse');
-  await openPost(page, context, 'fixture-planeswalker');
-  const hoverFill = await page.evaluate(() => {
-    const probe = document.createElement('button');
-    probe.style.cssText = 'background: var(--red-accent-hover);';
-    document.body.append(probe);
-    const fill = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return fill;
-  });
-  const del = page.getByRole('button', { name: /Delete Post/ });
-  const rest = await lookOf(del);
-  await del.hover();
-  await expect.poll(async () => (await lookOf(del)).background).toBe(hoverFill);
-  expect(hoverFill, 'hover differs from rest').not.toBe(rest.background);
-  expect((await lookOf(del)).color, 'label stays on-accent').toBe(rest.color);
+  const copy = page.getByRole('button', { name: /Copy to My Decks/ });
+  await expect(copy).toBeVisible();
+  expect(labelOnly(await lookOf(copy))).toEqual(want);
 });
 
 test('every button on the page shares one label style, tabs included', async ({
@@ -190,9 +153,9 @@ test('every button on the page shares one label style, tabs included', async ({
 }) => {
   await openPost(page, context, 'fixture-planeswalker');
   const want = labelOnly(await control(page));
-  const all = page.locator('.board-tab, .copy-deck-btn, .delete-post-btn, a.back-btn');
-  expect(await all.count(), 'two tabs, copy, delete, back').toBe(5);
-  for (let i = 0; i < 5; i++) {
+  const all = page.locator('.board-tab, .copy-deck-btn, a.back-btn');
+  expect(await all.count(), 'two tabs, copy, back').toBe(4);
+  for (let i = 0; i < 4; i++) {
     expect(labelOnly(await lookOf(all.nth(i))), `button ${i}`).toEqual(want);
   }
 });
@@ -262,7 +225,6 @@ test.describe('at 320 px in DejaVu Sans', () => {
     for (const el of [
       page.getByRole('button', { name: /Copy to My Decks/ }),
       page.getByRole('link', { name: /Community Decks/ }),
-      page.getByRole('button', { name: /Delete Post/ }),
     ]) {
       expect(await lines(el), await el.innerText()).toBe(1);
     }

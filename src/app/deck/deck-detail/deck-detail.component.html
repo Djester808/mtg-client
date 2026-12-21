@@ -1779,61 +1779,28 @@
   </ng-container>
 
   <!-- Sort reset warning -->
-  <div class="unsaved-backdrop" *ngIf="showSortResetModal" (click)="cancelSortReset()">
-    <div
-      class="unsaved-modal"
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="sort-reset-title"
-      aria-describedby="sort-reset-body"
-      appDialogFocus
-      (click)="$event.stopPropagation()"
-      (keydown.escape)="cancelSortReset()"
-    >
-      <div class="unsaved-modal-title" id="sort-reset-title">Reset Layout?</div>
-      <p class="unsaved-modal-body" id="sort-reset-body">
-        Changing the sort will rebuild your columns and reset your custom layout.
-      </p>
-      <div class="unsaved-modal-actions">
-        <button type="button" class="unsaved-btn is-save" (click)="confirmSortReset()">
-          Reset & Sort
-        </button>
-        <button type="button" class="unsaved-btn is-cancel" (click)="cancelSortReset()">
-          Cancel
-        </button>
-      </div>
-    </div>
-  </div>
+  <app-confirm-dialog
+    *ngIf="showSortResetModal"
+    heading="Reset Layout?"
+    message="Changing the sort will rebuild your columns and reset your custom layout."
+    confirmLabel="Reset & Sort"
+    confirmTone="primary"
+    (confirmed)="confirmSortReset()"
+    (cancelled)="cancelSortReset()"
+  ></app-confirm-dialog>
 
   <!-- Unsaved layout warning -->
-  <div class="unsaved-backdrop" *ngIf="showUnsavedLayoutModal" (click)="unsavedCancel()">
-    <div
-      class="unsaved-modal"
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="unsaved-layout-title"
-      aria-describedby="unsaved-layout-body"
-      appDialogFocus
-      (click)="$event.stopPropagation()"
-      (keydown.escape)="unsavedCancel()"
-    >
-      <div class="unsaved-modal-title" id="unsaved-layout-title">Unsaved Layout</div>
-      <p class="unsaved-modal-body" id="unsaved-layout-body">
-        Your custom layout has unsaved changes. Save before leaving?
-      </p>
-      <div class="unsaved-modal-actions">
-        <button type="button" class="unsaved-btn is-save" (click)="unsavedSave()">
-          Save & Continue
-        </button>
-        <button type="button" class="unsaved-btn is-discard" (click)="unsavedDiscard()">
-          Discard
-        </button>
-        <button type="button" class="unsaved-btn is-cancel" (click)="unsavedCancel()">
-          Cancel
-        </button>
-      </div>
-    </div>
-  </div>
+  <app-confirm-dialog
+    *ngIf="showUnsavedLayoutModal"
+    heading="Unsaved Layout"
+    message="Your custom layout has unsaved changes. Save before leaving?"
+    confirmLabel="Save & Continue"
+    confirmTone="primary"
+    discardLabel="Discard"
+    (confirmed)="unsavedSave()"
+    (discarded)="unsavedDiscard()"
+    (cancelled)="unsavedCancel()"
+  ></app-confirm-dialog>
 </div>
 
 <!-- One deck tile's quantity buttons: the hover strip and the touch sheet both render this, so

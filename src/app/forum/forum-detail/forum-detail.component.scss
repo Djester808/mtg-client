@@ -10,7 +10,6 @@
 // A comment's Edit and Delete join them (MtgEngine#532).
 .back-btn,
 .copy-deck-btn,
-.delete-post-btn,
 .comment-action-btn {
   @include ctl-button;
   // At 200% text on a 320 px phone "← Community Decks" and "Copy to My Decks" are wider than
@@ -228,23 +227,18 @@ $fd-page-width: 1300px;
   max-width: 600px;
 }
 
-// A reader sees Copy to My Decks beside the post's More menu. They stay on one row at every width
-// and text size: the primary action gives up width (it wraps its label inside, ctl-wrap) before
-// the menu can drop to a row of its own, a 44 px control alone under a full-width button
-// (MtgEngine#697). The author has no menu and keeps two whole labels, each on one line, wrapping
-// the row instead (MtgEngine#575).
+// Copy to My Decks sits beside the post's More menu, for the reader (Report, Hide, Block) and the
+// author (Delete) alike. They stay on one row at every width and text size: the primary action
+// gives up width (it wraps its label inside, ctl-wrap) before the menu can drop to a row of its
+// own, a 44 px control alone under a full-width button (MtgEngine#697, MtgEngine#717). Copy
+// already shrinks (flex's initial `0 1 auto`) and may go narrower than its label (`min-width: 0`
+// from ctl-wrap), and the menu's host is `flex: none`.
 .header-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
-  flex-wrap: wrap;
-
-  // Copy already shrinks (flex's initial `0 1 auto`) and may go narrower than its label
-  // (`min-width: 0` from ctl-wrap), and the menu's host is `flex: none`: only the wrap changes.
-  &:has(> .post-menu) {
-    flex-wrap: nowrap;
-  }
+  flex-wrap: nowrap;
 }
 
 .copy-deck-btn {
@@ -272,11 +266,6 @@ $fd-page-width: 1300px;
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--danger-text);
   margin: 6px 0 0;
-}
-
-// A destructive action beside the primary: the shared danger variant, not a colour of its own.
-.delete-post-btn {
-  @include ctl-button-variant(danger);
 }
 
 // ---- Body layout ----

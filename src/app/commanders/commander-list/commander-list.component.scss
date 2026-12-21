@@ -387,36 +387,36 @@
   color: rgba(230, 220, 195, 0.92);
 }
 
+// The deck count and the mana cost share the card's foot while both fit. When they do not (a
+// long cost, a large text size, a narrow column) the row wraps: the cost moves under the count,
+// on the same left edge, and a cost wider than the card wraps its symbols, as `app-mana-cost`
+// does (MtgEngine#703). The card's `overflow: hidden` used to cut the cost to "2 U U B".
 .commander-meta {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px var(--space-2);
 }
 
+// The count and its word never break apart ("1234 / decks"), and it reads at the type floor.
 .deck-count {
-  font-size: 0.72rem;
-  color: rgba(230, 220, 195, 0.45);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  color: var(--text-dim);
   display: flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 
   i {
     font-size: 0.65rem;
   }
 }
 
-.color-pips {
-  display: flex;
-  gap: 2px;
-}
-
 .commander-mana {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1px;
-  .ms {
-    font-size: 0.9rem;
-  }
 }
