@@ -316,12 +316,12 @@
   margin: 0 auto;
   padding: 0 24px 48px;
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 24px;
   align-items: start;
 
   @include upto($bp-nav) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -645,8 +645,6 @@
 
 .cd-card-list {
   container-type: inline-size;
-  // The sort controls can widen the parent grid. Keep the list inside its 24px gutters.
-  max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 48px);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -725,6 +723,7 @@
 }
 
 .cd-card-stats {
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -740,6 +739,7 @@
 }
 
 .cd-inclusion-bar {
+  flex-shrink: 0;
   width: 80px;
   height: 5px;
   background: rgba(255, 255, 255, 0.07);
@@ -758,8 +758,27 @@
   font-size: 0.85rem;
   font-weight: 700;
   color: var(--accent-text);
-  min-width: 38px;
+  min-width: calc(38px * var(--text-scale, 1));
+  flex-shrink: 0;
   text-align: right;
+}
+
+// Size each column with its widest possible label in the actual font. The hidden
+// samples add no height and are excluded from the link's accessible name.
+.cd-inclusion-pct::before,
+.cd-deck-count::before {
+  display: block;
+  height: 0;
+  visibility: hidden;
+}
+
+.cd-inclusion-pct::before {
+  content: '100%';
+}
+
+// The API reports tenths. Keep the original desktop spacing for whole percentages.
+.cd-card-list:has(.has-tenths) .cd-inclusion-pct::before {
+  content: '99.9%';
 }
 
 .cd-deck-count {
@@ -848,12 +867,23 @@
 
   .cd-inclusion-bar-wrap {
     width: auto;
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 0 calc(var(--space-2) / 2);
   }
 
   .cd-inclusion-bar {
-    width: 24px;
+    // Keep the 80px desktop track as the minimum when the count wraps.
     flex: 1 0 auto;
+  }
+
+  .cd-deck-count {
+    margin-left: auto;
+    max-width: 100%;
+
+    &::before {
+      content: attr(data-total) '/' attr(data-total);
+    }
   }
 }
 

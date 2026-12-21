@@ -285,9 +285,13 @@
                   [style.width]="inclusionBarWidth(entry.inclusionPercent)"
                 ></div>
               </div>
-              <span class="cd-inclusion-pct">{{ entry.inclusionPercent }}%</span>
+              <span class="cd-inclusion-pct" [class.has-tenths]="entry.inclusionPercent % 1 !== 0"
+                >{{ entry.inclusionPercent }}%</span
+              >
             </div>
-            <span class="cd-deck-count">{{ entry.deckCount }}/{{ entry.totalDecks }}</span>
+            <span class="cd-deck-count" [attr.data-total]="entry.totalDecks"
+              >{{ entry.deckCount }}/{{ entry.totalDecks }}</span
+            >
           </div>
 
           <div class="cd-badges">
