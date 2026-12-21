@@ -4,7 +4,13 @@ import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
-import { ApplicationRef, ChangeDetectorRef, ErrorHandler, NO_ERRORS_SCHEMA } from '@angular/core';
+import {
+  ApplicationRef,
+  ChangeDetectorRef,
+  ErrorHandler,
+  NO_ERRORS_SCHEMA,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -137,6 +143,13 @@ async function setupTestBed(actions: Actions = new Actions(NEVER)) {
       { provide: CardApiService, useValue: gameApi },
       { provide: PrintingsService, useValue: printings },
       { provide: PreferencesApiService, useValue: preferencesApi },
+      // The bar above the cards: the Karma window, which can be a short landscape screen,
+      // must not decide which home it takes (MtgEngine#573). The other questions stay real.
+      {
+        provide: BreakpointsService,
+        useFactory: () =>
+          Object.assign(new BreakpointsService(), { isShortLandscape: () => false }),
+      },
       { provide: Router, useValue: { navigate: jasmine.createSpy() } },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'col-1' } } } },
     ],
@@ -2303,6 +2316,7 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
         isPhone: () => true,
         isNavCollapsed: () => true,
         isShortViewport: () => false,
+        isShortLandscape: () => false,
         isTouch: () => opts.touchDevice ?? false,
       },
     });
@@ -3003,5 +3017,134 @@ describe('CollectionDetailComponent — leaving Build', () => {
     expect(fixture.componentInstance.swapMode).toBeFalse();
     expect(fixture.nativeElement.querySelector('app-collection-view')).toBeNull();
     expect(errors).not.toHaveBeenCalled();
+  });
+});
+
+// ── the filter bar on a short landscape screen (MtgEngine#573) ──────────────────────────
+
+describe('CollectionDetailComponent — filter bar on a short landscape screen', () => {
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+  let el: HTMLElement;
+  let isShortLandscape: ReturnType<typeof signal<boolean>>;
+
+  /** The page with a binder of cards, the short-landscape question held by the test. */
+  async function render(shortLandscape: boolean) {
+    await setupTestBed();
+    isShortLandscape = signal(shortLandscape);
+    TestBed.overrideProvider(BreakpointsService, {
+      useValue: {
+        isPhone: () => false,
+        isNavCollapsed: () => false,
+        isShortViewport: () => false,
+        isTouch: () => false,
+        isShortLandscape,
+      },
+    });
+    show(TestBed.inject(MockStore), pagedCollection([makeCollectionCard()]));
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+    el = fixture.nativeElement as HTMLElement;
+    // On the page, so focus is real.
+    document.body.appendChild(el);
+    fixture.detectChanges();
+  }
+
+  afterEach(() => {
+    el.remove();
+    TestBed.resetTestingModule();
+  });
+
+  /** The filter bars inside `scope`. */
+  const bars = (scope: string) => el.querySelectorAll(`${scope} app-card-grid-filters`);
+
+  /** Turns the screen, then renders as the app does: the page, then the after-render work. */
+  function turn(on: boolean) {
+    isShortLandscape.set(on);
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+  }
+
+  /** One frame: what the page waits before it forgets a control focus left by itself. */
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+
+  const searchField = (scope: string) =>
+    el.querySelector<HTMLInputElement>(`${scope} app-card-grid-filters input.filter-input`);
+
+  it('keeps the filter bar above the cards on any other screen', async () => {
+    await render(false);
+    expect(bars('.grid-area').length).toBe(1);
+    expect(bars('.detail-header').length).toBe(0);
+  });
+
+  it('moves the filter bar into the header rail under the name on a short landscape screen', async () => {
+    await render(true);
+    expect(bars('.grid-area').length).toBe(0);
+    // Straight after the binder's name, before its meta line and actions, so search is on
+    // screen as the page opens.
+    const bar = el.querySelector('.detail-header app-card-grid-filters')!;
+    expect(bar.previousElementSibling!.classList).toContain('header-title');
+    expect(bar.nextElementSibling!.classList).toContain('tools-meta');
+    expect(searchField('.detail-header')!.getAttribute('aria-label')).toBe(
+      'Search this collection by name',
+    );
+  });
+
+  it('leaves the bar out of the rail in Build, where the grid and its bar are put away', async () => {
+    await render(true);
+    fixture.componentInstance.toggleSwapMode();
+    fixture.detectChanges();
+    expect(bars('.detail-shell').length).toBe(0);
+  });
+
+  it('follows the screen when it turns, both ways', async () => {
+    await render(false);
+    turn(true);
+    expect(bars('.detail-header').length).toBe(1);
+    expect(bars('.grid-area').length).toBe(0);
+    turn(false);
+    expect(bars('.grid-area').length).toBe(1);
+    expect(bars('.detail-header').length).toBe(0);
+  });
+
+  it('keeps focus on the focused bar control as it moves, both ways', async () => {
+    await render(false);
+    searchField('.grid-area')!.focus();
+    turn(true);
+    expect(document.activeElement).toBe(searchField('.detail-header'));
+    // From the field to Select, and a frame later: the move is remembered, not forgotten.
+    el.querySelector<HTMLElement>('.detail-header .collection-select')!.focus();
+    await frame();
+    turn(false);
+    expect(document.activeElement).toBe(el.querySelector('.grid-area .collection-select'));
+  });
+
+  it('gives focus in the open Filters panel to the Filters button as the bar moves', async () => {
+    await render(false);
+    el.querySelector<HTMLElement>('.grid-area .filters-trigger')!.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLElement>('.grid-area .binder-panel header button')!.focus();
+    turn(true);
+    expect(document.activeElement).toBe(el.querySelector('.detail-header .filters-trigger'));
+  });
+
+  it('does not pull focus back to a bar control the user had left', async () => {
+    await render(false);
+    const field = searchField('.grid-area')!;
+    field.focus();
+    field.blur();
+    await frame();
+    turn(true);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves focus where the page put it while the bar moved', async () => {
+    await render(false);
+    searchField('.grid-area')!.focus();
+    // The back button takes focus in the same pass as the turn.
+    const back = el.querySelector<HTMLElement>('.detail-header .back-btn')!;
+    isShortLandscape.set(true);
+    fixture.detectChanges();
+    back.focus();
+    TestBed.inject(ApplicationRef).tick();
+    expect(document.activeElement).toBe(back);
   });
 });

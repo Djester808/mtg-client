@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import {
+  capture,
   expect,
   fonts,
   openRoute,
@@ -67,12 +68,18 @@ interface Host {
   /** How a mouse opens it. */
   mouseOpen: 'click' | 'dblclick';
   route: { id: string; path: string; ready: string };
-  /** The looks it is opened in at the landscape sizes. 200% text on the binder and the forum
-   * post is MtgEngine#573 and #574. */
+  /** The looks it is opened in at the landscape sizes. 200% text on the forum post is
+   * MtgEngine#574. */
   looks: Look[];
-  /** Controls that make room for the cards by moving off their column: each must stay
-   * reachable, scrolled to and not covered. */
-  controls?: string;
+  /** Controls that make room for the cards by moving off their column, and how many: each
+   * must stay reachable, scrolled to and not covered. */
+  controls?: { selector: string; count: number };
+  /** A whole card that must be on screen as the page opens: the binder's tiles stand side by
+   * side, so one shows whole or the page opened on the header (MtgEngine#573). */
+  wholeCard?: string;
+  /** A control that must be wholly on screen and uncovered as the page opens, nothing
+   * scrolled: the binder's search, its first way to a card (MtgEngine#573 review). */
+  onArrival?: string;
 }
 
 const HOSTS: Host[] = [
@@ -86,7 +93,16 @@ const HOSTS: Host[] = [
       path: '/collection/' + binder.id,
       ready: '.detail-header .back-btn',
     },
-    looks: [DEFAULT_LOOK],
+    // At 932 x 430 and 200% text its desktop header filled the screen (MtgEngine#573).
+    looks: LARGE_TEXT_LOOKS,
+    wholeCard: 'app-card-tile',
+    onArrival: 'app-collection-detail app-card-grid-filters input.filter-input',
+    // The search field, Filters, View and Select, wherever the page puts the bar.
+    controls: {
+      selector:
+        'app-collection-detail app-card-grid-filters :is(input.filter-input, .filters-trigger, .view-trigger, .collection-select)',
+      count: 4,
+    },
   },
   {
     name: 'deck',
@@ -97,7 +113,10 @@ const HOSTS: Host[] = [
     route: { id: 'deck-detail', path: '/deck/' + deck.id, ready: '.detail-header .back-btn' },
     looks: LARGE_TEXT_LOOKS,
     // The three boards and the five drawer buttons, wherever the page puts them.
-    controls: 'app-deck-detail :is(.board-row, .detail-header) :is(.board-tab, .tool-btn)',
+    controls: {
+      selector: 'app-deck-detail :is(.board-row, .detail-header) :is(.board-tab, .tool-btn)',
+      count: 8,
+    },
   },
   {
     name: 'forum',
@@ -147,18 +166,56 @@ async function firstCardShows(page: Page, host: Host, where: string) {
     `px of ${host.name}'s first card on screen as it opens at ${where}`,
   ).toBeGreaterThanOrEqual(Math.min(TAP_MIN, height));
   expect(await covering(card), `${host.name}'s first card is covered at ${where}`).toBeNull();
+  if (host.wholeCard) await wholeCardShows(page, host.wholeCard, where);
+  if (host.onArrival) {
+    const box = await page
+      .locator(host.onArrival)
+      .first()
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        const whole = r.top >= 0 && r.bottom <= innerHeight && !!hit && el.contains(hit);
+        return whole ? null : `${Math.round(r.top)}..${Math.round(r.bottom)} of ${innerHeight}`;
+      });
+    expect.soft(box, `${host.onArrival} on screen as the page opens at ${where}`).toBeNull();
+  }
+}
+
+/**
+ * The page as it arrives: at least one card is wholly inside the screen, art and name, with
+ * its middle uncovered. Measured on the first card, which is the topmost of its row.
+ */
+async function wholeCardShows(page: Page, selector: string, where: string) {
+  const first = await page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const inside = r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+      const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return {
+        box: `${Math.round(r.top)}..${Math.round(r.bottom)} of ${innerHeight}`,
+        whole: inside && !!hit && el.contains(hit),
+      };
+    });
+  // Soft, so one run reports every size and text setting that fails.
+  expect
+    .soft(first.whole, `a whole card on screen as it opens at ${where} (first card ${first.box})`)
+    .toBe(true);
 }
 
 /**
  * Every control the selector names is drawn, and once scrolled to it is on screen with its
  * centre uncovered: making room for the cards hides nothing (MtgEngine#555).
  */
-async function controlsReachable(page: Page, selector: string, where: string) {
-  const controls = page.locator(selector);
-  // Three boards and five drawer buttons.
-  await expect(controls, `controls drawn at ${where}`).toHaveCount(8);
+async function controlsReachable(page: Page, host: Host, where: string) {
+  const controls = page.locator(host.controls!.selector);
+  await expect(controls, `controls drawn at ${where}`).toHaveCount(host.controls!.count);
   for (const control of await controls.all()) {
-    const name = (await control.textContent())!.trim().replace(/\s+/g, ' ');
+    // A field has no text: its label names it.
+    const name =
+      (await control.getAttribute('aria-label')) ??
+      (await control.textContent())!.trim().replace(/\s+/g, ' ');
     const blocked = await control.evaluate((el) => {
       el.scrollIntoView({ block: 'center' });
       const r = el.getBoundingClientRect();
@@ -195,6 +252,10 @@ for (const host of HOSTS) {
         scales: [look.scale],
         each: async (step) => {
           const where = `${step.where} in ${face}`;
+          await capture(
+            page,
+            `landscape-${host.name}-${step.width}x${step.height}-${look.scale * 100}-${look.face}`,
+          );
           await firstCardShows(page, host, where);
           // On its name line, where it was shown: the rest of a deck card is under the next one.
           const first = page.locator(host.card).first();
@@ -204,7 +265,13 @@ for (const host of HOSTS) {
           await expect(dialog, `${host.name}'s first card opens at ${where}`).toBeVisible();
           await page.keyboard.press('Escape');
           await expect(dialog).toBeHidden();
-          if (host.controls) await controlsReachable(page, host.controls, where);
+          if (host.controls) {
+            await controlsReachable(page, host, where);
+            await capture(
+              page,
+              `landscape-${host.name}-${step.width}x${step.height}-${look.scale * 100}-${look.face}-controls`,
+            );
+          }
         },
       });
     }
