@@ -91,6 +91,7 @@ function collectMutants(reports, changedFiles) {
           path,
           line,
           column: start.column,
+          endColumn: end.column,
           endLine: end.line,
           mutator: m.mutatorName,
           replacement: m.replacement ?? '',

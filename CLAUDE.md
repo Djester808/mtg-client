@@ -532,7 +532,7 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
      `--specs "<glob>"` to change it), and prints the command that runs it.
   2. Run that command (`node node_modules/@stryker-mutator/core/bin/stryker.js run .mutation-gate/…`).
   3. `node tools/mutation/gate.js --score` scores the report with CI's arithmetic. If pass 1 left a mutant
-     alive, or skipped a static one, it also prints CI's pass 2 command for those lines; run it, then
+     alive, or skipped a static one, it also prints CI's pass 2 command for those mutants; run it, then
      `--score` again.
   - **CI measures it on every pull request.** The `mutation` workflow runs `node tools/mutation/gate.js`
     over the lines the PR adds or edits in `src/**/*.ts` (specs excluded). It fails when that code scores below
@@ -542,11 +542,14 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
     score can be below CI's but not above it.
   - **It runs twice, because per-test coverage under-counts here.** With `perTest` coverage StrykerJS runs
     only the specs it saw cover a mutant, and specs that reach the code through async work or a store
-    subscription are missed, so mutants they kill come back Survived. The gate reruns the lines of every
-    mutant the first pass left alive with `coverageAnalysis: all`, and `--score` plans that pass for you.
+    subscription are missed, so mutants they kill come back Survived. The gate reruns every mutant the first
+    pass left alive with `coverageAnalysis: all`, and `--score` plans that pass for you. Pass 2 names each
+    mutant by its own line and column span, not by its line: it runs every spec against each mutant it is
+    given, so rerunning the mutants pass 1 killed on a shared line is what outran the 15 minutes on a widely
+    used directive (MtgEngine#655).
   - **Static mutants are measured in pass 2.** Pass 1 sets `ignoreStatic`: a mutant only module loading
     runs (a top-level constant) has no covering spec, so StrykerJS would reload Karma and rerun every spec
-    for it in the middle of pass 1. Pass 1 skips it instead, and pass 2 reruns its line with every spec,
+    for it in the middle of pass 1. Pass 1 skips it instead, and pass 2 reruns its span with every spec,
     like a survivor's. It is never excused: a top-level constant a function reads is as killable as the
     function.
   - **Explain a mutant no test can kill in the code, not in a lower threshold.** For an equivalent mutant
