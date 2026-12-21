@@ -81,7 +81,7 @@ export class CollectionInsightsComponent implements OnChanges {
     this.empty = this.copies === 0 || !summary.some((s) => s.points?.length || s.buckets?.length);
     const model = presentInsights(summary, this.copies, new Date());
     this.parts = model.parts;
-    const cards = tiles(model.charts);
+    const cards = this.empty ? [] : tiles(model.charts);
     this.all.set(cards);
     this.compact = !!model.sentence && cards.length + (this.collectionId ? 1 : 0) <= 4;
   }

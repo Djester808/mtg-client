@@ -30,6 +30,7 @@
 // Absolutely position the SVG so it cannot feed its measured height back into the row.
 // The em inset also lets ResizeObserver see text changes at a constant card size.
 :host(:has(.chart-svg.insights)) {
+  container-type: inline-size;
   flex: 1 0 auto;
   min-height: calc(168px + 4em);
   padding-block: 0.25em;
@@ -46,19 +47,21 @@
     path {
       stroke: CanvasText;
     }
+    .chart-axis-text text,
     .chart-marker {
       fill: CanvasText;
     }
   }
 }
 .chart-tooltip.insights {
-  transform: none;
+  --offset: var(--space-2);
   left: 0;
-  max-width: 100%;
+  width: max-content;
+  max-width: calc(100% - var(--axis));
   overflow-wrap: anywhere;
+  transform: translateX(clamp(var(--axis), var(--point) + var(--offset), 100cqi - 100%));
   &.at-end {
-    left: auto;
-    right: 0;
+    --offset: calc(-100% - var(--space-2));
   }
   .tooltip-row {
     flex-wrap: wrap;

@@ -6,9 +6,6 @@ import { ManaLabelPipe } from '../components/collection-insights/mana-label.pipe
 export interface InsightPoint {
   label: string;
   value: number;
-  oracleId?: string;
-  scryfallId?: string | null;
-  artUri?: string | null;
   copies?: number;
 }
 
@@ -17,12 +14,8 @@ export interface CollectionInsight {
   money?: boolean;
   points?: InsightPoint[];
   max?: number;
-  tailLabels?: string[];
   lands?: number;
   buckets?: InsightPoint[];
-  valueSeries?: InsightPoint[];
-  gains?: InsightPoint[];
-  losses?: InsightPoint[];
 }
 
 interface PresentedPoint extends InsightPoint {

@@ -61,7 +61,10 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
   model: ChartModel = buildPriceChart([]);
   hovered: HoverSlot | null = null;
 
-  readonly formatUsd = formatUsd;
+  readonly formatUsd = (value: number) =>
+    this.insights && value >= 100
+      ? '$' + Math.round(value).toLocaleString('en-US')
+      : formatUsd(value);
   readonly formatDay = formatDay;
 
   /** The host's content width in CSS px; the chart's viewBox takes it so text never scales. */
@@ -120,7 +123,7 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
     );
     this.hovered = null;
     const all: TableColumn[] = [
-      { key: 'usd', label: this.seriesLabel, format: formatUsd },
+      { key: 'usd', label: this.seriesLabel, format: this.formatUsd },
       { key: 'usdFoil', label: 'Foil', format: formatUsd },
       { key: 'usdEtched', label: 'Etched', format: formatUsd },
       { key: 'eurFoil', label: 'EUR foil', format: formatEur },

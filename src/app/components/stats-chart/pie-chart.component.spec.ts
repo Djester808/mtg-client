@@ -15,13 +15,28 @@ describe('PieChartComponent', () => {
     host.remove();
   });
 
-  const draw = (label: string) => {
+  const draw = (...labels: string[]) => {
     const fixture = TestBed.createComponent(PieChartComponent);
     host.appendChild(fixture.nativeElement);
-    fixture.componentRef.setInput('slices', [{ label, value: 3, color: '#22c55e' }]);
+    fixture.componentRef.setInput(
+      'slices',
+      labels.map((label) => ({ label, value: 3, color: 'var(--chart-bar)' })),
+    );
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   };
+
+  it('keeps the Deck Stats donut and legend compact at drawer and phone widths', () => {
+    draw('Land', 'Instant', 'Creature');
+    for (const width of [267, 343]) {
+      host.style.width = width + 'px';
+      const rows = host.querySelectorAll<HTMLElement>('.pc-legend-row');
+      expect(host.querySelector('svg')!.getBoundingClientRect().width).toBe(128);
+      expect(rows[1].offsetTop - rows[0].offsetTop).toBe(23);
+      const master = 130 + 10 + 3 * 23 - 4;
+      expect(Math.abs(host.clientHeight / master - 1)).toBeLessThan(0.08);
+    }
+  });
 
   // It ended in an ellipsis at the legend's edge (MtgEngine#731).
   for (const label of ['Legendary Enchantment Creature', 'Donaudampfschifffahrtsgesellschaft'])

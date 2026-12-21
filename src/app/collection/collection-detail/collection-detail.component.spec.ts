@@ -309,7 +309,6 @@ describe('CollectionDetailComponent — header', () => {
     const col = pagedCollection([makeCollectionCard()]);
     const page = col.pageData!;
     page.valuation.copies = 462;
-    page.matchingCopies = 52;
     page.insights = [
       { title: 'Finish', points: [{ label: 'Foil', value: 462 }] },
       {
@@ -329,7 +328,7 @@ describe('CollectionDetailComponent — header', () => {
     const panel = el.querySelector('app-collection-insights')!;
     expect(panel.textContent).toContain('All 462 are foil.');
     expect(panel.querySelector('[aria-label="0, 410, 89%"]')).not.toBeNull();
-    show(store, { ...col, cards: [], pageData: { ...page, total: 0, matchingCopies: 0 } });
+    show(store, { ...col, cards: [], pageData: { ...page, total: 0 } });
     fixture.detectChanges();
     expect(panel.textContent).toContain('All 462 are foil.');
   });
@@ -343,7 +342,9 @@ describe('CollectionDetailComponent — header', () => {
     fixture.detectChanges();
     const panel = el.querySelector('app-collection-insights')!;
     expect(panel.previousElementSibling).toBe(el.querySelector('.detail-header'));
-    expect(panel.textContent?.trim()).toBe('No collection insights available.');
+    expect(panel.querySelector('[role=status]')?.textContent?.trim()).toBe(
+      'No collection insights available.',
+    );
     expect(insights.getAttribute('aria-expanded')).toBe('true');
     insights.click();
     fixture.detectChanges();

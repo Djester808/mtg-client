@@ -41,6 +41,9 @@ article {
   min-width: 0;
   flex: 1 1 100%;
   gap: 12px;
+  &.pair {
+    --paired-label: 11ch; // Uncommon, the longest rarity or finish
+  }
   &:has(.insight-row) {
     gap: var(--space-2);
   }
@@ -102,7 +105,7 @@ strong {
     background: var(--money-fill, var(--chart-bar));
   }
   .negative {
-    background: var(--value-down);
+    --money-fill: var(--value-down);
   }
   @media (forced-colors: active) {
     outline: 1px solid GrayText;

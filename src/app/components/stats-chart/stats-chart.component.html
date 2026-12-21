@@ -61,7 +61,17 @@
       (pointerleave)="active.set(null)"
       (keydown.escape)="active.set(null)"
     >
-      <span class="sc-vbar-val">{{ insights ? marks[i].count : d.value }}</span>
+      <span #value class="sc-vbar-val">{{ insights ? marks[i].count : d.value }}</span>
+      @if (insights && active() === d.label) {
+        <div
+          role="tooltip"
+          class="column-tip"
+          [style.--x.px]="value.offsetLeft + value.offsetWidth / 2"
+          [style.--y.px]="value.offsetTop"
+        >
+          {{ marks[i].name }}
+        </div>
+      }
       <div class="sc-vbar-track" [style.--share]="insights ? d.value / max : null">
         <div
           *ngIf="d.value > 0"
@@ -76,16 +86,6 @@
       </span>
     </div>
   </div>
-
-  @if (insights && drawn === 'vbar' && active() !== null) {
-    @for (entry of data; track entry.label; let j = $index) {
-      @if (entry.label === active()) {
-        <div role="tooltip" class="column-tip" [class.at-end]="j < data.length / 2">
-          {{ marks[j].name }}
-        </div>
-      }
-    }
-  }
 
   <!-- Pie chart -->
   <div class="sc-pie" *ngIf="drawn === 'pie'">

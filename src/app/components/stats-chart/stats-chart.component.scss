@@ -256,18 +256,17 @@ $sc-stagger: 45ms;
   text-align: center;
 }
 
-.column-tip[role='tooltip'] {
+.columns .column-tip[role='tooltip'] {
   inset: 0 auto auto 0;
-  max-width: 50%;
-  &.at-end {
-    left: auto;
-    right: 0;
-  }
+  padding: 1px 4px;
+  line-height: 1.2;
+  transform: translate(clamp(0px, var(--x) - 50%, 100cqi - 100%), max(0px, var(--y) - 100%));
 }
 .columns {
   flex: 1 0 auto;
   min-height: calc(136px + 2.4 * var(--type-min) * var(--text-scale, 1));
-  padding: 0;
+  // Leave a line above even the tallest count so its tip clears adjacent counts.
+  padding: calc(4px + 1.2 * var(--type-min) * var(--text-scale, 1)) 0 0;
   align-items: stretch;
   gap: 4px;
   @include from($bp-phone) {
@@ -313,7 +312,7 @@ $sc-stagger: 45ms;
     align-items: center;
     flex-wrap: wrap;
     gap: 4px;
-    min-width: 0;
+    min-width: var(--paired-label, 0);
     color: var(--text-primary);
   }
   .sc-track {

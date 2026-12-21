@@ -126,7 +126,9 @@
     class="chart-tooltip"
     *ngIf="hovered as h"
     [class.insights]="insights"
-    [class.at-end]="insights && h.x < model.width / 2"
+    [class.at-end]="insights && h.x > model.plot.x + model.plot.w / 2"
+    [style.--point.px]="h.x"
+    [style.--axis.px]="model.plot.x"
     [style.left.%]="insights ? null : (tooltipX(h) / model.width) * 100"
   >
     <div class="tooltip-date">{{ formatDay(h.date) }}</div>

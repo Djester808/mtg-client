@@ -1,8 +1,6 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 
-// The range switch wears the app's segmented control (`.sort-group` / `.sort-btn` in
-// global.scss); only the tap target is raised here, since this one is a primary control.
 :host {
   display: flex;
   flex-direction: column;
@@ -14,13 +12,20 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
+}
+.value-actions {
+  display: flex;
+  margin-inline-start: auto;
+  gap: var(--space-2);
 }
 
 // The shared segment's 10 px label is below the 12 px floor Insights holds to (MtgEngine#435).
 .sort-btn {
   min-height: var(--ctl-h);
+  margin-block: -1px; // Keep the full hit area within the group's border.
+  line-height: 1;
+  padding: 0 4px;
   min-width: var(--ctl-h);
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
   letter-spacing: normal;
@@ -60,11 +65,14 @@
 }
 
 .sort-group {
-  flex-wrap: wrap;
-  margin-inline-start: auto;
-  max-width: 100%;
+  padding: 0 3px;
+  border-color: var(--ctl-border);
+}
+.value-error button {
+  @include ctl-button;
 }
 .latest {
+  container-type: inline-size;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -75,6 +83,6 @@
 .recorded-value {
   line-height: 1.1;
   color: var(--text-primary);
-  font-size: calc(32px * var(--text-scale, 1));
-  overflow-wrap: anywhere;
+  font-size: min(calc(32px * var(--text-scale, 1)), 140cqi / var(--digits));
+  white-space: nowrap;
 }

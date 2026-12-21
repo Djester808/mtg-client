@@ -60,11 +60,14 @@ describe('CollectionInsightsComponent', () => {
     }
   });
 
-  it('distinguishes a missing summary for a populated binder from an empty binder', () => {
-    render(null, 5);
+  it('says a populated binder has no summary, and still charts its value over time', () => {
+    fixture.componentRef.setInput('collectionId', 'id');
+    render([chart('Mana curve', [])], 5);
+    http.expectOne((r) => r.url.includes('value-history')).flush([]);
     expect(el().querySelector('.summary[role=status]')?.textContent?.trim()).toBe(
       'No collection insights available.',
     );
+    expect(titles()).toEqual(['Value over time']);
   });
 
   it('labels the donut total and emphasizes the shared answers', () => {

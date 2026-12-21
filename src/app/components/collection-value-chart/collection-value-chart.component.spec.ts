@@ -134,7 +134,10 @@ describe('CollectionValueChartComponent', () => {
     const alert = el().querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Value history could not be loaded.');
 
-    (alert!.querySelector('button') as HTMLButtonElement).click();
+    const retry = alert!.querySelector('button')!;
+    expect(retry.innerText).toBe('Try again');
+    expect(getComputedStyle(retry).borderStyle).toBe('solid');
+    retry.click();
     expectDays(90).flush(rows);
     fixture.detectChanges();
     expect(el().querySelector('[role="alert"]')).toBeNull();

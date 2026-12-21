@@ -1,42 +1,46 @@
 <div class="value-controls">
   <ng-content></ng-content>
   @if (!preferences.state().hideCollectionValue) {
-    <!-- One range of three, so a radio group (MtgEngine#588). -->
-    <div class="sort-group" role="radiogroup" aria-label="Value history range" appTabKeys>
+    <div class="value-actions">
+      <!-- One range of three, so a radio group (MtgEngine#588). -->
+      <div class="sort-group" role="radiogroup" aria-label="Value history range" appTabKeys>
+        <button
+          type="button"
+          role="radio"
+          class="sort-btn"
+          *ngFor="let r of ranges"
+          [class.is-active]="rangeDays === r.days"
+          [attr.aria-checked]="rangeDays === r.days"
+          [attr.tabindex]="rangeDays === r.days ? 0 : -1"
+          [attr.aria-label]="r.name"
+          (click)="selectRange(r.days)"
+        >
+          {{ r.label }}
+        </button>
+      </div>
       <button
         type="button"
-        role="radio"
-        class="sort-btn"
-        *ngFor="let r of ranges"
-        [class.is-active]="rangeDays === r.days"
-        [attr.aria-checked]="rangeDays === r.days"
-        [attr.tabindex]="rangeDays === r.days ? 0 : -1"
-        [attr.aria-label]="r.name"
-        (click)="selectRange(r.days)"
+        class="view-btn"
+        [attr.aria-pressed]="view === 'table'"
+        aria-label="Show as table"
+        (click)="toggleView()"
       >
-        {{ r.label }}
+        <i class="bi bi-table" aria-hidden="true"></i>
       </button>
     </div>
-    <button
-      type="button"
-      class="sort-btn view-btn"
-      [attr.aria-pressed]="view === 'table'"
-      aria-label="Show as table"
-      (click)="toggleView()"
-    >
-      <i class="bi bi-table" aria-hidden="true"></i>
-    </button>
   }
 </div>
 <ng-container *ngIf="!preferences.state().hideCollectionValue; else hidden">
   <p class="value-error" role="alert" *ngIf="failed">
     Value history could not be loaded.
-    <button type="button" class="sort-btn" (click)="load()">Try again</button>
+    <button type="button" (click)="load()">Try again</button>
   </p>
 
   @if (!failed && view === 'chart' && points.length) {
     <div class="latest">
-      <strong class="recorded-value">{{ points[points.length - 1].usd | currency: 'USD' }}</strong>
+      @if (points[points.length - 1].usd | currency: 'USD'; as amount) {
+        <strong class="recorded-value" [style.--digits]="amount.length">{{ amount }}</strong>
+      }
       <span>Recorded {{ points[points.length - 1].date | date: 'MMM d' : 'UTC' }}</span>
     </div>
   }

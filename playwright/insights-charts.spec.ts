@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import {
+  ctlHeight,
   expect,
   test,
   openScreen,
@@ -38,10 +39,13 @@ function sections(n: number, copies: number) {
     '2026-06',
   ];
   const identity = split('Color identity', 'U', 'G');
+  if (copies === 500) identity.points = [point('U', 410), point('M', 90)];
   const prices = (title: string, first: string) => ({
     title,
     money: true,
-    points: Array.from({ length: 10 }, (_, i) => point(i ? 'Card ' + i : first, 10 - i)),
+    points: Array.from({ length: 10 }, (_, i) =>
+      point(i ? 'Card ' + i : first, i === 1 && title.startsWith('Movers') ? -9 : 10 - i),
+    ),
   });
   return [
     prices('Movers since added', 'Very long card name with several words'),
@@ -49,9 +53,9 @@ function sections(n: number, copies: number) {
     { ...split('Mana curve', '1', '0'), lands: 1 },
     split('Types', 'Creature', 'Instant'),
     split('Sets', 'HOB', 'ABC'),
-    split('Rarity', 'Common', 'Rare'),
+    split('Rarity', 'Uncommon', 'Rare'),
     prices('Most valuable', 'UnbrokenLongCardNameRepeatedTwiceUnbrokenLongCardName'),
-    { title: 'Acquisitions', points: dates.slice(-n).map((date) => point(date, 1)) },
+    { title: 'Acquisitions', points: dates.slice(-n).map((date, i) => point(date, i + 1)) },
     split('Finish', 'Nonfoil', 'Etched'),
   ];
 }
@@ -66,7 +70,6 @@ async function open(page: Page, n = 12, copies = 500, remaining = 9) {
         pageData: {
           ...binder.pageData,
           valuation: { ...binder.pageData.valuation, copies },
-          matchingCopies: route.request().postData()?.includes('island') ? 1 : copies,
           insights: data.length ? data : [{ title: 'Finish', points: [point('Foil', copies)] }],
         },
       },
@@ -77,7 +80,7 @@ async function open(page: Page, n = 12, copies = 500, remaining = 9) {
       json: [
         { date: '2026-03-17', valueUsd: 1760, pricedCopies: 10 },
         { date: '2026-05-01', valueUsd: 1890, pricedCopies: 10 },
-        { date: '2026-06-14', valueUsd: 2063, pricedCopies: 10 },
+        { date: '2026-06-14', valueUsd: 2063.32, pricedCopies: 10 },
       ],
     }),
   );
@@ -124,7 +127,8 @@ test('desktop cards align, use the available height and keep hover text off head
       });
     expect(gap, selector).toBeLessThan(32);
   }
-  expect((await box('article:last-of-type .sc-vbar-track')).height).toBeGreaterThan(150);
+  const tallest = 'article:last-of-type .sc-vbar-col:last-child .sc-vbar-track';
+  expect((await box(tallest)).height).toBeGreaterThan(150);
   const icon = await box('app-set-icon');
   const code = await box('app-set-icon + span');
   expect(code.left - icon.right).toBeGreaterThanOrEqual(4);
@@ -154,6 +158,8 @@ for (const n of [1, 6, 12]) {
       'Most valuable',
     ]);
     await panel.getByRole('button', { name: 'Show all charts (5 more)' }).click();
+    // The click leaves the pointer over a mark, whose hover text would count as overlapping.
+    await page.mouse.move(0, 0);
     const added = panel.locator('article').filter({ hasText: 'Cards added' });
     await sweep(page, {
       widths: [...widths, 320],
@@ -211,6 +217,113 @@ for (const n of [1, 6, 12]) {
   });
 }
 
+test('hover stays beside the first, middle and last mark inside its card', async ({ page }) => {
+  await resize(page, { width: 375, height: 667 });
+  await open(page, 3);
+  await page.getByRole('button', { name: /Show all charts/ }).click();
+  const panel = page.locator(scope);
+  const columns = panel
+    .locator('article')
+    .filter({ hasText: 'Cards added' })
+    .locator('.sc-vbar-col');
+  const line = panel.locator('svg.chart-svg');
+  await sweep(page, {
+    widths: [375, 320, 1280],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      await expect(columns).toHaveCount(3);
+      const sizes = () =>
+        panel.evaluate((el) => {
+          const boxes = [];
+          for (let node: Element | null = el; node; node = node.parentElement)
+            boxes.push([node.scrollWidth, node.clientWidth, node.scrollHeight, node.clientHeight]);
+          return boxes;
+        });
+      const before = await sizes();
+      for (const i of [0, 1, 2]) {
+        await columns.nth(i).hover();
+        await line.evaluate((svg, i) => {
+          const r = svg.querySelector('.chart-grid line')!.getBoundingClientRect();
+          svg.dispatchEvent(
+            new PointerEvent('pointermove', { clientX: r.left + (r.width * i) / 2 }),
+          );
+        }, i);
+        await expect(panel.locator('.tooltip-value')).toHaveText(['$1,760', '$1,890', '$2,063'][i]);
+        for (const selector of ['.column-tip', '.chart-tooltip']) {
+          const result = await panel.locator(selector).evaluate((el, index) => {
+            const card = el.closest('article')!;
+            const box = card.getBoundingClientRect();
+            const tip = el.getBoundingClientRect();
+            const mark = (
+              card.querySelector('.chart-crosshair') ?? card.querySelectorAll('.sc-vbar-val')[index]
+            ).getBoundingClientRect();
+            const distance = Math.abs(tip.left + tip.width / 2 - mark.left - mark.width / 2);
+            return {
+              near: distance <= tip.width,
+              inside:
+                tip.left >= box.left &&
+                tip.right <= box.right &&
+                tip.top >= box.top &&
+                tip.bottom <= box.bottom,
+              above: !mark.width || Math.abs(tip.bottom - mark.top) <= 1,
+            };
+          }, i);
+          expect(result, where + selector).toEqual({ near: true, inside: true, above: true });
+        }
+        expect(await sizes(), where).toEqual(before);
+      }
+    },
+  });
+});
+
+test('the range and table stay together, amounts stay whole and chart columns line up', async ({
+  page,
+}, info) => {
+  await open(page);
+  const panel = page.locator(scope);
+  await sweep(page, {
+    widths: [375, 320, 1280],
+    scales: [1, 2],
+    each: async ({ width, where }) => {
+      const range = panel.getByRole('radiogroup');
+      const table = panel.getByRole('button', { name: 'Show as table' });
+      const h = ctlHeight(info.project.use.hasTouch, width);
+      for (const control of [range, table]) await expect(control).toHaveCSS('height', h + 'px');
+      await expect(range).toHaveCSS(
+        'border-color',
+        await table.evaluate((el) => getComputedStyle(el).borderColor),
+      );
+      expect((await range.boundingBox())!.y, where).toBe((await table.boundingBox())!.y);
+      await expect(panel.locator('.recorded-value')).toHaveText('$2,063.32');
+      expect(
+        await panel.locator('.recorded-value').evaluate((el) => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          return (
+            r.getClientRects().length === 1 &&
+            r.getBoundingClientRect().width <= el.parentElement!.clientWidth
+          );
+        }),
+        where,
+      ).toBe(true);
+      const aligned = await panel.locator('.pc-legend-row').evaluateAll((rows) =>
+        rows.map((row) => {
+          const count = row.querySelector('.pc-count')!.getBoundingClientRect();
+          const pct = row.querySelector('.pc-pct')!.getBoundingClientRect();
+          return [Math.round(count.right), Math.round(pct.right), Math.round(count.top - pct.top)];
+        }),
+      );
+      expect(aligned, where).toEqual(Array(7).fill([aligned[0][0], aligned[0][1], 0]));
+      if (width === 1280) {
+        const starts = await panel
+          .locator('.pair .sc-track')
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+        expect(starts, where).toEqual(Array(4).fill(starts[0]));
+      }
+    },
+  });
+});
+
 test('keyboard names, visible forced-colour marks and focus across a server refresh', async ({
   page,
 }) => {
@@ -226,6 +339,10 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
     'none',
   );
   await expect(panel.locator('.sc-fill').first()).toHaveCSS('forced-color-adjust', 'none');
+  const ink = await panel.evaluate((el) => getComputedStyle(el).color);
+  await expect(panel.locator('.chart-axis-text text').first()).toHaveCSS('fill', ink);
+  for (const selector of ['.negative', '.gain .insight-track div'])
+    await expect(panel.locator(selector).first()).toHaveCSS('background-color', ink);
   const search = page.locator('app-binder-search .filter-input:visible').first();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));

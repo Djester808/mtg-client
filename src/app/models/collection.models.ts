@@ -168,7 +168,6 @@ export interface CollectionValuePointDto {
 }
 
 export interface CollectionPageData {
-  matchingCopies?: number;
   page: number;
   pageSize: number;
   total: number;
