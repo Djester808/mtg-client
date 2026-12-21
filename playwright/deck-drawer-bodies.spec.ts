@@ -1147,3 +1147,76 @@ test('focus tags: each remove target is a whole control, apart from its neighbou
   await expect(page.locator('.sugg-tag--focus')).toHaveText(['draw', 'lifegain', 'counters']);
   expect(failures.join('\n')).toBe('');
 });
+
+// The remove target is a control-tall square laid over a tag that is shorter at 100% text, so a
+// ring drawn round the square crossed the tag's top and bottom edges (review of MtgEngine#720).
+// With the keyboard on a remove button, one ring is drawn, and it hugs the tag it removes.
+test('focus tags: the keyboard ring on a remove button goes round its tag, at 100 and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  const sizes = ROW_SIZES[info.project.name];
+  test.skip(!sizes, 'the phone floor, the SE, the SE on its side and desktop');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openDrawer(page, context, DRAWERS[1], ['ramp']);
+  const field = page.locator('.sugg-tag-input');
+  for (const tag of ['draw', 'counters']) {
+    await field.fill(tag);
+    await field.press('Enter');
+  }
+  await field.press('Escape');
+  const failures: string[] = [];
+  await sweep(page, {
+    widths: sizes,
+    scales: [1, 2],
+    each: async ({ where }) => {
+      // Back from the field, the keyboard lands on the last tag's remove button.
+      await field.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(page.locator(':focus')).toHaveAccessibleName('Remove focus tag counters');
+      await capture(
+        page,
+        `sugg-tag-ring-${where.replace(/\W+/g, '-')}`,
+        page.locator('.sugg-tags-row'),
+      );
+      const m = await page.locator('.sugg-focus-tag', { hasText: 'counters' }).evaluate((item) => {
+        // Every ring drawn in the item, as the box its outline covers.
+        const rings = Array.from(item.querySelectorAll<HTMLElement>('*'))
+          .map((el) => ({ el, cs: getComputedStyle(el) }))
+          .filter(({ cs }) => cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0)
+          .map(({ el, cs }) => {
+            const r = el.getBoundingClientRect();
+            const out = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+            return {
+              top: r.top - out,
+              bottom: r.bottom + out,
+              left: r.left - out,
+              right: r.right + out,
+            };
+          });
+        const tag = item.querySelector('.sugg-tag')!.getBoundingClientRect();
+        return {
+          rings,
+          tag: { top: tag.top, bottom: tag.bottom, left: tag.left, right: tag.right },
+        };
+      });
+      if (m.rings.length !== 1) {
+        failures.push(`${where}: ${m.rings.length} focus rings drawn, not 1`);
+        return;
+      }
+      const [ring] = m.rings;
+      // Outside the tag on every side, and by no more than the ring's own offset and width.
+      for (const side of ['top', 'left'] as const) {
+        const d = m.tag[side] - ring[side];
+        if (d < 0 || d > 4.5)
+          failures.push(`${where}: the ring's ${side} is ${d.toFixed(1)} px outside the tag's`);
+      }
+      for (const side of ['bottom', 'right'] as const) {
+        const d = ring[side] - m.tag[side];
+        if (d < 0 || d > 4.5)
+          failures.push(`${where}: the ring's ${side} is ${d.toFixed(1)} px outside the tag's`);
+      }
+    },
+  });
+  expect(failures.join('\n')).toBe('');
+});
