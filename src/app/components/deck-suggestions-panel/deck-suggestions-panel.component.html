@@ -40,9 +40,11 @@
     <span class="sugg-tag" *ngFor="let t of deck?.tags ?? []">
       <i class="bi bi-tag"></i> {{ t }}
     </span>
-    <span class="sugg-tag sugg-tag--focus" *ngFor="let t of suggestionTags">
-      {{ t
-      }}<button
+    <!-- The tag and its remove target are one item, so a wrap never parts them; the target is a
+         whole control laid over the tag's end (MtgEngine#720). -->
+    <span class="sugg-focus-tag" *ngFor="let t of suggestionTags">
+      <span class="sugg-tag sugg-tag--focus">{{ t }}</span>
+      <button
         type="button"
         class="sugg-tag-remove"
         [attr.aria-label]="'Remove focus tag ' + t"
@@ -157,6 +159,10 @@
               [cost]="s.card!.manaCost"
               class="sugg-mana"
             ></app-mana-cost>
+          </div>
+          <!-- The score opens the line under the name, so it starts at one x in every row
+               whatever the name and the mana cost take (MtgEngine#721). -->
+          <div class="sugg-card-meta" *ngIf="s.score || s.card">
             <span
               class="sugg-score"
               *ngIf="s.score"
@@ -164,13 +170,13 @@
               [class.sugg-score--mid]="s.score >= 60 && s.score < 80"
               >{{ s.score }}%</span
             >
+            <span class="sugg-card-type" *ngIf="s.card">
+              {{ s.card.supertypes.join(' ') }} {{ s.card.cardTypes.join(' ') }}
+              <ng-container *ngIf="s.card.subtypes?.length">
+                — {{ s.card.subtypes.join(' ') }}</ng-container
+              >
+            </span>
           </div>
-          <span class="sugg-card-type" *ngIf="s.card">
-            {{ s.card.supertypes.join(' ') }} {{ s.card.cardTypes.join(' ') }}
-            <ng-container *ngIf="s.card.subtypes?.length">
-              — {{ s.card.subtypes.join(' ') }}</ng-container
-            >
-          </span>
           <span class="sugg-card-reason">{{ s.reason }}</span>
         </div>
 
@@ -356,6 +362,8 @@
               [cost]="c.card.manaCost"
               class="sugg-mana"
             ></app-mana-cost>
+          </div>
+          <div class="sugg-card-meta">
             <span
               class="sugg-score"
               *ngIf="scoreFor(c) as score"
@@ -371,17 +379,17 @@
             >
               <span class="dot-pulse"></span>
             </span>
-          </div>
-          <span class="sugg-card-type">
-            {{ c.card.supertypes.join(' ') }} {{ c.card.cardTypes.join(' ') }}
-            <ng-container *ngIf="c.card.subtypes?.length">
-              — {{ c.card.subtypes.join(' ') }}</ng-container
-            >
-            <span class="sugg-set-chip" *ngIf="c.setCode" [title]="c.setName || c.setCode">
-              <app-set-icon [setCode]="c.setCode" [setName]="c.setName"></app-set-icon>
-              {{ c.setCode }}
+            <span class="sugg-card-type">
+              {{ c.card.supertypes.join(' ') }} {{ c.card.cardTypes.join(' ') }}
+              <ng-container *ngIf="c.card.subtypes?.length">
+                — {{ c.card.subtypes.join(' ') }}</ng-container
+              >
+              &ngsp;<span class="sugg-set-chip" *ngIf="c.setCode" [title]="c.setName || c.setCode">
+                <app-set-icon [setCode]="c.setCode" [setName]="c.setName"></app-set-icon>
+                {{ c.setCode }}
+              </span>
             </span>
-          </span>
+          </div>
           <span class="sugg-card-reason">{{ c.card.oracleText }}</span>
         </div>
 

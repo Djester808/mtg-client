@@ -66,11 +66,16 @@ export function addableFinishes(
   return CARD_FINISHES.map((f) => f.value).filter((f) => offered.includes(f) && !owned.includes(f));
 }
 
+/** ["2 regular", "1 foil", "2 etched"]: one part per owned finish, in registry order. */
+export function finishSplitParts(row: FinishCounts): string[] {
+  return CARD_FINISHES.filter((f) => finishQuantity(row, f.value) > 0).map(
+    (f) => `${finishQuantity(row, f.value)} ${f.short}`,
+  );
+}
+
 /** "2 regular · 1 foil · 2 etched": the owned finishes only, empty when there are none. */
 export function finishSplit(row: FinishCounts): string {
-  return CARD_FINISHES.filter((f) => finishQuantity(row, f.value) > 0)
-    .map((f) => `${finishQuantity(row, f.value)} ${f.short}`)
-    .join(' · ');
+  return finishSplitParts(row).join(' · ');
 }
 
 /** Copies of every finish together: the one place the client adds a row's counts up. */

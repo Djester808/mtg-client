@@ -80,15 +80,21 @@
 
 // The exact split. It shows while the tile is hovered or holds keyboard focus (the page sets
 // --count-tab-tip to `visible` on the tab), while the pointer is on the tab, and after a long
-// press. Hidden, it is not drawn at all, so it never counts as text over the card.
+// press. Hidden, it is not drawn at all, so it never counts as text over the card. A host whose
+// card raises a strip of finish counts sets it back to `hidden` while the strip is up
+// (count-tab-yields-to-strip in _add-controls.scss, MtgEngine#715).
 .count-tab-tip {
   position: absolute;
   top: calc(100% + var(--tile-gap));
   left: 0;
   z-index: layers.local(1);
   width: max-content;
-  // It wraps between words inside the tile (the card-wrap is the size container).
+  // It wraps at its separators inside the tile (the card-wrap is the size container). On a
+  // tile narrower than its longest "N finish" it grows to hold that part (MtgEngine#728).
   max-width: min(calc(100cqi + var(--count-tab-reach)), 20em);
+  min-width: min-content;
+  // Set by the tab when the tip would run off the screen.
+  translate: var(--count-tab-tip-back, 0);
   padding: var(--tile-gap) calc(2 * var(--tile-gap));
   border: 1px solid var(--border-subtle);
   border-radius: var(--ctl-radius);
@@ -101,6 +107,12 @@
   white-space: normal;
   visibility: var(--count-tab-tip, hidden);
   pointer-events: none;
+}
+
+// A count and its finish stay on one line ("1 foil", never "1 / foil"): the tip wraps only at
+// the separators between them (MtgEngine#728).
+.count-tab-part {
+  white-space: nowrap;
 }
 
 :host(.compact) .count-tab-tip {

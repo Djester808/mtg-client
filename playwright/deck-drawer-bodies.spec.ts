@@ -258,8 +258,13 @@ function pool() {
 }
 
 /** The suggestions drawer, generated, with Show more open on its first list. */
-async function openShowMore(page: Page, context: BrowserContext, tags: string[] = []) {
-  const [, sprite] = commanderDeck().cards;
+async function openShowMore(
+  page: Page,
+  context: BrowserContext,
+  tags: string[] = [],
+  { island = false, scored }: { island?: boolean; scored?: Promise<void> } = {},
+) {
+  const [, sprite, land] = commanderDeck().cards;
   const suggested = {
     name: sprite.cardDetails.name,
     reason: 'Counters a cheap spell on the turn it is cast.',
@@ -267,7 +272,21 @@ async function openShowMore(page: Page, context: BrowserContext, tags: string[] 
     scryfallId: sprite.cardDetails.cardId,
     card: sprite.cardDetails,
   };
-  const lists = { latestSet: [suggested], topSynergy: [suggested], gameChangers: [suggested] };
+  // A second row with no mana cost and a three-digit score, so two rows in one list differ in
+  // exactly what moved the score before (MtgEngine#721).
+  const rows = island
+    ? [
+        suggested,
+        {
+          name: land.cardDetails.name,
+          reason: 'Fixes the blue the deck is short of.',
+          score: 100,
+          scryfallId: land.cardDetails.cardId,
+          card: land.cardDetails,
+        },
+      ]
+    : [suggested];
+  const lists = { latestSet: rows, topSynergy: rows, gameChangers: rows };
   await page.route('**/api/decks/suggestions/stream', (r) =>
     r.fulfill({
       contentType: 'text/event-stream',
@@ -275,16 +294,18 @@ async function openShowMore(page: Page, context: BrowserContext, tags: string[] 
     }),
   );
   await page.route('**/api/cards/candidates*', (r) => r.fulfill(json(pool())));
-  await page.route('**/api/decks/synergy/batch', (r) =>
-    r.fulfill(
+  // `scored` holds the scorer's answer back until it settles, so the pool shows its pending scores.
+  await page.route('**/api/decks/synergy/batch', async (r) => {
+    await scored;
+    await r.fulfill(
       json(
         pool().cards.map((c) => ({
           oracleId: c.card.oracleId,
           score: 74,
         })),
       ),
-    ),
-  );
+    );
+  });
   await openDrawer(page, context, DRAWERS[1], tags);
   await page.locator('.sugg-generate-btn').click();
   await page.locator('.sugg-more-btn').first().click();
@@ -814,4 +835,431 @@ test('New Collection: the header and Close are the top layer on a phone on its s
     });
   expect(await onTop('#create-collection-title'), 'the title is the top element').toBe(true);
   expect(await onTop('.modal-close'), 'Close is the top element').toBe(true);
+});
+
+// ---- A suggestion row: the add button and the score (MtgEngine#721) ---------------------------
+//
+// At 320 px and 200% text a Show more row's name ran under its add button: the check sat on
+// "Spellstutter", and noOverlappingText missed it because the button draws no text. At 375 px the
+// score sat beside the name in one row and on a line of its own in the next, so the scores did
+// not line up down a list.
+
+/** The phone floor, the SE, the SE on its side, and desktop. */
+const ROW_SIZES: Record<string, (number | { width: number; height: number })[]> = {
+  'se-375': [320, 375, { width: 667, height: 375 }],
+  'desktop-1280': [1280],
+};
+
+/**
+ * The drawer itself runs past the screen's right edge on a phone held sideways at 200% text, on
+ * master too (MtgEngine#725). Where something is measured against the screen, that size waits for
+ * #725; everything measured inside the drawer still runs there.
+ */
+const drawerPastEdge = ({ width, scale }: { width: number; scale?: number }) =>
+  width === 667 && scale === 2;
+
+/**
+ * For every suggestion row under `scope`: each drawn line of text the add button covers, and where
+ * the score sits against the name (its left edge and whether it is under the name's last line).
+ */
+async function measureRows(page: Page, scope: string) {
+  return page.locator(scope).evaluate((root) => {
+    const hits = (a: DOMRect, b: DOMRect) =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    return Array.from(root.querySelectorAll<HTMLElement>('.sugg-card:not(.sugg-card--skeleton)'))
+      .filter((row) => row.getClientRects().length > 0)
+      .map((row) => {
+        const name = row.querySelector<HTMLElement>('.sugg-card-name')!;
+        const add = row.querySelector<HTMLElement>('.sugg-add-btn')!.getBoundingClientRect();
+        // Every line of text in the row's body, and the boxes that draw no text (mana symbols).
+        const walker = document.createTreeWalker(
+          row.querySelector('.sugg-card-body')!,
+          NodeFilter.SHOW_TEXT,
+        );
+        const covered: string[] = [];
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!n.textContent!.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          if (Array.from(range.getClientRects()).some((r) => hits(r, add)))
+            covered.push(n.textContent!.trim().slice(0, 24));
+        }
+        for (const box of Array.from(
+          row.querySelectorAll('.sugg-card-body app-mana-cost, .sugg-score'),
+        ))
+          if (hits(box.getBoundingClientRect(), add)) covered.push(box.className);
+        const score = row.querySelector<HTMLElement>('.sugg-score')?.getBoundingClientRect();
+        const lines = Array.from(name.getClientRects());
+        const chipEl = row.querySelector<HTMLElement>('.sugg-set-chip');
+        const chip = chipEl?.getBoundingClientRect();
+        // The type line's own words: a chip with one before it on its line does not open the line.
+        const words = Array.from(row.querySelector('.sugg-card-type')?.childNodes ?? [])
+          .filter((n) => n !== chipEl && n.textContent!.trim())
+          .flatMap((n) => {
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            return Array.from(range.getClientRects()).filter((r) => r.width > 1);
+          });
+        const before = words.filter(
+          (r) => chip && r.left < chip.left && r.bottom > chip.top + 4 && r.top < chip.bottom - 4,
+        );
+        const opensLine = !!chip && !!score && chip.top >= score.bottom - 1 && !before.length;
+        return {
+          name: name.textContent!.trim(),
+          // The space between a set chip and the word before it on its line.
+          chipGap: before.length ? chip!.left - Math.max(...before.map((r) => r.right)) : null,
+          // How far a set chip that opens a line of its own starts from the text's left edge.
+          chipIndent: opensLine ? chip!.left - score!.left : 0,
+          add: { width: add.width, height: add.height },
+          covered,
+          score: score
+            ? {
+                left: score.left,
+                belowName: score.top >= lines[lines.length - 1].bottom - 1,
+              }
+            : null,
+        };
+      });
+  });
+}
+
+test('suggestion rows: the add button covers no text and the score sits in one slot, at 100 and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  const sizes = ROW_SIZES[info.project.name];
+  test.skip(!sizes, 'the phone floor, the SE, the SE on its side and desktop');
+  await openShowMore(page, context, [], { island: true });
+  const control = info.project.use.hasTouch ? 44 : 36;
+  const failures: string[] = [];
+  await sweep(page, {
+    widths: sizes,
+    scales: [1, 2],
+    each: async ({ width, height, scale, where }) => {
+      await capture(page, `sugg-rows-${width}x${height}-x${scale}`);
+      for (const [label, scope] of [
+        ['drawer', 'app-deck-suggestions-panel .sugg-results'],
+        ['Show more', '.sugg-more-list'],
+      ]) {
+        const rows = await measureRows(page, scope);
+        if (rows.length < 2) failures.push(`${where}: ${label} has ${rows.length} rows, not 2+`);
+        for (const row of rows) {
+          if (row.covered.length)
+            failures.push(
+              `${where}: ${label} "${row.name}": the add button covers ${row.covered.join(', ')}`,
+            );
+          // The row's one action is a whole control, 44 px with a finger and 36 with a mouse.
+          if (Math.round(row.add.width) < control || Math.round(row.add.height) < control)
+            failures.push(
+              `${where}: ${label} "${row.name}": the add button is ${row.add.width.toFixed(0)} x ${row.add.height.toFixed(0)} px, under ${control}`,
+            );
+        }
+        const scored = rows.filter((r) => r.score);
+        for (const row of scored)
+          if (!row.score!.belowName)
+            failures.push(`${where}: ${label} "${row.name}": the score sits beside the name`);
+        for (const row of rows)
+          if (Math.abs(row.chipIndent) > 0.5)
+            failures.push(
+              `${where}: ${label} "${row.name}": the wrapped set chip starts ${row.chipIndent.toFixed(1)} px off the text's edge`,
+            );
+        for (const row of rows)
+          if (row.chipGap !== null && row.chipGap < 3)
+            failures.push(
+              `${where}: ${label} "${row.name}": the set chip is ${row.chipGap.toFixed(1)} px from the type`,
+            );
+        const lefts = scored.map((r) => r.score!.left);
+        if (lefts.length && Math.max(...lefts) - Math.min(...lefts) > 0.5)
+          failures.push(
+            `${where}: ${label} scores start at ${lefts.map((x) => x.toFixed(1)).join(', ')}`,
+          );
+      }
+      const pastEdge = drawerPastEdge({ width, scale });
+      for (const check of [
+        () => noHorizontalScroll(page, where),
+        () =>
+          pastEdge
+            ? Promise.resolve()
+            : noClippedControls(page, 'app-deck-suggestions-panel', { where }),
+        () =>
+          pastEdge ? Promise.resolve() : noCutText(page, 'app-deck-suggestions-panel', { where }),
+        () => noOverlappingText(page, 'app-deck-suggestions-panel', { where }),
+        // The list scrolls, so a row past its fold is clipped by it, not cut: the rows themselves
+        // are measured above.
+        () => noClippedControls(page, '.sugg-more-modal', { where, skip: ['.sugg-more-filters'] }),
+        () =>
+          noCutText(page, '.sugg-more-modal', {
+            where,
+            skip: ['.sugg-more-filters', '.sugg-more-list', '.sugg-more-search'],
+          }),
+        () => noOverlappingText(page, '.sugg-more-modal', { where }),
+      ])
+        await check().catch((e: Error) => failures.push(e.message));
+    },
+  });
+  expect(failures.join('\n')).toBe('');
+});
+
+// Forced colours drop every fill, and a score centred in a slot nobody can see reads as text
+// indented for no reason.
+test('suggestion rows: a score keeps a visible edge in forced colours', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'forced-colors', 'forced colours only');
+  await openShowMore(page, context);
+  const score = page.locator('.sugg-more-list .sugg-score').first();
+  await expect(score).toHaveText('74%');
+  await capture(page, 'sugg-rows-forced');
+  await expect(score).toHaveCSS('outline-style', 'solid');
+  await expect(score).toHaveCSS('outline-width', '1px');
+});
+
+// While the pool is being scored, each row's score slot holds a pulsing dot, centred in the chip
+// and under the name like the score that replaces it.
+test('Show more: a score still being worked out shows its dot in the score slot', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'a phone and desktop');
+  let release!: () => void;
+  const scored = new Promise<void>((resolve) => (release = resolve));
+  await openShowMore(page, context, [], { scored });
+  const pending = page.locator('.sugg-more-list .sugg-score--pending');
+  await expect(pending.first()).toBeVisible();
+  const m = await pending.evaluateAll((chips) =>
+    chips.map((chip) => {
+      const c = chip.getBoundingClientRect();
+      const dot = chip.querySelector<HTMLElement>('.dot-pulse')!;
+      // Drawn box for the centre (its pulse scales about the centre), layout size for the size.
+      const d = dot.getBoundingClientRect();
+      const name = chip.closest('.sugg-card')!.querySelector('.sugg-card-name')!;
+      const lines = Array.from(name.getClientRects());
+      return {
+        dot: [dot.offsetWidth, dot.offsetHeight],
+        offCentre: Math.max(
+          Math.abs(d.left + d.width / 2 - (c.left + c.width / 2)),
+          Math.abs(d.top + d.height / 2 - (c.top + c.height / 2)),
+        ),
+        left: c.left,
+        belowName: c.top >= lines[lines.length - 1].bottom - 1,
+      };
+    }),
+  );
+  release();
+  expect(m.length).toBeGreaterThan(1);
+  for (const chip of m) {
+    expect(chip.dot, 'the dot is drawn at its size').toEqual([5, 5]);
+    expect(chip.offCentre, 'the dot is centred in its chip').toBeLessThan(1);
+    expect(chip.belowName, 'the pending score is under the name').toBe(true);
+  }
+  const lefts = m.map((c) => c.left);
+  expect(Math.max(...lefts) - Math.min(...lefts), 'one x down the list').toBeLessThan(0.5);
+  // The real scores replace the dots in the same slot.
+  await expect(
+    page.locator('.sugg-more-list .sugg-score:not(.sugg-score--pending)').first(),
+  ).toHaveText('74%');
+});
+
+// ---- A focus tag's remove button (MtgEngine#720) ------------------------------------------------
+//
+// The × on a focus tag was a bare 12 x 12.5 px glyph. Its target is a whole control, 44 px with a
+// finger and 36 with a mouse, while the tag itself stays the height of the deck's own tags, and no
+// two targets in the tag row overlap.
+
+test('focus tags: each remove target is a whole control, apart from its neighbours, on a tag no taller than the rest', async ({
+  page,
+  context,
+}, info) => {
+  const sizes = ROW_SIZES[info.project.name];
+  test.skip(!sizes, 'the phone floor, the SE, the SE on its side and desktop');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openDrawer(page, context, DRAWERS[1], ['ramp']);
+  // Enough focus tags that the row wraps at the phone floor: targets on two lines and side by side.
+  const field = page.locator('.sugg-tag-input');
+  for (const tag of ['draw', 'tokens', 'lifegain', 'counters']) {
+    await field.fill(tag);
+    await field.press('Enter');
+  }
+  await expect(page.locator('.sugg-tag--focus')).toHaveCount(4);
+  // The field's suggestion menu opens over the tags while it has focus; a finger reaches the tags
+  // with it closed.
+  await field.press('Escape');
+  await field.blur();
+  await expect(page.locator('.sugg-tag-menu')).toHaveCount(0);
+  const control = info.project.use.hasTouch ? 44 : 36;
+  const failures: string[] = [];
+  await sweep(page, {
+    widths: sizes,
+    scales: [1, 2],
+    each: async ({ width, height, scale, where }) => {
+      const pastEdge = drawerPastEdge({ width, scale });
+      await page.locator('.sugg-tags-row').scrollIntoViewIfNeeded();
+      await capture(page, `sugg-tags-${width}x${height}-x${scale}`);
+      const m = await page.locator('.sugg-tags-row').evaluate((row) => {
+        const box = (el: Element) => el.getBoundingClientRect();
+        const removes = Array.from(row.querySelectorAll('.sugg-tag-remove')).map((el) => {
+          const r = box(el);
+          // A finger landing anywhere in the box reaches this button: its centre and the middle of
+          // each edge (the rounded corners themselves take no hits, in any button).
+          const inset = 2;
+          // What a finger lands on instead, at each point it misses.
+          const covers = [
+            [r.left + r.width / 2, r.top + r.height / 2],
+            [r.left + inset, r.top + r.height / 2],
+            [r.right - inset, r.top + r.height / 2],
+            [r.left + r.width / 2, r.top + inset],
+            [r.left + r.width / 2, r.bottom - inset],
+          ]
+            .map(([x, y]) => document.elementFromPoint(x, y))
+            .filter((hit) => !hit || !el.contains(hit))
+            .map((hit) => (hit ? `${hit.tagName.toLowerCase()}.${hit.className}` : 'nothing'));
+          return {
+            label: el.getAttribute('aria-label')!,
+            width: r.width,
+            height: r.height,
+            covers,
+          };
+        });
+        const targets = Array.from(row.querySelectorAll('button, input')).map((el) => ({
+          label: el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? '',
+          r: box(el),
+        }));
+        const overlaps: string[] = [];
+        for (let i = 0; i < targets.length; i++)
+          for (let j = i + 1; j < targets.length; j++) {
+            const [a, b] = [targets[i].r, targets[j].r];
+            const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (x > 0.5 && y > 0.5) overlaps.push(`${targets[i].label} / ${targets[j].label}`);
+          }
+        const heights = (sel: string) =>
+          Array.from(row.querySelectorAll(sel)).map((el) => box(el).height);
+        // The space drawn between neighbours on one line: the tags' own edges, and the field's.
+        const drawn = Array.from(row.querySelectorAll('.sugg-tag, .sugg-tag-input')).map(box);
+        const gaps: number[] = [];
+        for (let i = 1; i < drawn.length; i++)
+          if (
+            Math.abs(
+              drawn[i].top + drawn[i].height / 2 - (drawn[i - 1].top + drawn[i - 1].height / 2),
+            ) < 1
+          )
+            gaps.push(drawn[i].left - drawn[i - 1].right);
+        return {
+          removes,
+          overlaps,
+          gaps,
+          deckTag: heights('.sugg-tag:not(.sugg-tag--focus)')[0],
+          focusTags: heights('.sugg-tag--focus'),
+        };
+      });
+      for (const r of m.removes) {
+        if (Math.round(r.width) < control || Math.round(r.height) < control)
+          failures.push(
+            `${where}: "${r.label}" is ${r.width.toFixed(1)} x ${r.height.toFixed(1)} px, under ${control}`,
+          );
+        if (r.covers.length && !pastEdge)
+          failures.push(
+            `${where}: "${r.label}" is covered in its own box by ${r.covers.join(', ')}`,
+          );
+      }
+      for (const o of m.overlaps) failures.push(`${where}: targets overlap: ${o}`);
+      // The remove target adds no space of its own: every neighbour on a line is the row's gap apart.
+      if (m.gaps.length && Math.max(...m.gaps) - Math.min(...m.gaps) > 0.5)
+        failures.push(
+          `${where}: uneven gaps in the tag row: ${m.gaps.map((g) => g.toFixed(1)).join(', ')}`,
+        );
+      for (const h of m.focusTags)
+        if (Math.abs(h - m.deckTag) > 0.5)
+          failures.push(
+            `${where}: a focus tag is ${h.toFixed(1)} px tall, the deck's tag ${m.deckTag.toFixed(1)}`,
+          );
+      for (const check of [
+        () => noHorizontalScroll(page, where),
+        () =>
+          pastEdge ? Promise.resolve() : noClippedControls(page, '.sugg-tags-section', { where }),
+        () => noCutText(page, '.sugg-tags-section', { where }),
+        () => noOverlappingText(page, '.sugg-tags-section', { where }),
+      ])
+        await check().catch((e: Error) => failures.push(e.message));
+    },
+  });
+  // The remove button still removes its own tag.
+  await page.getByRole('button', { name: 'Remove focus tag tokens' }).click();
+  await expect(page.locator('.sugg-tag--focus')).toHaveText(['draw', 'lifegain', 'counters']);
+  expect(failures.join('\n')).toBe('');
+});
+
+// The remove target is a control-tall square laid over a tag that is shorter at 100% text, so a
+// ring drawn round the square crossed the tag's top and bottom edges (review of MtgEngine#720).
+// With the keyboard on a remove button, one ring is drawn, and it hugs the tag it removes.
+test('focus tags: the keyboard ring on a remove button goes round its tag, at 100 and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  const sizes = ROW_SIZES[info.project.name];
+  test.skip(!sizes, 'the phone floor, the SE, the SE on its side and desktop');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openDrawer(page, context, DRAWERS[1], ['ramp']);
+  const field = page.locator('.sugg-tag-input');
+  for (const tag of ['draw', 'counters']) {
+    await field.fill(tag);
+    await field.press('Enter');
+  }
+  await field.press('Escape');
+  const failures: string[] = [];
+  await sweep(page, {
+    widths: sizes,
+    scales: [1, 2],
+    each: async ({ where }) => {
+      // Back from the field, the keyboard lands on the last tag's remove button.
+      await field.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(page.locator(':focus')).toHaveAccessibleName('Remove focus tag counters');
+      await capture(
+        page,
+        `sugg-tag-ring-${where.replace(/\W+/g, '-')}`,
+        page.locator('.sugg-tags-row'),
+      );
+      const m = await page.locator('.sugg-focus-tag', { hasText: 'counters' }).evaluate((item) => {
+        // Every ring drawn in the item, as the box its outline covers.
+        const rings = Array.from(item.querySelectorAll<HTMLElement>('*'))
+          .map((el) => ({ el, cs: getComputedStyle(el) }))
+          .filter(({ cs }) => cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0)
+          .map(({ el, cs }) => {
+            const r = el.getBoundingClientRect();
+            const out = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+            return {
+              top: r.top - out,
+              bottom: r.bottom + out,
+              left: r.left - out,
+              right: r.right + out,
+            };
+          });
+        const tag = item.querySelector('.sugg-tag')!.getBoundingClientRect();
+        return {
+          rings,
+          tag: { top: tag.top, bottom: tag.bottom, left: tag.left, right: tag.right },
+        };
+      });
+      if (m.rings.length !== 1) {
+        failures.push(`${where}: ${m.rings.length} focus rings drawn, not 1`);
+        return;
+      }
+      const [ring] = m.rings;
+      // Outside the tag on every side, and by no more than the ring's own offset and width.
+      for (const side of ['top', 'left'] as const) {
+        const d = m.tag[side] - ring[side];
+        if (d < 0 || d > 4.5)
+          failures.push(`${where}: the ring's ${side} is ${d.toFixed(1)} px outside the tag's`);
+      }
+      for (const side of ['bottom', 'right'] as const) {
+        const d = ring[side] - m.tag[side];
+        if (d < 0 || d > 4.5)
+          failures.push(`${where}: the ring's ${side} is ${d.toFixed(1)} px outside the tag's`);
+      }
+    },
+  });
+  expect(failures.join('\n')).toBe('');
 });

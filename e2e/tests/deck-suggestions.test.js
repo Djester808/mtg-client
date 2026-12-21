@@ -103,7 +103,8 @@ describe('Deck Suggestions Panel', () => {
   test('clicking X on a focus tag removes it', async () => {
     const before = await driver.findElements(By.css('.sugg-tag.sugg-tag--focus'));
     if (before.length === 0) return;
-    const removeBtn = await before[0].findElement(By.css('.sugg-tag-remove'));
+    // The remove button sits beside its tag, in the tag's item (MtgEngine#720).
+    const removeBtn = await driver.findElement(By.css('.sugg-focus-tag .sugg-tag-remove'));
     await removeBtn.click();
     await driver.sleep(300);
     const after = await driver.findElements(By.css('.sugg-tag.sugg-tag--focus'));
