@@ -94,15 +94,17 @@ describe('PlayersListComponent', () => {
 
     const states: unknown[] = [];
     const thumbs: string[] = [];
+    const orders: string[] = [];
     for (const k of [0, 1, 2, 0]) {
       radios(group)[k].click();
       fixture.detectChanges();
       states.push(radioStates(group));
       thumbs.push(group.style.getPropertyValue('--seg-index'));
+      orders.push(fixture.componentInstance.sortBy);
     }
     expect(states).toEqual([checkedAt(0, 3), checkedAt(1, 3), checkedAt(2, 3), checkedAt(0, 3)]);
     expect(thumbs).toEqual(['0', '1', '2', '0']);
-    expect(fixture.componentInstance.sortBy).toBe('decks');
+    expect(orders).toEqual(['decks', 'comments', 'name', 'decks']);
   });
 
   it('chooses the next order with an arrow key and sorts the list by it', () => {
