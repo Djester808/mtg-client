@@ -60,8 +60,8 @@ export class ScrollEdgesDirective implements OnDestroy {
   private onReader = () => (this.moved = true);
   private onFocusIn = (event: FocusEvent) => {
     this.moved = true;
-    if (this.scrollEdgesFollowFocus && event.target !== this.host)
-      this.centre(event.target as HTMLElement);
+    // The strip itself taking focus centres it on itself, which moves nothing.
+    if (this.scrollEdgesFollowFocus) this.centre(event.target as HTMLElement);
   };
   private moved = false;
   private readonly observers: Array<ResizeObserver | MutationObserver> = [];
