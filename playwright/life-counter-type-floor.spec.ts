@@ -89,8 +89,8 @@ async function seedTable(context: BrowserContext, seats: number, rich = true) {
 const textSizes = (page: Page, scope: string) =>
   page.evaluate((root) => {
     const out: { cls: string; text: string; px: number }[] = [];
-    for (const el of document.querySelectorAll(`${root} *`)) {
-      const own = [...el.childNodes]
+    for (const el of Array.from(document.querySelectorAll(`${root} *`))) {
+      const own = Array.from(el.childNodes)
         .filter((n) => n.nodeType === Node.TEXT_NODE)
         .map((n) => n.textContent!.trim())
         .join('');
@@ -148,11 +148,15 @@ for (const seats of [2, 4, 6]) {
     expect(failures.join('\n')).toBe('');
   });
 
-  // The rich table has to hold at the reader's own size. At 160% and 200% on a phone held upright
-  // a seat with three chips and the Out banner needs more height than the panel has (the toolbar
-  // and the result card take most of the screen), so those sizes are measured on the lean table.
+  // The rich table has to hold at the reader's own size. A seat with three chips and the Out banner
+  // needs more height than three faces have at 160% and 200% text: two seats on a phone held
+  // upright (the result card takes most of the screen), six seats there, and four seats on a phone
+  // held sideways. Each of those overlaps on master too; MtgEngine#678 owns them, with the
+  // measurements. They are measured at 100% here, and on the lean table at every size.
+  const richToo = (project: string) =>
+    project === 'phone-landscape' ? seats !== 4 : project === 'desktop-1280' || seats === 4;
   for (const rich of [true, false]) {
-    test(`${seats} seats: nothing on a ${rich ? 'rich' : 'lean'} player panel overlaps, is cut or is clipped, Face across on and off, at ${rich ? '100%' : '100%, 160% and 200%'} text`, async ({
+    test(`${seats} seats: nothing on a ${rich ? 'rich' : 'lean'} player panel overlaps, is cut or is clipped, Face across on and off, at 100%, 160% and 200% text where it fits`, async ({
       page,
       context,
     }, info) => {
@@ -177,7 +181,7 @@ for (const seats of [2, 4, 6]) {
         if ((await toggle.isChecked()) !== faceAcross) await toggle.click();
         await sweep(page, {
           widths: sizes,
-          scales: rich ? [1] : [1, 1.6, 2],
+          scales: rich && !richToo(info.project.name) ? [1] : [1, 1.6, 2],
           each: async ({ width, height, scale, where }) => {
             const here = `${seats} seats, Face across ${faceAcross ? 'on' : 'off'}, ${where}`;
             await capture(
@@ -198,6 +202,9 @@ for (const seats of [2, 4, 6]) {
               await noClippedControls(page, panel(n)).catch((e: Error) =>
                 failures.push(`${e.message} (${where})`),
               );
+              const underMenu = await plusUnderMenu(page, panel(n));
+              if (underMenu)
+                failures.push(`the + hint is drawn under the seat menu by ${underMenu} ${where}`);
             }
           },
         });
@@ -206,3 +213,36 @@ for (const seats of [2, 4, 6]) {
     });
   }
 }
+
+/** How far a shown + hint reaches under the seat menu (`w x h`), or '' when it is clear or left out. */
+const plusUnderMenu = (page: Page, scope: string) =>
+  page.evaluate((root) => {
+    const plus = document.querySelector(`${root} .hint-up`);
+    const menu = document.querySelector(`${root} .seat-menu`);
+    if (!plus || !menu || getComputedStyle(plus).display === 'none') return '';
+    const a = plus.getBoundingClientRect();
+    const b = menu.getBoundingClientRect();
+    const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    return w > 0.5 && h > 0.5 ? `${Math.round(w)} x ${Math.round(h)}` : '';
+  }, scope);
+
+// The − and + are the only thing on a panel that says which half takes life and which gives it.
+// They are left out where the life block is too short to keep the + clear of the seat menu, and
+// only there: a phone held sideways at four seats has room for them at 100% text.
+test('a phone held sideways at four seats keeps the − and + hints on every panel', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'phone-landscape', 'a phone held sideways');
+  await seedTable(context, 4, false);
+  await openRoute(page, context, LIFE_COUNTER);
+  await fonts(page, 'dejavu');
+  await expect(page.locator('app-player-panel')).toHaveCount(4);
+  for (const hint of ['.hint-down', '.hint-up']) {
+    await expect(page.locator(`app-player-panel ${hint}`)).toHaveCount(4);
+    for (const el of await page.locator(`app-player-panel ${hint}`).all())
+      await expect(el).toBeVisible();
+  }
+  for (let n = 1; n <= 4; n++) expect(await plusUnderMenu(page, panel(n))).toBe('');
+});

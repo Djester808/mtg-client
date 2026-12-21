@@ -97,11 +97,15 @@ $life-fit: min(100cqh, calc((100cqw - 2 * #{$hint-room}) / 1.9));
 }
 
 /*
- * The hints are decorative (the two halves are the buttons). On a face too short to hold the
- * seat menu (46px from the top), a hint and the chip row, the + would be drawn under the menu,
- * so they are left out: six seats on a phone held sideways.
+ * The hints are decorative (the two halves are the buttons, each named for screen readers). The
+ * seat menu reaches 46px down the panel and the + sits at the life block's bottom right, so on a
+ * short block the + is drawn under the menu. Measured with DejaVu on both font tokens (mtg-client#235):
+ * the + meets the menu on blocks up to 26px tall at 100% text, 20px at 160% and 33px at 200%, and
+ * clears it from 45px, 41px and 67px; the threshold sits between. Both hints go as a pair. The
+ * query is on the life block, not the face, so a short face that still holds a tall life block (a
+ * phone held sideways at four seats, 100% text) keeps them.
  */
-@container seat-face (max-height: calc(58px + 3rem)) {
+@container life-block (max-height: calc(26px + 0.5rem)) {
   .tap-hint {
     display: none;
   }
