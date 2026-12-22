@@ -115,24 +115,26 @@ describe('price-chart', () => {
     expect(ys[0]).toBeLessThan(model.plot.y + model.plot.h);
   });
 
-  it('centres a single captured day and flags it, instead of drawing an invisible line', () => {
-    // History starts the day a printing is first owned, so every card looks like this on
-    // day one. Pinning it to the right edge produced a path with a lone M command, which
-    // renders nothing at all — the chart looked broken.
-    const model = buildPriceChart([point('2026-08-15', 0.29, 0.36)]);
-
+  it('describes the only priced day without building a plot and keeps the table available', () => {
+    const day = point('2026-12-01T00:00:00Z', 1, 2);
+    const model = buildPriceChart([point('2026-11-30', null), day]);
     expect(model.empty).toBeFalse();
-    expect(model.singlePoint).toBeTrue();
-    const p = model.series[0].points[0];
-    expect(p.x).toBeCloseTo(model.plot.x + model.plot.w / 2, 5);
-    // The end point is what the marker is drawn at, so the value stays visible.
-    expect(model.series[0].end!.value).toBe(0.29);
+    expect(model.oneDayMessage).toBe(
+      `Only ${formatDay(day.date, true)} is recorded in this range. The chart needs two days.`,
+    );
+    expect(model.series).toEqual([]);
+    expect(model.xTicks).toEqual([]);
+    expect(model.yTicks).toEqual([]);
+    expect(model.hoverSlots).toEqual([]);
+    expect(buildPriceChart([]).oneDayMessage).toBeNull();
   });
 
-  it('does not flag singlePoint once a second day exists', () => {
-    const model = buildPriceChart([point('2026-08-14', 1), point('2026-08-15', 2)]);
-    expect(model.singlePoint).toBeFalse();
-    expect(model.series[0].path).toContain('L'); // a real line segment
+  it('draws a line with two distinct date ticks and no message at two days', () => {
+    const days = [point('2026-12-01', 1), point('2026-12-02', 2)];
+    const model = buildPriceChart(days);
+    expect(model.oneDayMessage).toBeNull();
+    expect(model.series[0].path).toContain('L');
+    expect(model.xTicks.map((t) => t.label)).toEqual(days.map((d) => formatDay(d.date)));
   });
 
   it('spaces points by date so a gap in snapshots reads as a gap', () => {
@@ -159,11 +161,11 @@ describe('price-chart', () => {
   });
 
   it('names the primary series with the label it is given, in the legend and the tooltip', () => {
-    const day = [point('2026-12-01T00:00:00Z', 10)];
-    const model = buildPriceChart(day, 'Value');
+    const days = [point('2026-12-01', 10), point('2026-12-02', 11)];
+    const model = buildPriceChart(days, 'Value');
     expect(model.series[0].label).toBe('Value');
     expect(model.hoverSlots[0].values[0].label).toBe('Value');
-    expect(buildPriceChart(day).series[0].label).toBe('Non-foil');
+    expect(buildPriceChart(days).series[0].label).toBe('Non-foil');
   });
 
   it('formats whole dollars without cents above $100', () => {

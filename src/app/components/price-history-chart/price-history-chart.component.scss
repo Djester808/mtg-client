@@ -155,19 +155,18 @@
   color: var(--text-dim);
 }
 
-.chart-note {
-  font-family: var(--font-body);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  color: var(--text-dim);
-  margin-top: 2px;
-}
-
 // The body-small empty message every Insights chart uses: 12 px, upright (MtgEngine#435).
 .chart-empty {
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-secondary);
   padding: 8px 0;
+
+  // Insights already spaces the message below the recorded value.
+  &.insights {
+    font-family: inherit;
+    padding: 0;
+  }
 }
 
 .chart-table-wrap {

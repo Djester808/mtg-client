@@ -5,6 +5,7 @@ import { CollectionValueChartComponent } from './collection-value-chart.componen
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { CollectionValuePointDto } from '../../models/collection.models';
 import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
+import { formatDay } from '../../utils/price-chart';
 
 // The owner's value-over-time chart (MtgEngine#118). Only the network is faked: the real
 // CollectionApiService builds the request, the real preferences service decides visibility,
@@ -47,11 +48,14 @@ describe('CollectionValueChartComponent', () => {
     localStorage.clear();
   });
 
-  it('asks for the last 90 days and labels the latest recorded total above the line', () => {
+  it('asks for the last 90 days and labels the latest total above a two-day line', () => {
     expectDays(90).flush(rows);
     fixture.detectChanges();
 
-    expect(el().querySelector('svg[aria-label="Collection value over time"]')).not.toBeNull();
+    const svg = el().querySelector('svg.chart-svg');
+    expect(svg?.getAttribute('aria-label')).toBe('Collection value over time');
+    expect(svg?.querySelector('path')?.getAttribute('d')).toContain('L');
+    expect(text()).not.toContain('is recorded in this range');
     expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
     expect(el().querySelector('svg .chart-end-label text')).toBeNull();
     expect(radioStates(range())).toEqual(checkedAt(1, 3));
@@ -94,13 +98,34 @@ describe('CollectionValueChartComponent', () => {
     expectDays(30).flush([rows[1]]);
     fixture.detectChanges();
     expect(radioStates(range())).toEqual(checkedAt(0, 3));
-    expect(text()).toContain('One day recorded.');
+    expect(text()).toContain(`Only ${formatDay(rows[1].date, true)} is recorded in this range.`);
 
     rangeButton('90D').click();
     fixture.detectChanges();
     http.expectNone(url + '?days=90');
     expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
-    expect(text()).not.toContain('One day recorded.');
+    expect(text()).not.toContain('is recorded in this range');
+    expect(el().querySelector('svg.chart-svg')).not.toBeNull();
+  });
+
+  it('keeps the one-day message while loading a wider range with older prices', () => {
+    expectDays(90).flush([rows[1]]);
+    fixture.detectChanges();
+    const date = formatDay(rows[1].date, true);
+    const message = `Only ${date} is recorded in this range. The chart needs two days.`;
+    expect(text()).toContain(message);
+    expect(text()).not.toMatch(/history starts/i);
+
+    rangeButton('1Y').click();
+    fixture.detectChanges();
+    const year = expectDays(365);
+    expect(text()).toContain(message);
+
+    year.flush(rows);
+    fixture.detectChanges();
+    expect(text()).not.toMatch(/history starts/i);
+    expect(text()).not.toContain('is recorded in this range');
+    expect(el().querySelector('svg.chart-svg path')?.getAttribute('d')).toContain('L');
   });
 
   it('asks for a full year from the 1Y button', () => {
@@ -116,8 +141,30 @@ describe('CollectionValueChartComponent', () => {
     expect(slow.cancelled).toBeTrue();
     fixture.detectChanges();
     expect(el().querySelector('svg.chart-svg')).toBeNull();
-    expect(text()).toContain('$120.40');
-    expect(text()).toContain('One day recorded.');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$120.40');
+    expect(text()).toContain(`Only ${formatDay(rows[0].date, true)} is recorded in this range.`);
+  });
+
+  it('keeps the recorded total above the one-day message and lists the day in table view', () => {
+    expectDays(90).flush([rows[0]]);
+    fixture.detectChanges();
+    const date = formatDay(rows[0].date, true);
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$120.40');
+    const message = el().querySelector<HTMLElement>('.chart-empty')!;
+    expect(message.textContent?.trim()).toBe(
+      `Only ${date} is recorded in this range. The chart needs two days.`,
+    );
+    expect(getComputedStyle(message).paddingBlockStart).toBe('0px');
+    expect(getComputedStyle(message).paddingBlockEnd).toBe('0px');
+    expect(el().querySelector('svg.chart-svg')).toBeNull();
+    expect(el().querySelector('.chart-legend')).toBeNull();
+
+    el().querySelector<HTMLButtonElement>('button[aria-label="Show as table"]')!.click();
+    fixture.detectChanges();
+    expect(el().querySelectorAll('table tbody tr').length).toBe(1);
+    const cells = Array.from(el().querySelectorAll('tbody td')).map((t) => t.textContent?.trim());
+    expect(cells).toEqual([date, '$120']);
+    expect(text()).not.toContain('is recorded in this range');
   });
 
   it('says when nothing has been recorded yet instead of drawing an empty plot', () => {

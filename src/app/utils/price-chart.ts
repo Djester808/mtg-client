@@ -70,13 +70,10 @@ export interface ChartModel {
   xTicks: AxisTick[];
   series: ChartSeries[];
   hoverSlots: HoverSlot[];
-  /** True when there is nothing plottable — the caller shows an empty state instead. */
+  /** True when there are no priced days, even for the table. */
   empty: boolean;
-  /**
-   * True when only one day has been captured. A lone point draws no line, so the caller
-   * leans on the end-dot and tells the reader the line fills in as snapshots accumulate.
-   */
-  singlePoint: boolean;
+  /** Replaces the plot for a single priced day. The table still lists that day. */
+  oneDayMessage: string | null;
 }
 
 /**
@@ -124,7 +121,7 @@ function formatMoney(sign: string, value: number): string {
  * Timestamps that really are instants (when a card was added, when a post went up) should
  * be shown in local time; these should not.
  *
- * `withYear` is for the table, which lists a whole range: over a year "Dec 15" names two days.
+ * `withYear` identifies the start date and table rows: over a year "Dec 15" names two days.
  */
 export function formatDay(iso: string, withYear = false): string {
   const d = new Date(iso);
@@ -134,6 +131,12 @@ export function formatDay(iso: string, withYear = false): string {
     year: withYear ? 'numeric' : undefined,
     timeZone: 'UTC',
   });
+}
+
+/** With no recording yet, the host supplies its own empty message. */
+function oneDayRangeMessage(day?: PricePointDto): string | null {
+  if (!day) return null;
+  return `Only ${formatDay(day.date, true)} is recorded in this range. The chart needs two days.`;
 }
 
 /** A round step (1/2/5 × 10ⁿ) so the axis reads 0.50 / 1.00 / 1.50, never 0.37. */
@@ -167,21 +170,21 @@ export function buildPriceChart(
     w: WIDTH - PAD.left - PAD.right,
     h: HEIGHT - PAD.top - PAD.bottom,
   };
-  const empty: ChartModel = {
-    width: WIDTH,
-    height,
-    plot,
-    yTicks: [],
-    xTicks: [],
-    series: [],
-    hoverSlots: [],
-    empty: true,
-    singlePoint: false,
-  };
-
   const keys: SeriesKey[] = ['usd', 'usdFoil', 'usdEtched'];
   const usable = points.filter((p) => keys.some((k) => p[k] != null));
-  if (usable.length === 0) return empty;
+  if (usable.length < 2) {
+    return {
+      width: WIDTH,
+      height,
+      plot,
+      yTicks: [],
+      xTicks: [],
+      series: [],
+      hoverSlots: [],
+      empty: usable.length === 0,
+      oneDayMessage: oneDayRangeMessage(usable[0]),
+    };
+  }
 
   const values: number[] = [];
   for (const p of usable) {
@@ -229,12 +232,7 @@ export function buildPriceChart(
   const tMax = Math.max(...times);
   const tSpan = tMax - tMin;
 
-  const xAt = (iso: string): number => {
-    // A single captured day has no span to spread across — centre it rather than
-    // pinning it to the right edge, where it reads as a clipped chart.
-    if (tSpan === 0) return plot.x + plot.w / 2;
-    return plot.x + ((new Date(iso).getTime() - tMin) / tSpan) * plot.w;
-  };
+  const xAt = (iso: string): number => plot.x + ((new Date(iso).getTime() - tMin) / tSpan) * plot.w;
   const yAt = (value: number): number => plot.y + plot.h - ((value - axisMin) / span) * plot.h;
 
   const buildSeries = (
@@ -307,7 +305,7 @@ export function buildPriceChart(
   // narrow to hold three without them touching.
   const xTicks: AxisTick[] = [];
   const roomForMiddle = !collection && plot.w >= 2 * MIN_X_LABEL_GAP;
-  // One captured day collapses to a single label through the Set below.
+  // With two days the middle index repeats the first, so draw each index only once.
   const tickIdx = roomForMiddle
     ? [0, Math.floor((usable.length - 1) / 2), usable.length - 1]
     : [0, usable.length - 1];
@@ -344,6 +342,6 @@ export function buildPriceChart(
     series,
     hoverSlots,
     empty: false,
-    singlePoint: usable.length === 1,
+    oneDayMessage: null,
   };
 }

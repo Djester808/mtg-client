@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PriceHistoryChartComponent } from './price-history-chart.component';
 import { PricePointDto } from '../../models/card.models';
+import { formatDay } from '../../utils/price-chart';
 
 function day(date: string, prices: Partial<PricePointDto> = {}): PricePointDto {
   return {
@@ -48,10 +49,39 @@ describe('PriceHistoryChartComponent table', () => {
       'No price history recorded yet. Prices are captured daily once a card is in a collection.',
     );
 
-    render([day('2026-12-01T00:00:00Z', { usd: 1 })]);
+    render([day('2026-12-01', { usd: 1 }), day('2026-12-02', { usd: 2 })]);
     fixture.componentRef.setInput('view', 'chart');
     fixture.detectChanges();
     expect(el.querySelector('svg.chart-svg')!.getAttribute('aria-label')).toBe('Price history');
+  });
+
+  it('shows one day as a dated message in chart view and a row in table view', () => {
+    const first = day('2026-12-01T00:00:00Z', { usd: 1, usdFoil: 2 });
+    const date = formatDay(first.date, true);
+    const el = render([first]);
+    expect(el.querySelectorAll('table tbody tr').length).toBe(1);
+    expect(firstRow(el)).toEqual([date, '$1.00', '$2.00']);
+    expect(el.textContent).not.toContain('is recorded in this range');
+
+    fixture.componentRef.setInput('view', 'chart');
+    fixture.detectChanges();
+    expect(el.textContent?.trim()).toBe(
+      `Only ${date} is recorded in this range. The chart needs two days.`,
+    );
+    expect(el.querySelector('svg.chart-svg')).toBeNull();
+    expect(el.querySelector('.chart-legend')).toBeNull();
+  });
+
+  it('draws the lines and legend without the message at two days', () => {
+    fixture.componentRef.setInput('points', [
+      day('2026-12-01', { usd: 1, usdFoil: 2 }),
+      day('2026-12-02', { usd: 2, usdFoil: 3 }),
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('svg.chart-svg path[fill="none"]').length).toBe(2);
+    expect(el.querySelector('.chart-legend')).not.toBeNull();
+    expect(el.textContent).not.toContain('is recorded in this range');
   });
 
   it('writes the empty message in upright 12 px body text (MtgEngine#435)', () => {

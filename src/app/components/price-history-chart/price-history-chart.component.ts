@@ -142,6 +142,11 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
     return value != null ? column.format(value) : '—';
   }
 
+  /** Only a plotted history needs the SVG and its legend. */
+  get showChart(): boolean {
+    return this.view === 'chart' && this.model.series.length > 0;
+  }
+
   /** True once there are two series — only then does a legend earn its space. */
   get showLegend(): boolean {
     return this.model.series.length > 1;

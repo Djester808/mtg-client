@@ -44,9 +44,7 @@
       <span>Recorded {{ points[points.length - 1].date | date: 'MMM d' : 'UTC' }}</span>
     </div>
   }
-  @if (!failed && !loading && view === 'chart' && points.length === 1) {
-    <p class="value-hidden">One day recorded. The chart starts after the next recording.</p>
-  } @else if (!failed) {
+  @if (!failed) {
     <app-price-history-chart
       [points]="points"
       [loading]="loading"

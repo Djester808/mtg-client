@@ -2,7 +2,7 @@
 
 <ng-container *ngIf="!model.empty">
   <!-- Legend: present whenever a second series is plotted, so identity never rests on colour alone. -->
-  <div class="chart-legend" *ngIf="showLegend && view === 'chart'">
+  <div class="chart-legend" *ngIf="showLegend && showChart">
     <span class="legend-item" *ngFor="let s of model.series">
       <svg class="legend-key" width="14" height="8" aria-hidden="true">
         <line
@@ -21,7 +21,7 @@
 
   <svg
     class="chart-svg"
-    *ngIf="view === 'chart'"
+    *ngIf="showChart"
     [class.is-loading]="loading"
     [class.insights]="insights"
     [attr.viewBox]="'0 0 ' + model.width + ' ' + model.height"
@@ -96,8 +96,7 @@
       />
     </g>
 
-    <!-- End-dot per series: the anchor for the latest value, and the only visible mark
-         when just one day has been captured (a lone point draws no line). -->
+    <!-- End-dot per series: the anchor for the latest value. -->
     <g>
       <ng-container *ngFor="let s of model.series">
         <circle
@@ -149,9 +148,13 @@
     </div>
   </div>
 
-  <!-- One day recorded reads as a bare dot; say why rather than look broken. -->
-  <div class="chart-note" *ngIf="model.singlePoint && view === 'chart'">
-    Only today has been recorded so far — the line builds as daily snapshots accumulate.
+  <!-- One day has no line to draw. Keep the recorded date available in either view. -->
+  <div
+    class="chart-empty"
+    [class.insights]="insights"
+    *ngIf="view === 'chart' && model.oneDayMessage"
+  >
+    {{ model.oneDayMessage }}
   </div>
 
   <!-- Table view: every plotted value, reachable without a pointer. -->
