@@ -1,3 +1,4 @@
+import { openMark } from '../stats-chart/chart-mark';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -18,6 +19,8 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { CollectionValueChartComponent } from '../collection-value-chart/collection-value-chart.component';
 import { StatsChartComponent } from '../stats-chart/stats-chart.component';
 import { PieChartComponent } from '../stats-chart/pie-chart.component';
+import { SetTilesComponent } from './set-tiles.component';
+import { SplitBarComponent } from './split-bar.component';
 
 const showAllKey = 'collection.insights.showAll';
 const primary = new Set(['Colors', 'Mana curve', 'Most valuable']);
@@ -54,7 +57,14 @@ function tiles(charts: InsightChart[]) {
 @Component({
   selector: 'app-collection-insights',
   standalone: true,
-  imports: [CommonModule, CollectionValueChartComponent, StatsChartComponent, PieChartComponent],
+  imports: [
+    CommonModule,
+    CollectionValueChartComponent,
+    StatsChartComponent,
+    PieChartComponent,
+    SetTilesComponent,
+    SplitBarComponent,
+  ],
   templateUrl: './collection-insights.component.html',
   styleUrls: ['./collection-insights.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,7 +73,7 @@ export class CollectionInsightsComponent implements OnChanges {
   @Input() summary: CollectionInsight[] | null = null;
   @Input() copies?: number;
   @Input() collectionId: string | null = null;
-  readonly current = signal<InsightChart['points'][number] | null>(null);
+  readonly current = openMark<InsightChart['points'][number]>();
   readonly preferences = inject(UiPreferencesService);
   readonly phone = inject(BreakpointsService).isPhone;
   readonly expanded = signal(remembered());

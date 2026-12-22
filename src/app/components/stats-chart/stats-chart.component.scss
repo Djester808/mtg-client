@@ -312,8 +312,15 @@ $sc-stagger: 45ms;
     align-items: center;
     flex-wrap: wrap;
     gap: 4px;
-    min-width: var(--paired-label, 0);
+    min-width: 0;
     color: var(--text-primary);
+    &:has(app-set-icon) {
+      flex-wrap: nowrap;
+      align-items: flex-start;
+      > span {
+        min-width: 0;
+      }
+    }
   }
   .sc-track {
     height: 14px;

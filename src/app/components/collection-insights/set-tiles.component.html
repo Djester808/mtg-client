@@ -1,0 +1,42 @@
+@if (bars()) {
+  <app-stats-chart [data]="model().points" [copies]="copies()" [insights]="true" type="bar" />
+}
+<!-- Keep the same measuring area behind the bars so a resize or smaller text restores the tiles. -->
+<div [class.measuring]="bars()" [attr.inert]="bars() ? '' : null">
+  <div class="tree" #tree>
+    @for (tile of tiles(); track tile.key) {
+      <div
+        class="set-tile"
+        [class.tail]="tile.tail"
+        [style.left.%]="tile.x"
+        [style.top.%]="tile.y"
+        [style.width.%]="tile.w"
+        [style.height.%]="tile.h"
+        tabindex="0"
+        role="img"
+        [attr.aria-label]="tile.name"
+        (focus)="active.set(tile.key)"
+        (blur)="active.set(null)"
+        (keydown.escape)="active.set(null)"
+        (pointerenter)="active.set(tile.key)"
+        (pointerleave)="active.set(null)"
+      >
+        <div class="caption" appTileCaption aria-hidden="true">
+          <strong>{{ tile.label }}</strong>
+          <small>
+            {{ tile.value.toLocaleString('en-US')
+            }}{{ $first ? (tile.value === 1 ? ' card' : ' cards') : '' }}
+            @if (tile.setCode) {
+              <app-set-icon [setCode]="tile.setCode" [setName]="tile.label" />
+            }
+          </small>
+        </div>
+      </div>
+      @if (active() === tile.key) {
+        <div role="tooltip" [style.--x.%]="tile.x + tile.w / 2" [style.--y.%]="tile.y + tile.h / 2">
+          {{ tile.name }}
+        </div>
+      }
+    }
+  </div>
+</div>

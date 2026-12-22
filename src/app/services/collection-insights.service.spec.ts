@@ -1,0 +1,149 @@
+import {
+  tileCaption,
+  tileLayout,
+  setBreakdown,
+  splitSegments,
+} from './collection-insights.service';
+
+const p = (label: string, value: number) => ({ label, value });
+
+describe('Insights set areas', () => {
+  it('keeps the count, then its icon where possible, even if the name cannot fit', () => {
+    const title = { width: 82, height: 36 };
+    const count = { width: 61, height: 18 };
+    for (const [width, height, withIcon, expected] of [
+      [83, 54, 83, 'full'],
+      [82, 54, 83, 'label'],
+      [81, 54, 81, 'icon'],
+      [81, 54, 82, 'count'],
+      [83, 53, 83, 'icon'],
+      [82, 53, 83, 'count'],
+      [61, 18, 83, 'count'],
+      [60, 54, 83, 'empty'],
+      [83, 17, 83, 'empty'],
+    ] as const) {
+      expect(tileCaption({ width, height }, title, count, withIcon))
+        .withContext(width + 'x' + height + ', with icon ' + withIcon)
+        .toBe(expected);
+    }
+  });
+  it('leaves caption room for the large sets at the measured chart aspect ratio', () => {
+    const five = [164, 98, 71, 66, 12];
+    const mixed = [74, 57, 51, 46, 44, 35, 31, 28, 22, 18, 56];
+    function sizes(values: number[], width: number, height: number, count: number) {
+      const points = values.map((value, i) => p(String(i), value));
+      return tileLayout(points, width / height)
+        .slice(0, count)
+        .map(({ w, h }) => [Math.floor((w * width) / 100), Math.floor((h * height) / 100)]);
+    }
+    // The old landscape split left only 73px for Bloomburrow on a phone.
+    expect(sizes(five, 309, 300, 3)).toEqual([
+      [196, 187],
+      [196, 112],
+      [112, 142],
+    ]);
+    expect(sizes(five, 470, 300, 4)).toEqual([
+      [187, 300],
+      [163, 205],
+      [118, 205],
+      [239, 94],
+    ]);
+    expect(sizes(mixed, 470, 300, 6)).toEqual([
+      [133, 169],
+      [133, 130],
+      [143, 108],
+      [143, 97],
+      [143, 93],
+      [102, 104],
+    ]);
+  });
+  for (const size of [1, 5, 150]) {
+    it('partitions the whole rectangle in input order for ' + size + ' entries', () => {
+      const points = Array.from({ length: size }, (_, i) => p(String(i), size - i));
+      const boxes = tileLayout(points);
+      expect(boxes.map((b) => b.label)).toEqual(points.map((b) => b.label));
+      const total = (size * (size + 1)) / 2;
+      boxes.forEach(({ x, y, w, h }, i) => {
+        expect((w * h) / 10000).toBeCloseTo(points[i].value / total, 9);
+        expect(Math.min(x, y, w, h)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(x + w, y + h)).toBeLessThanOrEqual(100.000001);
+        expect(
+          boxes
+            .slice(0, i)
+            .some(
+              (b) => Math.min(x + w - b.x, b.x + b.w - x, y + h - b.y, b.y + b.h - y) > 0.000001,
+            ),
+        ).toBeFalse();
+      });
+    });
+  }
+  it('returns no rectangles without entries', () => {
+    expect(tileLayout([])).toEqual([]);
+  });
+
+  for (const [tailLabels, value, label, bars] of [
+    [19, 400, '19 other sets', false],
+    [1, 401, '1 other set', true],
+    [undefined, 401, 'Other sets', true],
+  ] as const) {
+    it('names ' + label + ' at ' + value + ' copies and switches above 40%', () => {
+      const result = setBreakdown(
+        {
+          title: 'Sets',
+          tailLabels,
+          points: [p('Unknown', 100), p('Other', value), p('MH3', 900 - value)],
+        },
+        1000,
+        () => 'Modern Horizons 3',
+      );
+      expect(result.bars).toBe(bars);
+      expect(result.points.map((b) => [b.label, b.setCode])).toEqual([
+        ['Modern Horizons 3', 'MH3'],
+        ['Unknown', undefined],
+        [label, undefined],
+      ]);
+      expect(result.points[2].name).toBe(label + ', ' + value + ', 40%');
+    });
+  }
+  it('uses the point sum without copies, leaves codes readable and skips incomplete points', () => {
+    const result = setBreakdown(
+      { title: 'Sets', points: [p('ABC', 2), p('Other', 3), p('BAD', 0)] },
+      undefined,
+    );
+    expect(result.bars).toBeTrue();
+    expect(result.points[1]).toEqual(jasmine.objectContaining({ color: 'var(--chart-neutral)' }));
+    expect(result.points.map((b) => b.name)).toEqual(['ABC, 2, 40%', 'Other sets, 3, 60%']);
+    expect(setBreakdown({}, undefined).points).toEqual([]);
+  });
+});
+
+describe('Insights split bars', () => {
+  it('looks up finishes in registry order, distinguishing below 1% from exactly 1%', () => {
+    const result = splitSegments(
+      { title: 'Finish', points: [p('Etched', 9), p('Foil', 10), p('Nonfoil', 981)] },
+      1000,
+    );
+    expect(result.map((s) => [s.name, s.color])).toEqual([
+      ['Regular, 981, 98%', 'var(--chart-common)'],
+      ['Foil, 10, 1%', 'var(--chart-foil)'],
+      ['Etched, 9, <1%', 'var(--chart-etched)'],
+    ]);
+  });
+  it('orders every rarity, recognizes older title case and uses the sum without copies', () => {
+    const labels = ['Common', 'Uncommon', 'Rare', 'Mythic', 'Special', 'Bonus', 'Unknown'];
+    const result = splitSegments(
+      {
+        title: 'Rarity',
+        points: ['Unknown', 'bonus', 'special', 'mythic', 'Rare', 'uncommon', 'common'].map((l) =>
+          p(l, 2),
+        ),
+      },
+      undefined,
+    );
+    expect(result.map((s) => s.name)).toEqual(labels.map((l) => l + ', 2, 14%'));
+    expect(result.map((s) => s.color)).toEqual(
+      labels.map((label) => 'var(--chart-' + label.toLowerCase() + ')'),
+    );
+    expect(splitSegments({ title: 'Rarity' }, undefined)).toEqual([]);
+  });
+});

@@ -49,6 +49,10 @@
                   : 'No recorded data available.'
               }}
             </p>
+          } @else if (section.title === 'Sets') {
+            <app-set-tiles [section]="section" [copies]="copies" />
+          } @else if (section.title === 'Rarity' || section.title === 'Finish') {
+            <app-split-bar [section]="section" [copies]="copies" />
           } @else if (section.money) {
             @for (point of section.points; track point.label) {
               <div

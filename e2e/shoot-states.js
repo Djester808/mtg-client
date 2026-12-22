@@ -279,7 +279,18 @@ const STATES = [
  {id:'deck-delete-confirm',label:'Delete deck confirmation',root:'app-confirm-dialog .confirm-modal',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/deck');await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('.deck-card .menu-btn')),15000);await d.findElement(By.css('.deck-card .menu-btn')).click();await d.wait(until.elementLocated(By.css('.tile-menu .menu-item-danger')),5000);await d.findElement(By.css('.tile-menu .menu-item-danger')).click();await d.wait(until.elementLocated(By.css('app-confirm-dialog .confirm-modal')),5000);}},
  {id:'binder-search',label:'Collection name suggestions',root:'app-binder-search [role=listbox]',async drive(d){await toOwnedCollection(d,true);await d.findElement(By.css('app-binder-search input')).click();await d.wait(until.elementLocated(By.css('app-binder-search [role=option]')),5000);}},
  {id:'collection-filters',label:'Collection filters',root:'.binder-panel:popover-open',async drive(d){await toOwnedCollection(d,true);await d.findElement(By.css('app-collection-filters .filters-trigger')).click();await d.wait(until.elementLocated(By.css('.binder-panel:popover-open')),5000);}},
- {id:'collection-insights',label:'Collection insights',root:'app-collection-insights',async drive(d){await toOwnedCollection(d);await d.findElement(By.xpath('//app-collection-tools//button[normalize-space(.)="Insights"]')).click();await d.wait(until.elementLocated(By.css('app-collection-insights article')),5000);}},
+ {id:'collection-insights',label:'Collection insights',root:'app-collection-insights',async drive(d){
+   await toOwnedCollection(d);
+   await d.findElement(By.xpath('//app-collection-tools//button[normalize-space(.)="Insights"]')).click();
+   await d.wait(until.elementLocated(By.css('app-collection-insights article')),5000);
+   const [more]=await d.findElements(By.css('app-collection-insights > section > button[aria-expanded="false"]'));
+   if(more)await more.click();
+   // Single-answer sections collapse into the summary. Check every remaining breakdown.
+   for(const chart of await d.findElements(By.css('app-set-tiles, app-split-bar'))){
+     await d.wait(async()=> (await chart.findElements(By.css('.set-tile, .sc-bar-row, .stack [role="img"]'))).length>0,5000);
+     if(!(await chart.isDisplayed()))throw Error('Hidden Insights breakdown');
+   }
+ }},
  // MtgEngine#85. Selenium's click is a mouse; the tile asks the click which pointer made it,
  // so the tap is a touch PointerEvent dispatched on the art.
  {id:'collection-tile-qty-sheet',label:'Tile quantities after a touch tap',root:'.qty-sheet',async drive(d){await toOwnedCollection(d,true);await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000);await d.executeScript("document.querySelector('.card-wrap .ct-art').dispatchEvent(new PointerEvent('click',{pointerType:'touch',bubbles:true}))");await d.wait(until.elementLocated(By.css('.qty-sheet app-finish-counter button')),5000);await sleep(400);}},

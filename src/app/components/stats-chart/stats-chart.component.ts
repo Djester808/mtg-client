@@ -8,12 +8,11 @@ import {
   OnChanges,
   OnDestroy,
   inject,
-  signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PieChartComponent, PieSlice } from './pie-chart.component';
 import { ChartType } from '../chart-type-toggle/chart-type-toggle.component';
-import { markText } from './chart-mark';
+import { openMark, markText } from './chart-mark';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 
 export interface ChartEntry {
@@ -52,7 +51,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   @Input() insights = false;
   @Input() copies?: number;
   marks: ReturnType<typeof markText>[] = [];
-  readonly active = signal<string | null>(null);
+  readonly active = openMark<string>();
   max = 1;
   pieSlices: PieSlice[] = [];
 
@@ -169,7 +168,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   }
 
   color(i: number, override?: string): string {
-    if (this.insights) return 'var(--chart-bar)';
+    if (this.insights) return override ?? 'var(--chart-bar)';
     return override ?? this.PALETTE[i % this.PALETTE.length];
   }
 

@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, Input, signal } from '@angular/core';
-import { markText, shortCount } from './chart-mark';
+import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { openMark, markText, shortCount } from './chart-mark';
 
 export interface PieSlice {
   label: string;
@@ -36,7 +36,7 @@ export class PieChartComponent {
   @Input() unit = '';
   total = '';
   rows: ReturnType<typeof arcs> = [];
-  readonly active = signal<string | null>(null);
+  readonly active = openMark<string>();
   @Input() set slices(slices: PieSlice[]) {
     const total = slices.reduce((sum, s) => sum + s.value, 0);
     this.total = shortCount(total);
