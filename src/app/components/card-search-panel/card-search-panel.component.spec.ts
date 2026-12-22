@@ -1163,6 +1163,31 @@ describe('CardSearchPanelComponent — set menu open', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('All Sets toggles its list on a second click and closes outside', fakeAsync(() => {
+    initComponent(fixture);
+    const host: HTMLElement = fixture.nativeElement;
+    const button = host.querySelector<HTMLButtonElement>('.set-trigger')!;
+    const check = (open: boolean) => {
+      fixture.detectChanges();
+      const list = host.querySelector('.set-dropdown');
+      expect(button.getAttribute('aria-expanded')).toBe(String(open));
+      expect(!!list).toBe(open);
+      expect(button.getAttribute('aria-controls')).toBe(open ? list!.id : null);
+      if (open) expect(list!.id).toBeTruthy();
+    };
+    check(false);
+    button.focus();
+    button.click();
+    check(true);
+    expect(component.setDropMax).not.toBeNull();
+    button.click();
+    check(false);
+    button.click();
+    check(true);
+    document.body.click();
+    check(false);
+  }));
+
   it('opening the menu records a height cap instead of leaving it unbounded', fakeAsync(() => {
     initComponent(fixture);
 

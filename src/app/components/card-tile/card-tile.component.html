@@ -13,7 +13,7 @@
   <button
     class="ct-flip"
     *ngIf="hasBack"
-    [class.is-flipped]="flipped"
+    [attr.aria-pressed]="flipped"
     (click)="onFlip($event)"
     title="Flip card"
   >

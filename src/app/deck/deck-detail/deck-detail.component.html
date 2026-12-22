@@ -864,7 +864,7 @@
                     <button
                       class="ct-flip"
                       *ngIf="tileHasBack(card)"
-                      [class.is-flipped]="flippedCardIds.has(card.id)"
+                      [attr.aria-pressed]="flippedCardIds.has(card.id)"
                       (click)="toggleTileFlip(card.id, card, $event)"
                       title="Flip"
                     >

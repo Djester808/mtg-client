@@ -72,7 +72,7 @@ test('quick controls never cover the name line, and no count cuts off', async ({
     // A tap on Flip flips the card; it does not also open the tile's quantity sheet.
     const flip = tile.getByTitle('Flip card');
     await flip.tap();
-    await expect(flip).toHaveClass(/is-flipped/);
+    await expect(flip).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.qty-sheet-details')).toBeHidden();
     noUnansweredApi(api);
     return;
@@ -201,7 +201,7 @@ test('real clicks write the count they were clicked for at every zoom, and selec
   await page.mouse.move(box.x + box.width / 2, box.y + box.height - 12);
   await settle(page);
   await click(page, flip);
-  await expect(flip).toHaveClass(/is-flipped/);
+  await expect(flip).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('app-card-modal')).toHaveCount(0);
 
   await page.locator('.collection-select').click();

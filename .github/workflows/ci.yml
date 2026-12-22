@@ -80,6 +80,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node tools/check-no-color-mix.js
 
+      - name: Shared open and pressed states
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/check-open-state.js
+
       # Lists every ellipsis noCutText is told to pass, with its reason (MtgEngine#687).
       - name: data-may-truncate reasons
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

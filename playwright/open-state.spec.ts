@@ -42,6 +42,7 @@ async function measure(button: Locator) {
       : (b.querySelector('.fx-toggle-pill, .chip-dfc-glyph') ?? b);
     const disc = b.closest('app-collection-filters :is([data-chips="colors"], [data-chips="cmc"])');
     const s = getComputedStyle(face, disc ? '::after' : null);
+    const caret = b.querySelector('.cp-check-caret, .set-trigger-arrow');
     const bar = b.closest('.fc-bar');
     const label = b.querySelector('.ctl-toggle-label > span');
     const glyph = label?.querySelector('i');
@@ -94,6 +95,11 @@ async function measure(button: Locator) {
       edge: s.borderTopColor,
       ink: s.color,
       shadow: s.boxShadow,
+      radius: s.borderRadius,
+      flip: b.matches('.ct-flip, .modal-flip-btn, .card-flip-btn, .result-flip-btn'),
+      chosenSet: !!b.querySelector('.set-trigger-code'),
+      rarity: b.matches('.rarity-badge'),
+      outer: !disc && b.matches('.color-chip'),
       disc: disc && {
         kind: disc.getAttribute('data-chips'),
         width: s.borderTopWidth,
@@ -112,8 +118,8 @@ async function measure(button: Locator) {
       scrollers,
       clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1,
       hovered: b.matches(':hover'),
-      caret: b.querySelector('.cp-check-caret')
-        ? new DOMMatrix(getComputedStyle(b.querySelector('.cp-check-caret')!).transform).a < 0
+      caret: caret
+        ? new DOMMatrix(getComputedStyle(caret).transform).a < 0
           ? 'up'
           : 'down'
         : null,
@@ -141,15 +147,24 @@ async function hoverOpen(page: Page, button: Locator) {
 // Use the kit's contrast calculation for both the label and a sample of
 // the visible edge against the surface around the button.
 async function contrast(page: Page, look: Look) {
-  await page.evaluate((color) => {
-    const b = document.querySelector('[data-open-probe]')!;
-    const sample = document.createElement('span');
-    sample.id = 'edge-sample';
-    sample.textContent = 'I';
-    sample.style.cssText =
-      'position:fixed;left:0;top:0;font-size:12px;pointer-events:none;color:' + color;
-    b.parentElement!.append(sample);
-  }, look.edge);
+  await page.evaluate(
+    ({ color, flip }) => {
+      const b = document.querySelector('[data-open-probe]')!;
+      const sample = document.createElement('span');
+      sample.id = 'edge-sample';
+      sample.textContent = 'I';
+      sample.style.cssText =
+        'position:fixed;left:0;top:0;font-size:12px;pointer-events:none;color:' + color;
+      // Flip sits over art. Measure against the actual opaque button, including its tint.
+      if (flip) {
+        const s = getComputedStyle(b);
+        sample.style.backgroundColor = s.backgroundColor;
+        sample.style.backgroundImage = s.backgroundImage;
+      }
+      b.parentElement!.append(sample);
+    },
+    { color: look.edge, flip: look.flip },
+  );
   const pictures = look.bar ? [{ host: '.card-tile', layer: '.ct-art', grey: 255 }] : [];
   const border = await readInk(page, '#edge-sample', { pictures });
   // readInk follows element backgrounds. Sample the digit over its actual disc instead.
@@ -166,6 +181,16 @@ async function contrast(page: Page, look: Look) {
   await page.locator('#edge-sample').evaluate((e) => e.remove());
   expect.soft([...border.unread, ...label.unread]).toEqual([]);
   expect.soft(border.inks[0]?.ratio).toBeGreaterThanOrEqual(3);
+  if (look.chosenSet) {
+    for (const part of ['set-trigger-code', 'set-trigger-name'])
+      expect
+        .soft(
+          label.inks.some((ink) => ink.what.includes(part)),
+          part,
+        )
+        .toBe(true);
+  }
+  if (look.rarity || look.flip) expect.soft(label.inks.length).toBeGreaterThan(0);
   if (mana) expect.soft(label.inks).toHaveLength(1);
   if (look.bar) {
     const measured = label.inks.map((ink) => ink.what).join(' ');
@@ -223,7 +248,12 @@ function checkLayout(
   // name and the value eye follow text that expands or collapses before them.
   if (name !== 'Build') {
     if (!docks) expect.soft(open.scrollers, name).toEqual(closed.scrollers);
-    if (docks || name === 'Value' || name === 'name' || name.endsWith('-empty'))
+    if (name === 'charts') {
+      // Extra charts are inserted above their full-width disclosure.
+      expect
+        .soft([open.box[0], ...open.box.slice(2)])
+        .toEqual([closed.box[0], ...closed.box.slice(2)]);
+    } else if (docks || name === 'Value' || name === 'name' || name.endsWith('-empty'))
       expect.soft(open.box.slice(2), name).toEqual(closed.box.slice(2));
     else expect.soft(open.box, name).toEqual(closed.box);
   }
@@ -255,6 +285,26 @@ async function check(button: Locator, name: string, docks = false) {
   await page.mouse.move(1, 1);
   await button.evaluate((b) => b.setAttribute('data-open-probe', ''));
   const open = await measure(button);
+  const tokens = await button.evaluate((b) => {
+    const probe = b.appendChild(document.createElement('span'));
+    probe.style.cssText =
+      'position:absolute;pointer-events:none;border-radius:var(--ctl-radius);color:var(--accent);background-color:var(--bg-void);border-color:var(--accent-hover);background-image:linear-gradient(var(--accent-12), var(--accent-12))';
+    const s = getComputedStyle(probe);
+    const values = {
+      radius: s.borderRadius,
+      accent: s.color,
+      dark: s.backgroundColor,
+      hover: s.borderTopColor,
+      wash: s.backgroundImage,
+    };
+    probe.remove();
+    return values;
+  });
+  if (['Keep', 'binders', 'decks'].includes(name)) expect.soft(open.radius).toBe(tokens.radius);
+  if (name === 'grid') {
+    expect.soft(open.fill).toBe(tokens.accent + ' none');
+    await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  }
   if (!forced) await contrast(page, open);
   await capture(page, file + '-open');
   const session = mouse ? await hoverOpen(page, button) : undefined;
@@ -267,6 +317,25 @@ async function check(button: Locator, name: string, docks = false) {
     .attach(file, { contentType: 'application/json', body: JSON.stringify(states, null, 2) });
   checkLayout(name, docks, states);
   for (const active of mouse ? [open, openHover] : [open]) {
+    if (active.rarity) {
+      expect
+        .soft(active.fill)
+        .toBe(active === open ? closed.fill : closed.fill.replace('none', tokens.wash));
+      expect.soft(active.ink).toBe(closed.ink);
+      expect.soft(active.edge).toBe(tokens.accent);
+      expect
+        .soft(active.shadow)
+        .toBe(tokens.accent + ' 0px 0px 0px 2px inset, ' + tokens.dark + ' 0px 0px 0px 3px inset');
+      for (const off of [closed, hover]) {
+        expect.soft(active.edge).not.toBe(off.edge);
+        expect.soft(active.shadow).not.toBe(off.shadow);
+      }
+      continue;
+    }
+    if (active.flip)
+      expect.soft(active.fill.startsWith(tokens.dark + ' linear-gradient(')).toBe(true);
+    if (name === 'grid' && active === openHover && mouse)
+      expect.soft(active.fill).toBe(tokens.hover + ' none');
     expect.soft(active.fill, name + ' vs closed').not.toBe(closed.fill);
     if (mouse) expect.soft(active.fill, name + ' vs hovered').not.toBe(hover.fill);
     if (active.disc) {
@@ -274,10 +343,17 @@ async function check(button: Locator, name: string, docks = false) {
       expect.soft(active.disc.target).toBe('rgba(0, 0, 0, 0)');
       expect.soft(active.disc.image).toBe('none');
       expect.soft(active.disc.shadow).toBe('none');
+    } else if (active.outer) {
+      expect.soft(active.edge).toBe(tokens.accent);
+      expect.soft(active.shadow).toBe(tokens.accent + ' 0px 0px 0px 1px');
     } else if (!forced) {
       expect.soft(active.shadow, name + ' stronger edge').toContain('inset');
       expect.soft(active.shadow, name + ' edge colour').toContain(active.edge);
       expect.soft(active.shadow).not.toBe(closed.shadow);
+    }
+    if (name === 'set-list') {
+      expect.soft(active.caret).toBe('up');
+      expect.soft(closed.caret).toBe('down');
     }
     if (['Singleton', 'Identity', 'Legality'].includes(name)) {
       expect.soft(active.ink).toBe(closed.ink);
@@ -289,6 +365,7 @@ async function check(button: Locator, name: string, docks = false) {
   await session?.detach();
   await button.evaluate((b) => b.removeAttribute('data-open-probe'));
   await noHorizontalScroll(page, name);
+  return open;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -361,7 +438,6 @@ test.describe('mouse including folded layouts', () => {
     Set: '.set-field .asm-btn',
     Type: '.text-chip',
     Color: '.color-chip',
-    Rarity: '.rarity-badge',
     Mana: '[data-chips="cmc"] button',
   })) {
     test('binder filter ' + name, async ({ page, context }) => {
@@ -408,6 +484,146 @@ test.describe('mouse including folded layouts', () => {
         );
       });
   }
+  for (const width of [375, 1280]) {
+    test('forum format ' + width, async ({ page, context }) => {
+      if (width === 375) await phone(page);
+      await openRoute(page, context, ROUTES.find((r) => r.id === 'forum')!);
+      if (width === 375) await page.locator('.ff-menu-btn').click();
+      const group = page.getByRole('group', { name: 'Format', exact: true });
+      await check(group.locator('.ff-chip').first(), 'format');
+    });
+  }
+
+  for (const rarity of ['common', 'uncommon', 'rare', 'mythic']) {
+    test('binder filter Rarity ' + rarity, async ({ page, context }) => {
+      await openScreen(page, context, 'binder');
+      const dialog = await openDialog(page, 'Filters');
+      const chip = dialog.locator('.rarity-' + rarity);
+      await check(chip, 'Rarity');
+      await page.emulateMedia({ forcedColors: 'active' });
+      const pair = await page.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement('span'));
+        probe.style.cssText = 'forced-color-adjust:none;background:Highlight;color:HighlightText';
+        const style = getComputedStyle(probe);
+        const colors = { fill: style.backgroundColor + ' none', ink: style.color };
+        probe.remove();
+        return colors;
+      });
+      expect(await measure(chip)).toMatchObject({ ...pair, shadow: 'none' });
+    });
+  }
+
+  for (const host of ['home', 'Add cards panel']) {
+    for (const kind of ['Set', 'chosen Set', 'Color', 'Rarity']) {
+      if (host !== 'home' && kind === 'Rarity') continue;
+      test(host + ' ' + kind, async ({ page, context }) => {
+        // At phone width the panel's Set button leaves a chosen set's name no room, so its
+        // ink is measured at the project's own width.
+        if (host === 'home' || kind !== 'chosen Set') await phone(page);
+        await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [] }));
+        if (host === 'home') await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
+        else {
+          await openScreen(page, context, 'binder');
+          await page.locator(binder.Add).click();
+        }
+        const scope = page.locator(host === 'home' ? 'app-home' : 'app-card-search-panel.is-open');
+        await expect(scope).toBeVisible();
+        const toggle = scope.locator('.fx-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        await settleLayout(page);
+        if (kind === 'Color') {
+          const chips = scope.locator('.color-chip');
+          const first = chips.first();
+          const second = chips.nth(1);
+          const before = (await measure(second)).box;
+          const open = await check(first, 'Color');
+          await second.click();
+          await page.mouse.move(1, 1);
+          const next = await measure(second);
+          const selected = await measure(first);
+          await expect(first).toHaveAttribute('aria-pressed', 'true');
+          await expect(second).toHaveAttribute('aria-pressed', 'true');
+          expect(next.shadow).toBe(open.shadow);
+          expect(selected.shadow).toBe(open.shadow);
+          expect(selected.box).toEqual(open.box);
+          expect(next.box).toEqual(before);
+          const a = (await first.boundingBox())!;
+          const b = (await second.boundingBox())!;
+          expect(b.x - a.x - a.width).toBeGreaterThanOrEqual(2);
+          return;
+        }
+        if (kind === 'Rarity') {
+          await check(scope.locator('.rarity-common'), 'Rarity');
+          return;
+        }
+        const trigger = scope.locator('.set-trigger');
+        if (kind === 'chosen Set') {
+          await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+          await trigger.click();
+          await scope.locator('.set-option').first().click();
+          await expect(trigger.locator('.set-trigger-code')).toHaveText('UND');
+          await expect(trigger.locator('.set-trigger-name')).toHaveText('Unsanctioned');
+        }
+        await check(trigger, 'set-list');
+        await expect(trigger).toBeFocused();
+        await expect(scope.locator('.set-dropdown')).toBeVisible();
+        await trigger.press('Space');
+        await expect(trigger).toBeFocused();
+        await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        await expect(scope.locator('.set-dropdown')).toHaveCount(0);
+      });
+    }
+  }
+
+  test('Show all charts at 375', async ({ page, context }) => {
+    await phone(page);
+    const insights = ['Mana curve', 'Types', 'Sets', 'Rarity'].map((title, i) => ({
+      title,
+      points: [{ label: ['1', 'Creature', 'UND', 'Rare'][i], value: 1 }],
+    }));
+    await page.route('**/api/collections/*/query', (r) =>
+      r.fulfill({ json: { ...collection, pageData: { ...collection.pageData, insights } } }),
+    );
+    await openScreen(page, context, 'binder');
+    await page.locator(binder.Insights).click();
+    const panel = page.getByRole('region', { name: 'Collection insights' });
+    const more = panel.locator(':scope > button');
+    await expect(more).toHaveText(/Show all charts/);
+    await check(more, 'charts');
+    await expect(more).toHaveText(/Show fewer charts/);
+    await expect(panel.getByRole('heading', { name: 'Types' })).toBeVisible();
+  });
+
+  test('modal flip', async ({ page, context }) => {
+    await routeFixtures(page);
+    await openFirstCard(page, context, 'collection', (own) => [
+      { ...own, imageUriNormalBack: deck.cards[0].cardDetails.imageUriNormal },
+    ]);
+    await check(page.locator('.modal-flip-btn'), 'modal flip');
+  });
+
+  test('tile flip', async ({ page, context }) => {
+    await openScreen(page, context, 'binder', { worstCase: true });
+    const tile = page
+      .locator('.card-tile')
+      .filter({ has: page.locator('.ct-flip') })
+      .first();
+    // A small tile hides Flip at rest, so focus the card: that keeps Flip raised with the
+    // strip while the pointer leaves.
+    await tile.locator('.card-open').focus();
+    await check(tile.locator('.ct-flip'), 'tile flip');
+  });
+
+  test('search result flip', async ({ page, context }) => {
+    const [front, back] = deck.cards;
+    const card = { ...front.cardDetails, imageUriNormalBack: back.cardDetails.imageUriNormal };
+    await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [card] }));
+    await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
+    await page.locator('app-home .search-input').fill(card.name);
+    await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+    await check(page.locator('.card-flip-btn'), 'search flip');
+  });
+
   test('home filter sections', async ({ page, context }) => {
     await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
     await phone(page);
@@ -464,7 +680,18 @@ test.describe('mouse including folded layouts', () => {
         await view.getByRole('button', { name: 'Done' }).click();
       }
       await page.locator('.collection-select').click();
-      await check(page.locator(mode === 'grid' ? '.tile-select' : '.col-text-row').first(), mode);
+      const selected = await check(
+        page.locator(mode === 'grid' ? '.tile-select' : '.col-text-row').first(),
+        mode,
+      );
+      if (mode === 'grid') {
+        const view = await openDialog(page, 'View');
+        await view.getByRole('radio', { name: 'Text' }).click();
+        await view.getByRole('button', { name: 'Done' }).click();
+        const tick = page.locator('.col-text-row[aria-pressed="true"] .col-text-check');
+        await expect(tick).toBeVisible();
+        expect((await measure(tick)).fill).toBe(selected.fill);
+      }
     });
 
   test('binder Build moves to the list and stays pressed', async ({ page, context }) => {

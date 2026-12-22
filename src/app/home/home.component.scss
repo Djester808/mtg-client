@@ -737,10 +737,6 @@ app-search-clear {
     border-color 0.15s;
   z-index: layers.local(5);
 
-  &.is-flipped {
-    color: var(--accent-text);
-    border-color: var(--gold);
-  }
   &:hover {
     border-color: var(--gold);
     color: var(--accent-text);

@@ -1446,7 +1446,7 @@ app-card-grid-filters.ctl-panel {
 
   // Rarity: the shipped ink and fill at full strength instead of 55 % opacity, with the ink as
   // the edge, so an unselected letter reads at 4.98–5.86:1 on its fill and the edge at
-  // 5.86–8.70:1 on the panel. Pressed uses the shared button state.
+  // 5.86–8.70:1 on the panel. Pressed keeps the rarity colours inside the shared accent ring.
   app-filter-chips .chip-row .rarity-badge {
     opacity: 1;
     border-color: var(--rarity-ink);
@@ -2418,10 +2418,6 @@ app-card-search-panel {
       color 0.15s,
       border-color 0.15s;
     z-index: layers.local(2);
-    &.is-flipped {
-      color: var(--accent-text);
-      border-color: var(--gold);
-    }
     &:hover {
       border-color: var(--gold);
       color: var(--accent-text);
@@ -6519,10 +6515,6 @@ app-deck-detail {
     color 0.15s,
     border-color 0.15s;
 
-  &.is-flipped {
-    color: var(--accent-text);
-    border-color: var(--gold);
-  }
   &:hover {
     border-color: var(--gold);
     color: var(--accent-text);

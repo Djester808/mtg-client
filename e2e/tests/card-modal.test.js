@@ -238,13 +238,11 @@ describe('Card Modal — Content, Carousel, Legalities, Flip, Resize', () => {
     if (!hasFlip) return;
 
     const btn = await driver.findElement(By.css('.modal-flip-btn'));
-    const before = await btn.getAttribute('class');
+    const before = await btn.getAttribute('aria-pressed');
+    expect(before).toMatch(/^(true|false)$/);
     await btn.click();
     await driver.sleep(300);
-    const after = await btn.getAttribute('class');
-    // The is-flipped class should be toggled
-    const wasFlipped = before.includes('is-flipped');
-    expect(after.includes('is-flipped')).toBe(!wasFlipped);
+    expect(await btn.getAttribute('aria-pressed')).toBe(before === 'true' ? 'false' : 'true');
   });
 
   // ── Close modal ───────────────────────────────────────────────────────────────

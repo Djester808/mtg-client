@@ -172,6 +172,11 @@
 /// primary variants regardless of Angular's style injection order. Only paint
 /// is important. The inset stroke also marks borderless buttons without reflow.
 @mixin ctl-open-states {
+  // Keep the corners of these borderless controls the same in both states.
+  button:is(.rf-keep, .menu-btn) {
+    border-radius: var(--ctl-radius);
+  }
+
   button:is([aria-expanded='true'], [aria-pressed='true']) {
     --open-tint: var(--accent-20);
     --open-edge: var(--accent);
@@ -196,11 +201,13 @@
       }
     }
 
-    > :is(.format-caret, .cp-check-caret) {
+    > :is(.format-caret, .cp-check-caret, .set-trigger-arrow) {
       transform: rotate(180deg);
     }
 
     // Dim secondary ink is too faint on the stronger hover tint.
+    > .set-trigger-arrow,
+    > .set-trigger-text > :is(.set-trigger-code, .set-trigger-name, .set-trigger-placeholder),
     > .asm-label,
     > .col-text-qty,
     > .account-caret {
@@ -215,8 +222,40 @@
       }
     }
 
+    // Separate the accent from the rarity fill with a dark hairline.
+    &.rarity-badge {
+      --open-surface: var(--rarity-fill);
+      --open-ink: var(--rarity-ink);
+      --open-shadow: inset 0 0 0 2px var(--open-edge), inset 0 0 0 3px var(--bg-void);
+
+      @include can-hover {
+        &:hover:not(:disabled):not([aria-disabled='true']) {
+          // Mythic ink falls below 4.5:1 at 20%.
+          --open-surface: linear-gradient(var(--accent-12), var(--accent-12)) var(--rarity-fill);
+        }
+      }
+    }
+
+    // The mana symbol fills the inside edge on a phone.
+    &.color-chip {
+      --open-shadow: 0 0 0 1px var(--open-edge);
+    }
+
     // Paint the small face, never the transparent touch area over the picture.
-    &.tile-select > i,
+    &.tile-select {
+      > i {
+        --open-surface: var(--accent);
+      }
+
+      @include can-hover {
+        &:hover:not(:disabled):not([aria-disabled='true']) > i {
+          --open-surface: var(--accent-hover);
+        }
+      }
+    }
+
+    // Keep the card art out of the flip button's tint.
+    &:is(.ct-flip, .card-flip-btn, .modal-flip-btn, .result-flip-btn),
     &.chip-dfc-badge > .chip-dfc-glyph {
       --open-surface: linear-gradient(var(--open-tint), var(--open-tint)) var(--bg-void);
     }
@@ -239,7 +278,7 @@
       background: var(--open-surface, var(--open-tint)) !important;
       border-color: var(--open-edge) !important;
       color: var(--open-ink) !important;
-      box-shadow: inset 0 0 0 2px var(--open-edge) !important;
+      box-shadow: var(--open-shadow, inset 0 0 0 2px var(--open-edge)) !important;
 
       @include ctl-chosen-forced('!important');
       @media (forced-colors: active) {

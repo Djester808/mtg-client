@@ -90,6 +90,8 @@ export abstract class CardSearchBase {
   // ---- Set dropdown ----
   allSets: SetSummaryDto[] = [];
   setQuery = '';
+  private static nextSetDropId = 0;
+  readonly setDropId = 'set-dropdown-' + CardSearchBase.nextSetDropId++;
   setDropOpen = false;
 
   // ---- Filter option lists shared verbatim (colorOptions/rarityOptions differ per view) ----
@@ -192,6 +194,11 @@ export abstract class CardSearchBase {
   selectSet(code: string): void {
     this.activeSet = this.activeSet === code ? null : code;
     this.filterChange$.next();
+  }
+
+  toggleSetDrop(): void {
+    if (this.setDropOpen) this.setDropOpen = false;
+    else this.openSetDrop();
   }
 
   openSetDrop(): void {
