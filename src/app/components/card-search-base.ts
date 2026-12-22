@@ -91,6 +91,7 @@ export abstract class CardSearchBase {
   allSets: SetSummaryDto[] = [];
   setQuery = '';
   private static nextSetDropId = 0;
+  // mutation-gate equivalent `CardSearchBase.nextSetDropId--`: Counting either way keeps each list ID unique.
   readonly setDropId = 'set-dropdown-' + CardSearchBase.nextSetDropId++;
   setDropOpen = false;
 
