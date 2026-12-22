@@ -93,7 +93,14 @@
 
       <!-- Set dropdown -->
       <div class="set-dropdown-wrap">
-        <button class="set-trigger" [class.is-active]="activeSet" (click)="openSetDrop()">
+        <button
+          type="button"
+          class="set-trigger"
+          [class.is-active]="activeSet"
+          [attr.aria-expanded]="setDropOpen"
+          [attr.aria-controls]="setDropOpen ? setDropId : null"
+          (click)="toggleSetDrop()"
+        >
           <span class="set-trigger-text">
             <ng-container *ngIf="activeSet">
               <span class="set-trigger-code">{{ activeSet.toUpperCase() }}</span>
@@ -112,7 +119,7 @@
           <i class="bi bi-x"></i>
         </button>
 
-        <div class="set-dropdown" *ngIf="setDropOpen">
+        <div class="set-dropdown" [id]="setDropId" *ngIf="setDropOpen">
           <div class="set-search-wrap">
             <input
               class="set-search-input"
@@ -195,7 +202,7 @@
         <button
           *ngIf="card.imageUriNormalBack"
           class="card-flip-btn"
-          [class.is-flipped]="flippedIds.has(card.cardId)"
+          [attr.aria-pressed]="flippedIds.has(card.cardId)"
           (click)="toggleFlip(card, $event)"
           title="Flip card"
         >

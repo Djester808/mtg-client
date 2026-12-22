@@ -76,13 +76,17 @@
           [attr.aria-expanded]="showSearchPanel"
           (click)="toggleSearchPanel()"
         >
-          <i
-            class="bi"
-            [class.bi-x]="showSearchPanel"
-            [class.bi-plus]="!showSearchPanel"
-            aria-hidden="true"
-          ></i>
-          {{ showSearchPanel ? 'Close' : 'Add cards' }}
+          <span class="ctl-toggle-label with-icon" data-reserve="Add cards">
+            <span>
+              <i
+                class="bi"
+                [class.bi-x]="showSearchPanel"
+                [class.bi-plus]="!showSearchPanel"
+                aria-hidden="true"
+              ></i>
+              <span>{{ showSearchPanel ? 'Close' : 'Add cards' }}</span>
+            </span>
+          </span>
         </button>
       </app-collection-tools>
     </ng-container>
@@ -164,7 +168,12 @@
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         <p class="empty-title">No cards yet</p>
         <p class="empty-sub">Click "Add cards" to search and add cards to your collection.</p>
-        <button class="add-btn-primary" appNeedsConnection (click)="toggleSearchPanel()">
+        <button
+          class="add-btn-primary"
+          appNeedsConnection
+          [attr.aria-expanded]="showSearchPanel"
+          (click)="toggleSearchPanel()"
+        >
           + Add cards
         </button>
       </div>

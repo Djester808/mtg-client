@@ -75,12 +75,13 @@
         <div class="ff-sep"></div>
 
         <!-- Format -->
-        <div class="ff-group ff-formats">
-          <span class="ff-label">Format</span>
+        <div class="ff-group ff-formats" role="group" aria-label="Format">
+          <span class="ff-label" aria-hidden="true">Format</span>
           <button
+            type="button"
             class="ff-chip"
             *ngFor="let f of formatOptions"
-            [class.is-active]="selectedFormats.has(f)"
+            [attr.aria-pressed]="selectedFormats.has(f)"
             [title]="'Filter by ' + f + ' format'"
             (click)="toggleFormat(f)"
           >

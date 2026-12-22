@@ -296,13 +296,6 @@ $text-body: 15px;
     box-shadow: 0 4px 16px $shadow;
     transform: translateY(-1px);
   }
-
-  // Toggled open ("Close"): the button steps back so the panel reads as the action.
-  &.is-active {
-    background: var(--bg-raised);
-    color: var(--text-secondary);
-    border: 1px solid var(--border-subtle);
-  }
 }
 
 // ---- The room a search glyph takes (MtgEngine#549) ---------------------------------

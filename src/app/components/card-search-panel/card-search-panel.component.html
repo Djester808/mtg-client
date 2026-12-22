@@ -114,7 +114,14 @@
     <div class="filter-group filter-group-set" facetTrail>
       <span class="filter-label">Set</span>
       <div class="set-dropdown-wrap">
-        <button class="set-trigger" [class.is-active]="activeSet" (click)="openSetDrop()">
+        <button
+          type="button"
+          class="set-trigger"
+          [class.is-active]="activeSet"
+          [attr.aria-expanded]="setDropOpen"
+          [attr.aria-controls]="setDropOpen ? setDropId : null"
+          (click)="toggleSetDrop()"
+        >
           <span class="set-trigger-text">
             <ng-container *ngIf="activeSet">
               <app-set-icon [setCode]="activeSet" [setName]="activeSetName"></app-set-icon>
@@ -136,6 +143,7 @@
 
         <div
           class="set-dropdown"
+          [id]="setDropId"
           *ngIf="setDropOpen"
           [class.is-up]="setDropUp"
           [style.maxHeight.px]="setDropMax"
@@ -286,7 +294,7 @@
             <button
               *ngIf="card.imageUriNormalBack"
               class="result-flip-btn tile-flip-btn"
-              [class.is-flipped]="flippedIds.has(card.oracleId)"
+              [attr.aria-pressed]="flippedIds.has(card.oracleId)"
               (click)="toggleFlip(card.oracleId, $event)"
               title="Flip card"
             >
@@ -341,7 +349,7 @@
             <button
               *ngIf="card.imageUriNormalBack"
               class="result-flip-btn"
-              [class.is-flipped]="flippedIds.has(card.oracleId)"
+              [attr.aria-pressed]="flippedIds.has(card.oracleId)"
               (click)="toggleFlip(card.oracleId, $event)"
               title="Flip card"
             >

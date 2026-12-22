@@ -96,7 +96,7 @@
         <button
           class="modal-flip-btn"
           *ngIf="hasBack"
-          [class.is-flipped]="flipped"
+          [attr.aria-pressed]="flipped"
           (click)="toggleFlip()"
           title="Flip card"
         >

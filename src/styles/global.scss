@@ -168,6 +168,7 @@
   --accent-hover: #9800ba;
   --ctl-font-size: 13px;
   --ctl-font-weight: 600;
+  --ctl-icon-gap: 6px;
   --ctl-pad-x: 12px;
   // Chips in a row of many (the filter panel's sort, type and CMC chips).
   --ctl-pad-x-tight: 6px;
@@ -598,6 +599,54 @@ body.is-dragging-card * {
  * menus for autocomplete. Components position the menu; this is just the look.
  */
 @include ctl-keyframes;
+@include ctl-open-states;
+
+// A toggle can change its wording without moving the controls beside it.
+// Both labels share a row. Only the current one is read.
+.ctl-toggle-label {
+  display: inline-grid;
+  place-items: center;
+
+  > span,
+  &::before {
+    grid-area: 1 / 1;
+  }
+
+  &::before {
+    content: attr(data-reserve);
+    visibility: hidden;
+  }
+
+  // Reserve one glyph and the button's gap beside the longer wording. Let the
+  // button's text-align position the current label across that whole area.
+  &.with-icon {
+    grid-template-columns: 1em auto;
+    column-gap: inherit;
+
+    &::before {
+      grid-column: 2;
+    }
+
+    > span {
+      grid-column: 1 / -1;
+      justify-self: stretch;
+
+      // Keep the glyph inline with its neighbouring word when the label wraps.
+      > i::before {
+        display: inline;
+        letter-spacing: normal;
+      }
+
+      > i:first-child {
+        margin-inline-end: var(--ctl-icon-gap);
+      }
+
+      > i:last-child {
+        margin-inline-start: var(--ctl-icon-gap);
+      }
+    }
+  }
+}
 
 // Layers for elements whose own styles cannot read _layers.scss: the skip link is styled in
 // app.component.ts's plain-CSS `styles`, and the two ghosts are made in TypeScript.
@@ -1409,17 +1458,11 @@ app-card-grid-filters.ctl-panel {
 
   // Rarity: the shipped ink and fill at full strength instead of 55 % opacity, with the ink as
   // the edge, so an unselected letter reads at 4.98–5.86:1 on its fill and the edge at
-  // 5.86–8.70:1 on the panel. Selected inverts: the ink becomes the fill, the letter the panel.
+  // 5.86–8.70:1 on the panel. Pressed keeps the rarity colours inside the shared accent ring.
   app-filter-chips .chip-row .rarity-badge {
     opacity: 1;
     border-color: var(--rarity-ink);
     box-shadow: none;
-
-    &.is-active {
-      background: var(--rarity-ink);
-      border-color: var(--rarity-ink);
-      color: var(--bg-surface);
-    }
   }
 
   app-collection-filters {
@@ -1496,6 +1539,16 @@ app-card-grid-filters.ctl-panel {
         &:focus-visible {
           outline: 2px solid var(--focus);
           outline-offset: calc(2px - var(--round-inset));
+        }
+
+        @media (forced-colors: active) {
+          &.is-active {
+            forced-color-adjust: none;
+            --accent: Highlight;
+            --bg-hover: Highlight;
+            --on-accent: HighlightText;
+            --focus: CanvasText;
+          }
         }
 
         @include can-hover {
@@ -2377,10 +2430,6 @@ app-card-search-panel {
       color 0.15s,
       border-color 0.15s;
     z-index: layers.local(2);
-    &.is-flipped {
-      color: var(--accent-text);
-      border-color: var(--gold);
-    }
     &:hover {
       border-color: var(--gold);
       color: var(--accent-text);
@@ -2892,32 +2941,12 @@ app-deck-detail {
       background: var(--bg-raised);
     }
 
-    &.is-active {
-      color: #a78bfa;
-      border-color: rgba(167, 139, 250, 0.3);
-      background: rgba(167, 139, 250, 0.1);
+    &.tool-btn--mana:hover:not(.is-active) {
+      color: #60a5fa;
     }
 
-    &.tool-btn--mana {
-      &.is-active {
-        color: #60a5fa;
-        border-color: rgba(96, 165, 250, 0.3);
-        background: rgba(96, 165, 250, 0.1);
-      }
-      &:hover:not(.is-active) {
-        color: #60a5fa;
-      }
-    }
-
-    &.tool-btn--suggest {
-      &.is-active {
-        color: var(--accent-text);
-        border-color: rgba(184, 0, 224, 0.3);
-        background: rgba(184, 0, 224, 0.1);
-      }
-      &:hover:not(.is-active) {
-        color: var(--accent-text);
-      }
+    &.tool-btn--suggest:hover:not(.is-active) {
+      color: var(--accent-text);
     }
   }
 
@@ -5300,6 +5329,7 @@ app-deck-detail {
 
   // Sits at the right edge of the validation chips row.
   .vbar-add-btn {
+    column-gap: var(--ctl-icon-gap);
     padding: 7px 14px;
     margin-left: auto;
     flex-shrink: 0;
@@ -5724,19 +5754,22 @@ app-deck-detail {
       background: rgba(248, 113, 113, 0.06);
     }
     &.bad-singleton {
-      color: #f97316;
+      --check-ink: #f97316;
+      color: var(--check-ink);
       border-color: rgba(249, 115, 22, 0.35);
       background: rgba(249, 115, 22, 0.08);
       cursor: help;
     }
     &.bad-color-id {
-      color: #818cf8;
+      --check-ink: #818cf8;
+      color: var(--check-ink);
       border-color: rgba(129, 140, 248, 0.3);
       background: rgba(129, 140, 248, 0.06);
       cursor: help;
     }
     &.bad-banned {
-      color: #dc2626;
+      --check-ink: var(--danger-text);
+      color: var(--check-ink);
       border-color: rgba(220, 38, 38, 0.4);
       background: rgba(220, 38, 38, 0.1);
       cursor: help;
@@ -5823,8 +5856,7 @@ app-deck-detail {
       min-height: $tap-min;
     }
 
-    &:hover,
-    &.is-open {
+    &:hover {
       filter: brightness(1.25);
     }
 
@@ -6063,12 +6095,8 @@ app-deck-detail {
     }
   }
 
-  .cp-check.clickable:hover {
+  .cp-check.clickable:hover:not([aria-expanded='true']) {
     filter: brightness(1.2);
-  }
-
-  .cp-check.is-open {
-    filter: brightness(1.3);
   }
 
   .bracket-info-panel {
@@ -6499,10 +6527,6 @@ app-deck-detail {
     color 0.15s,
     border-color 0.15s;
 
-  &.is-flipped {
-    color: var(--accent-text);
-    border-color: var(--gold);
-  }
   &:hover {
     border-color: var(--gold);
     color: var(--accent-text);

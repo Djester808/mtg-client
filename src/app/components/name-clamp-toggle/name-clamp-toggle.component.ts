@@ -16,13 +16,17 @@ import { NameClampDirective } from '../../shared/name-clamp.directive';
       [attr.aria-expanded]="clamp.expanded()"
       (click)="clamp.toggle()"
     >
-      {{ clamp.expanded() ? 'Show less' : 'Show full name' }}
-      <i
-        class="bi"
-        [class.bi-chevron-up]="clamp.expanded()"
-        [class.bi-chevron-down]="!clamp.expanded()"
-        aria-hidden="true"
-      ></i>
+      <span class="ctl-toggle-label with-icon" data-reserve="Show full name">
+        <span>
+          <span>{{ clamp.expanded() ? 'Show less' : 'Show full name' }}</span>
+          <i
+            class="bi"
+            [class.bi-chevron-up]="clamp.expanded()"
+            [class.bi-chevron-down]="!clamp.expanded()"
+            aria-hidden="true"
+          ></i>
+        </span>
+      </span>
     </button>
   `,
   styleUrls: ['./name-clamp-toggle.component.scss'],

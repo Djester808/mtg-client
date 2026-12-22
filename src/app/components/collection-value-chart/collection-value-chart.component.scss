@@ -44,10 +44,6 @@
   font-size: calc(14px * var(--text-scale, 1));
   @include ctl-button;
   @include ctl-square;
-
-  &[aria-pressed='true'] {
-    color: var(--accent-text);
-  }
 }
 
 .value-error,

@@ -68,34 +68,6 @@
   @include ctl-button;
 }
 
-// Export with its menu open reads like an open select.
-.header-actions > .export-btn[aria-expanded='true'] {
-  background: var(--ctl-hover);
-  border-color: var(--ctl-border-hover);
-}
-
-// Insights while its panel is open (MtgEngine#742): the accent tint and edge, which neither a
-// hovered button nor the solid Add cards wears, and two shapes that need no colour, the filled
-// chart icon and the caret turned up. The panel stays open while the reader works, so this
-// lasts, unlike Export's menu. A stronger tint is its hover. Forced colours drop both tints, so
-// the open button takes the system selection pair, kept under the mouse.
-.header-actions > .insights-btn[aria-expanded='true'] {
-  background: var(--accent-20);
-  border-color: var(--accent);
-  color: var(--on-accent);
-
-  @include can-hover {
-    &:hover:not(:disabled):not([aria-disabled='true']) {
-      background: var(--accent-30);
-      border-color: var(--accent);
-
-      @include ctl-chosen-forced;
-    }
-  }
-
-  @include ctl-chosen-forced;
-}
-
 // A label wider than its cell wraps in it, never past the screen's edge (MtgEngine#575).
 .header-actions > button {
   @include ctl-wrap;

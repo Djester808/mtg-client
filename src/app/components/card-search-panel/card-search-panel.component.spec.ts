@@ -1163,6 +1163,51 @@ describe('CardSearchPanelComponent — set menu open', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('links each All Sets button to a distinct list in its own panel', fakeAsync(() => {
+    const other = TestBed.createComponent(CardSearchPanelComponent);
+    // TestBed removes earlier root elements when it creates another fixture.
+    document.body.appendChild(fixture.nativeElement);
+    initComponent(fixture);
+    initComponent(other);
+
+    const [first, second] = [fixture, other].map((panel) => {
+      const host: HTMLElement = panel.nativeElement;
+      const button = host.querySelector<HTMLButtonElement>('.set-trigger')!;
+      button.click();
+      panel.detectChanges();
+      const id = button.getAttribute('aria-controls');
+      expect(id).toMatch(/^set-dropdown--?\d+$/);
+      expect(id).toBe(host.querySelector('.set-dropdown')!.id);
+      return id;
+    });
+    expect(first).not.toBe(second);
+  }));
+
+  it('All Sets toggles its list on a second click and closes outside', fakeAsync(() => {
+    initComponent(fixture);
+    const host: HTMLElement = fixture.nativeElement;
+    const button = host.querySelector<HTMLButtonElement>('.set-trigger')!;
+    const check = (open: boolean) => {
+      fixture.detectChanges();
+      const list = host.querySelector('.set-dropdown');
+      expect(button.getAttribute('aria-expanded')).toBe(String(open));
+      expect(!!list).toBe(open);
+      expect(button.getAttribute('aria-controls')).toBe(open ? list!.id : null);
+      if (open) expect(list!.id).toBeTruthy();
+    };
+    check(false);
+    button.focus();
+    button.click();
+    check(true);
+    expect(component.setDropMax).not.toBeNull();
+    button.click();
+    check(false);
+    button.click();
+    check(true);
+    document.body.click();
+    check(false);
+  }));
+
   it('opening the menu records a height cap instead of leaving it unbounded', fakeAsync(() => {
     initComponent(fixture);
 
