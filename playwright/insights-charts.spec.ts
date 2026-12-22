@@ -273,15 +273,24 @@ test('hover stays beside the first, middle and last mark inside its card', async
         });
       const before = await sizes();
       for (const i of [0, 1, 2]) {
-        await columns.nth(i).hover();
-        await line.evaluate((svg, i) => {
-          const r = svg.querySelector('.chart-grid line')!.getBoundingClientRect();
-          svg.dispatchEvent(
-            new PointerEvent('pointermove', { clientX: r.left + (r.width * i) / 2 }),
-          );
-        }, i);
-        await expect(panel.locator('.tooltip-value')).toHaveText(['$1,760', '$1,890', '$2,063'][i]);
-        for (const selector of ['.column-tip', '.chart-tooltip']) {
+        // Only the newest tooltip is open, so each is measured as it opens.
+        for (const [selector, other] of [
+          ['.column-tip', '.chart-tooltip'],
+          ['.chart-tooltip', '.column-tip'],
+        ]) {
+          if (selector === '.column-tip') await columns.nth(i).hover();
+          else {
+            await line.evaluate((svg, i) => {
+              const r = svg.querySelector('.chart-grid line')!.getBoundingClientRect();
+              svg.dispatchEvent(
+                new PointerEvent('pointermove', { clientX: r.left + (r.width * i) / 2 }),
+              );
+            }, i);
+            await expect(panel.locator('.tooltip-value')).toHaveText(
+              ['$1,760', '$1,890', '$2,063'][i],
+            );
+          }
+          await expect(panel.locator(other)).toHaveCount(0);
           const result = await panel.locator(selector).evaluate((el, index) => {
             const card = el.closest('article')!;
             const box = card.getBoundingClientRect();
@@ -356,13 +365,36 @@ test('the range and table stay together, amounts stay whole and chart columns li
   });
 });
 
+test('the newest hover or focus owns the only chart tooltip', async ({ page }) => {
+  await open(page, 6, 10000);
+  const panel = page.locator(scope);
+  const showAll = panel.getByRole('button', { name: /Show all charts/ });
+  if (await showAll.isVisible()) {
+    await showAll.click();
+    await settleLayout(page);
+  }
+  const tooltip = panel.getByRole('tooltip');
+  const blue = 'Blue, 9,999, >99%';
+  const common = 'Common, 9,994, >99%';
+  const black = 'Black, 0, 0%';
+  await panel.getByRole('img', { name: blue }).hover();
+  await expect(tooltip).toHaveText([blue]);
+  await panel
+    .getByRole('img', { name: common })
+    .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  await expect(tooltip).toHaveText([common]);
+  await panel.getByRole('img', { name: black }).hover();
+  await expect(tooltip).toHaveText([black]);
+});
+
 test('keyboard names, visible forced-colour marks and focus across a server refresh', async ({
   page,
 }) => {
   await resize(page, { width: 1280, height: 800 });
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
   await open(page, 6, 10000);
-  // A pointer left on the page shows a second tooltip when focus scrolls a mark under it.
+  // This test is about the keyboard: a mark scrolled under a resting pointer would take the
+  // tooltip, as the newest hover. Hover against focus has its own test above.
   await page.mouse.move(0, 0);
   const panel = page.locator(scope);
   const blue = panel.getByRole('img', { name: 'Blue, 9,999, >99%' });

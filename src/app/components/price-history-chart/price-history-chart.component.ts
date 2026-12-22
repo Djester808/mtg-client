@@ -1,3 +1,4 @@
+import { openMark } from '../stats-chart/chart-mark';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -59,7 +60,7 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
     'No price history recorded yet. Prices are captured daily once a card is in a collection.';
 
   model: ChartModel = buildPriceChart([]);
-  hovered: HoverSlot | null = null;
+  readonly hovered = openMark<HoverSlot>();
 
   readonly formatUsd = (value: number) =>
     this.insights && value >= 100
@@ -121,7 +122,7 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
       this.textScale(),
       this.insights ? Math.max(190, this.height) : undefined,
     );
-    this.hovered = null;
+    this.hovered.set(null);
     const all: TableColumn[] = [
       { key: 'usd', label: this.seriesLabel, format: this.formatUsd },
       { key: 'usdFoil', label: 'Foil', format: formatUsd },
@@ -169,15 +170,15 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
         nearest = slot;
       }
     }
-    if (nearest !== this.hovered) {
-      this.hovered = nearest;
+    if (nearest !== this.hovered()) {
+      this.hovered.set(nearest);
       this.cdr.markForCheck();
     }
   }
 
   onPointerLeave(): void {
-    if (this.hovered) {
-      this.hovered = null;
+    if (this.hovered()) {
+      this.hovered.set(null);
       this.cdr.markForCheck();
     }
   }

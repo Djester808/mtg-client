@@ -1,3 +1,4 @@
+import { openMark } from '../stats-chart/chart-mark';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -81,7 +82,7 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
     this.model().bars ? [] : tileLayout(this.model().points, this.aspect()),
   );
   readonly bars = computed(() => this.model().bars || this.first()?.named() === false);
-  readonly active = signal<string | null>(null);
+  readonly active = openMark<string>();
 
   ngAfterViewInit() {
     this.observer.observe(this.tree().nativeElement);

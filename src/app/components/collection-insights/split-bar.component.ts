@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { openMark } from '../stats-chart/chart-mark';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CollectionInsight, splitSegments } from '../../services/collection-insights.service';
 
 @Component({
@@ -12,5 +13,5 @@ export class SplitBarComponent {
   readonly section = input.required<CollectionInsight>();
   readonly copies = input<number>();
   readonly segments = computed(() => splitSegments(this.section(), this.copies()));
-  readonly active = signal<string | null>(null);
+  readonly active = openMark<string>();
 }

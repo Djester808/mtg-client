@@ -1,3 +1,24 @@
+import { signal, WritableSignal } from '@angular/core';
+
+// Keep only a weak reference so an open chart can be destroyed without a leave event.
+let owner: WeakRef<WritableSignal<unknown>> | undefined;
+
+export function openMark<T>() {
+  const mark = signal<T | null>(null);
+  return Object.assign(mark.asReadonly(), {
+    set(value: T | null) {
+      const previous = owner?.deref();
+      if (value !== null && previous !== mark) {
+        previous?.set(null);
+        owner = new WeakRef(mark);
+      } else if (value === null && previous === mark) {
+        owner = undefined;
+      }
+      mark.set(value);
+    },
+  });
+}
+
 export function shortCount(value: number): string {
   return value >= 10000 ? Math.round(value / 1000) + 'K' : value.toLocaleString('en-US');
 }

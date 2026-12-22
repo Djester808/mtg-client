@@ -1,4 +1,22 @@
-import { markText } from './chart-mark';
+import { markText, openMark } from './chart-mark';
+
+describe('Chart tooltip ownership', () => {
+  it('lets the latest mark win even after a late close and a reopen', () => {
+    const a = openMark<string>();
+    const b = openMark<number>();
+    a.set('Blue');
+    expect(a()).toBe('Blue');
+    b.set(0);
+    expect(a()).toBeNull();
+    a.set(null);
+    expect(b()).toBe(0);
+    a.set('Blue');
+    expect(b()).toBeNull();
+    expect(a()).toBe('Blue');
+    a.set(null);
+    expect(a()).toBeNull();
+  });
+});
 
 describe('Chart mark shares', () => {
   it('distinguishes partial shares from zero and the whole while keeping rounded legend values', () => {

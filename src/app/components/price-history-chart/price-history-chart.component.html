@@ -78,7 +78,7 @@
     </g>
 
     <!-- Crosshair + markers for the hovered day. -->
-    <g *ngIf="hovered as h">
+    <g *ngIf="hovered() as h">
       <line
         class="chart-crosshair"
         [attr.x1]="h.x"
@@ -124,7 +124,7 @@
   <!-- Tooltip: values lead, series names follow, keyed by a short stroke of the line colour. -->
   <div
     class="chart-tooltip"
-    *ngIf="hovered as h"
+    *ngIf="hovered() as h"
     [class.insights]="insights"
     [class.at-end]="insights && h.x > model.plot.x + model.plot.w / 2"
     [style.--point.px]="h.x"
