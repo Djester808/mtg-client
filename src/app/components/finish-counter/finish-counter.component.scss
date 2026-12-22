@@ -164,14 +164,12 @@
   @include ctl-label;
 }
 
-// The side buttons need one square each. The middle needs at least a square and
-// enough room for its content at the reader's size, including 4 px padding and
-// a 1 px edge on each side. Container em follows the strip, even in Add Cards.
-@mixin one-button($h, $ems) {
-  @container fc-tile (width < #{3 * $h}) or (width < calc(#{2 * $h + 10px} + #{$ems}em)) {
-    --fc-steps: none;
-    --fc-copies: inline;
-  }
+// Start with the one-button menu. When both steps fit, only the space between
+// them belongs to the picker. Container em follows the strip, even in Add Cards.
+@mixin show-steps {
+  --fc-steps: inline-flex;
+  --fc-copies: none;
+  --fc-room: calc(100cqi - 2 * var(--fc-step));
 }
 
 // Bold DejaVu Sans: a digit 0.70em, K 0.77em, dot 0.38em. The caret takes
@@ -180,19 +178,33 @@
   $ink: $count + $mark;
   $ems: $ink + 0.75 + 0.4 * (1 + $mark);
   --fc-ems: #{$ems};
-  @include one-button($ctl-pointer, $ems);
-  @include upto($bp-phone) {
-    @include one-button($tap-min, $ems);
+
+  // Touch and phone widths still need three squares and the full picker.
+  @container fc-tile (width >= #{3 * $tap-min}) and (width >= calc(#{2 * $tap-min + 10px} + #{$ems}em)) {
+    @include show-steps;
   }
-  @include touch {
-    @include one-button($tap-min, $ems);
+
+  @include desktop-mouse {
+    // Keep the middle at least a square. Without the caret, allow two 1 px
+    // edges, 2 px padding each side and a 2 px gap only if there is a mark.
+    $spaces: 2 + $mark;
+    $sides: 2 * $finish-step-width;
+    @container fc-tile (width >= #{$sides + $ctl-pointer}) and (width >= calc(#{$sides + 2px + 2px * $spaces} + #{$ink}em)) {
+      @include show-steps;
+      @container fc-tile (width < calc(#{$sides + 10px} + #{$ems}em)) {
+        --fc-arrow: none;
+        --fc-ems: #{$ink};
+        --fc-inset: 2px;
+        --fc-space: max(0px, (var(--fc-room) - 2px - #{$ink}em) / #{$spaces});
+      }
+    }
   }
 
   // At the type floor lose the caret first, then close up the remaining space.
   @container fc-tile (width < #{10px + 12px * $ems}) {
     --fc-arrow: none;
     --fc-ems: #{$ink + 0.4 * $mark};
-    --fc-spare: max(0px, 100cqi - 2px - #{$ink} * var(--type-min));
+    --fc-space: max(0px, (100cqi - 2px - #{$ink} * var(--type-min)) / 3);
   }
 }
 
@@ -205,6 +217,11 @@
   background: var(--scrim-90);
   border-radius: 0 0 var(--fc-corner) var(--fc-corner);
 
+  --fc-step: var(--ctl-h);
+  @include desktop-mouse {
+    --fc-step: #{$finish-step-width};
+  }
+
   @each $length, $count in (1: 0.7, 2: 1.4, 3: 2.1, '2K': 1.47, '3K': 2.17, '4K': 2.55) {
     &[data-length='#{$length}'] {
       &[data-finish='nonfoil'] {
@@ -216,12 +233,14 @@
     }
   }
 
-  .fc-btn {
-    display: var(--fc-steps, inline-flex);
+  > .fc-btn {
+    display: var(--fc-steps, none);
+    width: var(--fc-step);
+    min-width: var(--fc-step);
   }
 
   .fc-copies {
-    display: var(--fc-copies, none);
+    display: var(--fc-copies, inline);
   }
 
   .fc-btn,
@@ -255,9 +274,13 @@
   flex: 1 1 0;
   min-width: 0;
   height: var(--ctl-h);
-  gap: min(0.4em, var(--fc-spare, 100cqi) / 3);
-  padding: 0 min(4px, var(--fc-spare, 100cqi) / 3);
-  font-size: clamp(var(--type-min), (100cqi - 10px) / var(--fc-ems), 1em);
+  gap: min(0.4em, var(--fc-space, 100cqi));
+  padding: 0 min(4px, var(--fc-space, 100cqi));
+  font-size: clamp(
+    var(--type-min),
+    (var(--fc-room, 100cqi) - var(--fc-inset, 10px)) / var(--fc-ems),
+    1em
+  );
 
   &.has-error {
     box-shadow: inset 0 0 0 2px var(--danger-text);
