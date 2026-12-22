@@ -56,12 +56,7 @@ import { CardGridFiltersComponent } from '../../components/card-grid-filters/car
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { CountTabComponent } from '../../components/count-tab/count-tab.component';
-import {
-  FinishCounts,
-  addableFinishes,
-  finishTotal,
-  ownedFinishes,
-} from '../../models/card-finishes';
+import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import { buildTypeLine } from '../../utils/card.utils';
 import { PrintingsService } from '../../services/printings.service';
@@ -698,10 +693,24 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     if (this.groupedRows(card.oracleId)) {
       this.groupChoice.set(card.oracleId, scryfallId);
       this.cdr.markForCheck();
+      this.focusSwappedTile(card, scryfallId);
       return;
     }
     const printing = this.printings.cached(card.oracleId)?.find((p) => p.scryfallId === scryfallId);
     if (printing) this.selectPrinting(card, printing);
+  }
+
+  /**
+   * The tile's bar chose another of the card's rows, and that row's tile takes this one's place.
+   * Focus goes to the same button of the new bar, so the bar stays up under the reader.
+   */
+  private focusSwappedTile(card: CollectionCardDto, rowId: string): void {
+    const inTile = (id: string, selector: string) =>
+      this.host.nativeElement.querySelector<HTMLElement>(
+        `.card-wrap[data-card-id="${id}"] ${selector}`,
+      );
+    if (!inTile(card.id, ':focus')) return;
+    afterNextRender(() => inTile(rowId, '.fc-pick')?.focus(), { injector: this.injector });
   }
 
   selectPrinting(card: CollectionCardDto, printing: PrintingDto): void {
@@ -895,9 +904,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     const wraps = Array.from(root.querySelectorAll<HTMLElement>('.card-wrap[data-card-id]'));
     const at = wraps.findIndex((w) => w.dataset['cardId'] === card.id);
     const focused = document.activeElement;
-    // The touch sheet sits on <body>, outside the tile.
+    if (at < 0) return;
+    // The touch sheet and the tile's open menu both sit on <body>.
+    const onTile = wraps[at].contains(focused) || wraps[at].querySelector('.fc-menu-open');
     // mutation-gate equivalent `focused.closest`: a document always has an active element (<body> at least).
-    if (at < 0 || !(wraps[at].contains(focused) || focused?.closest('.qty-sheet'))) return;
+    if (!onTile && !focused?.closest('.qty-sheet')) return;
     const next = wraps[at + 1] ?? wraps[at - 1];
     const target =
       next?.querySelector<HTMLElement>('.card-open') ?? root.querySelector<HTMLElement>('.add-btn');
@@ -918,26 +929,6 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   tileFinishes(card: CollectionCardDto): readonly CardFinish[] | null {
     return this.tilePrintings.finishes(card, this.printings.cached(card.oracleId));
   }
-
-  /**
-   * The strip's counter rows: one per owned finish, and the add row while a finish is left to
-   * add. The grid's stylesheet sizes the strip and Flip's ride from it.
-   */
-  stripCells(card: CollectionCardDto): number {
-    const finishes = this.tileFinishes(card);
-    const hit = this.stripMemo.get(card);
-    if (hit && hit.finishes === finishes) return hit.cells;
-    const cells =
-      ownedFinishes(card).length + (addableFinishes(card, finishes && { finishes }).length ? 1 : 0);
-    this.stripMemo.set(card, { finishes, cells });
-    return cells;
-  }
-
-  /** Rows are immutable: a row's cells hold until it or its printing's finishes change. */
-  private stripMemo = new WeakMap<
-    CollectionCardDto,
-    { finishes: readonly CardFinish[] | null; cells: number }
-  >();
 
   // ---- Display helpers ------------------------------------------
 

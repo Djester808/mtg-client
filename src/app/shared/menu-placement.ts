@@ -31,11 +31,14 @@ export interface PlaceMenuOptions {
   gap?: number;
   /** Space kept between the menu and the safe area's edge. */
   edge?: number;
+  /** The side it opens on when it fits there; the other one only when that has more room. */
+  prefer?: 'below' | 'above';
 }
 
 /**
  * Places a fixed menu at its anchor, inside the safe area rather than the viewport: below the
- * anchor, or above it when it will not fit below and there is more room above. It never
+ * anchor, or above it when it will not fit below and there is more room above (`prefer: 'above'`
+ * turns the two round, for a menu whose anchor sits at the foot of a card). It never
  * crosses an edge of `safe`; when it cannot fit at all it keeps its edge and scrolls.
  *
  * Every menu that is positioned from TypeScript uses this, so they all agree on where a notch,
@@ -45,7 +48,7 @@ export function placeMenu(
   anchor: Anchor,
   size: { width: number; height?: number },
   safe: SafeAreaBox,
-  { align = 'start', gap = 4, edge = 8 }: PlaceMenuOptions = {},
+  { align = 'start', gap = 4, edge = 8, prefer }: PlaceMenuOptions = {},
 ): MenuPlacement {
   const minLeft = safe.left + edge;
   const maxLeft = safe.right - edge - size.width;
@@ -59,7 +62,9 @@ export function placeMenu(
   const height = size.height ?? Infinity;
   const below = safe.bottom - anchor.bottom - gap - edge;
   const above = anchor.top - safe.top - gap - edge;
-  if (below < height && above > below) {
+  const up =
+    prefer === 'above' ? above >= height || above >= below : below < height && above > below;
+  if (up) {
     // min(): an anchor down in the home indicator (a press at the foot of the screen) still
     // gets a menu that ends above it.
     const foot = Math.min(anchor.top - gap, safe.bottom - edge);

@@ -38,6 +38,7 @@ const ITEMS: TileMenuItem[] = [
         menuId="m-1"
         label="Options for Elves"
         [items]="items"
+        [bar]="bar"
         (pick)="picked.push($event); focusAtPick.push(active())"
         (closed)="closed = closed + 1; open = false"
       ></app-tile-menu>
@@ -49,6 +50,7 @@ class HostComponent {
   x = 100;
   y = 100;
   items = ITEMS;
+  bar: HTMLElement | null = null;
   picked: string[] = [];
   focusAtPick: (Element | null)[] = [];
   closed = 0;
@@ -353,6 +355,121 @@ describe('TileMenuComponent', () => {
       expect(menu.querySelector('.menu-note')).toBeNull();
       rows(menu)[0].click();
       expect(host.picked).toEqual(['rename']);
+    });
+  });
+
+  describe('as the menu of a tile’s bar (MtgEngine#741)', () => {
+    const FINISHES: TileMenuItem[] = [
+      { id: 'nonfoil', label: 'Regular', glyph: '', value: '2', checked: false },
+      { id: 'foil', label: 'Foil', glyph: '✦', value: '1', checked: true, name: 'Foil, 1 copy' },
+      { id: 'printing', label: 'Printing', value: 'SLD #589', divider: true, opens: true },
+    ];
+    let bar: HTMLElement;
+
+    beforeEach(() => {
+      bar = document.body.appendChild(document.createElement('div'));
+      bar.style.cssText = 'position: fixed; left: 80px; top: 300px; width: 160px; height: 36px';
+      host.items = FINISHES;
+      host.bar = bar;
+    });
+    afterEach(() => bar.remove());
+
+    const all = () => Array.from(document.querySelectorAll<HTMLElement>('[role^=menuitem]'));
+
+    it('opens over the bar, on its left edge, growing from there', () => {
+      const r = openAt(140, 300).getBoundingClientRect();
+      expect(r.left).toBe(80);
+      expect(r.bottom).toBe(294);
+      expect(document.querySelector<HTMLElement>('.tile-menu')!.style.transformOrigin).toBe(
+        'left bottom',
+      );
+    });
+
+    it('opens under the bar when there is no room over it', () => {
+      bar.style.top = '20px';
+      const menu = openAt(140, 20);
+      expect(menu.getBoundingClientRect().top).toBe(62);
+      expect(menu.style.transformOrigin).toBe('left top');
+    });
+
+    it('fits a printing that wraps only at the safe width above the bar without scrolling', () => {
+      const style = document.body.style;
+      const right = style.getPropertyValue('--safe-right');
+      const scale = style.getPropertyValue('--text-scale');
+      try {
+        // Leave 220 px for the menu after its two 8 px insets.
+        style.setProperty('--safe-right', 'calc(100% - 236px)');
+        style.setProperty('--text-scale', '2');
+        host.items = [{ id: 'printing', label: 'Printing', value: 'SLD #589' }];
+        const menu = openAt(140, 300);
+        const row = rows(menu)[0];
+        const label = row.firstElementChild!.getBoundingClientRect();
+        const value = row.querySelector('.menu-value')!.getBoundingClientRect();
+        expect(value.top).toBeGreaterThanOrEqual(label.bottom);
+        expect(menu.scrollHeight).toBe(menu.clientHeight);
+        expect(menu.getBoundingClientRect().bottom).toBe(294);
+        expect(value.bottom).toBeLessThanOrEqual(294);
+      } finally {
+        style.setProperty('--safe-right', right);
+        style.setProperty('--text-scale', scale);
+      }
+    });
+
+    it('marks the chosen row as a checked radio and gives it focus, one control high', () => {
+      openAt(140, 300);
+      expect(all().map((r) => [r.getAttribute('role'), r.getAttribute('aria-checked')])).toEqual([
+        ['menuitemradio', 'false'],
+        ['menuitemradio', 'true'],
+        ['menuitem', null],
+      ]);
+      expect(document.activeElement).toBe(all()[1]);
+      const ctl = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'),
+      );
+      expect(all().map((r) => r.offsetHeight)).toEqual([ctl, ctl, ctl]);
+    });
+
+    it('draws each value on the right, a rule over the last row, and a mark that it opens more', () => {
+      const menu = openAt(140, 300);
+      expect(all().map((r) => r.querySelector('.menu-value')!.textContent!.trim())).toEqual([
+        '2',
+        '1',
+        'SLD #589',
+      ]);
+      expect(all().map((r) => r.getAttribute('aria-label'))).toEqual([null, 'Foil, 1 copy', null]);
+      expect(menu.querySelectorAll('[role=separator]').length).toBe(1);
+      expect(menu.querySelector('[role=separator]')!.nextElementSibling).toBe(all()[2]);
+      expect(all().map((r) => !!r.querySelector('.bi-chevron-right'))).toEqual([
+        false,
+        false,
+        true,
+      ]);
+    });
+
+    it('a plain row says what it says and does nothing', () => {
+      host.items = [FINISHES[0], { id: 'printing', label: 'Printing', value: 'SLD', plain: true }];
+      openAt(140, 300);
+      const row = all()[1];
+      expect(row.getAttribute('aria-disabled')).toBe('true');
+      expect(getComputedStyle(row).opacity).toBe('1');
+      row.click();
+      expect(host.picked).toEqual([]);
+      expect(all().length).toBe(2);
+    });
+
+    it('stays on the bar when its rows change', () => {
+      const menu = openAt(140, 300);
+      const before = menu.getBoundingClientRect().height;
+      host.items = FINISHES.slice(0, 1);
+      fixture.detectChanges();
+      expect(menu.getBoundingClientRect().height).toBeLessThan(before);
+      expect(menu.getBoundingClientRect().bottom).toBe(294);
+    });
+
+    it('draws a printing’s set symbol', () => {
+      host.items = [{ id: 'a', label: 'SLD #589', setCode: 'sld', checked: true }];
+      openAt(140, 300);
+      expect(all()[0].querySelector('img')!.src).toContain('sld');
     });
   });
 

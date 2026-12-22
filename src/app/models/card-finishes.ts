@@ -78,6 +78,11 @@ export function finishSplit(row: FinishCounts): string {
   return finishSplitParts(row).join(' · ');
 }
 
+/** Tile bars abbreviate thousands, never claiming a copy the reader does not own. */
+export function shortCount(count: number): string {
+  return count < 1000 ? String(count) : Math.floor(count / 100) / 10 + 'K';
+}
+
 /** Copies of every finish together: the one place the client adds a row's counts up. */
 export function finishTotal(row: FinishCounts): number {
   return CARD_FINISHES.reduce((sum, f) => sum + finishQuantity(row, f.value), 0);

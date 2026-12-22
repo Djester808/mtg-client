@@ -108,14 +108,12 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
     expect(badges.length).toBeGreaterThan(0);
   });
 
-  test('every tile exposes a labelled − and + for each finish it holds', async () => {
+  test('every tile exposes its copies menu', async () => {
     const tiles = await driver.findElements(page.cardTiles);
     expect(tiles.length).toBe(2);
     for (const tile of tiles) {
-      const adds = await tile.findElements(By.css('.fc-inc[aria-label^="Add a"]'));
-      const removes = await tile.findElements(By.css('.fc-dec[aria-label^="Remove a"]'));
-      expect(adds.length).toBeGreaterThan(0);
-      expect(removes.length).toBe(adds.length);
+      const pick = await tile.findElement(page.ctrlPick);
+      expect(await pick.getAttribute('aria-haspopup')).toBe('menu');
     }
   });
   // ── Filter bar ──────────────────────────────────────────────────────────────────
@@ -167,43 +165,27 @@ describe('Collection Detail — Cards, Filters, Qty Controls, Modal', () => {
   });
   // ── Qty controls ────────────────────────────────────────────────────────────────
 
-  test('ctrl-inc increments normal qty', async () => {
-    const qtyBefore = await driver.findElements(page.ctrlInc);
-    expect(qtyBefore.length).toBeGreaterThan(0);
+  for (const [direction, delta] of [
+    ['inc', 1],
+    ['dec', -1],
+  ]) {
+    test('ctrl-' + direction + ' changes the regular count by one', async () => {
+      const count = async () => Number(await (await driver.findElement(page.qtyBadge)).getText());
+      const before = await count();
+      await page.stepRegular(direction);
+      await driver.wait(async () => (await count()) === before + delta, 5000);
+    });
+  }
 
-    // Get count before
-    const badges = await driver.findElements(page.qtyBadge);
-    const textBefore = await badges[0].getText();
+  // ── Printing ──────────────────────────────────────────────────────────────────────
 
-    await driver.executeScript('arguments[0].click()', qtyBefore[0]);
-    await driver.sleep(500);
-
-    const badgesAfter = await driver.findElements(page.qtyBadge);
-    const textAfter = await badgesAfter[0].getText();
-    // Badge should have changed
-    expect(textAfter).not.toBe(textBefore);
-  });
-
-  test('ctrl-dec decrements normal qty', async () => {
-    const decBtns = await driver.findElements(page.ctrlDec);
-    expect(decBtns.length).toBeGreaterThan(0);
-
-    const badges = await driver.findElements(page.qtyBadge);
-    const textBefore = await badges[0].getText();
-
-    await driver.executeScript('arguments[0].click()', decBtns[0]);
-    await driver.sleep(500);
-
-    const badgesAfter = await driver.findElements(page.qtyBadge);
-    const textAfter = await badgesAfter[0].getText();
-    expect(textAfter).not.toBe(textBefore);
-  });
-
-  // ── Set select ────────────────────────────────────────────────────────────────────
-
-  test('each card bottom row has a printing control', async () => {
-    const selects = await driver.findElements(page.setSelect);
-    expect(selects.length).toBe(await page.getCardCount());
+  test('the menu of a tile’s bar ends in its printing', async () => {
+    const pick = await driver.findElement(page.ctrlPick);
+    await driver.executeScript('arguments[0].click()', pick);
+    const row = await page.waitForVisible(page.printingRow, 5000);
+    expect(await row.getText()).toMatch(/^Printing/);
+    await driver.executeScript('arguments[0].click()', pick);
+    await driver.wait(async () => (await driver.findElements(page.printingRow)).length === 0, 3000);
   });
 
   // ── Card modal ────────────────────────────────────────────────────────────────────

@@ -51,6 +51,9 @@ function clippedControls(page: Page, scope: string, skip: string[] = []): Promis
             `"${label}" box ${Math.round(r.left)}..${Math.round(r.right)} leaves the screen`,
           );
         for (const n of [el, ...Array.from(el.querySelectorAll<HTMLElement>('*'))]) {
+          // Screen-reader names are deliberately clipped to one pixel.
+          if (n.classList.contains('sr-only') && n.clientWidth <= 1 && n.clientHeight <= 1)
+            continue;
           if (getComputedStyle(n).overflowX !== 'visible' && n.scrollWidth > n.clientWidth)
             found.push(
               `"${label}" ${n === el ? 'itself' : n.className} content ${n.scrollWidth} > box ${n.clientWidth}`,

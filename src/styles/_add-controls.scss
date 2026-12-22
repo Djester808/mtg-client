@@ -282,14 +282,9 @@
   pointer-events: none;
 }
 
-// The control strip that slides up over the card art when the tile is hovered
-// (or focused, for keyboard users). Resting tiles stay pure card art.
+// The deck tile's control strip: `tile-strip-rise` on a padded panel that stacks its rows.
 @mixin tile-hover-strip {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: layers.local(6);
+  @include tile-strip-rise;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -297,6 +292,17 @@
   background: rgba(10, 8, 14, 0.9);
   border-top: 1px solid var(--border-dim);
   backdrop-filter: blur(4px);
+}
+
+// What slides up over the card art when the tile is hovered (or focused, for keyboard users):
+// its place and its motion. Resting tiles stay pure card art. A collection's finish bar
+// (MtgEngine#741) uses it bare, as app-finish-counter draws the bar itself.
+@mixin tile-strip-rise {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: layers.local(6);
   @include tile-hover-strip-hidden;
   transition:
     transform var(--dur-strip) var(--ease-out),
@@ -314,11 +320,11 @@
   pointer-events: auto;
 }
 
-// While a tile's strip is up it holds a row per owned finish with its count: the exact split.
-// The count tab's tip (app-count-tab in a .count-tab-cell) would say it again over the strip's
-// controls, so it yields (MtgEngine#715). $tile is the cell's card.
-// The triggers are the strip's own: hover, focus or its open menu with a pointer; by touch,
-// only a key on one of the strip's controls or its open menu. (:has() cannot hold a :has(), so
+// While a tile's bar is up it holds the count, and its menu every finish's: the exact split.
+// The count tab's tip (app-count-tab in a .count-tab-cell) would say it again over the art,
+// so it yields (MtgEngine#715). $tile is the cell's card.
+// The triggers are the bar's own: hover, focus or its open menu with a pointer; by touch,
+// only a key on one of the bar's controls or its open menu. (:has() cannot hold a :has(), so
 // "holds its open menu" is written as a descendant.)
 @mixin count-tab-yields-to-strip($tile) {
   @include can-hover {
@@ -329,7 +335,8 @@
   }
 
   @include touch {
-    .count-tab-cell:has(> #{$tile} .card-bottom :is(:focus-visible, .fc-menu-open)) > .tile-count {
+    .count-tab-cell:has(> #{$tile} .card-bottom :is(:focus-visible, :active, .fc-menu-open))
+      > .tile-count {
       --count-tab-tip: hidden;
     }
   }

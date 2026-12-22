@@ -30,12 +30,7 @@ import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { CollectionActions } from '../../store/collection/collection.actions';
-import {
-  CollectionDetailDto,
-  CollectionCardDto,
-  PrintingDto,
-  SetSummaryDto,
-} from '../../models/card.models';
+import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
 import { ScannedCard } from '../../components/card-scanner/card-scanner.component';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
@@ -1332,55 +1327,62 @@ describe('CollectionDetailComponent — quantity mutations', () => {
   });
 });
 
-describe('CollectionDetailComponent — tile strip cells (MtgEngine#637)', () => {
-  let component: CollectionDetailComponent;
+describe('CollectionDetailComponent — the tile’s bar (MtgEngine#741)', () => {
+  const row = (id: string, setCode: string) =>
+    makeCollectionCard({
+      id,
+      scryfallId: `scry-${id}`,
+      cardDetails: { name: 'Bolt', setCode } as CollectionCardDto['cardDetails'],
+    });
 
-  beforeEach(async () => {
+  /** Two printings of one card, drawn as one tile. */
+  async function grouped() {
     await setupTestBed();
     const fixture = TestBed.createComponent(CollectionDetailComponent);
-    component = fixture.componentInstance;
+    withCards(TestBed.inject(MockStore), [row('lea', 'lea'), row('m10', 'm10')]);
+    fixture.componentInstance.groupSameCard = true;
+    // Drawn by the application, as in the app: focus moves after the render that a click causes.
+    TestBed.inject(ApplicationRef).attachView(fixture.componentRef.hostView);
     fixture.detectChanges();
-  });
+    const host: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(host);
+    const pick = () => host.querySelector<HTMLElement>('.card-wrap .fc-pick')!;
+    const shown = () => host.querySelector<HTMLElement>('.card-wrap')!.dataset['cardId'];
+    const choose = (text: string) => {
+      const items = Array.from(document.querySelectorAll<HTMLElement>('.tile-menu .menu-item'));
+      items.find((i) => i.textContent!.includes(text))!.click();
+      fixture.detectChanges();
+    };
+    return { fixture, host, pick, shown, choose };
+  }
 
   afterEach(() => TestBed.resetTestingModule());
 
-  /** Arcane Signet's printings as the API reports their finishes (MtgEngine#633). */
-  const cached = () => TestBed.inject(PrintingsService).cached as jasmine.Spy;
-
-  function withPrintings(finishes: CardFinish[]): void {
-    cached().and.returnValue([
-      { scryfallId: 'scry-1', finishes } as PrintingDto,
-      { scryfallId: 'scry-2', finishes: ['nonfoil'] } as PrintingDto,
-    ]);
-  }
-
-  it('counts one strip row per owned finish and one for the add, while one is left', () => {
-    withPrintings(['nonfoil', 'foil', 'etched']);
-    const card = makeCollectionCard({ quantity: 2, quantityFoil: 0, quantityEtched: 1 });
-    expect(component.tileFinishes(card)).toEqual(['nonfoil', 'foil', 'etched']);
-    expect(component.stripCells(card)).toBe(3);
+  it('picks another of the card’s printings, and keeps focus on the bar that takes its place', async () => {
+    const { fixture, host, pick, shown, choose } = await grouped();
+    const [first, other] = shown() === 'lea' ? ['lea', 'M10'] : ['m10', 'LEA'];
+    pick().click();
+    fixture.detectChanges();
+    choose('Printing');
+    choose(other);
+    expect(shown()).not.toBe(first);
+    expect(document.activeElement).toBe(pick());
+    fixture.destroy();
+    host.remove();
   });
 
-  it('counts no add row once every finish the printing comes in is owned', () => {
-    withPrintings(['nonfoil', 'etched']);
-    expect(
-      component.stripCells(makeCollectionCard({ quantity: 2, quantityFoil: 0, quantityEtched: 1 })),
-    ).toBe(2);
-  });
-
-  it('counts an add row for every finish while the printings have not loaded', () => {
-    expect(component.tileFinishes(makeCollectionCard())).toBeNull();
-    expect(component.stripCells(makeCollectionCard({ quantity: 1 }))).toBe(2);
-  });
-
-  it('answers the same row from its memo until the printing’s finishes change', () => {
-    withPrintings(['nonfoil']);
-    const card = makeCollectionCard({ quantity: 1 });
-    expect(component.stripCells(card)).toBe(1);
-    cached().and.returnValue([
-      { scryfallId: 'scry-1', finishes: ['nonfoil', 'foil'] } as PrintingDto,
-    ]);
-    expect(component.stripCells(card)).toBe(2);
+  it('leaves focus where it is when the printing was picked from outside the tile', async () => {
+    const { fixture, host, shown } = await grouped();
+    const add = host.querySelector<HTMLElement>('.add-btn')!;
+    add.focus();
+    const other = shown() === 'lea' ? 'm10' : 'lea';
+    fixture.componentInstance.onSetChange(row(shown()!, ''), other);
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(shown()).toBe(other);
+    expect(document.activeElement).toBe(add);
+    fixture.destroy();
+    host.remove();
   });
 });
 
@@ -1423,6 +1425,20 @@ describe('CollectionDetailComponent — focus when a tile’s last copy goes (Mt
     open('bolt').focus();
     page.changeTileFinish(bolt, { finish: 'nonfoil', delta: -1 });
     expect(document.activeElement).toBe(host.querySelector('.add-btn'));
+  });
+
+  it('moves focus from the open menu of the removed tile to the next card', async () => {
+    const { fixture, host, open } = await grid([bolt, elk]);
+    const pick = host.querySelector<HTMLButtonElement>('.card-wrap .fc-pick')!;
+    pick.closest<HTMLElement>('app-finish-counter')!.style.width = '80px';
+    pick.click();
+    fixture.detectChanges();
+    const remove = document.querySelector<HTMLButtonElement>('.tile-menu .fc-dec')!;
+    remove.focus();
+    remove.click();
+    expect(document.activeElement).toBe(open('elk'));
+    fixture.destroy();
+    expect(document.querySelector('.tile-menu')).toBeNull();
   });
 
   it('moves focus from the touch sheet, which sits outside the tile', async () => {
@@ -2519,51 +2535,37 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
     expect(build.getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('each quantity button names the card it changes', async () => {
+  it('each button of a tile’s bar names the finish and the card it changes', async () => {
     const card = makeCollectionCard({
       quantity: 2,
       quantityFoil: 1,
       cardDetails: { name: 'Lightning Bolt' } as CollectionCardDto['cardDetails'],
     });
     const { el } = await render([card]);
-    // The tile's finish counter (MtgEngine#637): a stepper per owned finish, then one + for
-    // the finishes left to add.
-    const labels = Array.from(el.querySelectorAll('.card-bottom app-finish-counter button')).map(
-      (b) => b.getAttribute('aria-label'),
+    // Two finishes held, one bar: the printing picker is in its menu too (MtgEngine#741).
+    const counter = el.querySelector<HTMLElement>('.card-bottom app-finish-counter')!;
+    counter.style.width = '180px';
+    const labels = Array.from(counter.querySelectorAll('button')).map(
+      (b) => b.getAttribute('aria-label') ?? b.querySelector<HTMLElement>('.sr-only')!.innerText,
     );
     expect(labels).toEqual([
       'Remove a regular copy of Lightning Bolt',
+      'Regular, 2 copies of Lightning Bolt. Change finish or printing',
       'Add a regular copy of Lightning Bolt',
-      'Remove a foil copy of Lightning Bolt',
-      'Add a foil copy of Lightning Bolt',
-      'Add a copy of Lightning Bolt',
     ]);
-    // The strip is sized from its rows: two finishes and the add make three, too many for
-    // the art of a narrow tile, which then takes the shape under the name line.
-    const tile = el.querySelector<HTMLElement>('.card-tile')!;
-    expect(tile.style.getPropertyValue('--strip-cells')).toBe('3');
-    expect(tile.classList).toContain('strip-tall');
-    expect(el.querySelector('.card-bottom app-finish-counter')!.classList).toContain('fc-strip');
   });
 
-  it('keeps a tile with one finish and an add in the art', async () => {
-    const { el } = await render([makeCollectionCard({ quantity: 2 })]);
-    const tile = el.querySelector<HTMLElement>('.card-tile')!;
-    expect(tile.style.getPropertyValue('--strip-cells')).toBe('2');
-    expect(tile.classList).not.toContain('strip-tall');
-  });
-
-  it('offline, the header writes and every quantity button say why they are off (MtgEngine#475)', async () => {
+  it('offline, the header writes and the bar’s − and + say why they are off (MtgEngine#475)', async () => {
     const { fixture, el } = await render([makeCollectionCard()]);
     TestBed.inject(ToastService).setStatus('You’re offline.');
     fixture.detectChanges();
     const off = Array.from(
       el.querySelectorAll<HTMLButtonElement>(
-        '.header-cover, .scan-btn-header, .add-btn, .card-bottom app-finish-counter button',
+        '.header-cover, .scan-btn-header, .add-btn, .card-bottom .fc-btn',
       ),
     );
-    // Three header writes, then the tile's regular − and +, and its add.
-    expect(off.length).toBe(6);
+    // Three header writes, then the tile's − and +.
+    expect(off.length).toBe(5);
     for (const b of off) {
       expect(b.disabled).withContext(b.className).toBeTrue();
       expect(b.title).withContext(b.className).toBe(NEEDS_CONNECTION);

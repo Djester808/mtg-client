@@ -90,6 +90,48 @@ describe('MenuKeysDirective', () => {
     expect(focused()).toBe('Delete');
   });
 
+  it('moves across a grouped row without wrapping and keeps the column between rows', () => {
+    menu.innerHTML =
+      ['A', 'B']
+        .map(
+          (label) =>
+            '<div role="group" data-menu-row><button role="menuitemradio">' +
+            label +
+            '</button><button role="menuitem" aria-disabled="true">−' +
+            label +
+            '</button><button role="menuitem">+' +
+            label +
+            '</button></div>',
+        )
+        .join('') + '<button role="menuitem">Printing</button>';
+    menu.querySelector('button')!.focus();
+    for (const [key, name] of [
+      ['ArrowLeft', 'A'],
+      ['ArrowRight', '−A'],
+      ['ArrowDown', '−B'],
+      ['ArrowRight', '+B'],
+      ['ArrowRight', '+B'],
+      ['ArrowUp', '+A'],
+      ['ArrowDown', '+B'],
+      ['Home', '+A'],
+      ['ArrowLeft', '−A'],
+      ['End', 'Printing'],
+      ['ArrowDown', 'A'],
+      ['ArrowUp', 'Printing'],
+      ['ArrowUp', 'B'],
+      ['ArrowDown', 'Printing'],
+    ]) {
+      expect(press(key).defaultPrevented).withContext(key).toBeTrue();
+      expect(focused()).withContext(key).toBe(name);
+    }
+  });
+
+  it('leaves horizontal arrows alone in a flat menu', () => {
+    expect(press('ArrowRight').defaultPrevented).toBeFalse();
+    expect(press('ArrowLeft').defaultPrevented).toBeFalse();
+    expect(document.activeElement).toBe(items[0]);
+  });
+
   it('Escape asks to close once, and the key stops at the menu', () => {
     const outside = jasmine.createSpy('outside keydown');
     document.addEventListener('keydown', outside);

@@ -138,6 +138,35 @@ describe('placeMenu', () => {
     expect(placeMenu(at(200, 100), size, safe, { align: 'end' }).left).toBe(140);
   });
 
+  describe('asked to open above first', () => {
+    const up = { prefer: 'above' } as const;
+
+    it('opens above although it would fit below', () => {
+      expect(placeMenu(at(100, 300), size, safe, up)).toEqual(
+        jasmine.objectContaining({ top: 96, bottom: 296 }),
+      );
+    });
+
+    it('still opens above when the menu exactly fits there', () => {
+      // 58 + 200 + 4: the anchor's top edge that leaves exactly 200 above.
+      expect(placeMenu(at(100, 262), size, safe, up).top).toBe(58);
+    });
+
+    it('opens below when it does not fit above and there is more room below', () => {
+      expect(placeMenu(at(100, 261), size, safe, up)).toEqual(
+        jasmine.objectContaining({ top: 295, bottom: null }),
+      );
+    });
+
+    it('stays above, and scrolls, when below has no more room', () => {
+      // 304 of room on both sides of the anchor, neither enough for a 400-high menu.
+      const anchor = { left: 100, top: 366, right: 140, bottom: 454 };
+      expect(placeMenu(anchor, { width: 100, height: 400 }, safe, up)).toEqual(
+        jasmine.objectContaining({ top: 58, maxHeight: 304, bottom: 362 }),
+      );
+    });
+  });
+
   it('uses the gap and edge it is given', () => {
     const point = { left: 390, top: 100, right: 390, bottom: 100 };
     expect(placeMenu(point, size, safe, { gap: 0, edge: 4 })).toEqual({

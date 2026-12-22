@@ -25,9 +25,9 @@ import {
 // The count tab's split tip and the tile's raised strip (MtgEngine#715). The tip (#635) showed
 // on the same triggers that raise the strip (#637): the tile's hover and keyboard focus in its
 // cell. It then drew over the strip's controls when it wrapped (a narrow tile, forced colours)
-// or grew (200 % text), and said what the strip already says: the strip holds one row per owned
-// finish with its count. While the strip is up the tip yields; on its own (the tab's hover, a
-// long press, a cell whose strip is down) it still shows. Arcane Signet on SLD 589 (old frame,
+// or grew (200 % text), and said what the strip already says. The strip is now the finish
+// counter's one bar, whose menu holds every finish's count (MtgEngine#741). While it is up the
+// tip yields; on its own (the tab's hover, a long press, a cell whose strip is down) it shows. Arcane Signet on SLD 589 (old frame,
 // real Scryfall art in captures), holding three finishes, in DejaVu Sans (CI's face).
 
 const CELL = `.card-wrap[data-card-id="${ROW}"]`;
@@ -115,9 +115,9 @@ async function expectTipClearOfStrip(page: Page, scope: string, at: string, cutT
     };
     const strip = w.querySelector('.card-bottom')!;
     const tip = w.querySelector('.count-tab-tip')!;
-    const controls = Array.from(
-      strip.querySelectorAll('button, output, [role=combobox], .set-single-label'),
-    ).filter((e) => e.getClientRects().length > 0);
+    const controls = Array.from(strip.querySelectorAll('button')).filter(
+      (e) => e.getClientRects().length > 0,
+    );
     return {
       stripUp: getComputedStyle(strip).opacity === '1',
       tipShown: getComputedStyle(tip).visibility === 'visible',
