@@ -98,13 +98,10 @@ type Size = Pick<DOMRect, 'width' | 'height'>;
 /** The symbol shares the count line so it can never displace a word of the name. */
 export function tileCaption(area: Size, title: Size, count: Size, withIcon: number) {
   if (count.width > area.width || count.height > area.height) return 'empty';
-  if (title.width > area.width || title.height + count.height > area.height) return 'count';
-  return withIcon <= area.width ? 'full' : 'label';
-}
-
-function namedMark(label: string, value: number, total: number) {
-  const mark = markText(label, value, total);
-  return value * 100 < total ? mark.name.replace(/\d+%$/, '<1%') : mark.name;
+  const fitsIcon = withIcon <= area.width;
+  if (title.width > area.width || title.height + count.height > area.height)
+    return fitsIcon ? 'icon' : 'count';
+  return fitsIcon ? 'full' : 'label';
 }
 
 export function setBreakdown(
@@ -131,7 +128,8 @@ export function setBreakdown(
         setCode,
         value: p.value,
         tail: p === tail,
-        name: namedMark(label, p.value, total),
+        color: p === tail ? 'var(--chart-neutral)' : undefined,
+        name: markText(label, p.value, total).name,
       };
     }),
   };
@@ -139,9 +137,9 @@ export function setBreakdown(
 
 const rarities = [
   ...RARITY_CHIPS.map((r) => ({ label: r.title!, token: r.code })),
-  { label: 'Special', token: 'b' },
-  { label: 'Bonus', token: 'm' },
-  { label: 'Unknown', token: 'c' },
+  { label: 'Special', token: 'special' },
+  { label: 'Bonus', token: 'bonus' },
+  { label: 'Unknown', token: 'unknown' },
 ];
 
 export function splitSegments(section: CollectionInsight, copies?: number) {
@@ -163,7 +161,7 @@ export function splitSegments(section: CollectionInsight, copies?: number) {
             label,
             value: point.value,
             color: 'var(--chart-' + token + ')',
-            name: namedMark(label, point.value, total),
+            name: markText(label, point.value, total).name,
           },
         ]
       : [];

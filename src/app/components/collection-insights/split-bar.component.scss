@@ -27,13 +27,13 @@
 .key {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 22px;
-  margin-top: 9px;
+  gap: 8px 24px;
+  margin-top: 8px;
   font-size: calc(13px * var(--text-scale, 1));
   span {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     min-width: 0;
   }
   i {

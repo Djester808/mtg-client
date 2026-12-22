@@ -43,6 +43,9 @@ article {
   gap: 12px;
   &.pair {
     gap: 6px;
+    h3 {
+      margin-bottom: 6px;
+    }
     h4 {
       font-weight: 400;
     }

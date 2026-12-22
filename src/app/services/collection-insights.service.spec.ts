@@ -8,20 +8,22 @@ import {
 const p = (label: string, value: number) => ({ label, value });
 
 describe('Insights set areas', () => {
-  it('keeps a wrapped label without its icon, then just the number down to its exact bounds', () => {
+  it('keeps the count, then its icon where possible, even if the name cannot fit', () => {
     const title = { width: 82, height: 36 };
     const count = { width: 61, height: 18 };
-    for (const [width, height, expected] of [
-      [83, 54, 'full'],
-      [82, 54, 'label'],
-      [81, 54, 'count'],
-      [83, 53, 'count'],
-      [61, 18, 'count'],
-      [60, 54, 'empty'],
-      [83, 17, 'empty'],
+    for (const [width, height, withIcon, expected] of [
+      [83, 54, 83, 'full'],
+      [82, 54, 83, 'label'],
+      [81, 54, 81, 'icon'],
+      [81, 54, 82, 'count'],
+      [83, 53, 83, 'icon'],
+      [82, 53, 83, 'count'],
+      [61, 18, 83, 'count'],
+      [60, 54, 83, 'empty'],
+      [83, 17, 83, 'empty'],
     ] as const) {
-      expect(tileCaption({ width, height }, title, count, 83))
-        .withContext(width + 'x' + height)
+      expect(tileCaption({ width, height }, title, count, withIcon))
+        .withContext(width + 'x' + height + ', with icon ' + withIcon)
         .toBe(expected);
     }
   });
@@ -109,6 +111,7 @@ describe('Insights set areas', () => {
       undefined,
     );
     expect(result.bars).toBeTrue();
+    expect(result.points[1]).toEqual(jasmine.objectContaining({ color: 'var(--chart-neutral)' }));
     expect(result.points.map((b) => b.name)).toEqual(['ABC, 2, 40%', 'Other sets, 3, 60%']);
     expect(setBreakdown({}, undefined).points).toEqual([]);
   });
@@ -139,7 +142,7 @@ describe('Insights split bars', () => {
     );
     expect(result.map((s) => s.name)).toEqual(labels.map((l) => l + ', 2, 14%'));
     expect(result.map((s) => s.color)).toEqual(
-      ['common', 'uncommon', 'rare', 'mythic', 'b', 'm', 'c'].map((c) => 'var(--chart-' + c + ')'),
+      labels.map((label) => 'var(--chart-' + label.toLowerCase() + ')'),
     );
     expect(splitSegments({ title: 'Rarity' }, undefined)).toEqual([]);
   });

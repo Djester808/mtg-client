@@ -169,7 +169,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   }
 
   color(i: number, override?: string): string {
-    if (this.insights) return 'var(--chart-bar)';
+    if (this.insights) return override ?? 'var(--chart-bar)';
     return override ?? this.PALETTE[i % this.PALETTE.length];
   }
 

@@ -40,17 +40,19 @@
 }
 .caption {
   position: absolute;
-  inset: 6px;
+  inset: 6px 4px;
   pointer-events: none;
   font-size: calc(13px * var(--text-scale, 1));
   line-height: 1.35;
   overflow-wrap: normal;
   &:not([data-fit]),
   &[data-fit='empty'],
-  &:not([data-fit='full']) app-set-icon {
+  &[data-fit='label'] app-set-icon,
+  &[data-fit='count'] app-set-icon {
     visibility: hidden;
   }
-  &[data-fit='count'] strong {
+  &[data-fit='count'] strong,
+  &[data-fit='icon'] strong {
     position: absolute;
     visibility: hidden;
   }

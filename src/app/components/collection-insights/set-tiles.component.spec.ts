@@ -13,14 +13,14 @@ describe('Set tiles in Insights', () => {
     });
     const fixture = TestBed.createComponent(CollectionInsightsComponent);
     const root: HTMLElement = fixture.nativeElement;
-    function render(tail: number) {
-      fixture.componentRef.setInput('copies', 10);
+    function render(tail: number, copies = 10) {
+      fixture.componentRef.setInput('copies', copies);
       fixture.componentRef.setInput('summary', [
         {
           title: 'Sets',
           tailLabels: 3,
           points: [
-            { label: 'MH3', value: 10 - tail },
+            { label: 'MH3', value: copies - tail },
             { label: 'Other', value: tail },
           ],
         },
@@ -38,11 +38,19 @@ describe('Set tiles in Insights', () => {
     expect(root.querySelector('[role=tooltip]')?.textContent?.trim()).toBe(
       'Modern Horizons 3, 7, 70%',
     );
-    render(5);
+    render(499, 500);
     expect(root.querySelector('.set-tile')).toBeNull();
     expect(Array.from(root.querySelectorAll('.sc-label'), (e) => e.textContent?.trim())).toEqual([
       'Modern Horizons 3',
       '3 other sets',
     ]);
+    const rows = root.querySelectorAll('.sc-bar-row');
+    expect(rows[0].getAttribute('aria-label')).toBe('Modern Horizons 3, 1, <1%');
+    expect(rows[1].getAttribute('aria-label')).toBe('3 other sets, 499, >99%');
+    const fills = Array.from(
+      rows,
+      (row) => getComputedStyle(row.querySelector('.sc-fill')!).backgroundColor,
+    );
+    expect(fills).toEqual(['rgb(160, 90, 180)', 'rgb(125, 125, 136)']);
   });
 });

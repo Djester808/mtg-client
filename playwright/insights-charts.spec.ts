@@ -3,6 +3,7 @@ import {
   capture,
   ctlHeight,
   expect,
+  fonts,
   test,
   openScreen,
   readInk,
@@ -66,7 +67,13 @@ function sections(n: number, copies: number) {
         point('Other', 100),
       ],
     },
-    split('Rarity', 'Uncommon', 'Rare'),
+    {
+      title: 'Rarity',
+      points: [
+        point('common', copies - 6),
+        ...['uncommon', 'rare', 'mythic', 'special', 'bonus', 'Unknown'].map((r) => point(r, 1)),
+      ],
+    },
     prices('Most valuable', 'UnbrokenLongCardNameRepeatedTwiceUnbrokenLongCardName'),
     { title: 'Acquisitions', points: dates.slice(-n).map((date, i) => point(date, i + 1)) },
     split('Finish', 'Nonfoil', 'Etched'),
@@ -130,6 +137,11 @@ test('desktop cards align, use the available height and keep hover text off head
     .locator('.detail-header .back-btn')
     .evaluate((el) => el.getBoundingClientRect().left);
   expect((await box('article')).left).toBeCloseTo(header, 0);
+  expect((await box('.pair h4')).top - (await box('.pair h3')).bottom).toBe(12);
+  const key = panel.locator('.pair .key').first();
+  await expect(key).toHaveCSS('gap', '8px 24px');
+  await expect(key).toHaveCSS('margin-top', '8px');
+  await expect(key.locator('span').first()).toHaveCSS('gap', '8px');
   expect((await box('.pc-wrap')).right).toBeLessThan((await box('.pc-legend')).left);
   for (const selector of ['.value-over-time svg.chart-svg', '.sc-vbar-val', '.sc-bar-row']) {
     const gap = await panel
@@ -351,7 +363,8 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
   await open(page, 6, 10000);
   const panel = page.locator(scope);
-  const blue = panel.getByRole('img', { name: 'Blue, 9,999, 100%' });
+  const blue = panel.getByRole('img', { name: 'Blue, 9,999, >99%' });
+  await expect(blue.locator('.pc-pct')).toHaveText('100%');
   await expect(panel.locator('.pc-total')).toHaveText('10K');
   await expect(panel.locator('.pc-legend-row')).toHaveCount(7);
   await expect(panel.locator('app-pie-chart circle').first()).toHaveCSS(
@@ -377,13 +390,14 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   const response = page.waitForResponse((r) => r.url().endsWith('/query'));
   await search.fill('island');
   await blue.focus();
-  await expect(panel.getByRole('tooltip')).toHaveText('Blue, 9,999, 100%');
+  await expect(panel.getByRole('tooltip')).toHaveText('Blue, 9,999, >99%');
   release();
   await response;
   await page.waitForLoadState('networkidle');
   await settleLayout(page);
   await expect(blue).toBeFocused();
-  await expect(panel.getByRole('img', { name: 'Creature, 9,999, 100%' })).toHaveCount(1);
+  await expect(panel.getByRole('img', { name: 'Creature, 9,999, >99%' })).toHaveCount(1);
+  await expect(panel.getByRole('img', { name: 'Instant, 1, <1%' })).toHaveCount(1);
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('img', { name: 'Black, 0, 0%' })).toBeFocused();
 });
@@ -435,10 +449,14 @@ for (const [binderName, weights] of Object.entries({
     async ({ page }) => {
       const points = Object.entries(weights).map(([label, value]) => point(label, value));
       const tailLabels = binderName === 'many' ? 140 : binderName === 'mixed' ? 8 : undefined;
+      const namedAt1280 =
+        binderName === 'many' ? [0, 1, 2] : binderName === 'mixed' ? [0, 1, 3] : [0, 1, 2, 3];
       await resize(page, { width: 375, height: 667 });
       await page.route('**/api/cards/sets', (r) =>
         r.fulfill({ json: Object.entries(names).map(([code, name]) => ({ code, name })) }),
       );
+      // CI draws the system font as DejaVu, about 18% wider; the same face everywhere.
+      await fonts(page, 'dejavu');
       await open(
         page,
         12,
@@ -472,6 +490,21 @@ for (const [binderName, weights] of Object.entries({
               ),
             );
             await expect(card.locator('.sc-val')).toHaveText(points.map((p) => String(p.value)));
+            const icons = card.locator('.sc-label app-set-icon');
+            await expect(icons).toHaveCount(points.filter((p) => p.label !== 'Other').length);
+            for (const icon of await icons.all()) {
+              await expect(icon).toBeVisible();
+              const beside = await icon.evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(el.nextElementSibling!);
+                const line = range.getClientRects()[0];
+                return box.right < line.left && box.top < line.bottom && box.bottom > line.top;
+              });
+              expect(beside, where + ' ' + (await icon.locator('img').getAttribute('title'))).toBe(
+                true,
+              );
+            }
             const first = card.locator('.sc-bar-row').first();
             await first.focus();
             await expect(card.getByRole('tooltip')).toHaveText(
@@ -483,6 +516,40 @@ for (const [binderName, weights] of Object.entries({
           }
           if (scale !== 1 || width === 320) return;
           await expect(tiles).toHaveCount(points.length);
+          if (width === 1280 && binderName === 'many') {
+            const fitting = await card
+              .locator('.set-tile:not(.tail):has(small:visible):not(:has(strong:visible))')
+              .evaluateAll((nodes) =>
+                nodes.flatMap((tile) => {
+                  const icon = tile.querySelector('app-set-icon')!;
+                  const r = icon.getBoundingClientRect();
+                  const count = tile.querySelector('small')!.getBoundingClientRect();
+                  const area = tile.querySelector('.caption')!.getBoundingClientRect();
+                  if (count.width + 4 + r.width > area.width) return [];
+                  const box = tile.getBoundingClientRect();
+                  return [
+                    {
+                      visible:
+                        getComputedStyle(icon).visibility === 'visible' &&
+                        r.width > 0 &&
+                        r.height > 0,
+                      inside:
+                        r.left >= box.left &&
+                        r.right <= box.right &&
+                        r.top >= box.top &&
+                        r.bottom <= box.bottom,
+                    },
+                  ];
+                }),
+              );
+            expect(fitting.length, where).toBeGreaterThan(0);
+            for (const icon of fitting)
+              expect(icon, where).toEqual({ visible: true, inside: true });
+          }
+          if (width === 1280 && binderName === 'mixed') {
+            await expect(tiles.nth(2)).toHaveAccessibleName(names['LTR'] + ', 51, 11%');
+            await expect(tiles.nth(2).locator('app-set-icon')).toBeVisible();
+          }
           if (binderName === 'five' && width === 1280) {
             await expect(tiles.last().locator('strong')).toBeHidden();
             // A 12-card tile is too narrow for text; its name keeps the set and the count.
@@ -494,7 +561,7 @@ for (const [binderName, weights] of Object.entries({
             await expect(tile.locator('small:visible')).toHaveText(
               String(p.value) + (i ? '' : ' cards'),
             );
-            if (width === 1280 && (binderName !== 'many' || i < 3)) {
+            if (width === 1280 && namedAt1280.includes(i)) {
               await expect(tile.locator('strong:visible')).toHaveText(names[p.label]);
               const name = (await tile.locator('strong').boundingBox())!;
               const count = (await tile.locator('small').boundingBox())!;
@@ -532,12 +599,32 @@ test('set areas and split bars retain their values at narrow widths and enlarged
   await expect(tiles.last()).toHaveAccessibleName('19 other sets, 100, 20%');
   await expect(panel.locator('.pair h4')).toHaveText(['Rarity', 'Finish']);
   await expect(panel.locator('.key > span')).toHaveText([
-    'Uncommon 499',
+    'Common 494',
+    'Uncommon 1',
     'Rare 1',
+    'Mythic 1',
+    'Special 1',
+    'Bonus 1',
+    'Unknown 1',
     'Regular 499',
     'Etched 1',
   ]);
-  await expect(segments).toHaveCount(4);
+  await expect(segments).toHaveCount(9);
+  if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches))) {
+    const rarity = panel.locator('app-split-bar').first();
+    const colors = (selector: string) =>
+      rarity
+        .locator(selector)
+        .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+    const fills = await colors('.stack [role=img]');
+    expect(new Set(fills).size).toBe(7);
+    expect(fills.slice(4)).toEqual([
+      'rgb(141, 91, 191)',
+      'rgb(63, 176, 160)',
+      'rgb(232, 224, 208)',
+    ]);
+    expect(await colors('.key i')).toEqual(fills);
+  }
   await sweep(page, {
     widths: [375, 320, 1280, 1920],
     scales: [1, 2],
