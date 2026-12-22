@@ -362,6 +362,8 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   await resize(page, { width: 1280, height: 800 });
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
   await open(page, 6, 10000);
+  // A pointer left on the page shows a second tooltip when focus scrolls a mark under it.
+  await page.mouse.move(0, 0);
   const panel = page.locator(scope);
   const blue = panel.getByRole('img', { name: 'Blue, 9,999, >99%' });
   await expect(blue.locator('.pc-pct')).toHaveText('100%');
