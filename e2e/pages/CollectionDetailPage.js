@@ -15,10 +15,9 @@ class CollectionDetailPage extends BasePage {
     this.zoomLabel     = By.css('.view-panel output');
     this.cardTiles     = By.css('.card-tile');
     this.cardWraps     = By.css('.card-wrap');
-    // The tile strip's finish counter (MtgEngine#637): + and − of each owned finish.
-    this.ctrlInc       = By.css('.card-bottom app-finish-counter .fc-inc');
-    this.ctrlDec       = By.css('.card-bottom app-finish-counter .fc-dec');
-    this.setSelect     = By.css('.set-select-menu .asm-btn, .set-single-label');
+    // The count always opens the finish menu, even when the step buttons move into it.
+    this.ctrlPick      = By.css('.card-bottom app-finish-counter .fc-pick');
+    this.printingRow   = By.css('.tile-menu [data-id="printing"]');
     this.qtyBadge      = By.css('.tile-count .count-tab-total');
     this.searchInput   = By.css('.search-input');
     this.resultRow     = By.css('.result-row');
@@ -28,6 +27,18 @@ class CollectionDetailPage extends BasePage {
     this.cardModal     = By.css('.card-modal');
     this.modalCloseBtn = By.css('.modal-close-btn');
     this.deckQtyBadge  = By.css('.result-action app-count-tab');
+  }
+
+  async stepRegular(direction) {
+    const tile = await this.driver.findElement(this.cardTiles);
+    await this.driver.actions().move({ origin: tile }).perform();
+    const step = By.css('.fc-' + direction);
+    const button = await tile.findElement(step);
+    if (await button.isDisplayed()) return button.click();
+    await (await tile.findElement(this.ctrlPick)).click();
+    const row = await this.waitForVisible(By.css('.tile-menu [role="group"][aria-label="Regular"]'));
+    await (await row.findElement(step)).click();
+    await this.driver.actions().sendKeys(Key.ESCAPE).perform();
   }
 
   async waitForCards(timeoutMs = 8000) {

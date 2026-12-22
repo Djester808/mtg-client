@@ -52,9 +52,7 @@ const NAME_TEXT = 0.034;
 /** The tab's ring (--count-tab-ring-w), drawn around its box. */
 const RING = 2;
 /**
- * Not drawn at rest: the tile's quick-control strip is transparent until hover or focus, and
- * under a 112 px tile it runs down over the row below by design, over that row's tabs too
- * (the hovered cell is raised above its neighbours). collection-tile.spec.ts measures it.
+ * The finish bar slides out of the tile at rest. tile-bar.spec.ts measures it raised.
  */
 const AT_REST = ['.card-bottom'];
 
@@ -185,10 +183,50 @@ test('on every width and text size the tab sits on the corner and covers nothing
       await expectTabsPlaced(page, where);
       await noOverlappingText(page, '.card-grid', { where, skip: AT_REST });
       await noCutText(page, '.card-grid', { where });
-      await noClippedControls(page, '.card-grid', { where });
+      await noClippedControls(page, '.card-grid', { where, skip: AT_REST });
       await capture(page, `grid-${width}-${(scale ?? 1) * 100}`);
     },
   });
+});
+
+test('the tab is 18 px high, and grows at half the pace of the grid zoom', async ({
+  page,
+  context,
+}) => {
+  await openBinder(page, context);
+  const area = page.locator('.grid-area');
+  const size = () =>
+    splitTab(page).evaluate((el) => {
+      const px = (e: Element, p: string) => parseFloat(getComputedStyle(e).getPropertyValue(p));
+      const [total, glyph] = ['.count-tab-total', '.count-tab-glyph'].map(
+        (s) => el.querySelector(s)!,
+      );
+      return {
+        height: px(el, 'height'),
+        pad: px(el, 'padding-left'),
+        gap: px(el.querySelector('.count-tab-face')!, 'column-gap'),
+        number: px(total, 'font-size'),
+        glyph: px(glyph, 'font-size'),
+      };
+    });
+  const at = async (zoom: number) => {
+    await area.evaluate((el, z) => el.style.setProperty('--card-zoom', String(z)), zoom);
+    await settle(page);
+    await expectTabsPlaced(page, `zoom ${zoom}`);
+    await capture(page, `zoom-${zoom * 100}`);
+    return size();
+  };
+  const [full, small, large] = [await at(1), await at(0.5), await at(2)];
+  expect.soft(full.height).toBeCloseTo(18, 1);
+  expect.soft(full.pad).toBeLessThanOrEqual(6);
+  expect.soft(full.gap).toBeLessThanOrEqual(3);
+  expect.soft(full.number).toBeCloseTo(12, 1);
+  expect.soft(full.glyph).toBeLessThan(full.number);
+  // The number never goes under 12 px, and twice the card is one and a half times the tab.
+  expect.soft(small.height).toBeCloseTo(18, 1);
+  expect.soft(small.number).toBeCloseTo(12, 1);
+  expect.soft(large.height).toBeCloseTo(27, 1);
+  expect.soft(large.number).toBeCloseTo(18, 1);
 });
 
 test('select mode puts the checkbox clear of the tab', async ({ page, context }) => {
@@ -227,7 +265,7 @@ test('the tab shows the split on its hover, and the raised strip takes its place
   await expect(tip).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(tip).toBeHidden();
-  // Hover or keyboard focus on the card raises its strip, a row per finish with its count:
+  // Hover or keyboard focus on the card raises its strip with the finish and count:
   // the tip yields to it (MtgEngine#715). count-tab-strip.spec.ts measures the overlap.
   await tile.hover();
   await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');

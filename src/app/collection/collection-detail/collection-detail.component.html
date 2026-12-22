@@ -277,8 +277,6 @@
                       [class.is-selected]="moves.selectMode && moves.isSelected(card)"
                       [attr.inert]="moves.selectMode ? '' : null"
                       [class.is-foil]="card.quantityFoil > 0"
-                      [style.--strip-cells]="stripCells(card)"
-                      [class.strip-tall]="stripCells(card) > 2"
                       [card]="card"
                       [image]="tileImage(card)"
                       [hasBack]="tileHasBack(card)"
@@ -287,8 +285,8 @@
                       (artClick)="onTileClick(card, $event)"
                       (details)="openCard(card)"
                     >
-                      <!-- Hover strip: set picker + a counter per owned finish. A touch tap has
-                           no hover, so it raises the same controls in a sheet instead. -->
+                      <!-- One bar on hover: −, the finish shown, + (MtgEngine#741). A touch tap
+                           has no hover, so it raises the same controls in a sheet instead. -->
                       <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
                         <ng-container
                           *ngTemplateOutlet="
@@ -564,29 +562,37 @@
   </app-card-grid-filters>
 </ng-template>
 
-<!-- One card's printing picker and quantity buttons: the tile's hover strip and the touch
-     sheet both render this, so the two can never drift apart. -->
+<!-- One card's printing picker and quantity buttons: the tile's bar and the touch sheet both
+     render this, so the two can never drift apart. -->
 <ng-template #tileControls let-card let-density="density">
-  <!-- A dropdown that can only ever pick what is already selected is noise; one printing
-       renders as a plain label instead. -->
-  <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only" [title]="only">
-    <app-set-icon [setCode]="card.cardDetails?.setCode"></app-set-icon>
-    {{ only }}
-  </span>
-  <app-select-menu
-    *ngIf="!singlePrintingLabel(card)"
-    class="set-select-menu"
-    [disabled]="offline()"
-    [options]="printingOptions(card)"
-    [value]="pickerValue(card)"
-    [placeholder]="card.cardDetails?.setCode?.toUpperCase() ?? '···'"
-    (opened)="onSelectFocus(card)"
-    (valueChange)="onSetChange(card, $event)"
-  ></app-select-menu>
+  <!-- On the bar the printing is a row of the counter's menu (MtgEngine#741) -->
+  <ng-container *ngIf="density === 'full'">
+    <!-- A dropdown that can only ever pick what is already selected is noise; one printing
+         renders as a plain label instead. -->
+    <span class="set-single-label" *ngIf="singlePrintingLabel(card) as only" [title]="only">
+      <app-set-icon [setCode]="card.cardDetails?.setCode"></app-set-icon>
+      {{ only }}
+    </span>
+    <app-select-menu
+      *ngIf="!singlePrintingLabel(card)"
+      class="set-select-menu"
+      [disabled]="offline()"
+      [options]="printingOptions(card)"
+      [value]="pickerValue(card)"
+      [placeholder]="card.cardDetails?.setCode?.toUpperCase() ?? '···'"
+      (opened)="onSelectFocus(card)"
+      (valueChange)="onSetChange(card, $event)"
+    ></app-select-menu>
+  </ng-container>
 
-  <!-- The card modal's finish counter (MtgEngine#637): tight on the strip, full in the sheet. -->
+  <!-- The card modal's finish counter (MtgEngine#637): one bar on the tile, full in the sheet. -->
   <app-finish-counter
     [density]="density"
+    [card]="card.id"
+    [printings]="printingOptions(card)"
+    [printing]="pickerValue(card)"
+    (menuOpened)="onSelectFocus(card)"
+    (printingChange)="onSetChange(card, $event)"
     [row]="card"
     [finishes]="tileFinishes(card)"
     [subject]="card.cardDetails?.name ?? ''"

@@ -180,9 +180,11 @@
   --count-tab-ring: var(--bg-void);
   --count-tab-foil: var(--accent);
   --count-tab-etched: #56657a;
-  // Its size at 100 %, and how it hangs off the card's top-left corner: at most 8 px of its
-  // 22 px sit on the card (it rises 14 px above it) and it reaches 10 px left of it.
-  --count-tab-h: 22px;
+  // Its size at 100 % (18 px high, MtgEngine#741), and how it hangs off the card's top-left
+  // corner: at most 8 px of it sit on the card, and it reaches 10 px left of it.
+  --count-tab-h: 18px;
+  --count-tab-pad: 6px;
+  --count-tab-gap: 3px;
   --count-tab-ring-w: 2px;
   --count-tab-sink: 8px;
   --count-tab-reach: 10px;
@@ -227,6 +229,10 @@
   --scrim-60: rgb(10 10 11 / 60%);
   --scrim-80: rgb(10 10 11 / 80%);
   --scrim-85: rgb(10 10 11 / 85%);
+  // A tile's finish bar (MtgEngine#741): dark enough over a white card for its text and marks.
+  --scrim-90: rgb(10 10 11 / 90%);
+  // The hover fill of a control on that bar: white at 10%.
+  --wash-on-art: rgb(255 255 255 / 10%);
   --accent-12: rgb(184 0 224 / 12%);
   --accent-16: rgb(184 0 224 / 16%);
   --accent-20: rgb(184 0 224 / 20%);
@@ -705,12 +711,13 @@ body.is-dragging-card * {
  * so the cell keeps that overhang as padding above and left of the card: the tab is never
  * clipped by the cell and never reaches the card beside or above. It rides over the card's
  * flip and strip layers, and the split it holds shows while the cell is hovered or holds
- * keyboard focus, except while the card's strip is up: the strip says the split itself
+ * keyboard focus, except while the card's bar is up: the bar and its menu say the split
  * (count-tab-yields-to-strip, MtgEngine#715).
  */
 .count-tab-cell {
-  // The tab's own scale: it follows the grid zoom and never shrinks under 100 %.
-  --count-tab-scale: max(1, var(--card-zoom, 1));
+  // The tab's scale, which the tab inherits: it grows at half the pace of the grid zoom, so it
+  // stays a small mark on a large card (MtgEngine#741), and never shrinks under 100 %.
+  --count-tab-scale: max(1, (1 + var(--card-zoom, 1)) / 2);
   // How far the tab's fill sits on the card: 8 px, but its ring must end above the printed
   // name on every frame. The old frame (Alpha to 8th Edition) prints its name highest: its
   // capitals start 3.4 % of the card's width down (Scryfall's Llanowar Elves, LEA), where the
@@ -1724,7 +1731,8 @@ app-card-search-panel {
       border-color 0.18s,
       box-shadow 0.18s;
 
-    &:hover {
+    &:hover,
+    &:has(.fc-menu-open) {
       transform: translateY(-3px);
       border-color: rgba(184, 0, 224, 0.45);
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
@@ -1760,11 +1768,21 @@ app-card-search-panel {
     align-items: flex-start;
   }
 
+  // For a deck, a strip of rows. For a collection, the finish counter's one bar, bare
+  // (MtgEngine#741).
   .result-tile .card-bottom {
     @include tile-hover-strip;
+
+    &.is-bar {
+      display: block;
+      padding: 0;
+      border: 0;
+      background: none;
+      backdrop-filter: none;
+    }
   }
 
-  // The finish counter's add menu sits on <body>: the strip stays up under it (MtgEngine#637).
+  // The bar's menu sits on <body>: the bar stays up under it (MtgEngine#637).
   .result-tile:hover .card-bottom,
   .result-tile:focus-within .card-bottom,
   .result-tile:has(.fc-menu-open) .card-bottom {
@@ -1781,7 +1799,7 @@ app-card-search-panel {
   // tap leaves behind, and the focus the sheet hands back to the card, must not slide the
   // strip up too. It rises only for a key on one of its own controls.
   @include touch {
-    .result-tile .card-bottom:not(:has(:focus-visible, .fc-menu-open)) {
+    .result-tile .card-bottom:not(:has(:focus-visible, :active, .fc-menu-open)) {
       @include tile-hover-strip-hidden;
     }
   }
@@ -6485,28 +6503,11 @@ app-deck-detail {
   }
 }
 
-// Collection tiles (MtgEngine#411): Flip is one of the strip's controls, the same 36 px
-// square (44 px on touch). At rest it sits in the art's lower-left corner, off the name line,
-// the count pills (top right) and the P/T box (lower right). When the strip rises Flip rides
-// up with it, on the strip's own curve, into the slot before the printing in its first row
-// (`--flip-rise`). On a tile too narrow for the strip to fit the art, Flip appears only with
-// the strip, under the name line, and the strip starts below it. The shapes, `--strip-cells`
-// and the tile widths are in the collection grid's stylesheet.
-
-/// Flip on a strip that runs under the name line: hidden at rest, then in the strip's place.
-@mixin flip-under-name {
-  .ct-flip {
-    inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
-    opacity: 0;
-    visibility: hidden;
-  }
-
-  &:is(:hover, :focus-within, :has(.fc-menu-open)) .ct-flip {
-    translate: none;
-    opacity: 1;
-    visibility: visible;
-  }
-}
+// Collection tiles (MtgEngine#411): Flip is a square as big as the bar's own buttons, 36 px
+// (44 px on touch). At rest it sits in the art's lower-left corner, off the name line, the
+// count tab (top left) and the P/T box (lower right). When the finish bar rises Flip rides up
+// on it, on the bar's own curve (`--flip-rise`, in the collection grid's stylesheet). On a tile
+// too small to carry it at rest, Flip appears only with the bar, under the name line.
 
 app-collection-detail .card-tile {
   .ct-flip {
@@ -6535,47 +6536,58 @@ app-collection-detail .card-tile {
     display: none;
   }
 
-  // The counter's add menu sits on <body> (MtgEngine#637): Flip stays up with the strip.
+  // The bar's menu sits on <body> (MtgEngine#637): Flip stays up with the bar.
   @include can-hover {
     &:is(:hover, :focus-within, :has(.fc-menu-open)) .ct-flip {
-      translate: var(--flip-shift, 0) calc(-1 * var(--flip-rise));
+      translate: 0 calc(-1 * var(--flip-rise));
     }
 
-    @include tile-strip-upto($tile-strip-min) {
-      @include flip-under-name;
-    }
+    @include tile-strip-upto($tile-flip-rest) {
+      .ct-flip {
+        inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
+        opacity: 0;
+        visibility: hidden;
+      }
 
-    // Three counter rows cannot fit the art: the strip takes the narrow shape (MtgEngine#637).
-    &.strip-tall {
-      @include tile-strip-upto($tile-strip-set, 3) {
-        @include flip-under-name;
+      &:is(:hover, :focus-within, :has(.fc-menu-open)) .ct-flip {
+        translate: none;
+        opacity: 1;
+        visibility: visible;
       }
     }
   }
 
   // On touch a tap opens the tile's sheet. Flip stays at rest where the tile has room for it,
-  // and the strip rises only for a key on one of its own controls.
+  // and the bar rises only for a key on one of its own controls.
   @include touch {
-    @include tile-strip-upto($tile-strip-pair) {
+    @include tile-strip-upto($tile-flip-touch) {
       .ct-flip {
         display: none;
       }
     }
-  }
 
-  &:has(.card-bottom :focus-visible) .ct-flip {
-    translate: var(--flip-shift, 0) calc(-1 * var(--flip-rise));
+    &:has(.card-bottom :is(:focus-visible, :active, .fc-menu-open)) .ct-flip {
+      translate: 0 calc(-1 * var(--flip-rise));
 
-    @include tile-strip-upto($tile-strip-min) {
-      inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
-      translate: none;
+      @include tile-strip-upto($tile-flip-rest) {
+        inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
+        translate: none;
+      }
     }
   }
 
-  &.strip-tall:has(.card-bottom :focus-visible) .ct-flip {
-    @include tile-strip-upto($tile-strip-set, 3) {
-      inset: calc(#{$tile-name-line} + var(--tile-gap)) auto auto var(--tile-gap);
-      translate: none;
+  // Below this size Flip would meet the bar or cover the printed name.
+  // The card window still offers both faces.
+  @include tile-upto(tile-flip-min($ctl-pointer)) {
+    .ct-flip {
+      display: none;
+    }
+  }
+  @include upto($bp-phone) {
+    @include tile-upto(tile-flip-min($tap-min)) {
+      .ct-flip {
+        display: none;
+      }
     }
   }
 }
