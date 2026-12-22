@@ -61,12 +61,12 @@ describe('PriceHistoryChartComponent table', () => {
     const el = render([first]);
     expect(el.querySelectorAll('table tbody tr').length).toBe(1);
     expect(firstRow(el)).toEqual([date, '$1.00', '$2.00']);
-    expect(el.textContent).not.toContain('Price history starts');
+    expect(el.textContent).not.toContain('is recorded in this range');
 
     fixture.componentRef.setInput('view', 'chart');
     fixture.detectChanges();
     expect(el.textContent?.trim()).toBe(
-      `Price history starts ${date}. The chart starts after the next recording.`,
+      `Only ${date} is recorded in this range. The chart needs two days.`,
     );
     expect(el.querySelector('svg.chart-svg')).toBeNull();
     expect(el.querySelector('.chart-legend')).toBeNull();
@@ -81,7 +81,7 @@ describe('PriceHistoryChartComponent table', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelectorAll('svg.chart-svg path[fill="none"]').length).toBe(2);
     expect(el.querySelector('.chart-legend')).not.toBeNull();
-    expect(el.textContent).not.toContain('Price history starts');
+    expect(el.textContent).not.toContain('is recorded in this range');
   });
 
   it('writes the empty message in upright 12 px body text (MtgEngine#435)', () => {

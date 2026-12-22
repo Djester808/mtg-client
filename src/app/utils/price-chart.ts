@@ -134,9 +134,9 @@ export function formatDay(iso: string, withYear = false): string {
 }
 
 /** With no recording yet, the host supplies its own empty message. */
-function historyStart(day?: PricePointDto): string | null {
+function oneDayRangeMessage(day?: PricePointDto): string | null {
   if (!day) return null;
-  return `Price history starts ${formatDay(day.date, true)}. The chart starts after the next recording.`;
+  return `Only ${formatDay(day.date, true)} is recorded in this range. The chart needs two days.`;
 }
 
 /** A round step (1/2/5 × 10ⁿ) so the axis reads 0.50 / 1.00 / 1.50, never 0.37. */
@@ -182,7 +182,7 @@ export function buildPriceChart(
       series: [],
       hoverSlots: [],
       empty: usable.length === 0,
-      oneDayMessage: historyStart(usable[0]),
+      oneDayMessage: oneDayRangeMessage(usable[0]),
     };
   }
 

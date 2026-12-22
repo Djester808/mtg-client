@@ -120,7 +120,7 @@ describe('price-chart', () => {
     const model = buildPriceChart([point('2026-11-30', null), day]);
     expect(model.empty).toBeFalse();
     expect(model.oneDayMessage).toBe(
-      `Price history starts ${formatDay(day.date, true)}. The chart starts after the next recording.`,
+      `Only ${formatDay(day.date, true)} is recorded in this range. The chart needs two days.`,
     );
     expect(model.series).toEqual([]);
     expect(model.xTicks).toEqual([]);
