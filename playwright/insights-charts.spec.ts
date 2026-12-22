@@ -485,7 +485,8 @@ for (const [binderName, weights] of Object.entries({
           await expect(tiles).toHaveCount(points.length);
           if (binderName === 'five' && width === 1280) {
             await expect(tiles.last().locator('strong')).toBeHidden();
-            await expect(tiles.last().locator('small:visible')).toHaveText('12');
+            // A 12-card tile is too narrow for text; its name keeps the set and the count.
+            await expect(tiles.last()).toHaveAccessibleName('Zendikar Rising, 12, 3%');
           }
           const required = width === 375 ? 3 : binderName === 'five' ? 4 : 6;
           for (const [i, p] of points.slice(0, required).entries()) {
@@ -593,6 +594,8 @@ test('set areas and split bars retain their values at narrow widths and enlarged
         ...(shares.length ? [tiles.first(), tiles.last()] : []),
         segments.last(),
       ]) {
+        // Escape leaves focus on the mark, so focusing it again would not show the text.
+        await mark.blur();
         await mark.focus();
         const name = await mark.getAttribute('aria-label');
         const tip = panel.getByRole('tooltip');
