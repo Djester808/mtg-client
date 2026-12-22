@@ -41,7 +41,7 @@ import { expectAtLeastPx } from './support/min-size';
 const TILE = `.card-wrap[data-card-id="${ROW}"] .card-tile`;
 const STRIP = `${TILE} .card-bottom`;
 const WIDTHS = [320, 375, { width: 667, height: 375 }, 768, 1280, 1920];
-const ZOOMS = [0.5, 0.75, 1, 1.5, 2];
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const THREE: Counts = { quantity: 2, quantityFoil: 1, quantityEtched: 2 };
 
 const isTouch = (info: { project: { use: { hasTouch?: boolean } } }) => !!info.project.use.hasTouch;
@@ -322,8 +322,56 @@ test('the menu is whole on screen in the first and last row and column', async (
   }
 });
 
+for (const copies of [0, 4, 99]) {
+  for (const foil of [false, true]) {
+    const finish = foil ? 'foil' : 'regular';
+    test(`default mouse bar goes from ${copies} to ${copies + 1} ${finish} copies in one click`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'desktop-1280', 'default desktop grid');
+      const field = foil ? 'quantityFoil' : 'quantity';
+      // Keep the tile in the binder even when the chosen finish has no copies.
+      const { tile, server } = await openBinder(page, context, {
+        ...NONE,
+        quantityEtched: 1,
+        [field]: copies,
+      });
+      const bar = await raise(page, tile, false);
+      if (!copies) {
+        await middle(bar).click();
+        await menuOf(page)
+          .getByRole('menuitemradio', { name: foil ? /^Foil/ : /^Regular/ })
+          .click();
+        await expect(middle(bar)).toBeFocused();
+      }
+      const mark = foil ? '✦' : '';
+      for (const face of ['dejavu', 'system'] as const) {
+        await fonts(page, face);
+        await settle(page);
+        expect(await shown(bar)).toBe(mark + copies);
+        await expect(bar.getByRole('button')).toHaveCount(3);
+        await expect(
+          bar.getByRole('button', { name: `Remove a ${finish} copy of Arcane Signet` }),
+        ).toBeVisible();
+        await expectBarFits(bar, 36, copies, face);
+        await noCutText(page, STRIP, { where: face });
+        await noOverlappingText(page, STRIP, { where: face });
+      }
+      await bar.getByRole('button', { name: `Add a ${finish} copy of Arcane Signet` }).click();
+      await expect
+        .poll(() => server.writes)
+        .toEqual([{ method: 'PUT', body: { quantity: 0, quantityFoil: 0, [field]: copies + 1 } }]);
+      await expect.poll(() => shown(bar)).toBe(mark + (copies + 1));
+    });
+  }
+}
+
 for (const [copies, counts] of [
+  [0, { ...NONE, quantity: 1 }],
   [2, { ...NONE, quantity: 2, quantityEtched: 1 }],
+  [4, { ...NONE, quantityFoil: 4 }],
+  [99, { ...NONE, quantityEtched: 99 }],
   [9999, { ...NONE, quantityFoil: 9999, quantityEtched: 9999 }],
 ] as const) {
   test(`with ${copies} copies the bar fits every zoom, width and text size, nothing cut or covered`, async ({
@@ -332,6 +380,8 @@ for (const [copies, counts] of [
   }, info) => {
     test.setTimeout(240_000);
     const touch = isTouch(info);
+    if (copies !== 2 && copies !== 9999)
+      test.skip(!['desktop-1280', 'se-375'].includes(info.project.name), 'one sweep per pointer');
     const { tile } = await openBinder(page, context, counts, 8, true);
     await expect(tile.locator('.ct-flip')).toHaveCount(1);
     await page.addStyleTag({ content: 'app-card-grid-filters { position: static !important; }' });
@@ -357,6 +407,12 @@ for (const [copies, counts] of [
             column,
           );
           const bar = await raise(page, tile, touch);
+          if (!copies) {
+            await middle(bar).press('Enter');
+            await menuOf(page).getByRole('menuitemradio', { name: /^Foil/ }).press('Enter');
+            await expect(middle(bar)).toBeFocused();
+            await settle(page);
+          }
           const at = `${where}, zoom ${zoom}, column ${column}, ${copies} copies`;
           await noClippedControls(page, STRIP, { where: at });
           await noCutText(page, `${STRIP} .fc-bar`, { where: at });
@@ -669,8 +725,8 @@ async function setTileWidth(tile: Locator, width: number) {
   }, width);
 }
 
-// Measure a copy at the reader's size, with room for all three controls. The test never
-// needs the container thresholds, text widths, gaps or padding from the stylesheet.
+// Measure the reader's actual type. Mouse controls can drop the caret and close up
+// to a 2 px gap and 2 px padding on each side. Touch keeps the full picker.
 async function expectBarFits(bar: Locator, ctl: number, copies: number, at: string) {
   const seen = await bar.evaluate((b, h) => {
     const tile = b.closest('.card-tile, .result-tile')!;
@@ -687,7 +743,12 @@ async function expectBarFits(bar: Locator, ctl: number, copies: number, at: stri
     const full = probe.querySelector<HTMLElement>('.fc-pick')!;
     full.style.flex = 'none';
     full.style.width = 'max-content';
-    const needed = 2 * h + Math.max(h, full.getBoundingClientRect().width);
+    const step = h === 36 ? 30 : h;
+    if (h === 36) {
+      full.querySelector('.fc-caret')!.remove();
+      full.style.gap = full.style.paddingInline = '2px';
+    }
+    const needed = 2 * step + Math.max(h, full.getBoundingClientRect().width);
     const style = getComputedStyle(document.documentElement);
     const reader =
       parseFloat(style.getPropertyValue('--ctl-font-size')) *
@@ -752,9 +813,10 @@ async function expectBarFits(bar: Locator, ctl: number, copies: number, at: stri
   );
   if (full) expect(seen.size, at).toBe(seen.reader);
   else expect(seen.buttons[0].w, at).toBeCloseTo(seen.width, 1);
-  for (const b of seen.buttons) {
-    expectAtLeastPx(b.h, ctl, at, true);
-    expectAtLeastPx(b.w, ctl, at, true);
+  for (const [i, b] of seen.buttons.entries()) {
+    expect(b.h, at).toBeCloseTo(ctl, 1);
+    if (full && i !== 1) expect(b.w, at).toBeCloseTo(ctl === 36 ? 30 : ctl, 1);
+    else expectAtLeastPx(b.w, ctl, at, true);
     expect(b.hit, at).toBe(true);
   }
   expect(seen.text, at).toBe(copies === 9999 ? '9.9K' : String(copies));
@@ -774,12 +836,17 @@ for (const keys of [false, true]) {
   test(
     'one-button menu changes copies repeatedly by ' + (keys ? 'keyboard' : 'mouse'),
     async ({ page, context }, info) => {
-      test.skip(info.project.name !== 'desktop-1280', 'default one-button grid');
+      test.skip(info.project.name !== 'desktop-1280', 'narrow mouse tile');
       const { server, tile } = await openBinder(page, context, THREE);
+      await setTileWidth(tile, 80);
       const bar = await raise(page, tile, keys);
       await press(middle(bar), keys);
       const menu = menuOf(page);
       await expect(menu.getByRole('group')).toHaveCount(3);
+      await settle(page);
+      for (const button of await menu.locator('.fc-btn').all()) {
+        expect(await button.boundingBox()).toMatchObject({ width: 36, height: 36 });
+      }
       for (const label of ['Regular', 'Foil', 'Etched']) {
         await expect(menu.getByRole('group', { name: label }).getByRole('menuitem')).toHaveCount(2);
       }
@@ -826,7 +893,8 @@ for (const keys of [false, true]) {
 test('a ninth foil becomes ten without losing keyboard focus', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'mouse size');
   const { tile } = await openBinder(page, context, { ...NONE, quantityFoil: 9 });
-  await setTileWidth(tile, 129);
+  // Inside the two borders, 97 px fits ✦9 but not ✦10.
+  await setTileWidth(tile, 99);
   const bar = await raise(page, tile, true);
   await bar.getByRole('button', { name: /Add a foil/ }).press('Enter');
   await expect(middle(bar)).toHaveAccessibleName(/10 copies .*Change copies,/);
@@ -837,10 +905,11 @@ test('removing the last copy from the menu takes the menu away with its tile', a
   page,
   context,
 }, info) => {
-  test.skip(info.project.name !== 'desktop-1280', 'default one-button grid');
+  test.skip(info.project.name !== 'desktop-1280', 'narrow mouse tile');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { tile, server } = await openBinder(page, context, { ...NONE, quantity: 1 }, 2);
+  await setTileWidth(tile, 80);
   const bar = await raise(page, tile, true);
   await middle(bar).press('Enter');
   await menuOf(page)

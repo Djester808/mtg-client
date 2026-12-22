@@ -151,7 +151,8 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     expect(counter().getBoundingClientRect().height).toBe(ctl);
     for (const b of Array.from(bar().querySelectorAll('button'))) {
       expect(b.getBoundingClientRect().height).toBe(ctl);
-      expect(b.getBoundingClientRect().width).toBeGreaterThanOrEqual(ctl);
+      if (b === middle()) expect(b.getBoundingClientRect().width).toBeGreaterThanOrEqual(ctl);
+      else expect(b.getBoundingClientRect().width).toBe(ctl === 36 ? 30 : ctl);
     }
   });
 
@@ -609,11 +610,38 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     expect(menu()).toBeNull();
   });
 
+  it('fits two digits at the default mouse width until a finish mark and double text need more room', () => {
+    host.width = 103;
+    show(counts(0, 99));
+    if (!window.matchMedia('(min-width: 640px) and (hover: hover) and (pointer: fine)').matches) {
+      expect([minus().offsetWidth, middle().offsetWidth, plus().offsetWidth]).toEqual([0, 103, 0]);
+      expect(middle().scrollWidth).toBe(middle().clientWidth);
+      return;
+    }
+    expect([minus().offsetWidth, middle().offsetWidth, plus().offsetWidth]).toEqual([30, 43, 30]);
+    expect(shown()).toBe('✦99');
+    expect(getComputedStyle(middle().querySelector('.fc-caret')!).display).toBe('none');
+    expect(middle().scrollWidth).toBe(middle().clientWidth);
+    el.style.setProperty('--text-scale', '2');
+    expect([minus().offsetWidth, middle().offsetWidth, plus().offsetWidth]).toEqual([0, 103, 0]);
+    expect(middle().scrollWidth).toBe(middle().clientWidth);
+
+    // Without a mark there is no gap to reserve beside the count.
+    show(counts(99));
+    expect(shown()).toBe('99');
+    expect([minus().offsetWidth, middle().offsetWidth, plus().offsetWidth]).toEqual([30, 43, 30]);
+    expect(getComputedStyle(middle()).fontSize).toBe('26px');
+    expect(middle().scrollWidth).toBe(middle().clientWidth);
+    host.width = 102;
+    fixture.detectChanges();
+    expect(plus().offsetWidth).toBe(0);
+  });
+
   it('changes form at the width needed by the marked count, with focus on the same bar', () => {
     show(counts(0, 9));
     const ctl = plus().offsetWidth;
     const size = parseFloat(getComputedStyle(counter()).fontSize);
-    host.width = 2 * ctl + 10 + 3.5 * size;
+    host.width = ctl === 30 ? 96 : 2 * ctl + 10 + 3.5 * size;
     fixture.detectChanges();
     expect(plus().offsetWidth).toBe(ctl);
     click(plus());
