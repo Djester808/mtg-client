@@ -1,4 +1,12 @@
-﻿import { BINDER, NONE, serve, servePrintings, signetRow } from './support/arcane-signet';
+﻿import {
+  BINDER,
+  NONE,
+  ROW,
+  serve,
+  servePrintings,
+  signetCard,
+  signetRow,
+} from './support/arcane-signet';
 import { FIXTURE_USER } from './support/session';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { openFirstCard } from './support/open-card-modal';
@@ -32,7 +40,9 @@ async function measure(button: Locator) {
     const face = b.matches('.tile-select')
       ? b.querySelector('i')!
       : (b.querySelector('.fx-toggle-pill, .chip-dfc-glyph') ?? b);
-    const s = getComputedStyle(face);
+    const disc = b.closest('app-collection-filters :is([data-chips="colors"], [data-chips="cmc"])');
+    const s = getComputedStyle(face, disc ? '::after' : null);
+    const bar = b.closest('.fc-bar');
     const label = b.querySelector('.ctl-toggle-label > span');
     const glyph = label?.querySelector('i');
     const icon = glyph?.getBoundingClientRect();
@@ -84,6 +94,19 @@ async function measure(button: Locator) {
       edge: s.borderTopColor,
       ink: s.color,
       shadow: s.boxShadow,
+      disc: disc && {
+        kind: disc.getAttribute('data-chips'),
+        width: s.borderTopWidth,
+        target: getComputedStyle(b).backgroundColor,
+        image: getComputedStyle(b).backgroundImage,
+        shadow: getComputedStyle(b).boxShadow,
+      },
+      bar:
+        bar &&
+        [bar, ...Array.from(bar.querySelectorAll(':scope > button'))].map((part) => {
+          const rect = part.getBoundingClientRect();
+          return [rect.width, rect.height];
+        }),
       box: [x, y, width, height],
       group,
       scrollers,
@@ -117,7 +140,7 @@ async function hoverOpen(page: Page, button: Locator) {
 
 // Use the kit's contrast calculation for both the label and a sample of
 // the visible edge against the surface around the button.
-async function contrast(page: Page, edge: string) {
+async function contrast(page: Page, look: Look) {
   await page.evaluate((color) => {
     const b = document.querySelector('[data-open-probe]')!;
     const sample = document.createElement('span');
@@ -126,14 +149,32 @@ async function contrast(page: Page, edge: string) {
     sample.style.cssText =
       'position:fixed;left:0;top:0;font-size:12px;pointer-events:none;color:' + color;
     b.parentElement!.append(sample);
-  }, edge);
-  const label = await readInk(page, '[data-open-probe]');
-  const border = await readInk(page, '#edge-sample');
+  }, look.edge);
+  const pictures = look.bar ? [{ host: '.card-tile', layer: '.ct-art', grey: 255 }] : [];
+  const border = await readInk(page, '#edge-sample', { pictures });
+  // readInk follows element backgrounds. Sample the digit over its actual disc instead.
+  const mana = look.disc?.kind === 'cmc';
+  if (mana) {
+    await page.locator('#edge-sample').evaluate((sample) => {
+      const b = document.querySelector('[data-open-probe]')!;
+      sample.style.backgroundColor = getComputedStyle(b, '::after').backgroundColor;
+      sample.style.color = getComputedStyle(b).color;
+      sample.textContent = b.textContent;
+    });
+  }
+  const label = await readInk(page, mana ? '#edge-sample' : '[data-open-probe]', { pictures });
   await page.locator('#edge-sample').evaluate((e) => e.remove());
   expect.soft([...border.unread, ...label.unread]).toEqual([]);
   expect.soft(border.inks[0]?.ratio).toBeGreaterThanOrEqual(3);
+  if (mana) expect.soft(label.inks).toHaveLength(1);
+  if (look.bar) {
+    const measured = label.inks.map((ink) => ink.what).join(' ');
+    for (const part of ['fc-num', 'fc-glyph', 'fc-caret']) expect.soft(measured).toContain(part);
+  }
   for (const ink of label.inks)
-    expect.soft(ink.ratio, ink.what).toBeGreaterThanOrEqual(ink.what.startsWith('icon') ? 3 : 4.5);
+    expect
+      .soft(ink.ratio, ink.what)
+      .toBeGreaterThanOrEqual(!look.bar && ink.what.startsWith('icon') ? 3 : 4.5);
 }
 
 type Look = Awaited<ReturnType<typeof measure>>;
@@ -147,6 +188,7 @@ function checkLayout(
   expect.soft(closed.hovered).toBe(false);
   expect.soft(open.hovered).toBe(false);
   for (const [state, look] of Object.entries(states)) {
+    if (closed.bar) expect.soft(look.bar, name + ' ' + state).toEqual(closed.bar);
     expect.soft(look.clipped, name + ' ' + state).toBe(false);
     // The compact binder header hides action icons together.
     if (name === 'Add' && !hover && !closed.group) {
@@ -170,7 +212,11 @@ function checkLayout(
       expect.soft(after.scrollers, name + ' on hover').toEqual(before.scrollers);
     }
     expect.soft(openHover.edge).toBe(open.edge);
-    expect.soft(openHover.fill).not.toBe(open.fill);
+    if (open.disc) {
+      expect.soft(openHover.hovered).toBe(true);
+      expect.soft(openHover.fill).toBe(open.fill);
+      expect.soft(openHover.ink).toBe(open.ink);
+    } else expect.soft(openHover.fill).not.toBe(open.fill);
   }
   // Build replaces the workspace. Docking a deck tool narrows the workspace
   // and repositions its buttons, but must never resize the trigger. The long
@@ -209,12 +255,12 @@ async function check(button: Locator, name: string, docks = false) {
   await page.mouse.move(1, 1);
   await button.evaluate((b) => b.setAttribute('data-open-probe', ''));
   const open = await measure(button);
-  if (!forced) await contrast(page, open.edge);
+  if (!forced) await contrast(page, open);
   await capture(page, file + '-open');
   const session = mouse ? await hoverOpen(page, button) : undefined;
   const openHover = mouse ? await measure(button) : open;
   if (mouse) await capture(page, file + '-open-hover');
-  if (mouse) await contrast(page, openHover.edge);
+  if (mouse) await contrast(page, openHover);
   const states = mouse ? { closed, hover, open, openHover } : { closed, open };
   await test
     .info()
@@ -223,7 +269,12 @@ async function check(button: Locator, name: string, docks = false) {
   for (const active of mouse ? [open, openHover] : [open]) {
     expect.soft(active.fill, name + ' vs closed').not.toBe(closed.fill);
     if (mouse) expect.soft(active.fill, name + ' vs hovered').not.toBe(hover.fill);
-    if (!forced) {
+    if (active.disc) {
+      expect.soft(active.disc.width).toBe(name === 'Color' ? '2px' : '1px');
+      expect.soft(active.disc.target).toBe('rgba(0, 0, 0, 0)');
+      expect.soft(active.disc.image).toBe('none');
+      expect.soft(active.disc.shadow).toBe('none');
+    } else if (!forced) {
       expect.soft(active.shadow, name + ' stronger edge').toContain('inset');
       expect.soft(active.shadow, name + ' edge colour').toContain(active.edge);
       expect.soft(active.shadow).not.toBe(closed.shadow);
@@ -316,7 +367,34 @@ test.describe('mouse including folded layouts', () => {
     test('binder filter ' + name, async ({ page, context }) => {
       await openScreen(page, context, 'binder');
       const dialog = await openDialog(page, 'Filters');
-      await check(dialog.locator(selector).first(), name);
+      const button = dialog.locator(selector).first();
+      await check(button, name);
+      if (name !== 'Color' && name !== 'Mana') return;
+
+      // The selected disc keeps the #407 colours even under the pointer.
+      for (const forced of [false, true]) {
+        if (forced) await page.emulateMedia({ forcedColors: 'active' });
+        const expected = await page.evaluate((forced) => {
+          const probe = document.body.appendChild(document.createElement('span'));
+          probe.style.cssText = forced
+            ? 'forced-color-adjust:none; color:HighlightText; background:Highlight; border-color:Highlight'
+            : 'color:var(--on-accent); background:var(--bg-hover); border-color:var(--accent)';
+          const s = getComputedStyle(probe);
+          const colors = { ink: s.color, raised: s.backgroundColor, accent: s.borderTopColor };
+          probe.remove();
+          return colors;
+        }, forced);
+        const selected = await measure(button);
+        expect.soft(selected.edge).toBe(expected.accent);
+        expect
+          .soft(selected.fill)
+          .toBe((name === 'Color' ? expected.raised : expected.accent) + ' none');
+        if (name === 'Mana') expect.soft(selected.ink).toBe(expected.ink);
+        if (forced) {
+          const off = await measure(dialog.locator(selector).nth(1));
+          expect.soft(selected.fill).not.toBe(off.fill);
+        }
+      }
     });
   }
   for (const screen of ['home', 'binder']) {
@@ -419,19 +497,43 @@ test.describe('mouse including folded layouts', () => {
     ]);
     await check(page.locator('.chip-dfc-badge').first(), 'printing');
   });
-  test('tile finish menu', async ({ page, context }) => {
-    await routeFixtures(page);
-    await serve(page, { rows: [signetRow({ ...NONE, quantity: 1 })], writes: [] });
-    await servePrintings(page);
-    await openRoute(page, context, {
-      id: 'binder',
-      path: '/collection/' + BINDER,
-      ready: '.card-wrap',
-      signedIn: true,
+  for (const [form, width] of [
+    ['steppers', 200],
+    ['one button', 80],
+  ] as const) {
+    test('tile finish menu with ' + form, async ({ page, context }) => {
+      await fonts(page, 'dejavu');
+      await routeFixtures(page);
+      await serve(page, { rows: [signetRow({ ...NONE, quantityFoil: 2 })], writes: [] });
+      await servePrintings(page);
+      await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [signetCard()] }));
+      await openRoute(page, context, {
+        id: 'collection-detail',
+        path: '/collection/' + BINDER,
+        ready: '.card-wrap',
+        signedIn: true,
+      });
+      const tile = page.locator(`.card-wrap[data-card-id="${ROW}"] .card-tile`);
+      await expect(tile).toBeVisible();
+      await tile.evaluate((el, w) => {
+        el.closest<HTMLElement>('.card-grid')!.style.gridTemplateColumns = '1fr';
+        (el as HTMLElement).style.width = w + 'px';
+        el.scrollIntoView({ block: 'end' });
+      }, width);
+      // Keep the strip raised even when check moves the mouse away.
+      await tile.locator('.card-open').focus();
+      const strip = tile.locator('.card-bottom');
+      await expect(strip).toHaveCSS('opacity', '1');
+      const bar = strip.getByRole('group', { name: 'Copies of Arcane Signet' });
+      for (const step of ['.fc-dec', '.fc-inc'])
+        await expect(bar.locator(step)).toBeVisible({ visible: form === 'steppers' });
+      await check(bar.locator('.fc-pick[aria-haspopup="menu"]'), 'finish');
+      await expect(
+        page.getByRole('menu', { name: 'Finish and printing of Arcane Signet' }),
+      ).toBeVisible();
+      await expect(strip).toHaveCSS('opacity', '1');
     });
-    await page.locator('.card-open').first().focus();
-    await check(page.locator('.card-bottom .fc-add-trigger').first(), 'finish');
-  });
+  }
 
   const deckButtons = {
     Format: '.format-btn',

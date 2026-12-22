@@ -221,7 +221,18 @@
       --open-surface: linear-gradient(var(--open-tint), var(--open-tint)) var(--bg-void);
     }
 
-    &:not(.tile-select, .chip-dfc-badge, .fx-toggle),
+    // The binder's round chips paint their selected ::after discs (#407). Keep the targets clear.
+    &:not(
+      .tile-select,
+      .chip-dfc-badge,
+      .fx-toggle,
+      :where(
+        app-card-grid-filters.ctl-panel
+          app-collection-filters
+          :is([data-chips='colors'], [data-chips='cmc'])
+          button
+      )
+    ),
     &.tile-select > i,
     &.chip-dfc-badge > .chip-dfc-glyph,
     &.fx-toggle > .fx-toggle-pill {
