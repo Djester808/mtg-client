@@ -16,6 +16,10 @@ export class CollectionSetMenuService {
       ),
   );
 
+  name(code: string): string {
+    return this.setNames()?.get(code.toLowerCase()) ?? code;
+  }
+
   private memo?: {
     source: SelectMenuOption[];
     names: Map<string, string> | undefined;

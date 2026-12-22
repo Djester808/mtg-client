@@ -1,9 +1,12 @@
 import type { Page } from '@playwright/test';
 import {
+  capture,
   ctlHeight,
   expect,
   test,
   openScreen,
+  readInk,
+  textScale,
   sweep,
   resize,
   noCutText,
@@ -52,7 +55,17 @@ function sections(n: number, copies: number) {
     { ...identity, buckets: identity.points },
     { ...split('Mana curve', '1', '0'), lands: 1 },
     split('Types', 'Creature', 'Instant'),
-    split('Sets', 'HOB', 'ABC'),
+    {
+      title: 'Sets',
+      tailLabels: 19,
+      points: [
+        point('MH3', copies - 350),
+        point('BLB', 100),
+        point('DSK', 80),
+        point('FDN', 70),
+        point('Other', 100),
+      ],
+    },
     split('Rarity', 'Uncommon', 'Rare'),
     prices('Most valuable', 'UnbrokenLongCardNameRepeatedTwiceUnbrokenLongCardName'),
     { title: 'Acquisitions', points: dates.slice(-n).map((date, i) => point(date, i + 1)) },
@@ -60,8 +73,15 @@ function sections(n: number, copies: number) {
   ];
 }
 
-async function open(page: Page, n = 12, copies = 500, remaining = 9) {
+async function open(
+  page: Page,
+  n = 12,
+  copies = 500,
+  remaining = 9,
+  sets?: { points: ReturnType<typeof point>[]; tailLabels?: number },
+) {
   let data = sections(n, copies);
+  if (sets) Object.assign(data.find((s) => s.title === 'Sets')!, sets);
   if (remaining < 9) data = data.slice(0, remaining - 1);
   await page.route('**/api/collections/*/query', (route) =>
     route.fulfill({
@@ -129,10 +149,10 @@ test('desktop cards align, use the available height and keep hover text off head
   }
   const tallest = 'article:last-of-type .sc-vbar-col:last-child .sc-vbar-track';
   expect((await box(tallest)).height).toBeGreaterThan(150);
-  const icon = await box('app-set-icon');
-  const code = await box('app-set-icon + span');
-  expect(code.left - icon.right).toBeGreaterThanOrEqual(4);
-  expect(icon.top + icon.height / 2).toBeCloseTo(code.top + code.height / 2, 0);
+  const icon = await box('.set-tile small app-set-icon:visible');
+  const count = await box('.set-tile small:visible');
+  expect(icon.left - count.right).toBeCloseTo(4, 0);
+  expect(icon.top + icon.height / 2).toBeCloseTo(count.top + count.height / 2, 0);
   for (const selector of ['.pc-legend-row', '.sc-bar-row', '.sc-vbar-col', '.insight-row']) {
     const mark = panel.locator(selector).first();
     await mark.focus();
@@ -316,9 +336,9 @@ test('the range and table stay together, amounts stay whole and chart columns li
       expect(aligned, where).toEqual(Array(7).fill([aligned[0][0], aligned[0][1], 0]));
       if (width === 1280) {
         const starts = await panel
-          .locator('.pair .sc-track')
+          .locator('.pair .stack')
           .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
-        expect(starts, where).toEqual(Array(4).fill(starts[0]));
+        expect(starts, where).toEqual([starts[0], starts[0]]);
       }
     },
   });
@@ -343,6 +363,10 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   await expect(panel.locator('.chart-axis-text text').first()).toHaveCSS('fill', ink);
   for (const selector of ['.negative', '.gain .insight-track div'])
     await expect(panel.locator(selector).first()).toHaveCSS('background-color', ink);
+  for (const selector of ['.stack [role=img]', '.key i']) {
+    await expect(panel.locator(selector).first()).toHaveCSS('background-color', ink);
+  }
+  await expect(panel.locator('.set-tile').first()).toHaveCSS('border-color', ink);
   const search = page.locator('app-binder-search .filter-input:visible').first();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -362,6 +386,236 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   await expect(panel.getByRole('img', { name: 'Creature, 9,999, 100%' })).toHaveCount(1);
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('img', { name: 'Black, 0, 0%' })).toBeFocused();
+});
+
+const names: Record<string, string> = {
+  MH3: 'Modern Horizons 3',
+  BLB: 'Bloomburrow',
+  FDN: 'Foundations',
+  DSK: 'Duskmourn: House of Horror',
+  CMM: 'Commander Masters',
+  LTR: 'The Lord of the Rings: Tales of Middle-earth',
+  ZNR: 'Zendikar Rising',
+  MID: 'Innistrad: Midnight Hunt',
+  ONE: 'Phyrexia: All Will Be One',
+  MOM: 'March of the Machine',
+};
+// Reconstruct the visible leaders and tail totals from the review captures.
+for (const [binderName, weights] of Object.entries({
+  five: { MH3: 164, BLB: 98, FDN: 71, DSK: 66, ZNR: 12 },
+  many: {
+    MH3: 160,
+    BLB: 98,
+    FDN: 71,
+    DSK: 66,
+    CMM: 45,
+    MID: 31,
+    ZNR: 27,
+    LTR: 19,
+    ONE: 13,
+    MOM: 11,
+    Other: 140,
+  },
+  mixed: {
+    FDN: 74,
+    CMM: 57,
+    LTR: 51,
+    ZNR: 46,
+    MH3: 44,
+    MID: 35,
+    DSK: 31,
+    BLB: 28,
+    ONE: 22,
+    MOM: 18,
+    Other: 56,
+  },
+})) {
+  test(
+    'large set tiles keep complete captions in the ' + binderName + ' binder',
+    async ({ page }) => {
+      const points = Object.entries(weights).map(([label, value]) => point(label, value));
+      const tailLabels = binderName === 'many' ? 140 : binderName === 'mixed' ? 8 : undefined;
+      await resize(page, { width: 375, height: 667 });
+      await page.route('**/api/cards/sets', (r) =>
+        r.fulfill({ json: Object.entries(names).map(([code, name]) => ({ code, name })) }),
+      );
+      await open(
+        page,
+        12,
+        points.reduce((sum, p) => sum + p.value, 0),
+        9,
+        { points, tailLabels },
+      );
+      await page.getByRole('button', { name: /Show all charts/ }).click();
+      await page.mouse.move(0, 0);
+      const card = page.locator(scope + ' article:has(app-set-tiles)');
+      const tiles = card.locator('.set-tile:visible');
+      await sweep(page, {
+        widths: [375, 320, { width: 1280, height: 800 }, 1920],
+        scales: [1, 2],
+        each: async ({ width, scale, where }) => {
+          await capture(page, 'sets-' + binderName + '-' + where, card);
+          await noHorizontalScroll(page, where);
+          await noCutText(page, scope + ' app-set-tiles', { where });
+          await noOverlappingText(page, scope + ' app-set-tiles', { where });
+          const { inks, unread } = await readInk(page, scope + ' app-set-tiles');
+          expect(unread, where).toEqual([]);
+          expect(
+            inks.filter((i) => i.px < 12 || i.ratio < 4.5),
+            where,
+          ).toEqual([]);
+          if (scale === 2 && width === 320) {
+            await expect(tiles).toHaveCount(0);
+            await expect(card.locator('.sc-label')).toHaveText(
+              points.map((p) =>
+                p.label === 'Other' ? tailLabels + ' other sets' : names[p.label],
+              ),
+            );
+            await expect(card.locator('.sc-val')).toHaveText(points.map((p) => String(p.value)));
+            const first = card.locator('.sc-bar-row').first();
+            await first.focus();
+            await expect(card.getByRole('tooltip')).toHaveText(
+              (await first.getAttribute('aria-label'))!,
+            );
+            await page.keyboard.press('Escape');
+            await expect(first).toBeFocused();
+            await expect(card.getByRole('tooltip')).toHaveCount(0);
+          }
+          if (scale !== 1 || width === 320) return;
+          await expect(tiles).toHaveCount(points.length);
+          if (binderName === 'five' && width === 1280) {
+            await expect(tiles.last().locator('strong')).toBeHidden();
+            await expect(tiles.last().locator('small:visible')).toHaveText('12');
+          }
+          const required = width === 375 ? 3 : binderName === 'five' ? 4 : 6;
+          for (const [i, p] of points.slice(0, required).entries()) {
+            const tile = tiles.nth(i);
+            await expect(tile.locator('small:visible')).toHaveText(
+              String(p.value) + (i ? '' : ' cards'),
+            );
+            if (width === 1280 && (binderName !== 'many' || i < 3)) {
+              await expect(tile.locator('strong:visible')).toHaveText(names[p.label]);
+              const name = (await tile.locator('strong').boundingBox())!;
+              const count = (await tile.locator('small').boundingBox())!;
+              expect(count.x, where).toBeCloseTo(name.x, 0);
+              expect(count.y, where).toBeCloseTo(name.y + name.height, 0);
+            }
+          }
+        },
+      });
+      await resize(page, { width: 320, height: 667 });
+      await expect(tiles).toHaveCount(0);
+      await textScale(page, 1);
+      await resize(page, { width: 375, height: 667 });
+      await expect(tiles).toHaveCount(points.length);
+      await expect(tiles.first().locator('strong:visible')).toHaveText(names[points[0].label]);
+    },
+  );
+}
+
+test('set areas and split bars retain their values at narrow widths and enlarged text', async ({
+  page,
+}) => {
+  await resize(page, { width: 375, height: 667 });
+  await page.route('**/api/cards/sets', (route) =>
+    route.fulfill({ json: [{ code: 'mh3', name: 'Modern Horizons 3' }] }),
+  );
+  await open(page);
+  const panel = page.locator(scope);
+  await panel.getByRole('button', { name: /Show all charts/ }).click();
+  await page.mouse.move(0, 0);
+  const tiles = panel.locator('.set-tile:visible');
+  const segments = panel.locator('.stack [role=img]');
+  await expect(tiles).toHaveCount(5);
+  await expect(tiles.first()).toHaveAccessibleName('Modern Horizons 3, 150, 30%');
+  await expect(tiles.last()).toHaveAccessibleName('19 other sets, 100, 20%');
+  await expect(panel.locator('.pair h4')).toHaveText(['Rarity', 'Finish']);
+  await expect(panel.locator('.key > span')).toHaveText([
+    'Uncommon 499',
+    'Rare 1',
+    'Regular 499',
+    'Etched 1',
+  ]);
+  await expect(segments).toHaveCount(4);
+  await sweep(page, {
+    widths: [375, 320, 1280, 1920],
+    scales: [1, 2],
+    each: async ({ where, width, scale }) => {
+      await noHorizontalScroll(page, where);
+      const shares = await tiles.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const r = node.getBoundingClientRect();
+          const tree = node.parentElement!.getBoundingClientRect();
+          return (r.width * r.height) / (tree.width * tree.height);
+        }),
+      );
+      if (!shares.length) {
+        expect(scale).toBe(2);
+        await expect(panel.locator('app-set-tiles .sc-label')).toHaveText([
+          'Modern Horizons 3',
+          'BLB',
+          'DSK',
+          'FDN',
+          '19 other sets',
+        ]);
+      } else {
+        for (const [i, count] of [150, 100, 80, 70, 100].entries())
+          expect(Math.abs(shares[i] / (count / 500) - 1), where).toBeLessThan(0.02);
+      }
+      const captions = tiles.locator('strong:visible, small:visible, app-set-icon:visible');
+      if (width >= 1280 && scale === 1) {
+        await expect(tiles.first().locator('.caption')).toBeVisible();
+        await expect(tiles.first().locator('strong:visible')).toHaveText('Modern Horizons 3');
+        await expect(tiles.first().locator('small:visible')).toHaveText('150 cards');
+      }
+      if (width === 320 && scale === 2) await expect(tiles).toHaveCount(0);
+      expect(
+        await captions.evaluateAll((nodes) =>
+          nodes.every((n) => {
+            const box = n.closest('.set-tile')!.getBoundingClientRect();
+            const r = n.getBoundingClientRect();
+            return (
+              r.left >= box.left &&
+              r.top >= box.top &&
+              r.right <= box.right &&
+              r.bottom <= box.bottom
+            );
+          }),
+        ),
+        where,
+      ).toBe(true);
+      await noCutText(page, scope + ' app-set-tiles', { where });
+      await noCutText(page, scope + ' .pair', { where });
+      for (const segment of await segments.all()) {
+        expect((await segment.boundingBox())!.width, where).toBeGreaterThanOrEqual(3);
+      }
+      for (const mark of [
+        ...(shares.length ? [tiles.first(), tiles.last()] : []),
+        segments.last(),
+      ]) {
+        await mark.focus();
+        const name = await mark.getAttribute('aria-label');
+        const tip = panel.getByRole('tooltip');
+        await expect(tip).toHaveText(name!);
+        await noHorizontalScroll(page, where);
+        const rect = (await mark.boundingBox())!;
+        const box = (await tip.boundingBox())!;
+        expect(
+          Math.abs(box.x + box.width / 2 - rect.x - rect.width / 2),
+          where,
+        ).toBeLessThanOrEqual(box.width);
+        await expect(mark).not.toHaveCSS('cursor', 'pointer');
+        await page.keyboard.press('Escape');
+        await expect(panel.getByRole('tooltip')).toHaveCount(0);
+      }
+      await expect(segments.last()).toHaveAccessibleName('Etched, 1, <1%');
+      if (width === 1280 && scale === 1) {
+        await tiles.first().hover();
+        await expect(panel.getByRole('tooltip')).toHaveText('Modern Horizons 3, 150, 30%');
+        await page.mouse.move(0, 0);
+      }
+    },
+  });
 });
 
 for (let remaining = 1; remaining <= 9; remaining++) {

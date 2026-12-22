@@ -1,4 +1,5 @@
 import { markText } from '../components/stats-chart/chart-mark';
+import { CARD_FINISHES } from '../models/card-finishes';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../components/filter-chips/filter-chip-sets';
 import type { PieSlice } from '../components/stats-chart/pie-chart.component';
 import { ManaLabelPipe } from '../components/collection-insights/mana-label.pipe';
@@ -10,6 +11,7 @@ export interface InsightPoint {
 }
 
 export interface CollectionInsight {
+  tailLabels?: number;
   title?: string;
   money?: boolean;
   points?: InsightPoint[];
@@ -38,6 +40,134 @@ export function colorSlices(buckets: InsightPoint[]): PieSlice[] {
     color: 'var(--chart-' + code.toLowerCase() + ')',
     value: buckets.find((b) => b.label === code || b.label === title)?.value ?? 0,
   }));
+}
+
+function sum(points: InsightPoint[]) {
+  return points.reduce((total, p) => total + p.value, 0);
+}
+
+/** Squarify in the chart's actual aspect ratio, keeping the ranked order and tail last. */
+export function tileLayout<T extends InsightPoint>(points: T[], aspect = 1) {
+  const boxes: (T & { x: number; y: number; w: number; h: number })[] = [];
+  let x = 0;
+  let y = 0;
+  let total = sum(points);
+  while (boxes.length < points.length) {
+    const width = (100 - x) * aspect;
+    const height = 100 - y;
+    const column = width >= height;
+    const ratio = column ? width / height : height / width;
+    // Grow a strip along the short edge until its worst rectangle gets less square.
+    let worst = Infinity;
+    let weight = 0;
+    let end = boxes.length;
+    let largest = 0;
+    let smallest = Infinity;
+    for (; end < points.length; end++) {
+      const value = points[end].value;
+      largest = Math.max(largest, value);
+      smallest = Math.min(smallest, value);
+      const square = (ratio * (weight + value) ** 2) / total;
+      const score = Math.max(largest / square, square / smallest);
+      if (score > worst) break;
+      worst = score;
+      weight += value;
+    }
+    const dx = ((100 - x) * weight) / total;
+    const dy = ((100 - y) * weight) / total;
+    let offset = 0;
+    while (boxes.length < end) {
+      const point = points[boxes.length];
+      const length = ((column ? 100 - y : 100 - x) * point.value) / weight;
+      boxes.push(
+        column
+          ? { ...point, x, y: y + offset, w: dx, h: length }
+          : { ...point, x: x + offset, y, w: length, h: dy },
+      );
+      offset += length;
+    }
+    if (column) x += dx;
+    else y += dy;
+    total -= weight;
+  }
+  return boxes;
+}
+
+type Size = Pick<DOMRect, 'width' | 'height'>;
+
+/** The symbol shares the count line so it can never displace a word of the name. */
+export function tileCaption(area: Size, title: Size, count: Size, withIcon: number) {
+  if (count.width > area.width || count.height > area.height) return 'empty';
+  if (title.width > area.width || title.height + count.height > area.height) return 'count';
+  return withIcon <= area.width ? 'full' : 'label';
+}
+
+function namedMark(label: string, value: number, total: number) {
+  const mark = markText(label, value, total);
+  return value * 100 < total ? mark.name.replace(/\d+%$/, '<1%') : mark.name;
+}
+
+export function setBreakdown(
+  section: CollectionInsight,
+  copies?: number,
+  name?: (code: string) => string,
+) {
+  const entries = (section.points ?? []).filter((p) => p.value > 0);
+  const total = copies || sum(entries);
+  const tail = entries.find((p) => p.label === 'Other');
+  const n = section.tailLabels;
+  const other = n ? n + (n === 1 ? ' other set' : ' other sets') : 'Other sets';
+  const points = entries.filter((p) => p !== tail).sort((a, b) => b.value - a.value);
+  if (tail) points.push(tail);
+  return {
+    bars: !!tail && tail.value > total * 0.4,
+    points: points.map((p) => {
+      const key = p.label || 'Unknown';
+      const setCode = p === tail || key === 'Unknown' ? undefined : key;
+      const label = p === tail ? other : setCode && name ? name(setCode) : key;
+      return {
+        key,
+        label,
+        setCode,
+        value: p.value,
+        tail: p === tail,
+        name: namedMark(label, p.value, total),
+      };
+    }),
+  };
+}
+
+const rarities = [
+  ...RARITY_CHIPS.map((r) => ({ label: r.title!, token: r.code })),
+  { label: 'Special', token: 'b' },
+  { label: 'Bonus', token: 'm' },
+  { label: 'Unknown', token: 'c' },
+];
+
+export function splitSegments(section: CollectionInsight, copies?: number) {
+  const entries = (section.points ?? []).filter((p) => p.value > 0);
+  const total = copies || sum(entries);
+  const kinds =
+    section.title === 'Finish'
+      ? CARD_FINISHES.map((f) => ({
+          key: f.value,
+          label: f.label,
+          token: f.value === 'nonfoil' ? 'common' : f.value,
+        }))
+      : rarities.map((r) => ({ ...r, key: r.label.toLowerCase() }));
+  return kinds.flatMap(({ key, label, token }) => {
+    const point = entries.find((p) => (p.label || 'Unknown').toLowerCase() === key);
+    return point
+      ? [
+          {
+            label,
+            value: point.value,
+            color: 'var(--chart-' + token + ')',
+            name: namedMark(label, point.value, total),
+          },
+        ]
+      : [];
+  });
 }
 
 function monthKey(date: Date) {
@@ -180,10 +310,6 @@ function chartPoints(title: string, points: InsightPoint[], copies?: number): Pr
         ...p,
         label: RARITY_CHIPS.find((r) => r.code === p.label)?.title ?? p.label,
       }));
-    case 'Sets':
-      return points.map((p) =>
-        ['Other', 'Unknown'].includes(p.label) ? p : { ...p, setCode: p.label },
-      );
     case 'Types':
       return [...points].sort((a, b) => b.value - a.value);
     case 'Most valuable':

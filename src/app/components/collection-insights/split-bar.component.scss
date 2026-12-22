@@ -1,0 +1,61 @@
+@use '../stats-chart/chart-mark' as *;
+@include chart-mark;
+.stack {
+  position: relative;
+  display: flex;
+  height: 24px;
+  gap: 2px;
+  div {
+    flex-basis: 0;
+    min-width: 3px;
+    &:focus-visible {
+      outline-offset: 1px;
+    }
+    &:first-of-type {
+      border-radius: 4px 0 0 4px;
+    }
+    &:last-of-type {
+      border-radius: 0 4px 4px 0;
+    }
+  }
+  [role='tooltip'] {
+    inset: 100% auto auto clamp(0px, var(--x) - 9ch, 100% - 18ch);
+    width: 18ch;
+    text-align: center;
+  }
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-top: 9px;
+  font-size: calc(13px * var(--text-scale, 1));
+  span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  i {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  b {
+    white-space: nowrap;
+  }
+}
+@media (forced-colors: active) {
+  .stack div,
+  .key i {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .stack div:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}
