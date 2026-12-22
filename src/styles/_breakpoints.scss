@@ -51,6 +51,19 @@ $tile-flip-rest: 112px;
 
 // The tile's controls: --ctl-h with a mouse on a wide screen (global.scss).
 $ctl-pointer: 36px;
+// Only the finish bar's side buttons narrow. Its picker and the menu keep full targets.
+$finish-step-width: 30px;
+
+/// A precise, hovering pointer outside the phone layout, where --ctl-h is $ctl-pointer.
+@mixin desktop-mouse {
+  @include from($bp-phone) {
+    @include can-hover {
+      @media (pointer: fine) {
+        @content;
+      }
+    }
+  }
+}
 
 // The name line leaves 610 of the art's 680 px. Fit two controls and two
 // 4 px gaps in that space, then add the tile's two 1 px borders.

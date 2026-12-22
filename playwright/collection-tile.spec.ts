@@ -10,7 +10,7 @@ import { resize } from './support/sweep';
 // finish shown with its count, +) rises on the card's bottom edge on hover or focus, with Flip
 // above it; on touch a tap opens a sheet instead. They never cover the card's name line, the
 // count is never cut off, and the bar stays on its own tile.
-// Controls are 36 px with a mouse and 44 px on touch, with their centres hittable. Karma cannot
+// Mouse controls are 36 px high with 30 px wide steps. Touch keeps 44 px targets. Karma cannot
 // see any of that: it is geometry in the real page, so it is measured here, with the most
 // copies a card can hold.
 
@@ -360,7 +360,9 @@ function expectClear(g: Geometry, min: number, at: string): void {
     expect(overlap(c, g.nameLine), `${at}: ${c.name} covers the name line`).toBe(false);
   }
   for (const [i, c] of g.controls.entries()) {
-    expectAtLeastPx(Math.min(c.right - c.left, c.bottom - c.top), min, `${at}: ${c.name} size`);
+    const step = c.name === BAR[0] || c.name === BAR[2];
+    expectAtLeastPx(c.right - c.left, step && min === 36 ? 30 : min, `${at}: ${c.name} width`);
+    expectAtLeastPx(c.bottom - c.top, min, `${at}: ${c.name} height`);
     expect(c.hit, `${at}: ${c.name} takes a click at its centre`).toBe(true);
     for (const d of g.controls.slice(i + 1))
       expect(overlap(c, d), `${at}: ${c.name} covers ${d.name}`).toBe(false);
