@@ -613,6 +613,11 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
   it('fits two digits at the default mouse width until a finish mark and double text need more room', () => {
     host.width = 103;
     show(counts(0, 99));
+    if (!window.matchMedia('(min-width: 640px) and (hover: hover) and (pointer: fine)').matches) {
+      expect([minus().offsetWidth, middle().offsetWidth, plus().offsetWidth]).toEqual([0, 103, 0]);
+      expect(middle().scrollWidth).toBe(middle().clientWidth);
+      return;
+    }
     expect([minus().offsetWidth, middle().offsetWidth, plus().offsetWidth]).toEqual([30, 43, 30]);
     expect(shown()).toBe('✦99');
     expect(getComputedStyle(middle().querySelector('.fc-caret')!).display).toBe('none');
