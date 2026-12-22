@@ -44,7 +44,7 @@ describe('Collection value and exports', () => {
     expect(dispatch).toHaveBeenCalledWith(
       CollectionActions.refreshCollection({ id: 'collection' }),
     );
-    (sheet?.querySelector('.import-close') as HTMLButtonElement).click();
+    (sheet?.querySelector('.modal-close-btn') as HTMLButtonElement).click();
     f.detectChanges();
     expect(document.querySelector('app-collection-import')).toBeNull();
   });
@@ -552,7 +552,7 @@ describe('Collection value and exports', () => {
   it("does not show the last open's warnings while the next open is still waiting (MtgEngine#329)", () => {
     const f = setup();
     openExport(f, tcgWarnings('3 etched cards will be marked Foil.'));
-    (document.querySelector('app-export-dialog .export-close') as HTMLButtonElement).click();
+    (document.querySelector('app-export-dialog .modal-close-btn') as HTMLButtonElement).click();
     f.detectChanges();
 
     openExport(f, 'pending');
@@ -782,7 +782,7 @@ describe('Collection value and exports', () => {
   it('closes the export dialog and returns focus to Export', () => {
     const f = setup();
     const trigger = openExport(f);
-    (document.querySelector('app-export-dialog .export-close') as HTMLButtonElement).click();
+    (document.querySelector('app-export-dialog .modal-close-btn') as HTMLButtonElement).click();
     f.detectChanges();
     expect(document.querySelector('app-export-dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);

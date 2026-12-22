@@ -2,9 +2,10 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/form-controls' as *;
 
-// The finish counter (MtgEngine#636): owned-finish rows, then the add row. Every control is
-// on the one control system (`--ctl-h`: 36 px with a mouse, 44 px on touch or a phone) and
-// every value is a token.
+// The finish counter (MtgEngine#636): owned-finish rows, then the add row; or, on a tile, one
+// bar (MtgEngine#741). Every control is on the one control system (`--ctl-h`: 36 px with a
+// mouse, 44 px on touch or a phone) and every value is a token. − N + is drawn plain: no box
+// round it and no rule inside it.
 
 @include ctl-keyframes;
 
@@ -23,7 +24,10 @@
   gap: 4px 8px;
   min-height: var(--ctl-h);
   padding: 4px 0;
-  border-bottom: 1px solid var(--border-dim);
+
+  + .fc-row {
+    border-top: 1px solid var(--border-dim);
+  }
 }
 
 .fc-label {
@@ -35,64 +39,57 @@
   line-height: 1.25;
 }
 
-.fc-row .fc-stepper {
-  margin-left: auto;
-}
-
+// One width in every row, so the names share a left edge whether a finish has a mark or not.
 .fc-glyph {
+  flex: none;
+  width: 1em;
+  text-align: center;
   color: var(--text-secondary);
 }
 
-.fc-row[data-finish='foil'] .fc-glyph {
-  color: var(--accent);
+[data-finish='foil'] .fc-glyph {
+  color: var(--accent-text);
 }
 
-// One bordered group: − and + are squares, the count sits between them.
 .fc-stepper {
-  @include form-edge;
   display: inline-flex;
   flex: none;
-  align-items: stretch;
-  // The edge is drawn outside the control height, so − and + are full targets (44 px on touch).
-  box-sizing: content-box;
-  height: var(--ctl-h);
-  border: 1px solid var(--ctl-border);
-  border-radius: var(--ctl-radius);
-  background: var(--bg-raised);
+  align-items: center;
+
+  // In the menu the stepper fills the second column. Give the count the space
+  // between the two squares, even when another finish has more digits.
+  grid-column: 2;
+
+  .fc-row & {
+    margin-left: auto;
+  }
+
+  .fc-count {
+    flex: auto;
+  }
 }
 
-// The counter's three buttons share one `ctl-button` rule; each adds only what differs. A
-// second full include repeats the whole frame and its states in the compiled sheet.
+// The counter's buttons share one `ctl-button` rule; each adds only what differs. A second full
+// include repeats the whole frame and its states in the compiled sheet.
 .fc-btn,
-.fc-add,
-.fc-add-trigger {
+.fc-pick,
+.fc-add {
   @include ctl-button;
+}
+
+.fc-btn,
+.fc-pick {
+  @include ctl-button-variant(quiet);
+
+  // They sit against the count and the bar's edges: the ring stays inside its own button.
+  &:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 .fc-btn {
   @include ctl-square;
-  // The group draws the edge; each square draws only the divider on its inner side.
-  height: 100%;
-  min-height: 0;
-  border: 0;
-  border-radius: calc(var(--ctl-radius) - 1px);
-  background: none;
-
-  &:focus-visible {
-    outline-offset: 0;
-  }
-}
-
-.fc-dec {
-  border-right: 1px solid var(--ctl-border);
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.fc-inc {
-  border-left: 1px solid var(--ctl-border);
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
+  flex: none;
 }
 
 .fc-count {
@@ -158,177 +155,134 @@
   flex: 1 0 auto;
 }
 
-// ---- Strip density (MtgEngine#637) ------------------------------------------------------
+// ---- A tile's bar (MtgEngine#741) -------------------------------------------------------
 //
-// The counter on a tile's hover strip. The host is its own container, so the counter shapes
-// itself to the strip it is given, whatever the tile, zoom or text size:
+//   [ −      ✦ 1 ▾      + ]
 //
-//   from 14rem                     [✦ Foil      − 2 +]   name and glyph, stepper on the right
-//   from 124 px (140 px at 44 px)  [✦ − 9999 +]          the glyph alone; the group keeps the name
-//   from 108 px (124 px at 44 px)  [− 9999 +]            the count meets its buttons
-//   narrower                       + / n / − columns, side by side as the width allows
-//
-// Each owned row and the add row are one strip row: `--ctl-h` with its 1 px edge outside it,
-// so `−`, `+` and the add button are whole targets (36 px with a mouse, 44 px on touch). The
-// add row is one `+` whose menu (the app's tile menu) lists the finishes left to add. A count
-// steps its size down from the text setting towards `--type-min` until four digits, the most
-// a card holds, fit the room its row leaves it, `--fc-room` (2.9 em is "9999" in bold DejaVu
-// Sans, the widest system face).
 :host(.fc-strip) {
-  container-type: inline-size;
-  --fc-room: calc(100cqi - 2 * var(--ctl-h) - 2px - 1em - var(--tile-gap));
+  container: fc-tile / inline-size;
+  @include ctl-label;
+}
 
-  .fc {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--tile-gap);
+// The side buttons need one square each. The middle needs at least a square and
+// enough room for its content at the reader's size, including 4 px padding and
+// a 1 px edge on each side. Container em follows the strip, even in Add Cards.
+@mixin one-button($h, $ems) {
+  @container fc-tile (width < #{3 * $h}) or (width < calc(#{2 * $h + 10px} + #{$ems}em)) {
+    --fc-steps: none;
+    --fc-copies: inline;
+  }
+}
+
+// Bold DejaVu Sans: a digit 0.70em, K 0.77em, dot 0.38em. The caret takes
+// 0.75em, the optional finish mark 1em and each gap 0.4em.
+@mixin count-room($count, $mark) {
+  $ink: $count + $mark;
+  $ems: $ink + 0.75 + 0.4 * (1 + $mark);
+  --fc-ems: #{$ems};
+  @include one-button($ctl-pointer, $ems);
+  @include upto($bp-phone) {
+    @include one-button($tap-min, $ems);
+  }
+  @include touch {
+    @include one-button($tap-min, $ems);
   }
 
-  .fc-row {
-    flex: 1 1 100%;
-    flex-wrap: nowrap;
-    gap: var(--tile-gap);
-    min-height: 0;
-    padding: 0;
-    border-bottom: 0;
+  // At the type floor lose the caret first, then close up the remaining space.
+  @container fc-tile (width < #{10px + 12px * $ems}) {
+    --fc-arrow: none;
+    --fc-ems: #{$ink + 0.4 * $mark};
+    --fc-spare: max(0px, 100cqi - 2px - #{$ink} * var(--type-min));
+  }
+}
+
+.fc-bar {
+  --fc-corner: 4.75cqi;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  height: var(--ctl-h);
+  background: var(--scrim-90);
+  border-radius: 0 0 var(--fc-corner) var(--fc-corner);
+
+  @each $length, $count in (1: 0.7, 2: 1.4, 3: 2.1, '2K': 1.47, '3K': 2.17, '4K': 2.55) {
+    &[data-length='#{$length}'] {
+      &[data-finish='nonfoil'] {
+        @include count-room($count, 0);
+      }
+      &:not([data-finish='nonfoil']) {
+        @include count-room($count, 1);
+      }
+    }
   }
 
-  .fc-label {
-    flex: none;
-    gap: var(--tile-gap);
+  .fc-btn {
+    display: var(--fc-steps, inline-flex);
   }
 
-  // The glyph's slot is one width in every row, so the steppers share one left edge whether a
-  // row has a glyph (foil, etched) or not (regular).
-  .fc-glyph {
-    width: 1em;
-    text-align: center;
+  .fc-copies {
+    display: var(--fc-copies, none);
   }
 
-  .fc-label:not(:has(.fc-glyph))::before {
-    content: '';
-    width: 1em;
+  .fc-btn,
+  .fc-pick {
+    border-radius: 0;
+
+    // Over art a wash reads on any card; the panel's hover fill would vanish into the scrim.
+    @include can-hover {
+      &:hover:not(:disabled) {
+        background: var(--wash-on-art);
+      }
+    }
   }
 
-  .fc-stepper {
-    flex: 1 1 auto;
-    min-width: 0;
-    margin-left: 0;
+  .fc-dec {
+    border-bottom-left-radius: var(--fc-corner);
+  }
+
+  .fc-inc {
+    border-bottom-right-radius: var(--fc-corner);
   }
 
   .fc-count {
-    flex: 1 1 auto;
     min-width: 0;
     padding: 0;
-    font-size: min(
-      calc(var(--ctl-font-size) * var(--text-scale, 1)),
-      max(var(--type-min), calc(var(--fc-room) / 2.9))
-    );
-  }
-
-  .fc-add-row {
-    flex: 1 1 100%;
-    padding-top: 0;
-  }
-
-  .fc-add-trigger {
-    // The stepper's geometry: the edge outside the control height, so the row lines up.
-    box-sizing: content-box;
-    width: calc(100% - 2px);
-    height: var(--ctl-h);
-    min-height: 0;
-    padding: 0;
+    font-size: inherit;
   }
 }
 
-// Wide enough for the finish's name beside its glyph.
-@container (max-width: 13.99rem) {
-  :host(.fc-strip) .fc-name {
-    display: none;
+.fc-pick {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--ctl-h);
+  gap: min(0.4em, var(--fc-spare, 100cqi) / 3);
+  padding: 0 min(4px, var(--fc-spare, 100cqi) / 3);
+  font-size: clamp(var(--type-min), (100cqi - 10px) / var(--fc-ems), 1em);
+
+  &.has-error {
+    box-shadow: inset 0 0 0 2px var(--danger-text);
   }
 }
 
-// The label goes too, so a four-digit count still fits between − and +. The finish's glyph
-// moves over its count, so a foil or etched row still says which it is; a regular row has none.
-:host(.fc-strip) {
-  @include tile-strip-upto(124px) {
-    --fc-room: calc(100cqi - 2 * var(--ctl-h) - 2px);
+.fc-caret {
+  display: var(--fc-arrow, inline-block);
+  font-size: 0.75em;
+  color: var(--text-secondary);
+  transition: transform var(--dur-hover) var(--ease-out);
 
-    .fc-label {
-      display: none;
-    }
-
-    .fc-count {
-      flex-direction: column;
-      gap: 3px;
-      line-height: 1;
-    }
-
-    // The label is the name assistive tech reads: the glyph here is drawn only, in the
-    // label's colour, a step apart from the count so ◆ over 1 never reads as one letter.
-    .fc-count[data-glyph]::before {
-      content: attr(data-glyph) / '';
-      font-size: var(--type-min);
-      font-weight: 400;
-      color: var(--text-secondary);
-    }
-
-    .fc-row[data-finish='foil'] .fc-count::before {
-      color: var(--accent);
-    }
+  [aria-expanded='true'] > & {
+    transform: rotate(180deg);
   }
 
-  // Too narrow for − n + across: each finish is a column, + over its count over −.
-  @include tile-strip-upto(108px) {
-    --fc-room: var(--ctl-h);
-
-    .fc-row {
-      flex: none;
-      flex-direction: column;
-    }
-
-    .fc-stepper {
-      flex-direction: column-reverse;
-      flex: none;
-      width: var(--ctl-h);
-      height: auto;
-    }
-
-    .fc-btn {
-      height: var(--ctl-h);
-    }
-
-    .fc-dec {
-      border-right: 0;
-      border-top: 1px solid var(--ctl-border);
-      border-radius: 0 0 calc(var(--ctl-radius) - 1px) calc(var(--ctl-radius) - 1px);
-    }
-
-    .fc-inc {
-      border-left: 0;
-      border-bottom: 1px solid var(--ctl-border);
-      border-radius: calc(var(--ctl-radius) - 1px) calc(var(--ctl-radius) - 1px) 0 0;
-    }
-
-    .fc-count {
-      min-height: var(--ctl-h);
-    }
-
-    .fc-add-row {
-      flex: none;
-    }
-
-    .fc-add-trigger {
-      width: var(--ctl-h);
-    }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
+// In forced colours each button draws its edge, including a single full-width picker.
 @media (forced-colors: active) {
-  .fc-stepper,
-  .fc-dec,
-  .fc-inc,
-  .fc-add-trigger {
-    border-color: ButtonText;
+  .fc-btn,
+  .fc-pick {
+    border: 1px solid CanvasText;
   }
 }

@@ -22,13 +22,22 @@ export function filterTokens(f: CardFilters, languages: CardLanguage[] | null): 
   const tokens: FilterToken[] = [];
   if (f.query.trim()) tokens.push({ name: 'Search: ' + f.query, remove: () => (f.query = '') });
   for (const t of f.types) tokens.push({ name: 'Type: ' + t, remove: () => f.toggleType(t) });
-  for (const code of f.colors) {
-    const chip = COLOR_CHIPS.find((c) => c.code === code)!;
+  // "Exactly black" and "Exactly green" would describe two contradictory filters.
+  const picked = COLOR_CHIPS.filter((chip) => f.colors.has(chip.code));
+  const identity = picked.filter((chip) => chip.code !== 'C' && chip.code !== 'M');
+  if (identity.length)
     tokens.push({
-      name: 'Color: ' + chip.title,
-      symbol: chip.symbol,
-      remove: () => f.toggleColor(code),
+      name: f.colorLabel,
+      symbol: identity.length === 1 ? identity[0].symbol : undefined,
+      remove: () => identity.forEach((chip) => f.toggleColor(chip.code)),
     });
+  for (const chip of picked) {
+    if (chip.code === 'C' || chip.code === 'M')
+      tokens.push({
+        name: 'Color: ' + chip.title,
+        symbol: chip.symbol,
+        remove: () => f.toggleColor(chip.code),
+      });
   }
   for (const r of f.rarities)
     tokens.push({

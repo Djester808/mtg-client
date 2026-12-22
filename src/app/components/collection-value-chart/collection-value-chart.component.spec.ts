@@ -5,6 +5,7 @@ import { CollectionValueChartComponent } from './collection-value-chart.componen
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { CollectionValuePointDto } from '../../models/collection.models';
 import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
+import { formatDay } from '../../utils/price-chart';
 
 // The owner's value-over-time chart (MtgEngine#118). Only the network is faked: the real
 // CollectionApiService builds the request, the real preferences service decides visibility,
@@ -16,7 +17,6 @@ describe('CollectionValueChartComponent', () => {
 
   const url = '/api/collections/col-1/value-history';
   const rows: CollectionValuePointDto[] = [
-    { date: '2026-11-30T00:00:00Z', valueUsd: 119.5, pricedCopies: 40 },
     { date: '2026-12-01T00:00:00Z', valueUsd: 120.4, pricedCopies: 40 },
     { date: '2026-12-02T00:00:00Z', valueUsd: 131.6, pricedCopies: 41 },
   ];
@@ -48,12 +48,16 @@ describe('CollectionValueChartComponent', () => {
     localStorage.clear();
   });
 
-  it('asks for the last 90 days and labels the latest total at the line end', () => {
+  it('asks for the last 90 days and labels the latest total above a two-day line', () => {
     expectDays(90).flush(rows);
     fixture.detectChanges();
 
-    expect(el().querySelector('svg[aria-label="Collection value over time"]')).not.toBeNull();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    const svg = el().querySelector('svg.chart-svg');
+    expect(svg?.getAttribute('aria-label')).toBe('Collection value over time');
+    expect(svg?.querySelector('path')?.getAttribute('d')).toContain('L');
+    expect(text()).not.toContain('Price history starts');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
+    expect(el().querySelector('svg .chart-end-label text')).toBeNull();
     expect(radioStates(range())).toEqual(checkedAt(1, 3));
   });
 
@@ -91,16 +95,17 @@ describe('CollectionValueChartComponent', () => {
     expectDays(90).flush(rows);
     rangeButton('30D').click();
     fixture.detectChanges();
-    expectDays(30).flush([rows[2]]);
+    expectDays(30).flush([rows[1]]);
     fixture.detectChanges();
     expect(radioStates(range())).toEqual(checkedAt(0, 3));
-    expect(text()).toContain('History in this range starts on');
+    expect(text()).toContain(`Price history starts ${formatDay(rows[1].date, true)}.`);
 
     rangeButton('90D').click();
     fixture.detectChanges();
     http.expectNone(url + '?days=90');
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
-    expect(text()).not.toContain('History in this range starts on');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
+    expect(text()).not.toContain('Price history starts');
+    expect(el().querySelector('svg.chart-svg')).not.toBeNull();
   });
 
   it('asks for a full year from the 1Y button', () => {
@@ -112,10 +117,34 @@ describe('CollectionValueChartComponent', () => {
   it('ignores a slow answer for a range the owner already left', () => {
     const slow = expectDays(90);
     rangeButton('1Y').click();
-    expectDays(365).flush(rows);
+    expectDays(365).flush([rows[0]]);
     expect(slow.cancelled).toBeTrue();
     fixture.detectChanges();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(el().querySelector('svg.chart-svg')).toBeNull();
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$120.40');
+    expect(text()).toContain(`Price history starts ${formatDay(rows[0].date, true)}.`);
+  });
+
+  it('keeps the recorded total above the one-day message and lists the day in table view', () => {
+    expectDays(90).flush([rows[0]]);
+    fixture.detectChanges();
+    const date = formatDay(rows[0].date, true);
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$120.40');
+    const message = el().querySelector<HTMLElement>('.chart-empty')!;
+    expect(message.textContent?.trim()).toBe(
+      `Price history starts ${date}. The chart starts after the next recording.`,
+    );
+    expect(getComputedStyle(message).paddingBlockStart).toBe('0px');
+    expect(getComputedStyle(message).paddingBlockEnd).toBe('0px');
+    expect(el().querySelector('svg.chart-svg')).toBeNull();
+    expect(el().querySelector('.chart-legend')).toBeNull();
+
+    el().querySelector<HTMLButtonElement>('button[aria-label="Show as table"]')!.click();
+    fixture.detectChanges();
+    expect(el().querySelectorAll('table tbody tr').length).toBe(1);
+    const cells = Array.from(el().querySelectorAll('tbody td')).map((t) => t.textContent?.trim());
+    expect(cells).toEqual([date, '$120']);
+    expect(text()).not.toContain('Price history starts');
   });
 
   it('says when nothing has been recorded yet instead of drawing an empty plot', () => {
@@ -132,11 +161,14 @@ describe('CollectionValueChartComponent', () => {
     const alert = el().querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Value history could not be loaded.');
 
-    (alert!.querySelector('button') as HTMLButtonElement).click();
+    const retry = alert!.querySelector('button')!;
+    expect(retry.innerText).toBe('Try again');
+    expect(getComputedStyle(retry).borderStyle).toBe('solid');
+    retry.click();
     expectDays(90).flush(rows);
     fixture.detectChanges();
     expect(el().querySelector('[role="alert"]')).toBeNull();
-    expect(el().querySelector('.chart-end-label')?.textContent?.trim()).toBe('$132');
+    expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
   });
 
   it('shows no money while the owner hides collection value', () => {

@@ -1,5 +1,17 @@
 <div class="modal-overlay" *ngIf="showOverlay" [class.is-closing]="closing" (click)="close()"></div>
 
+<!-- The art's magnifier (MtgEngine#740). Beside the window, not in it: the art column, the body
+     and the window all clip, and the lens is wider than the room round the art. -->
+<div
+  class="img-magnifier-lens"
+  *ngIf="lens && !closing"
+  [style.left.px]="lens.x"
+  [style.top.px]="lens.y"
+  [style.backgroundImage]="'url(' + modalImage + ')'"
+  [style.backgroundPosition]="lens.bgX + 'px ' + lens.bgY + 'px'"
+  [style.backgroundSize]="lens.bgWidth + 'px ' + lens.bgHeight + 'px'"
+></div>
+
 <!-- A dialog named by the card. Focus goes in and comes back to the tile or row that opened
      it (MtgEngine#258). Modal only over its scrim; the search panel's floating preview is not,
      so Tab is held inside only when the scrim is there. -->
@@ -70,30 +82,16 @@
     <!-- Left: card art + optional host-page controls above and below it -->
     <div class="modal-art-col" appInView (inViewChange)="onHeroInView($event)">
       <ng-content select="[extra-top]"></ng-content>
-      <div
-        class="modal-art"
-        [class.is-game-changer]="isGameChanger"
-        [class.is-banned]="isBanned"
-        (mouseleave)="onImageMouseLeave()"
-      >
+      <div class="modal-art" [class.is-game-changer]="isGameChanger" [class.is-banned]="isBanned">
         <img
           class="modal-card-img"
           *ngIf="modalImage"
           [src]="modalImage"
           (error)="onImageError()"
           [alt]="card?.name ?? ''"
-          (mouseenter)="onImageMouseEnter()"
-          (mousemove)="onImageMouseMove($event)"
+          (pointermove)="onArtPointerMove($event)"
+          (pointerleave)="hideLens()"
         />
-        <div
-          class="img-magnifier-lens"
-          *ngIf="lensVisible && modalImage"
-          [style.left.px]="lensX"
-          [style.top.px]="lensY"
-          [style.backgroundImage]="'url(' + modalImage + ')'"
-          [style.backgroundPosition]="lensBgX + 'px ' + lensBgY + 'px'"
-          [style.backgroundSize]="lensBgW + 'px ' + lensBgH + 'px'"
-        ></div>
         <div class="modal-art-placeholder" *ngIf="!modalImage">◈</div>
         <button
           class="modal-flip-btn"

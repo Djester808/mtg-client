@@ -172,6 +172,7 @@ export interface CollectionPageData {
   pageSize: number;
   total: number;
   totalRows: number;
+  matchingCopies?: number;
   valuation: { value: number; priced: number; copies: number };
   insights: import('../services/collection-insights.service').CollectionInsight[];
   setOptions: { value: string; label: string }[];

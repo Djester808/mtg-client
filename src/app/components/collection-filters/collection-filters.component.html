@@ -76,7 +76,10 @@
         [active]="activeColors"
         (toggled)="filters.toggleColor($event); apply()"
       ></app-filter-chips>
-      <small>Shows cards whose full color identity fits your picks.</small>
+      <app-color-mode
+        [mode]="filters.colorMode"
+        (modeChange)="filters.colorMode = $event; apply()"
+      />
     </div>
     <div>
       Rarity
@@ -194,7 +197,12 @@
     </div>
     <div class="footer-actions">
       <button type="button" [disabled]="!tokens.length" (click)="clear()">Clear all filters</button>
-      <span role="status">Showing {{ total | number }} of {{ totalRows | number }} cards</span>
+      <span role="status">
+        @if (matchingCopies != null) {
+          Showing {{ matchingCopies | number }} of
+        }
+        {{ copies | number }} {{ copies === 1 ? 'card' : 'cards' }}
+      </span>
     </div>
   </footer>
 </section>
@@ -216,7 +224,7 @@
       (click)="remove(token, i)"
     >
       <app-set-icon *ngIf="token.set" [setCode]="token.set"></app-set-icon>
-      <span>{{ token.symbol ? 'Color:' : token.name }}</span>
+      <span>{{ token.name }}</span>
       <i *ngIf="token.symbol" class="ms ms-cost ms-{{ token.symbol }}" aria-hidden="true"></i>
       <i class="bi bi-x" aria-hidden="true"></i>
     </button>

@@ -23,6 +23,7 @@
     class="chart-svg"
     *ngIf="showChart"
     [class.is-loading]="loading"
+    [class.insights]="insights"
     [attr.viewBox]="'0 0 ' + model.width + ' ' + model.height"
     preserveAspectRatio="xMidYMid meet"
     role="img"
@@ -53,8 +54,8 @@
       <text
         *ngFor="let t of model.xTicks"
         [attr.x]="t.pos"
-        [attr.y]="model.plot.y + model.plot.h + 16"
-        text-anchor="middle"
+        [attr.y]="insights ? model.height - model.plot.y * 0.35 : model.plot.y + model.plot.h + 16"
+        [attr.text-anchor]="t.anchor ?? 'middle'"
       >
         {{ t.label }}
       </text>
@@ -123,7 +124,11 @@
   <div
     class="chart-tooltip"
     *ngIf="hovered as h"
-    [style.left.%]="(tooltipX(h) / model.width) * 100"
+    [class.insights]="insights"
+    [class.at-end]="insights && h.x > model.plot.x + model.plot.w / 2"
+    [style.--point.px]="h.x"
+    [style.--axis.px]="model.plot.x"
+    [style.left.%]="insights ? null : (tooltipX(h) / model.width) * 100"
   >
     <div class="tooltip-date">{{ formatDay(h.date) }}</div>
     <div class="tooltip-row" *ngFor="let v of h.values">
@@ -143,10 +148,13 @@
     </div>
   </div>
 
-  <!-- One or two days: say when the history starts instead of drawing an empty grid. -->
-  <div class="chart-empty" *ngIf="view === 'chart' && model.startsOn as firstDay">
-    History in this range starts on {{ formatDay(firstDay, true) }}. The chart appears from the
-    third day.
+  <!-- One day has no line to draw. Keep the recorded date available in either view. -->
+  <div
+    class="chart-empty"
+    [class.insights]="insights"
+    *ngIf="view === 'chart' && !loading && model.oneDayMessage"
+  >
+    {{ model.oneDayMessage }}
   </div>
 
   <!-- Table view: every plotted value, reachable without a pointer. -->

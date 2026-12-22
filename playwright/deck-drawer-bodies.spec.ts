@@ -834,7 +834,7 @@ test('New Collection: the header and Close are the top layer on a phone on its s
       return !!hit && el.contains(hit);
     });
   expect(await onTop('#create-collection-title'), 'the title is the top element').toBe(true);
-  expect(await onTop('.modal-close'), 'Close is the top element').toBe(true);
+  expect(await onTop('.modal-close-btn'), 'Close is the top element').toBe(true);
 });
 
 // ---- A suggestion row: the add button and the score (MtgEngine#721) ---------------------------

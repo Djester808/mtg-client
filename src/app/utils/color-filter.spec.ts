@@ -1,10 +1,24 @@
-import { colorSelectionToken, matchesColorSelection } from './color-filter';
+import matrix from './color-cases.json';
+import { ColorMode, colorSelectionToken, matchesColorSelection } from './color-filter';
 
 const sel = (...codes: string[]) => new Set(codes);
 const matches = (identity: string[], ...codes: string[]) =>
   matchesColorSelection(identity, sel(...codes));
 
 describe('matchesColorSelection', () => {
+  it('matches the binder and search contract for every pip and pair', () => {
+    for (const [picks, ...answers] of matrix.cases) {
+      matrix.modes.forEach((mode, i) => {
+        const found = matrix.identities.filter((id) =>
+          matchesColorSelection(id === 'C' ? [] : [...id], new Set(picks), mode as ColorMode),
+        );
+        expect(found.join(' '))
+          .withContext(mode + ' ' + picks)
+          .toBe(answers[i]);
+      });
+    }
+  });
+
   it('matches everything when nothing is selected', () => {
     expect(matches([])).toBeTrue();
     expect(matches(['R'])).toBeTrue();

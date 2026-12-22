@@ -927,7 +927,7 @@ describe('Collection import sheet', () => {
   const smallFile = () =>
     sheet.pickFile({ files: [new File(['x'], 'x.csv')] } as unknown as HTMLInputElement);
   const closeButton = () =>
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.import-close')!;
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.modal-close-btn')!;
 
   it('closes on Escape, dropping a preview in flight, but not while an import is saving', () => {
     let closed = 0;

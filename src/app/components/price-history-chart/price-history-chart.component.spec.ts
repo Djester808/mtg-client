@@ -49,44 +49,39 @@ describe('PriceHistoryChartComponent table', () => {
       'No price history recorded yet. Prices are captured daily once a card is in a collection.',
     );
 
-    render(['01', '02', '03'].map((d) => day(`2026-12-${d}T00:00:00Z`, { usd: 1 })));
+    render([day('2026-12-01', { usd: 1 }), day('2026-12-02', { usd: 2 })]);
     fixture.componentRef.setInput('view', 'chart');
     fixture.detectChanges();
     expect(el.querySelector('svg.chart-svg')!.getAttribute('aria-label')).toBe('Price history');
   });
 
-  // MtgEngine#765: one or two days drew a full grid around a dot.
-  it('says when history starts instead of drawing a grid for one or two days', () => {
-    const days = ['01', '02', '03'].map((d) =>
-      day(`2026-12-${d}T00:00:00Z`, { usd: 1, usdFoil: 2 }),
-    );
-    const note = () => el.querySelector('.chart-empty')?.textContent?.replace(/\s+/g, ' ').trim();
-    const el = render(days.slice(0, 1));
-    expect(el.querySelectorAll('tbody tr').length).toBe(1);
-    expect(note()).toBeUndefined();
+  it('shows one day as a dated message in chart view and a row in table view', () => {
+    const first = day('2026-12-01T00:00:00Z', { usd: 1, usdFoil: 2 });
+    const date = formatDay(first.date, true);
+    const el = render([first]);
+    expect(el.querySelectorAll('table tbody tr').length).toBe(1);
+    expect(firstRow(el)).toEqual([date, '$1.00', '$2.00']);
+    expect(el.textContent).not.toContain('Price history starts');
 
     fixture.componentRef.setInput('view', 'chart');
-    for (const count of [1, 2]) {
-      fixture.componentRef.setInput('points', days.slice(0, count));
-      fixture.detectChanges();
-      expect(note())
-        .withContext(`${count} days`)
-        .toBe(
-          `History in this range starts on ${formatDay(days[0].date, true)}. The chart appears from the third day.`,
-        );
-      expect(el.querySelector('svg')).withContext(`${count} days, no plot or legend`).toBeNull();
-    }
-
-    fixture.componentRef.setInput('points', days);
     fixture.detectChanges();
-    expect(note()).toBeUndefined();
-    expect(el.querySelector('svg.chart-svg')).not.toBeNull();
+    expect(el.textContent?.trim()).toBe(
+      `Price history starts ${date}. The chart starts after the next recording.`,
+    );
+    expect(el.querySelector('svg.chart-svg')).toBeNull();
+    expect(el.querySelector('.chart-legend')).toBeNull();
+  });
+
+  it('draws the lines and legend without the message at two days', () => {
+    fixture.componentRef.setInput('points', [
+      day('2026-12-01', { usd: 1, usdFoil: 2 }),
+      day('2026-12-02', { usd: 2, usdFoil: 3 }),
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('svg.chart-svg path[fill="none"]').length).toBe(2);
     expect(el.querySelector('.chart-legend')).not.toBeNull();
-
-    fixture.componentRef.setInput('view', 'table');
-    fixture.detectChanges();
-    expect(el.querySelectorAll('tbody tr').length).toBe(3);
-    expect(el.querySelector('svg')).withContext('no plot beside the table').toBeNull();
+    expect(el.textContent).not.toContain('Price history starts');
   });
 
   it('writes the empty message in upright 12 px body text (MtgEngine#435)', () => {
@@ -102,6 +97,13 @@ describe('PriceHistoryChartComponent table', () => {
   it('lists only the non-foil column for a plain printing', () => {
     const el = render([day('2026-12-01T00:00:00Z', { usd: 1.25, eur: 1 })]);
     expect(headers(el)).toEqual(['Date', 'Non-foil']);
+  });
+
+  it('groups thousands in the Insights table only', () => {
+    const points = [day('2026-12-01', { usd: 1943 })];
+    expect(firstRow(render(points))[1]).toBe('$1943');
+    fixture.componentRef.setInput('insights', true);
+    expect(firstRow(render(points))[1]).toBe('$1,943');
   });
 
   it('adds etched and EUR foil columns when the printing has those prices', () => {

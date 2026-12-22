@@ -36,6 +36,7 @@ export class CollectionPageService {
       this.queries.set(this.id, request);
       // Initial load has no filters. Refetch only when restoring a non-default query.
       if (
+        request.colors?.length ||
         request.query ||
         request.location ||
         request.groupSameCard ||

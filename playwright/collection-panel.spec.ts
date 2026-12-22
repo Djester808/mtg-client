@@ -800,7 +800,7 @@ test('packs desktop Filters into 670 px with two rows of three fields in reading
   noUnansweredApi(api);
 });
 
-/** Turns on Type: Battle, Color: Green and Rarity: Rare from the Filters panel, then closes it. */
+/** Turns on Type: Battle, Includes green and Rarity: Rare from the Filters panel, then closes it. */
 async function threeFilters(page: Page): Promise<void> {
   await openPanel(page);
   const panel = page.getByRole('dialog', { name: 'Filters' });
@@ -826,7 +826,7 @@ test('tabs through the bar in the order it is drawn, tokens last (MtgEngine#405)
     'View: Grid · Name ↑',
     'Select',
     'Remove Type: Battle',
-    'Remove Color: Green',
+    'Remove Includes green',
     'Remove Rarity: Rare',
     'Clear all',
   ];

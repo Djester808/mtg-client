@@ -27,6 +27,47 @@
   }
 }
 
+// Absolutely position the SVG so it cannot feed its measured height back into the row.
+// The em inset also lets ResizeObserver see text changes at a constant card size.
+:host(:has(.chart-svg.insights)) {
+  container-type: inline-size;
+  flex: 1 0 auto;
+  min-height: calc(168px + 4em);
+  padding-block: 0.25em;
+}
+.chart-svg.insights {
+  position: absolute;
+  inset: 0.25em 0;
+  height: calc(100% - 0.5em);
+  touch-action: pan-y;
+  .chart-axis-text text {
+    fill: var(--text-secondary);
+  }
+  @media (forced-colors: active) {
+    path {
+      stroke: CanvasText;
+    }
+    .chart-axis-text text,
+    .chart-marker {
+      fill: CanvasText;
+    }
+  }
+}
+.chart-tooltip.insights {
+  --offset: var(--space-2);
+  left: 0;
+  width: max-content;
+  max-width: calc(100% - var(--axis));
+  overflow-wrap: anywhere;
+  transform: translateX(clamp(var(--axis), var(--point) + var(--offset), 100cqi - 100%));
+  &.at-end {
+    --offset: calc(-100% - var(--space-2));
+  }
+  .tooltip-row {
+    flex-wrap: wrap;
+  }
+}
+
 .chart-grid line {
   stroke: var(--border-dim);
   stroke-width: 1;
@@ -120,6 +161,12 @@
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-secondary);
   padding: 8px 0;
+
+  // Insights already spaces the message below the recorded value.
+  &.insights {
+    font-family: inherit;
+    padding: 0;
+  }
 }
 
 .chart-table-wrap {

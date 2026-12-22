@@ -478,7 +478,7 @@ describe('ExportDialogComponent', () => {
     expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.trigger'));
 
     open();
-    (document.querySelector('app-export-dialog .export-close') as HTMLButtonElement).click();
+    (document.querySelector('app-export-dialog .modal-close-btn') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(host.closed).toBe(2);
 

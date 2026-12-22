@@ -18,6 +18,23 @@ function point(
 }
 
 describe('price-chart', () => {
+  it('fits the collection plot and separates the enlarged price and date axes', () => {
+    const days = [point('2026-09-23', 1760), point('2026-11-06', 1890), point('2026-12-21', 2063)];
+    for (const width of [254, 780]) {
+      const chart = buildPriceChart(days, 'Value', width, 2, 310);
+      expect(chart.xTicks.map((t) => t.label)).toEqual([
+        formatDay(days[0].date),
+        formatDay(days[2].date),
+      ]);
+      expect(chart.plot.x).toBeGreaterThanOrEqual(8 + 6 * 0.64 * 24);
+      expect(chart.height - chart.plot.y - chart.plot.h).toBeGreaterThanOrEqual(2 * 24);
+      expect(chart.height).toBe(310);
+      expect(chart.yTicks[0].label).toBe('$1,700');
+      expect(chart.series[0].areaPath).toBeNull();
+      expect(chart.series[0].endLabel).toBeNull();
+    }
+  });
+
   it('marks an empty series as empty rather than drawing an axis', () => {
     expect(buildPriceChart([]).empty).toBeTrue();
     expect(buildPriceChart([point('2026-08-01', null)]).empty).toBeTrue();
@@ -98,16 +115,26 @@ describe('price-chart', () => {
     expect(ys[0]).toBeLessThan(model.plot.y + model.plot.h);
   });
 
-  it('names the first priced day while there are one or two, and stops from the third', () => {
-    const unpriced = point('2026-08-13', null);
-    const days = [point('2026-08-14', 1), point('2026-08-15', 2), point('2026-08-16', 3)];
+  it('describes the only priced day without building a plot and keeps the table available', () => {
+    const day = point('2026-12-01T00:00:00Z', 1, 2);
+    const model = buildPriceChart([point('2026-11-30', null), day]);
+    expect(model.empty).toBeFalse();
+    expect(model.oneDayMessage).toBe(
+      `Price history starts ${formatDay(day.date, true)}. The chart starts after the next recording.`,
+    );
+    expect(model.series).toEqual([]);
+    expect(model.xTicks).toEqual([]);
+    expect(model.yTicks).toEqual([]);
+    expect(model.hoverSlots).toEqual([]);
+    expect(buildPriceChart([]).oneDayMessage).toBeNull();
+  });
 
-    // Not empty: the table still lists the days. An unpriced day is not a start.
-    expect(buildPriceChart([unpriced, days[0]]).empty).toBeFalse();
-    expect(buildPriceChart([unpriced, days[0]]).startsOn).toBe('2026-08-14');
-    expect(buildPriceChart([unpriced, ...days.slice(0, 2)]).startsOn).toBe('2026-08-14');
-    expect(buildPriceChart(days).startsOn).toBeNull();
-    expect(buildPriceChart([]).startsOn).toBeNull();
+  it('draws a line with two distinct date ticks and no message at two days', () => {
+    const days = [point('2026-12-01', 1), point('2026-12-02', 2)];
+    const model = buildPriceChart(days);
+    expect(model.oneDayMessage).toBeNull();
+    expect(model.series[0].path).toContain('L');
+    expect(model.xTicks.map((t) => t.label)).toEqual(days.map((d) => formatDay(d.date)));
   });
 
   it('spaces points by date so a gap in snapshots reads as a gap', () => {
@@ -134,11 +161,11 @@ describe('price-chart', () => {
   });
 
   it('names the primary series with the label it is given, in the legend and the tooltip', () => {
-    const day = [point('2026-12-01T00:00:00Z', 10)];
-    const model = buildPriceChart(day, 'Value');
+    const days = [point('2026-12-01', 10), point('2026-12-02', 11)];
+    const model = buildPriceChart(days, 'Value');
     expect(model.series[0].label).toBe('Value');
     expect(model.hoverSlots[0].values[0].label).toBe('Value');
-    expect(buildPriceChart(day).series[0].label).toBe('Non-foil');
+    expect(buildPriceChart(days).series[0].label).toBe('Non-foil');
   });
 
   it('formats whole dollars without cents above $100', () => {

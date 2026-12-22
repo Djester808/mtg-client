@@ -198,7 +198,7 @@
             class="form-input"
             type="text"
             formControlName="name"
-            placeholder="e.g. Mono Red Aggro"
+            placeholder="e.g. Mono Red"
             autofocus
           />
         </div>
@@ -263,7 +263,7 @@
             class="form-input"
             type="text"
             [(ngModel)]="importName"
-            placeholder="My Imported Deck"
+            placeholder="My Deck"
             [disabled]="importState === 'loading'"
           />
         </div>
@@ -325,7 +325,7 @@
               class="form-input"
               type="url"
               [(ngModel)]="importUrl"
-              placeholder="https://www.moxfield.com/decks/..."
+              placeholder="https://…"
               aria-describedby="import-deck-url-hint"
               [disabled]="importState === 'loading'"
             />

@@ -942,7 +942,7 @@ describe('DeckDetailComponent — export', () => {
     ).click();
     fixture.detectChanges();
 
-    (document.querySelector('app-export-dialog .export-close') as HTMLButtonElement).click();
+    (document.querySelector('app-export-dialog .modal-close-btn') as HTMLButtonElement).click();
     fixture.detectChanges();
 
     expect(document.querySelector('app-export-dialog')).toBeNull();

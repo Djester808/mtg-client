@@ -375,25 +375,23 @@ for (const [state, counts] of [
   });
 }
 
-test('forced colours draw the stepper edge and dividers in the system ink', async ({
+test('forced colours draw an edge round each − and + in the system ink', async ({
   page,
   context,
 }, info) => {
   test.skip(info.project.name !== 'forced-colors', 'the forced-colours project');
   const { counter } = await openSignet(page, context, { ...NONE, quantity: 2, quantityFoil: 1 });
-  const edges = await counter.locator('.fc-stepper, .fc-dec, .fc-inc').evaluateAll((all) =>
+  const edges = await counter.locator('.fc-dec, .fc-inc').evaluateAll((all) =>
     all.map((e) => {
       const s = getComputedStyle(e);
-      return [s.borderTopStyle, s.borderLeftColor, s.borderRightColor];
+      return `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`;
     }),
   );
   const ink = await counter
     .locator('.fc-label')
     .first()
     .evaluate((e) => getComputedStyle(e).color);
-  // The stepper's own edge, then each square's inner divider, all in the text colour.
-  expect(edges[0]).toEqual(['solid', ink, ink]);
-  expect(edges[1][2]).toBe(ink);
-  expect(edges[2][1]).toBe(ink);
+  // Elsewhere the glyph alone is the button (MtgEngine#741); without fills it needs its edge.
+  expect(edges).toEqual(Array(4).fill(`1px solid ${ink}`));
   await capture(page, 'forced-colors', page.locator('app-card-modal .modal-counter'));
 });

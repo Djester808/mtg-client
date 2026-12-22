@@ -15,7 +15,7 @@
       </h2>
       <button
         type="button"
-        class="bulk-close"
+        class="modal-close-btn"
         (click)="cancel()"
         [disabled]="busy()"
         aria-label="Close bulk editor"
@@ -54,7 +54,7 @@
               [disabled]="busy()"
               [(ngModel)]="tag"
               (ngModelChange)="choices.prefix($event)"
-              placeholder="Type or choose a tag"
+              placeholder="e.g. Trade"
               required
               maxlength="64"
             />

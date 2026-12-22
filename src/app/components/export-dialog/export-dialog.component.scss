@@ -1,5 +1,4 @@
 @use '../../../styles/breakpoints' as *;
-@use '../../../styles/detail-page' as *;
 @use '../../../styles/dialog' as *;
 
 // The frame comes from styles/_dialog.scss; only the format rows are this dialog's own.
@@ -21,19 +20,6 @@
 
 .export-header {
   @include dialog-header;
-  padding-block: 6px;
-}
-
-.export-close {
-  @include drawer-close;
-  border-radius: 6px;
-
-  @include can-hover {
-    &:hover {
-      color: var(--text-primary);
-      background: var(--bg-surface);
-    }
-  }
 }
 
 .export-body {
