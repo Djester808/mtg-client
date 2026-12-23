@@ -7,6 +7,7 @@ import {
   noOverlappingText,
   openRoute,
   resize,
+  settle,
   sweep,
   textScale,
   test,
@@ -172,6 +173,7 @@ test('a name cut with an ellipsis is still read in full: tooltip, menu name and 
     await page.getByRole('button', { name: `Options for ${name}` }).click();
     const sheet = page.getByRole('dialog');
     await expect(sheet.getByRole('heading', { name })).toBeVisible();
+    await settle(page); // The drawer slides in: sizes are read at rest.
     await noCutText(page, '.sheet-header', { where: `the sheet title for "${name}"` });
     await sheet.getByRole('button', { name: 'Close' }).click();
   }

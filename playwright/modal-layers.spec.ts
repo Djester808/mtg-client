@@ -151,10 +151,14 @@ test.describe('modal layers (MtgEngine#706)', () => {
             getComputedStyle(b.firstElementChild!).animationName,
           ].map((name) => name.split('_').pop()),
         );
-      expect(motion, 'backdrop and panel animations').toEqual([
-        'dialog-fade-in',
-        'dialog-panel-in',
-      ]);
+      const reduced = await page.evaluate(
+        () =>
+          matchMedia('(prefers-reduced-motion: reduce)').matches ||
+          document.documentElement.classList.contains('reduce-motion'),
+      );
+      expect(motion, 'backdrop and panel animations').toEqual(
+        reduced ? ['none', 'none'] : ['dialog-fade-in', 'dialog-panel-in'],
+      );
     });
   }
 });

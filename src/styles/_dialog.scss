@@ -21,20 +21,36 @@
   @keyframes dialog-panel-in {
     from {
       opacity: 0;
-      transform: scale(0.96) translateY(10px);
+      transform: translateY(8px) scale(0.97);
     }
     to {
       opacity: 1;
-      transform: scale(1) translateY(0);
+      transform: translateY(0) scale(1);
     }
   }
 }
 
-@mixin dialog-overlay {
-  position: fixed;
-  inset: 0;
+@mixin dialog-scrim {
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(3px);
+  animation: dialog-fade-in var(--dur-backdrop) linear;
+}
+
+@mixin dialog-overlay($sheet: false) {
+  position: fixed;
+  inset: 0;
+  // The sheet keeps sliding after its backdrop has faded.
+  @if $sheet {
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      @include dialog-scrim;
+    }
+  } @else {
+    @include dialog-scrim;
+  }
   // Stop wheel events from scrolling the page behind the dialog without showing a scrollbar on entry.
   overflow: hidden;
   overscroll-behavior: contain;
@@ -46,11 +62,9 @@
   z-index: layers.$z-dialog;
   // The panel centres inside the safe area, so a tall one stops short of the island.
   @include safe-area-padding;
-  // The motion table's backdrop: a linear fade over --dur-backdrop.
-  animation: dialog-fade-in var(--dur-backdrop) linear;
 }
 
-@mixin dialog-panel {
+@mixin dialog-panel($motion: true) {
   width: min(460px, 92vw);
   // 100% is the overlay's safe area, which is smaller than 88vh only on a notched phone.
   max-height: min(88vh, 100%);
@@ -61,7 +75,9 @@
   border-radius: 14px;
   box-shadow: 0 32px 80px rgba(0, 0, 0, 0.8);
   overflow: hidden;
-  animation: dialog-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  @if $motion {
+    animation: dialog-panel-in var(--dur-dialog) var(--ease-out);
+  }
 }
 
 @mixin dialog-header {

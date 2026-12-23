@@ -432,7 +432,7 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="violation-panel-title"
-        appDialogFocus
+        appDialogFocus="inline"
         (keydown.escape)="closeViolationPanel()"
         [class.vp-banned]="violationPanelType === 'banned'"
         [class.vp-singleton]="violationPanelType === 'singleton'"
@@ -631,7 +631,7 @@
 
           <ng-container>
             <div class="cgf-group">
-              <span class="cgf-label">Group By</span>
+              <span class="cgf-label">Group by</span>
               <div class="sort-group">
                 <app-select-menu
                   class="sort-select-menu"

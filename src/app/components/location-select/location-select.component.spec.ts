@@ -1,3 +1,4 @@
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -24,7 +25,8 @@ describe('LocationSelectComponent across a silent token refresh', () => {
   const expired = { status: 401, statusText: 'Unauthorized' };
   const trigger = () =>
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.place')!;
-  const search = () => document.querySelector<HTMLInputElement>('.place-overlay input');
+  const search = () =>
+    document.querySelector<HTMLInputElement>('.place-overlay [role=dialog] input');
   const alert = () => document.querySelector('.place-overlay [role=alert]');
   const refresh = () =>
     http.expectOne('/api/auth/refresh').flush({ token: 'new-jwt', username: 'Nissa' });
@@ -52,6 +54,7 @@ describe('LocationSelectComponent across a silent token refresh', () => {
     TestBed.configureTestingModule({
       imports: [LocationSelectComponent],
       providers: [
+        { provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false },
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -76,6 +79,19 @@ describe('LocationSelectComponent across a silent token refresh', () => {
     fixture.destroy();
     http.verify();
     clearAuth();
+  });
+
+  it('reverses the location panel from its resting edge on close', () => {
+    trigger().click();
+    fixture.detectChanges();
+    const bottom =
+      getComputedStyle(document.querySelector('.place-overlay')!).alignItems === 'flex-end';
+    fixture.componentInstance.close();
+    fixture.detectChanges();
+    const copy = document.querySelector('.place-overlay[data-leaving] section')!;
+    expect(getComputedStyle(copy).animationName).toBe(
+      bottom ? 'layer-sheet-out' : 'layer-panel-out',
+    );
   });
 
   it('creates the location after the refresh and files the card under it', () => {

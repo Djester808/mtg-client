@@ -23,6 +23,7 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { buildTypeLine, normalizeCollectorNumber } from '../../utils/card.utils';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { freezeFrame } from '../../shared/layer-motion';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { LocationSelectComponent } from '../location-select/location-select.component';
 import { ScanTarget, ScannerSession } from './scanner-session';
@@ -572,6 +573,7 @@ export class CardScannerComponent implements OnDestroy {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.stream && this.videoEl) freezeFrame(this.videoEl.nativeElement);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
   }

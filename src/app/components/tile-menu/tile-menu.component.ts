@@ -16,6 +16,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { SetIconComponent } from '../set-icon/set-icon.component';
+import { enterLayer } from '../../shared/layer-motion';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { placeMenu, PlaceMenuOptions } from '../../shared/menu-placement';
 import { safeAreaBox } from '../../shared/shell-metrics';
@@ -182,7 +183,9 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     this.place();
   }
 
+  private leave?: () => void;
   ngAfterViewInit(): void {
+    this.leave = enterLayer(this.menu.nativeElement, 'menu');
     // The menu's keys put focus on the first row; a choice opens on the one in use.
     this.menu.nativeElement
       .querySelector<HTMLElement>('[aria-checked="true"]')
@@ -193,6 +196,7 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
   }
 
   ngOnDestroy(): void {
+    this.leave?.();
     document.removeEventListener('scroll', this.onScroll, true);
   }
 

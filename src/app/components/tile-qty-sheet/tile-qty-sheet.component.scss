@@ -8,7 +8,7 @@
 // The scrim is the dialog's own; only where the panel sits differs. A sheet rides the
 // bottom edge, where the thumb that tapped the tile already is.
 .qty-sheet-scrim {
-  @include dialog-overlay;
+  @include dialog-overlay($sheet: true);
   align-items: flex-end;
   // Over the collection's Undo banner ($z-undo), which each edit here raises: under it, the
   // banner sat across the foil row and Card details. The sheet's own − undoes its +, and
@@ -22,6 +22,7 @@
 @include dialog-keyframes;
 
 .qty-sheet {
+  position: relative;
   width: min(440px, 100%);
   max-height: 88dvh;
   display: flex;
@@ -34,23 +35,6 @@
   // Clears the home indicator: the shared token, so the sheet moves with the shell.
   padding-bottom: var(--safe-bottom);
   overflow: hidden;
-  // A sheet enters from the edge it lives on; ease-out, under 300 ms.
-  animation: qty-sheet-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes qty-sheet-in {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .qty-sheet {
-    animation: dialog-fade-in 0.15s ease;
-  }
 }
 
 .qty-sheet-header {

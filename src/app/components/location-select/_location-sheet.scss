@@ -7,10 +7,11 @@
 // panel over the card modal, its header and close button, its messages and its search field,
 // and a bottom sheet on a phone. Include it on the overlay element.
 @mixin location-sheet {
-  @include dialog-overlay;
+  @include dialog-overlay($sheet: true);
   z-index: layers.$z-place-sheet;
   section {
-    @include dialog-panel;
+    @include dialog-panel($motion: false);
+    position: relative;
     height: min(460px, 88dvh);
   }
   header {
