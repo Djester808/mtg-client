@@ -429,6 +429,7 @@
 .sugg-empty-btn {
   min-height: $tap-min;
   padding-inline: 22px;
+  @include ctl-filled-forced(10px, 22px);
 }
 
 // ---- Results ------------------------------------------------------
@@ -1038,6 +1039,7 @@
   background: var(--gold);
   color: #1a1a1a;
   border: none;
+  @include ctl-filled-forced(8px, 20px);
   border-radius: 6px;
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
