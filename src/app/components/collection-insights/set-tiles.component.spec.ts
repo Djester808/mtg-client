@@ -4,6 +4,33 @@ import { CollectionSetMenuService } from '../../collection/collection-detail/col
 import { BreakpointsService } from '../../shared/breakpoints.service';
 
 describe('Set tiles in Insights', () => {
+  it('combines the two smallest names with the server tail and restores them after refresh', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: BreakpointsService, useValue: { isPhone: () => false } }],
+    });
+    const fixture = TestBed.createComponent(CollectionInsightsComponent);
+    const root: HTMLElement = fixture.nativeElement;
+    const render = async (last: string) => {
+      fixture.componentRef.setInput('summary', [
+        {
+          title: 'Sets',
+          tailLabels: 140,
+          points: ['AAA', 'BBB', 'CCC', 'DDD', last, 'Other'].map((label, i) => ({
+            label,
+            value: [30, 25, 20, 12, 8, 5][i],
+          })),
+        },
+      ]);
+      for (let i = 0; i < 5; i++) {
+        fixture.detectChanges();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return root.querySelector('.layout:not([inert]) .tail')?.getAttribute('aria-label');
+    };
+    const long = 'E'.repeat(200);
+    expect(await render(long)).toBe(`142 other sets, 25, 25% (DDD, ${long} and 140 more sets)`);
+    expect(await render('EEE')).toBe('140 other sets, 5, 5%');
+  });
   it('switches to bars when only the second name overflows and restores the map', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: BreakpointsService, useValue: { isPhone: () => false } }],

@@ -124,6 +124,8 @@ export function setBreakdown(
   if (tail) points.push(tail);
   return {
     bars: !!tail && tail.value > total * 0.4,
+    total,
+    tailCount: tail ? (n ?? 0) : 0,
     points: points.map((p) => {
       const key = p.label || 'Unknown';
       const setCode = p === tail || key === 'Unknown' ? undefined : key;
@@ -139,6 +141,43 @@ export function setBreakdown(
       };
     }),
   };
+}
+
+/** Try the original ranking first, then fold at least two while retaining three leaders. */
+export function setLayouts(
+  { bars, points, total, tailCount }: ReturnType<typeof setBreakdown>,
+  aspect: number,
+) {
+  if (bars) return [];
+  const layouts = [tileLayout(points, aspect)];
+  const named = points.filter((p) => !p.tail);
+  const tail = points.find((p) => p.tail);
+  for (let keep = named.length - 2; keep >= 3; keep--) {
+    const folded = named.slice(keep);
+    const value = sum(folded) + (tail?.value ?? 0);
+    const label = tail && !tailCount ? 'Other sets' : folded.length + tailCount + ' other sets';
+    const more = tailCount ? ` and ${tailCount} more set${tailCount === 1 ? '' : 's'}` : '';
+    const names = folded.map((p) => p.label).join(', ');
+    const name = markText(label, value, total).name + ` (${names}${more})`;
+    layouts.push(
+      tileLayout(
+        [
+          ...named.slice(0, keep),
+          {
+            key: 'Other',
+            label,
+            value,
+            name,
+            tail: true,
+            setCode: undefined,
+            color: 'var(--chart-neutral)',
+          },
+        ],
+        aspect,
+      ),
+    );
+  }
+  return layouts;
 }
 
 const rarities = [
