@@ -107,6 +107,7 @@
 
   @include upto($bp-phone) {
     @include filter-toggle-pill;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
 
     &.has-filters:not(.is-open)::after {
       @include filter-active-dot;
@@ -124,7 +125,8 @@
 .clf-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  // 8, not 10: at 667 wide the field, the caption and six 44 px pips stay on one line.
+  gap: 8px;
 
   @include upto($bp-phone) {
     flex-wrap: wrap;
@@ -197,7 +199,7 @@
 
 .clf-label {
   font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -258,7 +260,7 @@
   border: 1px solid rgba(184, 0, 224, 0.3);
   background: none;
   color: rgba(184, 0, 224, 0.6);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   cursor: pointer;
   transition: all 0.12s;
 
@@ -274,7 +276,7 @@
 
 .clf-result-count {
   margin-left: auto;
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 
   @include upto($bp-phone) {
@@ -353,6 +355,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  container-type: inline-size;
 }
 
 // The rank and the name share one line of text, so the rank takes room only on the first
@@ -400,6 +403,22 @@
   gap: 4px var(--space-2);
 }
 
+// A two-column phone or a landscape card has no room for five pips beside a four-digit count:
+// the decorative icon goes, and the pips are drawn at the type floor.
+@container (width < 12rem) {
+  .commander-meta {
+    column-gap: 4px;
+  }
+
+  .deck-count i {
+    display: none;
+  }
+
+  .commander-mana {
+    font-size: var(--type-min);
+  }
+}
+
 // The count and its word never break apart ("1234 / decks"), and it reads at the type floor.
 .deck-count {
   font-size: calc(var(--type-min) * var(--text-scale, 1));
@@ -410,7 +429,7 @@
   white-space: nowrap;
 
   i {
-    font-size: 0.65rem;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 }
 

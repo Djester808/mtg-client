@@ -1,3 +1,4 @@
+import { CollectionPageRequest, CollectionQueryState } from '../../services/collection-query-state';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -5,6 +6,8 @@ import { Actions, getEffectsMetadata } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
 import { BehaviorSubject, Subject, Subscription, map, merge, of, throwError } from 'rxjs';
 import { CollectionEffects } from './collection.effects';
+import { CollectionState, collectionReducer } from './collection.reducer';
+import { AuthActions } from '../auth/auth.actions';
 import { CollectionActions } from './collection.actions';
 import { CollectionDto, CollectionSummary } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
@@ -42,7 +45,7 @@ describe('CollectionEffects — load failures', () => {
     api = jasmine.createSpyObj('api', ['getCollections', 'getCollection']);
     toast = { error: jasmine.createSpy('error'), show: jasmine.createSpy('show') };
     state = new BehaviorSubject<StoreShape>({
-      collection: { activeCollection: null, collections: [] },
+      collection: { activeCollection: col('col-1'), collections: [] },
     });
     router = { url: '/collection' };
     const store = { select: (selector: (s: unknown) => unknown) => state.pipe(map(selector)) };
@@ -376,6 +379,7 @@ describe('CollectionEffects — one request per card change', () => {
   let out: Action[];
   let sub: Subscription;
   let state: BehaviorSubject<unknown>;
+  let current: CollectionState | undefined;
   let toast: { error: jasmine.Spy; show: jasmine.Spy };
 
   beforeEach(() => {
@@ -414,23 +418,33 @@ describe('CollectionEffects — one request per card change', () => {
       { url: '/collection/col-1' } as never,
     );
     out = [];
-    // Every action an effect emits goes back into the stream, as the store would send it.
-    sub = merge(
-      effects.addCard$,
-      effects.updateCard$,
-      effects.removeCard$,
-      effects.moveCard$,
-      effects.moveCards$,
-      effects.mergeCollections$,
-      effects.updateCollectionMeta$,
-      effects.refreshPageAfterMutation$,
-      effects.refreshCollection$,
-      effects.refreshListAfterTransfer$,
-      effects.loadCollections$,
-    ).subscribe((a) => {
-      out.push(a);
-      actions.next(a);
+    // In the race cases, publish the reduced state before effects see each action.
+    current = undefined;
+    sub = actions.subscribe((action) => {
+      if (!current) return;
+      current = collectionReducer(current, action);
+      state.next({ collection: current });
     });
+    // Every action an effect emits goes back into the stream, as the store would send it.
+    sub.add(
+      merge(
+        effects.addCard$,
+        effects.updateCard$,
+        effects.removeCard$,
+        effects.moveCard$,
+        effects.moveCards$,
+        effects.mergeCollections$,
+        effects.updateCollectionMeta$,
+        effects.resyncAfterCardFailure$,
+        effects.refreshPageAfterMutation$,
+        effects.refreshCollection$,
+        effects.refreshListAfterTransfer$,
+        effects.loadCollections$,
+      ).subscribe((a) => {
+        out.push(a);
+        actions.next(a);
+      }),
+    );
     // A dispatch:false effect hands back what it heard, so it must not feed the stream.
     sub.add(effects.notifyTransferSuccess$.subscribe());
   });
@@ -438,6 +452,260 @@ describe('CollectionEffects — one request per card change', () => {
 
   const pageQueries = () => http.match((r) => r.url.endsWith('/query'));
 
+  describe('refresh during optimistic edits', () => {
+    const id = 'col-1';
+    const base = { page: 1, pageSize: 100 };
+    const filtered = { ...base, colors: ['U'] };
+    const page = (a = 1, b = 1, number = 1) => ({
+      id,
+      cards: [a && { ...row, quantity: a }, b && { ...row, id: 'b', quantity: b }].filter(Boolean),
+      pageData: { ...summary, total: 101, page: number, matchingCopies: a + b },
+    });
+    const load = (collection: object) =>
+      actions.next(CollectionActions.loadCollectionSuccess({ collection: collection as never }));
+    const active = () => current!.activeCollection!;
+    const refresh = (query: CollectionPageRequest = base) => {
+      TestBed.inject(CollectionQueryState).set(id, query);
+      actions.next(CollectionActions.refreshCollection({ id }));
+    };
+    const plus = (cardId = 'a') => {
+      const quantity = active().cards.find((c) => c.id === cardId)!.quantity + 1;
+      actions.next(
+        CollectionActions.updateCard({
+          collectionId: id,
+          cardId,
+          request: { quantity, quantityFoil: 0 },
+        }),
+      );
+    };
+    const remove = (cardId: string) =>
+      actions.next(CollectionActions.removeCard({ collectionId: id, cardId }));
+    const write = (cardId = 'a') => http.expectOne('/api/collections/col-1/cards/' + cardId);
+    const saved = (quantity: number, cardId = 'a') =>
+      write(cardId).flush({ ...row, id: cardId, quantity, summary });
+    const read = () => http.expectOne('/api/collections/col-1/query');
+    const fail = { status: 500, statusText: 'Failed' };
+    beforeEach(() => {
+      current = collectionReducer(undefined, { type: 'init' });
+      load(page());
+    });
+    afterEach(() => http.verify());
+
+    for (const [name, query] of [
+      ['Clear', base],
+      ['Next', { ...base, page: 2 }],
+      ['sort', { ...base, sort: 'price' }],
+    ] as const) {
+      it(name + ' then + still loads the requested rows once after the write', async () => {
+        load(page(1, 0));
+        TestBed.inject(CollectionQueryState).set(id, filtered);
+        refresh(query);
+        const old = read();
+        plus();
+        expect(old.cancelled).toBeTrue();
+        saved(2);
+        await Promise.resolve();
+        const fresh = read();
+        expect(fresh.request.body).toEqual(query);
+        fresh.flush(page(2, 1, query.page));
+        expect(active().cards.map((c) => c.id)).toEqual(['a', 'b']);
+        expect(active().pageData!.page).toBe(query.page);
+        plus();
+        saved(3);
+        await Promise.resolve();
+        expect(pageQueries()).toHaveSize(0);
+      });
+    }
+
+    it('waits for + before loading the latest filter exactly once', async () => {
+      plus();
+      refresh();
+      refresh(filtered);
+      const early = pageQueries();
+      expect(early).toHaveSize(0);
+      for (const r of early) if (!r.cancelled) r.flush(page());
+      expect(active().cards[0].quantity).toBe(2);
+      expect(current!.pendingCardUpdates).toEqual({ a: 1 });
+      saved(2);
+      await Promise.resolve();
+      const fresh = read();
+      expect(fresh.request.body).toEqual(filtered);
+      fresh.flush(page(2, 0));
+      expect(active().pageData!.matchingCopies).toBe(2);
+      expect(active().cards.map((c) => c.id)).toEqual(['a']);
+    });
+
+    it('keeps B pending when A fails and resyncs once after B', async () => {
+      plus();
+      plus('b');
+      write().flush(null, fail);
+      const early = pageQueries();
+      expect(early).toHaveSize(0);
+      for (const r of early) if (!r.cancelled) r.flush(page());
+      expect(active().cards.map((c) => c.quantity)).toEqual([1, 2]);
+      expect(current!.pendingCardUpdates).toEqual({ b: 1 });
+      saved(2, 'b');
+      await Promise.resolve();
+      read().flush(page(1, 2));
+      expect(current!.pendingCardUpdates).toEqual({});
+    });
+
+    for (const failure of [false, true]) {
+      it(
+        'waits for both removals, including a final ' + (failure ? 'failure' : 'success'),
+        async () => {
+          refresh();
+          const old = read();
+          remove('a');
+          remove('b');
+          expect(old.cancelled).toBeTrue();
+          refresh();
+          expect(pageQueries()).toHaveSize(0);
+          write().flush({ removedIds: ['a'], rows: [], summary });
+          await Promise.resolve();
+          expect(pageQueries()).toHaveSize(0);
+          if (failure) write('b').flush(null, fail);
+          else write('b').flush({ removedIds: ['b'], rows: [], summary });
+          await Promise.resolve();
+          read().flush(page(0, failure ? 1 : 0));
+          expect(active().cards.map((c) => c.id)).toEqual(failure ? ['b'] : []);
+        },
+      );
+    }
+
+    it('restarts a removal refetch interrupted by + and reports one failed read', async () => {
+      remove('b');
+      write('b').flush({ removedIds: ['b'], rows: [] });
+      const old = read();
+      plus();
+      expect(old.cancelled).toBeTrue();
+      saved(2);
+      await Promise.resolve();
+      read().flush(null, fail);
+      plus();
+      saved(3);
+      await Promise.resolve();
+      expect(out.filter((a) => a.type === CollectionActions.refreshCollectionFailure.type)).toEqual(
+        [CollectionActions.refreshCollectionFailure({ id, status: 500, queryNotice: null })],
+      );
+    });
+
+    for (const scenario of ['filtered', 'unfiltered', 'failed edit']) {
+      it('keeps the next + accurate across an older refresh: ' + scenario, async () => {
+        if (scenario !== 'unfiltered') TestBed.inject(CollectionQueryState).set(id, filtered);
+        plus();
+        saved(2);
+        if (scenario === 'unfiltered') refresh();
+        const old = read();
+        plus();
+        expect(old.cancelled).toBeTrue();
+        if (!old.cancelled) old.flush(page(2));
+        expect(current!.pendingCardUpdates).toEqual({ a: 1 });
+        if (scenario === 'failed edit') {
+          write().flush(null, fail);
+          await Promise.resolve();
+          read().flush(page(2, 0));
+          expect(active().cards[0].quantity).toBe(2);
+          expect(active().pageData!.matchingCopies).toBe(2);
+        } else {
+          plus();
+          saved(3);
+          await Promise.resolve();
+          expect(pageQueries()).toHaveSize(0);
+          const third = write();
+          expect(third.request.body.quantity).toBe(row.quantity + 3);
+          third.flush({ ...row, quantity: 4, summary });
+          await Promise.resolve();
+          read().flush(page(4));
+          expect(active().cards[0].quantity).toBe(4);
+        }
+        expect(current!.pendingCardUpdates).toEqual({});
+      });
+    }
+
+    it('ignores a late failure from another collection during a read', () => {
+      refresh();
+      const pending = read();
+      actions.next(CollectionActions.removeCardFailure({ collectionId: 'col-2', error: 'failed' }));
+      expect(pending.cancelled).toBeFalse();
+      if (!pending.cancelled) pending.flush(page(3));
+      expect(active().cards[0].quantity).toBe(3);
+    });
+
+    for (const leave of [
+      CollectionActions.leaveCollection({ id }),
+      CollectionActions.loadCollection({ id: 'col-2' }),
+      AuthActions.logout(),
+    ]) {
+      it('drops the wait on ' + leave.type + ' and lets the next collection read', async () => {
+        remove('a');
+        refresh();
+        expect(pageQueries()).toHaveSize(0);
+        actions.next(leave);
+        const old = write();
+        if (!old.cancelled) old.flush({ removedIds: ['a'], rows: [], summary });
+        await Promise.resolve();
+        expect(pageQueries()).toHaveSize(0);
+        load({ ...page(), id: 'col-2' });
+        actions.next(CollectionActions.refreshCollection({ id: 'col-2' }));
+        http.expectOne('/api/collections/col-2/query').flush({ ...page(), id: 'col-2' });
+        expect(active().id).toBe('col-2');
+      });
+    }
+  });
+
+  for (const [name, action, filter] of [
+    [
+      'add',
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card: row as never, summary }),
+      { colors: ['U'] },
+    ],
+    [
+      'remove',
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
+      { colors: ['U'] },
+    ],
+    [
+      'finish change',
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: { ...row, quantityFoil: 1 } as never,
+        summary,
+      }),
+      { finish: 'foil' },
+    ],
+  ] as const) {
+    it('requests fresh matching copies after ' + name, () => {
+      const query = { page: 1, pageSize: 100, ...filter };
+      TestBed.inject(CollectionQueryState).set('col-1', query as never);
+      actions.next(action);
+      expect(pageQueries().map((q) => q.request.body)).toEqual([query]);
+    });
+  }
+  for (const filter of [
+    { types: ['Creature'] },
+    { rarities: ['rare'] },
+    { cmc: '0' },
+    { set: 'neo' },
+    { query: 'Mox' },
+    { location: 'Shelf' },
+    { tag: 'trade' },
+    { language: 'en' },
+    { condition: 'NM' },
+    { duplicatesOnly: true },
+  ]) {
+    it(
+      'keeps the active ' + Object.keys(filter)[0] + ' constraint when updating matching copies',
+      () => {
+        const query = { page: 1, pageSize: 100, ...filter };
+        TestBed.inject(CollectionQueryState).set('col-1', query);
+        actions.next(
+          CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
+        );
+        expect(pageQueries().map((q) => q.request.body)).toEqual([query]);
+      },
+    );
+  }
   const changes: [string, Action, string, string, Record<string, unknown>][] = [
     [
       'an add',

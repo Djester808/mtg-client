@@ -83,3 +83,8 @@ li:only-child {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
+
+.chart-action {
+  cursor: pointer;
+  scroll-margin-top: var(--mark-inset, 0);
+}

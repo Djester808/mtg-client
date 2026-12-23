@@ -128,8 +128,9 @@ test('every block in the Commander panel starts at one left edge', async ({ page
     };
   }, BLOCKS);
   const first = edges.lefts[0].left;
-  expect(first, 'the one left edge is the 16 px inset').toBe(16);
-  for (const { sel, left } of edges.lefts) expect(left, `${sel} left edge`).toBe(first);
+  // Layout arithmetic in floats can give 15.99993896484375; 0.05 px of slack still fails a 1 px shift.
+  expect(first, 'the one left edge is the 16 px inset').toBeCloseTo(16, 1);
+  for (const { sel, left } of edges.lefts) expect(left, `${sel} left edge`).toBeCloseTo(first, 1);
   noUnansweredApi(api);
 });
 

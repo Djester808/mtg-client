@@ -369,6 +369,7 @@
 // ---- Tabs -----------------------------------------------------------------
 
 .up-tabs {
+  flex-wrap: wrap;
   display: flex;
   gap: 4px;
   margin: 28px 0 16px;
@@ -376,6 +377,7 @@
 }
 
 .up-tab {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;

@@ -235,6 +235,10 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   height: 2px;
   border-radius: 1px;
   background: var(--text-primary);
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
   transition:
     transform 0.2s ease,
     opacity 0.15s ease;
@@ -628,6 +632,7 @@ $unverified: #ff8a5b;
 
 .nav-btn {
   padding: 7px 16px;
+  @include ctl-filled-forced(7px, 16px);
   background: var(--gold);
   border-radius: 7px;
   font-family: var(--font-display);
