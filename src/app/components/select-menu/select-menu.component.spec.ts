@@ -37,6 +37,7 @@ describe('SelectMenuComponent', () => {
     const host = fixture.nativeElement as HTMLElement,
       modal = document.createElement('div'),
       tile = document.createElement('div');
+    modal.setAttribute('aria-modal', 'true');
     modal.style.cssText = 'position: fixed; z-index: 1450';
     tile.style.cssText = 'position: relative; z-index: 2';
     document.body.appendChild(modal);
@@ -45,6 +46,7 @@ describe('SelectMenuComponent', () => {
 
     button().click();
     fixture.detectChanges();
+    expect(modal.querySelector(':scope > .asm-menu')).toBeTruthy();
     expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('1451');
     button().click();
     fixture.detectChanges();

@@ -142,9 +142,17 @@ app-color-mode {
   cursor: pointer;
   min-height: 24px;
 
-  &:focus-visible .fx-toggle-pill {
-    outline: 2px solid var(--gold);
-    outline-offset: 2px;
+  &:focus-visible {
+    // The full row is a touch target. Only its visible face gets a ring.
+    outline: none;
+
+    .fx-toggle-pill {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+      @media (forced-colors: active) {
+        outline-color: CanvasText;
+      }
+    }
   }
 
   // The button is the target, not the pill: it grows to $tap-min on touch and the 24px
