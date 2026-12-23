@@ -220,8 +220,9 @@ function cardDescription(
   rarity?: string,
   type?: string,
 ) {
+  const finish = answers.get('Finish')?.toLowerCase();
   const words = [
-    answers.get('Finish')?.toLowerCase(),
+    CARD_FINISHES.find((f) => f.value === finish)?.short ?? finish,
     rarity !== 'unknown' && rarity,
     type && type !== 'unknown' && (single ? type : type === 'sorcery' ? 'sorceries' : type + 's'),
   ]
