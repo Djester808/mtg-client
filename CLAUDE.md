@@ -134,16 +134,24 @@ the rules now, and a control still on the old look is not a pattern to copy.
 
 **Every field and dropdown**
 
-- Height `--ctl-h` (36 px with a mouse, 44 px on touch), radius `--ctl-radius`, fill
-  `--bg-raised`. Text 13 px, 16 px on touch, because iPhones zoom the page in on less.
-- At rest the border is 1 px `--border-subtle` (3.2:1 on the fill). Hover is one step lighter.
+- In this section "a phone" means below `$bp-phone`, and "a desktop" is anything wider.
+- Height `--ctl-h` (44 px on touch and on a phone, else 36 px), radius `--ctl-radius`, fill
+  `--bg-raised`. Text 13 px, 16 px on touch, because iPhones zoom the page in on less;
+  `--ctl-font-size` gives 14 px on a phone, so it is not enough there. The shared field style is
+  `ctl-field` (`styles/_controls.scss`). Until MtgEngine#886 changes it, it still draws the old
+  border and focus ring.
+- At rest the border is 1 px `--border-subtle` (3.2:1 on the fill). Hover is lighter,
+  `#9a9aa6` in the mockup: MtgEngine#886 adds it as a token. Do not use `--ctl-border-hover`,
+  which is darker than this resting border.
 - The label sits above the control and stays. A placeholder is an example, never the label. A
   search field may use its icon and an accessible name. A dropdown whose text already names it
-  ("Any set") needs no visible label in a bar.
+  ("Any set") needs no visible label in a bar ("A caption whose control already says the word
+  goes"), but keeps an accessible name.
 - An error is a red border, an icon and one sentence below that says what to fix. What was typed
   stays.
 - Off is 45% opacity with the reason beside it. A value nobody can edit there is plain text, no box.
-- Text is never cut off. The control grows with the text size.
+- Text is never cut off. The control grows with the text size, and a long choice or list name
+  wraps. Here this wins over "Text that will not fit shrinks, then pans".
 
 **Text fields**
 
