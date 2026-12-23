@@ -6097,7 +6097,7 @@ app-deck-detail {
 
   @include can-hover {
     .cp-check.clickable:hover:not([aria-expanded='true']) {
-      background: var(--border-dim);
+      background: var(--ctl-hover);
       border-color: var(--check-ink);
     }
   }

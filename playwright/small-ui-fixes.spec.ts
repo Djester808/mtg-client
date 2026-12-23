@@ -1,4 +1,4 @@
-﻿import {
+import {
   BINDER,
   NONE,
   ROW,
@@ -37,6 +37,12 @@ test.beforeEach(async ({ page }, info) => {
 for (const host of ['binder', 'deck'] as const)
   test(host + ' chosen set fits on phones', async ({ page, context }) => {
     await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [] }));
+    const setName = 'Adventures in the Forgotten Realms Promos';
+    await page.route('**/api/cards/sets', (r) =>
+      r.fulfill({
+        json: [{ code: 'PAFR', name: setName, cardCount: 1, releasedAt: '2021-07-23' }],
+      }),
+    );
     await resize(page, { width: 375, height: 667 });
     if (host === 'binder') await openScreen(page, context, host);
     else await openDeck(page, context);
@@ -51,13 +57,27 @@ for (const host of ['binder', 'deck'] as const)
     await panel.locator('.set-trigger').click();
     await panel.locator('.set-option').first().click();
     const name = panel.locator('.set-trigger-name');
-    await expect(name).toHaveText('Unsanctioned');
-    for (const width of [375, 640, 320]) {
+    await expect(name).toHaveText(setName);
+    for (const [width, scale] of [
+      [375, 1],
+      [640, 1],
+      [375, 1.6],
+      [320, 2],
+    ] as const) {
       await resize(page, { width, height: 667 });
-      if (width === 320) await textScale(page, 2);
+      await textScale(page, scale);
       await settleLayout(page);
-      await capture(page, host + '-chosen-' + width);
-      if (width === 375) {
+      await panel.locator('.set-trigger').scrollIntoViewIfNeeded();
+      if (scale > 1) {
+        const lines = await name.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
+        });
+        expect(lines).toBeGreaterThan(1);
+      }
+      await capture(page, host + '-chosen-' + width + (scale === 1.6 ? '-160' : ''));
+      if (width === 375 && scale === 1) {
         const chips = panel.locator('.fx-cmc button');
         await expect(chips).toHaveCount(7);
         const tops = await chips.evaluateAll((buttons) =>
@@ -114,7 +134,7 @@ async function hover(button: Locator, check: boolean) {
   await button.hover();
   await settle(button.page());
   expect(await button.boundingBox()).toEqual(before);
-  await expect(button).toHaveCSS('background-color', check ? 'rgb(35, 35, 40)' : 'rgb(50, 50, 58)');
+  await expect(button).toHaveCSS('background-color', check ? 'rgb(38, 38, 44)' : 'rgb(50, 50, 58)');
   if (check)
     await expect(button).toHaveCSS(
       'border-top-color',
@@ -194,4 +214,30 @@ test('checks hover with their own ink', async ({ page, context }) => {
   await openDeck(page, context);
   for (const kind of ['singleton', 'banned', 'color-id'])
     await hover(page.locator('.cp-check.bad-' + kind), true);
+});
+test('hovered checks keep readable text in high contrast', async ({ page, context }) => {
+  await openDeck(page, context);
+  await page.evaluate(() => document.documentElement.classList.add('high-contrast'));
+  for (const kind of ['singleton', 'banned', 'color-id']) {
+    const check = page.locator('.cp-check.bad-' + kind);
+    await check.hover();
+    await settle(page);
+    const ratio = await check.evaluate((el) => {
+      function luminance(rgb: string) {
+        const [r, g, b] = rgb
+          .match(/\d+/g)!
+          .map(Number)
+          .map((channel) => {
+            const c = channel / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      const style = getComputedStyle(el);
+      const ink = luminance(style.color);
+      const fill = luminance(style.backgroundColor);
+      return (Math.max(ink, fill) + 0.05) / (Math.min(ink, fill) + 0.05);
+    });
+    expect.soft(ratio, kind).toBeGreaterThanOrEqual(4.5);
+  }
 });
