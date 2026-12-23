@@ -337,38 +337,48 @@
         <!-- Bracket filter -->
         <div class="deck-filter-row">
           <span class="deck-filter-label">Bracket</span>
-          <div class="deck-filter-chips">
+          <div class="deck-filter-chips" role="radiogroup" aria-label="Bracket" appTabKeys>
             <button
               class="deck-chip"
-              [class.active]="deckBracket === 0"
+              role="radio"
+              [attr.aria-checked]="deckBracket === 0"
+              [attr.tabindex]="deckBracket === 0 ? 0 : -1"
               (click)="setDeckBracket(0)"
             >
               All
             </button>
             <button
               class="deck-chip bracket-1"
-              [class.active]="deckBracket === 1"
+              role="radio"
+              [attr.aria-checked]="deckBracket === 1"
+              [attr.tabindex]="deckBracket === 1 ? 0 : -1"
               (click)="setDeckBracket(1)"
             >
               B1
             </button>
             <button
               class="deck-chip bracket-2"
-              [class.active]="deckBracket === 2"
+              role="radio"
+              [attr.aria-checked]="deckBracket === 2"
+              [attr.tabindex]="deckBracket === 2 ? 0 : -1"
               (click)="setDeckBracket(2)"
             >
               B2
             </button>
             <button
               class="deck-chip bracket-3"
-              [class.active]="deckBracket === 3"
+              role="radio"
+              [attr.aria-checked]="deckBracket === 3"
+              [attr.tabindex]="deckBracket === 3 ? 0 : -1"
               (click)="setDeckBracket(3)"
             >
               B3
             </button>
             <button
               class="deck-chip bracket-4"
-              [class.active]="deckBracket === 4"
+              role="radio"
+              [attr.aria-checked]="deckBracket === 4"
+              [attr.tabindex]="deckBracket === 4 ? 0 : -1"
               (click)="setDeckBracket(4)"
             >
               B4
@@ -379,24 +389,30 @@
         <!-- Sort -->
         <div class="deck-filter-row">
           <span class="deck-filter-label">Sort</span>
-          <div class="deck-filter-chips">
+          <div class="deck-filter-chips" role="radiogroup" aria-label="Sort" appTabKeys>
             <button
               class="deck-chip"
-              [class.active]="deckSort === 'newest'"
+              role="radio"
+              [attr.aria-checked]="deckSort === 'newest'"
+              [attr.tabindex]="deckSort === 'newest' ? 0 : -1"
               (click)="setDeckSort('newest')"
             >
               Newest
             </button>
             <button
               class="deck-chip"
-              [class.active]="deckSort === 'oldest'"
+              role="radio"
+              [attr.aria-checked]="deckSort === 'oldest'"
+              [attr.tabindex]="deckSort === 'oldest' ? 0 : -1"
               (click)="setDeckSort('oldest')"
             >
               Oldest
             </button>
             <button
               class="deck-chip"
-              [class.active]="deckSort === 'bracket'"
+              role="radio"
+              [attr.aria-checked]="deckSort === 'bracket'"
+              [attr.tabindex]="deckSort === 'bracket' ? 0 : -1"
               (click)="setDeckSort('bracket')"
             >
               Bracket
@@ -411,7 +427,7 @@
             <button
               class="deck-chip"
               *ngFor="let tag of availableTags"
-              [class.active]="deckTag === tag"
+              [attr.aria-pressed]="deckTag === tag"
               (click)="setDeckTag(tag)"
             >
               {{ tag }}

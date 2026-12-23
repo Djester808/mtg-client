@@ -67,6 +67,38 @@ describe('UserAvatarComponent', () => {
     expect(render({ username: '' }).componentInstance.letter).toBe('?');
   });
 
+  it('draws six different tints, each holding the initial at 4.5:1', () => {
+    const channels = (css: string) => css.match(/[\d.]+/g)!.map(Number);
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.slice(0, 3).map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const fills = new Set<string>();
+    for (const username of ['gisa', 'atraxa', 'bruna', 'kaalia', 'dovin', 'hazezon']) {
+      const host: HTMLElement = render({ username }).nativeElement;
+      document.body.append(host);
+      const style = getComputedStyle(host.querySelector('.ua-initial')!);
+      const ink = channels(style.color);
+      const fill = channels(style.backgroundColor);
+      const alpha = ink[3] ?? 1;
+      // An empty tint leaves the disc see-through, and the ratio below would read it as black.
+      expect(fill[3] ?? 1)
+        .withContext(username)
+        .toBe(1);
+      const drawn = fill.map((v, i) => ink[i] * alpha + v * (1 - alpha));
+      const [light, dark] = [luminance(drawn), luminance(fill)].sort((a, b) => b - a);
+      expect((light + 0.05) / (dark + 0.05))
+        .withContext(username)
+        .toBeGreaterThanOrEqual(4.5);
+      fills.add(style.backgroundColor);
+      host.remove();
+    }
+    expect(fills.size).toBe(6);
+  });
+
   it('sizes itself from the size input', () => {
     const fixture = render({ username: 'Nissa', size: 88 });
 

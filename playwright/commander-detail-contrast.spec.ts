@@ -133,7 +133,7 @@ test('a control under the pointer changes, and holds its contrast', async ({
     '.cd-sort-btn:not(.active)',
     '.cd-zoom-btn',
     '.chart-toggle:not(.active)',
-    '.deck-chip:not(.active)',
+    '.deck-chip[aria-checked="false"]',
     '.deck-search-clear',
     '.cd-card-row',
   ].entries()) {
