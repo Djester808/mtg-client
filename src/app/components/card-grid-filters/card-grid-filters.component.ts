@@ -93,8 +93,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Input() searchLabel = '';
 
   /**
-   * Colour / type / CMC chips, the Set picker and the sort chips. A grid that only
-   * filters by name (the deck) leaves this off and gets the bare bar.
+   * Colour / type / CMC chips, the Set picker and the sort chips. All three deck
+   * layouts offer facets and use Group By instead of sort chips.
    */
   @Input() @HostBinding('class.is-faceted') facets = false;
 
@@ -107,12 +107,6 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
    * cards is worse than one.
    */
   @Input() sortControls = true;
-
-  /** The deck's free-arrange mode has no filterable grid, so it hides the box. */
-  @Input() showQuery = true;
-  @HostBinding('class.without-query') get withoutQuery(): boolean {
-    return !this.showQuery;
-  }
 
   /**
    * Which facet values the page's cards actually contain, from

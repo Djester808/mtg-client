@@ -536,11 +536,8 @@
            By), so it spans its left column across both rows and keeps the facet chips
            beside that second row instead of below it.
 
-           showQuery/facets: free view carries the same search and filters as the other two
-           views on a phone — three views one tap apart, one of them with no filter bar at
-           all, reads as broken. On a desktop board it keeps the arrangement it has always
-           had, where free view is a canvas and the bar stayed off it. `available` narrows
-           the chips to what the deck holds, which is also desktop-only: see `offered()`. -->
+           All layouts share the same board, search and filters. On desktop, available
+           narrows the chips to what the deck holds (see offered()). -->
       <app-card-grid-filters
         #gridFilters
         class="filter-bar"
@@ -548,8 +545,7 @@
         [showColorMode]="true"
         [filters]="filters"
         [suggestions]="filterSuggestions"
-        [showQuery]="isPhone || viewMode !== 'free'"
-        [facets]="isPhone || viewMode !== 'free'"
+        [facets]="true"
         [available]="isPhone ? null : availableFacets(deck)"
         [setOptions]="setFilterOptions(deck)"
         [sortControls]="false"
@@ -1161,48 +1157,52 @@
               </div>
 
               <!-- Cards + drop indicators -->
-              <div
-                class="drop-line"
-                [class.active]="dragOverColId === col.id && dragOverIndex === 0"
-              ></div>
-
-              <ng-container *ngFor="let card of getCardsForColumn(col, deck); let i = index">
+              <ng-container *ngFor="let slot of getCardsForColumn(col, deck); let last = last">
+                <div
+                  class="drop-line"
+                  [class.active]="dragOverColId === col.id && dragOverIndex === slot.index"
+                ></div>
                 <!-- Card tile view -->
                 <app-card-tile
                   class="free-card"
                   *ngIf="!textStyle"
-                  [attr.data-slot-key]="col.id + '/' + i"
-                  [attr.data-tile-key]="col.id + '/' + i"
-                  [attr.data-card-id]="card.id"
+                  [attr.data-slot-key]="slot.key"
+                  [attr.data-tile-key]="slot.key"
+                  [attr.data-card-id]="slot.card.id"
                   [class.density-half]="stackDensity === 'half'"
                   [class.density-name]="stackDensity === 'name'"
-                  [ngClass]="cardViolationClass(card, deck)"
-                  [class.is-unowned]="isUnowned(card)"
-                  [style.z-index]="i + 1"
-                  [class.is-selected-card]="selectedCardSlots.has(col.id + '/' + i)"
+                  [ngClass]="cardViolationClass(slot.card, deck)"
+                  [class.is-unowned]="isUnowned(slot.card)"
+                  [style.z-index]="slot.index + 1"
+                  [class.is-selected-card]="selectedCardSlots.has(slot.key)"
                   [class.is-dragging]="
                     isDraggingMultiCards
-                      ? selectedCardSlots.has(col.id + '/' + i)
-                      : dragCardId === card.id &&
+                      ? selectedCardSlots.has(slot.key)
+                      : dragCardId === slot.card.id &&
                         dragSourceColId === col.id &&
-                        dragSrcRenderedIdx === i
+                        dragSourceIndex === slot.index
                   "
-                  [class.has-info]="tileInfoKey === col.id + '/' + i"
-                  (pointerdown)="onFreeCardPointerDown(card, col.id, i, $event)"
-                  (click)="onTileClick(card, col.id + '/' + i, $event, col.id)"
-                  [card]="card"
-                  [image]="tileImage(card, col.id + '/' + i)"
-                  [hasBack]="tileHasBack(card)"
-                  [flipped]="flippedCardIds.has(col.id + '/' + i)"
-                  [showInfo]="tileInfoKey === col.id + '/' + i"
-                  (flip)="toggleTileFlip(col.id + '/' + i, card, $event)"
-                  (details)="openCard(card, col.id + '/' + i)"
+                  [class.has-info]="tileInfoKey === slot.key"
+                  (pointerdown)="onFreeCardPointerDown(slot.card, col.id, slot.index, $event)"
+                  (click)="onTileClick(slot.card, slot.key, $event, col.id)"
+                  [card]="slot.card"
+                  [image]="tileImage(slot.card, slot.key)"
+                  [hasBack]="tileHasBack(slot.card)"
+                  [flipped]="flippedCardIds.has(slot.key)"
+                  [showInfo]="tileInfoKey === slot.key"
+                  (flip)="toggleTileFlip(slot.key, slot.card, $event)"
+                  (details)="openCard(slot.card, slot.key)"
                 >
                   <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
                     <ng-container
                       *ngTemplateOutlet="
                         tileControls;
-                        context: { $implicit: card, deck: deck, colId: col.id }
+                        context: {
+                          $implicit: slot.card,
+                          deck: deck,
+                          colId: col.id,
+                          slotKey: slot.key,
+                        }
                       "
                     ></ng-container>
                   </div>
@@ -1211,20 +1211,22 @@
                 <div
                   class="card-row list-row"
                   *ngIf="textStyle"
-                  [ngClass]="cardViolationClass(card, deck)"
-                  [class.is-unowned]="isUnowned(card)"
-                  (click)="$event.stopPropagation(); openCard(card, col.id + '/' + i)"
+                  [ngClass]="cardViolationClass(slot.card, deck)"
+                  [class.is-unowned]="isUnowned(slot.card)"
+                  (click)="$event.stopPropagation(); openCard(slot.card, slot.key)"
                 >
                   <button
-                    [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
-                    (keyOpen)="openCard(card, col.id + '/' + i)"
+                    [appCardOpen]="slot.card.cardDetails?.name ?? slot.card.oracleId"
+                    (keyOpen)="openCard(slot.card, slot.key)"
                   ></button>
                   <span class="list-qty">1</span>
-                  <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
+                  <span class="list-name">{{
+                    slot.card.cardDetails?.name ?? slot.card.oracleId
+                  }}</span>
                   <div class="list-end">
                     <app-mana-cost
-                      *ngIf="card.cardDetails?.manaCost"
-                      [cost]="card.cardDetails!.manaCost"
+                      *ngIf="slot.card.cardDetails?.manaCost"
+                      [cost]="slot.card.cardDetails!.manaCost"
                       class="list-mana"
                     ></app-mana-cost>
                     <div class="list-actions" (click)="$event.stopPropagation()">
@@ -1233,9 +1235,9 @@
                         class="list-btn list-dec"
                         appNeedsConnection
                         [attr.aria-label]="
-                          'Remove one ' + (card.cardDetails?.name ?? card.oracleId)
+                          'Remove one ' + (slot.card.cardDetails?.name ?? slot.card.oracleId)
                         "
-                        (click)="freeDecrement(card, col.id)"
+                        (click)="freeDecrement(slot.card, col.id, slot.key)"
                       >
                         −
                       </button>
@@ -1243,8 +1245,10 @@
                         type="button"
                         class="list-btn list-inc"
                         appNeedsConnection
-                        [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
-                        (click)="freeIncrement(card, col.id)"
+                        [attr.aria-label]="
+                          'Add one ' + (slot.card.cardDetails?.name ?? slot.card.oracleId)
+                        "
+                        (click)="freeIncrement(slot.card, col.id)"
                       >
                         +
                       </button>
@@ -1252,13 +1256,14 @@
                   </div>
                 </div>
                 <div
+                  *ngIf="last"
                   class="drop-line"
-                  [class.active]="dragOverColId === col.id && dragOverIndex === i + 1"
+                  [class.active]="dragOverColId === col.id && dragOverIndex === slot.index + 1"
                 ></div>
               </ng-container>
 
               <div class="free-empty" *ngIf="getCardsForColumn(col, deck).length === 0">
-                Drop cards here
+                {{ col.cardIds.length ? 'No matching cards' : 'Drop cards here' }}
               </div>
 
               <div
@@ -1700,7 +1705,7 @@
             [counts]="boardCounts(deck)"
             [active]="activeBoard"
             [bumped]="bumpedBoard"
-            (activeChange)="activeBoard = $event"
+            (activeChange)="changeBoard($event)"
           ></app-board-switch>
         </div>
       </app-card-side-list>
@@ -1781,7 +1786,12 @@
       <ng-container
         *ngTemplateOutlet="
           tileControls;
-          context: { $implicit: sheet.card, deck: sheetDeck, colId: sheet.colId }
+          context: {
+            $implicit: sheet.card,
+            deck: sheetDeck,
+            colId: sheet.colId,
+            slotKey: sheet.slotKey,
+          }
         "
       ></ng-container>
     </app-tile-qty-sheet>
@@ -1854,14 +1864,14 @@
 
 <!-- One deck tile's quantity buttons: the hover strip and the touch sheet both render this, so
      the two can never drift apart. A free-layout tile (colId) counts and edits its column. -->
-<ng-template #tileControls let-card let-deck="deck" let-colId="colId">
+<ng-template #tileControls let-card let-deck="deck" let-colId="colId" let-slotKey="slotKey">
   <div class="ctrl-row">
     <button
       type="button"
       class="ctrl-btn ctrl-dec"
       appNeedsConnection
       [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
-      (click)="colId ? freeDecrement(card, colId) : decrement(card)"
+      (click)="colId ? freeDecrement(card, colId, slotKey) : decrement(card)"
     >
       −
     </button>
@@ -1886,12 +1896,11 @@
      (toolsInRail, MtgEngine#555). Declared here, at the top level, so both places reach it. -->
 <ng-template #boardTools let-deck>
   <app-board-switch
-    *ngIf="viewMode !== 'free'"
     [boards]="allBoards"
     [counts]="boardCounts(deck)"
     [active]="activeBoard"
     [bumped]="bumpedBoard"
-    (activeChange)="activeBoard = $event"
+    (activeChange)="changeBoard($event)"
   ></app-board-switch>
   <div class="vbar-panel-btns">
     <button

@@ -608,40 +608,6 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   }
 }
 
-// A canvas toolbar has no search box: use its full width rather than reserving a
-// centred grid column, including below the ordinary searchable-bar breakpoint.
-:host(.without-query) {
-  .cgf-row {
-    display: flex;
-    align-items: flex-end;
-    gap: 16px;
-  }
-  .cgf-menu-btn {
-    display: none;
-  }
-  .cgf-clusters {
-    display: contents;
-    opacity: 1;
-    transform: none;
-    translate: none;
-  }
-  .cgf-controls-line {
-    display: contents;
-  }
-  .cgf-clusters .cgf-left {
-    flex: 1 1 0;
-    min-width: 0;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: flex-start;
-    gap: 12px 16px;
-  }
-  .cgf-clusters .cgf-right {
-    flex: 0 0 auto;
-    align-self: flex-end;
-  }
-}
-
 /// The owned-cards bar on a phone, under its search row: Filters, View and Select fill the row.
 @mixin phone-rows {
   .cgf-row {
