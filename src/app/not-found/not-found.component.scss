@@ -25,7 +25,7 @@
 }
 
 .nf-home {
-  @include back-btn;
+  @include back-btn($size: var(--type-min));
   display: inline-flex;
   align-items: center;
   min-height: $tap-min;

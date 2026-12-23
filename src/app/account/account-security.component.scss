@@ -99,7 +99,7 @@
   font-size: calc(13px * var(--text-scale, 1));
 }
 .account-page label {
-  font: 700 calc(10px * var(--text-scale, 1)) var(--font-display);
+  font: 700 calc(var(--type-min) * var(--text-scale, 1)) var(--font-display);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-dim);

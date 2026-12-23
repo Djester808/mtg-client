@@ -16,9 +16,8 @@
 //
 // The words: the signed-out bar is the wide case (six links, Sign In and Create Account; the
 // signed-in name is capped at 22ch of its own, smaller font). Measured with
-// getBoundingClientRect at 100-200% text, they are 57.2ch in Segoe UI and 56.2ch in DejaVu
-// Sans (CI's system font), the same at every text size. Rounded up, so the bar folds a few px
-// early rather than late.
+// getBoundingClientRect at 100-200% text, they are 56.2ch in Segoe UI and 56.1ch in DejaVu
+// Sans (CI's system font), to one decimal place. Keep 58ch for a little room before the fold.
 $nav-words: 58ch;
 
 // The px: each part is the value its own rule below uses, so moving one moves the fold.
@@ -449,6 +448,13 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   }
 }
 
+// Keep the desktop labels inside the existing --nav-h at 200% text.
+.nav-link,
+.nav-btn,
+.account-btn {
+  line-height: 1.45;
+}
+
 .nav-link {
   // See the note on `nav`: tight enough for seven destinations between $bp-nav and
   // $bp-wide, back to the original 12px where the roomy row fits.
@@ -459,9 +465,9 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   }
 
   font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--text-secondary);
   text-decoration: none;
@@ -508,6 +514,7 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
 
 .account-btn {
   display: flex;
+  --ua-initial-size: calc(var(--type-min) * var(--text-scale, 1));
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
@@ -527,7 +534,7 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
 
 .account-name {
   font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--text-primary);
@@ -542,7 +549,7 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
 }
 
 .account-caret {
-  font-size: calc(8px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   transition: transform 0.2s;
   &.open {
@@ -624,9 +631,9 @@ $unverified: #ff8a5b;
   background: var(--gold);
   border-radius: 7px;
   font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   color: #ffffff;
   text-decoration: none;
