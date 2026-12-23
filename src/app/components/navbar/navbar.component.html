@@ -18,7 +18,7 @@
   <div class="nav-links flex items-center gap-1 flex-1">
     <a
       *ngFor="let link of navLinks"
-      class="nav-link py-1.5 px-3 font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.1em] uppercase text-parchment-muted no-underline rounded-md transition-[color,background] duration-150 hover:text-parchment hover:bg-raised"
+      class="nav-link py-1.5 px-3 font-display font-semibold tracking-[0.1em] uppercase text-parchment-muted no-underline rounded-md transition-[color,background] duration-150 hover:text-parchment hover:bg-raised"
       [routerLink]="link.path"
       routerLinkActive="active"
       [routerLinkActiveOptions]="{ exact: link.exact }"
@@ -48,12 +48,12 @@
              menu this button opens shows the whole name, wrapped, as its first line -->
         <span
           data-may-truncate
-          class="account-name font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.08em] text-parchment overflow-hidden text-ellipsis whitespace-nowrap"
+          class="account-name font-display font-semibold tracking-[0.08em] text-parchment overflow-hidden text-ellipsis whitespace-nowrap"
           [title]="accountName()"
           >{{ accountName() }}</span
         >
         <span
-          class="account-caret text-[length:calc(8px*var(--text-scale,1))] text-parchment-faint transition-transform duration-200"
+          class="account-caret text-parchment-faint transition-transform duration-200"
           [class.open]="accountOpen()"
           >&#9660;</span
         >
@@ -86,12 +86,12 @@
 
     <ng-template #loggedOut>
       <a
-        class="nav-link py-1.5 px-3 font-display text-[length:calc(11px*var(--text-scale,1))] font-semibold tracking-[0.1em] uppercase text-parchment-muted no-underline rounded-md transition-[color,background] duration-150 hover:text-parchment hover:bg-raised"
+        class="nav-link py-1.5 px-3 font-display font-semibold tracking-[0.1em] uppercase text-parchment-muted no-underline rounded-md transition-[color,background] duration-150 hover:text-parchment hover:bg-raised"
         routerLink="/login"
         >Sign In</a
       >
       <a
-        class="nav-btn py-[7px] px-4 bg-gold rounded-[7px] font-display text-[length:calc(11px*var(--text-scale,1))] font-bold tracking-[0.1em] uppercase text-[#ffffff] no-underline transition-[background,box-shadow] duration-150 hover:bg-[#ca33e9] hover:shadow-[0_2px_16px_rgba(184,0,224,0.3)]"
+        class="nav-btn py-[7px] px-4 bg-gold rounded-[7px] font-display font-bold tracking-[0.1em] uppercase text-[#ffffff] no-underline transition-[background,box-shadow] duration-150 hover:bg-[#ca33e9] hover:shadow-[0_2px_16px_rgba(184,0,224,0.3)]"
         routerLink="/register"
         >Create Account</a
       >

@@ -10,7 +10,7 @@
     class="kb-top relative flex items-center gap-4 px-6 py-3.5 border-b border-solid border-dim bg-[rgba(8,8,8,0.7)] backdrop-blur-[8px] shrink-0"
   >
     <button
-      class="back-btn bg-transparent border border-solid border-subtle rounded-[7px] text-parchment-muted font-display text-[length:calc(10px*var(--text-scale,1))] tracking-[0.1em] px-3 py-1.5 cursor-pointer whitespace-nowrap transition-all duration-[180ms] hover:border-gold hover:text-gold"
+      class="back-btn bg-transparent border border-solid border-subtle rounded-[7px] text-parchment-muted font-display tracking-[0.1em] px-3 py-1.5 cursor-pointer whitespace-nowrap transition-all duration-[180ms] hover:border-gold hover:text-gold"
       (click)="back()"
     >
       ← Back
@@ -30,10 +30,7 @@
     <div class="flex-1"></div>
     <!-- Provenance, not decoration: a rules reference is only trustworthy if it says
          which release it is. -->
-    <span
-      class="kb-effective font-display text-[length:calc(9px*var(--text-scale,1))] tracking-[0.1em] text-parchment-faint"
-      *ngIf="meta"
-    >
+    <span class="kb-effective font-display tracking-[0.1em] text-parchment-faint" *ngIf="meta">
       {{ meta.effectiveDate }}
     </span>
   </header>
