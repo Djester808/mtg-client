@@ -38,9 +38,10 @@ if (!fs.existsSync(SUMMARY)) {
 /**
  * Files worth holding to this. Specs test other things; models, barrels and environment
  * files are declarations, and demanding a spec for a type alias teaches people to write
- * empty ones.
+ * empty ones. src/test.ts is Karma's entry file: it is test code, and coverage never counts it.
  */
-const EXEMPT = /\.spec\.ts$|\.d\.ts$|environments[\\/]|[\\/]index\.ts$|models[\\/]|\.module\.ts$/;
+const EXEMPT =
+  /\.spec\.ts$|^src[\\/]test\.ts$|\.d\.ts$|environments[\\/]|[\\/]index\.ts$|models[\\/]|\.module\.ts$/;
 
 /**
  * Paths under src that git prints for these arguments, one per line. The trailing empty

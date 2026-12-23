@@ -124,6 +124,20 @@ describe('check-new-coverage', { concurrency: true }, () => {
     assert.match(out, /no changed source files to check/);
   });
 
+  test("Karma's entry file is not checked, a test.ts anywhere else is", (t) => {
+    const repo = makeRepo(t);
+    repo.write('src/test.ts');
+    repo.write('src/app/test.ts');
+    repo.commit('add both');
+    repo.coverage({});
+
+    const { status, out } = repo.run('--base', repo.base);
+
+    assert.equal(status, 1);
+    assert.match(out, /src\/app\/test\.ts {2}— not exercised by any test/);
+    assert.doesNotMatch(out, /src\/test\.ts/);
+  });
+
   test('a missing coverage summary fails with instructions', (t) => {
     const repo = makeRepo(t);
 
