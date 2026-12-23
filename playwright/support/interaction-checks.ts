@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { findCutText } from './layout-checks';
-import { settle } from './settle';
+import { settle, settleLayout } from './settle';
 
 interface ProbeOptions {
   scope: string;
@@ -201,6 +201,9 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
     return opened;
   };
   return {
+    missing: ['.modal-card-img', '.insights-btn'].find(
+      (sel) => root.querySelector(sel) && !controls.some((el) => el.matches(sel)),
+    ),
     keys: controls.map((el) => `${name(el)} "${label(el)}"`),
     prepare(i: number) {
       blur();
@@ -318,30 +321,41 @@ export async function findInteractions(
   const result = { scrollbar: [] as string[], samestate: [] as string[], cut: [] as string[] };
   const url = page.url();
   const away = () => page.mouse.move(-1, -1);
-  await away();
-  await settle(page);
   const options = { scope, rails, skipControls };
-  let probe = await page.evaluateHandle(probes, options);
+  // A visible box can still be transparent or inert. Let render callbacks run,
+  // settle any motion they start and require the same ordered controls twice.
+  const discover = async () => {
+    await away();
+    let previous: string[] | undefined;
+    let missing: string | undefined;
+    for (let round = 0; round < 20; round++) {
+      await settleLayout(page);
+      await settle(page);
+      const candidate = await page.evaluateHandle(probes, options);
+      const snapshot = await candidate.evaluate((p) => ({ keys: p.keys, missing: p.missing }));
+      missing = snapshot.missing;
+      const current = snapshot.keys;
+      if (
+        !missing &&
+        previous?.length === current.length &&
+        current.every((k, i) => k === previous?.[i])
+      )
+        return candidate;
+      previous = current;
+      await candidate.dispose();
+    }
+    if (missing) throw new Error('Missing interaction target ' + missing);
+    throw new Error('Interaction controls did not settle in ' + scope);
+  };
+  let probe = await discover();
   const keys = await probe.evaluate((p) => p.keys);
-  for (const target of ['.modal-card-img', '.insights-btn']) {
-    if (
-      (await page.locator(scope + ' ' + target).count()) &&
-      !(await probe.evaluate(
-        (p, sel) => p.keys.some((k) => k.split(' "')[0].includes(sel)),
-        target,
-      ))
-    )
-      throw new Error('Missing interaction target ' + target);
-  }
   const baseline = bodyCuts ?? (await findCutText(page, 'body', rails));
   const existing = new Set(baseline.map((f) => f.split('\t')[0]));
   const reset = async () => {
     await probe.dispose();
     if (reopen) await reopen();
     else await page.reload();
-    await away();
-    await settle(page);
-    probe = await page.evaluateHandle(probes, options);
+    probe = await discover();
   };
   for (const [i, key] of keys.entries()) {
     const prepare = () =>

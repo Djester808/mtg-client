@@ -232,6 +232,30 @@ test.describe('main screen sweep', () => {
     expect(errors('home', '375', found, [{ ...entry, match: 'p "Name"' }])).toEqual([]);
   });
 
+  unit('interaction discovery includes controls revealed by the next render', async ({ page }) => {
+    await page.setContent(`<main style="opacity:0">
+      <button class="insights-btn">Insights</button><button disabled>Export</button>
+    </main>`);
+    await expect(page.locator('.insights-btn')).toBeVisible();
+    await page.evaluate(() => {
+      document.addEventListener('focusin', (event) => {
+        if (event.target instanceof HTMLButtonElement) event.target.dataset['visited'] = 'true';
+      });
+      const main = document.querySelector('main')!;
+      const loading = main.animate([{ opacity: 0 }, { opacity: 0 }], 150);
+      void loading.finished.then(() =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            main.style.opacity = '1';
+            main.querySelector('button:disabled')!.removeAttribute('disabled');
+          }),
+        ),
+      );
+    });
+    await findInteractions(page, 'main');
+    expect(await page.locator('[data-visited]').allTextContents()).toEqual(['Insights', 'Export']);
+  });
+
   for (const { id, route, dialog, panel } of screens) {
     test(id, async ({ page, context }, info) => {
       const size = sizes[info.project.name];
