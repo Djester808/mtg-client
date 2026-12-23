@@ -52,6 +52,9 @@
   }
 }
 @mixin preferences-action {
-  @include back-btn(var(--accent-text));
+  @include back-btn(var(--accent-text), var(--type-min));
   min-height: $tap-min;
+  max-width: 100%;
+  white-space: normal;
+  letter-spacing: 0.04em;
 }

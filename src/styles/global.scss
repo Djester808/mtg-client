@@ -2477,6 +2477,15 @@ app-card-search-panel {
     // When the fixed-width controls outgrow the panel (narrow panel, long button labels),
     // they wrap below the name instead of crushing it down to a single character.
     flex-wrap: wrap;
+
+    > app-owned-card-badge {
+      order: 1;
+      flex-basis: 100%;
+
+      &:empty {
+        display: none;
+      }
+    }
   }
 
   .result-art {
@@ -2565,6 +2574,12 @@ app-card-search-panel {
     gap: 2px;
     flex-shrink: 0;
     width: 108px;
+    // Reserve the icon, the longest word and the chevron as the label grows.
+    min-width: min-content;
+
+    @include from($bp-phone) {
+      width: 132px;
+    }
   }
 }
 
@@ -2577,8 +2592,14 @@ app-card-search-panel,
     width: 100%;
 
     .asm-btn {
+      min-height: var(--ctl-h);
       font-family: var(--font-display);
       text-transform: uppercase;
+    }
+
+    .asm-label {
+      min-width: min-content;
+      white-space: normal;
     }
   }
 
@@ -2600,13 +2621,15 @@ app-card-search-panel,
 
   .result-fit {
     flex-shrink: 0;
-    width: 54px;
+    min-width: 54px;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
   .fit-btn {
+    min-height: var(--ctl-h);
+    white-space: nowrap;
     background: rgba(129, 140, 248, 0.1);
     border: 1px solid rgba(129, 140, 248, 0.25);
     border-radius: 5px;
@@ -6868,26 +6891,22 @@ app-collection-detail .card-tile {
     }
   }
 
-  // ---- Search results: one row per card, always ----
-  //
-  // .result-row-main wraps by design for the old NARROW side panel; the panel is
-  // full-screen here, so wrapping just dropped the x1/+/- controls onto their own line
-  // once a card was owned. One line: the name and the set column give, the controls
-  // never do.
+  // Keep the name and controls together when they fit. Wrap before crushing the picker.
   app-card-search-panel .result-row-main {
-    flex-wrap: nowrap;
-    gap: 8px;
+    gap: var(--space-2) 6px;
+
+    // Keep printing and quantity controls together. Fit shares the ownership line.
+    > .result-fit:has(+ app-owned-card-badge:not(:empty)) {
+      order: 2;
+    }
+
+    > .result-fit + app-owned-card-badge:not(:empty) {
+      flex: 1 1 66%;
+    }
   }
 
   app-card-search-panel .result-info {
     min-width: 56px;
-  }
-
-  app-card-search-panel .result-set-wrap {
-    width: auto;
-    max-width: 108px;
-    min-width: 0;
-    flex-shrink: 1;
   }
 
   app-card-search-panel .set-static {

@@ -7,8 +7,8 @@
 
 @mixin icon-action-btn {
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
   border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background: transparent;
@@ -80,7 +80,7 @@
 // the same family, sized for a text label beside the icon.
 @mixin icon-action-btn-labeled {
   width: auto;
-  height: 30px;
+  min-height: var(--ctl-h);
   gap: 6px;
   padding: 0 12px;
   font-size: calc(12px * var(--text-scale, 1));
