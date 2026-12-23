@@ -3005,24 +3005,23 @@ app-deck-detail {
     }
   }
 
+  // The wrapper draws the pill. The input owns the full control-height hit area.
   .deck-tag-input {
     background: transparent;
-    border: 1px dashed var(--border-subtle);
-    border-radius: 12px;
+    border: none;
+    height: var(--ctl-h);
     color: var(--text-secondary);
     font-size: calc(var(--type-min) * var(--text-scale, 1));
-    padding: 2px 10px;
+    padding: 0 6px;
+    min-width: 0;
     outline: none;
     width: 8ch;
     max-width: 100%;
-    transition:
-      border-color 0.15s,
-      width 0.2s;
+    transition: width 0.2s;
     &::placeholder {
       color: var(--text-dim);
     }
     &:focus {
-      border-color: var(--gold-dim);
       color: var(--text-primary);
       width: 12ch;
     }
@@ -3384,6 +3383,27 @@ app-deck-detail {
   .tag-input-wrap {
     position: relative;
     display: inline-flex;
+    max-width: 100%;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      margin-block: auto;
+      height: calc(14px * var(--text-scale, 1) + 6px);
+      border: 1px dashed var(--border-subtle);
+      border-radius: 12px;
+      pointer-events: none;
+      transition: border-color 0.15s;
+    }
+
+    // Solid and twice as thick, so focus still shows where forced colours flatten the hue.
+    &:focus-within::before {
+      border: 2px solid var(--focus);
+      @media (forced-colors: active) {
+        border-color: Highlight;
+      }
+    }
   }
 
   .tag-sugg-menu {
@@ -5350,7 +5370,7 @@ app-deck-detail {
 
   .vbar-cover-placeholder {
     font-size: calc(20px * var(--text-scale, 1));
-    color: rgba(167, 139, 250, 0.2);
+    color: var(--text-dim);
   }
 
   .vbar-cover-overlay {
@@ -5368,12 +5388,12 @@ app-deck-detail {
 
   .vbar-section-label {
     font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--text-dim);
-    padding: 5px 0 4px 2px;
+    padding: 3px 0 2px 2px;
     display: block;
   }
 
@@ -5400,7 +5420,7 @@ app-deck-detail {
   }
 
   .vbar-legend-row {
-    gap: 12px;
+    gap: 8px;
   }
 
   // Shares the board-tabs line, pushed to the right edge.
@@ -5471,6 +5491,7 @@ app-deck-detail {
 
   // Sits at the right edge of the validation chips row.
   .vbar-add-btn {
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     min-height: var(--ctl-h);
     column-gap: var(--ctl-icon-gap);
     padding: 7px 14px;
@@ -5826,12 +5847,10 @@ app-deck-detail {
   .cp-legend-item {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--text-dim);
     white-space: nowrap;
   }
@@ -6090,7 +6109,7 @@ app-deck-detail {
   }
 
   .vp-hint {
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-secondary);
   }
 
@@ -6134,7 +6153,8 @@ app-deck-detail {
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
-    width: 84px;
+    // The column widens with the text, so the words under the thumbnail stay whole.
+    width: calc(84px + 96px * (var(--text-scale, 1) - 1));
   }
 
   .vp-thumb {
@@ -6190,7 +6210,7 @@ app-deck-detail {
     font-family: inherit;
     line-height: inherit;
     letter-spacing: inherit;
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 600;
     color: var(--text-primary);
     // A card name is never cut off: it wraps under the 84 px thumbnail instead.
@@ -6203,15 +6223,13 @@ app-deck-detail {
   }
 
   .vp-card-type {
-    font-size: calc(9px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .vp-card-note {
-    font-size: calc(9px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     // The note is the reason the card is listed; it wraps rather than losing its last word.
     text-align: center;
 

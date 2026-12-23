@@ -507,6 +507,14 @@
         }
         .deck-tags-row {
           min-width: 0;
+          // Use the grid's 6px gutters for the transparent part of the hit area.
+          &:has(.deck-tag) {
+            margin-block: -6px;
+
+            .tag-input-wrap {
+              margin-block: -6px;
+            }
+          }
         }
         .header-label {
           display: none;
@@ -528,10 +536,70 @@
         min-height: 0;
         max-height: 22dvh;
         overflow-y: auto;
-        // The violation list hangs below the bar; a scrolling bar clipped it to nothing.
+        // A backdrop filter would anchor the fixed dialog to the bar instead of the viewport.
         &:has(.violation-panel) {
-          max-height: none;
-          overflow: visible;
+          z-index: layers.$z-page-header-open;
+          backdrop-filter: none;
+        }
+        .violation-panel {
+          position: fixed;
+          top: auto;
+          bottom: 0;
+          max-height: calc(100dvh - var(--nav-top));
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          // Opaque, so cards cannot show through the header that stays over them.
+          background: var(--bg-surface);
+          padding-top: 0;
+          @include safe-area-padding(right left, $gap: 20px);
+          @include safe-area-padding(bottom, $gap: 14px);
+        }
+        // Title and Close share the first line, so large text cannot push Close off the sheet.
+        .vp-header {
+          position: sticky;
+          top: 0;
+          z-index: layers.local(1);
+          flex-wrap: wrap;
+          row-gap: 4px;
+          margin-bottom: 0;
+          padding-block: 12px;
+          background: inherit;
+        }
+        .vp-close,
+        .vp-remove-btn {
+          min-height: $tap-min;
+        }
+        .vp-close {
+          min-width: $tap-min;
+        }
+        .vp-title {
+          flex: 1;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+        .vp-hint {
+          order: 1;
+          flex-basis: 100%;
+        }
+        // A short sheet has height for one header line and a small picture, so that the
+        // first card shows whole, its delete button included. Large text keeps the layout above.
+        @include short-landscape {
+          html:not([data-large-text]) & {
+            .vp-title {
+              flex: none;
+            }
+            .vp-hint {
+              order: 0;
+              flex: 1;
+            }
+            .vp-card-item {
+              width: 116px;
+            }
+            .vp-thumb {
+              width: 50px;
+              height: 70px;
+            }
+          }
         }
         // The commander problem is a sentence the builder must read, not scroll to.
         &:has(.cp-problem) {
@@ -808,6 +876,35 @@
     // at 640 x 375, 200% text.
     app-deck-detail > .detail-shell > .detail-header {
       --page-x: var(--page-x-phone);
+    }
+    // Share the two grid gutters with the input. The pencil alone needs the
+    // remaining 12px (4px with a mouse) below a single line of title text.
+    app-deck-detail > .detail-shell > .detail-header {
+      .header-labeled-group:has(.deck-tag-input) {
+        grid-column: 1 / -1;
+      }
+      .deck-tags-row:not(:has(.deck-tag)) {
+        margin-block: -6px;
+      }
+      .deck-tags-row:has(.deck-tag) {
+        padding-left: 0;
+        .tag-input-wrap {
+          margin-bottom: 0;
+        }
+      }
+      &:has(.deck-tag-input):not(:has(.deck-tag)) {
+        --rename-overhang: calc(var(--ctl-h) - 32px);
+        .rename-btn {
+          // Over the tags row, which comes later and would take the overhanging edge.
+          position: relative;
+          z-index: layers.local(1);
+          margin-left: auto;
+          margin-bottom: calc(-1 * var(--rename-overhang));
+        }
+        .header-name {
+          margin-top: var(--rename-overhang);
+        }
+      }
     }
     // In the rail Export and Publish stacked at the right edge beside a lone "+ tag". They
     // take a row of their own under the tags, sharing it, one over the other only when
