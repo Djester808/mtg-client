@@ -567,7 +567,12 @@ describe('collectionReducer', () => {
         }),
       );
 
-      expect(state).toEqual({ ...start(), pendingWrites: { 'col-2': 1 } });
+      const expected = {
+        ...start(),
+        pendingWrites: { 'col-2': 1 },
+        writeNumbers: { 'col-2': 1 },
+      };
+      expect(state).toEqual(expected);
     });
 
     it('leaves another collection’s page alone', () => {
@@ -1284,7 +1289,8 @@ describe('collection card changes apply the returned totals', () => {
           base,
           CollectionActions.removeCard({ collectionId: 'other', cardId: 'a' }),
         );
-        expect(next).toEqual({ ...base, pendingWrites: { other: 1 } });
+        const expected = { ...base, pendingWrites: { other: 1 }, writeNumbers: { other: 1 } };
+        expect(next).toEqual(expected);
       }
     });
     const answers = [

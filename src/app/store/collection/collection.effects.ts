@@ -15,12 +15,11 @@ import {
   map,
   mergeMap,
   of,
-  repeat,
-  skip,
+  scan,
+  shareReplay,
   subscribeOn,
   switchMap,
   take,
-  takeUntil,
   takeWhile,
   timer,
   tap,
@@ -28,6 +27,7 @@ import {
 } from 'rxjs';
 import { AppState } from '..';
 import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
+import { CollectionState } from './collection.reducer';
 import {
   selectActiveCollection,
   selectCollectionError,
@@ -40,6 +40,29 @@ import { describeHttpError } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
+
+function writesFor(state: CollectionState, id: string) {
+  const total = (counts?: Record<string, number>) =>
+    (counts?.[id] ?? 0) + (counts?.[ALL_COLLECTIONS] ?? 0);
+  return { pending: total(state.pendingWrites), started: total(state.writeNumbers) };
+}
+
+interface WriteClock {
+  collection?: CollectionState;
+  startedAt: Record<string, number>;
+}
+
+// Observe starts even before the first refresh. Only busy collections need a clock.
+function trackWrites(previous: WriteClock, collection: CollectionState): WriteClock {
+  const startedAt: Record<string, number> = {};
+  for (const id of Object.keys(collection.pendingWrites ?? {})) {
+    startedAt[id] =
+      previous.collection?.writeNumbers?.[id] === collection.writeNumbers?.[id]
+        ? previous.startedAt[id]
+        : Date.now();
+  }
+  return { collection, startedAt };
+}
 
 /** The HTTP status of a failed load; 0 when the request never got a response. */
 const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
@@ -109,31 +132,32 @@ export class CollectionEffects {
   loadCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.loadCollection),
-      switchMap(({ id }) =>
-        this.api.getCollection(id).pipe(
-          map((collection) => CollectionActions.loadCollectionSuccess({ collection })),
+      withLatestFrom(this.store.select((state) => state.collection)),
+      switchMap(([{ id }, state]) => {
+        const before = writesFor(state, id);
+        return this.api.getCollection(id).pipe(
+          withLatestFrom(this.store.select((latest) => latest.collection)),
+          concatMap(([collection, latest]) => {
+            const success = CollectionActions.loadCollectionSuccess({ collection });
+            const after = writesFor(latest, id);
+            // A write pending now was pending at the start or has been numbered since; one
+            // that started and ended inside the read shows only in the number.
+            return before.pending > 0 || after.started > before.started
+              ? of(success, CollectionActions.refreshCollection({ id }))
+              : of(success);
+          }),
           catchError((err) =>
             of(CollectionActions.loadCollectionFailure({ id, status: statusOf(err) })),
           ),
-        ),
-      ),
+        );
+      }),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  private busy$(id: string) {
-    return this.store
-      .select(({ collection }) => {
-        if (collection.activeCollection?.id !== id) return null;
-        const pending = collection.pendingWrites;
-        return (pending?.[id] ?? 0) + (pending?.[ALL_COLLECTIONS] ?? 0);
-      })
-      .pipe(
-        distinctUntilChanged(),
-        // Pass the final null through so leaving also cancels a read already in flight.
-        takeWhile((busy) => busy !== null, true),
-      );
-  }
+  private readonly writeClock$ = this.store
+    .select((state) => state.collection)
+    .pipe(scan(trackWrites, { startedAt: {} }), shareReplay({ bufferSize: 1, refCount: true }));
 
   // Same fetch as loadCollection, but the reducer never blanks the current view.
   // Guarded so a resync for collection A that resolves after the user opened collection
@@ -141,28 +165,28 @@ export class CollectionEffects {
   refreshCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.refreshCollection),
-      withLatestFrom(this.store.select(selectActiveCollection)),
-      filter(([{ id }, active]) => active?.id === id),
+      withLatestFrom(this.writeClock$),
+      filter(([{ id }, clock]) => clock.collection?.activeCollection?.id === id),
       switchMap(([{ id }]) =>
-        this.busy$(id).pipe(
-          // Overlapping writes share one deadline until the fallback read actually starts.
-          map((count) => (count === null ? null : count > 0)),
-          distinctUntilChanged(),
+        this.writeClock$.pipe(
+          map(({ collection, startedAt }) => {
+            if (collection?.activeCollection?.id !== id) return null;
+            const latest = Math.max(startedAt[id] ?? 0, startedAt[ALL_COLLECTIONS] ?? 0);
+            return { pending: writesFor(collection, id).pending, latest };
+          }),
+          distinctUntilChanged((a, b) => a?.pending === b?.pending && a?.latest === b?.latest),
+          // Pass the final null through so leaving also cancels a read already in flight.
+          takeWhile((busy) => busy !== null, true),
           switchMap((busy, index) => {
-            if (busy === null) return EMPTY;
+            if (!busy) return EMPTY;
             // A write's success or failure may itself dispatch a refresh. Let that action
             // replace the waiting refresh before resuming, so only one request goes out.
             const read = defer(() => this.api.getCollection(id));
-            // Bound the wait, not the write. Leaving or settling still cancels the timer
-            // (or a slow fallback read) through the same switchMap.
-            if (busy) {
-              // A second write can cross the fallback while the first is still stuck.
-              // Cancel on any count change and wait again unless the page is now idle.
-              const changed = this.busy$(id).pipe(skip(1));
-              return timer(WRITE_WAIT_MS).pipe(
-                switchMap(() => read.pipe(takeUntil(changed))),
-                repeat(),
-              );
+            // A filter change inherits the latest write's deadline. A count change
+            // cancels even a fallback read that has already started.
+            if (busy.pending) {
+              const remaining = busy.latest + WRITE_WAIT_MS - Date.now();
+              return remaining > 0 ? timer(remaining).pipe(switchMap(() => read)) : read;
             }
             return index ? read.pipe(subscribeOn(asapScheduler)) : read;
           }),

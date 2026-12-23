@@ -33,6 +33,8 @@ export interface CollectionState {
   pendingCardUpdates?: Record<string, number>;
   /** Card writes outlive the open page. Count queued requests too, on both sides of a transfer. */
   pendingWrites?: Record<string, number>;
+  /** Starts since login, including writes that finished while a page was loading. */
+  writeNumbers?: Record<string, number>;
   /**
    * The counts the server last confirmed for a card with updates in flight: what a failed
    * update rolls back to once none is left (MtgEngine#444), so a "+" the server never took
@@ -105,12 +107,14 @@ const initialState: CollectionState = {
 function countWrites(state: CollectionState, delta: 1 | -1, ...ids: string[]): CollectionState {
   if (delta < 0 && !ids.some((id) => state.pendingWrites?.[id])) return state;
   const pending = { ...state.pendingWrites };
+  const numbers = delta > 0 ? { ...state.writeNumbers } : undefined;
   for (const id of ids) {
+    if (numbers) numbers[id] = (numbers[id] ?? 0) + 1;
     const count = (pending[id] ?? 0) + delta;
     if (count > 0) pending[id] = count;
     else delete pending[id];
   }
-  return { ...state, pendingWrites: pending };
+  return { ...state, pendingWrites: pending, writeNumbers: numbers ?? state.writeNumbers };
 }
 
 export const collectionReducer = createReducer(

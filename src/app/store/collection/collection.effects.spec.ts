@@ -462,6 +462,7 @@ describe('CollectionEffects — one request per card change', () => {
         effects.updateCollectionMeta$,
         effects.resyncAfterCardFailure$,
         effects.refreshPageAfterMutation$,
+        effects.loadCollection$,
         effects.refreshCollection$,
         effects.refreshListAfterTransfer$,
         effects.loadCollections$,
@@ -597,6 +598,43 @@ describe('CollectionEffects — one request per card change', () => {
       ]);
       expect(active().pageData!.totalRows).toBe(3);
     }));
+
+    it('keeps the original deadline across filter changes and reads immediately once overdue', fakeAsync(() => {
+      plus();
+      refresh();
+      tick(10000);
+      refresh(filtered);
+      tick(4999);
+      expect(pageQueries()).toHaveSize(0);
+      tick(1);
+      const latest = read();
+      expect(latest.request.body.colors).toEqual(['U']);
+      latest.flush(page(2));
+      tick(1000);
+      refresh();
+      read().flush(page(3));
+      saved(4);
+      expect(rows()).toEqual([
+        ['a', 4],
+        ['b', 1],
+      ]);
+    }));
+
+    for (const later of ['add', 'location deletion']) {
+      it(`gives a later ${later} its own 15 seconds while the first write is stuck`, fakeAsync(() => {
+        plus();
+        refresh();
+        tick(10000);
+        const finish = startWrite(later);
+        tick(14999);
+        expect(pageQueries()).toHaveSize(0);
+        tick(1);
+        read().flush(page(3));
+        expect(active().pageData!.matchingCopies).toBe(4);
+        finish();
+        saved(2);
+      }));
+    }
 
     it('cancels a timeout read if another write begins while the first is stuck', fakeAsync(() => {
       plus();
@@ -790,7 +828,7 @@ describe('CollectionEffects — one request per card change', () => {
       expect(active().cards[0].storageLocationId).toBe('shelf');
     });
 
-    it('waits for the import sheet to commit its rows', async () => {
+    const startImport = () => {
       const sheet = TestBed.createComponent(CollectionImportComponent).componentInstance;
       sheet.collectionId = id;
       sheet.preview.set({
@@ -811,6 +849,157 @@ describe('CollectionEffects — one request per card change', () => {
         ],
       } as never);
       sheet.commit();
+    };
+
+    const open = () => {
+      actions.next(CollectionActions.loadCollection({ id }));
+      return read();
+    };
+    const refreshes = () => out.filter((a) => a.type === CollectionActions.refreshCollection.type);
+    const original = {
+      ...page(),
+      cards: [{ ...row, storageLocationId: 'shelf' }],
+      pageData: { ...page().pageData, total: 1, totalRows: 1, matchingCopies: 1 },
+    };
+    const expectOriginal = () => {
+      expect(current!.detailLoading).toBeFalse();
+      expect(active().id).toBe(id);
+      expect(rows()).toEqual([['a', 1]]);
+      expect(active().pageData!.total).toBe(1);
+      expect(active().pageData!.matchingCopies).toBe(1);
+    };
+    const startWrite = (kind: string) => {
+      if (kind === 'move') {
+        actions.next(
+          CollectionActions.moveCard({
+            collectionId: 'other',
+            cardId: 'c',
+            cardName: 'Bolt',
+            targetName: 'Destination',
+            request: { targetCollectionId: id },
+          }),
+        );
+        const move = http.expectOne('/api/collections/other/cards/c/move');
+        return () => {
+          move.flush({ target: added, sourceRemainder: null, summary });
+          listReads().forEach((r) => r.flush([]));
+        };
+      }
+      if (kind === 'import') {
+        startImport();
+        return () =>
+          http.expectOne('/api/collections/col-1/import').flush({
+            created: 1,
+            updated: 0,
+            unchanged: 0,
+            copies: 3,
+          });
+      }
+      if (kind === 'location deletion') {
+        TestBed.inject(StorageLocationsService).remove('shelf').subscribe();
+        return () => http.expectOne('/api/storage-locations/shelf').flush(null);
+      }
+      add();
+      return () => http.expectOne(cards).flush(added);
+    };
+
+    describe('opening a collection during a write', () => {
+      for (const kind of ['move', 'add', 'import', 'location deletion']) {
+        for (const startsFirst of [true, false]) {
+          for (const endsFirst of [true, false]) {
+            const order = (first: boolean) => (first ? 'before' : 'after');
+            it(`opens immediately and refreshes once when ${kind} starts ${order(startsFirst)} load and ends ${order(endsFirst)} its answer`, async () => {
+              const pending = startsFirst ? startWrite(kind) : null;
+              actions.next(CollectionActions.leaveCollection({ id }));
+              const first = open();
+              const finish = pending ?? startWrite(kind);
+              if (endsFirst) finish();
+              first.flush(original);
+              expectOriginal();
+              expect(refreshes()).toEqual([CollectionActions.refreshCollection({ id })]);
+              if (!endsFirst) {
+                expect(pageQueries()).toHaveSize(0);
+                finish();
+              }
+              await Promise.resolve();
+              const fresh = read();
+              if (kind === 'location deletion') {
+                fresh.flush({ ...original, cards: [{ ...row, storageLocationId: null }] });
+                expectOriginal();
+                expect(active().cards[0].storageLocationId).toBeNull();
+              } else {
+                const quantity = kind === 'import' ? 3 : 4;
+                fresh.flush({
+                  ...original,
+                  cards: [row, { ...row, id: 'c', quantity }],
+                  pageData: {
+                    ...original.pageData,
+                    total: 2,
+                    totalRows: 2,
+                    matchingCopies: quantity + 1,
+                  },
+                });
+                expect(rows()).toEqual([
+                  ['a', 1],
+                  ['c', quantity],
+                ]);
+                expect(active().pageData!.total).toBe(2);
+                expect(active().pageData!.totalRows).toBe(2);
+                expect(active().pageData!.matchingCopies).toBe(quantity + 1);
+              }
+              expect(refreshes()).toHaveSize(1);
+            });
+          }
+        }
+      }
+
+      it('only reads once with no writes, past writes, or writes on another collection', async () => {
+        open().flush(original);
+        expectOriginal();
+        add();
+        http.expectOne(cards).flush(added);
+        add('other');
+        const first = open();
+        http.expectOne('/api/collections/other/cards').flush(added);
+        add('other');
+        first.flush(original);
+        http.expectOne('/api/collections/other/cards').flush(added);
+        await Promise.resolve();
+        expectOriginal();
+        expect(refreshes()).toEqual([]);
+      });
+
+      it('detects a second completed write within a load and forgets both at logout', () => {
+        add();
+        http.expectOne(cards).flush(added);
+        const first = open();
+        add();
+        http.expectOne(cards).flush({ ...added, quantity: 5 });
+        first.flush(original);
+        expectOriginal();
+        expect(current).toEqual(jasmine.objectContaining({ writeNumbers: { [id]: 2 } }));
+        read().flush(page(5));
+        expect(rows()).toEqual([
+          ['a', 5],
+          ['b', 1],
+        ]);
+        expect(active().pageData!.matchingCopies).toBe(6);
+        actions.next(AuthActions.logout());
+        expect(current).toEqual(collectionReducer(undefined, { type: 'init' }));
+      });
+    });
+
+    it('reads immediately on the first refresh exactly at the deadline', fakeAsync(() => {
+      plus();
+      tick(15000);
+      refresh();
+      read().flush(page(3));
+      expect(active().pageData!.matchingCopies).toBe(4);
+      saved(2);
+    }));
+
+    it('waits for the import sheet to commit its rows', async () => {
+      startImport();
       refresh();
       expect(pageQueries()).toHaveSize(0);
       http
@@ -1094,6 +1283,9 @@ describe('CollectionEffects — one request per card change', () => {
         refresh();
         expect(pageQueries()).toHaveSize(0);
         actions.next(leave);
+        if (leave.type === CollectionActions.loadCollection.type) {
+          http.expectOne('/api/collections/col-2/query').flush({ ...page(), id: 'col-2' });
+        }
         const old = write();
         if (!old.cancelled) old.flush({ removedIds: ['a'], rows: [], summary });
         await Promise.resolve();
