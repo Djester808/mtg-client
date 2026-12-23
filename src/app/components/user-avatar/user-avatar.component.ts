@@ -61,7 +61,7 @@ import { CommonModule } from '@angular/common';
       .ua-initial {
         font-family: var(--font-display);
         /* Scales with the host so one rule serves a 40px row and an 88px hero. */
-        font-size: calc(var(--ua-size, 40px) * 0.42);
+        font-size: var(--ua-initial-size, calc(var(--ua-size, 40px) * 0.42));
         font-weight: 700;
         color: rgba(255, 255, 255, 0.92);
         text-transform: uppercase;

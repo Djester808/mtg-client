@@ -113,13 +113,15 @@
               />
 
               <div class="deck-meta">
-                <span class="card-count" *ngIf="!deleting().has(deck.id); else deletingNote"
-                  >{{ deck.cardCount }} card{{ deck.cardCount !== 1 ? 's' : '' }}</span
-                >
-                <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
-                <span class="format-badge" *ngIf="deck.format">{{
-                  deck.format === 'commander' ? 'CMDR' : deck.format
-                }}</span>
+                <div class="deck-facts">
+                  <span class="card-count" *ngIf="!deleting().has(deck.id); else deletingNote"
+                    >{{ deck.cardCount }} card{{ deck.cardCount !== 1 ? 's' : '' }}</span
+                  >
+                  <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
+                  <span class="format-badge" *ngIf="deck.format">{{
+                    deck.format === 'commander' ? 'CMDR' : deck.format
+                  }}</span>
+                </div>
 
                 <div class="deck-actions" (click)="$event.stopPropagation()">
                   <!-- 3-dot menu button -->

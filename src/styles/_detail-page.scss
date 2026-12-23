@@ -116,13 +116,13 @@
   min-height: 0;
 }
 
-@mixin back-btn($hover: var(--gold)) {
+@mixin back-btn($hover: var(--gold), $size: 11px) {
   background: none;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   color: var(--text-secondary);
   font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc($size * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;

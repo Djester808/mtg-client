@@ -112,7 +112,7 @@
       display: none;
     }
   }
-  color: rgba(230, 220, 195, 0.45);
+  color: var(--text-dim);
   text-decoration: none;
   font-size: 0.8rem;
   font-weight: 600;
@@ -128,7 +128,7 @@
   }
 
   &:hover {
-    color: rgba(230, 220, 195, 0.8);
+    color: var(--text-primary);
   }
 
   &.active {

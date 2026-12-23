@@ -5,6 +5,7 @@
 }
 nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   border-bottom: 1px solid var(--border-dim);
 }
@@ -18,7 +19,7 @@ a {
   border-bottom: 2px solid transparent;
   color: var(--text-dim);
   text-decoration: none;
-  font: 700 calc(11px * var(--text-scale, 1)) var(--font-display);
+  font: 700 calc(var(--type-min) * var(--text-scale, 1)) var(--font-display);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transition:
@@ -39,10 +40,9 @@ i {
 }
 @include upto($bp-phone) {
   a {
-    flex: 1;
-    min-width: 0;
-    padding-inline: 8px;
-    font-size: calc(10px * var(--text-scale, 1));
+    flex: 1 1 max-content;
+    letter-spacing: normal;
+    padding-inline: 4px;
     gap: 6px;
   }
 }
