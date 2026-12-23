@@ -6,15 +6,43 @@ const { findMarks } = require('./check-may-truncate');
 const src = (text, file = 'a.html') => [{ file, text }];
 const WHY = 'wraps first; the sheet title reads it whole';
 
+test('small type needs its own comment, even beside an allowed ellipsis', () => {
+  const marks = findMarks(
+    src(`<!-- may-truncate: ${WHY} -->
+<b data-may-be-small data-may-truncate>x</b>
+<!-- data-may-be-small -->
+<!-- may-be-small: the neighbouring list repeats every label -->
+<i
+  class="tick"
+  data-may-be-small>y</i>
+<i data-may-be-small>z</i>
+<i data-may-be-small title="may-be-small: this is not a comment">a</i>
+<i data-may-be-small>b</i> <!-- may-be-small: tiny -->`),
+  );
+  assert.deepEqual(
+    marks.map(({ mark, line, reason }) => [mark, line, reason]),
+    [
+      ['may-be-small', 2, ''],
+      ['may-truncate', 2, WHY],
+      ['may-be-small', 7, 'the neighbouring list repeats every label'],
+      ['may-be-small', 8, ''],
+      ['may-be-small', 9, ''],
+      ['may-be-small', 10, ''],
+    ],
+  );
+});
+
 test('a mark with no reason is listed with an empty reason, with its file and line', () => {
   assert.deepEqual(findMarks(src('<p>\n  <span data-may-truncate>Name</span>\n</p>')), [
-    { file: 'a.html', line: 2, reason: '' },
+    { file: 'a.html', line: 2, mark: 'may-truncate', reason: '' },
   ]);
 });
 
 test('a reason in an HTML comment up to three lines above the mark is read', () => {
   const text = `<!-- may-truncate: ${WHY} -->\n<span\n  class="name"\n  data-may-truncate\n>x</span>`;
-  assert.deepEqual(findMarks(src(text)), [{ file: 'a.html', line: 4, reason: WHY }]);
+  assert.deepEqual(findMarks(src(text)), [
+    { file: 'a.html', line: 4, mark: 'may-truncate', reason: WHY },
+  ]);
 });
 
 test('a reason four lines above the mark belongs to something else', () => {

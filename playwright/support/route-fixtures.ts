@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { forumPost, FORUM_POST } from './forum-post';
+import { COMMANDER_PAGE, routeCommanderPage } from './commander-page';
 
 // The answers specs kept writing again, in one place. mock-api.ts answers the endpoints every
 // snapshotted route calls on load; this answers the ones a screen calls once a reader starts
@@ -218,4 +220,72 @@ export async function routeFixtures(
   for (const [glob, answer] of answers(options.worstCase ?? false))
     await page.route(glob, (r) => r.fulfill({ json: answer(new URL(r.request().url())) }));
   for (const glob of NOT_FOUND) await page.route(glob, (r) => r.fulfill({ status: 404, json: {} }));
+}
+
+/** Additional reads and reversible controls exercised by the main screen sweep. */
+export async function sweepFixtures(page: Page, screen: string) {
+  if (screen === 'account')
+    await page.route('**/api/profile/me/avatar/limits', (r) =>
+      r.fulfill({
+        json: { maxBytes: 512 * 1024, maxDimension: 1024, acceptedContentTypes: ['image/jpeg'] },
+      }),
+    );
+  if (screen === 'commander-detail') await routeCommanderPage(page);
+  if (screen === 'forum-post')
+    await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
+      r.fulfill({ contentType: 'application/json', body: forumPost() }),
+    );
+  if (screen === 'explore') {
+    const { profile, cards } = COMMANDER_PAGE;
+    const entry = {
+      name: profile.name,
+      card: { ...cards.cards[0].card, ...profile, cardId: profile.oracleId },
+      rank: profile.rank,
+      decks: profile.deckCount,
+      quantity: 1,
+      synergy: null,
+      potential: null,
+      inclusion: null,
+      trend: null,
+    };
+    await page.route('**/api/explore/commanders', (r) =>
+      r.fulfill({ json: { fetchedAt: '2026-06-15T00:00:00Z', commanders: [entry] } }),
+    );
+  }
+  if (screen === 'profile') {
+    const profile = { ...fixture('my-profile').profile, username: 'other-player' };
+    await page.route('**/api/users/other-player', (r) => r.fulfill({ json: profile }));
+    await page.route('**/api/users/other-player/comments*', (r) =>
+      r.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }),
+    );
+  }
+  if (screen === 'security') {
+    await page.route('**/api/account/deck-privacy', (r) =>
+      r.fulfill({
+        json:
+          r.request().method() === 'PUT' ? r.request().postDataJSON() : { hideProfileDecks: false },
+      }),
+    );
+  }
+  for (const path of [
+    'cards/search*',
+    'account/sessions',
+    'safety/hidden',
+    'safety/blocks',
+    'collections/*/value-history*',
+  ])
+    await page.route('**/api/' + path, (r) => r.fulfill({ json: [] }));
+  if (screen === 'deck-detail') {
+    await page.route('**/api/decks/mana-tune', (r) =>
+      r.fulfill({ json: { advice: [], landSuggestions: [] } }),
+    );
+  }
+  // A tiny placeholder leaves no right edge to hover on the phone sheet.
+  if (screen === 'Card modal')
+    await page.route('https://cards.scryfall.io/**', (r) =>
+      r.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="672" height="936"><rect width="672" height="936" fill="white"/></svg>',
+      }),
+    );
 }

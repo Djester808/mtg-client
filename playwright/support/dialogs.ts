@@ -105,6 +105,7 @@ const DIALOGS = {
 } satisfies Record<string, { screen: Screen; open: (page: Page) => Promise<Locator> }>;
 export type DialogName = keyof typeof DIALOGS;
 export const DIALOG_NAMES = Object.keys(DIALOGS) as DialogName[];
+export const dialogScreen = (name: DialogName): Screen => DIALOGS[name].screen;
 
 /** Opens one dialog from its screen (already open), on screen and settled. */
 export async function openDialog(page: Page, name: DialogName): Promise<Locator> {
