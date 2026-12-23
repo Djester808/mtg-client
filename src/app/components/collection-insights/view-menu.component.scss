@@ -30,13 +30,21 @@
     }
   }
 }
+@mixin compact-trigger {
+  padding-inline: var(--ctl-pad-x-tight);
+  min-width: var(--ctl-h);
+  > span {
+    display: none;
+  }
+}
 @container available (width < 15em) {
+  .trigger[aria-label^='Movers since added view,'] {
+    @include compact-trigger;
+  }
+}
+@container available (width < 10em) {
   .trigger {
-    padding-inline: var(--ctl-pad-x-tight);
-    min-width: var(--ctl-h);
-    > span {
-      display: none;
-    }
+    @include compact-trigger;
   }
 }
 // Classes, not roles: the leaving copy drops its roles and must keep its look.

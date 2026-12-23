@@ -43,8 +43,8 @@ article {
         flex-basis: 100%;
       }
       app-insight-table {
-        flex: 1 1 20em;
-        max-width: 26rem;
+        flex: 1 1 calc(17rem * var(--text-scale, 1));
+        max-width: calc(17rem * var(--text-scale, 1));
       }
     }
     header {

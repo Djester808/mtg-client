@@ -4,7 +4,7 @@
 }
 table {
   width: 100%;
-  max-width: 26rem;
+  max-width: calc(17rem * var(--text-scale, 1));
   &.money {
     max-width: 34rem;
   }
@@ -13,10 +13,10 @@ table {
 }
 th,
 td {
-  text-align: right;
+  text-align: left;
   padding: 6px 4px;
-  &:first-child {
-    text-align: left;
+  .money &:not(:first-child) {
+    text-align: right;
   }
 }
 th {
@@ -124,13 +124,18 @@ td:first-child {
       margin-left: auto;
     }
   }
+  // Numbers go to the right edge here, so a count and its share stay apart.
+  th:not(:first-child),
+  td:not(:first-child) {
+    text-align: right;
+  }
   // Reserve the share beside the count so both wrap as a unit.
   :is(th, td):nth-child(2):not(:last-child) {
     margin-left: auto;
-    margin-right: 5ch;
+    margin-right: 6ch;
     + :last-child {
-      width: 5ch;
-      margin-left: -5ch;
+      width: 6ch;
+      margin-left: -6ch;
     }
   }
   table[aria-label='Most valuable'] {

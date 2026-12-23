@@ -122,6 +122,21 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
       }),
     ),
   ).toEqual([]);
+  // A count and its share on one line must not read as one number.
+  expect(
+    await panel.locator('table:not(.money) tbody tr').evaluateAll((els) =>
+      els
+        .filter((row) => {
+          const [count, share] = [row.children[1], row.children[2]].map((cell) => {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            return range.getBoundingClientRect();
+          });
+          return Math.abs(count.top - share.top) < 2 && share.left - count.right < 8;
+        })
+        .map((row) => row.textContent),
+    ),
+  ).toEqual([]);
   const mana = panel.getByRole('table', { name: 'Mana curve' });
   await capture(page, 'mana-large', mana);
   await capture(page, 'sets-large', panel.getByRole('table', { name: 'Sets' }));
@@ -165,9 +180,12 @@ test('compact section controls and aligned interactive tables', async ({ page },
   await open(page);
   const panel = page.locator(scope);
   const more = panel.getByRole('button', { name: /Show all charts/ });
+  await page.addStyleTag({
+    content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
+  });
   const buttons = panel.locator('app-view-menu button');
   for (const width of [320, 375, 744, 1280, 1920]) {
-    await resize(page, { width, height: 800 });
+    await resize(page, { width, height: width === 375 ? 667 : 800 });
     if (await more.isVisible()) await more.click();
     await settleLayout(page);
     await expect(buttons).toHaveCount(8);
@@ -187,6 +205,9 @@ test('compact section controls and aligned interactive tables', async ({ page },
       }),
     );
     expect.soft(labels.filter(([, lines, w, scroll]) => lines > 1 || scroll > w)).toEqual([]);
+    if (width === 375)
+      for (const [name, lines] of labels)
+        expect.soft(lines, name!).toBe(name?.startsWith('Movers since added view,') ? 0 : 1);
     const gains = labels.find(([name]) => name?.endsWith('Gains and losses'))!;
     if (width === 375 || width >= 1280) expect.soft(gains[1]).toBe(width === 375 ? 0 : 1);
     if (width === 375 || width === 1280)
@@ -205,6 +226,35 @@ test('compact section controls and aligned interactive tables', async ({ page },
   for (const width of [375, 744, 1280, 1920]) {
     await resize(page, { width, height: 800 });
     await settleLayout(page);
+    const short = panel.locator('table:not(.money)');
+    await expect(short).toHaveCount(7);
+    const violations = await short.evaluateAll((tables) => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const bounds = (el: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect();
+      };
+      return tables.flatMap((table) => {
+        const rows = Array.from(table.querySelectorAll('tbody tr'));
+        const title = table.getAttribute('aria-label');
+        if (!rows.length) return [title];
+        return rows
+          .filter((row) => {
+            const [name, count, share] = Array.from(row.children);
+            const gap =
+              bounds(count).left - bounds(name.querySelector('span > span:last-child')!).right;
+            return (
+              gap > 10 * rem ||
+              [count, share, ...Array.from(table.querySelectorAll('th'))].some(
+                (cell) => getComputedStyle(cell).textAlign !== 'left',
+              )
+            );
+          })
+          .map((row) => title + ': ' + row.textContent);
+      });
+    });
+    expect.soft(violations, String(width)).toEqual([]);
     const sizes = await panel.locator('table').evaluateAll((ts) =>
       ts.map((t) => {
         const [first, ...numbers] = Array.from(t.querySelectorAll('th'));
@@ -213,7 +263,7 @@ test('compact section controls and aligned interactive tables', async ({ page },
           gap:
             (numbers[0].getBoundingClientRect().left - first.getBoundingClientRect().right) / rem,
           width: t.getBoundingClientRect().width / rem,
-          limit: first.textContent!.trim() === 'Card' ? 34 : 26,
+          limit: first.textContent!.trim() === 'Card' ? 34 : 17,
           numbers: numbers.map(
             (n) => [n.textContent!.trim(), n.getBoundingClientRect().width / rem] as const,
           ),
@@ -230,7 +280,10 @@ test('compact section controls and aligned interactive tables', async ({ page },
     const pair = panel.locator('.pair');
     const rarity = await pair.getByRole('table', { name: 'Rarity' }).boundingBox();
     const finish = await pair.getByRole('table', { name: 'Finish' }).boundingBox();
-    expect.soft(finish!.y === rarity!.y).toBe((await pair.boundingBox())!.width >= 570);
+    expect.soft(finish!.y === rarity!.y).toBe((await pair.boundingBox())!.width >= 560);
+    // Side by side they stay together, not spread across the card.
+    if (finish!.y === rarity!.y)
+      expect.soft(finish!.x - (rarity!.x + rarity!.width), String(width)).toBeLessThanOrEqual(17);
     await capture(page, 'paired-' + width, pair);
   }
   await resize(page, {
