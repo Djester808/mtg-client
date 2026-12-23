@@ -110,6 +110,10 @@ export function tileCaption(area: Size, title: Size, count: Size, withIcon: numb
   return fitsIcon ? 'full' : 'label';
 }
 
+function otherSets(n?: number) {
+  return n ? n + (n === 1 ? ' other set' : ' other sets') : 'Other sets';
+}
+
 export function setBreakdown(
   section: CollectionInsight,
   copies?: number,
@@ -119,11 +123,13 @@ export function setBreakdown(
   const total = copies || sum(entries);
   const tail = entries.find((p) => p.label === 'Other');
   const n = section.tailLabels;
-  const other = n ? n + (n === 1 ? ' other set' : ' other sets') : 'Other sets';
+  const other = otherSets(n);
   const points = entries.filter((p) => p !== tail).sort((a, b) => b.value - a.value);
   if (tail) points.push(tail);
   return {
     bars: !!tail && tail.value > total * 0.4,
+    total,
+    tailCount: tail ? (n ?? 0) : 0,
     points: points.map((p) => {
       const key = p.label || 'Unknown';
       const setCode = p === tail || key === 'Unknown' ? undefined : key;
@@ -139,6 +145,44 @@ export function setBreakdown(
       };
     }),
   };
+}
+
+/** Try the original ranking first, then fold into an existing or new tail while retaining three leaders. */
+export function setLayouts(
+  { bars, points, total, tailCount }: ReturnType<typeof setBreakdown>,
+  aspect: number,
+) {
+  if (bars) return [];
+  const layouts = [tileLayout(points, aspect)];
+  const named = points.filter((p) => !p.tail);
+  const tail = points.find((p) => p.tail);
+  for (let keep = named.length - (tail ? 1 : 2); keep >= 3; keep--) {
+    const folded = named.slice(keep);
+    const value = sum(folded) + (tail?.value ?? 0);
+    const count = folded.filter((p) => p.setCode).length + tailCount;
+    const label = tail && !tailCount ? 'Other sets' : otherSets(count);
+    const more = tailCount ? ` and ${tailCount} more set${tailCount === 1 ? '' : 's'}` : '';
+    const names = folded.map((p) => p.label).join(', ');
+    const name = markText(label, value, total).name + ` (${names}${more})`;
+    layouts.push(
+      tileLayout(
+        [
+          ...named.slice(0, keep),
+          {
+            key: 'Other',
+            label,
+            value,
+            name,
+            tail: true,
+            setCode: undefined,
+            color: 'var(--chart-neutral)',
+          },
+        ],
+        aspect,
+      ),
+    );
+  }
+  return layouts;
 }
 
 const rarities = [

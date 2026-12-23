@@ -11,6 +11,19 @@ describe('Server collection paging', () => {
       pageData: { page, pageSize: 100, total, totalRows: 205 },
     } as CollectionDetailDto;
   }
+  it('refreshes the first page with a restored mana filter', fakeAsync(() => {
+    const queries = new CollectionQueryState();
+    const service = new CollectionPageService(queries);
+    const refresh = jasmine.createSpy();
+    service.bind('owned', refresh);
+    const request = queries.from({ ...EMPTY_FILTER, cmc: '6+' }, false);
+    queries.set('owned', request);
+    service.rows(fixture(), queries.get('owned'));
+    tick(180);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(queries.get('owned').cmc).toBe('6+');
+    service.destroy();
+  }));
   it('resets paging and pending refresh when rebound to a different collection', fakeAsync(() => {
     const queries = new CollectionQueryState();
     const service = new CollectionPageService(queries);

@@ -131,7 +131,7 @@ export const KNOWN: Known[] = [
     [
       /^small span\.chip-row-label\.ng-star-inserted "CMC"$/,
       /^small button\.text-chip\.ng-star-inserted "(Creature|Instant|Sorcery|Enchantment|Artifact|Land|Planeswalker|Token|Other)"$/,
-      /^small button\.text-chip\.is-narrow\.ng-star-inserted "([0-5]|6\+)"$/,
+      /^small button\.text-chip\.is-narrow\.ng-star-inserted "([0-6]|7\+)"$/,
     ],
     '1280',
   ),

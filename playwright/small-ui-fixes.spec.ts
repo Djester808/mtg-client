@@ -79,7 +79,7 @@ for (const host of ['binder', 'deck'] as const)
       await capture(page, host + '-chosen-' + width + (scale === 1.6 ? '-160' : ''));
       if (width === 375 && scale === 1) {
         const chips = panel.locator('.fx-cmc button');
-        await expect(chips).toHaveCount(7);
+        await expect(chips).toHaveCount(8);
         const tops = await chips.evaluateAll((buttons) =>
           buttons.map((button) => button.getBoundingClientRect().top),
         );
