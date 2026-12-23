@@ -531,7 +531,9 @@ describe('CollectionInsightsComponent', () => {
     const open = getComputedStyle(document.querySelector('[role=menu]')!).backgroundColor;
     options()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
-    const leaving = document.querySelector<HTMLElement>('[data-leaving="menu"]')!;
+    const copies = document.querySelectorAll<HTMLElement>('[data-leaving="menu"]');
+    expect(copies.length).toBe(1);
+    const leaving = copies[0];
     expect(leaving.inert).toBeTrue();
     expect(getComputedStyle(leaving).backgroundColor).toBe(open);
     expect(options().length).toBe(0);

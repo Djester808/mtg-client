@@ -1,6 +1,7 @@
+import { injectCollectionWrite } from '../store/collection/collection-write';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Subject } from 'rxjs';
+import { finalize, Subject } from 'rxjs';
 import { storedAuth } from './auth-storage';
 import { CollectionOwnershipService } from './collection-ownership.service';
 import { describeHttpError } from '../utils/http-error.utils';
@@ -17,6 +18,7 @@ export interface CollectionUndoOffer {
 }
 @Injectable({ providedIn: 'root' })
 export class CollectionUndoService {
+  private readonly trackWrite = injectCollectionWrite();
   private readonly http = inject(HttpClient);
   private readonly ownership = inject(CollectionOwnershipService);
   readonly offer = signal<CollectionUndoOffer | null>(null);
@@ -100,23 +102,27 @@ export class CollectionUndoService {
     this.busy.set(true);
     this.error.set('');
     clearTimeout(this.timer);
-    this.http.post<void>('/api/collections/undo/' + encodeURIComponent(offer.token), {}).subscribe({
-      next: () => {
-        this.busy.set(false);
-        this.offer.set(null);
-        this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
-        this.ownership.invalidate();
-        this.announce(offer);
-        this.completed.next(offer.collections);
-        settled?.(true);
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.offer.set(null);
-        this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
-        this.error.set(describeHttpError(e, 'Undo could not be completed safely.'));
-        settled?.(false);
-      },
-    });
+    this.http
+      .post<void>('/api/collections/undo/' + encodeURIComponent(offer.token), {})
+      .pipe(
+        this.trackWrite(...offer.collections),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          this.offer.set(null);
+          this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
+          this.ownership.invalidate();
+          this.announce(offer);
+          this.completed.next(offer.collections);
+          settled?.(true);
+        },
+        error: (e) => {
+          this.offer.set(null);
+          this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
+          this.error.set(describeHttpError(e, 'Undo could not be completed safely.'));
+          settled?.(false);
+        },
+      });
   }
 }

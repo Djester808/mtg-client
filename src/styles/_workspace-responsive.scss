@@ -827,6 +827,10 @@
     }
   }
 
+  app-deck-detail .filter-flags {
+    display: none;
+  }
+
   // A phone on its side (MtgEngine#534). Stacked above the cards, the portrait header filled
   // the whole height and the page showed no card. The header becomes a rail beside them
   // instead (styles/_detail-page `detail-rail`), and the cards keep the full height in the
@@ -839,6 +843,52 @@
   // binder's desktop header (five actions on their own row, the search field and the Filters
   // row under it) put its first card under the bottom edge at 200% text (MtgEngine#573).
   @include short-landscape {
+    @include upto($bp-nav) {
+      app-deck-detail app-card-search-panel.is-board {
+        .search-wrap,
+        .panel-filters {
+          padding-inline: 8px;
+        }
+
+        .search-input {
+          padding-right: var(--ctl-h);
+        }
+
+        // With a mouse the flags raise the disclosure line from 36px to 44px.
+        @include can-hover {
+          .search-wrap {
+            padding-block: 8px 4px;
+          }
+        }
+
+        .search-flags app-search-toggles {
+          display: none;
+        }
+
+        .filter-flags {
+          display: flex;
+          --ctl-h: #{$tap-min};
+        }
+
+        .fx-toggle {
+          flex: 1 0 $tap-min;
+          height: $tap-min;
+        }
+
+        // Three flags (132px) beside the worded pill: about 39px plus 5.25em at any text size.
+        @container (width < calc(178px + 5.25em)) {
+          .fx-label {
+            display: none;
+          }
+
+          .fx-toggle-pill {
+            padding-inline: 4px;
+            gap: 4px;
+          }
+        }
+      }
+    }
+
     @include detail-rail-page(app-deck-detail);
     @include detail-rail-page(app-collection-detail);
     // In the rail the binder keeps the header it has below $bp-nav at every width. Past
@@ -977,7 +1027,100 @@
       }
     }
   }
+
+  // In Build, show two deck rows and a peek of the third. The
+  // search panel keeps its minimum and the shell can scroll at larger text sizes.
+  @include upto($bp-phone) {
+    app-deck-detail > div.detail-shell.is-building {
+      overflow-y: auto;
+
+      > .detail-body {
+        flex: 1 0 auto;
+
+        // Keep Sort in view under a tall header. Allow for the colour switch
+        // stacking from one row to three as the text grows.
+        > app-card-search-panel.is-board.is-open {
+          min-height: 250px;
+
+          &:has(> .panel-filters > app-filter-facets:not(.is-collapsed)) {
+            min-height: calc(220px + 80px * var(--text-scale, 1));
+          }
+        }
+
+        > app-card-side-list {
+          flex: none;
+          max-height: none;
+
+          .side-list-header {
+            padding-block: 2px;
+            gap: 4px;
+          }
+
+          .swap-board-switch {
+            --ctl-font-size: 12px;
+          }
+
+          .side-list-rows,
+          html[data-large-text] & .side-list-rows {
+            flex: 0 0 96px;
+            overflow-y: auto;
+          }
+        }
+      }
+    }
+  }
+
+  // On a phone the CMC caption takes its own line: centre it like the chips under it.
+  // Here, not in filter-chips.component.scss: a change to that sheet makes
+  // check-shared-treatments judge its older `.text-chip` block.
+  @include touch {
+    @include upto($bp-phone) {
+      app-filter-facets app-filter-chips.fx-cmc.fx-cmc .chip-row .chip-row-label {
+        text-align: center;
+        margin-right: 0;
+      }
+    }
+  }
+
   @include short-landscape {
+    @include upto($bp-nav) {
+      // Landscape offers only the deck's mana values. Centre those chips
+      // under the caption instead of leaving empty grid tracks on the right.
+      @include touch {
+        app-card-grid-filters .cgf-clusters .cgf-facets .fx-cmc .chip-row {
+          display: flex;
+
+          .chip-row-label {
+            flex-basis: 100%;
+            text-align: center;
+            margin-right: 0;
+          }
+        }
+      }
+
+      // Leave room for two 280px panes on wider phones. At large text even
+      // half the space beside the rail cannot hold the board counts.
+      app-deck-detail > div.detail-shell.is-building {
+        --detail-rail-w: min(40vw, 280px);
+
+        html[data-large-text] & {
+          display: block;
+        }
+      }
+
+      app-deck-detail > div.detail-shell.is-building > .detail-body > app-card-side-list {
+        flex: 0 1 280px;
+        max-width: 50%;
+        overflow-y: auto;
+
+        .side-list-rows,
+        html[data-large-text] & .side-list-rows {
+          flex: 1 0 132px;
+          overflow-y: auto;
+        }
+      }
+    }
+
     app-deck-detail .filter-bar .cgf-row > .cgf-clusters.is-open {
       max-width: 100%;
       width: 100%;

@@ -37,11 +37,44 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
   const variables = names
     .filter((name) => inherited.getPropertyValue(name) !== body.getPropertyValue(name))
     .map((name) => [name, inherited.getPropertyValue(name)] as const);
+  // Absolute menus lose their containing block when Angular removes the view.
+  let bounds: DOMRect | undefined;
+  const measure = () => {
+    if (!root.isConnected) return;
+    // Ignore entrance scale without finishing the live menu's animation.
+    if (inherited.transform === 'none') {
+      bounds = root.getBoundingClientRect();
+      return;
+    }
+    const transform = root.style.transform;
+    const priority = root.style.getPropertyPriority('transform');
+    root.style.setProperty('transform', 'none', 'important');
+    bounds = root.getBoundingClientRect();
+    root.style.setProperty('transform', transform, priority);
+  };
+  const absolute = kind === 'menu' && inherited.position === 'absolute';
+  if (absolute) {
+    measure();
+    root.addEventListener('animationend', measure);
+    window.addEventListener('resize', measure);
+    document.addEventListener('scroll', measure, true);
+  }
+  // Remember the top layer before Angular detaches the menu. Body sits behind it.
+  const menuParent =
+    kind === 'menu' ? root.parentElement?.closest('[popover], [aria-modal="true"]') : null;
+  const shownPopover = kind === 'menu' && root.matches(':popover-open');
   const context = root.closest('app-deck-detail');
 
   return () => {
     root.removeEventListener('scroll', remember, true);
+    if (absolute) {
+      measure();
+      root.removeEventListener('animationend', measure);
+      window.removeEventListener('resize', measure);
+      document.removeEventListener('scroll', measure, true);
+    }
     if (
+      (bounds && (!bounds.width || !bounds.height)) ||
       !names.length ||
       document.documentElement.classList.contains('reduce-motion') ||
       matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -49,6 +82,15 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
       return;
 
     const copy = root.cloneNode(true) as HTMLElement;
+    if (bounds)
+      Object.assign(copy.style, {
+        position: 'fixed',
+        inset: 'auto',
+        left: bounds.left + 'px',
+        top: bounds.top + 'px',
+        width: bounds.width + 'px',
+        height: bounds.height + 'px',
+      });
     copy.inert = true;
     copy.setAttribute('aria-hidden', 'true');
     copy.dataset['leaving'] = kind;
@@ -89,7 +131,8 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
       mount.inert = true;
       mount.append(copy);
     }
-    document.body.append(mount);
+    (menuParent ?? document.body).append(mount);
+    if (shownPopover && copy.isConnected) copy.showPopover();
     restore.forEach((fn) => fn());
     const moving = kind === 'menu' ? copy : copy.querySelector<HTMLElement>('[data-panel]')!;
     const style = getComputedStyle(moving);

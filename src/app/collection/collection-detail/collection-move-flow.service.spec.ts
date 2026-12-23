@@ -193,7 +193,13 @@ describe('CollectionMoveFlow', () => {
     flow.closeBulkMove();
     expect(flow.bulkMoveOpen).toBeTrue();
     expect(dispatched).toHaveBeenCalledTimes(1);
-    actions.next(CollectionActions.moveCardsFailure({ collectionId: 'other', error: 'Ignored' }));
+    actions.next(
+      CollectionActions.moveCardsFailure({
+        collectionId: 'other',
+        targetCollectionId: 'trade',
+        error: 'Ignored',
+      }),
+    );
     expect(flow.moveBusy).toBeTrue();
     succeed();
     expect(flow.moveBusy).toBeFalse();
@@ -210,7 +216,13 @@ describe('CollectionMoveFlow', () => {
     flow.openBulkMove();
     flow.confirmBulkMove('trade');
     expect(flow.moveError).toBe('');
-    actions.next(CollectionActions.moveCardsFailure({ collectionId: 'mine', error: 'Not moved' }));
+    actions.next(
+      CollectionActions.moveCardsFailure({
+        collectionId: 'mine',
+        targetCollectionId: 'trade',
+        error: 'Not moved',
+      }),
+    );
     expect(flow.moveBusy).toBeFalse();
     expect(flow.bulkMoveOpen).toBeTrue();
     expect(flow.moveError).toBe('Not moved');
@@ -221,7 +233,11 @@ describe('CollectionMoveFlow', () => {
     expect(flow.moveError).toBe('');
     flow.confirmBulkMove('trade');
     actions.next(
-      CollectionActions.moveCardsFailure({ collectionId: 'mine', error: 'Please retry' }),
+      CollectionActions.moveCardsFailure({
+        collectionId: 'mine',
+        targetCollectionId: 'trade',
+        error: 'Please retry',
+      }),
     );
     expect(flow.moveError).toBe('Please retry');
     flow.confirmBulkMove('trade');
@@ -241,7 +257,11 @@ describe('CollectionMoveFlow', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toBe('Moving');
     actions.next(
-      CollectionActions.moveCardsFailure({ collectionId: 'mine', error: 'Selection unchanged' }),
+      CollectionActions.moveCardsFailure({
+        collectionId: 'mine',
+        targetCollectionId: 'trade',
+        error: 'Selection unchanged',
+      }),
     );
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toBe('Selection unchanged');

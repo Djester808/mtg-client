@@ -22,6 +22,10 @@ export interface LoadFailure {
   status: number;
 }
 
+/** Deleting a storage location can change rows in any collection. */
+// mutation-gate equivalent `""`: Both keys are outside the collection GUIDs and all readers use this constant.
+export const ALL_COLLECTIONS = '*';
+
 export const CollectionActions = createActionGroup({
   source: 'Collection',
   events: {
@@ -65,6 +69,10 @@ export const CollectionActions = createActionGroup({
     }>(),
     'Update Collection Meta Success': props<{ collection: CollectionDetailDto }>(),
     'Update Collection Meta Failure': props<{ error: string }>(),
+
+    // Requests outside the store share the same refresh gate as card actions.
+    'Write Started': props<{ ids: string[] }>(),
+    'Write Finished': props<{ ids: string[] }>(),
 
     // Add card
     'Add Card': props<{ collectionId: string; request: AddCardToCollectionRequest }>(),
@@ -118,7 +126,11 @@ export const CollectionActions = createActionGroup({
       targetCollectionId: string;
       targetName: string;
     }>(),
-    'Move Card Failure': props<{ collectionId: string; error: string }>(),
+    'Move Card Failure': props<{
+      collectionId: string;
+      targetCollectionId: string;
+      error: string;
+    }>(),
 
     // Move several cards at once (multi-select).
     'Move Cards': props<{
@@ -133,7 +145,11 @@ export const CollectionActions = createActionGroup({
       targetCollectionId: string;
       targetName: string;
     }>(),
-    'Move Cards Failure': props<{ collectionId: string; error: string }>(),
+    'Move Cards Failure': props<{
+      collectionId: string;
+      targetCollectionId: string;
+      error: string;
+    }>(),
 
     // Merge one collection into another.
     'Merge Collections': props<{
@@ -147,6 +163,10 @@ export const CollectionActions = createActionGroup({
       result: MergeCollectionsResultDto;
       targetName: string;
     }>(),
-    'Merge Collections Failure': props<{ collectionId: string; error: string }>(),
+    'Merge Collections Failure': props<{
+      collectionId: string;
+      sourceCollectionId: string;
+      error: string;
+    }>(),
   },
 });

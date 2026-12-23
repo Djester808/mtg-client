@@ -561,6 +561,11 @@ $nav-morph: var(--dur-popover-in) var(--ease-out);
   }
 }
 
+// The exit copy on body no longer inherits the bar's stacking context.
+.account-dropdown[data-leaving] {
+  z-index: layers.$z-navbar;
+}
+
 .account-dropdown {
   position: absolute;
   top: calc(100% + 6px);

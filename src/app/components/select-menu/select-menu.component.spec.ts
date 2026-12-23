@@ -23,6 +23,22 @@ describe('SelectMenuComponent', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('can open and close when the rendered menu is unavailable to lift', () => {
+    const host: HTMLElement = fixture.nativeElement;
+    const query = host.querySelector.bind(host);
+    spyOn(host, 'querySelector').and.callFake((selector: string) =>
+      selector === '.asm-menu' ? null : query(selector),
+    );
+    component.toggle(new Event('click'));
+    expect(component.open).toBeTrue();
+    component.toggle(new Event('click'));
+    expect(component.open).toBeFalse();
+  });
+
+  it('can be destroyed without opening', () => {
+    expect(() => fixture.destroy()).not.toThrow();
+  });
+
   function button(): HTMLButtonElement {
     return fixture.nativeElement.querySelector('.asm-btn');
   }
@@ -30,13 +46,14 @@ describe('SelectMenuComponent', () => {
   function menuItems(): HTMLButtonElement[] {
     // The open menu is re-parented to <body> so a transformed ancestor cannot capture
     // its position: fixed, so it is no longer inside the fixture's host element.
-    return Array.from(document.querySelectorAll('.app-menu-item'));
+    return Array.from(document.querySelectorAll('[role=listbox] .app-menu-item'));
   }
 
   it('opens its menu above a modal it sits in, and never below the page menu layer', () => {
     const host = fixture.nativeElement as HTMLElement,
       modal = document.createElement('div'),
       tile = document.createElement('div');
+    modal.setAttribute('aria-modal', 'true');
     modal.style.cssText = 'position: fixed; z-index: 1450';
     tile.style.cssText = 'position: relative; z-index: 2';
     document.body.appendChild(modal);
@@ -45,6 +62,7 @@ describe('SelectMenuComponent', () => {
 
     button().click();
     fixture.detectChanges();
+    expect(modal.querySelector(':scope > .asm-menu')).toBeTruthy();
     expect((document.querySelector('.asm-menu') as HTMLElement).style.zIndex).toBe('1451');
     button().click();
     fixture.detectChanges();
@@ -466,11 +484,36 @@ describe('SelectMenuComponent', () => {
     expect(document.activeElement).toBe(button());
   });
 
+  it('keeps the leaving list in its open popover', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const panel = document.createElement('div');
+    panel.popover = 'manual';
+    host.before(panel);
+    panel.append(host);
+    panel.showPopover();
+    try {
+      button().click();
+      fixture.detectChanges();
+      expect(panel.querySelector('.asm-menu')).not.toBeNull();
+      key('Escape');
+      fixture.detectChanges();
+      expect(panel.querySelector(':scope > .asm-menu[data-leaving="menu"]')).not.toBeNull();
+    } finally {
+      panel.before(host);
+      panel.remove();
+    }
+  });
+
   it('closes on Escape and hands focus back to the trigger', () => {
     button().click();
     fixture.detectChanges();
     menuItems()[0].focus();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+
+    expect(
+      document.querySelector('[data-leaving="menu"].asm-menu')?.getAttribute('aria-hidden'),
+    ).toBe('true');
     fixture.detectChanges();
     expect(component.open).toBeFalse();
     expect(document.activeElement).toBe(button());

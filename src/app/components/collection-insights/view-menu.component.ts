@@ -18,7 +18,6 @@ import {
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { safeAreaBox } from '../../shared/shell-metrics';
-import { enterLayer } from '../../shared/layer-motion';
 import { placeMenu } from '../../shared/menu-placement';
 import { views, View, sections, sectionKey } from '../../services/chart-views';
 
@@ -110,11 +109,7 @@ export class ViewMenuComponent implements OnChanges, OnDestroy {
   ngOnDestroy() {
     this.dismiss();
   }
-  private leave?: () => void;
   private dismiss() {
-    // Called while the menu is still on the page: the exit motion is drawn from it (#707).
-    this.leave?.();
-    this.leave = undefined;
     document.removeEventListener('scroll', this.onScroll, true);
     this.open.set(false);
   }
@@ -123,7 +118,6 @@ export class ViewMenuComponent implements OnChanges, OnDestroy {
     this.open.set(true);
     this.cd.detectChanges();
     this.place();
-    this.leave = enterLayer(this.menu()!.nativeElement, 'menu');
     document.addEventListener('scroll', this.onScroll, true);
   }
   close() {
