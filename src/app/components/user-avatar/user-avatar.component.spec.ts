@@ -67,6 +67,14 @@ describe('UserAvatarComponent', () => {
     expect(render({ username: '' }).componentInstance.letter).toBe('?');
   });
 
+  it('keeps each username on its dark initial tint', () => {
+    expect(
+      ['gisa', 'atraxa', 'bruna', 'kaalia', 'dovin', 'hazezon'].map(
+        (username) => render({ username }).componentInstance.tint,
+      ),
+    ).toEqual(['#674c91', '#366746', '#42658a', '#8c4836', '#276563', '#765728']);
+  });
+
   it('sizes itself from the size input', () => {
     const fixture = render({ username: 'Nissa', size: 88 });
 

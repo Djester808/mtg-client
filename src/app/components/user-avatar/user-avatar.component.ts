@@ -41,8 +41,8 @@ import { CommonModule } from '@angular/common';
         height: var(--ua-size, 40px);
         border-radius: 50%;
         overflow: hidden;
-        border: 1px solid rgba(184, 0, 224, 0.28);
-        background: var(--bg-raised, rgba(255, 255, 255, 0.04));
+        border: 1px solid var(--accent-30);
+        background: var(--bg-raised);
       }
 
       .ua-img,
@@ -63,7 +63,7 @@ import { CommonModule } from '@angular/common';
         /* Scales with the host so one rule serves a 40px row and an 88px hero. */
         font-size: var(--ua-initial-size, calc(var(--ua-size, 40px) * 0.42));
         font-weight: 700;
-        color: rgba(255, 255, 255, 0.92);
+        color: var(--on-accent);
         text-transform: uppercase;
         user-select: none;
       }
@@ -115,4 +115,4 @@ export class UserAvatarComponent {
 }
 
 /** Muted enough to sit under white text on this app's dark surfaces. */
-const TINTS = ['#7b5ea7', '#4a7c59', '#6b8cae', '#a05c45', '#5a8a6a', '#8a6b3a'];
+const TINTS = ['#674c91', '#366746', '#42658a', '#8c4836', '#276563', '#765728'];

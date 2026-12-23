@@ -1,0 +1,264 @@
+import {
+  test,
+  expect,
+  fonts,
+  openRoute,
+  routeFixtures,
+  sweepFixtures,
+  routeCommanderPage,
+  COMMANDER_PAGE,
+  COMMANDER_ROUTE,
+  sweep,
+  textScale,
+  noHorizontalScroll,
+  noCutText,
+  noOverlappingText,
+  findSmallText,
+  readInk,
+  faintInks,
+  settle,
+  capture,
+} from './support/kit';
+
+test.beforeEach(async ({ page }) => {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+});
+
+test('commander text and charts fit at both text sizes', async ({ page, context }, info) => {
+  await routeCommanderPage(page, {
+    decks: COMMANDER_PAGE.decks.map((d) => ({
+      ...d,
+      name: d.name + ' and the Army of the Endless Night in the City of Glass',
+      tags: [...d.tags, ...Array.from({ length: 12 }, (_, i) => 'Theme ' + i)],
+    })),
+    profile: { ...COMMANDER_PAGE.profile, oracleText: COMMANDER_PAGE.profile.oracleText.repeat(4) },
+  });
+  await openRoute(page, context, COMMANDER_ROUTE);
+  await page.locator('.ai-suggest-btn').click();
+  await expect(page.locator('.suggest-card-reason').first()).toBeVisible();
+  for (const alternate of [false, true]) {
+    if (alternate)
+      for (const card of await page.locator('.chart-card:has(.chart-toggle)').all())
+        await card.locator('.chart-toggle:not(.active)').click();
+    await sweep(page, {
+      widths: info.project.use.hasTouch ? [320, 375] : [1280],
+      scales: [1, 2],
+      each: async ({ where, scale, width }) => {
+        await settle(page);
+        await capture(
+          page,
+          ('decks-' + alternate + where).replace(/\W+/g, '-'),
+          page.locator('.deck-filters'),
+        );
+        await noHorizontalScroll(page, where, true);
+        const scope = '.commander-detail-page';
+        expect.soft(await findSmallText(page, scope)).toEqual([]);
+        const { inks } = await readInk(page, scope, {
+          pictures: [{ host: '.cd-hero', layer: '.cd-hero-bg', grey: 255 }],
+        });
+        const labels = inks.filter((i) => i.what.startsWith('text '));
+        expect(labels.length).toBeGreaterThan(60);
+        expect
+          .soft(
+            labels.filter((i) => i.px < 12 * scale!),
+            where,
+          )
+          .toEqual([]);
+        expect
+          .soft(
+            await page
+              .locator('.suggest-card-reason')
+              .first()
+              .evaluate((e) => getComputedStyle(e).webkitLineClamp),
+          )
+          .toBe('none');
+        for (const part of ['.charts-section', '.cd-decks-list', '.cd-oracle', '.cd-sort-bar']) {
+          await noCutText(page, part, { where });
+          await noOverlappingText(page, part, { where });
+        }
+        const months = page.locator(alternate ? '.area-label:visible' : '.history-label:visible');
+        expect(await months.count()).toBeGreaterThanOrEqual(2);
+        if (!alternate) {
+          const gaps = await page.locator('.type-label').evaluateAll((rows) =>
+            rows.map((row) => {
+              const name = row.querySelector('.type-name')!.getBoundingClientRect();
+              const count = row.querySelector('.type-count')!.getBoundingClientRect();
+              return Math.max(count.left - name.right, count.top - name.bottom);
+            }),
+          );
+          expect(gaps.length).toBeGreaterThan(0);
+          expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4);
+        }
+
+        for (const [index, card] of (await page.locator('.chart-card').all()).entries())
+          await capture(
+            page,
+            ('chart-' + index + '-' + alternate + where).replace(/\W+/g, '-'),
+            card,
+          );
+        if (!alternate) {
+          await expect(page.locator('.history-bar-fill[title]')).toHaveCount(12);
+          if (scale === 1 && width >= 375) {
+            for (const selector of ['.cd-sort-bar', '.cd-deck-tags', '.cd-deck-meta']) {
+              const centers = await page
+                .locator(selector)
+                .first()
+                .evaluate((e) =>
+                  Array.from(e.children, (c) => {
+                    const r = c.getBoundingClientRect();
+                    return r.top + r.height / 2;
+                  }),
+                );
+              expect(centers.length).toBeGreaterThan(1);
+              expect(Math.max(...centers) - Math.min(...centers), selector).toBeLessThan(2);
+            }
+          }
+          await capture(
+            page,
+            ('deck-row-' + where).replace(/\W+/g, '-'),
+            page.locator('.cd-deck-card').first(),
+          );
+          await noOverlappingText(page, '.deck-filter-chips.deck-tag-chips', { where });
+          expect(
+            await page
+              .locator('.deck-chip,.suggest-card-reason')
+              .evaluateAll((es) =>
+                es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+              ),
+          ).toEqual([]);
+        }
+      },
+    });
+  }
+});
+
+test('deck choices have distinct targets and arrow selection', async ({ page, context }, info) => {
+  await routeCommanderPage(page);
+  await openRoute(page, context, COMMANDER_ROUTE);
+  const chips = page.locator('.deck-chip');
+  await expect(chips.first()).toBeVisible();
+  for (const group of await page.locator('.deck-filter-chips').all())
+    expect(
+      new Set(
+        await group
+          .locator('button')
+          .evaluateAll((es) => es.map((e) => e.getBoundingClientRect().top)),
+      ).size,
+    ).toBe(1);
+  const target = info.project.use.hasTouch ? 44 : 36;
+  for (const chip of await chips.all()) {
+    const box = (await chip.boundingBox())!;
+    expect.soft(box.height).toBe(28);
+    expect.soft(box.width).toBeGreaterThanOrEqual(target);
+    await chip.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'center' }));
+    expect
+      .soft(
+        await chip.evaluate((e, h) => {
+          const r = e.getBoundingClientRect();
+          return [-1, 1].every(
+            (sign) =>
+              document.elementFromPoint(
+                r.x + r.width / 2,
+                r.y + r.height / 2 + sign * (h / 2 - 1),
+              ) === e,
+          );
+        }, target),
+      )
+      .toBe(true);
+  }
+  // A chosen bracket is a tint and needs its own ring. On the accent fill of All and Newest a
+  // ring would read as keyboard focus.
+  const ring = (name: string) =>
+    page.getByRole('radio', { name, exact: true }).evaluate((e) => getComputedStyle(e).boxShadow);
+  expect(await ring('All')).toBe('none');
+  expect(await ring('Newest')).toBe('none');
+  await page.getByRole('radio', { name: 'B2', exact: true }).click();
+  await expect.poll(() => ring('B2')).toContain('inset');
+  await page.getByRole('radio', { name: 'All', exact: true }).click();
+  await page.mouse.move(0, 0);
+
+  for (const name of ['Bracket', 'Sort']) {
+    const radios = page.getByRole('radiogroup', { name }).getByRole('radio');
+    await expect(radios).toHaveCount(name === 'Sort' ? 3 : 5);
+    await radios.first().press('ArrowRight');
+    await expect(radios.nth(1)).toBeFocused();
+    await expect(radios.nth(1)).toBeChecked();
+    await expect(radios.first()).not.toBeChecked();
+    await expect(radios.first()).toHaveAttribute('tabindex', '-1');
+    await expect(radios.nth(1)).toHaveAttribute('tabindex', '0');
+    await expect(page.locator('.cd-deck-name')).toHaveText(['Atraxa Bracket 1 Counters']);
+  }
+  await page.getByRole('radiogroup', { name: 'Bracket' }).getByRole('radio').nth(1).press('Home');
+  await expect(page.locator('.cd-deck-name')).toHaveCount(4);
+  await expect(page.locator('.cd-deck-name').first()).toHaveText('Atraxa Bracket 1 Counters');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await settle(page);
+  for (const group of await page.getByRole('radiogroup').all()) {
+    const fills = await group
+      .getByRole('radio')
+      .evaluateAll((es) => es.map((e) => getComputedStyle(e).backgroundColor));
+    expect(fills[1]).not.toBe(fills[0]);
+  }
+  const tag = page.locator('.deck-tag-chips button').first();
+  for (const state of ['true', 'false']) {
+    await tag.click();
+    await expect(tag).toHaveAttribute('aria-pressed', state);
+  }
+});
+
+test('commander filter captions and totals meet the minimum', async ({ page, context }) => {
+  await openRoute(page, context, {
+    id: 'commanders',
+    path: '/community/commanders',
+    ready: '.commander-card',
+  });
+  const menu = page.locator('.clf-menu-btn');
+  if (await menu.isVisible()) await menu.click();
+  await expect(page.locator('.clf-label:visible').first()).toBeVisible();
+  expect(await findSmallText(page, '.cl-filters', ['.clf-date-btn'])).toEqual([]);
+});
+
+test('all six avatar tints support the initial', async ({ page, context }) => {
+  const names = ['gisa', 'atraxa', 'bruna', 'kaalia', 'dovin', 'hazezon'];
+  await page.route(/\/api\/users(\?.*)?$/, (r) =>
+    r.fulfill({
+      json: names.map((username) => ({
+        username,
+        deckCount: 1,
+        commentCount: 1,
+        joinedAt: '2025-01-01',
+      })),
+    }),
+  );
+  await openRoute(page, context, { id: 'players', path: '/community/players', ready: '.pl-card' });
+  const initials = page.locator('.pl-card .ua-initial');
+  await expect(initials).toHaveCount(6);
+  expect(
+    new Set(await initials.evaluateAll((es) => es.map((e) => getComputedStyle(e).backgroundColor)))
+      .size,
+  ).toBe(6);
+  const { inks } = await readInk(page, 'body');
+  const letters = inks.filter((i) => i.what.includes('ua-initial'));
+  expect(letters).toHaveLength(6);
+  expect(faintInks(letters)).toEqual([]);
+  expect(Math.min(...letters.map((i) => i.ratio))).toBeGreaterThanOrEqual(4.5);
+});
+
+test('profile tabs keep their counts on narrow screens', async ({ page, context }) => {
+  await sweepFixtures(page, 'profile');
+  await openRoute(page, context, {
+    id: 'profile',
+    path: '/u/other-player',
+    ready: '.up-tabs',
+    signedIn: true,
+  });
+  await page.setViewportSize({ width: 320, height: 667 });
+  await textScale(page, 2);
+  await noHorizontalScroll(page, 'tabs', true);
+  await capture(page, 'profile-tabs-large', page.locator('.up-tabs'));
+  await noCutText(page, '.up-tabs', { where: 'tabs' });
+  await expect(page.locator('.up-tab')).toHaveCount(2);
+  for (const tab of await page.locator('.up-tab').all())
+    expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});

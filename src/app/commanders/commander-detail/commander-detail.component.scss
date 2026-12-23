@@ -265,7 +265,7 @@
 }
 
 .cd-tag-count {
-  font-size: 0.68rem;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--accent-text);
   font-weight: 600;
 }
@@ -276,10 +276,6 @@
   line-height: 1.5;
   margin: 0;
   max-width: 480px;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .ai-suggest-btn {
@@ -326,6 +322,7 @@
 }
 
 .cd-suggestions {
+  container-type: inline-size;
   max-width: 1100px;
   margin: 0 auto;
   padding: 0 24px 32px;
@@ -336,12 +333,21 @@
 }
 
 .cd-section-header {
+  flex-wrap: wrap;
   display: flex;
   align-items: baseline;
   gap: 12px;
   margin-bottom: 20px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   padding-bottom: 12px;
+}
+
+// At double text the longest word needs the full line, including the icon's space.
+@container (width < 16rem) {
+  .cd-section-header .cd-section-title {
+    display: block;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+  }
 }
 
 .cd-section-title {
@@ -422,7 +428,7 @@
 
 .suggest-card {
   flex-shrink: 0;
-  width: 160px;
+  width: min(100%, 10rem);
   background: rgba(20, 18, 32, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
@@ -480,10 +486,6 @@
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .suggest-score {
@@ -493,7 +495,7 @@
   margin-top: 2px;
 
   span {
-    font-size: 0.68rem;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--accent-text);
     font-weight: 600;
     min-width: 20px;
@@ -544,6 +546,7 @@
 }
 
 .cd-sort-bar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -618,7 +621,7 @@
 }
 
 .cd-zoom-label {
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-secondary);
   font-family: var(--font-display);
   min-width: 32px;
@@ -979,7 +982,8 @@
 }
 
 .deck-filter-label {
-  font-size: 0.7rem;
+  flex: none;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   min-width: 42px;
   text-transform: uppercase;
@@ -995,45 +999,44 @@
 .deck-tag-chips {
   flex-wrap: nowrap;
   overflow-x: auto;
-  padding-bottom: 2px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(184, 0, 224, 0.15) transparent;
-
-  &::-webkit-scrollbar {
-    height: 3px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: rgba(184, 0, 224, 0.2);
-    border-radius: 2px;
-  }
+  scrollbar-color: var(--accent-30) transparent;
 }
 
 .deck-chip {
-  padding: 3px 10px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  color: var(--text-dim);
-  font-size: 0.72rem;
-  cursor: pointer;
-  transition: all 0.12s;
+  @include ctl-chip;
+  flex: none;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  min-height: max(28px, 1.3em);
+  // Reserve each target in flow, including inside the scrolling tag rail.
+  --hit-pad: max(0px, (var(--ctl-h) - max(28px, 1.3em)) / 2);
+  margin-block: var(--hit-pad);
 
-  &:hover {
-    color: var(--text-primary);
-    border-color: rgba(255, 255, 255, 0.18);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1px - var(--hit-pad)) -1px;
   }
 
-  &.active {
-    background: rgba(184, 0, 224, 0.15);
-    border-color: rgba(184, 0, 224, 0.45);
-    color: var(--accent-text);
-    @include bracket-ink;
+  &[aria-pressed='true'] {
+    @include ctl-on-kept;
   }
-}
 
-.bracket-name {
-  font-size: 0.6rem;
-  opacity: 0.8;
+  @media (forced-colors: none) {
+    &[role='radio'][aria-checked='true'] {
+      // Keep the badge palette together over the shared selected hover fill.
+      &,
+      &:hover:not(:disabled) {
+        @include bracket-ink;
+      }
+    }
+
+    // Only a bracket chip needs its own ring: its fill is a tint. On the accent fill a ring
+    // reads as keyboard focus.
+    &:is(.bracket-1, .bracket-2, .bracket-3, .bracket-4)[aria-checked='true'] {
+      box-shadow: inset 0 0 0 1px currentColor;
+    }
+  }
 }
 
 .cd-decks-list {
@@ -1105,13 +1108,10 @@
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .cd-bracket-badge {
-  font-size: 0.65rem;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
@@ -1129,12 +1129,12 @@
 }
 
 .cd-deck-author {
-  font-size: 0.68rem;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
 .cd-deck-date {
-  font-size: 0.68rem;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   margin-left: auto;
 }
@@ -1146,8 +1146,8 @@
 }
 
 .cd-deck-tag {
-  font-size: 0.63rem;
-  padding: 1px 6px;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  padding: 1px 3px;
   background: rgba(184, 0, 224, 0.1);
   border: 1px solid rgba(184, 0, 224, 0.2);
   border-radius: 10px;

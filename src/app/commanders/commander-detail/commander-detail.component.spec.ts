@@ -27,6 +27,24 @@ describe('CommanderDetailComponent hero under the bar', () => {
   const frames: StyledFrame[] = [];
   afterEach(() => frames.splice(0).forEach((f) => f.frame.remove()));
 
+  it('draws a compact selected bracket with a scaled label', async () => {
+    const f = await styledFrame(375, 667);
+    frames.push(f);
+    const host = mountStyled(
+      f,
+      'app-commander-detail',
+      '<button class="deck-chip bracket-1" role="radio" aria-checked="true">B1</button>',
+      CommanderDetailComponent,
+    );
+    const chip = host.querySelector('button')!;
+    const style = f.doc.defaultView!.getComputedStyle(chip);
+    expect(style.height).toBe('28px');
+    expect(style.borderRadius).toBe('8px');
+    expect(style.fontSize).toBe('12px');
+    f.doc.documentElement.style.setProperty('--text-scale', '2');
+    expect(style.fontSize).toBe('24px');
+  });
+
   const cases = [
     { name: 'a 375 phone, no notch', w: 375, h: 667, top: 0 },
     { name: 'a 1280 desktop', w: 1280, h: 800, top: 0 },

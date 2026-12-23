@@ -107,6 +107,7 @@
 
   @include upto($bp-phone) {
     @include filter-toggle-pill;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
 
     &.has-filters:not(.is-open)::after {
       @include filter-active-dot;
@@ -197,7 +198,7 @@
 
 .clf-label {
   font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -258,7 +259,7 @@
   border: 1px solid rgba(184, 0, 224, 0.3);
   background: none;
   color: rgba(184, 0, 224, 0.6);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   cursor: pointer;
   transition: all 0.12s;
 
@@ -274,7 +275,7 @@
 
 .clf-result-count {
   margin-left: auto;
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 
   @include upto($bp-phone) {
@@ -410,7 +411,7 @@
   white-space: nowrap;
 
   i {
-    font-size: 0.65rem;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 }
 
