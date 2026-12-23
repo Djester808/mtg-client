@@ -1,23 +1,23 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/layers';
 @use '../../../styles/popup-menu' as *;
-:host(.gains) {
-  max-width: min(100%, 17ch);
-}
 :host {
-  flex: none;
-  max-width: calc(100% - 6ch - 8px);
+  flex: 1;
+  min-width: max-content;
+}
+.frame {
+  container: available / inline-size;
+  display: flex;
+  justify-content: flex-end;
 }
 .trigger {
   @include ctl-button;
-  white-space: normal;
+
   line-height: 1.2;
   max-width: 100%;
   display: flex;
   text-align: left;
-  :host(.gains) & {
-    padding-inline: var(--ctl-pad-x-tight);
-  }
+
   i {
     width: 1em;
   }
@@ -27,6 +27,15 @@
     align-items: center;
     span {
       grid-area: 1/1;
+    }
+  }
+}
+@container available (width < 15em) {
+  .trigger {
+    padding-inline: var(--ctl-pad-x-tight);
+    min-width: var(--ctl-h);
+    > span {
+      display: none;
     }
   }
 }

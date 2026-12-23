@@ -8,7 +8,6 @@ import {
   computed,
   viewChild,
   HostListener,
-  HostBinding,
   OnDestroy,
   signal,
   ChangeDetectorRef,
@@ -25,25 +24,27 @@ import { views, View } from '../../services/chart-views';
   imports: [MenuKeysDirective, ToBodyDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button
-      #trigger
-      type="button"
-      class="trigger"
-      aria-haspopup="menu"
-      [attr.aria-expanded]="open()"
-      [attr.aria-label]="title() + ' view, ' + views[current()].name"
-      (click)="toggle()"
-    >
-      <i aria-hidden="true" class="bi {{ views[current()].icon }}"></i>
-      <span>
-        @for (option of options(); track option) {
-          <span [style.visibility]="option === current() ? 'visible' : 'hidden'">{{
-            views[option].name
-          }}</span>
-        }
-      </span>
-      <i aria-hidden="true" class="bi bi-chevron-down"></i>
-    </button>
+    <div class="frame">
+      <button
+        #trigger
+        type="button"
+        class="trigger"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="open()"
+        [attr.aria-label]="title() + ' view, ' + views[current()].name"
+        (click)="toggle()"
+      >
+        <i aria-hidden="true" class="bi {{ views[current()].icon }}"></i>
+        <span>
+          @for (option of options(); track option) {
+            <span [style.visibility]="option === current() ? 'visible' : 'hidden'">{{
+              views[option].name
+            }}</span>
+          }
+        </span>
+        <i aria-hidden="true" class="bi bi-chevron-down"></i>
+      </button>
+    </div>
     @if (open()) {
       <div
         #menu
@@ -76,9 +77,6 @@ export class ViewMenuComponent implements OnDestroy {
   readonly title = input.required<string>();
   readonly current = input.required<View>();
   readonly initial = input.required<View>();
-  @HostBinding('class.gains') get gains() {
-    return this.initial() === 'gainsAndLosses';
-  }
   readonly choose = output<View>();
   readonly views = views;
   readonly options = computed<View[]>(() => [this.initial(), 'table']);
@@ -110,6 +108,7 @@ export class ViewMenuComponent implements OnDestroy {
     if (
       this.open() &&
       !this.trigger().nativeElement.contains(target) &&
+      // mutation-gate equivalent `this.menu().nativeElement`: toggle renders the open menu synchronously before another pointer press.
       !this.menu()?.nativeElement.contains(target)
     )
       this.dismiss();

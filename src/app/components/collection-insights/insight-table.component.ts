@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  afterNextRender,
+  DoCheck,
+  Injector,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import { ChartMarkDirective, ChartGroupDirective } from './chart-actions';
 import {
@@ -23,7 +32,7 @@ const headings: Record<string, string> = {
   imports: [ChartMarkDirective, SetIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <table [attr.aria-label]="chart().title">
+    <table [class.money]="chart().money" [attr.aria-label]="chart().title">
       <thead>
         <tr>
           <th scope="col">{{ heading() }}</th>
@@ -36,20 +45,22 @@ const headings: Record<string, string> = {
         </tr>
       </thead>
       <tbody>
-        @for (row of rows(); track $index) {
-          <tr [appMark]="row" [index]="$index" [attr.aria-label]="row.name">
+        @for (row of rows(); track row.key) {
+          <tr>
             <td>
-              @if (row.slice?.manaSymbol) {
-                <i
-                  aria-hidden="true"
-                  class="ms ms-cost ms-{{ row.slice?.manaSymbol }}"
-                  [style.background-color]="row.slice?.color"
-                ></i>
-              }
-              @if (row.setCode) {
-                <app-set-icon [setCode]="row.setCode" [setName]="row.label" />
-              }
-              <span>{{ row.label }}</span>
+              <span [appMark]="row" [index]="$index" [attr.aria-label]="row.name">
+                @if (row.slice?.manaSymbol) {
+                  <i
+                    aria-hidden="true"
+                    class="ms ms-cost ms-{{ row.slice?.manaSymbol }}"
+                    [style.background-color]="row.slice?.color"
+                  ></i>
+                }
+                @if (row.setCode) {
+                  <app-set-icon [setCode]="row.setCode" [setName]="row.label" />
+                }
+                <span>{{ row.label }}</span></span
+              >
             </td>
             @if (!movers()) {
               <td>{{ row.count }}</td>
@@ -62,9 +73,34 @@ const headings: Record<string, string> = {
   `,
   styleUrls: ['./insight-table.component.scss'],
 })
-export class InsightTableComponent {
+export class InsightTableComponent implements DoCheck {
+  private readonly group = inject(ChartGroupDirective);
+  private readonly injector = inject(Injector);
+  private previous?: ReturnType<InsightTableComponent['rows']>;
+
+  ngDoCheck() {
+    const rows = this.rows();
+    const before = this.previous;
+    if (before === rows) return;
+    this.previous = rows;
+    const mark = document.activeElement;
+    if (!before || !(mark instanceof HTMLElement) || !this.group.host.contains(mark)) return;
+    const key = before[mark.closest('tr')!.sectionRowIndex].key;
+    const index = rows.findIndex((row) => row.key === key);
+    if (index < 0) return;
+    this.group.current.set(index);
+    // Moving a keyed row can detach its focused control during reconciliation.
+    afterNextRender(
+      () => {
+        if (mark.isConnected && document.activeElement === document.body)
+          mark.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
+  }
+
   readonly copies = input<number>();
-  readonly chart = inject(ChartGroupDirective).section;
+  readonly chart = this.group.section;
   readonly movers = computed(() => this.chart().title === 'Movers since added');
   readonly heading = computed(() =>
     this.chart().money ? 'Card' : (headings[this.chart().title] ?? this.chart().title),
@@ -84,6 +120,7 @@ export class InsightTableComponent {
       const text = markText(p.label, p.value, total, title === 'Mana curve');
       return {
         ...p,
+        key: p.oracleId ?? p.setCode ?? p.label,
         slice: section.slices?.[i],
         name: p.name ?? text.name,
         count: (section.money ? p.copies : p.value)?.toLocaleString('en-US') ?? '\u2014',

@@ -60,6 +60,7 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
           const label = Array.from(el.querySelectorAll('span span')).find(
             (span) => getComputedStyle(span).visibility === 'visible',
           )!;
+          if (!label.getClientRects().length) return 0;
           const range = document.createRange();
           range.selectNodeContents(label);
           return Math.round(
@@ -71,7 +72,7 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
       )
       .toBe(0);
     const labels = await card
-      .locator('tbody tr')
+      .locator('tbody td:first-child [tabindex]')
       .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
     for (const heading of await card.locator('th').all()) {
       expect(
@@ -142,4 +143,105 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
       ),
   ).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('compact section controls and aligned interactive tables', async ({ page }, info) => {
+  await open(page);
+  const panel = page.locator(scope);
+  const more = panel.getByRole('button', { name: /Show all charts/ });
+  const buttons = panel.locator('app-view-menu button');
+  for (const width of [320, 375, 744, 1280, 1920]) {
+    await resize(page, { width, height: 800 });
+    if (await more.isVisible()) await more.click();
+    await settleLayout(page);
+    await expect(buttons).toHaveCount(8);
+    const labels = await buttons.evaluateAll((bs) =>
+      bs.map((b) => {
+        const text = Array.from(b.querySelectorAll('span span')).find(
+          (s) => getComputedStyle(s).visibility === 'visible',
+        )!;
+        const r = document.createRange();
+        r.selectNodeContents(text);
+        return [
+          b.getAttribute('aria-label'),
+          r.getClientRects().length,
+          b.clientWidth,
+          b.scrollWidth,
+        ] as const;
+      }),
+    );
+    expect.soft(labels.filter(([, lines, w, scroll]) => lines > 1 || scroll > w)).toEqual([]);
+    const gains = labels.find(([name]) => name?.endsWith('Gains and losses'))!;
+    if (width === 375 || width >= 1280) expect.soft(gains[1]).toBe(width === 375 ? 0 : 1);
+    if (width === 375 || width === 1280)
+      await capture(
+        page,
+        'controls-' + width,
+        panel.locator('header').filter({ hasText: 'Movers since added' }),
+      );
+  }
+  for (const button of await buttons.all()) {
+    await button.click();
+    await page.getByRole('menuitemradio', { name: 'Table' }).click();
+  }
+  await expect(panel.getByRole('table')).toHaveCount(9);
+  expect.soft(await panel.locator('.pair h4').count()).toBe(0);
+  for (const width of [375, 744, 1280, 1920]) {
+    await resize(page, { width, height: 800 });
+    await settleLayout(page);
+    const sizes = await panel.locator('table').evaluateAll((ts) =>
+      ts.map((t) => {
+        const [first, ...numbers] = Array.from(t.querySelectorAll('th'));
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return {
+          gap:
+            (numbers[0].getBoundingClientRect().left - first.getBoundingClientRect().right) / rem,
+          width: t.getBoundingClientRect().width / rem,
+          limit: first.textContent!.trim() === 'Card' ? 34 : 26,
+          numbers: numbers.map(
+            (n) => [n.textContent!.trim(), n.getBoundingClientRect().width / rem] as const,
+          ),
+        };
+      }),
+    );
+    expect.soft(sizes.filter((t) => t.gap > 1 || t.width > t.limit)).toEqual([]);
+    const columns = sizes.flatMap((t) => t.numbers);
+    for (const name of ['Count', 'Share', 'Copies', 'Change', 'Value']) {
+      const widths = columns.filter(([n]) => n === name).map(([, w]) => w);
+      expect.soft(new Set(widths).size, name).toBe(1);
+      expect.soft(widths[0], name).toBe(['Change', 'Value'].includes(name) ? 6 : 4);
+    }
+    const pair = panel.locator('.pair');
+    const rarity = await pair.getByRole('table', { name: 'Rarity' }).boundingBox();
+    const finish = await pair.getByRole('table', { name: 'Finish' }).boundingBox();
+    expect.soft(finish!.y === rarity!.y).toBe((await pair.boundingBox())!.width >= 570);
+    await capture(page, 'paired-' + width, pair);
+  }
+  await resize(page, {
+    width: info.project.use.viewport!.width,
+    height: info.project.use.viewport!.height,
+  });
+  await settleLayout(page);
+  const colors = panel.getByRole('table', { name: 'Colors' });
+  const row = colors.getByRole('row').filter({ hasText: 'Blue' });
+  expect(await row.count()).toBe(1);
+  await expect(row.getByRole('cell')).toHaveCount(3);
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(
+    ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width),
+  );
+  const blue = row.getByRole('button', { name: /^Blue,/ });
+  await row.scrollIntoViewIfNeeded();
+  await settleLayout(page);
+  const count = (await row.getByRole('cell').nth(1).boundingBox())!;
+  await page.mouse.click(count.x + count.width / 2, count.y + count.height / 2);
+  await expect(blue).toHaveAttribute('aria-pressed', 'true');
+  expect(await row.evaluate((r) => getComputedStyle(r).outlineStyle)).toBe('solid');
+  await blue.press('ArrowDown');
+  await expect(colors.getByRole('button', { name: /^Black,/ })).toBeFocused();
+  expect(
+    await colors
+      .getByRole('button', { name: /^Black,/ })
+      .evaluate((b) => getComputedStyle(b.closest('tr')!).outlineStyle),
+  ).toBe('solid');
+  await capture(page, 'selected-table', colors);
 });

@@ -87,7 +87,9 @@
           />
         </header>
         @for (section of card.sections; track section.title) {
-          @if (card.sections.length > 1) {
+          @if (
+            card.sections.length > 1 && (saved()[card.key] !== 'table' || !section.points.length)
+          ) {
             <h4>{{ section.title }}</h4>
           }
           @if (lookup()?.title === section.title) {

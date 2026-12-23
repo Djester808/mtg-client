@@ -53,12 +53,14 @@ export class PreferencesApiService {
   private readonly base = '/api/preferences';
   // A dropped connection must not hold every later display change behind it.
   private readonly waitMs = 20000;
-  private session?: DisplaySession;
+  private readonly session = signal<DisplaySession | undefined>(undefined);
 
   constructor(private http: HttpClient) {}
 
   get insightViews() {
-    return this.account().views();
+    const session = this.session();
+    const owner = this.signedInOwner();
+    return session?.owner === owner ? session.views() : loadDisplay(owner).insightViews;
   }
   load(): Observable<UserPreferences> {
     return defer(() => {
@@ -139,11 +141,12 @@ export class PreferencesApiService {
 
   private account() {
     const owner = this.signedInOwner();
-    if (this.session?.owner !== owner) {
+    let session = this.session();
+    if (session?.owner !== owner) {
       const operations = new Subject<Observable<unknown>>();
       operations.pipe(concatAll()).subscribe();
       const local = loadDisplay(owner);
-      this.session = {
+      session = {
         owner,
         local,
         views: signal(local.insightViews ?? {}),
@@ -151,8 +154,9 @@ export class PreferencesApiService {
         pending: [],
         operations,
       };
+      this.session.set(session);
     }
-    return this.session;
+    return session;
   }
 
   private signedInOwner() {
@@ -160,6 +164,6 @@ export class PreferencesApiService {
   }
 
   private active(session: DisplaySession) {
-    return this.session === session && session.owner === this.signedInOwner();
+    return this.session() === session && session.owner === this.signedInOwner();
   }
 }

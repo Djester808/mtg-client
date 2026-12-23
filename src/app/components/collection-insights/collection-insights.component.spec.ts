@@ -1,3 +1,5 @@
+import { PreferencesApiService } from '../../services/preferences-api.service';
+import { saveAuth, clearAuth } from '../../services/auth-storage';
 import { CardFilters } from '../../models/card-filters';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import { Component, signal } from '@angular/core';
@@ -55,6 +57,150 @@ describe('CollectionInsightsComponent', () => {
   const trigger = () => el().querySelector<HTMLButtonElement>('app-view-menu button')!;
   const options = () =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]'));
+
+  it('switches the open panel to another account before and after its preferences arrive', () => {
+    const api = TestBed.inject(PreferencesApiService);
+    try {
+      saveAuth('a', 'Alice', true);
+      api.load().subscribe();
+      http.expectOne('/api/preferences').flush({ insightViews: { types: 'table' } });
+      render([chart('Types')]);
+      expect(el().querySelector('table')).toBeTruthy();
+      saveAuth('b', 'Bob', true);
+      api.load().subscribe();
+      fixture.detectChanges();
+      expect(el().querySelector('table')).toBeNull();
+      http.expectOne('/api/preferences').flush({ insightViews: { types: 'table' } });
+      fixture.detectChanges();
+      expect(el().querySelector('table')).toBeTruthy();
+      api.save({ insightViews: { types: 'bars' } });
+      http.expectOne('/api/preferences').flush({});
+      fixture.detectChanges();
+      expect(el().querySelector('table')).toBeNull();
+    } finally {
+      clearAuth();
+    }
+  });
+  it('keeps focus on the same type through a reordered refresh', () => {
+    localStorage.setItem(
+      'pref.guest.display',
+      JSON.stringify({ insightViews: { types: 'table' } }),
+    );
+    fixture.componentRef.setInput('actions', { filters: new CardFilters() });
+    render([chart('Types', ['Creature', 'Land'])]);
+    el().querySelector<HTMLElement>('tbody [tabindex="0"]')!.focus();
+    render([chart('Types', ['Land', 'Creature'])]);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Creature, 2, 50%');
+    expect(document.activeElement?.closest('tr')).toBe(
+      el().querySelector<HTMLTableRowElement>('tbody tr:last-child'),
+    );
+    expect(document.activeElement?.getAttribute('tabindex')).toBe('0');
+    render([chart('Types', ['Creature', 'Land'])]);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Creature, 2, 50%');
+    expect(document.activeElement?.getAttribute('tabindex')).toBe('0');
+  });
+  it('shows one column heading per split table and names regular finishes', () => {
+    localStorage.setItem(
+      'pref.guest.display',
+      JSON.stringify({ insightViews: { rarityAndFinish: 'table' } }),
+    );
+    render([chart('Rarity', ['rare', 'common']), chart('Finish', ['foil', 'nonfoil'])]);
+    expect(el().querySelector('h4')).toBeNull();
+    expect(
+      Array.from(el().querySelectorAll('tbody td:first-child'), (td) => td.textContent!.trim()),
+    ).toEqual(['Common', 'Rare', 'Regular', 'Foil']);
+  });
+  it('labels mana, months and sets and distinguishes missing copies', () => {
+    localStorage.setItem(
+      'pref.guest.display',
+      JSON.stringify({
+        insightViews: {
+          manaCurve: 'table',
+          cardsAdded: 'table',
+          sets: 'table',
+          mostValuable: 'table',
+        },
+      }),
+    );
+    render([
+      chart('Mana curve', ['1', '2']),
+      chart('Acquisitions', [new Date().toISOString().slice(0, 7)]),
+      chart('Sets', ['MAR', 'ABC']),
+      chart('Most valuable'),
+    ]);
+    expect(
+      Array.from(el().querySelectorAll('thead th:first-child'), (th) =>
+        th.textContent!.trim(),
+      ).sort(),
+    ).toEqual(['Card', 'Mana value', 'Month', 'Set']);
+    expect(el().querySelector('[aria-label="Mana value 1, 2 cards, 50%"]')).toBeTruthy();
+    expect(
+      el().querySelector('table[aria-label="Most valuable"] tbody td:nth-child(2)')!.textContent,
+    ).toBe('\u2014');
+  });
+  it('compensates for the shift of a focused view button when a table replaces a chart', () => {
+    render([chart('Types')]);
+    el().classList.add('detail-shell');
+    const scroll: jasmine.Spy = spyOn(el(), 'scrollBy');
+    trigger().click();
+    const button = trigger();
+    spyOn(button, 'getBoundingClientRect').and.returnValues(
+      new DOMRect(0, 160),
+      new DOMRect(0, 130),
+    );
+    options()[1].click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(button);
+    expect(scroll).toHaveBeenCalledWith({ top: -30, behavior: 'instant' });
+  });
+  it('changes view even with no active element', () => {
+    render([chart('Types')]);
+    spyOnProperty(document, 'activeElement', 'get').and.returnValue(null);
+    fixture.componentInstance.changeView('types', 'table');
+    fixture.detectChanges();
+    expect(el().querySelector('table')).toBeTruthy();
+  });
+  it('keeps inside presses open, ignores outside presses while closed and restores focus without scrolling', () => {
+    render([chart('Types')]);
+    const press = (e: Element) =>
+      e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const remove = spyOn(document, 'removeEventListener').and.callThrough();
+    press(document.body);
+    expect(remove.calls.allArgs().some(([type]) => type === 'scroll')).toBeFalse();
+    const focus = spyOn(trigger(), 'focus').and.callThrough();
+    trigger().click();
+    press(options()[0]);
+    press(trigger().firstElementChild!);
+    fixture.detectChanges();
+    expect(options().length).toBe(2);
+    trigger().click();
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement).toBe(trigger());
+  });
+  it('fits above the bottom trigger then follows it down from the top on scroll', () => {
+    render([chart('Types')]);
+
+    const rect = spyOn(trigger(), 'getBoundingClientRect').and.returnValue(
+      new DOMRect(innerWidth - 150, innerHeight - 48, 120, 36),
+    );
+    trigger().click();
+    const menu = options()[0].parentElement!;
+    expect(menu.offsetLeft + menu.offsetWidth).toBe(innerWidth - 30);
+    expect(menu.offsetTop + menu.offsetHeight).toBe(innerHeight - 52);
+    expect(menu.style.transformOrigin).toBe('right bottom');
+    expect(menu.style.maxWidth).toBe(innerWidth - 16 + 'px');
+    expect(menu.style.maxHeight).toBe(menu.offsetHeight + 'px');
+    rect.and.returnValue(new DOMRect(0, 20, 60, 36));
+    el().dispatchEvent(new Event('scroll'));
+    expect(menu.offsetLeft).toBe(8);
+    expect(menu.offsetTop).toBe(60);
+    expect(menu.style.maxHeight).toBe(innerHeight - 68 + 'px');
+    expect(menu.style.transformOrigin).toBe('right top');
+    trigger().click();
+    fixture.detectChanges();
+    window.dispatchEvent(new Event('resize'));
+    expect(options().length).toBe(0);
+  });
   it('names the gains and losses view and omits copies only for changes', () => {
     render([chart('Movers since added')]);
     expect(trigger().innerText.trim()).toBe('Gains and losses');
@@ -148,22 +294,26 @@ describe('CollectionInsightsComponent', () => {
     filters.toggleColor('U');
     filters.colorMode = 'exactly';
     fixture.componentRef.setInput('actions', { filters, changed: jasmine.createSpy() });
-    render([
-      { ...chart('Color identity', ['U', 'G']), buckets: chart('Colors', ['U', 'G']).points },
-    ]);
+    render(
+      [{ ...chart('Color identity', ['U', 'G']), buckets: chart('Colors', ['U', 'G']).points }],
+      10,
+    );
     trigger().click();
     fixture.detectChanges();
     options()[1].click();
     fixture.detectChanges();
     const rows = el().querySelectorAll<HTMLElement>('tbody tr');
+    const marks = el().querySelectorAll<HTMLElement>('tbody td:first-child [tabindex]');
     expect(rows.length).toBe(7);
+    expect(el().querySelector('th')!.textContent).toBe('Color');
     expect(rows[1].querySelector('.ms.ms-cost.ms-u[aria-hidden=true]')).toBeTruthy();
     expect(el().querySelectorAll('tbody [tabindex="0"]').length).toBe(1);
-    expect(rows[1].getAttribute('aria-label')).toBe('Blue, 2, 50%');
-    expect(rows[1].getAttribute('aria-pressed')).toBe('true');
-    rows[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
-    expect(document.activeElement).toBe(rows[1]);
-    rows[1].click();
+    expect(rows[1].lastElementChild!.textContent).toBe('50%');
+    expect(marks[1].getAttribute('aria-label')).toBe('Blue, 2, 50%');
+    expect(marks[1].getAttribute('aria-pressed')).toBe('true');
+    marks[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(document.activeElement).toBe(marks[1]);
+    marks[1].click();
     expect(filters.colors.size).toBe(0);
   });
 
@@ -181,7 +331,7 @@ describe('CollectionInsightsComponent', () => {
     render([chart('Sets', ['MAR', 'B'])]);
     const row = el().querySelector('tbody tr')!;
     expect(row.firstElementChild!.textContent!.trim()).toBe('March');
-    expect(row.getAttribute('aria-label')).toBe('March, 2, 50%');
+    expect(row.querySelector('[tabindex]')?.getAttribute('aria-label')).toBe('March, 2, 50%');
   });
   it('opens the selected card from the value table and hides all amounts on request', () => {
     localStorage.setItem(
@@ -206,10 +356,11 @@ describe('CollectionInsightsComponent', () => {
       'Value',
     ]);
     expect(row.lastElementChild!.textContent).toBe('$2,063.32');
-    row.click();
+    const mark = row.querySelector<HTMLElement>('[tabindex]')!;
+    mark.click();
     expect(lookup).toHaveBeenCalledWith(
       jasmine.objectContaining({ oracleId: 'card' }),
-      row,
+      mark,
       'Most valuable',
     );
     const prefs = TestBed.inject(UiPreferencesService);
@@ -854,5 +1005,32 @@ describe('Collection chart interactions', () => {
     draw('Colors', 'Blue', {}, f).first.click();
     expect(f.colors.size).toBe(0);
     expect(f.colorMode).toBe('includes');
+  });
+});
+
+describe('Set table outside the binder', () => {
+  it('uses the code without a catalog', () => {
+    TestBed.configureTestingModule({
+      imports: [CollectionInsightsComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    localStorage.setItem('pref.guest.display', JSON.stringify({ insightViews: { sets: 'table' } }));
+    try {
+      const f = TestBed.createComponent(CollectionInsightsComponent);
+      f.componentRef.setInput('summary', [
+        {
+          title: 'Sets',
+          points: [
+            { label: 'MAR', value: 2 },
+            { label: 'ABC', value: 1 },
+          ],
+        },
+      ]);
+      f.componentRef.setInput('copies', 3);
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('tbody td').textContent.trim()).toBe('MAR');
+    } finally {
+      localStorage.removeItem('pref.guest.display');
+    }
   });
 });

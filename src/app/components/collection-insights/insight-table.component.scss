@@ -4,6 +4,10 @@
 }
 table {
   width: 100%;
+  max-width: 26rem;
+  &.money {
+    max-width: 34rem;
+  }
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
@@ -26,18 +30,30 @@ td {
     white-space: nowrap;
   }
 }
+@container figures (width >= 17em) {
+  table {
+    table-layout: fixed;
+  }
+  th:not(:first-child) {
+    width: calc(4rem * var(--text-scale, 1));
+  }
+  .money th:last-child {
+    width: calc(6rem * var(--text-scale, 1));
+  }
+}
 tbody tr {
+  position: relative;
   height: var(--ctl-h);
-  &.chart-action {
+  &:has(.chart-action) {
     cursor: pointer;
     @include can-hover {
-      &:hover:not(.chart-selected) {
+      &:hover:not(:has(.chart-selected)) {
         background: var(--ctl-hover);
       }
     }
   }
-  &.chart-selected,
-  &:focus-visible {
+  &:has(.chart-selected),
+  &:has(:focus-visible) {
     outline: 2px solid var(--accent-text);
     outline-offset: -2px;
     background: var(--accent-tint);
@@ -45,11 +61,22 @@ tbody tr {
       outline-color: Highlight;
     }
   }
-  &:focus-visible {
+  &:has(:focus-visible) {
     outline-color: var(--focus);
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
   }
 }
 
+td [tabindex] {
+  outline: none;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+}
 td:first-child {
   overflow-wrap: anywhere;
   i,
