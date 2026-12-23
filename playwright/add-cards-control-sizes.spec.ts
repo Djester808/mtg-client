@@ -93,6 +93,7 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
       }
       await expect(chips.first()).toBeVisible();
     }
+    const ratios = new Map<number, number>();
     await reveal();
     if (host === 'add') {
       await advance(page);
@@ -129,6 +130,8 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
             const b = e.getBoundingClientRect(),
               i = e.querySelector('.ms')!.getBoundingClientRect();
             return {
+              font: parseFloat(getComputedStyle(e.querySelector('.ms')!).fontSize),
+              ratio: i.width / b.width,
               x: b.x,
               y: b.y,
               w: b.width,
@@ -140,6 +143,16 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
         );
         // The desktop deck menu only lists colours present in this deck.
         expect(boxes.length).toBe(host === 'deck' && width >= 640 ? 2 : 7);
+        if (host !== 'binder') {
+          if (scale === 1) {
+            ratios.set(width, boxes[0].ratio);
+            if (width < 640) expect.soft(boxes[0].font, where).toBe(17);
+          }
+          if (scale === 2 && width >= 640)
+            expect.soft(boxes[0].ratio, where).toBeCloseTo(ratios.get(width)!, 2);
+        }
+        if (host === 'add' && width >= 640)
+          await noCutText(page, panel + ' .set-trigger', { where });
         expect
           .soft(
             boxes.every(
@@ -164,7 +177,7 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
   });
 }
 
-for (const host of ['rows', 'tile', 'sheet', 'modal', 'commander', 'mana', 'suggestions']) {
+for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana', 'suggestions']) {
   test(host + ' uses control height and shows whole printing', async ({ page, context }, info) => {
     test.skip(host === 'sheet' && !info.project.use.hasTouch);
     const build = host === 'tile' || host === 'sheet';
@@ -201,7 +214,8 @@ for (const host of ['rows', 'tile', 'sheet', 'modal', 'commander', 'mana', 'sugg
       }),
     );
     if (host === 'commander') await page.route('**/api/collections/owned', (r) => r.abort());
-    if (host === 'rows')
+    const rows = host === 'rows' || host === 'fit';
+    if (rows)
       await page.route('**/api/collections/owned', (r) =>
         r.fulfill({ json: [{ oracleId: ORACLE, quantity: 2, quantityFoil: 0 }] }),
       );
@@ -276,8 +290,41 @@ for (const host of ['rows', 'tile', 'sheet', 'modal', 'commander', 'mana', 'sugg
           scale === 2
         )
           await shot(page, 'picker', scope);
-        if (host === 'rows') {
+        if (rows || ['commander', 'mana', 'suggestions'].includes(host)) {
+          const whole =
+            host === 'mana'
+              ? '.mana-land-suggestion'
+              : host === 'suggestions'
+                ? '.sugg-card:has(.sugg-add-btn)'
+                : scope;
+          await expect(page.locator(whole).first()).toBeVisible();
+          const options = {
+            where,
+            skip: ['.result-name', '.mana-land-suggestion-name', '.sugg-card-name'],
+          };
+          await noOverlappingText(page, whole, options);
+          await noCutText(page, whole, options);
+        }
+        if (rows) {
           const row = page.locator(scope).first();
+          if (host === 'fit') {
+            const fit = row.locator('.fit-btn');
+            await expect(fit).toContainText('Fit?');
+            await expect(row.locator('app-count-tab')).toBeVisible();
+            expect
+              .soft((await fit.boundingBox())!.height, where)
+              .toBeGreaterThanOrEqual(target(width));
+            expect
+              .soft(
+                await fit.evaluate(
+                  (e) =>
+                    e.getBoundingClientRect().width -
+                    e.parentElement!.getBoundingClientRect().width,
+                ),
+                where,
+              )
+              .toBeLessThanOrEqual(0);
+          }
           const badge = row.locator('app-owned-card-badge');
           await expect(badge).toContainText('Owned across collections');
           const add = (await row.locator(button).boundingBox())!;
@@ -285,7 +332,18 @@ for (const host of ['rows', 'tile', 'sheet', 'modal', 'commander', 'mana', 'sugg
             .soft((await badge.boundingBox())!.y, where + ' badge')
             .toBeGreaterThanOrEqual(add.y + add.height);
           if (width === 375 && scale === 1) {
-            await expect(row.locator('.result-fit')).toHaveCount(0);
+            if (host === 'rows') await expect(row.locator('.result-fit')).toHaveCount(0);
+            else {
+              const fit = (await row.locator('.fit-btn').boundingBox())!;
+              const owned = (await badge.boundingBox())!;
+              expect.soft(fit.y + fit.height / 2, where).toBeCloseTo(owned.y + owned.height / 2, 0);
+            }
+            expect
+              .soft((await row.locator('.result-info').boundingBox())!.y, where)
+              .toBeLessThan(add.y + add.height);
+            expect
+              .soft((await row.locator('.remove-deck-btn').boundingBox())!.y, where)
+              .toBeCloseTo(add.y, 0);
             const pick = (await row.locator('.asm-btn').boundingBox())!;
             expect
               .soft(add.y + add.height / 2, where + ' centre')
@@ -301,7 +359,9 @@ for (const host of ['rows', 'tile', 'sheet', 'modal', 'commander', 'mana', 'sugg
         }
         const actions = page.locator(
           selector +
-            (['rows', 'tile', 'sheet'].includes(host) ? ', ' + scope + ' .remove-deck-btn' : ''),
+            (['fit', 'rows', 'tile', 'sheet'].includes(host)
+              ? ', ' + scope + ' .remove-deck-btn'
+              : ''),
         );
         const sizes = await actions.evaluateAll((els) =>
           els.map((e) => {
@@ -310,14 +370,14 @@ for (const host of ['rows', 'tile', 'sheet', 'modal', 'commander', 'mana', 'sugg
           }),
         );
         expect(sizes.length).toBeGreaterThanOrEqual(
-          ['rows', 'tile', 'sheet'].includes(host) ? 2 : 1,
+          ['fit', 'rows', 'tile', 'sheet'].includes(host) ? 2 : 1,
         );
         const h = host === 'modal' ? 44 : target(width);
         for (const [w, height] of sizes) {
           expect.soft(height, where).toBe(h);
           if (!['modal', 'commander'].includes(host)) expect.soft(w, where).toBe(h);
         }
-        if (['tile', 'rows', 'sheet'].includes(host)) {
+        if (['fit', 'tile', 'rows', 'sheet'].includes(host)) {
           const picker = scope + ' .result-set-menu';
 
           const label = page.locator(picker + ' .asm-label').first();

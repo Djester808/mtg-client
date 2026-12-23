@@ -2589,13 +2589,15 @@ app-card-search-panel,
 
   .result-fit {
     flex-shrink: 0;
-    width: 54px;
+    min-width: 54px;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
   .fit-btn {
+    min-height: var(--ctl-h);
+    white-space: nowrap;
     background: rgba(129, 140, 248, 0.1);
     border: 1px solid rgba(129, 140, 248, 0.25);
     border-radius: 5px;
@@ -6860,6 +6862,15 @@ app-collection-detail .card-tile {
   // Keep the name and controls together when they fit. Wrap before crushing the picker.
   app-card-search-panel .result-row-main {
     gap: var(--space-2) 6px;
+
+    // Keep printing and quantity controls together. Fit shares the ownership line.
+    > .result-fit {
+      order: 2;
+    }
+
+    > .result-fit + app-owned-card-badge {
+      flex: 1 1 66%;
+    }
   }
 
   app-card-search-panel .result-info {

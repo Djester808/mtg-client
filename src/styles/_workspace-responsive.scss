@@ -731,8 +731,8 @@
     }
   }
 
-  // Let Add cards use a second line for the set, including at the phone boundary.
-  @include upto($bp-phone + 1px) {
+  // A desktop Add Cards drawer can be just as narrow as the phone panel.
+  @container (max-width: #{$bp-phone}) {
     app-card-search-panel app-filter-facets .fx-last {
       flex-direction: column;
 
