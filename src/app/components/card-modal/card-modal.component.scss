@@ -401,15 +401,19 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 
       // Here the bar can be wide enough for all three on one row, which would put the chip
       // (ordered last) past the close button. A full-width break holds it on its own row.
+      .modal-drag {
+        row-gap: 0;
+      }
+
       .modal-drag::after {
         content: '';
         order: 1;
         flex-basis: 100%;
-        margin-top: -8px;
       }
 
       .modal-drag .modal-added-chip {
         order: 2;
+        margin-top: 8px;
       }
     }
 

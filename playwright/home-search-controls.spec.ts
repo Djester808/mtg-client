@@ -25,6 +25,12 @@ const FLAGS = ['Match case', 'Match whole word', 'Use regular expression'];
 const WIDTHS = [344, 375, 639, 640, 667, 744, 1024];
 
 test.beforeEach(async ({ page, context }) => {
+  const sets = Array.from({ length: 12 }, (_, i) => ({
+    code: 'ABCDE'.slice(0, 2 + (i % 3)) + String.fromCharCode(65 + i),
+    name: 'The Lost Caverns of Ixalan Commander ' + i,
+    cardCount: 1234 - i * 100,
+  }));
+  await page.route('**/api/cards/sets', (route) => route.fulfill({ json: sets }));
   await fonts(page, 'dejavu');
   await openRoute(page, context, home);
 });
@@ -195,13 +201,6 @@ test('forced colours draw a flag that is on differently from one that is off', a
 });
 
 test('All Sets stays inside the phone and its search shell', async ({ page }) => {
-  const sets = Array.from({ length: 12 }, (_, i) => ({
-    code: 'TST' + i,
-    name: 'The Lost Caverns of Ixalan Commander ' + i,
-    cardCount: 1234,
-  }));
-  await page.route('**/api/cards/sets', (route) => route.fulfill({ json: sets }));
-  // Let the debounced set request run on the fixture clock.
   await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
   await sweep(page, {
     height: 667,
@@ -211,7 +210,7 @@ test('All Sets stays inside the phone and its search shell', async ({ page }) =>
       const trigger = page.locator('.set-trigger');
       await trigger.click();
       const menu = page.locator('.set-dropdown');
-      await expect(menu.locator('.set-option')).toHaveCount(sets.length);
+      await expect(menu.locator('.set-option')).toHaveCount(12);
       await capture(page, 'all-sets-' + where);
       if (scale === 2) {
         const first = menu.locator('.set-option').first();
@@ -235,7 +234,40 @@ test('All Sets stays inside the phone and its search shell', async ({ page }) =>
         ];
       });
       expect.soft(Math.min(...bounds), where).toBeGreaterThanOrEqual(0);
+
+      for (const selected of [false, true]) {
+        if (selected) {
+          await menu.locator('.set-option').first().click();
+          await trigger.click();
+          await expect(menu.locator('.set-option')).toHaveCount(12);
+          await capture(page, 'selected-' + where);
+        }
+        const rect = (await menu.boundingBox())!;
+        const button = (await trigger.boundingBox())!;
+        expect.soft(rect.y - button.y - button.height, where).toBeCloseTo(6, 0);
+        const shell = (await page.locator('.search-shell').boundingBox())!;
+        expect
+          .soft(rect.y + rect.height, where)
+          .toBeLessThanOrEqual(Math.min(shell.y + shell.height, 667));
+        expect.soft(rect.x, where).toBeGreaterThanOrEqual(shell.x);
+        expect.soft(rect.x + rect.width, where).toBeLessThanOrEqual(shell.x + shell.width);
+        expect
+          .soft(
+            await menu.locator('.set-list').evaluate((el) => el.scrollWidth - el.clientWidth),
+            where,
+          )
+          .toBe(0);
+        const visible = await menu.locator('.set-list').evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return Array.from(el.querySelectorAll('.set-option')).filter((item) => {
+            const b = item.getBoundingClientRect();
+            return b.top >= r.top && b.bottom <= r.bottom;
+          }).length;
+        });
+        expect.soft(visible, where).toBeGreaterThanOrEqual(3);
+      }
       await trigger.click();
+      await page.locator('.set-clear-btn').click();
     },
   });
 });

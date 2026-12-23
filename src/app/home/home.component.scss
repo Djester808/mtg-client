@@ -626,20 +626,61 @@ app-search-clear {
 }
 
 @include upto($bp-phone) {
-  // Anchor to the whole row, since the trigger can land anywhere along it.
-  .filter-row {
-    position: relative;
+  // Clear can wrap onto another line. Keep the list relative to the trigger.
+  .set-dropdown-wrap {
+    width: 100%;
+    justify-content: center;
   }
 
-  .set-dropdown-wrap {
-    position: static;
+  .set-trigger {
+    min-width: min(180px, 100%);
+  }
+
+  .set-trigger-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
   }
 
   .set-dropdown {
     right: 0;
     margin-inline: auto;
     width: min(100%, 360px);
-    max-height: 36dvh;
+  }
+
+  // At large text even three wrapped rows need most of the shell. Keep the
+  // trigger above the list and let the list scroll in the remaining space.
+  .search-shell {
+    position: relative;
+  }
+
+  html[data-large-text] :host .set-dropdown-wrap:has(.set-dropdown) {
+    position: absolute;
+    inset: 0;
+    padding: 8px;
+    width: auto;
+    z-index: layers.$z-popover;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: 6px;
+    background: var(--bg-void);
+
+    .set-trigger {
+      justify-self: center;
+      max-width: 100%;
+    }
+
+    .set-dropdown {
+      position: static;
+      grid-column: 1 / -1;
+      align-self: start;
+      max-height: 100%;
+    }
+
+    .set-list {
+      max-height: none;
+    }
   }
 
   .set-opt-code,
@@ -658,6 +699,7 @@ app-search-clear {
 
   html[data-large-text] :host .set-option {
     display: grid;
+    line-height: 1.2;
     grid-template-columns: minmax(0, 1fr) auto;
 
     .set-opt-name {
