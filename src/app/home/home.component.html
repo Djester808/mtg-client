@@ -142,7 +142,7 @@
               <span class="set-opt-count">{{ s.cardCount }}</span>
             </div>
             <div class="set-no-results" *ngIf="filteredSets.length === 0">
-              No sets match "{{ setQuery }}"
+              {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
             </div>
           </div>
         </div>

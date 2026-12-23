@@ -52,6 +52,7 @@ button {
   @include ctl-button;
 }
 .community-open {
+  color: var(--accent-text);
   justify-content: flex-start;
   margin-top: 12px;
 }

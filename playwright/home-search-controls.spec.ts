@@ -25,6 +25,12 @@ const FLAGS = ['Match case', 'Match whole word', 'Use regular expression'];
 const WIDTHS = [344, 375, 639, 640, 667, 744, 1024];
 
 test.beforeEach(async ({ page, context }) => {
+  const sets = Array.from({ length: 12 }, (_, i) => ({
+    code: 'ABCDE'.slice(0, 2 + (i % 3)) + String.fromCharCode(65 + i),
+    name: 'The Lost Caverns of Ixalan Commander ' + i,
+    cardCount: 1234 - i * 100,
+  }));
+  await page.route('**/api/cards/sets', (route) => route.fulfill({ json: sets }));
   await fonts(page, 'dejavu');
   await openRoute(page, context, home);
 });
@@ -192,4 +198,115 @@ test('forced colours draw a flag that is on differently from one that is off', a
   await flag.click();
   await expect(flag).toHaveAttribute('aria-pressed', 'true');
   expect(await draw(), 'on looks like off in forced colours').not.toBe(off);
+});
+
+test('All Sets stays inside the phone and its search shell', async ({ page }) => {
+  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+  await sweep(page, {
+    height: 667,
+    widths: [320, 375],
+    scales: [1, 2],
+    each: async ({ where, scale }) => {
+      const trigger = page.locator('.set-trigger');
+      await trigger.click();
+      const menu = page.locator('.set-dropdown');
+      await expect(menu.locator('.set-option')).toHaveCount(12);
+      await capture(page, 'all-sets-' + where);
+      if (scale === 2) {
+        const first = menu.locator('.set-option').first();
+        const name = (await first.locator('.set-opt-name').boundingBox())!;
+        const code = (await first.locator('.set-opt-code').boundingBox())!;
+        expect.soft(name.y + name.height, where).toBeLessThanOrEqual(code.y);
+      }
+      const bounds = await menu.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const shell = el.closest('.search-shell')!.getBoundingClientRect();
+        return [
+          box.left - Math.max(0, shell.left),
+          Math.min(innerWidth, shell.right) - box.right,
+          box.top - Math.max(0, shell.top),
+          Math.min(innerHeight, shell.bottom) - box.bottom,
+          el.clientWidth - el.scrollWidth,
+          ...Array.from(
+            el.querySelectorAll('.set-list, .set-opt-name'),
+            (item) => item.clientWidth - item.scrollWidth,
+          ),
+        ];
+      });
+      expect.soft(Math.min(...bounds), where).toBeGreaterThanOrEqual(0);
+
+      for (const selected of [false, true]) {
+        if (selected) {
+          await menu.locator('.set-option').first().click();
+          await trigger.click();
+          await expect(menu.locator('.set-option')).toHaveCount(12);
+          await capture(page, 'selected-' + where);
+        }
+        const rect = (await menu.boundingBox())!;
+        const button = (await trigger.boundingBox())!;
+        expect.soft(rect.y - button.y - button.height, where).toBeCloseTo(6, 0);
+        const shell = (await page.locator('.search-shell').boundingBox())!;
+        expect
+          .soft(rect.y + rect.height, where)
+          .toBeLessThanOrEqual(Math.min(shell.y + shell.height, 667));
+        expect.soft(rect.x, where).toBeGreaterThanOrEqual(shell.x);
+        expect.soft(rect.x + rect.width, where).toBeLessThanOrEqual(shell.x + shell.width);
+        expect
+          .soft(
+            await menu.locator('.set-list').evaluate((el) => el.scrollWidth - el.clientWidth),
+            where,
+          )
+          .toBe(0);
+        const visible = await menu.locator('.set-list').evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return Array.from(el.querySelectorAll('.set-option')).filter((item) => {
+            const b = item.getBoundingClientRect();
+            return b.top >= r.top && b.bottom <= r.bottom;
+          }).length;
+        });
+        expect.soft(visible, where).toBeGreaterThanOrEqual(3);
+
+        // Codes of 3 to 5 letters share one column: every name starts at the same x.
+        const names = await menu
+          .locator('.set-opt-name')
+          .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().x)));
+        expect.soft(new Set(names).size, where + ' name starts ' + names.join()).toBe(1);
+        expect
+          .soft(
+            await menu
+              .locator('.set-opt-code')
+              .evaluateAll((els) => Math.max(...els.map((el) => el.scrollWidth - el.clientWidth))),
+            where,
+          )
+          .toBeLessThanOrEqual(0);
+
+        if (selected && scale === 2) {
+          const lines = await trigger.evaluate((el) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            const rects: DOMRect[] = [];
+            while (walker.nextNode()) {
+              // Text clipped away for a screen reader draws no line.
+              if (getComputedStyle(walker.currentNode.parentElement!).clipPath !== 'none') continue;
+              const range = document.createRange();
+              range.selectNodeContents(walker.currentNode);
+              rects.push(...Array.from(range.getClientRects()).filter((r) => r.width > 1));
+            }
+            let count = 0;
+            let bottom = -Infinity;
+            for (const r of rects.sort((a, b) => a.top - b.top)) {
+              if (r.top + r.height / 2 > bottom) count++;
+              bottom = Math.max(bottom, r.bottom);
+            }
+            return count;
+          });
+          expect.soft(lines, where + ' trigger lines').toBeLessThanOrEqual(3);
+          await expect
+            .soft(trigger, where)
+            .toHaveAccessibleName(/The Lost Caverns of Ixalan Commander 0/);
+        }
+      }
+      await trigger.click();
+      await page.locator('.set-clear-btn').click();
+    },
+  });
 });

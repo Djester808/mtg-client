@@ -1,3 +1,4 @@
+import { capture } from './support/kit';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openFirstCard } from './support/open-card-modal';
 import { setLook } from './support/look';
@@ -364,3 +365,53 @@ test.describe('card modal compact title bar in the desktop window', () => {
       await expect(page.locator('.modal-drag')).toBeInViewport();
     });
 });
+
+for (const added of [true, false]) {
+  test('bar spacing ' + (added ? 'with' : 'without') + ' chip', async ({ page, context }) => {
+    await openFirstCard(page, context, 'collection', undefined, (row) => ({
+      ...row,
+      addedAt: added ? row['addedAt'] : null,
+      cardDetails: { ...row.cardDetails, legalities: { commander: 'legal', modern: 'not_legal' } },
+    }));
+    const drag = page.locator('.modal-drag');
+    const chip = drag.locator('.modal-added-chip');
+    await expect(chip).toHaveCount(added ? 1 : 0);
+    for (const width of [667, 800])
+      for (const scale of [1.6, 2]) {
+        await page.setViewportSize({ width, height: width === 667 ? 375 : 600 });
+        await look(page, scale);
+        await settleAnimations(page);
+        const label = [width, scale, added ? 'added' : 'bare'].join('-');
+        await capture(page, label);
+        const outer = await box(drag);
+        // At 200% the name can be taller than the mouse controls.
+        const actions = await box(drag.locator('.modal-title-actions'));
+        const name = await box(drag.locator('.modal-drag-name'));
+        const row = {
+          top: Math.min(actions.top, name.top),
+          bottom: Math.max(actions.bottom, name.bottom),
+        };
+        const last = added ? await box(chip) : row;
+        expect
+          .soft(row.top - outer.top, label)
+          .toBeCloseTo(
+            outer.bottom -
+              last.bottom -
+              parseFloat(await drag.evaluate((el) => getComputedStyle(el).borderBottomWidth)),
+            0,
+          );
+        if (added) expect.soft(last.top - row.bottom, label).toBe(8);
+      }
+    if (added) {
+      await look(page, 1);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect(page.locator('.legal-chip.is-legal')).toHaveCount(1);
+      const illegal = page.locator('.legal-chip.is-not-legal').first();
+      await illegal.scrollIntoViewIfNeeded();
+      expect((await box(illegal)).top).toBe((await box(page.locator('.legal-chip.is-legal'))).top);
+      await capture(page, 'legal-pair');
+      await page.emulateMedia({ forcedColors: 'active' });
+      await capture(page, 'forced-card');
+    }
+  });
+}

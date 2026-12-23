@@ -177,6 +177,18 @@
     border-radius: var(--ctl-radius);
   }
 
+  // The field has its own focus ring and controls over its fill. Keep the
+  // system field colours in forced colours and mark the open edge instead.
+  app-binder-search input[aria-expanded='true'] {
+    background-color: var(--accent-20) !important;
+    border-color: var(--accent) !important;
+    box-shadow: inset 0 0 0 2px var(--accent);
+
+    @media (forced-colors: active) {
+      border: 2px solid Highlight !important;
+    }
+  }
+
   button:is([aria-expanded='true'], [aria-pressed='true']) {
     --open-tint: var(--accent-20);
     --open-edge: var(--accent);
