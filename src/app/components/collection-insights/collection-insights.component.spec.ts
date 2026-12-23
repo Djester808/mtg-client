@@ -50,7 +50,7 @@ describe('CollectionInsightsComponent', () => {
 
   it('uses only the server summary and renders a single empty state', () => {
     fixture.componentRef.setInput('collectionId', 'id');
-    for (const summary of [null, [], [{}], [chart('Mana curve', [])]]) {
+    for (const summary of [null, [], [{}], [chart('Mana curve', [])], [chart('Types')]]) {
       render(summary, 0);
       expect(titles()).toEqual([]);
       expect(el().querySelectorAll('[role=status]').length).toBe(1);
@@ -58,6 +58,23 @@ describe('CollectionInsightsComponent', () => {
         'Insights appear once cards are added.',
       );
     }
+  });
+
+  it('keeps an empty money chart beside an empty breakdown', () => {
+    render([chart('Types', []), { title: 'Most valuable' }]);
+    expect(titles()).toEqual(['Types', 'Most valuable']);
+    expect(el().textContent).toContain('No priced cards yet.');
+    expect(el().querySelector('[role=status]')).toBeNull();
+  });
+
+  it('shows the populated breakdown when another section has neither points nor buckets', () => {
+    render([
+      { title: 'Types' },
+      { title: 'Color identity', buckets: chart('Colors', ['G', 'B']).points },
+    ]);
+    expect(titles()).toEqual(['Colors', 'Types']);
+    expect(el().querySelector('.pc-wrap')?.textContent).toMatch(/4\s*cards/);
+    expect(el().querySelector('[role=status]')).toBeNull();
   });
 
   it('says a populated binder has no summary, and still charts its value over time', () => {
@@ -145,12 +162,142 @@ describe('CollectionInsightsComponent', () => {
     expect(titles().length).toBe(8);
   });
 
-  it('never leaks amounts or names from money sections when hidden, even without a money flag', () => {
-    const prefs = TestBed.inject(UiPreferencesService);
-    prefs.state.set({ ...prefs.state(), hideCollectionValue: true });
-    render([chart('Most valuable', ['Secret']), chart('Movers since added', ['Secret'])], 2);
-    expect(el().textContent).not.toContain('Secret');
-    expect(el().textContent).not.toContain('$');
-    expect(titles()).toEqual(['Movers since added', 'Most valuable']);
+  it('lists five cards in server order, keeps whole prices and replaces missing or broken art', () => {
+    const points = Array.from({ length: 6 }, (_, i) => ({
+      label: 'Card ' + i,
+      value: 10 - i,
+      copies: [2, 1, undefined, 3, 4, 5][i],
+      artUri: i === 3 ? undefined : '/assets/card-' + i + '.jpg',
+    }));
+    render([{ title: 'Most valuable', points }]);
+    const list = el().querySelector('app-top-cards ol')!;
+    const items = Array.from(list.querySelectorAll('li'));
+    expect(items.map((item) => item.querySelector('strong')!.textContent)).toEqual([
+      'Card 0',
+      'Card 1',
+      'Card 2',
+      'Card 3',
+      'Card 4',
+    ]);
+    expect(items.map((item) => item.querySelector('.price')!.textContent!.trim())).toEqual([
+      '$10.00 · 2 copies',
+      '$9.00 · 1 copy',
+      '$8.00',
+      '$7.00 · 3 copies',
+      '$6.00 · 4 copies',
+    ]);
+    expect(list.querySelector('[tabindex], button, a, [role=tooltip]')).toBeNull();
+    expect(items[3].querySelector('.bi-image')).not.toBeNull();
+    const image = items[0].querySelector('img')!;
+    expect(image.getAttribute('src')).toBe(points[0].artUri!);
+    expect(image.getAttribute('alt')).toBe('');
+    expect(image.loading).toBe('lazy');
+    image.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(items[0].querySelector('img')).toBeNull();
+    expect(items[0].querySelector('.bi-image')).not.toBeNull();
   });
+
+  it('draws gains and losses without points and closes the signed copy tooltip on Escape', () => {
+    const data = {
+      title: 'Movers since added',
+      gains: [{ label: 'Island', value: 3, copies: 1 }],
+      losses: [{ label: 'Swamp', value: -6 }],
+    };
+    render([data]);
+    const row = el().querySelector<HTMLElement>('app-movers-list [role=img]')!;
+    const name = 'Island, +$3.00, 1 copy';
+    expect(row.getAttribute('aria-label')).toBe(name);
+    row.focus();
+    fixture.detectChanges();
+    expect(el().querySelector('[role=tooltip]')?.textContent).toBe(name);
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(el().querySelector('[role=tooltip]')).toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('shows both empty cards even when they are the entire summary', () => {
+    render([{ title: 'Movers since added' }, chart('Most valuable', [])]);
+    expect(titles()).toEqual(['Movers since added', 'Most valuable']);
+    expect(el().textContent).toContain('No price changes since you added these cards.');
+    expect(el().textContent).toContain('No priced cards yet.');
+    expect(el().querySelector('[role=status]')).toBeNull();
+  });
+
+  it('can show value before any inputs arrive, with no heading to focus', () => {
+    fixture.detectChanges();
+    expect(() => fixture.componentInstance.showValue()).not.toThrow();
+    expect(el().querySelector('article')).toBeNull();
+    expect(el().querySelector('[role=status]')?.textContent?.trim()).toBe(
+      'No collection insights available.',
+    );
+  });
+
+  for (const [scenario, id, money, expanded, heading] of [
+    ['a wishlist with only folded movers', null, 'Movers since added', true, 'Movers since added'],
+    ['a collection with folded movers', 'id', 'Movers since added', false, 'Value over time'],
+    ['a wishlist with a primary money card', null, 'Most valuable', false, 'Most valuable'],
+  ] as const) {
+    it('shows value and focuses the first money heading on a phone for ' + scenario, () => {
+      phone.set(true);
+      const prefs = TestBed.inject(UiPreferencesService);
+      prefs.state.set({ ...prefs.state(), hideCollectionValue: true });
+      const key = 'collection.insights.showAll';
+      localStorage.setItem(key, 'false');
+      fixture.componentRef.setInput('collectionId', id);
+      render([chart('Mana curve', ['1', '2']), chart('Types'), chart(money)]);
+      const toggle = () => el().querySelector('button[aria-expanded]')!;
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      expect(titles()).toEqual(['Mana curve']);
+
+      const show = el().querySelector<HTMLButtonElement>('.hidden-value button')!;
+      show.focus();
+      show.click();
+      fixture.detectChanges();
+      if (id) http.expectOne((r) => r.url.includes('value-history')).flush([]);
+      expect(toggle().getAttribute('aria-expanded')).toBe(String(expanded));
+      expect(titles().includes('Types')).toBe(expanded);
+      expect(el().querySelector('h3[tabindex="-1"]')?.textContent).toBe(heading);
+      expect(document.activeElement).toBe(el().querySelector('h3[tabindex="-1"]'));
+      expect(localStorage.getItem(key)).toBe('false');
+    });
+  }
+
+  for (const id of ['id', null]) {
+    it(
+      'hides unflagged money and restores focus to the first money heading for ' +
+        (id ?? 'wishlist'),
+      () => {
+        const prefs = TestBed.inject(UiPreferencesService);
+        prefs.state.set({ ...prefs.state(), hideCollectionValue: true });
+        const update = spyOn(prefs, 'update').and.callThrough();
+        fixture.componentRef.setInput('collectionId', id);
+        render(
+          [
+            chart('Most valuable', ['Secret']),
+            chart('Movers since added', ['Secret']),
+            chart('Types'),
+          ],
+          2,
+        );
+        http.expectNone((r) => r.url.includes('value-history'));
+        expect(el().textContent).not.toMatch(/Secret|\$/);
+        expect(titles()).toEqual(['Types']);
+        expect(el().textContent).not.toContain('Highlights');
+        const show = el().querySelector<HTMLButtonElement>('button')!;
+        expect(show.textContent?.trim()).toBe('Show value');
+        show.focus();
+        show.click();
+        fixture.detectChanges();
+        expect(update).toHaveBeenCalledOnceWith({ hideCollectionValue: false });
+        if (id) http.expectOne((r) => r.url.includes('value-history')).flush([]);
+        expect(document.activeElement).toBe(el().querySelector('h3'));
+        expect(document.activeElement?.textContent).toBe(
+          id ? 'Value over time' : 'Movers since added',
+        );
+        expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
+      },
+    );
+  }
 });

@@ -2,18 +2,15 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionValueChartComponent } from './collection-value-chart.component';
-import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { CollectionValuePointDto } from '../../models/collection.models';
 import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { formatDay } from '../../utils/price-chart';
 
 // The owner's value-over-time chart (MtgEngine#118). Only the network is faked: the real
-// CollectionApiService builds the request, the real preferences service decides visibility,
-// and the real price-history chart draws what comes back.
+// CollectionApiService builds the request and the real price-history chart draws what comes back.
 describe('CollectionValueChartComponent', () => {
   let fixture: ComponentFixture<CollectionValueChartComponent>;
   let http: HttpTestingController;
-  let preferences: UiPreferencesService;
 
   const url = '/api/collections/col-1/value-history';
   const rows: CollectionValuePointDto[] = [
@@ -36,8 +33,6 @@ describe('CollectionValueChartComponent', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
-    preferences = TestBed.inject(UiPreferencesService);
-    preferences.state.set({ ...preferences.state(), hideCollectionValue: false });
     fixture = TestBed.createComponent(CollectionValueChartComponent);
     fixture.componentRef.setInput('collectionId', 'col-1');
     fixture.detectChanges();
@@ -128,10 +123,15 @@ describe('CollectionValueChartComponent', () => {
     expect(el().querySelector('svg.chart-svg path')?.getAttribute('d')).toContain('L');
   });
 
-  it('asks for a full year from the 1Y button', () => {
+  it('includes the starting year only across a UTC year boundary', () => {
     expectDays(90).flush(rows);
     rangeButton('1Y').click();
-    expectDays(365).flush(rows);
+    expectDays(365).flush([
+      { ...rows[0], date: '2025-12-23T00:00:00Z' },
+      { ...rows[1], date: '2026-01-01T00:00:00Z' },
+    ]);
+    fixture.detectChanges();
+    expect(el().querySelector('.change')?.textContent?.trim()).toMatch(/since Dec 23, 2025$/);
   });
 
   it('ignores a slow answer for a range the owner already left', () => {
@@ -150,6 +150,7 @@ describe('CollectionValueChartComponent', () => {
     fixture.detectChanges();
     const date = formatDay(rows[0].date, true);
     expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$120.40');
+    expect(el().querySelector('.latest')?.textContent?.trim()).toBe('$120.40');
     const message = el().querySelector<HTMLElement>('.chart-empty')!;
     expect(message.textContent?.trim()).toBe(
       `Only ${date} is recorded in this range. The chart needs two days.`,
@@ -172,7 +173,10 @@ describe('CollectionValueChartComponent', () => {
     fixture.detectChanges();
 
     expect(el().querySelector('svg.chart-svg')).toBeNull();
-    expect(text()).toContain('No value recorded yet.');
+    expect(el().querySelector('.chart-empty')?.textContent?.trim()).toBe(
+      'No value recorded yet. The first day appears within a few hours.',
+    );
+    expect(el().querySelector('.latest')).toBeNull();
   });
 
   it('reports a failed load and retries it on request', () => {
@@ -191,15 +195,36 @@ describe('CollectionValueChartComponent', () => {
     expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
   });
 
-  it('shows no money while the owner hides collection value', () => {
-    expectDays(90).flush(rows);
-    preferences.state.set({ ...preferences.state(), hideCollectionValue: true });
-    fixture.detectChanges();
-
-    expect(text()).toContain('Show collection value to see this chart.');
-    expect(text()).not.toContain('$');
-    expect(el().querySelector('[role="radiogroup"]')).toBeNull();
-  });
+  for (const [count, first, last, total, direction, triangle, change] of [
+    [2, 812, 1148, '$1,148.00', 'Up', '▲', '$336.00'],
+    [3, 12.42, 12.41, '$12.41', 'Down', '▼', '$0.01'],
+    [3, 12.412, 12.414, '$12.41', '', '', 'No change'],
+    [90, 0.99, 1, '$1.00', 'Up', '▲', '$0.01'],
+  ] as const) {
+    it('compares the endpoints of ' + count + ' days: ' + direction + ' ' + change, () => {
+      expectDays(90).flush(
+        Array.from({ length: count }, (_, i) => ({
+          date: new Date(Date.UTC(2026, 8, 22 + i)).toISOString(),
+          valueUsd: i === 0 ? first : i === count - 1 ? last : 900,
+          pricedCopies: 3,
+        })),
+      );
+      fixture.detectChanges();
+      const latest = el().querySelector('.latest')!;
+      expect(latest.querySelector('.recorded-value')?.textContent).toBe(total);
+      const delta = latest.querySelector('.change')!;
+      expect(delta.querySelector('[aria-hidden=true]')?.textContent ?? '').toBe(triangle);
+      expect(delta.querySelector('.sr-only')?.textContent?.trim() ?? '').toBe(direction);
+      expect(
+        delta.textContent
+          ?.replace(/[▲▼]|Up|Down/g, '')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      ).toBe(change + ' since Sep 22');
+      expect(latest.lastElementChild?.textContent).toBe('includes cards you added');
+      expect(latest.textContent).not.toContain('Recorded');
+    });
+  }
 
   it('names each range button for a screen reader', () => {
     expectDays(90).flush(rows);
@@ -225,19 +250,26 @@ describe('CollectionValueChartComponent', () => {
   it('dims the old chart while a new range loads, and not once a loaded range is back', () => {
     expectDays(90).flush(rows);
     fixture.detectChanges();
-    const svg = (): Element | null => el().querySelector('svg.chart-svg');
-    expect(svg()?.classList.contains('is-loading')).toBeFalse();
-
+    const check = (change: string, opacity: string) => {
+      const latest = el().querySelector('.latest')!;
+      expect(getComputedStyle(latest).opacity).toBe(opacity);
+      expect(el().querySelector('svg.chart-svg')!.classList.contains('is-loading')).toBe(
+        opacity !== '1',
+      );
+      expect(latest.querySelector('.change')?.textContent?.trim()).toContain(change);
+    };
+    check('$11.20 since Dec 1', '1');
     rangeButton('30D').click();
     fixture.detectChanges();
-    expect(svg()?.classList.contains('is-loading')).toBeTrue();
-    expectDays(30).flush(rows);
+    check('$11.20 since Dec 1', '0.45');
+    expectDays(30).flush([{ ...rows[0], date: '2026-11-30', valueUsd: 140 }, rows[1]]);
     fixture.detectChanges();
-    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+    check('Down $8.40 since Nov 30', '1');
 
     rangeButton('90D').click();
     fixture.detectChanges();
-    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+    http.expectNone(url + '?days=90');
+    check('$11.20 since Dec 1', '1');
   });
 
   it('cancels a pending request when the chart is destroyed', () => {

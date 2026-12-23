@@ -25,7 +25,7 @@ describe('Insights presentation', () => {
       now,
     ).charts;
     expect(charts.map((c) => c.max)).toEqual([0.02, 0.73]);
-    expect(charts[0].points.map((p) => p.name)).toEqual(['A, +$0.01', 'B, -$0.02']);
+    expect(charts[0].points.map((p) => p.name)).toEqual(['A, +$0.01', 'B, −$0.02']);
     expect(charts[1].points[0].name).toBe('Warg, $0.73');
   });
 

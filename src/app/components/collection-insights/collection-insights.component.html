@@ -17,10 +17,15 @@
       </p>
     }
     <!-- Its history has its own request, so it shows without a summary too. -->
-    @if (collectionId) {
+    @if (hidden() && (collectionId || hasMoney())) {
+      <article class="hidden-value">
+        <span>Value is hidden.</span>
+        <button type="button" (click)="showValue()">Show value</button>
+      </article>
+    } @else if (collectionId) {
       <article class="value-over-time">
         <app-collection-value-chart [collectionId]="collectionId"
-          ><h3>Value over time</h3></app-collection-value-chart
+          ><h3 #moneyHeading tabindex="-1">Value over time</h3></app-collection-value-chart
         >
       </article>
     }
@@ -32,60 +37,45 @@
         [class.highlight]="card.title === 'Most valuable'"
         [class.pair]="card.sections.length > 1"
       >
-        <h3>{{ card.title }}</h3>
+        @if (card.sections[0].money) {
+          <h3 #moneyHeading tabindex="-1">{{ card.title }}</h3>
+        } @else {
+          <h3>{{ card.title }}</h3>
+        }
         @for (section of card.sections; track section.title) {
           @if (card.sections.length > 1) {
             <h4>{{ section.title }}</h4>
           }
-          @if (section.money && preferences.state().hideCollectionValue) {
-            <p>Show collection value to see this chart.</p>
-          } @else if (section.slices) {
+          @if (section.slices) {
             <app-pie-chart [slices]="section.slices" unit="cards" />
           } @else if (!section.points.length) {
             <p>
-              {{
-                section.title === 'Cards added'
-                  ? 'No cards added in the last 12 months.'
-                  : 'No recorded data available.'
-              }}
+              @switch (section.title) {
+                @case ('Most valuable') {
+                  No priced cards yet.
+                }
+                @case ('Movers since added') {
+                  No price changes since you added these cards.
+                }
+                @case ('Cards added') {
+                  No cards added in the last 12 months.
+                }
+                @default {
+                  No recorded data available.
+                }
+              }
             </p>
           } @else if (section.title === 'Sets') {
             <app-set-tiles [section]="section" [copies]="copies" />
           } @else if (section.title === 'Rarity' || section.title === 'Finish') {
             <app-split-bar [section]="section" [copies]="copies" />
-          } @else if (section.money) {
-            @for (point of section.points; track point.label) {
-              <div
-                class="insight-row"
-                [class.gain]="section.title === 'Movers since added' && point.value > 0"
-                tabindex="0"
-                role="img"
-                [attr.aria-label]="point.name"
-                (focus)="current.set(point)"
-                (blur)="current.set(null)"
-                (keydown.escape)="current.set(null)"
-                (pointerenter)="current.set(point)"
-                (pointerleave)="current.set(null)"
-              >
-                @if (current() === point) {
-                  <div role="tooltip">{{ point.name }}</div>
-                }
-                <div class="insight-label">
-                  <span>{{ point.label }}</span
-                  ><strong>{{ point.amount }}</strong>
-                </div>
-                <div class="insight-track" aria-hidden="true">
-                  <div
-                    [class.negative]="point.value < 0"
-                    [style.width.%]="
-                      ((point.value < 0 ? -point.value : point.value) / (section.max || 1)) * 100
-                    "
-                  ></div>
-                </div>
-              </div>
-            }
+          } @else if (section.title === 'Most valuable') {
+            <app-top-cards [section]="section" />
+          } @else if (section.title === 'Movers since added') {
+            <app-movers-list [section]="section" />
           } @else {
             <app-stats-chart
+              [class.added]="section.title === 'Cards added'"
               [data]="section.points"
               [copies]="copies"
               [insights]="true"

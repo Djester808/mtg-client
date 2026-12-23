@@ -286,8 +286,8 @@ const STATES = [
    const [more]=await d.findElements(By.css('app-collection-insights > section > button[aria-expanded="false"]'));
    if(more)await more.click();
    // Single-answer sections collapse into the summary. Check every remaining breakdown.
-   for(const chart of await d.findElements(By.css('app-set-tiles, app-split-bar'))){
-     await d.wait(async()=> (await chart.findElements(By.css('.set-tile, .sc-bar-row, .stack [role="img"]'))).length>0,5000);
+   for(const chart of await d.findElements(By.css('app-set-tiles, app-split-bar, app-top-cards, app-movers-list, app-collection-value-chart'))){
+     await d.wait(async()=> (await chart.findElements(By.css('.set-tile, .sc-bar-row, .stack [role="img"], li .art, .mover, .range-group [aria-checked="true"]'))).length>0,5000);
      if(!(await chart.isDisplayed()))throw Error('Hidden Insights breakdown');
    }
  }},

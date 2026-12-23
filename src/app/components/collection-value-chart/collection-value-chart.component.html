@@ -1,61 +1,72 @@
 <div class="value-controls">
   <ng-content></ng-content>
-  @if (!preferences.state().hideCollectionValue) {
-    <div class="value-actions">
-      <!-- One range of three, so a radio group (MtgEngine#588). -->
-      <div class="sort-group" role="radiogroup" aria-label="Value history range" appTabKeys>
-        <button
-          type="button"
-          role="radio"
-          class="sort-btn"
-          *ngFor="let r of ranges"
-          [class.is-active]="rangeDays === r.days"
-          [attr.aria-checked]="rangeDays === r.days"
-          [attr.tabindex]="rangeDays === r.days ? 0 : -1"
-          [attr.aria-label]="r.name"
-          (click)="selectRange(r.days)"
-        >
-          {{ r.label }}
-        </button>
-      </div>
+  <div class="value-actions">
+    <!-- One range of three, so a radio group (MtgEngine#588). -->
+    <div
+      class="range-group"
+      role="radiogroup"
+      aria-label="Value history range"
+      appTabKeys
+      [style.--seg-index]="rangeIndex"
+      [style.--seg-count]="ranges.length"
+    >
+      <span class="ctl-seg-thumb" aria-hidden="true"></span>
       <button
         type="button"
-        class="view-btn"
-        [attr.aria-pressed]="view === 'table'"
-        aria-label="Show as table"
-        (click)="toggleView()"
+        role="radio"
+        *ngFor="let r of ranges; index as i"
+        [attr.aria-checked]="rangeIndex === i"
+        [attr.tabindex]="rangeIndex === i ? 0 : -1"
+        [attr.aria-label]="r.name"
+        (click)="selectRange(i)"
       >
-        <i class="bi bi-table" aria-hidden="true"></i>
+        {{ r.label }}
       </button>
     </div>
-  }
+    <button
+      type="button"
+      class="view-btn"
+      [attr.aria-pressed]="view === 'table'"
+      aria-label="Show as table"
+      (click)="toggleView()"
+    >
+      <i class="bi bi-table" aria-hidden="true"></i>
+    </button>
+  </div>
 </div>
-<ng-container *ngIf="!preferences.state().hideCollectionValue; else hidden">
-  <p class="value-error" role="alert" *ngIf="failed">
-    Value history could not be loaded.
-    <button type="button" (click)="load()">Try again</button>
-  </p>
+<p class="value-error" role="alert" *ngIf="failed">
+  Value history could not be loaded.
+  <button type="button" (click)="load()">Try again</button>
+</p>
 
-  @if (!failed && view === 'chart' && points.length) {
-    <div class="latest">
-      @if (points[points.length - 1].usd | currency: 'USD'; as amount) {
-        <strong class="recorded-value" [style.--digits]="amount.length">{{ amount }}</strong>
-      }
-      <span>Recorded {{ points[points.length - 1].date | date: 'MMM d' : 'UTC' }}</span>
-    </div>
-  }
-  @if (!failed) {
-    <app-price-history-chart
-      [points]="points"
-      [loading]="loading"
-      [view]="view"
-      [insights]="true"
-      seriesLabel="Value"
-      chartLabel="Collection value over time"
-      emptyText="No value recorded yet. The collection's value is saved once a day; the first point appears within a few hours."
-    ></app-price-history-chart>
-  }
-</ng-container>
-<ng-template #hidden>
-  <p class="value-hidden">Show collection value to see this chart.</p>
-</ng-template>
+@if (!failed && view === 'chart' && points.length) {
+  <div class="latest" [class.is-loading]="loading" [attr.aria-busy]="loading">
+    @if (points[points.length - 1].usd | currency: 'USD'; as amount) {
+      <strong class="recorded-value" [style.--digits]="amount.length">{{ amount }}</strong>
+    }
+    @if (points.length > 1) {
+      <span class="change" [class.up]="change > 0" [class.down]="change < 0">
+        @if (change) {
+          <span aria-hidden="true">{{ change > 0 ? '▲' : '▼' }}</span>
+          <span class="sr-only">{{ change > 0 ? 'Up' : 'Down' }}</span>
+          <span class="amount"> {{ (change > 0 ? change : -change) | currency: 'USD' }}</span>
+        } @else {
+          <span>No change</span>
+        }
+        since {{ points[0].date | date: sinceFormat : 'UTC' }}
+      </span>
+      <span>includes cards you added</span>
+    }
+  </div>
+}
+@if (!failed) {
+  <app-price-history-chart
+    [points]="points"
+    [loading]="loading"
+    [view]="view"
+    [insights]="true"
+    seriesLabel="Value"
+    chartLabel="Collection value over time"
+    emptyText="No value recorded yet. The first day appears within a few hours."
+  ></app-price-history-chart>
+}

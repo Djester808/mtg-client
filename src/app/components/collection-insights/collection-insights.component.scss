@@ -1,23 +1,14 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
 
-@use '../stats-chart/chart-mark' as *;
-@include chart-mark;
-.insight-row {
-  position: relative;
-  line-height: 1.35;
-  font-size: calc(13px * var(--text-scale, 1));
-  &.gain {
-    --money-fill: var(--value-up);
-  }
-}
-
 :host {
   display: block;
   min-width: 0;
-  container-type: inline-size;
+  container: panel / inline-size;
 }
 .collection-insights {
+  container: insights / inline-size;
+  font-size: calc(13px * var(--text-scale, 1));
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -53,9 +44,17 @@ article {
       margin-top: 16px;
     }
   }
-  &:has(.insight-row) {
-    gap: var(--space-2);
-  }
+}
+.collection-insights article.hidden-value {
+  flex-basis: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: calc(14px * var(--text-scale, 1));
+}
+h3:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
 }
 h2,
 h3,
@@ -69,6 +68,9 @@ h2 {
   font: 700 calc(16px * var(--text-scale, 1)) var(--font-display);
 }
 h3 {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctl-h);
   font: 700 calc(14px * var(--text-scale, 1)) var(--font-display);
 }
 h4,
@@ -90,48 +92,20 @@ app-stats-chart {
   display: flex;
   flex-direction: column;
 }
-.insight-label {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px var(--space-2);
-  strong {
-    margin-inline-start: auto;
-  }
-}
 strong {
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
 }
-.insight-track {
-  height: 6px;
-  border-radius: 4px;
-  background: var(--bg-raised);
-  margin-top: 4px;
-  overflow: hidden;
-  div {
-    height: 100%;
-    background: var(--money-fill, var(--chart-bar));
-  }
-  .negative {
-    --money-fill: var(--value-down);
-  }
-  @media (forced-colors: active) {
-    outline: 1px solid GrayText;
-    div {
-      forced-color-adjust: none;
-      background: CanvasText;
-    }
-  }
-}
 button {
   @include ctl-button;
   @include ctl-wrap;
+}
+.collection-insights > button {
   flex-basis: 100%;
 }
 
 // Each row distributes its own spare width, even after a section collapses.
-@container (min-width: #{$bp-phone}) {
+@container panel (min-width: #{$bp-phone}) {
   article {
     flex-basis: max(280px, 30%);
   }
@@ -139,7 +113,21 @@ button {
     flex-basis: max(280px, 22%);
   }
 }
-@container (min-width: 960px) {
+// A long list of card names can make the row very tall. Only cap the vertical plot:
+// the horizontal fallback needs a row for every month.
+app-stats-chart.added ::ng-deep .columns {
+  max-height: 320px;
+}
+// With prices hidden, Cards added gets the whole row. Measure the chart itself.
+@container sc-chart (min-width: 960px) {
+  .hidden-value ~ article app-stats-chart.added ::ng-deep .columns {
+    justify-content: space-around;
+    .sc-vbar-col {
+      max-width: 100px;
+    }
+  }
+}
+@container panel (min-width: 960px) {
   .collection-insights:not(.compact) {
     .value-over-time {
       flex-basis: 63%;
@@ -147,6 +135,20 @@ button {
     .highlight,
     .pair {
       flex-basis: 48%;
+    }
+  }
+}
+
+// Two 29em three-column grids, two article frames and the row gap.
+@container insights (width < calc(58em + 84px)) {
+  .collection-insights:not(.compact) article.highlight {
+    flex-basis: 100%;
+    &
+      ~ article
+      app-stats-chart.added
+      ::ng-deep
+      .columns:has(> .sc-vbar-col:nth-child(6):last-child) {
+      justify-content: space-around;
     }
   }
 }

@@ -8,6 +8,9 @@ export interface InsightPoint {
   label: string;
   value: number;
   copies?: number;
+  oracleId?: string;
+  scryfallId?: string;
+  artUri?: string;
 }
 
 export interface CollectionInsight {
@@ -15,6 +18,8 @@ export interface CollectionInsight {
   title?: string;
   money?: boolean;
   points?: InsightPoint[];
+  gains?: InsightPoint[];
+  losses?: InsightPoint[];
   max?: number;
   lands?: number;
   buckets?: InsightPoint[];
@@ -25,6 +30,7 @@ interface PresentedPoint extends InsightPoint {
   setCode?: string;
   name?: string;
   amount?: string;
+  copiesText?: string;
 }
 
 export interface InsightChart extends CollectionInsight {
@@ -287,14 +293,15 @@ function describe(answers: Map<string, string>, copies: number) {
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 function moneyMark(point: InsightPoint, mover: boolean, copies?: number) {
-  const amount = (mover && point.value > 0 ? '+' : '') + usd.format(point.value);
+  const amount = (mover && point.value > 0 ? '+' : '') + usd.format(point.value).replace('-', '−');
   let name = point.label + ', ' + amount;
+  let copiesText;
   if (point.copies != null) {
-    name +=
-      ', ' + point.copies.toLocaleString('en-US') + (point.copies === 1 ? ' copy' : ' copies');
-    if (copies) name += ', ' + markText(point.label, point.copies, copies).share + '%';
+    copiesText = point.copies.toLocaleString('en-US') + (point.copies === 1 ? ' copy' : ' copies');
+    name += ', ' + copiesText;
+    if (!mover && copies) name += ', ' + markText(point.label, point.copies, copies).share + '%';
   }
-  return { ...point, name, amount };
+  return { ...point, name, amount, copiesText };
 }
 
 function chartPoints(title: string, points: InsightPoint[], copies?: number): PresentedPoint[] {
@@ -319,7 +326,22 @@ function chartPoints(title: string, points: InsightPoint[], copies?: number): Pr
   }
 }
 
-function normalizedPoints(title: string, points: InsightPoint[]) {
+function normalizedPoints(title: string, section: CollectionInsight) {
+  const points = section.points ?? [];
+  if (title === 'Most valuable') return points.slice(0, 5);
+  if (title === 'Movers since added') {
+    // Offline summaries used a single list. A supplied ranking supersedes it, even if empty.
+    // mutation-gate equivalent `["Stryker was here"]`: the string has no value, so both sign filters discard it.
+    const legacy = section.gains == null && section.losses == null ? points : [];
+    const gains = (section.gains ?? legacy)
+      .filter((p) => p.value > 0)
+      .sort((a, b) => b.value - a.value);
+    const losses = (section.losses ?? legacy)
+      .filter((p) => p.value < 0)
+      .sort((a, b) => a.value - b.value);
+    const largestLosses = losses.slice(0, 5);
+    return gains.length ? [...gains.slice(0, 5), ...largestLosses.reverse()] : largestLosses;
+  }
   return title === 'Mana curve' && points.length ? curve(points) : points;
 }
 
@@ -353,7 +375,7 @@ export function presentInsights(
   for (const title of order) {
     const section = sections.get(title);
     if (!section) continue;
-    const points = normalizedPoints(title, section.points ?? []);
+    const points = normalizedPoints(title, section);
     const positive = points.filter((p) => p.value > 0);
     const money = section.money || title === 'Most valuable' || title === 'Movers since added';
     const recent = title === 'Cards added' ? months(points, now) : undefined;
