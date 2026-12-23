@@ -150,7 +150,7 @@
     display: none;
 
     // Centred clusters, matching the card search panel's native idiom: each row is a
-    // small-caps label INLINE with its controls, the whole cluster centred, everything at
+    // label INLINE with its controls, the whole cluster centred, everything at
     // its natural width. The previous full-width stacked version wasted most of the
     // screen and looked nothing like the other bars.
     &.is-open {
@@ -175,6 +175,12 @@
       justify-content: center;
       gap: 5px;
       width: 100%;
+    }
+
+    .ff-label,
+    .ff-chip,
+    .ff-sort-btn {
+      text-transform: none;
     }
 
     .ff-label {

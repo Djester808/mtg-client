@@ -208,6 +208,10 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-dim);
+
+  @include upto($bp-phone) {
+    text-transform: none;
+  }
 }
 
 .clf-color-btn {
