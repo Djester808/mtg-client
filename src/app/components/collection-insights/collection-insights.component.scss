@@ -191,40 +191,60 @@ app-stats-chart.added ::ng-deep .columns {
     overflow-wrap: anywhere;
   }
 }
-// Reserve a single row for the two actions when enlarged text runs out of space.
+// One row in a narrow panel: the text, then Clear as an icon, then the way to the cards.
 @container panel (max-width: 480px) {
-  // "Try again" keeps to the text line, so the two actions stay together below it.
-  .chart-strip > span:has(button) {
-    flex-basis: 100%;
-  }
-  :host-context([data-large-text]) .chart-strip {
+  .chart-strip {
+    flex-wrap: nowrap;
     .share,
-    .rows {
-      display: none;
-    }
-    > span {
-      flex-basis: 100%;
-    }
-  }
-  :host-context([data-large-text]) .chart-strip {
-    .unit,
-    .ms,
-    button[aria-label='Clear'] span {
+    button[aria-label='Clear chart selection'] span {
       display: none;
     }
     .bi-x-lg {
       display: inline;
     }
-    button[aria-label='Clear'] {
+    button {
+      flex: none;
+      min-height: $tap-min;
+    }
+    button[aria-label='Clear chart selection'] {
       padding-inline: 0;
-      min-width: var(--ctl-h);
+      width: $tap-min;
+    }
+    // As wide for "Show cards" as for "Back to charts": the text wraps the same in both.
+    button:last-child {
+      min-width: 9.5em;
+      padding-inline: var(--space-2);
+    }
+    > span {
+      flex: 1 1 0;
+      min-width: 0;
+      line-height: 1.3;
+    }
+  }
+  // "Try again" keeps to the text line, so the two actions stay together below it.
+  .chart-strip:has(> span > button) {
+    flex-wrap: wrap;
+    > span {
+      flex-basis: 100%;
+    }
+  }
+  // Enlarged text takes the whole first line and the two actions the second.
+  :host-context([data-large-text]) .chart-strip {
+    flex-wrap: wrap;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    .rows,
+    .unit,
+    .ms {
+      display: none;
+    }
+    > span {
+      flex-basis: 100%;
     }
     button:last-child {
       flex: 1;
       font-size: inherit;
       padding-inline: var(--space-2);
     }
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 }
 .chart-strip + section {

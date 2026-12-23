@@ -228,7 +228,7 @@ describe('CollectionInsightsComponent', () => {
     button.focus();
     button.click();
     expect(retry).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(el().querySelector('[aria-label=Clear]'));
+    expect(document.activeElement).toBe(el().querySelector('[aria-label="Clear chart selection"]'));
   });
   it('names the mana group and its buttons', () => {
     fixture.componentRef.setInput('actions', { filters: new CardFilters() });

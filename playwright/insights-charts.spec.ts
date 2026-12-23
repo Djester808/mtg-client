@@ -1850,10 +1850,58 @@ for (const [width, height, scale] of [
     if (scale === 2) {
       const back = strip.getByText('Back to charts');
       expect((await back.boundingBox())!.height).toBeLessThan(60);
-      await expect(strip.getByRole('button', { name: 'Clear' })).toHaveAccessibleName('Clear');
+      await expect(strip.getByRole('button', { name: 'Clear' })).toHaveAccessibleName(
+        'Clear chart selection',
+      );
     }
     await strip.getByText('Back to charts').click();
     await expect(mark).toBeFocused();
     await expect(mark).toBeInViewport();
   });
 }
+
+for (const [width, height] of [
+  [375, 667],
+  [360, 667],
+  [667, 375],
+] as const)
+  test('the selection strip keeps one row at ' + width, async ({ page }) => {
+    await resize(page, { width, height });
+    await open(page);
+    await fonts(page, 'dejavu');
+    await page.route('**/api/collections/*/query', (r) =>
+      r.fulfill({
+        json: {
+          ...binder,
+          pageData: {
+            ...binder.pageData,
+            matchingCopies: 12345,
+            valuation: { copies: 20000, priced: 20000, value: 2063.32 },
+            insights: sections(12, 500),
+          },
+        },
+      }),
+    );
+    await page.locator('.pc-legend-row').filter({ hasText: 'Blue' }).press('Enter');
+    const strip = page.locator('.chart-strip');
+    await expect(strip).toContainText('12,345 cards');
+    const clear = strip.getByRole('button', { name: 'Clear chart selection' });
+    const heights: number[] = [];
+    for (const state of ['charts', 'cards']) {
+      if (state === 'cards') await strip.getByRole('button', { name: 'Show cards' }).click();
+      const go = strip.locator('button').last();
+      await expect(go).toHaveText(state === 'cards' ? 'Back to charts' : 'Show cards');
+      await settleLayout(page);
+      const [bar, x, next] = await Promise.all(
+        [strip, clear, go].map(async (l) => (await l.boundingBox())!),
+      );
+      expect.soft(x.y, state).toBe(next.y);
+      expect.soft(x.width, state).toBe(44);
+      expect.soft(x.height, state).toBe(44);
+      expect.soft(bar.height, state).toBeLessThanOrEqual(72);
+      expect.soft(next.x - (x.x + x.width), state).toBeLessThanOrEqual(8);
+      heights.push(bar.height);
+      await capture(page, 'row-' + state + '-' + width);
+    }
+    expect(heights[1]).toBe(heights[0]);
+  });
