@@ -32,6 +32,17 @@ describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
 
   const group = (): HTMLElement => radioGroup(fixture.nativeElement, 'Card Types chart type');
 
+  it('positions the thumb using the supplied order and length', () => {
+    const toggle = TestBed.createComponent(ChartTypeToggleComponent);
+    toggle.componentRef.setInput('chart', 'bar');
+    toggle.componentRef.setInput('options', toggle.componentInstance.options.slice(0, 2).reverse());
+    toggle.detectChanges();
+    const el = toggle.nativeElement.querySelector('[role=radiogroup]');
+    expect(el.querySelectorAll('button').length).toBe(2);
+    expect(el.style.getPropertyValue('--seg-count')).toBe('2');
+    expect(el.style.getPropertyValue('--seg-index')).toBe('1');
+  });
+
   it('is a radio group named for its section, every option a radio in it', () => {
     expect(radios(group())).toEqual(buttons());
   });

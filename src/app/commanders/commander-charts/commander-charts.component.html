@@ -10,30 +10,15 @@
     <!-- Mana Curve -->
     <div class="chart-card">
       <div class="chart-header">
-        <h3 class="chart-title">
-          <i class="bi bi-bar-chart-fill" aria-hidden="true"></i> Mana Curve
-        </h3>
-        <span class="chart-sub"
-          >Avg MV: <strong>{{ avgManaValue() }}</strong></span
-        >
-        <div class="chart-toggles">
-          <button
-            class="chart-toggle"
-            [class.active]="curveMode === 'bar-v'"
-            (click)="setCurveMode('bar-v')"
-            title="Vertical bars"
+        <div class="chart-heading">
+          <h3 class="chart-title">
+            <i class="bi bi-bar-chart-fill" aria-hidden="true"></i> Mana Curve
+          </h3>
+          <span class="chart-sub"
+            >Avg MV: <strong>{{ avgManaValue() }}</strong></span
           >
-            <i class="bi bi-bar-chart-fill" aria-hidden="true"></i>
-          </button>
-          <button
-            class="chart-toggle"
-            [class.active]="curveMode === 'bar-h'"
-            (click)="setCurveMode('bar-h')"
-            title="Horizontal bars"
-          >
-            <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
-          </button>
         </div>
+        <app-chart-type-toggle label="Mana Curve" [options]="curveOptions" [(chart)]="curveMode" />
       </div>
 
       <!-- Vertical bars -->
@@ -66,28 +51,13 @@
     <!-- Type Distribution -->
     <div class="chart-card">
       <div class="chart-header">
-        <h3 class="chart-title">
-          <i class="bi bi-pie-chart-fill" aria-hidden="true"></i> Card Types
-        </h3>
-        <span class="chart-sub">{{ cards.length }} cards</span>
-        <div class="chart-toggles">
-          <button
-            class="chart-toggle"
-            [class.active]="typeMode === 'bar-h'"
-            (click)="setTypeMode('bar-h')"
-            title="Horizontal bars"
-          >
-            <i class="bi bi-bar-chart-steps" aria-hidden="true"></i>
-          </button>
-          <button
-            class="chart-toggle"
-            [class.active]="typeMode === 'ring'"
-            (click)="setTypeMode('ring')"
-            title="Ring chart"
-          >
-            <i class="bi bi-pie-chart-fill" aria-hidden="true"></i>
-          </button>
+        <div class="chart-heading">
+          <h3 class="chart-title">
+            <i class="bi bi-pie-chart-fill" aria-hidden="true"></i> Card Types
+          </h3>
+          <span class="chart-sub">{{ cards.length }} cards</span>
         </div>
+        <app-chart-type-toggle label="Card Types" [options]="typeOptions" [(chart)]="typeMode" />
       </div>
 
       <!-- Horizontal bars -->
@@ -132,28 +102,17 @@
   <!-- ── Popularity History ── -->
   <div class="chart-card chart-wide" *ngIf="!historyLoading && historyHasData">
     <div class="chart-header">
-      <h3 class="chart-title">
-        <i class="bi bi-graph-up" aria-hidden="true"></i> Popularity History
-      </h3>
-      <span class="chart-sub">Decks published per month · last 12 months</span>
-      <div class="chart-toggles">
-        <button
-          class="chart-toggle"
-          [class.active]="historyMode === 'bar-v'"
-          (click)="setHistoryMode('bar-v')"
-          title="Bar chart"
-        >
-          <i class="bi bi-bar-chart-fill" aria-hidden="true"></i>
-        </button>
-        <button
-          class="chart-toggle"
-          [class.active]="historyMode === 'area'"
-          (click)="setHistoryMode('area')"
-          title="Area chart"
-        >
-          <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
-        </button>
+      <div class="chart-heading">
+        <h3 class="chart-title">
+          <i class="bi bi-graph-up" aria-hidden="true"></i> Popularity History
+        </h3>
+        <span class="chart-sub">Decks published per month · last 12 months</span>
       </div>
+      <app-chart-type-toggle
+        label="Popularity History"
+        [options]="historyOptions"
+        [(chart)]="historyMode"
+      />
     </div>
 
     <!-- Column bars -->

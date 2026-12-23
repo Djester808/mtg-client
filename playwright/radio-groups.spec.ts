@@ -190,6 +190,7 @@ test('the commander hub period is a radio group', async ({ page, context }) => {
       - radio "1Y"
       - radio "2Y"
   `);
+  await expect(group.locator('.ctl-seg-thumb')).toHaveCount(1);
   await expectKeyboard(page, group, ['All', '3M', '6M', '1Y', '2Y'], 0);
 });
 

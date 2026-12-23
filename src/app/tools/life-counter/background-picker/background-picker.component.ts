@@ -1,3 +1,4 @@
+import { DialogFocusDirective } from '../../../shared/dialog-focus.directive';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -46,7 +47,7 @@ const SEARCH_LIMIT = 24;
 @Component({
   selector: 'app-background-picker',
   standalone: true,
-  imports: [CommonModule, SearchInputComponent],
+  imports: [DialogFocusDirective, CommonModule, SearchInputComponent],
   templateUrl: './background-picker.component.html',
   styleUrls: ['./background-picker.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

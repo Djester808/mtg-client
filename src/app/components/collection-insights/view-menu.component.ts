@@ -15,6 +15,7 @@ import {
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { safeAreaBox } from '../../shared/shell-metrics';
+import { enterLayer } from '../../shared/layer-motion';
 import { placeMenu } from '../../shared/menu-placement';
 import { views, View } from '../../services/chart-views';
 
@@ -50,6 +51,7 @@ import { views, View } from '../../services/chart-views';
         #menu
         appToBody
         appMenuKeys
+        class="menu"
         role="menu"
         [attr.aria-label]="title() + ' view'"
         (menuClose)="close()"
@@ -57,6 +59,7 @@ import { views, View } from '../../services/chart-views';
         @for (option of options(); track option) {
           <button
             type="button"
+            class="item"
             role="menuitemradio"
             tabindex="-1"
             [attr.aria-checked]="current() === option"
@@ -88,7 +91,11 @@ export class ViewMenuComponent implements OnDestroy {
   ngOnDestroy() {
     this.dismiss();
   }
+  private leave?: () => void;
   private dismiss() {
+    // Called while the menu is still on the page: the exit motion is drawn from it (#707).
+    this.leave?.();
+    this.leave = undefined;
     document.removeEventListener('scroll', this.onScroll, true);
     this.open.set(false);
   }
@@ -97,6 +104,7 @@ export class ViewMenuComponent implements OnDestroy {
     this.open.set(true);
     this.cd.detectChanges();
     this.place();
+    this.leave = enterLayer(this.menu()!.nativeElement, 'menu');
     document.addEventListener('scroll', this.onScroll, true);
   }
   close() {

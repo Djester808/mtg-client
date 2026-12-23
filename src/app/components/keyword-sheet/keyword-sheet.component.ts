@@ -1,3 +1,4 @@
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -34,7 +35,7 @@ import { RuleBlockComponent } from '../rule-block/rule-block.component';
 @Component({
   selector: 'app-keyword-sheet',
   standalone: true,
-  imports: [CommonModule, RouterLink, RuleBlockComponent],
+  imports: [DialogFocusDirective, CommonModule, RouterLink, RuleBlockComponent],
   templateUrl: './keyword-sheet.component.html',
   styleUrls: ['./keyword-sheet.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

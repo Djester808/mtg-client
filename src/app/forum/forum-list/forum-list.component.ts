@@ -65,8 +65,8 @@ export class ForumListComponent implements OnInit {
   ];
   readonly sortOptions: { value: SortOption; label: string }[] = [
     { value: 'newest', label: 'Newest' },
-    { value: 'comments', label: 'Most Comments' },
-    { value: 'cards', label: 'Most Cards' },
+    { value: 'comments', label: 'Most comments' },
+    { value: 'cards', label: 'Most cards' },
   ];
 
   constructor(

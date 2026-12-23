@@ -1,0 +1,109 @@
+export type Layer = 'dialog' | 'sheet' | 'drawer' | 'responsive' | 'menu';
+
+const frames = new WeakMap<HTMLVideoElement, HTMLCanvasElement>();
+
+/** Stopping a MediaStream can clear its pixels before Angular destroys the view. */
+export function freezeFrame(video: HTMLVideoElement): void {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) return;
+  const frame = document.createElement('canvas');
+  frame.width = video.videoWidth;
+  frame.height = video.videoHeight;
+  frame.getContext('2d')?.drawImage(video, 0, 0);
+  frames.set(video, frame);
+}
+
+const pending = new Map<HTMLElement, () => void>();
+
+/** Remember the layer while it is connected. Angular detaches embedded views (and
+ * appToBody removes lifted nodes) before the child's destroy hook can read layout. */
+export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
+  const root = kind === 'menu' ? panel : panel.parentElement!;
+  for (const [copy, remove] of pending) {
+    if (copy.dataset['leaving'] === kind) remove();
+  }
+  root.dataset['layer'] = kind;
+  panel.dataset['panel'] = kind;
+
+  const positions = new WeakMap<Element, [number, number]>();
+  const remember = (event: Event) => {
+    const node = event.target as Element;
+    positions.set(node, [node.scrollLeft, node.scrollTop]);
+  };
+  root.addEventListener('scroll', remember, true);
+  const inherited = getComputedStyle(root);
+  const body = getComputedStyle(document.body);
+  // Some browsers resolve custom properties but omit them from the list.
+  const names = Array.from(inherited).filter((name) => name.startsWith('--'));
+  const variables = names
+    .filter((name) => inherited.getPropertyValue(name) !== body.getPropertyValue(name))
+    .map((name) => [name, inherited.getPropertyValue(name)] as const);
+  const context = root.closest('app-deck-detail');
+
+  return () => {
+    root.removeEventListener('scroll', remember, true);
+    if (
+      !names.length ||
+      document.documentElement.classList.contains('reduce-motion') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return;
+
+    const copy = root.cloneNode(true) as HTMLElement;
+    copy.inert = true;
+    copy.setAttribute('aria-hidden', 'true');
+    copy.dataset['leaving'] = kind;
+    for (const [key, value] of variables) copy.style.setProperty(key, value);
+    // cloneNode preserves native input and textarea values, but scroll offsets,
+    // canvas bitmaps, live video and select state need separate handling.
+    const nodes = [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))];
+    const clones = [copy, ...Array.from(copy.querySelectorAll<HTMLElement>('*'))];
+    const restore: (() => void)[] = [];
+    clones.forEach((node, index) => {
+      const source = nodes[index];
+      for (const attr of ['id', 'role', 'aria-modal', 'autofocus', 'name'])
+        node.removeAttribute(attr);
+      const position = positions.get(source);
+      if (position) restore.push(() => node.scrollTo(...position));
+      if (source instanceof HTMLSelectElement && node instanceof HTMLSelectElement)
+        node.selectedIndex = source.selectedIndex;
+      if (
+        source instanceof HTMLCanvasElement &&
+        node instanceof HTMLCanvasElement &&
+        source.width &&
+        source.height
+      )
+        node.getContext('2d')?.drawImage(source, 0, 0);
+      if (source instanceof HTMLVideoElement) {
+        if (!frames.has(source)) freezeFrame(source);
+        const frame = frames.get(source);
+        if (!frame) return;
+        for (const attr of Array.from(node.attributes)) frame.setAttribute(attr.name, attr.value);
+        node.replaceWith(frame);
+      }
+    });
+
+    // The publish dialog's rules are nested under the deck host.
+    const mount = context ? document.createElement('app-deck-detail') : copy;
+    if (mount !== copy) {
+      mount.style.display = 'contents';
+      mount.inert = true;
+      mount.append(copy);
+    }
+    document.body.append(mount);
+    restore.forEach((fn) => fn());
+    const moving = kind === 'menu' ? copy : copy.querySelector<HTMLElement>('[data-panel]')!;
+    const style = getComputedStyle(moving);
+    const duration = style.animationDuration;
+    const ms = parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000);
+    const remove = () => {
+      clearTimeout(timer);
+      pending.delete(copy);
+      mount.remove();
+    };
+    const timer = setTimeout(remove, ms + 100);
+    pending.set(copy, remove);
+    moving.addEventListener('animationend', (event) => {
+      if (event.target === moving && event.animationName === style.animationName) remove();
+    });
+  };
+}

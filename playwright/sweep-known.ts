@@ -9,11 +9,6 @@ export interface Known {
   note?: string;
 }
 
-const filters = ['home', 'Add cards'];
-const rarity = ['common', 'uncommon', 'rare', 'mythic'].map(
-  (name) => 'button.rarity-badge.rarity-' + name + '.ng-star-inserted',
-);
-
 // Each element kind must still fail independently, even on shared screens.
 // Include the space before the label so a longer class name cannot match.
 function known(
@@ -54,45 +49,6 @@ function small(issue: number, screen: Known['screen'], kinds: (string | RegExp)[
 
 // Match the stable key only. Remove an entry as soon as its issue is fixed.
 export const KNOWN: Known[] = [
-  // #804 Search, sort and filter labels on Home and Add cards.
-  ...small(804, 'home', [
-    'span.filter-label',
-    'button.sort-btn.is-active',
-    'button.sort-btn',
-    'button.sort-dir-btn',
-    'p.search-hint',
-  ]),
-  ...small(
-    804,
-    'Add cards',
-    ['span.filter-label', 'span.set-trigger-placeholder.ng-star-inserted'],
-    '1280',
-  ),
-  ...small(804, filters, rarity, '1280'),
-  ...known(
-    804,
-    filters,
-    'faint',
-    rarity.map((k) => 'text ' + k + ' "'),
-    '1280',
-  ),
-  ...small(
-    804,
-    filters,
-    [
-      /^small span\.chip-row-label\.ng-star-inserted "CMC"$/,
-      /^small button\.text-chip\.ng-star-inserted "(Creature|Instant|Sorcery|Enchantment|Artifact|Land|Planeswalker|Token|Other)"$/,
-      /^small button\.text-chip\.is-narrow\.ng-star-inserted "([0-6]|7\+)"$/,
-    ],
-    '1280',
-  ),
-  ...small(804, 'Add cards', [
-    /^small span\.chip-row-label\.ng-star-inserted "Sort"$/,
-    'button.text-chip.is-active.ng-star-inserted',
-    /^small button\.text-chip\.ng-star-inserted "CMC"$/,
-    /^small button\.text-chip\.is-narrow\.ng-star-inserted "▲"$/,
-  ]),
-
   // #806 Select adds a phone scrollbar.
   ...known(
     806,
@@ -100,20 +56,5 @@ export const KNOWN: Known[] = [
     'scrollbar',
     [/^scrollbar button\.collection-select "Select" open div\.detail-shell$/],
     '375',
-  ),
-
-  // #649 Commander list filter captions and dates.
-  ...small(
-    649,
-    'commanders',
-    ['button.clf-date-btn.is-active.ng-star-inserted', 'button.clf-date-btn.ng-star-inserted'],
-    '1280',
-  ),
-  ...known(
-    649,
-    'commanders',
-    'faint',
-    ['text button.clf-date-btn.is-active.ng-star-inserted "All"'],
-    '1280',
   ),
 ];

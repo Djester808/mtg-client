@@ -760,7 +760,7 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     rows[0].click();
     fixture.detectChanges();
     expect(component.renamingDeckId).toBe('deck-7');
-    expect(document.querySelector('.tile-menu')).toBeNull();
+    expect(document.querySelector('.tile-menu[role=menu]')).toBeNull();
   });
 
   it('every row of the tile menu is a full 44 px touch target (MtgEngine#181)', async () => {

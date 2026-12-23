@@ -39,7 +39,8 @@
     }
   }
 }
-[role='menu'] {
+// Classes, not roles: the leaving copy drops its roles and must keep its look.
+.menu {
   position: fixed;
   @include popup-menu-panel;
   & {
@@ -50,7 +51,7 @@
   }
 }
 @include popup-menu-keyframes;
-[role='menuitemradio'] {
+.item {
   @include popup-menu-item;
   & {
     display: flex;

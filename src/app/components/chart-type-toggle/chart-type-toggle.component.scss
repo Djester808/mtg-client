@@ -1,7 +1,7 @@
 @use '../../../styles/controls' as *;
 
 // The app's segmented control (`ctl-segmented`, as the collection View panel's Layout and Show
-// use it): one frame, the accent thumb sliding under the chart drawn now, and three
+// use it): one frame, the accent thumb sliding under the chart drawn now, and
 // `--ctl-h` square options (36 px with a mouse, 44 px on touch or a phone).
 :host {
   display: inline-flex;
@@ -11,7 +11,6 @@
 
 .chart-type-group {
   @include ctl-segmented;
-  --seg-count: 3;
   grid-auto-columns: var(--ctl-h);
 
   // The glyph is a picture, not text: it keeps its size when the text scales, so the option

@@ -1,3 +1,4 @@
+@use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
 
 :host {
@@ -17,6 +18,12 @@
   --chip-gap: 5px;
   gap: var(--chip-gap);
   flex-wrap: wrap;
+}
+
+// Leave room for the Set picker alongside the cost and rarity filters.
+:host(.fx-cmc) .chip-row,
+:host(.fx-rarities) .chip-row {
+  --chip-gap: 3px;
 }
 
 .color-chip,
@@ -57,17 +64,23 @@
   }
 }
 
+.text-chip,
+.chip-row-label,
+.rarity-badge {
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+
 .text-chip {
   font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: normal;
   text-transform: uppercase;
   color: var(--text-dim);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 999px;
-  padding: 5px 9px;
+  padding: 3px 8px;
+  line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -82,9 +95,10 @@
     color: var(--accent-text);
     border-color: var(--gold);
     background: rgba(184, 0, 224, 0.1);
+    @include ctl-chosen-forced;
   }
   &.is-narrow {
-    padding: 5px 8px;
+    padding: 3px 6px;
   }
   &.is-clear {
     color: #f87171;
@@ -94,12 +108,16 @@
 
 .chip-row-label {
   font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: normal;
   text-transform: uppercase;
   color: var(--text-dim);
   margin-right: 2px;
+}
+
+:host(.fx-cmc) .text-chip {
+  min-width: 24px;
+  min-height: 24px;
 }
 
 // ---- Phone sizing -------------------------------------------
@@ -128,7 +146,6 @@
   }
 
   .chip-row-label {
-    font-size: calc(8px * var(--text-scale, 1));
     line-height: 1.5;
   }
 
@@ -136,9 +153,13 @@
   // Three different control heights (22/24/28) inside one block is what read as clutter.
   .text-chip {
     min-height: 24px;
-    padding: 4px 6px;
-    font-size: calc(8px * var(--text-scale, 1));
-    line-height: 1.4;
+    padding: 3px 6px;
+  }
+
+  .text-chip,
+  .chip-row-label,
+  .rarity-badge {
+    text-transform: none;
   }
 
   // 24/17, not 22/15. The Mana glyph IS the coloured circle — shrinking its font-size
@@ -159,16 +180,6 @@
         calc((var(--chip-size) - 2px) / 1.3)
       );
     }
-  }
-
-  .text-chip {
-    min-height: 22px;
-    padding: 3px 6px;
-    font-size: calc(8px * var(--text-scale, 1));
-  }
-
-  .chip-row-label {
-    font-size: calc(8px * var(--text-scale, 1));
   }
 }
 
@@ -213,7 +224,6 @@
     }
     .chip-row-label {
       grid-column: 1 / -1;
-      font-size: calc(12px * var(--text-scale, 1));
     }
     .text-chip {
       // Keep the hit square intact. Draw the border around the smaller fill.
@@ -223,7 +233,6 @@
       border-width: 0;
       padding: var(--inset);
       background-clip: content-box;
-      font-size: calc(12px * var(--text-scale, 1));
       letter-spacing: normal;
       line-height: 1;
       // At double text size the gap caps the 7+ disc at 42px.

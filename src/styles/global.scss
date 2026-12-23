@@ -19,6 +19,117 @@
 // deck's Reset Layout and Unsaved Layout). A component emits its own scoped copy.
 @include dialog.dialog-keyframes;
 
+// The live view owns focus and interaction. Only the inert snapshot plays out.
+@keyframes layer-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes layer-panel-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes layer-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes layer-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes layer-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes layer-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes layer-drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+[data-layer='dialog'],
+[data-layer='drawer'] > :first-child {
+  animation: dialog-fade-in var(--dur-backdrop) linear;
+}
+@mixin centred-motion {
+  > [data-panel] {
+    animation: dialog-panel-in var(--dur-dialog) var(--ease-out);
+  }
+  &[data-leaving] > [data-panel] {
+    animation: layer-panel-out var(--dur-dialog) var(--ease-out) forwards;
+  }
+}
+@mixin bottom-motion {
+  > [data-panel] {
+    animation: layer-sheet-in var(--dur-sheet) var(--ease-drawer);
+  }
+  &[data-leaving] > [data-panel] {
+    animation: layer-sheet-out var(--dur-sheet) var(--ease-drawer) forwards;
+  }
+}
+[data-layer='dialog'] {
+  @include centred-motion;
+}
+[data-layer='sheet'] {
+  @include bottom-motion;
+}
+// The location picker and manager dock only on phones.
+[data-layer='responsive'] {
+  @include upto($bp-phone) {
+    @include bottom-motion;
+  }
+  @include from($bp-phone) {
+    @include centred-motion;
+  }
+}
+[data-panel='drawer'] {
+  animation: layer-drawer-in var(--dur-sheet) var(--ease-drawer);
+}
+
+[data-leaving],
+[data-leaving] * {
+  pointer-events: none !important;
+}
+[data-leaving='dialog'][data-layer][inert],
+[data-leaving='drawer'] > :first-child,
+[data-leaving='responsive'][inert][data-layer]::before,
+[data-leaving='sheet'][inert][data-layer]::before {
+  animation: layer-fade-out var(--dur-backdrop) linear forwards;
+}
+[data-leaving='drawer'] > [data-panel] {
+  animation: layer-drawer-out var(--dur-sheet) var(--ease-drawer) forwards;
+}
+[data-leaving='menu'][data-layer][inert] {
+  animation: layer-menu-out var(--dur-popover-out) var(--ease-out) forwards;
+}
+
+@mixin still-layers {
+  [data-layer],
+  [data-panel],
+  [data-layer='drawer'] > :first-child,
+  [data-layer='responsive']::before,
+  [data-layer='sheet']::before {
+    animation: none !important;
+  }
+}
+html.reduce-motion {
+  @include still-layers;
+}
+@media (prefers-reduced-motion: reduce) {
+  @include still-layers;
+}
+
 // Every native disclosure row (MtgEngine#790): a new <details> takes this class and the marker.
 // The marker sits at the row's end, inside the summary's own box, so a heading keeps the left
 // edge of its neighbours. The whole row is the 44 px target.
@@ -460,6 +571,7 @@ body.is-dragging-card * {
     padding: 14px;
     background: var(--gold);
     border: none;
+    @include ctl-filled-forced(14px, 14px);
     border-radius: 10px;
     font-family: var(--font-display);
     font-size: calc(13px * var(--text-scale, 1));
@@ -1727,6 +1839,7 @@ app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row)
   padding: 11px 28px;
   background: var(--gold);
   border: none;
+  @include ctl-filled-forced(11px, 28px);
   border-radius: 10px;
   font-family: var(--font-display);
   font-size: calc(12px * var(--text-scale, 1));
@@ -2146,9 +2259,9 @@ app-card-search-panel {
 
   .filter-label {
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: normal;
     text-transform: uppercase;
     color: var(--text-dim);
     flex-shrink: 0;
@@ -2168,7 +2281,7 @@ app-card-search-panel {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 8px;
+    padding: 4px 6px;
     background: var(--bg-surface);
     border: 1px solid var(--border-dim);
     border-radius: 6px;
@@ -2219,9 +2332,9 @@ app-card-search-panel {
 
   .set-trigger-placeholder {
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: normal;
     color: var(--text-dim);
   }
 
@@ -2370,26 +2483,13 @@ app-card-search-panel {
 
   // Clear filters button
   .clear-btn {
-    padding: 3px 10px;
-    background: none;
-    border: 1px solid var(--border-subtle);
-    border-radius: 5px;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    cursor: pointer;
-    transition:
-      color 0.15s,
-      border-color 0.15s;
-    white-space: nowrap;
+    @include filter-clear;
     flex-shrink: 0;
+  }
 
-    &:hover {
-      color: #e74c3c;
-      border-color: rgba(231, 76, 60, 0.4);
+  @include upto($bp-phone) {
+    .filter-label {
+      text-transform: none;
     }
   }
 
@@ -3193,6 +3293,7 @@ app-deck-detail {
     padding: 9px 20px;
     background: #b800e0;
     border: none;
+    @include ctl-filled-forced(9px, 20px);
     border-radius: 8px;
     color: #ffffff;
     font-size: calc(12px * var(--text-scale, 1));
@@ -3452,6 +3553,7 @@ app-deck-detail {
     padding: 10px 24px;
     background: #b800e0;
     border: none;
+    @include ctl-filled-forced(10px, 24px);
     border-radius: 8px;
     font-family: var(--font-display);
     font-size: calc(11px * var(--text-scale, 1));
@@ -5484,6 +5586,7 @@ app-deck-detail {
     min-height: var(--ctl-h);
     column-gap: var(--ctl-icon-gap);
     padding: 7px 14px;
+    @include ctl-filled-forced(7px, 14px);
     margin-left: auto;
     flex-shrink: 0;
   }
@@ -6614,10 +6717,9 @@ app-deck-detail {
 // same colours, so a rarity means one thing everywhere. Top level, not nested under a
 // component, because two screens render them.
 .rarity-badge {
-  padding: 3px 7px;
+  padding: 3px 6px;
   border-radius: 5px;
   font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -6627,14 +6729,13 @@ app-deck-detail {
     opacity 0.15s,
     border-color 0.15s,
     box-shadow 0.15s;
-  opacity: 0.55;
 
-  &:hover {
-    opacity: 0.85;
-  }
-  &.is-active {
-    opacity: 1;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  // At rest the ink is full strength, so the edge marks hover. Pressed badges get the
+  // shared inset ring from ctl-open-states.
+  @include can-hover {
+    &:hover {
+      border-color: var(--border-lit);
+    }
   }
 
   // Each rarity's ink and fill are custom properties as well, so the collection's control
@@ -6884,9 +6985,7 @@ app-collection-detail .card-tile {
   // The search panel's filters, compressed to five rows. The template's three
   // .filter-row wrappers dissolve (display: contents) so every cluster shares one wrap
   // flow, and `order` seats them: colours and rarities on one line, the nine type chips
-  // wrapping across two, CMC on its own, and Set beside Sort on the last. Chips shrink a
-  // step below the app-wide floor — density is the point of a filter block, and this is
-  // the panel the rest of the bars are being matched to.
+  // wrapping across two, CMC on its own, and Set beside Sort on the last. Chip sizing lives in filter-chips.
   app-card-search-panel .panel-filters {
     display: flex;
     // Explicit: the panel's own styles make this a COLUMN, and a column was silently

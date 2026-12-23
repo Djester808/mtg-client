@@ -267,6 +267,25 @@ describe('CollectionInsightsComponent', () => {
     fixture.destroy();
     expect(remove).toHaveBeenCalledWith('scroll', listener!, true);
   });
+  it('leaves with the shared menu exit motion, still looking like the menu', async () => {
+    const motion = TestBed.inject(UiPreferencesService);
+    motion.state.set({ ...motion.state(), reduceMotion: false });
+    document.documentElement.classList.remove('reduce-motion');
+    spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
+    document.body.append(el());
+    render([chart('Types')], 6);
+    trigger().click();
+    fixture.detectChanges();
+    const open = getComputedStyle(document.querySelector('[role=menu]')!).backgroundColor;
+    options()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    const leaving = document.querySelector<HTMLElement>('[data-leaving="menu"]')!;
+    expect(leaving.inert).toBeTrue();
+    expect(getComputedStyle(leaving).backgroundColor).toBe(open);
+    expect(options().length).toBe(0);
+    await new Promise((done) => setTimeout(done, 500));
+    expect(document.querySelector('[data-leaving="menu"]')).toBeNull();
+  });
   it('keeps the Types menu through refresh and restores focus on Escape and choice', () => {
     render([chart('Types')], 6);
     trigger().click();
