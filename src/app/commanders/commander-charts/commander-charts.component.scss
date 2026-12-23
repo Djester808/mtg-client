@@ -56,38 +56,12 @@
   flex-wrap: wrap;
 }
 
-.chart-toggles {
+.chart-heading {
+  flex: 1 1 12ch;
   display: flex;
-  gap: 3px;
-  margin-left: auto;
-}
-
-.chart-toggle {
-  width: 26px;
-  height: 26px;
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-  color: var(--text-dim);
-  font-size: 0.7rem;
-  cursor: pointer;
-  transition:
-    background 0.12s,
-    color 0.12s,
-    border-color 0.12s;
-
-  &:hover {
-    color: var(--text-secondary);
-    border-color: rgba(255, 255, 255, 0.16);
-  }
-  &.active {
-    background: rgba(184, 0, 224, 0.15);
-    border-color: rgba(184, 0, 224, 0.4);
-    color: var(--accent-text);
-  }
+  gap: 4px 10px;
 }
 
 .chart-title {

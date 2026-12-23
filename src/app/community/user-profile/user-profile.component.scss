@@ -29,13 +29,21 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
+  container-type: inline-size;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   margin-bottom: 12px;
 }
 
 .up-hero-info {
-  // Without this a long display name pushes the flex row past the viewport instead of
-  // wrapping inside it.
+  // Reserve a readable line before wrapping below the avatar and menu.
+  flex: 1;
+  @container (width < 18em) {
+    order: 1;
+    flex-basis: 100%;
+  }
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 // Report / block sits at the far end of the hero row, top-aligned with the name.

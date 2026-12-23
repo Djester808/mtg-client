@@ -9,7 +9,9 @@ import {
   COMMANDER_PAGE,
   COMMANDER_ROUTE,
   sweep,
+  resize,
   textScale,
+  noClippedControls,
   noHorizontalScroll,
   noCutText,
   noOverlappingText,
@@ -25,6 +27,33 @@ test.beforeEach(async ({ page }) => {
   await routeFixtures(page);
 });
 
+test('chart switches share the title row at 375 and fit at 320 with double text', async ({
+  page,
+  context,
+}) => {
+  await routeCommanderPage(page);
+  await resize(page, { width: 375, height: 667 });
+  await openRoute(page, context, COMMANDER_ROUTE);
+  const headers = page.locator('.chart-header:has(app-chart-type-toggle)');
+  await expect(headers).toHaveCount(3);
+  await textScale(page, 1);
+  for (const header of await headers.all()) {
+    const title = header.locator('.chart-title');
+    const a = (await title.boundingBox())!;
+    const b = (await header.locator('app-chart-type-toggle').boundingBox())!;
+    expect
+      .soft(Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y), await title.innerText())
+      .toBeGreaterThan(0);
+  }
+
+  await resize(page, { width: 320, height: 667 });
+  await textScale(page, 2);
+  const where = '320 at 200%';
+  await noHorizontalScroll(page, where);
+  await noCutText(page, '.charts-section', { where });
+  await noClippedControls(page, '.charts-section');
+});
+
 test('commander text and charts fit at both text sizes', async ({ page, context }, info) => {
   await routeCommanderPage(page, {
     decks: COMMANDER_PAGE.decks.map((d) => ({
@@ -37,10 +66,22 @@ test('commander text and charts fit at both text sizes', async ({ page, context 
   await openRoute(page, context, COMMANDER_ROUTE);
   await page.locator('.ai-suggest-btn').click();
   await expect(page.locator('.suggest-card-reason').first()).toBeVisible();
+  await expect(page.locator('.chart-card app-chart-type-toggle')).toHaveCount(3);
   for (const alternate of [false, true]) {
-    if (alternate)
-      for (const card of await page.locator('.chart-card:has(.chart-toggle)').all())
-        await card.locator('.chart-toggle:not(.active)').click();
+    if (alternate) {
+      for (const [name, option, chart] of [
+        ['Mana Curve', 'Horizontal bars', '.charts-row .chart-card:first-child .type-dist'],
+        ['Card Types', 'Ring chart', '.ring-wrap'],
+        ['Popularity History', 'Area chart', '.area-wrap'],
+      ]) {
+        const group = page.getByRole('radiogroup', { name: name + ' chart type' });
+        await group.getByRole('radio', { checked: true }).press('ArrowRight');
+        const chosen = group.getByRole('radio', { name: option });
+        await expect(chosen).toBeFocused();
+        await expect(chosen).toBeChecked();
+        await expect(page.locator(chart)).toBeVisible();
+      }
+    }
     await sweep(page, {
       widths: info.project.use.hasTouch ? [320, 375] : [1280],
       scales: [1, 2],
@@ -254,7 +295,7 @@ test('commander filter captions and totals meet the minimum', async ({ page, con
   const menu = page.locator('.clf-menu-btn');
   if (await menu.isVisible()) await menu.click();
   await expect(page.locator('.clf-label:visible').first()).toBeVisible();
-  expect(await findSmallText(page, '.cl-filters', ['.clf-date-btn'])).toEqual([]);
+  expect(await findSmallText(page, '.cl-filters')).toEqual([]);
 });
 
 test('commander cards and filter bar take no more lines', async ({ page, context, hasTouch }) => {
@@ -389,4 +430,78 @@ test('profile tabs keep their counts on narrow screens', async ({ page, context 
   await expect(page.locator('.up-tab')).toHaveCount(2);
   for (const tab of await page.locator('.up-tab').all())
     expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('period fits beside its caption without growing the filter bar', async ({
+  page,
+  context,
+  hasTouch,
+}) => {
+  await openRoute(page, context, {
+    id: 'commanders',
+    path: '/community/commanders',
+    ready: '.commander-card',
+  });
+  const group = page.locator('.clf-date-group');
+  for (const filtered of [false, true]) {
+    await sweep(page, {
+      widths: [
+        320,
+        360,
+        { width: 375, height: 667 },
+        412,
+        { width: 667, height: 375 },
+        744,
+        { width: 1280, height: 800 },
+        1920,
+      ],
+      scales: [1, 2],
+      each: async ({ width, scale, where }) => {
+        if (scale === 2 && width > 412) return;
+        const menu = page.locator('.clf-menu-btn');
+        if ((await menu.isVisible()) && (await menu.getAttribute('aria-expanded')) === 'false')
+          await menu.click();
+        const bar = page.locator('.cl-filters');
+        if (filtered) await expect(bar.locator('.clf-clear')).toBeVisible();
+        const button = (await group.getByRole('radio').first().boundingBox())!;
+        expect.soft(button.height, where).toBeGreaterThanOrEqual(hasTouch || width < 640 ? 44 : 36);
+        await expect(bar.locator('.clf-color-btn')).toHaveCount(6);
+        if (scale === 1 && width >= 667) {
+          const rows = await bar
+            .locator('.clf-search-wrap,.clf-color-btn,.clf-date-group,.clf-clear,.clf-result-count')
+            .evaluateAll((elements) => {
+              const centers = elements.map((el) => {
+                const r = el.getBoundingClientRect();
+                return r.y + r.height / 2;
+              });
+              return centers.filter((y, i) =>
+                centers.slice(0, i).every((other) => Math.abs(y - other) > 2),
+              ).length;
+            });
+          expect.soft(rows, where).toBe(width >= 1280 ? 1 : 2);
+          expect
+            .soft((await bar.boundingBox())!.height, where)
+            .toBeLessThanOrEqual(width >= 1280 ? (hasTouch ? 72 : 64) : hasTouch ? 126 : 98);
+        }
+        if (scale === 1 && width >= 360 && width <= 412) {
+          const label = (await bar.getByText('Period', { exact: true }).boundingBox())!;
+          expect
+            .soft(Math.abs(label.y + label.height / 2 - button.y - button.height / 2), where)
+            .toBeLessThan(2);
+        }
+        if ([320, 375, 667, 1280].includes(width))
+          await capture(page, 'period-' + width + '-' + scale + '-' + filtered, bar);
+        await noHorizontalScroll(page, where, true);
+        // Past 100% text the placeholder may end in an ellipsis (search-field-room.spec.ts).
+        await noCutText(page, '.cl-filters', {
+          where,
+          skip: scale === 1 ? [] : ['.clf-search-wrap input'],
+        });
+      },
+    });
+    if (!filtered) {
+      await group.getByRole('radio').nth(1).click();
+      await page.locator('.clf-color-btn').first().click();
+    }
+  }
 });

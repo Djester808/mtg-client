@@ -14,7 +14,7 @@ class CommanderHubPage extends BasePage {
     this.searchInput    = By.css('.clf-search');
     this.colorButtons   = By.css('.clf-color-btn');
     this.dateGroup      = By.css('.clf-date-group');
-    this.dateBtns       = By.css('.clf-date-btn');
+    this.dateBtns       = By.css('.clf-date-group button');
     this.clearBtn       = By.css('.clf-clear');
     this.resultCount    = By.css('.clf-result-count');
 
@@ -112,8 +112,7 @@ class CommanderHubPage extends BasePage {
   async getActiveDatePreset() {
     const btns = await this.driver.findElements(this.dateBtns);
     for (const btn of btns) {
-      const cls = await btn.getAttribute('class');
-      if (cls && cls.includes('is-active')) {
+      if ((await btn.getAttribute('aria-checked')) === 'true') {
         const text = await btn.getText();
         return text.trim().toUpperCase();
       }

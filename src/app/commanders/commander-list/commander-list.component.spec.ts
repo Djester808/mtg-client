@@ -130,7 +130,9 @@ describe('CommanderListComponent filter bar', () => {
   });
 
   it('the pill flags a period filter hidden behind it', () => {
-    click(qa('.clf-date-btn')[1]);
+    click(qa('.clf-date-group button')[1]);
+    expect(q('.clf-date-group').style.getPropertyValue('--seg-index')).toBe('1');
+    expect(q('.clf-date-group').style.getPropertyValue('--seg-count')).toBe('5');
     expect(q('.clf-menu-btn').classList).toContain('has-filters');
   });
 

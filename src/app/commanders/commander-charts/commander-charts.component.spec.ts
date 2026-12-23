@@ -21,7 +21,7 @@ describe('Commander charts — Compleat branding', () => {
     ];
     expect(c.avgManaValue()).toBe(0);
   });
-  it('uses the same purple in the distribution chart and its legend', () => {
+  it('switches all three charts and uses the same purple in the ring and legend', () => {
     const fixture = TestBed.createComponent(CommanderChartsComponent);
     fixture.componentRef.setInput('cards', [
       {
@@ -32,13 +32,34 @@ describe('Commander charts — Compleat branding', () => {
         isGameChanger: false,
       },
     ]);
+    fixture.componentInstance.historyLoading = false;
+    fixture.componentInstance.history = [{ month: '2026-10', deckCount: 2 }];
     fixture.detectChanges();
     const component = fixture.componentInstance;
     component.typeDistData = [
       { name: 'Creature', value: 30 },
       { name: 'Land', value: 70 },
     ];
-    component.setTypeMode('ring');
+    const groups = fixture.nativeElement.querySelectorAll('app-chart-type-toggle');
+    expect(groups.length).toBe(3);
+    const expected = [
+      ['Mana Curve', 'Vertical bars', 'Horizontal bars'],
+      ['Card Types', 'Horizontal bars', 'Ring chart'],
+      ['Popularity History', 'Vertical bars', 'Area chart'],
+    ];
+    expected.forEach(([label, first, second], i) => {
+      const group = groups[i].querySelector('[role=radiogroup]');
+      expect(group.getAttribute('aria-label')).toBe(label + ' chart type');
+      const choices = group.querySelectorAll('[role=radio]');
+      expect(Array.from(choices, (button: Element) => button.getAttribute('aria-label'))).toEqual([
+        first,
+        second,
+      ]);
+      choices[1].click();
+    });
+    expect(component.curveMode).toBe('bar-h');
+    expect(component.typeMode).toBe('ring');
+    expect(component.historyMode).toBe('area');
     fixture.detectChanges();
     expect(component.ringGradient).toContain('#b800e0 0.0% 30.0%');
     const dot: HTMLElement = fixture.nativeElement.querySelector('.ring-dot');
