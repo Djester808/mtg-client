@@ -63,6 +63,35 @@ describe('CardScannerComponent — dialog semantics', () => {
     }
   });
 
+  it('keeps the final scanner pixels after the camera track stops', async () => {
+    const scanner = fixture.componentInstance;
+    scanner.state = 'previewing';
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const video = el.querySelector('video')!;
+    const source = document.createElement('canvas');
+    const brush = source.getContext('2d')!;
+    brush.fillStyle = 'white';
+    brush.fillRect(0, 0, source.width, source.height);
+    const stream = source.captureStream();
+    scanner['stream'] = stream;
+    video.muted = true;
+    video.srcObject = stream;
+    const playing = video.play();
+    brush.fillRect(0, 0, source.width, source.height);
+    await playing;
+    brush.drawImage(video, 0, 0);
+    expect(brush.getImageData(1, 1, 1, 1).data[0])
+      .withContext('live preview')
+      .toBeGreaterThan(245);
+    scanner.close();
+    fixture.destroy();
+    expect(stream.getVideoTracks()[0].readyState).toBe('ended');
+    const frame = document.querySelector<HTMLCanvasElement>('[data-leaving] canvas.scanner-video')!;
+    expect(frame).toBeTruthy();
+    expect(frame.getContext('2d')!.getImageData(1, 1, 1, 1).data[0]).toBeGreaterThan(245);
+  });
+
   it('Escape closes the scanner', () => {
     let closed = 0;
     fixture.componentInstance.closed.subscribe(() => closed++);

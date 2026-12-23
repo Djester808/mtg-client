@@ -1,3 +1,4 @@
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -22,7 +23,10 @@ describe('BackgroundPickerComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [HttpClientTestingModule, BackgroundPickerComponent],
-      providers: [provideMockStore({ selectors: [{ selector: selectIsLoggedIn, value: true }] })],
+      providers: [
+        { provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false },
+        provideMockStore({ selectors: [{ selector: selectIsLoggedIn, value: true }] }),
+      ],
     }).compileComponents();
 
     http = TestBed.inject(HttpTestingController);
@@ -34,6 +38,14 @@ describe('BackgroundPickerComponent', () => {
     chosen = [];
     component.chosen.subscribe((c) => chosen.push(c));
     fixture.detectChanges();
+  });
+
+  it('leaves a noninteractive picker until its exit ends', () => {
+    fixture.destroy();
+    const copy = document.querySelector('[data-leaving]:has(> .picker)')!;
+    expect(copy).toBeTruthy();
+    expect(copy.hasAttribute('inert')).toBeTrue();
+    expect(getComputedStyle(copy.querySelector('.picker')!).animationName).toBe('layer-panel-out');
   });
 
   afterEach(() => {

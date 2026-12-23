@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import {
   AfterViewInit,
+  Attribute,
   Directive,
   ElementRef,
   HostListener,
@@ -8,6 +9,7 @@ import {
   OnDestroy,
   inject,
 } from '@angular/core';
+import { enterLayer, Layer } from './layer-motion';
 
 /** Keeps keyboard focus in a modal and returns it to the control that opened it. */
 @Directive({ selector: '[appDialogFocus]', standalone: true })
@@ -28,7 +30,16 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private previous: HTMLElement | null = null;
+  private leave?: () => void;
+  // Only static modal panels opt in by default. The floating card has its own
+  // lifecycle and binds aria-modal dynamically. Inline panels can opt out.
+  constructor(
+    @Attribute('aria-modal') private modal: string | null,
+    @Attribute('appDialogFocus') private motion: Layer | 'inline' | null,
+  ) {}
   ngAfterViewInit() {
+    if (this.modal === 'true' && this.motion !== 'inline')
+      this.leave = enterLayer(this.host.nativeElement, this.motion || 'dialog');
     this.previous = this.document.activeElement as HTMLElement | null;
     // A control marked [autofocus] is where the dialog's task starts (the Name field of a
     // create form); otherwise the first control.
@@ -60,6 +71,7 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
       : null;
     const target = named ?? this.previous;
     if (target?.isConnected) target.focus({ preventScroll: true });
+    this.leave?.();
   }
   private controls() {
     return Array.from(

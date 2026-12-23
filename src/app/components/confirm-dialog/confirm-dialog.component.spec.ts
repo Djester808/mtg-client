@@ -1,6 +1,7 @@
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
 
 @Component({
@@ -31,7 +32,10 @@ describe('ConfirmDialogComponent', () => {
   const panel = () => document.querySelector<HTMLElement>('app-confirm-dialog .confirm-modal');
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [HostComponent] }).compileComponents();
+    await TestBed.configureTestingModule({
+      providers: [{ provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false }],
+      imports: [HostComponent],
+    }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.componentInstance;
     document.body.appendChild(fixture.nativeElement);
@@ -49,6 +53,81 @@ describe('ConfirmDialogComponent', () => {
     fixture.destroy();
     (fixture.nativeElement as HTMLElement).remove();
   });
+
+  for (const action of ['.confirm-cancel', '.confirm-ok', '.confirm-overlay', 'Escape']) {
+    it('leaves only an inert styled copy on ' + action, () => {
+      const background = getComputedStyle(panel()!).backgroundColor;
+      if (action === 'Escape')
+        panel()!.dispatchEvent(new KeyboardEvent('keydown', { key: action, bubbles: true }));
+      else document.querySelector<HTMLElement>('app-confirm-dialog ' + action)!.click();
+      fixture.detectChanges();
+      const exit = document.querySelector<HTMLElement>('[data-leaving="dialog"]')!;
+      expect(exit).toBeTruthy();
+      expect(exit.inert).toBeTrue();
+      expect(exit.getAttribute('aria-hidden')).toBe('true');
+      expect(exit.querySelector('[role],[id],[aria-modal]')).toBeNull();
+      expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.trigger'));
+      const copy = exit.querySelector('.confirm-modal')!;
+      expect(getComputedStyle(copy).backgroundColor).toBe(background);
+      copy.dispatchEvent(
+        new AnimationEvent('animationend', {
+          bubbles: true,
+          animationName: getComputedStyle(copy).animationName,
+        }),
+      );
+      expect(exit.isConnected).toBeFalse();
+    });
+  }
+
+  it('keeps the visible scroll position and canvas pixels while the host is destroyed', () => {
+    const scroller = document.createElement('div');
+    scroller.style.cssText = 'height:20px;overflow:auto';
+    const canvas = document.createElement('canvas');
+    canvas.getContext('2d')!.fillRect(0, 0, 1, 1);
+    scroller.append(canvas);
+    panel()!.append(scroller);
+    scroller.scrollTop = 40;
+    scroller.dispatchEvent(new Event('scroll'));
+    fixture.destroy();
+    const frame = document.querySelector<HTMLCanvasElement>('[data-leaving] canvas')!;
+    expect(frame).toBeTruthy();
+    expect(frame.parentElement!.scrollTop).toBe(40);
+    expect(frame.getContext('2d')!.getImageData(0, 0, 1, 1).data[3]).toBe(255);
+  });
+
+  it('returns to the lower dialog before closing both and reopening', () => {
+    const lower = panel()!;
+    const top = TestBed.createComponent(ConfirmDialogComponent);
+    top.detectChanges();
+    top.destroy();
+    expect(lower.contains(document.activeElement)).toBeTrue();
+    expect(document.querySelectorAll('[data-leaving="dialog"]').length).toBe(1);
+    host.open = false;
+    fixture.detectChanges();
+    expect(document.querySelectorAll('[data-leaving="dialog"]').length).toBe(2);
+    host.open = true;
+    fixture.detectChanges();
+    expect(document.querySelector('[data-leaving="dialog"]')).toBeNull();
+    expect(document.querySelectorAll('[role=alertdialog]').length).toBe(1);
+    panel()!.querySelector<HTMLElement>('.confirm-cancel')!.click();
+    fixture.detectChanges();
+    expect(host.cancelled).toBe(1);
+  });
+
+  it('expires without animationend even after the route host goes away', fakeAsync(() => {
+    document.documentElement.style.setProperty('--dur-dialog', '347ms');
+    try {
+      host.open = false;
+      fixture.detectChanges();
+      fixture.destroy();
+      tick(346);
+      expect(document.querySelector('[data-leaving="dialog"]')).toBeTruthy();
+      tick(1);
+      expect(document.querySelector('[data-leaving="dialog"]')).toBeNull();
+    } finally {
+      document.documentElement.style.removeProperty('--dur-dialog');
+    }
+  }));
 
   it('is an alertdialog labelled by its heading and described by its message', () => {
     const p = panel()!;
@@ -172,6 +251,7 @@ describe('ConfirmDialogComponent', () => {
       expect(click(trigger, 1).defaultPrevented).toBeFalse();
       expect(click(trigger, 2).defaultPrevented).toBeFalse();
       expect(seen).toHaveBeenCalledTimes(2);
+      flush();
     }));
 
     it('leaves clicks alone when the dialog is cancelled', () => {

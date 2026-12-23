@@ -4118,7 +4118,7 @@ describe('DeckDetailComponent — tiles by touch and by keyboard', () => {
     ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     ctx.fixture.detectChanges();
     const el = ctx.fixture.nativeElement as HTMLElement;
-    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet');
+    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet[role=dialog]');
     const update = (d: DeckDetailDto) => {
       ctx.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: d } });
       ctx.fixture.detectChanges();

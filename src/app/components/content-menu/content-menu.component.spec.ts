@@ -641,7 +641,7 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     fixture.detectChanges();
     document.querySelector<HTMLButtonElement>('.confirm-cancel')!.click();
     fixture.detectChanges();
-    expect(document.querySelector('.confirm-ok')).toBeNull();
+    expect(document.querySelector('[role=alertdialog] .confirm-ok')).toBeNull();
     expect(blocked).toEqual([]);
   });
 

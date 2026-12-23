@@ -23,7 +23,7 @@
   justify-content: center;
   padding: 16px;
   @include safe-area-padding(right bottom left, $gap: 16px);
-  animation: dialog-fade-in 0.15s ease;
+  animation: dialog-fade-in var(--dur-backdrop) linear;
 
   // A phone on its side, or with the keyboard up: the sheet takes the navbar's height too, or
   // its title bar and its actions do not both fit (MtgEngine#709).
@@ -42,7 +42,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   overflow: hidden;
-  animation: dialog-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: dialog-panel-in var(--dur-dialog) var(--ease-out);
 }
 
 .import-header {

@@ -1,3 +1,4 @@
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { Component, ElementRef, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgIf } from '@angular/common';
@@ -62,7 +63,10 @@ describe('TileMenuComponent', () => {
   let host: HostComponent;
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [HostComponent] }).compileComponents();
+    await TestBed.configureTestingModule({
+      providers: [{ provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false }],
+      imports: [HostComponent],
+    }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.componentInstance;
   });
@@ -82,6 +86,18 @@ describe('TileMenuComponent', () => {
 
   const rows = (menu: HTMLElement) =>
     Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+
+  it('retires the old menu immediately when a replacement opens', () => {
+    openAt(100, 100);
+    host.open = false;
+    fixture.detectChanges();
+    const exit = document.querySelector<HTMLElement>('[data-leaving="menu"]')!;
+    expect(exit).toBeTruthy();
+    expect(getComputedStyle(exit).animationDuration).toBe('0.1s');
+    openAt(100, 100);
+    expect(exit.isConnected).toBeFalse();
+    expect(document.querySelectorAll('[role=menu]').length).toBe(1);
+  });
 
   it('gives every row a full 44 px touch target', () => {
     const menu = openAt(100, 100);

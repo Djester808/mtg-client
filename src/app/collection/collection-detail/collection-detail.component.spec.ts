@@ -771,7 +771,7 @@ describe('CollectionDetailComponent — move into a new collection', () => {
     fixture.detectChanges();
     // Select mode stays on after a move (MtgEngine#367), ready for the next batch.
     expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('Click cards to select');
-    expect(el.querySelector('.picker-confirm')).toBeNull();
+    expect(el.querySelector('[role=dialog] .picker-confirm')).toBeNull();
     TestBed.resetTestingModule();
   });
 
@@ -1438,7 +1438,7 @@ describe('CollectionDetailComponent — focus when a tile’s last copy goes (Mt
     remove.click();
     expect(document.activeElement).toBe(open('elk'));
     fixture.destroy();
-    expect(document.querySelector('.tile-menu')).toBeNull();
+    expect(document.querySelector('.tile-menu[role=menu]')).toBeNull();
   });
 
   it('moves focus from the touch sheet, which sits outside the tile', async () => {
@@ -2630,7 +2630,7 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
       fixture.detectChanges();
     };
     // The sheet re-parents itself to <body>, out of the component's element.
-    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet');
+    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet[role=dialog]');
     return { fixture, el, store, tap, sheet };
   }
 

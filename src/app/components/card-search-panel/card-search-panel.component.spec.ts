@@ -6,7 +6,7 @@ import { Action } from '@ngrx/store';
 import { Actions } from '@ngrx/effects';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
+import { TestBed, ComponentFixture, fakeAsync, flush, tick } from '@angular/core/testing';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
@@ -1293,7 +1293,7 @@ describe('Card search result tiles by touch and by keyboard', () => {
       target.dispatchEvent(e);
       fixture.changeDetectorRef.detectChanges();
     };
-    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet');
+    const sheet = () => document.querySelector<HTMLElement>('.qty-sheet[role=dialog]');
     return { fixture, c, el, tile, fire, sheet };
   }
 
@@ -1319,6 +1319,7 @@ describe('Card search result tiles by touch and by keyboard', () => {
     expect(document.activeElement)
       .withContext('closing hands focus back to the tapped card')
       .toBe(tile(1).querySelector('.card-open'));
+    flush();
   }));
 
   it('a mouse click still toggles the description, with no sheet', fakeAsync(() => {
