@@ -49,7 +49,7 @@ function small(issue: number, screen: Known['screen'], kinds: (string | RegExp)[
 
 // Match the stable key only. Remove an entry as soon as its issue is fixed.
 export const KNOWN: Known[] = [
-  // #829 Selecting a colour, type or rarity adds a scrollbar to the shared deck panel.
+  // #829 Selecting a colour, type or rarity chip widens the shared deck panel from 363 to 438 px.
   ...known(
     829,
     'shared deck filters',
