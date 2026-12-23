@@ -3,6 +3,18 @@
 @use 'detail-page' as *;
 @use 'layers';
 
+@mixin compact-arrange-actions {
+  .free-toolbar :is(.free-save-btn, .free-reset-btn) {
+    width: $tap-min;
+    min-width: $tap-min;
+    padding: 0;
+    font-size: 0;
+    i {
+      font-size: calc(12px * var(--text-scale, 1));
+    }
+  }
+}
+
 /// A detail page's header as a rail beside its cards, on a short landscape screen
 /// (MtgEngine#534, styles/_detail-page `detail-rail`). `$host` is the page's element.
 @mixin detail-rail-page($host) {
@@ -807,14 +819,15 @@
         max-width: 100%;
         justify-content: center;
       }
-      .free-toolbar :is(.free-save-btn, .free-reset-btn) {
-        width: $tap-min;
-        min-width: $tap-min;
-        padding: 0;
-        font-size: 0;
-        i {
-          font-size: calc(12px * var(--text-scale, 1));
-        }
+
+      @include upto($bp-phone) {
+        @include compact-arrange-actions;
+      }
+      @include short-landscape {
+        @include compact-arrange-actions;
+      }
+      html[data-large-text] & {
+        @include compact-arrange-actions;
       }
     }
     .zoom-group .zoom-label,
@@ -878,18 +891,23 @@
     }
     @include desktop-mouse {
       @media (min-height: $bp-short + 1px) {
+        // Leave room for Commander validation and a toolbar wrapped by the Stats drawer.
+        --free-board-min: min(50%, 15rem);
+        html[data-large-text] & {
+          --free-board-min: 60%;
+        }
         padding-bottom: 0;
         display: flex;
         flex-direction: column;
         > .groups-list.is-free {
           flex: 1 0 0;
           // Let a tall toolbar scroll away while keeping the board usable.
-          min-height: 60%;
+          min-height: var(--free-board-min);
           overflow: auto;
         }
         @include from($bp-wide) {
           display: grid;
-          grid-template-rows: auto minmax(60%, 1fr);
+          grid-template-rows: auto minmax(var(--free-board-min), 1fr);
         }
       }
     }

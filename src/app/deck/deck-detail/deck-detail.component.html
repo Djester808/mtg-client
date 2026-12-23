@@ -568,6 +568,7 @@
             <div class="free-toolbar">
               <button
                 class="free-save-btn"
+                [title]="layoutSaved ? 'Saved' : 'Save Layout'"
                 [class.is-saved]="layoutSaved"
                 (click)="saveLayoutExplicit()"
               >

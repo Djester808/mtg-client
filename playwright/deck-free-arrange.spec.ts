@@ -1,4 +1,5 @@
-﻿import { DECK } from './support/deck-layout-dialogs';
+import deck from './fixtures/deck-detail.json';
+import { DECK } from './support/deck-layout-dialogs';
 import {
   capture,
   expect,
@@ -10,6 +11,8 @@ import {
   textScale,
 } from './support/kit';
 
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
 for (const [width, height, scale] of [
   [375, 667, 1],
   [320, 667, 1],
@@ -17,6 +20,8 @@ for (const [width, height, scale] of [
   [320, 667, 2],
   [375, 667, 2],
   [667, 375, 2],
+  [1240, 800, 1],
+  [1366, 640, 1],
   [1280, 800, 1],
   [1280, 800, 2],
   [1920, 1080, 1],
@@ -24,16 +29,38 @@ for (const [width, height, scale] of [
   test(
     'Free arrange keeps controls reachable at ' + width + ' x' + scale,
     async ({ page, context }, info) => {
-      test.skip(info.project.name !== (width >= 1280 ? 'desktop-1280' : 'se-375'));
+      test.skip(info.project.name !== (width >= 1000 ? 'desktop-1280' : 'se-375'));
       await page.setViewportSize({ width, height });
       await fonts(page, 'dejavu');
       await routeFixtures(page);
+      if (width === 1366) {
+        await page.route('**/api/decks/' + deck.id, (route) =>
+          route.fulfill({
+            json: {
+              ...deck,
+              name: 'Commander Faeries',
+              format: 'commander',
+              commanderOracleId: '0000bbbb-0000-4000-8000-000000000004',
+              cards: [
+                ...deck.cards,
+                {
+                  ...deck.cards[0],
+                  id: '0000cccc-0000-4000-8000-000000000004',
+                  oracleId: '0000bbbb-0000-4000-8000-000000000004',
+                  quantity: 1,
+                },
+              ],
+            },
+          }),
+        );
+      }
       await openRoute(page, context, {
         id: 'deck',
         path: DECK,
         ready: '.tool-btn',
         signedIn: true,
       });
+      if (width === 1366) await expect(page.locator('.validation-bar')).toBeVisible();
       await textScale(page, scale);
       const menu = page.locator('.cgf-menu-btn');
       const free = page.getByTitle('Free arrange');
@@ -42,6 +69,11 @@ for (const [width, height, scale] of [
       await settle(page);
       const board = page.locator('.groups-list.is-free');
       await expect(board).toBeVisible();
+      if (width === 1240) {
+        await page.locator('.tool-btn[title="Stats"]:visible').first().click();
+        await expect(page.locator('.side-panel-close:visible')).toBeVisible();
+        await settle(page);
+      }
       const cols = board.locator('.free-col');
       const group = page.locator('app-select-menu.sort-select-menu button').first();
       if (!(await group.isVisible())) await menu.click();
@@ -87,7 +119,7 @@ for (const [width, height, scale] of [
       expect.soft(controls.filter((c) => c.left < -1 || c.right < -1 || c.clipped)).toEqual([]);
       await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save Layout');
       await expect(page.locator('.free-reset-btn')).toHaveAccessibleName('Reset');
-      if (width < 1280) {
+      if (width < 1000) {
         for (const button of await page.locator('.free-save-btn,.free-reset-btn').all()) {
           await expect.soft(button).toHaveCSS('font-size', '0px', { timeout: 500 });
           await expect(button.locator('i')).toBeVisible();
@@ -95,7 +127,7 @@ for (const [width, height, scale] of [
       }
       expect.soft(await page.locator('.detail-body').evaluate((b) => b.scrollLeft)).toBe(0);
       await expect(cols).toHaveCount(2);
-      if (width < 1280) {
+      if (width < 1000) {
         // The outer area retains vertical scrolling, including the space below the last card.
         expect
           .soft(
@@ -107,6 +139,15 @@ for (const [width, height, scale] of [
           )
           .toBe(true);
       }
+      if (width === 1240) {
+        for (const btn of await page.locator('.free-save-btn,.free-reset-btn').all())
+          expect
+            .soft(await btn.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)))
+            .toBeGreaterThan(0);
+        await expect
+          .soft(page.locator('.free-save-btn'))
+          .toHaveAttribute('title', 'Save Layout', { timeout: 500 });
+      }
       const arrange = page.locator('.free-toolbar');
       expect.soft(await arrange.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
       await group.click();
@@ -114,6 +155,42 @@ for (const [width, height, scale] of [
       await page.keyboard.press('Escape');
       if ((await group.isVisible()) && (await menu.isVisible())) await menu.click();
       await settle(page);
+      if (scale === 1 && width !== 1920) {
+        await cols.evaluateAll((items) =>
+          items.forEach((item) => {
+            (item as HTMLElement).style.minWidth = '65%';
+            if (innerWidth >= 1000) (item as HTMLElement).style.minHeight = '1200px';
+          }),
+        );
+        await board.evaluate((b) => b.scrollIntoView({ block: 'end' }));
+        await settle(page);
+        await capture(page, 'board-scroll-' + width);
+        expect.soft(await board.evaluate((b) => b.scrollWidth > b.clientWidth)).toBe(true);
+        if (width >= 1000) {
+          expect(await board.evaluate((b) => b.scrollHeight > b.clientHeight)).toBe(true);
+          expect
+            .soft(
+              await board.evaluate((b) => [
+                getComputedStyle(b, '::-webkit-scrollbar').height,
+                (b as HTMLElement).offsetHeight - b.clientHeight,
+              ]),
+            )
+            .toEqual(['6px', 6]);
+          expect
+            .soft(
+              await page.locator('.groups-area').evaluate((e) => e.scrollHeight - e.clientHeight),
+            )
+            .toBe(0);
+          if (width === 1240 || width === 1366) return;
+        }
+        await cols.evaluateAll((items) =>
+          items.forEach((item) => {
+            (item as HTMLElement).style.minWidth = '';
+            (item as HTMLElement).style.minHeight = '';
+          }),
+        );
+        await settle(page);
+      }
       const start = await positions();
       const drag = async (from: number, to: number) => {
         const source = cols.nth(from).locator('.free-card').first();
@@ -128,7 +205,7 @@ for (const [width, height, scale] of [
         await expect(target.locator('.free-card')).toHaveCount(count + 1);
         await settle(page);
       };
-      if (width >= 1280) {
+      if (width >= 1000) {
         const area = page.locator('.groups-area.is-free');
         if (scale === 1) {
           expect(await area.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
