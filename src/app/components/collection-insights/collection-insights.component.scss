@@ -163,14 +163,24 @@ app-stats-chart.added ::ng-deep .columns {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--page-x-phone);
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--accent-text);
+  background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg-void);
+  border: 1px solid var(--accent);
+  border-radius: var(--ctl-radius);
   color: var(--text-primary);
   font-size: calc(13px * var(--text-scale, 1));
   button:last-child {
     @include ctl-button-variant(primary);
   }
-  span {
+  .ms {
+    margin-inline-end: var(--space-2);
+    color: var(--bg-surface);
+    forced-color-adjust: none;
+  }
+  .share {
+    margin-inline-start: var(--space-2);
+    color: var(--text-dim);
+  }
+  > span {
     flex: 1 1 15ch;
     overflow-wrap: anywhere;
   }

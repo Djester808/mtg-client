@@ -1,5 +1,5 @@
 import { ChartMarkDirective } from '../collection-insights/chart-actions';
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, OnChanges } from '@angular/core';
 import { openMark, markText, shortCount } from './chart-mark';
 
 export interface PieSlice {
@@ -34,14 +34,19 @@ function arcs(slices: PieSlice[], total: number) {
   styleUrls: ['./pie-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PieChartComponent {
+export class PieChartComponent implements OnChanges {
   @Input() unit = '';
   total = '';
   rows: ReturnType<typeof arcs> = [];
   readonly active = openMark<string>();
-  @Input() set slices(slices: PieSlice[]) {
+  @Input() selectedLabel?: string;
+  @Input() slices: PieSlice[] = [];
+  selected?: string;
+  ngOnChanges() {
+    const slices = this.slices;
     const total = slices.reduce((sum, s) => sum + s.value, 0);
     this.total = shortCount(total);
     this.rows = arcs(slices, total);
+    this.selected = this.rows.find((row) => row.label === this.selectedLabel)?.count;
   }
 }

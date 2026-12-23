@@ -23,9 +23,9 @@
     }
   </svg>
   <div class="pc-center">
-    <strong class="pc-total">{{ total }}</strong>
+    <strong class="pc-total">{{ selected ?? total }}</strong>
     @if (unit) {
-      <span>{{ unit }}</span>
+      <span>{{ selected ? 'of ' + total + ' ' + unit : unit }}</span>
     }
   </div>
 </div>

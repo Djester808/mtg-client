@@ -19,13 +19,13 @@ export interface ChartActions {
   lookup: (point: InsightPoint, button: HTMLElement, title: string) => void;
 }
 
-export function chartLabels(f: CardFilters) {
+export function chartLabels(f: CardFilters, setName?: string) {
   const values = [
     ...COLOR_CHIPS.filter((c) => f.colors.has(c.code)).map((c) => c.title),
     ...f.types,
-    ...f.rarities,
+    ...Array.from(f.rarities, (r) => r.charAt(0).toUpperCase() + r.slice(1)),
     f.cmc && 'Mana value ' + f.cmc,
-    f.set?.toUpperCase(),
+    setName,
     CARD_FINISHES.find((c) => c.value === f.finish)?.label,
   ].filter(Boolean);
   return values.length > 2 ? values.length + ' filters' : values.join(' \u00b7 ');

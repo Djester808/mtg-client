@@ -1440,6 +1440,89 @@ test('hidden money has one full-width action and no price or history until resto
   expect(calls).toBe(1);
 });
 
+test('selection holds the mark under the pointer and keyboard focus', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('collection.insights.showAll', 'true'));
+  await open(page);
+  await page.route('**/api/collections/*/query', (route) =>
+    route.fulfill({
+      json: {
+        ...binder,
+        pageData: {
+          ...binder.pageData,
+          valuation: { copies: 500, priced: 500, value: 2063.32 },
+          insights: sections(12, 500),
+          matchingCopies: 410,
+          total: 410,
+        },
+      },
+    }),
+  );
+  // Also cover browsers without native scroll anchoring.
+  await page.locator('.detail-shell').evaluate((el) => (el.style.overflowAnchor = 'none'));
+  const row = page.locator('.pc-legend-row').filter({ hasText: 'Blue' });
+  const strip = page.locator('.chart-strip');
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await settleLayout(page);
+  for (const [index, key] of ['', '', 'Enter', 'Space'].entries()) {
+    const start = (await row.boundingBox())!;
+    if (key) await row.press(key);
+    else await row.click();
+    await settleLayout(page);
+    const on = index % 2 === 0;
+    await expect(row).toHaveAttribute('aria-pressed', String(on));
+    expect.soft(Math.abs((await row.boundingBox())!.y - start.y)).toBeLessThanOrEqual(2);
+    await expect(row).toBeFocused();
+    if (on) {
+      await expect(strip).toContainText('410 cards');
+      await expect(strip.locator('.share')).toHaveCount(page.viewportSize()!.width === 375 ? 0 : 1);
+      await expect(page.locator('.pc-center')).toHaveText(/410\s*of 500 cards/);
+      if (index === 0) await capture(page, 'selected-blue');
+      const icon = strip.locator('.ms-u');
+      await expect.soft(icon).toHaveCSS('background-color', 'rgb(51, 140, 237)', { timeout: 500 });
+      await expect.soft(icon).toHaveCSS('margin-inline-end', '8px', { timeout: 500 });
+      const lines = await page.locator('.pc-center span').evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      });
+      expect.soft(lines).toBe(1);
+      await expect.soft(strip).toHaveCSS('border-top-color', 'rgb(184, 0, 224)', { timeout: 500 });
+      await expect.soft(strip).toHaveCSS('border-radius', '8px', { timeout: 500 });
+      await expect
+        .soft(page.locator('.pc-legend-row').last().locator('i'))
+        .toHaveCSS('opacity', '1', { timeout: 500 });
+      await expect(page.locator('.pc-wrap circle').last()).toHaveCSS('opacity', '0.4');
+    }
+  }
+});
+
+test('selected rows leave room inside both edges at double text', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('collection.insights.showAll', 'true'));
+  await resize(page, { width: 320, height: 667 });
+  await open(page);
+  await textScale(page, 2);
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const selector of ['.pc-legend-row', '.ranked .sc-bar-row']) {
+    const row = page.locator(selector).first();
+    await row.click();
+    await row.press('Escape');
+    await settleLayout(page);
+    await expect(row).toHaveClass(/chart-selected/);
+    const gap = await row.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      const children = Array.from(el.children, (c) => c.getBoundingClientRect());
+      return (
+        Math.min(...children.flatMap((c) => [c.left - rect.left, rect.right - c.right])) +
+        parseFloat(getComputedStyle(el).outlineOffset)
+      );
+    });
+    expect.soft(gap).toBeGreaterThanOrEqual(6);
+    await capture(page, 'selected-' + selector.split(' ')[0].slice(1), row);
+    await noCutText(page, selector, { where: selector });
+  }
+  await noHorizontalScroll(page, 'selected');
+});
+
 test('filter from last breakdown and show matching cards', async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => localStorage.setItem('collection.insights.showAll', 'true'));

@@ -1,11 +1,21 @@
 @if (labels()) {
   <div class="chart-strip" role="status">
-    <span
-      ><strong>{{ labels() }}</strong> &middot;
+    <span>
+      @if (color(); as chip) {
+        <i
+          aria-hidden="true"
+          class="ms ms-cost ms-{{ chip.symbol }}"
+          [style.background-color]="'var(--chart-' + (chip.code | lowercase) + ')'"
+        ></i>
+      }
+      <strong>{{ labels() }}</strong> &middot;
       @if (count() != null) {
         {{ count() | number }} {{ count() === 1 ? 'card' : 'cards' }}
         @if (rows() !== count()) {
           in {{ rows() | number }} {{ rows() === 1 ? 'row' : 'rows' }}
+        }
+        @if (!phone() && copies) {
+          <span class="share">{{ count()! / copies | percent }} of this collection</span>
         }
       } @else {
         Updating&hellip;
@@ -76,6 +86,7 @@
               [appChart]="section"
               [actions]="actions()"
               [slices]="section.slices"
+              [selectedLabel]="color()?.title"
               unit="cards"
             />
           } @else if (!section.points.length) {

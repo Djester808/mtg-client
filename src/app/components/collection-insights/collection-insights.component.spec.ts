@@ -1,3 +1,5 @@
+import { CardFilters } from '../../models/card-filters';
+import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import { signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -32,6 +34,10 @@ describe('CollectionInsightsComponent', () => {
     TestBed.configureTestingModule({
       imports: [CollectionInsightsComponent],
       providers: [
+        {
+          provide: CollectionSetMenuService,
+          useValue: { name: (code: string) => (code === 'MAR' ? 'March' : code) },
+        },
         { provide: BreakpointsService, useValue: { isPhone: phone } },
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -46,6 +52,31 @@ describe('CollectionInsightsComponent', () => {
   afterEach(() => {
     http.verify();
     localStorage.clear();
+  });
+
+  it('names the set and rarity and only reports a known collection share', () => {
+    const filters = new CardFilters();
+    filters.selectSet('mar');
+    filters.rarities.add('common');
+    fixture.componentRef.setInput('actions', { filters });
+    fixture.componentRef.setInput('count', 3);
+    fixture.componentRef.setInput('rows', 3);
+    render([], 8);
+    const strip = el().querySelector('.chart-strip')!;
+    expect(strip.querySelector('strong')!.textContent).toBe('Common · March');
+    expect(strip.textContent).toContain('38% of this collection');
+    fixture.componentRef.setInput('copies', undefined);
+    fixture.detectChanges();
+    expect(strip.textContent).not.toContain('%');
+  });
+
+  it('shows a single color in the strip and its bucket count in the ring', () => {
+    const filters = new CardFilters();
+    filters.toggleColor('U');
+    fixture.componentRef.setInput('actions', { filters });
+    render([{ ...chart('Color identity'), buckets: chart('Colors', ['U', 'G']).points }]);
+    expect(el().querySelector('.chart-strip .ms-u')).not.toBeNull();
+    expect(el().querySelector('.pc-center')!.textContent).toMatch(/2\s*of 4 cards/);
   });
 
   it('uses only the server summary and renders a single empty state', () => {

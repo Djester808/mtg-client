@@ -6,6 +6,9 @@
   [tabindex] {
     scroll-margin-top: var(--mark-inset, 0);
   }
+  .chart-action:is(.pc-legend-row, .sc-bar-row) {
+    padding-inline: var(--space-2);
+  }
   .chart-selected:not(circle) {
     outline: 2px solid var(--accent-text);
     outline-offset: -2px;
@@ -18,9 +21,8 @@
       &.set-tile {
         background: var(--bg-raised);
       }
-      &.pc-legend-row :is(.pc-dot, .pc-ms),
       :is(.sc-fill, .sc-vbar-fill),
-      & > i,
+      &:not(.pc-legend-row) > i,
       &:empty {
         opacity: 0.4;
       }

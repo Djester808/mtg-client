@@ -1,5 +1,7 @@
 import { ChartGroupDirective, ChartActions, chartLabels, clearCharts } from './chart-actions';
-import { input, output } from '@angular/core';
+import { afterNextRender, Injector, input, output } from '@angular/core';
+import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
+import { COLOR_CHIPS } from '../filter-chips/filter-chip-sets';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -84,9 +86,17 @@ export class CollectionInsightsComponent implements OnChanges {
   readonly rows = input<number>();
   readonly lookup = input<{ title: string; message: string; retry?: () => void }>();
   readonly showCards = output<void>();
+  private readonly catalog = inject(CollectionSetMenuService, { optional: true });
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  readonly color = computed(() => {
+    const colors = this.actions()?.filters.colors;
+    return colors?.size === 1 ? COLOR_CHIPS.find((c) => colors.has(c.code)) : undefined;
+  });
   readonly labels = computed(() => {
     const a = this.actions();
-    return a && chartLabels(a.filters);
+    const code = a?.filters.set?.toUpperCase();
+    return a && chartLabels(a.filters, code && (this.catalog?.name(code) ?? code));
   });
   clear() {
     const a = this.actions()!;
@@ -116,6 +126,21 @@ export class CollectionInsightsComponent implements OnChanges {
   compact = false;
 
   ngOnChanges() {
+    // The pending and final counts can wrap differently. Correct only the movement
+    // left after native scroll anchoring on each render.
+    const mark = this.host.querySelector('.chart-action:focus');
+    if (mark) {
+      const top = mark.getBoundingClientRect().top;
+      afterNextRender(
+        () => {
+          if (mark.matches(':focus'))
+            this.host
+              .closest('.detail-shell')
+              ?.scrollBy({ top: mark.getBoundingClientRect().top - top, behavior: 'instant' });
+        },
+        { injector: this.injector },
+      );
+    }
     const summary = this.summary ?? [];
     const model = presentInsights(summary, this.copies, new Date());
     this.empty =
