@@ -71,16 +71,6 @@
       "reason": "Deck refine panel sizing deferred beyond the grid labels in #826."
     }
   },
-  "src/app/components/filter-chips/filter-chips.component.scss": {
-    "font-size: calc(9px * var(--text-scale, 1))": {
-      "count": 2,
-      "reason": "Filter chips styling reserved for its open PR."
-    },
-    "font-size: calc(8px * var(--text-scale, 1))": {
-      "count": 4,
-      "reason": "Filter chips styling reserved for its open PR."
-    }
-  },
   "src/app/components/keyword-sheet/keyword-sheet.component.scss": {
     "font-size: calc(9px * var(--text-scale, 1))": {
       "count": 1,
@@ -167,16 +157,16 @@
   },
   "src/app/home/home.component.scss": {
     "font-size: calc(10px * var(--text-scale, 1))": {
-      "count": 7,
-      "reason": "Home styling reserved for its open PR."
+      "count": 3,
+      "reason": "Home search and filter styling, deferred to a later part of #826."
     },
     "font-size: calc(11px * var(--text-scale, 1))": {
-      "count": 9,
-      "reason": "Home styling reserved for its open PR."
+      "count": 7,
+      "reason": "Home search and filter styling, deferred to a later part of #826."
     },
     "font-size: calc(9px * var(--text-scale, 1))": {
       "count": 2,
-      "reason": "Home styling reserved for its open PR."
+      "reason": "Home search and filter styling, deferred to a later part of #826."
     }
   },
   "src/app/kb/kb.component.scss": {
@@ -245,7 +235,7 @@
       "reason": "Select menus, Card tiles, Collection detail, Add cards, Deck detail sizing deferred beyond the grid labels in #826."
     },
     "font-size: calc(10px * var(--text-scale, 1))": {
-      "count": 22,
+      "count": 18,
       "reason": "Card tiles, Deck and shared deck, Add cards, Deck detail, Rarity filters sizing deferred beyond the grid labels in #826."
     },
     "font-size: calc(9px * var(--text-scale, 1))": {

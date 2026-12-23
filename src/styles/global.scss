@@ -460,6 +460,7 @@ body.is-dragging-card * {
     padding: 14px;
     background: var(--gold);
     border: none;
+    @include ctl-filled-forced(14px, 14px);
     border-radius: 10px;
     font-family: var(--font-display);
     font-size: calc(13px * var(--text-scale, 1));
@@ -1268,18 +1269,18 @@ body.is-dragging-card * {
   }
 }
 
+// The same size, weight, ink and spacing as the chip row labels beside it (filter-chips).
 .cgf-label {
   font-family: var(--font-display);
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: normal;
   text-transform: uppercase;
   color: var(--text-dim);
   white-space: nowrap;
 
   @include upto($bp-phone) {
     text-transform: none;
-    letter-spacing: normal;
   }
 }
 
@@ -1727,6 +1728,7 @@ app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row)
   padding: 11px 28px;
   background: var(--gold);
   border: none;
+  @include ctl-filled-forced(11px, 28px);
   border-radius: 10px;
   font-family: var(--font-display);
   font-size: calc(12px * var(--text-scale, 1));
@@ -2146,9 +2148,9 @@ app-card-search-panel {
 
   .filter-label {
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: normal;
     text-transform: uppercase;
     color: var(--text-dim);
     flex-shrink: 0;
@@ -2168,7 +2170,7 @@ app-card-search-panel {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 8px;
+    padding: 4px 6px;
     background: var(--bg-surface);
     border: 1px solid var(--border-dim);
     border-radius: 6px;
@@ -2219,9 +2221,9 @@ app-card-search-panel {
 
   .set-trigger-placeholder {
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: normal;
     color: var(--text-dim);
   }
 
@@ -2375,7 +2377,7 @@ app-card-search-panel {
     border: 1px solid var(--border-subtle);
     border-radius: 5px;
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -2390,6 +2392,13 @@ app-card-search-panel {
     &:hover {
       color: #e74c3c;
       border-color: rgba(231, 76, 60, 0.4);
+    }
+  }
+
+  @include upto($bp-phone) {
+    .filter-label,
+    .clear-btn {
+      text-transform: none;
     }
   }
 
@@ -3193,6 +3202,7 @@ app-deck-detail {
     padding: 9px 20px;
     background: #b800e0;
     border: none;
+    @include ctl-filled-forced(9px, 20px);
     border-radius: 8px;
     color: #ffffff;
     font-size: calc(12px * var(--text-scale, 1));
@@ -3452,6 +3462,7 @@ app-deck-detail {
     padding: 10px 24px;
     background: #b800e0;
     border: none;
+    @include ctl-filled-forced(10px, 24px);
     border-radius: 8px;
     font-family: var(--font-display);
     font-size: calc(11px * var(--text-scale, 1));
@@ -5475,6 +5486,7 @@ app-deck-detail {
     min-height: var(--ctl-h);
     column-gap: var(--ctl-icon-gap);
     padding: 7px 14px;
+    @include ctl-filled-forced(7px, 14px);
     margin-left: auto;
     flex-shrink: 0;
   }
@@ -6571,10 +6583,9 @@ app-deck-detail {
 // same colours, so a rarity means one thing everywhere. Top level, not nested under a
 // component, because two screens render them.
 .rarity-badge {
-  padding: 3px 7px;
+  padding: 3px 6px;
   border-radius: 5px;
   font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -6584,14 +6595,13 @@ app-deck-detail {
     opacity 0.15s,
     border-color 0.15s,
     box-shadow 0.15s;
-  opacity: 0.55;
 
-  &:hover {
-    opacity: 0.85;
-  }
-  &.is-active {
-    opacity: 1;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  // At rest the ink is full strength, so the edge marks hover. Pressed badges get the
+  // shared inset ring from ctl-open-states.
+  @include can-hover {
+    &:hover {
+      border-color: var(--border-lit);
+    }
   }
 
   // Each rarity's ink and fill are custom properties as well, so the collection's control
@@ -6835,9 +6845,7 @@ app-collection-detail .card-tile {
   // The search panel's filters, compressed to five rows. The template's three
   // .filter-row wrappers dissolve (display: contents) so every cluster shares one wrap
   // flow, and `order` seats them: colours and rarities on one line, the nine type chips
-  // wrapping across two, CMC on its own, and Set beside Sort on the last. Chips shrink a
-  // step below the app-wide floor — density is the point of a filter block, and this is
-  // the panel the rest of the bars are being matched to.
+  // wrapping across two, CMC on its own, and Set beside Sort on the last. Chip sizing lives in filter-chips.
   app-card-search-panel .panel-filters {
     display: flex;
     // Explicit: the panel's own styles make this a COLUMN, and a column was silently

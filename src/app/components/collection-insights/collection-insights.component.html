@@ -1,3 +1,39 @@
+@if (labels()) {
+  <div #strip class="chart-strip" role="status">
+    <span>
+      @if (color(); as chip) {
+        <i
+          aria-hidden="true"
+          class="ms ms-cost ms-{{ chip.symbol }}"
+          [style.background-color]="'var(--chart-' + (chip.code | lowercase) + ')'"
+        ></i>
+      }
+      <strong>{{ labels() }}</strong> &middot;
+      @if (failed()) {
+        Could not update count
+        <button type="button" (click)="clearButton.focus(); retry.emit()">Try again</button>
+      } @else if (count() != null) {
+        {{ count() | number }} <span class="unit">{{ count() === 1 ? 'card' : 'cards' }}</span>
+        @if (rows() !== count()) {
+          <span class="rows"
+            >&nbsp;in {{ rows() | number }} {{ rows() === 1 ? 'row' : 'rows' }}</span
+          >
+        }
+        @if (!phone() && copies) {
+          <span class="share">{{ count()! / copies | percent }} of this collection</span>
+        }
+      } @else {
+        Updating&hellip;
+      }
+    </span>
+    <button type="button" #clearButton aria-label="Clear chart selection" (click)="clear()">
+      <i class="bi bi-x-lg" aria-hidden="true"></i><span>Clear</span>
+    </button>
+    <button type="button" (click)="atCards() ? focusChart() : showCards.emit()">
+      {{ atCards() ? 'Back to charts' : 'Show cards' }}
+    </button>
+  </div>
+}
 <section class="collection-insights" [class.compact]="compact" aria-label="Collection insights">
   @if (empty) {
     <p class="summary" role="status">
@@ -46,8 +82,22 @@
           @if (card.sections.length > 1) {
             <h4>{{ section.title }}</h4>
           }
+          @if (lookup()?.title === section.title) {
+            <div class="lookup" role="status">
+              {{ lookup()?.message }}
+              @if (lookup()?.retry; as retry) {
+                <button type="button" (click)="retry()">Retry</button>
+              }
+            </div>
+          }
           @if (section.slices) {
-            <app-pie-chart [slices]="section.slices" unit="cards" />
+            <app-pie-chart
+              [appChart]="section"
+              [actions]="actions()"
+              [slices]="section.slices"
+              [selectedLabel]="color()?.title"
+              unit="cards"
+            />
           } @else if (!section.points.length) {
             <p>
               @switch (section.title) {
@@ -66,15 +116,27 @@
               }
             </p>
           } @else if (section.title === 'Sets') {
-            <app-set-tiles [section]="section" [copies]="copies" />
+            <app-set-tiles
+              [appChart]="section"
+              [actions]="actions()"
+              [section]="section"
+              [copies]="copies"
+            />
           } @else if (section.title === 'Rarity' || section.title === 'Finish') {
-            <app-split-bar [section]="section" [copies]="copies" />
+            <app-split-bar
+              [appChart]="section"
+              [actions]="actions()"
+              [section]="section"
+              [copies]="copies"
+            />
           } @else if (section.title === 'Most valuable') {
-            <app-top-cards [section]="section" />
+            <app-top-cards [appChart]="section" [actions]="actions()" [section]="section" />
           } @else if (section.title === 'Movers since added') {
-            <app-movers-list [section]="section" />
+            <app-movers-list [appChart]="section" [actions]="actions()" [section]="section" />
           } @else {
             <app-stats-chart
+              [appChart]="section"
+              [actions]="actions()"
               [class.added]="section.title === 'Cards added'"
               [data]="section.points"
               [copies]="copies"

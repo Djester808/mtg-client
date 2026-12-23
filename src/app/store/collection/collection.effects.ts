@@ -5,13 +5,20 @@ import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
+  asapScheduler,
   catchError,
   concatMap,
+  defer,
+  distinctUntilChanged,
+  EMPTY,
   filter,
   map,
   mergeMap,
   of,
+  subscribeOn,
   switchMap,
+  take,
+  takeWhile,
   tap,
   withLatestFrom,
 } from 'rxjs';
@@ -108,17 +115,42 @@ export class CollectionEffects {
     ),
   );
 
+  private busy$(id: string) {
+    return this.store
+      .select(({ collection }) => {
+        if (collection.activeCollection?.id !== id) return null;
+        return (
+          !!collection.pendingRemovals ||
+          Object.keys(collection.pendingCardUpdates ?? {}).length > 0
+        );
+      })
+      .pipe(
+        distinctUntilChanged(),
+        // Pass the final null through so leaving also cancels a read already in flight.
+        takeWhile((busy) => busy !== null, true),
+      );
+  }
+
   // Same fetch as loadCollection, but the reducer never blanks the current view.
   // Guarded so a resync for collection A that resolves after the user opened collection
   // B does not overwrite B with A's cards.
   refreshCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.refreshCollection),
-      switchMap(({ id }) =>
-        this.api.getCollection(id).pipe(
-          withLatestFrom(this.store.select(selectActiveCollection)),
-          filter(([collection, active]) => active?.id === collection.id),
-          map(([collection]) => CollectionActions.loadCollectionSuccess({ collection })),
+      withLatestFrom(this.store.select(selectActiveCollection)),
+      filter(([{ id }, active]) => active?.id === id),
+      switchMap(([{ id }]) =>
+        this.busy$(id).pipe(
+          switchMap((busy, index) => {
+            if (busy !== false) return EMPTY;
+            // A write's success or failure may itself dispatch a refresh. Let that action
+            // replace the waiting refresh before resuming, so only one request goes out.
+            const read = defer(() => this.api.getCollection(id));
+            return index ? read.pipe(subscribeOn(asapScheduler)) : read;
+          }),
+          take(1),
+          filter((collection) => collection.id === id),
+          map((collection) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
             of(
               CollectionActions.refreshCollectionFailure({
@@ -386,7 +418,7 @@ export class CollectionEffects {
   );
 
   // A card change answers with the collection's totals and the reducer applies them, so the
-  // page is not refetched (MtgEngine#115). Merge and rename answer without totals, and so
+  // unfiltered page is not refetched (MtgEngine#115). Merge and rename answer without totals, and so
   // does an API that predates them; those still refetch the current page. So does a change
   // that emptied the page while rows still match (the last row on page 2 went): the server
   // clamps the page index and fills it.
@@ -405,11 +437,13 @@ export class CollectionEffects {
       withLatestFrom(this.store.select(selectActiveCollection)),
       filter(
         ([action, active]) =>
-          !summaryOf(action) || (!active?.cards.length && (active?.pageData?.total ?? 0) > 0),
+          // The mutation summary has no count for the active query.
+          !summaryOf(action) ||
+          (active?.pageData && this.api.hasActiveFilters(active.id)) ||
+          (!active?.cards.length && (active?.pageData?.total ?? 0) > 0),
       ),
-      withLatestFrom(this.store.select((state) => state.collection.pendingCardUpdates)),
-      filter(([[, active], pending]) => !!active?.pageData && !Object.keys(pending ?? {}).length),
-      map(([[, active]]) => CollectionActions.refreshCollection({ id: active!.id })),
+      filter(([, active]) => !!active?.pageData),
+      map(([, active]) => CollectionActions.refreshCollection({ id: active!.id })),
     ),
   );
 

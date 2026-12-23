@@ -119,6 +119,15 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   border-bottom: 2px solid transparent;
+  @media (forced-colors: active) {
+    &:not(.active) {
+      border-bottom-width: 0;
+      padding-bottom: 14px;
+      @include upto($bp-nav) {
+        padding-bottom: 12px;
+      }
+    }
+  }
   transition:
     color 0.15s,
     border-color 0.15s;

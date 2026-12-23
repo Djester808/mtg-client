@@ -158,7 +158,7 @@ jobs:
     name: visual-shard (${{ matrix.name }})
     # Pinned: fonts are the system stack, so a new runner image can move every linux baseline.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       # A red shard must not cancel the others: one run shows every project that moved.
       fail-fast: false
