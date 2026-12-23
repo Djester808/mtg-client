@@ -210,9 +210,22 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
       const parent = this.host.nativeElement.closest('.groups-area, .grid-area');
       const barBottom = navBarBottom(doc);
       const boundary = Math.max(barBottom, parent?.getBoundingClientRect().top ?? barBottom);
-      const place = gridMenuPlacement(box, viewport, boundary);
+      const place = gridMenuPlacement(
+        box,
+        viewport,
+        boundary,
+        parent?.matches('.groups-area') ? barBottom : boundary,
+      );
       this.menuOpensUp = place.up;
+      this.host.nativeElement.classList.toggle('cgf-overlay', !!place.overlay);
+      this.host.nativeElement.style.setProperty(
+        '--cgf-overlay-bottom',
+        place.overlay ? viewport - box.top + 8 + 'px' : null,
+      );
       this.host.nativeElement.style.setProperty('--cgf-menu-room', place.height + 'px');
+    } else {
+      this.host.nativeElement.classList.remove('cgf-overlay');
+      this.host.nativeElement.style.removeProperty('--cgf-overlay-bottom');
     }
     this.cdr.markForCheck();
   }
@@ -255,10 +268,10 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
           !barPins(bar.offsetHeight, root.getBoundingClientRect().height),
         );
         const width = entries.find((e) => e.target === bar)?.contentRect.width ?? 0;
-        if (this.menuOpen && width >= CardGridFiltersComponent.WIDE_AT) {
+        if (this.menuOpen) {
           this.zone.run(() => {
-            this.menuOpen = false;
-            this.cdr.markForCheck();
+            if (width >= CardGridFiltersComponent.WIDE_AT) this.menuOpen = false;
+            this.placeMenu();
           });
         }
       });
@@ -275,7 +288,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   onDocClick(e: MouseEvent): void {
     if (this.menuOpen && !this.host.nativeElement.contains(e.target as Node)) {
       this.menuOpen = false;
-      this.cdr.markForCheck();
+      this.placeMenu();
     }
   }
 
@@ -283,7 +296,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   onEscape(event: Event): void {
     if (this.menuOpen && !event.defaultPrevented && !SelectMenuComponent.isAnyOpen()) {
       this.menuOpen = false;
-      this.cdr.markForCheck();
+      this.placeMenu();
     }
   }
 
@@ -479,9 +492,15 @@ export function gridMenuPlacement(
   box: { top: number; bottom: number },
   viewport: number,
   topBoundary: number,
-): { up: boolean; height: number } {
+  navBottom = topBoundary,
+): { up: boolean; height: number; overlay?: boolean } {
   const below = Math.max(0, viewport - box.bottom - 16);
   const above = Math.max(0, box.top - topBoundary - 16);
+  // A short grid clips both directions. Lift the menu above its scrollport.
+  const viewportAbove = box.top - navBottom - 16;
+  if (Math.max(above, below) < 160 && viewportAbove > Math.max(above, below)) {
+    return { up: true, height: viewportAbove, overlay: true };
+  }
   const up = below < 300 && above > below;
   return { up, height: Math.max(88, up ? above : below) };
 }

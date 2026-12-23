@@ -190,7 +190,14 @@ test.describe('main screen sweep', () => {
       menu + 'button.format-menu-item "No Format" past edge\t449',
       menu + 'button.format-menu-item-extra "New" past edge\t449',
     ]);
-    const menuEntries = KNOWN.filter((e) => e.issue === 803);
+    const menuEntries: Known[] = [
+      {
+        screen: 'deck-detail',
+        check: 'cut',
+        issue: 803,
+        match: 'cut ' + menu + 'button.format-menu-item "',
+      },
+    ];
     const unexpected = errors('deck-detail', '375', rows, menuEntries).filter(
       (s) => !s.startsWith('fixed:'),
     );
@@ -202,7 +209,14 @@ test.describe('main screen sweep', () => {
         'deck-detail',
         '1280',
         findings('small', ['button.format-btn.has-format "PAU"\t11 px']),
-        KNOWN.filter((e) => e.issue === 785),
+        [
+          {
+            screen: 'deck-detail',
+            check: 'small',
+            issue: 785,
+            match: 'small button.format-btn.has-format "',
+          },
+        ],
       ),
     ).toEqual([]);
   });
