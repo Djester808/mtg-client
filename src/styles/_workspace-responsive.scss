@@ -1,4 +1,5 @@
 @use 'breakpoints' as *;
+@use 'controls' as *;
 @use 'safe-area' as *;
 @use 'detail-page' as *;
 @use 'layers';
@@ -389,7 +390,8 @@
       flex-wrap: wrap;
     }
     .header-name-wrap {
-      flex: 1 1 240px;
+      // Give the title twice the spare space of the header spacer.
+      flex: 2 1 240px;
     }
     .header-name {
       white-space: normal;
@@ -478,8 +480,8 @@
           grid-column: 1;
           grid-row: 1;
           width: max-content;
-          min-height: 36px;
-          padding: 6px 10px;
+          min-height: var(--ctl-h);
+          padding: 0 10px;
         }
         > .header-spacer {
           display: none;
@@ -517,7 +519,8 @@
           justify-content: flex-end;
         }
         .header-actions > * {
-          min-height: $tap-min;
+          @include ctl-caption;
+          min-height: var(--ctl-h);
           padding: 6px 10px;
         }
       }
@@ -540,16 +543,83 @@
         display: none;
       }
       .vbar-right {
+        container-type: inline-size;
         padding: 8px 16px;
         min-width: 0;
-        gap: 4px;
+        gap: 6px;
       }
-      .vbar-row {
-        gap: 5px;
-      }
-      .vbar-add-btn {
-        min-height: $tap-min;
-        margin-left: 0;
+      .vbar-checks {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        @container (min-width: 338px) {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        grid-auto-rows: 1fr;
+        align-items: stretch;
+        gap: 14px 4px;
+        .check-long {
+          display: none;
+        }
+        span.check-short {
+          display: inline;
+        }
+        .cp-check,
+        .vbar-add-btn {
+          min-width: 0;
+          min-height: 32px;
+          position: relative;
+          padding: 0 6px;
+          line-height: 1.1;
+          &::before {
+            content: '';
+            position: absolute;
+            inset: -7px -1px;
+          }
+        }
+        .check-slot .cp-check::before {
+          inset: -6px 0;
+        }
+        // Regular weight is what lets the labels fit, the banned chip's included.
+        .cp-check,
+        .cp-check.bad-banned {
+          font-weight: 400;
+          text-align: center;
+        }
+        .vbar-add-btn {
+          @include ctl-caption;
+          white-space: normal;
+          margin-left: 0;
+        }
+        html[data-large-text] & {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          .cp-check {
+            flex-direction: column;
+          }
+          .cp-check-caret {
+            position: absolute;
+            right: 6px;
+            top: 0;
+          }
+        }
+        // In a column too narrow for cross, label, count and arrow on one line, the arrow
+        // goes: the cross and the count already say the chip has a list to open.
+        @container (min-width: 338px) and (max-width: 399px) {
+          html:not([data-large-text]) & .cp-check-caret {
+            display: none;
+          }
+        }
+        @container (max-width: 259px) {
+          html:not([data-large-text]) & .cp-check-caret {
+            display: none;
+          }
+        }
+        // At 320 px and large text "Commander" is wider than its column: the grid takes
+        // half of the side padding back so the word is never broken or shortened.
+        @container (max-width: 299px) {
+          html[data-large-text] & {
+            margin-inline: -8px;
+          }
+        }
       }
       .vbar-legend-row {
         flex-wrap: wrap;
@@ -618,6 +688,15 @@
         flex: 0 0 28%;
         min-height: 130px;
         max-height: 32dvh;
+        // At large text the board switch alone can fill the split. Scroll
+        // the heading with the cards so the rows still have a viewport.
+        html[data-large-text] & {
+          overflow-y: auto;
+          .side-list-rows {
+            flex: none;
+            overflow: visible;
+          }
+        }
         width: 100%;
         min-width: 0;
         border-left: 0;
@@ -633,6 +712,25 @@
     }
     .cgf-clusters .cgf-group {
       min-width: 0;
+    }
+    app-deck-detail .cgf-clusters.is-open :is(.cgf-group, .layout-line, .fbar-display-controls) {
+      max-width: 100%;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    // Six tap targets and their divider need 287px before padding and scrollbars.
+    // Keep the four density choices together and the two directions together.
+    @container (max-width: 320px) {
+      app-deck-detail .cgf-clusters.is-open .density-picker:has(.density-sep) {
+        flex-wrap: wrap;
+        justify-content: center;
+        width: calc(4 * #{$tap-min} + 12px);
+        .density-sep {
+          flex-basis: 100%;
+          height: 1px;
+          margin: 0;
+        }
+      }
     }
     .cgf-clusters
       :is(.sort-btn, .zoom-btn, .density-picker button, .free-save-btn, .free-reset-btn) {
@@ -763,6 +861,13 @@
       }
     }
   }
+  @include short-landscape {
+    app-deck-detail .filter-bar .cgf-row > .cgf-clusters.is-open {
+      max-width: 100%;
+      width: 100%;
+    }
+  }
+
   // Both hosts reserve the same space for their printing picker.
   @include upto($bp-phone) {
     app-card-grid-filters .cgf-row > .cgf-clusters {
@@ -855,8 +960,17 @@
       @include short-landscape {
         @include compact-arrange-actions;
       }
-      html[data-large-text] & {
-        @include compact-arrange-actions;
+      @include upto($bp-nav) {
+        html[data-large-text] & {
+          @include compact-arrange-actions;
+        }
+      }
+    }
+    @include from($bp-nav) {
+      .free-toolbar :is(.free-save-btn, .free-reset-btn) {
+        @include ctl-caption;
+        max-width: 100%;
+        overflow-wrap: anywhere;
       }
     }
     .zoom-group .zoom-label,
@@ -891,6 +1005,10 @@
     @include from($bp-wide) {
       display: grid;
       grid-template-columns: minmax(0, 1fr) max-content;
+      // At large text the drawer buttons otherwise leave just 257px for Arrange at 1280.
+      html[data-large-text] & {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+      }
       // Touch and short screens scroll the toolbar away with the page.
       grid-template-rows: auto max-content;
       align-content: start;

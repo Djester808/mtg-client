@@ -65,43 +65,6 @@ function small(issue: number, screen: Known['screen'], kinds: (string | RegExp)[
 
 // Match the stable key only. Remove an entry as soon as its issue is fixed.
 export const KNOWN: Known[] = [
-  // #802 Deck group labels and header actions.
-  ...small(802, 'deck-detail', [
-    'span.group-label',
-    'span.group-count',
-    'button.back-btn',
-    'input.deck-tag-input.ng-untouched.ng-pristine.ng-valid::placeholder',
-    'button.export-btn',
-    'button.publish-btn.ng-star-inserted',
-  ]),
-  ...small(802, 'deck-detail', ['span.header-label'], '1280'),
-
-  // #785 The format button's own text.
-  ...small(785, 'deck-detail', ['button.format-btn.has-format']),
-
-  // #803 The open format menu and grid controls overflow the phone.
-  ...known(
-    803,
-    'deck-detail',
-    'cut',
-    [
-      'div.format-menu.ng-star-inserted',
-      'button.format-menu-item',
-      'button.format-menu-item.ng-star-inserted',
-      'button.format-menu-item.is-active.ng-star-inserted',
-    ].map((kind) => 'cut button.format-btn.has-format "PAU: Pauper format" open ' + kind + ' "'),
-    '375',
-  ),
-  ...known(
-    803,
-    'deck-detail',
-    'scrollbar',
-    [
-      /^scrollbar button\.cgf-menu-btn\.ng-star-inserted "Grid controls and filters" open div\.cgf-clusters\.ng-star-inserted\.is-open\.opens-up$/,
-    ],
-    '375',
-  ),
-
   // #804 Search, sort and filter labels on Home and Add cards.
   ...small(804, 'home', [
     'span.filter-label',

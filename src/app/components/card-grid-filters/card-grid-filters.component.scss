@@ -554,13 +554,19 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   }
 }
 
+:host(.cgf-overlay) .cgf-clusters.opens-up {
+  position: fixed;
+  left: 50%;
+  translate: -50% 0;
+}
+
 .cgf-clusters {
   max-height: var(--cgf-menu-room, 60dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
   &.opens-up {
     top: auto;
-    bottom: calc(100% + 8px);
+    bottom: var(--cgf-overlay-bottom, calc(100% + 8px));
     transform-origin: bottom left;
   }
 }
