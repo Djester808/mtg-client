@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fonts, sweep as sweepSettled } from './support/kit';
+import { capture, fonts, sweep as sweepSettled } from './support/kit';
 import { DEJAVU_200, setLook, type Look } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
@@ -531,4 +531,59 @@ test('deck swap view: the board switch is only as tall as its options', async ({
     ]);
     expect(hostH, `${scale * 100}% text`).toBeCloseTo(groupH, 0);
   }
+});
+
+// The overlap as MtgEngine#736 filed it: a guard, since later layout work had already cured it.
+test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no control', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await fonts(page, 'dejavu');
+  await openDeck(page, context);
+  await setLook(page, DEJAVU_200);
+  // The grid view folds its view switch into the menu; Free arrange draws its toolbar inline.
+  await page.locator('.cgf-menu-btn').click();
+  await page.getByTitle('Free arrange').click();
+  const columns = page.locator('.free-col');
+  const count = await columns.count();
+  await page.getByRole('button', { name: '+ Column' }).click();
+  await expect(columns).toHaveCount(count + 1);
+  await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save Layout');
+  // Adding a column scrolls the pane, which slides the toolbar under the header, out of sight.
+  await page.evaluate(() =>
+    document.querySelectorAll('*').forEach((el) => {
+      if (el.scrollTop) el.scrollTop = 0;
+    }),
+  );
+  await settle(page);
+  await capture(page, 'free-unsaved-1280-200');
+  const found = await page.evaluate(() => {
+    const boxes = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ':is(.detail-header, .filter-bar) :is(button, input, select, .cgf-label, .zoom-label)',
+      ),
+    )
+      .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+      .map((el) => ({
+        el,
+        r: el.getBoundingClientRect(),
+        name: el.title || el.innerText.trim() || el.className,
+      }))
+      .filter(({ r }) => r.width > 0 && r.height > 0);
+    const overlaps: string[] = [];
+    boxes.forEach((a, i) =>
+      boxes.slice(i + 1).forEach((b) => {
+        if (a.el.contains(b.el) || b.el.contains(a.el)) return;
+        const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+        const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+        if (x > 1 && y > 1) overlaps.push(`${a.name} / ${b.name}: ${x} x ${y}`);
+      }),
+    );
+    return { names: boxes.map((b) => b.name), overlaps };
+  });
+  expect(found.names).toEqual(
+    expect.arrayContaining(['Save Layout', 'Zoom in', 'Zoom out', 'Free arrange']),
+  );
+  expect(found.overlaps).toEqual([]);
 });

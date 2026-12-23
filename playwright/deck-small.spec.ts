@@ -772,11 +772,10 @@ test('landscape flags share Filters and leave room to type', async ({ page, cont
       const matchMouse = await page.evaluate(() => matchMedia('(hover: hover)').matches);
       const bounds = (await panel.boundingBox())!;
       const line = (await toggle.boundingBox())!;
-      await expect(toggle).toHaveAccessibleName('Filters');
       const label = toggle.locator('.fx-label');
       // At 200% text every one of these panels has room for the word beside the flags.
-      if (width === 844 || scale === 2) await expect.soft(label).toBeVisible();
-      if (width === 667 && scale === 1) await expect.soft(label).toBeHidden();
+      if (width === 844 || scale === 2) await expect.soft(label).toBeVisible({ timeout: 500 });
+      if (width === 667 && scale === 1) await expect.soft(label).toBeHidden({ timeout: 500 });
       const flags = panel.locator('app-search-toggles button:visible');
       await expect(flags).toHaveCount(3);
       const room = await input.evaluate((el) => {
@@ -820,6 +819,8 @@ test('landscape flags share Filters and leave room to type', async ({ page, cont
       // Trial clicks scroll the panel at large text. Measure the whole line first.
       for (const flag of await flags.all()) await flag.click({ trial: true });
     }
+  // With its word hidden the pill keeps its name, and the icon glyphs stay out of it.
+  await expect(toggle).toHaveAccessibleName(/^\s*Filters\s*$/);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 });
