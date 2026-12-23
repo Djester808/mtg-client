@@ -193,3 +193,49 @@ test('forced colours draw a flag that is on differently from one that is off', a
   await expect(flag).toHaveAttribute('aria-pressed', 'true');
   expect(await draw(), 'on looks like off in forced colours').not.toBe(off);
 });
+
+test('All Sets stays inside the phone and its search shell', async ({ page }) => {
+  const sets = Array.from({ length: 12 }, (_, i) => ({
+    code: 'TST' + i,
+    name: 'The Lost Caverns of Ixalan Commander ' + i,
+    cardCount: 1234,
+  }));
+  await page.route('**/api/cards/sets', (route) => route.fulfill({ json: sets }));
+  // Let the debounced set request run on the fixture clock.
+  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+  await sweep(page, {
+    height: 667,
+    widths: [320, 375],
+    scales: [1, 2],
+    each: async ({ where, scale }) => {
+      const trigger = page.locator('.set-trigger');
+      await trigger.click();
+      const menu = page.locator('.set-dropdown');
+      await expect(menu.locator('.set-option')).toHaveCount(sets.length);
+      await capture(page, 'all-sets-' + where);
+      if (scale === 2) {
+        const first = menu.locator('.set-option').first();
+        const name = (await first.locator('.set-opt-name').boundingBox())!;
+        const code = (await first.locator('.set-opt-code').boundingBox())!;
+        expect.soft(name.y + name.height, where).toBeLessThanOrEqual(code.y);
+      }
+      const bounds = await menu.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const shell = el.closest('.search-shell')!.getBoundingClientRect();
+        return [
+          box.left - Math.max(0, shell.left),
+          Math.min(innerWidth, shell.right) - box.right,
+          box.top - Math.max(0, shell.top),
+          Math.min(innerHeight, shell.bottom) - box.bottom,
+          el.clientWidth - el.scrollWidth,
+          ...Array.from(
+            el.querySelectorAll('.set-list, .set-opt-name'),
+            (item) => item.clientWidth - item.scrollWidth,
+          ),
+        ];
+      });
+      expect.soft(Math.min(...bounds), where).toBeGreaterThanOrEqual(0);
+      await trigger.click();
+    },
+  });
+});

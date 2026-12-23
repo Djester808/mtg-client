@@ -625,6 +625,47 @@ app-search-clear {
   font-style: italic;
 }
 
+@include upto($bp-phone) {
+  // Anchor to the whole row, since the trigger can land anywhere along it.
+  .filter-row {
+    position: relative;
+  }
+
+  .set-dropdown-wrap {
+    position: static;
+  }
+
+  .set-dropdown {
+    right: 0;
+    margin-inline: auto;
+    width: min(100%, 360px);
+    max-height: 36dvh;
+  }
+
+  .set-opt-code,
+  .set-opt-count {
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+  }
+
+  .set-opt-code {
+    width: auto;
+  }
+
+  .set-opt-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  html[data-large-text] :host .set-option {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    .set-opt-name {
+      grid-area: 1 / 1 / auto / -1;
+    }
+  }
+}
+
 // ---- Search hint -----------------------------------------
 
 .search-hint {

@@ -159,14 +159,6 @@ export const KNOWN: Known[] = [
     'text input.ng-untouched.ng-pristine.ng-valid::placeholder "Text, motion, account…"',
   ]),
 
-  // #800 Card modal community link, arrow, legality crosses and set separator.
-  ...known(800, 'Card modal', 'faint', [
-    'text a.community-open "Explore this card"',
-    'text span "↗"',
-    'icon i.bi.bi-x-lg ""',
-    'text span.modal-set-sep.ng-star-inserted "·"',
-  ]),
-
   // #801 Collection actions, tile counts and deck badges.
   ...small(801, 'collection', ['button.back-btn', 'button.create-btn']),
   ...small(801, ['collection', 'deck'], ['span.card-count.ng-star-inserted']),
@@ -249,15 +241,6 @@ export const KNOWN: Known[] = [
     /^small button\.text-chip\.is-narrow\.ng-star-inserted "▲"$/,
   ]),
 
-  // #805 Home set picker extends beyond the search shell.
-  ...known(
-    805,
-    'home',
-    'cut',
-    ['cut button.set-trigger "All Sets" open div.set-dropdown.ng-star-inserted "'],
-    '375',
-  ),
-
   // #806 Select adds a phone scrollbar.
   ...known(
     806,
@@ -266,11 +249,6 @@ export const KNOWN: Known[] = [
     [/^scrollbar button\.collection-select "Select" open div\.detail-shell$/],
     '375',
   ),
-
-  // #807 Binder suggestions open without a visible change to the search field.
-  ...known(807, 'binder', 'samestate', [
-    'samestate input.filter-input "Search this collection by name"',
-  ]),
 
   // #808 Forum post metadata, filters, badges and detail counts.
   ...small(808, 'forum', [
@@ -318,9 +296,6 @@ export const KNOWN: Known[] = [
     /^cut span\.ng-star-inserted "Atraxa, Praetors' Voice" cut by button\.card-preview\.ng-star-inserted$/,
     'cut input.ng-untouched.ng-pristine.ng-valid "Names or oracle IDs, separated"',
   ]),
-
-  // #810 Deck builder steps and brief hints.
-  ...small(810, 'builder', ['li.ab-step.is-active', 'li.ab-step', 'span.ab-note']),
 
   // #811 Life setup, missing page, rules and tools.
   ...small(811, 'life-counter', [

@@ -309,7 +309,7 @@
 // first row room for Move to… and the close button at 320 px (284 px of bar: 120 + 162, with
 // the actions' own 8 px gap before the close button). When larger text still wraps them, they
 // stay at the right edge, so the close button keeps its corner.
-@include upto($bp-phone) {
+@mixin wrap-title-bar {
   .modal-drag {
     flex-wrap: wrap;
     row-gap: 8px;
@@ -337,6 +337,10 @@
     white-space: normal;
     border-radius: var(--ctl-radius);
   }
+}
+
+@include upto($bp-phone) {
+  @include wrap-title-bar;
 }
 
 // ---- Compact title bar (MtgEngine#490) ---------------------
@@ -392,6 +396,23 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   // The settings mark text at 125 % and over on the root (UiPreferencesService). One selector
   // rather than :host-context, which Angular writes out twice.
   html[data-large-text] :host {
+    @include from($bp-phone) {
+      @include wrap-title-bar;
+
+      // Here the bar can be wide enough for all three on one row, which would put the chip
+      // (ordered last) past the close button. A full-width break holds it on its own row.
+      .modal-drag::after {
+        content: '';
+        order: 1;
+        flex-basis: 100%;
+        margin-top: -8px;
+      }
+
+      .modal-drag .modal-added-chip {
+        order: 2;
+      }
+    }
+
     // The whole sheet scrolls, title bar included, rather than its body under a fixed bar.
     .card-modal {
       overflow-y: auto;
@@ -859,7 +880,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   color: var(--text-secondary);
 }
 .modal-set-sep {
-  color: var(--border-dim);
+  color: var(--text-dim);
 }
 .modal-set-num {
   color: var(--text-dim);
@@ -981,10 +1002,6 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
     background: rgba(255, 255, 255, 0.03);
     border-color: var(--border-dim);
     color: var(--text-dim);
-
-    .legal-chip-status {
-      opacity: 0.4;
-    }
   }
 }
 
