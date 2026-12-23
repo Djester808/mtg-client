@@ -564,7 +564,7 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
         ':is(.detail-header, .filter-bar) :is(button, input, select, .cgf-label, .zoom-label)',
       ),
     )
-      .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+      .filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
       .map((el) => ({
         el,
         r: el.getBoundingClientRect(),
