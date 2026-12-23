@@ -98,7 +98,81 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
   await routeFixtures(page);
   await openRoute(page, context, ROUTES.find((r) => r.id === 'forum')!);
   const toggle = page.locator('.ff-menu-btn');
-  if (await toggle.isVisible()) await toggle.click();
+  const touch = !!test.info().project.use.hasTouch;
+  const height = ctlHeight(touch, page.viewportSize()!.width);
+  const checkPills = async (selector: string, visible: number) => {
+    const pills = page.locator(selector);
+    await expect(pills.first()).toBeVisible();
+    for (const pill of await pills.all()) {
+      await pill.scrollIntoViewIfNeeded();
+      const result = await pill.evaluate((el, h) => {
+        const r = el.getBoundingClientRect();
+        const y = r.top + r.height / 2;
+        return {
+          height: r.height,
+          edges: [y - h / 2 + 0.5, y + h / 2 - 0.5].map((top) =>
+            el.contains(document.elementFromPoint(r.left + r.width / 2, top)),
+          ),
+        };
+      }, height);
+      expect.soft(result, selector).toEqual({ height: visible, edges: [true, true] });
+    }
+  };
+  if (await toggle.isVisible()) {
+    await checkPills('.ff-menu-btn', 32);
+    await toggle.click();
+  }
+  await checkPills('.ff-chip', height === 44 ? 32 : 28);
+  if (page.viewportSize()!.width === 1280 && !touch) {
+    const [bar, search, colors, formats, sort, view] = await page
+      .locator('.forum-filters')
+      .evaluate((el) =>
+        [
+          el,
+          ...Array.from(
+            el.querySelectorAll(
+              '.ff-search-wrap,.ff-colors,.ff-formats,.ff-sort-group,.ff-view-toggle',
+            ),
+          ),
+        ].map((n) => {
+          const r = n.getBoundingClientRect();
+          return { height: r.height, center: r.top + r.height / 2 };
+        }),
+      );
+
+    const spare = await page
+      .locator('.ff-search-wrap input')
+      .evaluate((input: HTMLInputElement) => {
+        const style = getComputedStyle(input);
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        const placeholder = getComputedStyle(input, '::placeholder');
+        ctx.font = placeholder.font;
+        return (
+          input.getBoundingClientRect().width -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth) -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          ctx.measureText(input.placeholder).width
+        );
+      });
+    expect.soft(spare).toBeGreaterThanOrEqual(0);
+    expect.soft(bar.height).toBeLessThanOrEqual(104);
+    expect.soft(colors.center).toBe(search.center);
+    expect.soft(formats.center).toBe(search.center);
+    expect.soft(view.center).toBe(sort.center);
+    expect.soft(sort.center).toBeGreaterThan(search.center);
+  }
+  const gaps = await page.locator('.ff-sort-btn').evaluateAll((nodes) => {
+    const labels = nodes.map((n) => {
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      return range.getBoundingClientRect();
+    });
+    return labels.slice(1).map((r, i) => r.left - labels[i].right);
+  });
+
+  expect.soft(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
   const measure = async (selector: string) => {
     const elements = page.locator(selector);
     await expect(elements.first()).toBeVisible();
@@ -120,7 +194,7 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
   await page.locator('.ff-chip').first().click();
   await page.mouse.move(0, 0);
   await capture(page, 'forum-filter-options', page.locator('.forum-filters'));
-  const height = ctlHeight(!!test.info().project.use.hasTouch, page.viewportSize()!.width);
+
   const buttons = page.locator('.ff-view-btn');
   await expect(buttons).toHaveCount(2);
   for (const button of await buttons.all()) {
@@ -195,6 +269,15 @@ test('Explore explains both card filters and wraps missing art names at double s
   for (const label of ['WITH cards', 'WITHOUT cards']) {
     const field = page.getByLabel(label, { exact: true });
     await expect(field).toBeVisible();
+    expect
+      .soft(
+        await field.evaluate(
+          (el) =>
+            document.getElementById('card-filter-hint')!.getBoundingClientRect().bottom <=
+            el.closest('label')!.getBoundingClientRect().top,
+        ),
+      )
+      .toBe(true);
     expect.soft(await field.getAttribute('placeholder')).toBe('Name or ID');
     expect
       .soft(
@@ -224,29 +307,32 @@ test('Explore explains both card filters and wraps missing art names at double s
       }),
     )
     .toBe((await button.boundingBox())!.width);
-  await view.selectOption('rows');
+
   await textScale(page, 2);
   const width = page.viewportSize()!.width;
   for (const size of width === 375 ? [375, 320] : [width]) {
     if (size !== width) await resize(page, { width: size, height: 667 });
-    await capture(page, 'explore-no-art-double-' + size, button.locator('..'));
-    const fits = await button.evaluate((el) => {
-      const range = document.createRange();
-      const node = el.querySelector('span')!.firstChild!;
-      const box = el.getBoundingClientRect();
-      return Array.from(node.textContent!.matchAll(/\S+/g), (m) => {
-        range.setStart(node, m.index!);
-        range.setEnd(node, m.index! + m[0].length);
-        const r = range.getBoundingClientRect();
-        return (
-          range.getClientRects().length === 1 &&
-          r.left >= box.left + 4 &&
-          r.right <= box.right - 4 &&
-          r.top >= box.top &&
-          r.bottom <= box.bottom
-        );
+    for (const mode of ['grid', 'rows']) {
+      await view.selectOption(mode);
+      await capture(page, 'explore-no-art-double-' + mode + '-' + size, button.locator('..'));
+      const fits = await button.evaluate((el) => {
+        const range = document.createRange();
+        const node = el.querySelector('span')!.firstChild!;
+        const box = el.getBoundingClientRect();
+        return Array.from(node.textContent!.matchAll(/\S+/g), (m) => {
+          range.setStart(node, m.index!);
+          range.setEnd(node, m.index! + m[0].length);
+          const r = range.getBoundingClientRect();
+          return (
+            range.getClientRects().length === 1 &&
+            r.left >= box.left + 4 &&
+            r.right <= box.right - 4 &&
+            r.top >= box.top &&
+            r.bottom <= box.bottom
+          );
+        });
       });
-    });
-    expect.soft(fits).toEqual([true, true, true]);
+      expect.soft(fits, mode + ' ' + size).toEqual([true, true, true]);
+    }
   }
 });

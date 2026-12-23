@@ -27,6 +27,22 @@
   min-width: 0;
 }
 
+/// Reserve the extra hit area in layout so adjacent rows never share a target.
+/// The border and focus ring stay on the visible pill. ::after holds the active dot.
+@mixin compact-filter-pill($height: 32px) {
+  --pill-space: calc((var(--ctl-h) - #{$height}) / 2);
+  position: relative;
+  min-height: $height;
+  margin-block: var(--pill-space);
+
+  &::before {
+    content: '';
+    position: absolute;
+    // Absolute offsets start inside the 1px border.
+    inset: calc(-1px - var(--pill-space)) -1px;
+  }
+}
+
 /// The collapse trigger: a small capsule centred on its own row under the search field,
 /// with a chevron pointing at what the next tap does. The deck's filter block introduced it
 /// and it stuck, so it is the app's collapse affordance and the forum bar wears the same
@@ -37,7 +53,7 @@
   justify-content: center;
   gap: 6px;
   flex: 0 0 auto;
-  min-height: var(--ctl-h);
+  @include compact-filter-pill;
   padding: 3px 12px;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);

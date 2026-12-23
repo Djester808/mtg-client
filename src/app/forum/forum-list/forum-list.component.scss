@@ -106,16 +106,15 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
   margin-bottom: 28px;
-  padding: 10px 14px;
+  padding: 8px 10px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 12px;
 
   @include upto($bp-phone) {
     gap: 8px;
-    padding: 8px 10px;
     margin-bottom: 16px;
   }
 }
@@ -188,12 +187,12 @@
       display: none;
     }
 
-    .ff-chip {
-      padding-inline: 10px;
+    .ff-formats {
+      gap: 4px;
     }
 
     .ff-sort-btn {
-      padding: 5px 3px;
+      padding: 5px 4px;
     }
   }
 }
@@ -252,14 +251,18 @@
   @include filter-color-toggle;
 }
 
-.ff-chip,
 .ff-sort-btn,
 .ff-clear {
   min-height: var(--ctl-h);
 }
 
 .ff-chip {
-  padding: 4px 12px;
+  @include compact-filter-pill;
+  @include desktop-mouse {
+    @include compact-filter-pill(28px);
+  }
+
+  padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.04);
@@ -317,6 +320,11 @@
     background: var(--accent-tint);
     color: var(--accent-text);
   }
+}
+
+.ff-colors,
+.ff-formats {
+  gap: 4px;
 }
 
 .ff-formats {
@@ -698,8 +706,7 @@
   }
 }
 
-.publish-btn,
-.ff-menu-btn {
+.publish-btn {
   min-height: 44px;
   min-width: 44px;
   align-items: center;
