@@ -6,6 +6,7 @@ import { Actions, getEffectsMetadata } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
 import { BehaviorSubject, Subject, Subscription, map, merge, of, throwError } from 'rxjs';
 import { CollectionEffects } from './collection.effects';
+import { collectionReducer } from './collection.reducer';
 import { CollectionActions } from './collection.actions';
 import { CollectionDto, CollectionSummary } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
@@ -424,6 +425,7 @@ describe('CollectionEffects — one request per card change', () => {
       effects.moveCards$,
       effects.mergeCollections$,
       effects.updateCollectionMeta$,
+      effects.resyncAfterCardFailure$,
       effects.refreshPageAfterMutation$,
       effects.refreshCollection$,
       effects.refreshListAfterTransfer$,
@@ -438,6 +440,59 @@ describe('CollectionEffects — one request per card change', () => {
   afterEach(() => sub.unsubscribe());
 
   const pageQueries = () => http.match((r) => r.url.endsWith('/query'));
+
+  for (const scenario of ['filtered', 'unfiltered', 'failed edit']) {
+    it('keeps the next + accurate across an older refresh: ' + scenario, () => {
+      const collectionId = 'col-1';
+      const filtered = scenario !== 'unfiltered';
+      if (filtered)
+        TestBed.inject(CollectionQueryState).set(collectionId, {
+          page: 1,
+          pageSize: 100,
+          colors: ['U'],
+        });
+      const page = (quantity: number) => ({
+        id: collectionId,
+        cards: [{ ...row, quantity }],
+        pageData: { ...summary, total: 1, matchingCopies: quantity },
+      });
+      let current = collectionReducer(
+        undefined,
+        CollectionActions.loadCollectionSuccess({ collection: page(1) as never }),
+      );
+      sub.add(actions.subscribe((action) => (current = collectionReducer(current, action))));
+      const quantity = () => current.activeCollection!.cards[0].quantity;
+      const plus = () =>
+        actions.next(
+          CollectionActions.updateCard({
+            collectionId,
+            cardId: row.id,
+            request: { quantity: quantity() + 1, quantityFoil: 0 },
+          }),
+        );
+      const put = () => http.expectOne('/api/collections/col-1/cards/a');
+      plus();
+      put().flush({ ...row, quantity: 2, summary });
+      if (!filtered) actions.next(CollectionActions.refreshCollection({ id: collectionId }));
+      const old = http.expectOne('/api/collections/col-1/query');
+      plus();
+      const second = put();
+      expect(old.cancelled).toBeTrue();
+      if (!old.cancelled) old.flush(page(2));
+      expect(current.pendingCardUpdates).toEqual({ a: 1 });
+      if (scenario === 'failed edit') {
+        second.flush(null, { status: 500, statusText: 'Failed' });
+        http.expectOne('/api/collections/col-1/query').flush(page(2));
+        expect(quantity()).toBe(2);
+        expect(current.activeCollection!.pageData!.matchingCopies).toBe(2);
+        expect(current.pendingCardUpdates).toEqual({});
+      } else {
+        plus();
+        second.flush({ ...row, quantity: 3, summary });
+        expect(put().request.body.quantity).toBe(row.quantity + 3);
+      }
+    });
+  }
 
   for (const [name, action, filter] of [
     [

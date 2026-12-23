@@ -68,6 +68,22 @@ describe('CollectionInsightsComponent', () => {
     fixture.componentInstance.clear();
     expect(changed).toHaveBeenCalledTimes(1);
   });
+  it('clears at the charts without centring the focused mark', () => {
+    fixture.componentRef.setInput('actions', {
+      filters: new CardFilters(),
+      changed: () => undefined,
+    });
+    render([]);
+    const mark = document.createElement('button');
+    mark.className = 'chart-selected';
+    mark.tabIndex = 0;
+    el().append(mark);
+    spyOn(mark, 'focus');
+    spyOn(mark, 'scrollIntoView');
+    fixture.componentInstance.clear();
+    expect(mark.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(mark.scrollIntoView).not.toHaveBeenCalled();
+  });
   it('names the set and rarity and only reports a known collection share', () => {
     const filters = new CardFilters();
     filters.selectSet('mar');

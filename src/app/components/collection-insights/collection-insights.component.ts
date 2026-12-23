@@ -120,12 +120,12 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
   ngOnDestroy() {
     this.disconnect();
   }
-  focusChart() {
+  focusChart(center = true) {
     const mark =
       this.host.querySelector<HTMLElement>('.chart-selected[tabindex]:not([inert] *)') ??
       this.host.querySelector<HTMLElement>('.chart-action[tabindex]:not([inert] *)');
     mark?.focus({ preventScroll: true });
-    mark?.scrollIntoView({ block: 'center' });
+    if (center) mark?.scrollIntoView({ block: 'center' });
   }
   readonly showCards = output<void>();
   private readonly catalog = inject(CollectionSetMenuService, { optional: true });
@@ -140,11 +140,25 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
     const code = a?.filters.set?.toUpperCase();
     return a && chartLabels(a.filters, code && (this.catalog?.name(code) ?? code));
   });
+  private clearing = false;
   clear() {
     const a = this.actions()!;
-    this.focusChart();
+    const shell = this.host.closest('.detail-shell');
+    const top = shell?.scrollTop ?? 0;
+    this.clearing = true;
+    if (this.atCards())
+      shell?.querySelector<HTMLElement>('.grid-area')?.focus({ preventScroll: true });
+    else this.focusChart(false);
     clearCharts(a.filters);
     a.changed();
+    // Removing the sticky strip can move the browser's scroll anchor.
+    afterNextRender(
+      () => {
+        this.clearing = false;
+        if (shell) shell.scrollTop = top;
+      },
+      { injector: this.injector },
+    );
   }
   @Input() summary: CollectionInsight[] | null = null;
   @Input() copies?: number;
@@ -172,7 +186,7 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
     // The pending and final counts can wrap differently. Correct only the movement
     // left after native scroll anchoring on each render.
     const mark = this.host.querySelector('.chart-action:focus');
-    if (mark) {
+    if (mark && !this.clearing) {
       const top = mark.getBoundingClientRect().top;
       afterNextRender(
         () => {

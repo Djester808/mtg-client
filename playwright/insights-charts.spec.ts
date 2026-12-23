@@ -1731,6 +1731,29 @@ test('selection geometry and keyboard return', async ({ page }) => {
       .toBeFocused({ timeout: 500 });
   }
 });
+for (const place of ['charts', 'cards']) {
+  test('Clear keeps scroll at the ' + place, async ({ page }) => {
+    await open(page);
+    const mark = page.locator('.pc-legend-row').filter({ hasText: 'Blue' });
+    await mark.press('Enter');
+    const strip = page.locator('.chart-strip');
+    const grid = page.locator('.grid-area');
+    if (place === 'cards') {
+      await strip.getByText('Show cards').click();
+      await expect(strip.getByText('Back to charts')).toBeVisible();
+    }
+    await settleLayout(page);
+    const position = () =>
+      grid.evaluate((el) => [el.closest('.detail-shell')!.scrollTop, el.scrollTop]);
+    const before = await position();
+    await strip.getByRole('button', { name: 'Clear' }).click();
+    await expect(strip).toHaveCount(0);
+    await settleLayout(page);
+    expect.soft(await position()).toEqual(before);
+    await expect(place === 'cards' ? grid : mark).toBeFocused({ timeout: 500 });
+  });
+}
+
 test('failed selection count can be retried', async ({ page }) => {
   await open(page);
   const url = '**/api/collections/*/query';

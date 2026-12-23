@@ -12,6 +12,7 @@ import {
   mergeMap,
   of,
   switchMap,
+  takeUntil,
   tap,
   withLatestFrom,
 } from 'rxjs';
@@ -116,6 +117,13 @@ export class CollectionEffects {
       ofType(CollectionActions.refreshCollection),
       switchMap(({ id }) =>
         this.api.getCollection(id).pipe(
+          // Loading an older snapshot would erase the optimistic edit and its pending count.
+          takeUntil(
+            this.actions$.pipe(
+              ofType(CollectionActions.updateCard, CollectionActions.removeCard),
+              filter(({ collectionId }) => collectionId === id),
+            ),
+          ),
           withLatestFrom(this.store.select(selectActiveCollection)),
           filter(([collection, active]) => active?.id === collection.id),
           map(([collection]) => CollectionActions.loadCollectionSuccess({ collection })),
