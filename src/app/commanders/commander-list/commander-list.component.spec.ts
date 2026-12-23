@@ -94,6 +94,15 @@ describe('CommanderListComponent filter bar', () => {
     expect(radioStates(period)).toEqual(checkedAt(2, 5));
   });
 
+  it('reloads the ranking for a new period, not for the one already chosen', () => {
+    const load = spyOn(TestBed.inject(CommandersApiService), 'getTopCommanders').and.callThrough();
+    const period = radioGroup(el, 'Period');
+    click(radios(period)[0]);
+    expect(load).not.toHaveBeenCalled();
+    click(radios(period)[1]);
+    expect(load.calls.allArgs()).toEqual([[200, 3]]);
+  });
+
   it('chooses a period with the arrow keys, wrapping from All to the last', () => {
     const period = radioGroup(el, 'Period');
     radios(period)[0].focus();
