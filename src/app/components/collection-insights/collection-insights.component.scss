@@ -193,6 +193,10 @@ app-stats-chart.added ::ng-deep .columns {
 }
 // Reserve a single row for the two actions when enlarged text runs out of space.
 @container panel (max-width: 480px) {
+  // "Try again" keeps to the text line, so the two actions stay together below it.
+  .chart-strip > span:has(button) {
+    flex-basis: 100%;
+  }
   :host-context([data-large-text]) .chart-strip {
     .share,
     .rows {
