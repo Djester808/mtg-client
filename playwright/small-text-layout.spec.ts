@@ -9,6 +9,7 @@ import {
   readInk,
   resize,
   routeFixtures,
+  settle,
   sweepFixtures,
   test,
   textScale,
@@ -216,6 +217,8 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
     for (const selector of ['.ff-sort-btn', '.ff-chip', '.ff-view-btn']) {
       const chosen = ':is(.is-active, [aria-pressed="true"])';
       const selected = page.locator(selector + chosen);
+      // The chip fades to its pressed colours; read them once the transition has ended.
+      await settle(selected);
       const paint = await selected.evaluate((el) => {
         const { backgroundColor, color } = getComputedStyle(el);
         return { backgroundColor, color };
