@@ -1,3 +1,4 @@
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -44,6 +45,7 @@ interface SuggestionSection {
   standalone: true,
   imports: [
     CommonModule,
+    TabKeysDirective,
     RouterModule,
     CommanderChartsComponent,
     ManaCostPipe,
