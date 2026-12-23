@@ -1,10 +1,12 @@
-import { openMark } from '../stats-chart/chart-mark';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
+  ElementRef,
   Input,
   OnChanges,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -21,6 +23,8 @@ import { StatsChartComponent } from '../stats-chart/stats-chart.component';
 import { PieChartComponent } from '../stats-chart/pie-chart.component';
 import { SetTilesComponent } from './set-tiles.component';
 import { SplitBarComponent } from './split-bar.component';
+import { TopCardsComponent } from './top-cards.component';
+import { MoversListComponent } from './movers-list.component';
 
 const showAllKey = 'collection.insights.showAll';
 const primary = new Set(['Colors', 'Mana curve', 'Most valuable']);
@@ -64,6 +68,8 @@ function tiles(charts: InsightChart[]) {
     PieChartComponent,
     SetTilesComponent,
     SplitBarComponent,
+    TopCardsComponent,
+    MoversListComponent,
   ],
   templateUrl: './collection-insights.component.html',
   styleUrls: ['./collection-insights.component.scss'],
@@ -73,11 +79,17 @@ export class CollectionInsightsComponent implements OnChanges {
   @Input() summary: CollectionInsight[] | null = null;
   @Input() copies?: number;
   @Input() collectionId: string | null = null;
-  readonly current = openMark<InsightChart['points'][number]>();
-  readonly preferences = inject(UiPreferencesService);
+  @ViewChild('moneyHeading') private heading?: ElementRef<HTMLElement>;
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly preferences = inject(UiPreferencesService);
+  readonly hidden = computed(() => this.preferences.state().hideCollectionValue);
   readonly phone = inject(BreakpointsService).isPhone;
   readonly expanded = signal(remembered());
-  private readonly all = signal<ReturnType<typeof tiles>>([]);
+  private readonly cards = signal<ReturnType<typeof tiles>>([]);
+  readonly hasMoney = computed(() => this.cards().some((c) => c.sections[0].money));
+  private readonly all = computed(() =>
+    this.hidden() ? this.cards().filter((c) => !c.sections[0].money) : this.cards(),
+  );
   readonly more = computed(() => this.all().filter((c) => !primary.has(c.title)).length);
   readonly visible = computed(() =>
     this.phone() && !this.expanded() ? this.all().filter((c) => primary.has(c.title)) : this.all(),
@@ -88,12 +100,26 @@ export class CollectionInsightsComponent implements OnChanges {
 
   ngOnChanges() {
     const summary = this.summary ?? [];
-    this.empty = this.copies === 0 || !summary.some((s) => s.points?.length || s.buckets?.length);
     const model = presentInsights(summary, this.copies, new Date());
+    this.empty =
+      this.copies === 0 ||
+      !(
+        model.charts.some((c) => c.money) ||
+        summary.some((s) => s.points?.length || s.buckets?.length)
+      );
     this.parts = model.parts;
     const cards = this.empty ? [] : tiles(model.charts);
-    this.all.set(cards);
+    this.cards.set(cards);
     this.compact = !!model.sentence && cards.length + (this.collectionId ? 1 : 0) <= 4;
+  }
+
+  showValue() {
+    this.preferences.update({ hideCollectionValue: false });
+    // A wishlist can have only movers, which are normally folded on a phone.
+    if (!this.collectionId && !this.visible().some((c) => c.sections[0].money))
+      this.expanded.set(true);
+    this.cdr.detectChanges();
+    this.heading?.nativeElement.focus();
   }
 
   toggle() {

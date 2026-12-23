@@ -1,0 +1,24 @@
+<ol>
+  @for (card of section().points; track card.oracleId || card.label) {
+    <li>
+      @if (card.artUri && !failed.has(card.artUri)) {
+        <img
+          class="art"
+          [src]="card.artUri"
+          alt=""
+          loading="lazy"
+          (error)="failed.add(card.artUri)"
+        />
+      } @else {
+        <span class="art bi bi-image" aria-hidden="true"></span>
+      }
+      <div>
+        <strong>{{ card.label }}</strong>
+        <div class="price">
+          <span>{{ card.amount }}</span
+          >{{ card.copiesText ? ' · ' + card.copiesText : '' }}
+        </div>
+      </div>
+    </li>
+  }
+</ol>

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   capture,
   ctlHeight,
@@ -20,7 +20,32 @@ import binder from './fixtures/collection-detail.json';
 
 const scope = 'app-collection-insights';
 const point = (label: string, value: number) => ({ label, value });
-const widths = [375, 768, 1280, 1440, 1920];
+const widths = [375, 768, { width: 1280, height: 800 }, 1440, 1920];
+
+const unbroken = 'UnbrokenLongCardName'.repeat(8);
+const spaced = 'Very long card name with several words that has to wrap at narrow widths';
+const artCards = (
+  [
+    ['Rhystic Study', '9f37c5b6-a59c-45cd-9a99-e9357fe9ea1b', 142.82, 2],
+    ['Smothering Tithe', '861b5889-0183-4bee-afeb-a4b2aa700a8e', 61.25, 1],
+    ['Cyclonic Rift', 'dfb7c4b9-f2f4-4d4e-baf2-86551c8150fe', 38.64, 1],
+    ['Doubling Season', 'f2c4f80e-84a0-463b-82c3-5c6503809351', 33.08, 1],
+    ['Dockside Extortionist', '9e2e3efb-75cb-430f-b9f4-cb58f3aeb91b', 25.44, 2],
+  ] as const
+).map(([label, scryfallId, value, copies]) => ({
+  label,
+  scryfallId,
+  value,
+  copies,
+  artUri:
+    'https://cards.scryfall.io/art_crop/front/' +
+    scryfallId[0] +
+    '/' +
+    scryfallId[1] +
+    '/' +
+    scryfallId +
+    '.jpg',
+}));
 
 function sections(n: number, copies: number) {
   const split = (title: string, a: string, b: string) => ({
@@ -44,15 +69,18 @@ function sections(n: number, copies: number) {
   ];
   const identity = split('Color identity', 'U', 'G');
   if (copies === 500) identity.points = [point('U', 410), point('M', 90)];
-  const prices = (title: string, first: string) => ({
-    title,
-    money: true,
-    points: Array.from({ length: 10 }, (_, i) =>
-      point(i ? 'Card ' + i : first, i === 1 && title.startsWith('Movers') ? -9 : 10 - i),
-    ),
-  });
+  const top = artCards.map((card, i) => ({
+    ...card,
+    label: i === 0 ? unbroken : i === 1 ? spaced : card.label,
+  }));
   return [
-    prices('Movers since added', 'Very long card name with several words'),
+    {
+      title: 'Movers since added',
+      money: true,
+      points: [],
+      gains: [point(spaced, 28.4), point(unbroken, 9.6), point('Doubling Season', 4.1)],
+      losses: [point('Dockside Extortionist', -17.8), point('Cyclonic Rift', -3.3)],
+    },
     { ...identity, buckets: identity.points },
     { ...split('Mana curve', '1', '0'), lands: 1 },
     split('Types', 'Creature', 'Instant'),
@@ -74,7 +102,7 @@ function sections(n: number, copies: number) {
         ...['uncommon', 'rare', 'mythic', 'special', 'bonus', 'Unknown'].map((r) => point(r, 1)),
       ],
     },
-    prices('Most valuable', 'UnbrokenLongCardNameRepeatedTwiceUnbrokenLongCardName'),
+    { title: 'Most valuable', money: true, points: top },
     { title: 'Acquisitions', points: dates.slice(-n).map((date, i) => point(date, i + 1)) },
     split('Finish', 'Nonfoil', 'Etched'),
   ];
@@ -86,34 +114,48 @@ async function open(
   copies = 500,
   remaining = 9,
   sets?: { points: ReturnType<typeof point>[]; tailLabels?: number },
+  options: { hidden?: boolean; wishlist?: boolean; singleDay?: number; summary?: object[] } = {},
 ) {
+  if (options.hidden)
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        'compleat.ui.preferences',
+        JSON.stringify({ hideCollectionValue: true }),
+      ),
+    );
   let data = sections(n, copies);
   if (sets) Object.assign(data.find((s) => s.title === 'Sets')!, sets);
   if (remaining < 9) data = data.slice(0, remaining - 1);
+  const valuation = { value: options.singleDay ?? 2063.32, priced: copies, copies };
+  const history = [
+    { date: '2026-03-17', valueUsd: 1760, pricedCopies: copies },
+    { date: '2026-05-01', valueUsd: 1890, pricedCopies: copies },
+    { date: '2026-06-14', valueUsd: valuation.value, pricedCopies: copies },
+  ];
   await page.route('**/api/collections/*/query', (route) =>
     route.fulfill({
       json: {
         ...binder,
+        ...(options.wishlist ? { kind: 'wishlist' } : {}),
         pageData: {
           ...binder.pageData,
-          valuation: { ...binder.pageData.valuation, copies },
-          insights: data.length ? data : [{ title: 'Finish', points: [point('Foil', copies)] }],
+          valuation,
+          insights:
+            options.summary ??
+            (data.length ? data : [{ title: 'Finish', points: [point('Foil', copies)] }]),
         },
       },
     }),
   );
   await page.route('**/api/collections/*/value-history*', (r) =>
-    r.fulfill({
-      json: [
-        { date: '2026-03-17', valueUsd: 1760, pricedCopies: 10 },
-        { date: '2026-05-01', valueUsd: 1890, pricedCopies: 10 },
-        { date: '2026-06-14', valueUsd: 2063.32, pricedCopies: 10 },
-      ],
-    }),
+    r.fulfill({ json: options.singleDay == null ? history : history.slice(-1) }),
   );
   await openScreen(page, page.context(), 'binder');
   await page.getByRole('button', { name: 'Insights', exact: true }).click();
-  await expect(page.locator(scope + ' h3').first()).toHaveText('Value over time');
+  if (options.hidden) await expect(page.locator(scope).getByText('Value is hidden.')).toBeVisible();
+  else if (options.wishlist)
+    await expect(page.locator(scope).getByText('Most valuable')).toBeVisible();
+  else await expect(page.locator(scope + ' h3').first()).toHaveText('Value over time');
   await settleLayout(page);
 }
 
@@ -121,6 +163,18 @@ test.beforeEach(({}, info) => {
   test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
   test.setTimeout(120000);
 });
+
+async function expectWholeExtortionist(name: Locator) {
+  await expect(name).toHaveText('Dockside Extortionist');
+  const lines = await name.evaluate((el) => {
+    const range = document.createRange();
+    const text = el.firstChild!;
+    range.setStart(text, text.textContent!.indexOf('Extortionist'));
+    range.setEnd(text, text.textContent!.length);
+    return range.getClientRects().length;
+  });
+  expect(lines).toBe(1);
+}
 
 test('desktop cards align, use the available height and keep hover text off headings', async ({
   page,
@@ -165,7 +219,12 @@ test('desktop cards align, use the available height and keep hover text off head
   const count = await box('.set-tile small:visible');
   expect(icon.left - count.right).toBeCloseTo(4, 0);
   expect(icon.top + icon.height / 2).toBeCloseTo(count.top + count.height / 2, 0);
-  for (const selector of ['.pc-legend-row', '.sc-bar-row', '.sc-vbar-col', '.insight-row']) {
+  for (const selector of [
+    '.pc-legend-row',
+    '.sc-bar-row',
+    '.sc-vbar-col',
+    'app-movers-list [role=img]',
+  ]) {
     const mark = panel.locator(selector).first();
     await mark.focus();
     const tip = await box('[role=tooltip]');
@@ -181,6 +240,7 @@ test('desktop cards align, use the available height and keep hover text off head
 for (const n of [1, 6, 12]) {
   test('Cards added keeps ' + n + ' months together at every width', async ({ page }) => {
     await resize(page, { width: 375, height: 667 });
+    if (n === 12) await fonts(page, 'dejavu');
     await open(page, n);
     const panel = page.locator(scope);
     await expect(panel.locator('h3')).toHaveText([
@@ -201,6 +261,66 @@ for (const n of [1, 6, 12]) {
         await noCutText(page, scope, { where });
         await noOverlappingText(page, scope, { where });
         await noClippedControls(page, scope);
+        if (n === 12) {
+          const rows = panel.locator('app-movers-list .insight-label');
+          await expect(rows.locator('span')).toHaveText([
+            spaced,
+            unbroken,
+            'Doubling Season',
+            'Cyclonic Rift',
+            'Dockside Extortionist',
+          ]);
+          await expect(panel.locator('app-top-cards strong')).toHaveText([
+            unbroken,
+            spaced,
+            ...artCards.slice(2).map((c) => c.label),
+          ]);
+          const layout = await rows.evaluateAll((nodes) =>
+            nodes.map((row) => {
+              const box = row.getBoundingClientRect();
+              const name = row.querySelector('span')!.getBoundingClientRect();
+              const price = row.querySelector('strong')!.getBoundingClientRect();
+              return {
+                sameLine: name.top === price.top && name.right + 7.9 <= price.left,
+                below: price.top >= name.bottom,
+                share: name.width / box.width,
+                inset: box.right - price.right,
+              };
+            }),
+          );
+          for (const row of layout) {
+            expect(row.sameLine || row.below, where).toBe(true);
+            expect(row.inset, where).toBeCloseTo(0, 0);
+            if (row.below) expect(row.share, where).toBeGreaterThanOrEqual(0.8);
+          }
+          if (scale === 1 && width === 1280)
+            expect(layout.map((row) => row.sameLine)).toEqual([false, false, true, true, true]);
+          if (width === 320 && scale === 2) {
+            expect(layout[0].share).toBeGreaterThanOrEqual(0.8);
+            expect(layout[0].below).toBe(true);
+            await expectWholeExtortionist(rows.last().locator('span'));
+            const top = panel.locator('app-top-cards li');
+            const item = top.filter({ hasText: spaced });
+            expect((await item.locator('strong').boundingBox())!.width).toBeGreaterThanOrEqual(
+              (await item.boundingBox())!.width * 0.8,
+            );
+            await expectWholeExtortionist(top.last().locator('strong'));
+            await capture(page, 'insights-long-' + where, panel);
+          }
+          const amounts = panel.locator('.insight-label strong, .price span, .change .amount');
+          expect(
+            await amounts.evaluateAll((nodes) =>
+              nodes.map((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return range.getClientRects().length;
+              }),
+            ),
+            where,
+          ).toEqual(Array(11).fill(1));
+          if (scale === 1 && (width === 375 || width === 1280))
+            await capture(page, 'insights-value-' + where, panel);
+        }
         const labels = await panel.locator('.chart-axis-text text').evaluateAll((nodes) =>
           nodes.map((node) => {
             const box = node.getBoundingClientRect();
@@ -377,7 +497,11 @@ test('the newest hover or focus owns the only chart tooltip', async ({ page }) =
   const blue = 'Blue, 9,999, >99%';
   const common = 'Common, 9,994, >99%';
   const black = 'Black, 0, 0%';
-  await panel.getByRole('img', { name: blue }).hover();
+  await panel.locator('app-movers-list [role=img]').first().hover();
+  await expect(tooltip).toHaveText([spaced + ', +$28.40']);
+  await panel
+    .getByRole('img', { name: blue })
+    .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
   await expect(tooltip).toHaveText([blue]);
   await panel
     .getByRole('img', { name: common })
@@ -408,8 +532,19 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   await expect(panel.locator('.sc-fill').first()).toHaveCSS('forced-color-adjust', 'none');
   const ink = await panel.evaluate((el) => getComputedStyle(el).color);
   await expect(panel.locator('.chart-axis-text text').first()).toHaveCSS('fill', ink);
-  for (const selector of ['.negative', '.gain .insight-track div'])
-    await expect(panel.locator(selector).first()).toHaveCSS('background-color', ink);
+  const movers = panel.locator('app-movers-list');
+  const surface = await panel
+    .locator('article:has(app-movers-list)')
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(ink).not.toBe(surface);
+  for (const selector of ['.fill', '.centre']) {
+    const marks = movers.locator(selector);
+    await expect(marks).toHaveCount(5);
+    for (const mark of await marks.all()) {
+      await expect(mark).toBeVisible();
+      await expect(mark).toHaveCSS('background-color', ink);
+    }
+  }
   for (const selector of ['.stack [role=img]', '.key i']) {
     await expect(panel.locator(selector).first()).toHaveCSS('background-color', ink);
   }
@@ -777,3 +912,337 @@ for (let remaining = 1; remaining <= 9; remaining++) {
     });
   });
 }
+
+for (const [mode, amounts] of [
+  ['mixed', [28.4, 9.6, 4.1, -3.3, -17.8]],
+  ['gains', [28.4, 9.6, 4.1]],
+  ['losses', [-3.3, -17.8]],
+  ['legacy', [28.4, 9.6, 4.1, -3.3, -17.8]],
+] as const) {
+  test(
+    'mover bars start at the correct origin and scale to the largest change: ' + mode,
+    async ({ page }) => {
+      await resize(page, { width: 1280, height: 800 });
+      const gains = [
+        point('Rhystic Study', 28.4),
+        point('Smothering Tithe', 9.6),
+        point('Doubling Season', 4.1),
+      ];
+      const losses = [point('Dockside Extortionist', -17.8), point('Cyclonic Rift', -3.3)];
+      const ranking =
+        mode === 'legacy'
+          ? { points: [...losses, ...gains] }
+          : {
+              gains: mode === 'losses' ? [] : gains,
+              losses: mode === 'gains' ? [] : losses,
+              points: [point('old', 800)],
+            };
+      await open(page, 12, 500, 9, undefined, {
+        summary: [{ title: 'Movers since added', money: true, ...ranking }],
+      });
+      const mixed = mode === 'mixed' || mode === 'legacy';
+      const list = page.locator('app-movers-list');
+      await expect(list.locator('.centre')).toHaveCount(mixed ? amounts.length : 0);
+      await expect(list.locator('strong')).toHaveText(
+        amounts.map((n) => (n > 0 ? '+' : '-') + '$' + Math.abs(n).toFixed(2)),
+      );
+      const max = Math.max(...amounts.map(Math.abs));
+      const tracks = list.locator('.insight-track');
+      await expect(tracks).toHaveCount(amounts.length);
+      for (const [i, amount] of amounts.entries()) {
+        const track = tracks.nth(i);
+        const rect = (await track.boundingBox())!;
+        const bar = (await track.locator('.fill').boundingBox())!;
+        const start = rect.x + (mixed ? rect.width / 2 : 0);
+        expect(Math.abs(bar.x + (mixed && amount < 0 ? bar.width : 0) - start)).toBeLessThanOrEqual(
+          1,
+        );
+        const size = (rect.width * (mixed ? 0.5 : 1) * Math.abs(amount)) / max;
+        expect(Math.abs(bar.width - size)).toBeLessThanOrEqual(
+          Math.abs(amount) === max ? 1 : size * 0.02,
+        );
+        if (mixed) {
+          const centre = (await track.locator('.centre').boundingBox())!;
+          expect(Math.abs(centre.x + centre.width / 2 - start)).toBeLessThanOrEqual(1);
+          expect(centre.y).toBe(rect.y);
+          expect(centre.height).toBe(rect.height);
+        }
+        if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)))
+          await expect(track.locator('.fill')).toHaveCSS(
+            'background-color',
+            amount > 0 ? 'rgb(78, 194, 122)' : 'rgb(226, 86, 90)',
+          );
+      }
+    },
+  );
+}
+
+test('five art crops keep their server order, wrap into two columns and finish with a wide row', async ({
+  page,
+}) => {
+  await fonts(page, 'dejavu');
+  await resize(page, { width: 375, height: 667 });
+  await open(page, 12, 500, 9, undefined, {
+    summary: [{ title: 'Most valuable', money: true, points: [...artCards, point('Sixth', 1)] }],
+  });
+  const list = page.locator('app-top-cards');
+  const items = list.getByRole('listitem');
+  await expect(items).toHaveCount(5);
+  await expect(list.locator('strong')).toHaveText(artCards.map((c) => c.label));
+  await expect(list.locator('.price')).toHaveText([
+    '$142.82 · 2 copies',
+    '$61.25 · 1 copy',
+    '$38.64 · 1 copy',
+    '$33.08 · 1 copy',
+    '$25.44 · 2 copies',
+  ]);
+  for (const [i, card] of artCards.entries()) {
+    const img = items.nth(i).locator('img');
+    await expect(img).toHaveAttribute('src', card.artUri);
+    await expect(img).toHaveCSS('object-fit', 'cover');
+    const rect = (await img.boundingBox())!;
+    expect(rect.width / rect.height).toBeCloseTo(1.6, 2);
+  }
+  await sweep(page, {
+    widths: [375, 320, { width: 1280, height: 800 }, 1920],
+    scales: [1, 2],
+    each: async ({ width, scale, where }) => {
+      const boxes = await items.evaluateAll((nodes) =>
+        nodes.map((n) => n.getBoundingClientRect().toJSON()),
+      );
+      if (width === 375 && scale === 1) {
+        expect(boxes[0].top).toBe(boxes[1].top);
+        expect(boxes[2].top).toBeGreaterThan(boxes[0].bottom);
+        expect(boxes[4].width).toBeCloseTo(boxes[1].right - boxes[0].left, 0);
+        expect((await items.last().locator('strong').boundingBox())!.x).toBeGreaterThan(
+          boxes[0].right,
+        );
+      }
+      if (width === 320 && scale === 2) expect(new Set(boxes.map((b) => b.left)).size).toBe(1);
+      if (width >= 1280 && scale === 1) expect(new Set(boxes.map((b) => b.top)).size).toBe(1);
+      await capture(page, 'valuable-' + where, list);
+    },
+  });
+});
+
+for (const compact of [true, false]) {
+  const layout = compact ? 'five-card' : 'mixed';
+  test(
+    layout + ' binder aligns every row and anchors history controls when they wrap',
+    async ({ page }, info) => {
+      await fonts(page, 'dejavu');
+      await resize(page, { width: 375, height: 667 });
+      const panel = page.locator(scope);
+      if (compact) {
+        await open(page, 6, 5, 9, undefined, {
+          singleDay: 812,
+          summary: [
+            { title: 'Rarity', points: [point('uncommon', 5)] },
+            {
+              title: 'Finish',
+              points: [point('Nonfoil', 2), point('Foil', 1), point('Etched', 2)],
+            },
+            { title: 'Movers since added', money: true, points: [] },
+            {
+              title: 'Most valuable',
+              money: true,
+              points: [{ ...artCards[0], value: 812, copies: 5 }],
+            },
+          ],
+        });
+        await expect(panel.locator('.compact .summary')).toHaveText('All 5 are uncommon.');
+        await expect(panel.getByText('The chart needs two days.')).toBeVisible();
+      } else {
+        await open(page, 6);
+        await expect(panel.locator('.recorded-value')).toHaveText('$2,063.32');
+      }
+      await panel.getByRole('button', { name: /Show all charts/ }).click();
+      await page.mouse.move(0, 0);
+      if (compact)
+        await expect(
+          panel.getByText('No price changes since you added these cards.'),
+        ).toBeVisible();
+      await sweep(page, {
+        widths: [320, 375, 768, { width: 1280, height: 800 }, 1920],
+        each: async ({ width, where }) => {
+          const cards = await panel.locator('article').evaluateAll((articles) =>
+            articles.map((article) => {
+              const { top, height } = article.getBoundingClientRect();
+              const heading = article.querySelector('h3')!;
+              const text = document.createRange();
+              text.selectNodeContents(heading);
+              const line = text.getBoundingClientRect();
+              return {
+                top,
+                height,
+                title: heading.textContent,
+                headingHeight: heading.getBoundingClientRect().height,
+                centre: line.top + line.height / 2,
+              };
+            }),
+          );
+          expect(cards, where).toHaveLength(compact ? 4 : 9);
+          for (const card of cards) {
+            expect(card.headingHeight, where + ' ' + card.title).toBe(
+              ctlHeight(info.project.use.hasTouch, width),
+            );
+            const row = cards.filter((other) => other.top === card.top);
+            for (const other of row) {
+              const pair = where + ' ' + card.title + ' / ' + other.title;
+              expect(Math.abs(card.height - other.height), pair).toBeLessThanOrEqual(1);
+              expect(Math.abs(card.centre - other.centre), pair).toBeLessThanOrEqual(2);
+            }
+          }
+          if (width === 1280 && compact) expect(new Set(cards.map((c) => c.top)).size).toBe(1);
+          const controls = await panel.locator('.value-controls').evaluate((el) => {
+            const title = el.querySelector('h3')!.getBoundingClientRect();
+            const range = el.querySelector('[role=radiogroup]')!.getBoundingClientRect();
+            const table = el.querySelector('.view-btn')!.getBoundingClientRect();
+            return {
+              wrapped: range.top >= title.bottom,
+              left: range.left - title.left,
+              right: el.getBoundingClientRect().right - table.right,
+            };
+          });
+          if (width === 320 || (compact && width === 1280))
+            expect(controls.wrapped, where).toBe(true);
+          if (width === 1920) expect(controls.wrapped, where).toBe(false);
+          expect(
+            Math.abs(controls.wrapped ? controls.left : controls.right),
+            where,
+          ).toBeLessThanOrEqual(1);
+          await capture(page, 'insights-' + layout + '-' + where, panel);
+        },
+      });
+    },
+  );
+}
+
+test('hidden value lets six months fill wide Cards added cards up to the column cap', async ({
+  page,
+}) => {
+  await resize(page, { width: 1280, height: 800 });
+  await open(page, 6, 500, 9, undefined, { hidden: true });
+  const added = page.locator(scope + ' article').filter({ hasText: 'Cards added' });
+  await sweep(page, {
+    widths: [768, 1280, 1920],
+    each: async ({ width, where }) => {
+      const boxes = await added
+        .locator('.sc-vbar-col')
+        .evaluateAll((columns) => columns.map((col) => col.getBoundingClientRect().toJSON()));
+      expect(boxes, where).toHaveLength(6);
+      const content = (await added.locator('h3').boundingBox())!;
+      expect(Math.abs(boxes[0].left - content.x), where).toBeLessThanOrEqual(1);
+      for (const [i, box] of boxes.entries()) {
+        expect(box.width, where).toBeLessThanOrEqual(width === 768 ? 72 : 180);
+        if (i) expect(box.left - boxes[i - 1].right, where).toBeCloseTo(6, 1);
+      }
+      if (width >= 1280) {
+        const span = boxes[5].right - boxes[0].left;
+        // At 1920 the six columns hit their cap before reaching 70% of the full row.
+        expect(span, where).toBeGreaterThanOrEqual(Math.min(content.width * 0.7, 6 * 180 + 5 * 6));
+      }
+      await capture(page, 'insights-hidden-months-' + where, added);
+    },
+  });
+});
+
+test('a wishlist keeps both rankings and never asks for history', async ({ page }) => {
+  await fonts(page, 'dejavu');
+  let calls = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/value-history')) calls++;
+  });
+  await resize(page, { width: 1280, height: 800 });
+  await open(page, 12, 500, 9, undefined, {
+    wishlist: true,
+    summary: [
+      { title: 'Most valuable', points: artCards.slice(-1) },
+      { title: 'Movers since added', points: [point('Rhystic Study', 28.4)] },
+    ],
+  });
+  const panel = page.locator(scope);
+  await expect(panel.locator('h3')).toHaveText(['Movers since added', 'Most valuable']);
+  const item = panel.locator('app-top-cards li');
+  const art = (await item.locator('img').boundingBox())!;
+  const name = (await item.locator('strong').boundingBox())!;
+  expect(name.x).toBeGreaterThan(art.x + art.width);
+  expect(name.y).toBeLessThan(art.y + art.height);
+  await resize(page, { width: 320, height: 667 });
+  await textScale(page, 2);
+  await expectWholeExtortionist(item.locator('strong'));
+  await noHorizontalScroll(page, 'single valuable card at 200%');
+  expect(calls).toBe(0);
+});
+
+test('hidden money has one full-width action and no price or history until restored', async ({
+  page,
+}, info) => {
+  let calls = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/value-history')) calls++;
+  });
+  await open(page, 12, 500, 9, undefined, { hidden: true });
+  const panel = page.locator(scope);
+  const show = panel.getByRole('button', { name: 'Show value', exact: true });
+  await expect(panel.getByText('Value is hidden.', { exact: true })).toHaveCount(1);
+  await expect(show).toHaveCSS(
+    'height',
+    ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width) + 'px',
+  );
+  if (await page.evaluate(() => matchMedia('(hover: hover) and (forced-colors: none)').matches)) {
+    await page.mouse.move(0, 0);
+    await settleLayout(page);
+    const off = await show.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await show.hover();
+    await settleLayout(page);
+    await expect(show).not.toHaveCSS('background-color', off);
+    await noHorizontalScroll(page, 'hover Show value');
+  }
+  const line = panel.locator('article.hidden-value');
+  await expect(line).toHaveCount(1);
+  const full = await line.evaluate((el) => {
+    const parent = el.parentElement!;
+    const css = getComputedStyle(parent);
+    return (
+      parent.clientWidth -
+      parseFloat(css.paddingLeft) -
+      parseFloat(css.paddingRight) -
+      el.getBoundingClientRect().width
+    );
+  });
+  expect(Math.abs(full)).toBeLessThanOrEqual(1);
+  const highlights = panel.getByRole('heading', { name: 'Highlights', exact: true });
+  if (page.viewportSize()!.width < 640) {
+    await expect(highlights).toHaveCount(0);
+    await expect(panel.locator('h3')).toHaveText(['Colors', 'Mana curve']);
+    await panel.getByRole('button', { name: 'Show all charts (4 more)', exact: true }).click();
+  }
+  await expect(highlights).toHaveCount(1);
+  await expect(panel.getByRole('heading', { name: 'Cards added', exact: true })).toBeVisible();
+  await expect(
+    panel.locator('app-collection-value-chart,app-top-cards,app-movers-list'),
+  ).toHaveCount(0);
+  const money = /\$\s?\d/;
+  expect(await panel.textContent()).not.toMatch(money);
+  for (const attr of ['aria-label', 'title'])
+    expect(
+      await panel
+        .locator('[' + attr + ']')
+        .evaluateAll((els, a) => els.map((el) => el.getAttribute(a)).join('\n'), attr),
+    ).not.toMatch(money);
+  expect(calls).toBe(0);
+  await show.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(show).toBeFocused();
+  await expect(show).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('heading', { name: 'Value over time' })).toBeFocused();
+  await expect(highlights).toHaveCount(1);
+  await expect(
+    panel.locator('app-collection-value-chart,app-top-cards,app-movers-list'),
+  ).toHaveCount(3);
+  await expect(panel.locator('.recorded-value')).toHaveText('$2,063.32');
+  expect(calls).toBe(1);
+});

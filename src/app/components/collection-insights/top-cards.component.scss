@@ -1,0 +1,76 @@
+:host {
+  container-type: inline-size;
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.35;
+}
+ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  background: var(--bg-raised);
+  font-size: 1.5em;
+}
+strong {
+  display: block;
+  line-height: 1.25;
+  margin-top: var(--space-2);
+}
+.price {
+  color: var(--text-secondary);
+  span {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+@mixin beside {
+  align-items: start;
+  gap: 12px;
+  grid-column: 1 / -1;
+  strong {
+    margin: 0;
+  }
+}
+li:only-child {
+  @include beside;
+  display: flex;
+  flex-wrap: wrap;
+  .art {
+    width: min(42%, 132px);
+  }
+  // Keep the longest word beside the art only if it fits there.
+  > div {
+    flex: 1 1 min-content;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+}
+// The query follows the scaled type of this card, independent of the panel width.
+@container (min-width: 19em) {
+  ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (19em <= width < 29em) {
+  li:last-child:nth-child(odd):not(:only-child) {
+    @include beside;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr);
+  }
+}
+@container (min-width: 29em) {
+  ol {
+    grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));
+  }
+}

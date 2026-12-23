@@ -1,4 +1,5 @@
 import {
+  presentInsights,
   tileCaption,
   tileLayout,
   setBreakdown,
@@ -146,4 +147,51 @@ describe('Insights split bars', () => {
     );
     expect(splitSegments({ title: 'Rarity' }, undefined)).toEqual([]);
   });
+});
+
+describe('Insights money rankings', () => {
+  const title = 'Movers since added';
+  const gains = [10, 8, 7, 5, 3, 1].map((n) => p('G' + n, n));
+  const losses = [12, 9, 6, 4, 2, 1].map((n) => p('L' + n, -n));
+  it('returns empty rankings when the server omits points, gains and losses', () => {
+    const { charts } = presentInsights([{ title }, { title: 'Most valuable' }], 2, new Date());
+    expect(charts.map((chart) => [chart.title, chart.points])).toEqual([
+      ['Movers since added', []],
+      ['Most valuable', []],
+    ]);
+  });
+
+  for (const [source, input, expected] of [
+    [
+      'legacy points with room on both sides',
+      { points: [p('up', 1), p('flat', 0), p('down', -1)] },
+      [1, -1],
+    ],
+    [
+      'legacy points',
+      { points: [...losses, p('unchanged', 0), ...gains].reverse() },
+      [10, 8, 7, 5, 3, -2, -4, -6, -9, -12],
+    ],
+    [
+      'both rankings',
+      { gains, losses, points: [p('ignore', 500)] },
+      [10, 8, 7, 5, 3, -2, -4, -6, -9, -12],
+    ],
+    ['gains alone', { gains, points: losses }, [10, 8, 7, 5, 3]],
+    ['losses alone', { losses, points: gains }, [-2, -4, -6, -9, -12]],
+    ['empty rankings', { gains: [], losses: [], points: gains }, []],
+  ] satisfies [
+    string,
+    { points: ReturnType<typeof p>[]; gains?: typeof gains; losses?: typeof losses },
+    number[],
+  ][]) {
+    it('keeps the five largest changes of each sign from ' + source, () => {
+      const section = { title, ...input };
+      const before = structuredClone(section);
+      const [chart] = presentInsights([section], 10, new Date()).charts;
+      expect(chart.points.map((point) => point.value)).toEqual([...expected]);
+      expect(chart.max).toBe(Math.max(1, ...expected.map(Math.abs)));
+      expect(section).toEqual(before);
+    });
+  }
 });

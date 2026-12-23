@@ -107,7 +107,7 @@
         col.pageData?.valuation?.copies ??
         (col.pageData?.totalRows === 0 || (!col.pageData && !col.cards.length) ? 0 : undefined)
       "
-      [collectionId]="col.id"
+      [collectionId]="col.kind === 'wishlist' ? null : col.id"
       [summary]="col.pageData?.insights ?? null"
     />
   </ng-container>

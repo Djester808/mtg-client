@@ -1,0 +1,67 @@
+@use '../stats-chart/chart-mark' as *;
+@include chart-mark;
+
+:host {
+  display: grid;
+  gap: 16px;
+  line-height: 1.35;
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.mover {
+  position: relative;
+}
+.insight-label {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  span {
+    flex-grow: 1;
+    min-width: 0;
+  }
+  strong {
+    margin-inline-start: auto;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.insight-track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg-raised);
+  margin-top: 5px;
+}
+.fill {
+  height: 100%;
+  background: var(--value-up);
+  border-radius: inherit;
+  &.loss {
+    background: var(--value-down);
+  }
+}
+.mixed .fill {
+  position: absolute;
+  left: 50%;
+  border-radius: 0 4px 4px 0;
+  &.loss {
+    left: auto;
+    right: 50%;
+    border-radius: 4px 0 0 4px;
+  }
+}
+.centre {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  background: var(--border-subtle);
+}
+@media (forced-colors: active) {
+  .insight-track {
+    outline: 1px solid GrayText;
+  }
+  .insight-track .fill,
+  .centre {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
