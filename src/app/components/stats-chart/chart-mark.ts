@@ -27,13 +27,15 @@ export function markText(label: string, value: number, total: number, mana = fal
   const percent = total ? (100 * value) / total : 0;
   const share = Math.round(percent);
   const text = percent > 0 && percent < 1 ? '<1' : share === 100 && value < total ? '>99' : share;
+  const shareText = text + '%';
   return {
+    shareText,
     count: shortCount(value),
     share,
     name: [
       mana ? 'Mana value ' + label : label,
       value.toLocaleString('en-US') + (mana ? (value === 1 ? ' card' : ' cards') : ''),
-      text + '%',
+      shareText,
     ].join(', '),
   };
 }

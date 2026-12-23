@@ -1,0 +1,55 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/layers';
+@use '../../../styles/popup-menu' as *;
+:host(.gains) {
+  max-width: min(100%, 17ch);
+}
+:host {
+  flex: none;
+  max-width: calc(100% - 6ch - 8px);
+}
+.trigger {
+  @include ctl-button;
+  white-space: normal;
+  line-height: 1.2;
+  max-width: 100%;
+  display: flex;
+  text-align: left;
+  :host(.gains) & {
+    padding-inline: var(--ctl-pad-x-tight);
+  }
+  i {
+    width: 1em;
+  }
+  > span {
+    display: grid;
+    min-width: 0;
+    align-items: center;
+    span {
+      grid-area: 1/1;
+    }
+  }
+}
+[role='menu'] {
+  position: fixed;
+  @include popup-menu-panel;
+  & {
+    z-index: layers.$z-modal;
+    overflow-y: auto;
+    width: max-content;
+    min-width: 0;
+  }
+}
+@include popup-menu-keyframes;
+[role='menuitemradio'] {
+  @include popup-menu-item;
+  & {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bi-check-lg {
+    margin-left: auto;
+    color: var(--accent-text);
+  }
+}

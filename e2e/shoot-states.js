@@ -285,6 +285,20 @@ const STATES = [
    await d.wait(until.elementLocated(By.css('app-collection-insights article')),5000);
    const [more]=await d.findElements(By.css('app-collection-insights > section > button[aria-expanded="false"]'));
    if(more)await more.click();
+   // The view menu and its Table (app-view-menu, app-insight-table).
+   const [view]=await d.findElements(By.css('app-collection-insights article app-view-menu button'));
+   if(view){
+     await view.click();
+     await d.wait(until.elementLocated(By.css('[role=menu] [role=menuitemradio]:last-child')),5000);
+     await d.findElement(By.css('[role=menu] [role=menuitemradio]:last-child')).click();
+     const article=await view.findElement(By.xpath('ancestor::article'));
+     try {
+       await d.wait(async()=> (await article.findElements(By.css('app-insight-table tbody tr'))).length>0,5000);
+     } finally {
+       await view.click();
+       await d.findElement(By.css('[role=menu] [role=menuitemradio]:first-child')).click();
+     }
+   }
    // Single-answer sections collapse into the summary. Check every remaining breakdown.
    for(const chart of await d.findElements(By.css('app-set-tiles, app-split-bar, app-top-cards, app-movers-list, app-collection-value-chart'))){
      await d.wait(async()=> (await chart.findElements(By.css('.set-tile, .sc-bar-row, .stack [role="img"], li .art, .mover, .range-group [aria-checked="true"]'))).length>0,5000);

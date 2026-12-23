@@ -1,0 +1,122 @@
+@use '../../../styles/breakpoints' as *;
+:host {
+  container: figures / inline-size;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  text-align: right;
+  padding: 6px 4px;
+  &:first-child {
+    text-align: left;
+  }
+}
+th {
+  color: var(--text-secondary);
+  font-weight: 500;
+  overflow-wrap: normal;
+}
+td {
+  border-top: 1px solid var(--border-dim);
+  &:not(:first-child) {
+    white-space: nowrap;
+  }
+}
+tbody tr {
+  height: var(--ctl-h);
+  &.chart-action {
+    cursor: pointer;
+    @include can-hover {
+      &:hover:not(.chart-selected) {
+        background: var(--ctl-hover);
+      }
+    }
+  }
+  &.chart-selected,
+  &:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -2px;
+    background: var(--accent-tint);
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
+  }
+  &:focus-visible {
+    outline-color: var(--focus);
+  }
+}
+
+td:first-child {
+  overflow-wrap: anywhere;
+  i,
+  app-set-icon {
+    vertical-align: middle;
+    margin-inline-end: 4px;
+  }
+  i {
+    forced-color-adjust: none;
+    color: var(--bg-surface);
+  }
+}
+
+@container figures (width < 17em) {
+  table {
+    display: block;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+  }
+  thead,
+  tbody {
+    display: block;
+  }
+  tbody tr {
+    height: auto;
+    min-height: var(--ctl-h);
+    border-top: 1px solid var(--border-dim);
+  }
+  td {
+    border: 0;
+  }
+  tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  th,
+  td {
+    padding-inline: 2px;
+    max-width: 100%;
+    flex: none;
+    &:first-child {
+      flex: 1 0 max-content;
+    }
+    &:last-child {
+      margin-left: auto;
+    }
+  }
+  // Reserve the share beside the count so both wrap as a unit.
+  :is(th, td):nth-child(2):not(:last-child) {
+    margin-left: auto;
+    margin-right: 5ch;
+    + :last-child {
+      width: 5ch;
+      margin-left: -5ch;
+    }
+  }
+  table[aria-label='Most valuable'] {
+    :is(th, td):first-child {
+      flex-basis: 100%;
+    }
+    :is(th, td):nth-child(2) {
+      margin: 0;
+      text-align: left;
+      + :last-child {
+        width: auto;
+        margin-left: auto;
+      }
+    }
+  }
+}

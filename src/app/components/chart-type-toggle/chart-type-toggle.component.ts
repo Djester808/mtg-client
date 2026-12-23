@@ -1,3 +1,4 @@
+import { views } from '../../services/chart-views';
 import { NgClass, NgFor } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -59,9 +60,9 @@ export class ChartTypeToggleComponent {
   @Output() chartChange = new EventEmitter<ChartType>();
 
   readonly options: readonly ChartTypeOption[] = [
-    { type: 'bar', name: 'Horizontal bars', icon: 'bi-bar-chart-fill bar-sideways' },
-    { type: 'vbar', name: 'Vertical bars', icon: 'bi-bar-chart-fill' },
-    { type: 'pie', name: 'Pie chart', icon: 'bi-pie-chart-fill' },
+    { type: 'bar', name: views.bars.deck, icon: views.bars.icon },
+    { type: 'vbar', name: views.columns.deck, icon: views.columns.icon },
+    { type: 'pie', name: views.donut.deck, icon: views.donut.icon },
   ];
 
   /** Where the segmented control's thumb sits for each chart: its option's place. */

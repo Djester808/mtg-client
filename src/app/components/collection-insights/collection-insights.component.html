@@ -73,11 +73,19 @@
         [class.highlight]="card.title === 'Most valuable'"
         [class.pair]="card.sections.length > 1"
       >
-        @if (card.sections[0].money) {
-          <h3 #moneyHeading tabindex="-1">{{ card.title }}</h3>
-        } @else {
-          <h3>{{ card.title }}</h3>
-        }
+        <header>
+          @if (card.sections[0].money) {
+            <h3 #moneyHeading tabindex="-1">{{ card.title }}</h3>
+          } @else {
+            <h3>{{ card.title }}</h3>
+          }
+          <app-view-menu
+            [title]="card.title"
+            [initial]="sections[card.key][1]"
+            [current]="saved()[card.key] === 'table' ? 'table' : sections[card.key][1]"
+            (choose)="changeView(card.key, $event)"
+          />
+        </header>
         @for (section of card.sections; track section.title) {
           @if (card.sections.length > 1) {
             <h4>{{ section.title }}</h4>
@@ -90,7 +98,9 @@
               }
             </div>
           }
-          @if (section.slices) {
+          @if (saved()[card.key] === 'table' && (section.slices || section.points.length)) {
+            <app-insight-table [appChart]="section" [actions]="actions()" [copies]="copies" />
+          } @else if (section.slices) {
             <app-pie-chart
               [appChart]="section"
               [actions]="actions()"
@@ -145,14 +155,14 @@
                 section.title === 'Mana curve' || section.title === 'Cards added' ? 'vbar' : 'bar'
               "
             />
-            @if (section.title === 'Mana curve' && section.lands != null) {
-              <p>
-                0 includes {{ section.lands | number }} {{ section.lands === 1 ? 'land' : 'lands' }}
-              </p>
-            }
-            @if (section.title === 'Types') {
-              <p>A card with two types counts in both.</p>
-            }
+          }
+          @if (section.points.length && section.title === 'Mana curve' && section.lands != null) {
+            <p>
+              0 includes {{ section.lands | number }} {{ section.lands === 1 ? 'land' : 'lands' }}
+            </p>
+          }
+          @if (section.points.length && section.title === 'Types') {
+            <p>A card with two types counts in both.</p>
           }
         }
       </article>

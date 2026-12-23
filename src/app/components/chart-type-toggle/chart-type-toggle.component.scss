@@ -21,9 +21,3 @@
     font-size: var(--ctl-glyph-size);
   }
 }
-
-// The horizontal-bars glyph is the vertical one turned a quarter.
-.bar-sideways {
-  display: inline-block;
-  transform: rotate(90deg);
-}

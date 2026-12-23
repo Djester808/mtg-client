@@ -35,7 +35,7 @@ article {
   gap: 12px;
   &.pair {
     gap: 6px;
-    h3 {
+    header {
       margin-bottom: 6px;
     }
     h4 {
@@ -249,4 +249,29 @@ app-stats-chart.added ::ng-deep .columns {
 }
 .chart-strip + section {
   --mark-inset: calc(3 * var(--ctl-h) + 4em);
+}
+
+article:has(> header) {
+  container: insight-card / inline-size;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  h3 {
+    min-width: 5ch;
+  }
+}
+
+@container insight-card (width < 17em) {
+  header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  app-view-menu {
+    max-width: 100%;
+    align-self: flex-end;
+  }
 }

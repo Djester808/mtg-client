@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { CollectionInsightsComponent } from './collection-insights.component';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -6,6 +7,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 describe('Set tiles in Insights', () => {
   it('combines only the smallest name with the server tail and restores it after refresh', async () => {
     TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
       providers: [{ provide: BreakpointsService, useValue: { isPhone: () => false } }],
     });
     const fixture = TestBed.createComponent(CollectionInsightsComponent);
@@ -33,6 +35,7 @@ describe('Set tiles in Insights', () => {
   });
   it('switches to bars when only the second name overflows and restores the map', async () => {
     TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
       providers: [{ provide: BreakpointsService, useValue: { isPhone: () => false } }],
     });
     const fixture = TestBed.createComponent(CollectionInsightsComponent);
@@ -61,6 +64,7 @@ describe('Set tiles in Insights', () => {
   });
   it('retains focus by code, shows exact counts and switches to named ranked bars', () => {
     TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
       providers: [
         { provide: CollectionSetMenuService, useValue: { name: () => 'Modern Horizons 3' } },
         { provide: BreakpointsService, useValue: { isPhone: () => false } },
