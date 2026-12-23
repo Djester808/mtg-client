@@ -1,0 +1,154 @@
+@use '../../../styles/breakpoints' as *;
+:host {
+  container: figures / inline-size;
+}
+table {
+  width: 100%;
+  max-width: calc(17rem * var(--text-scale, 1));
+  &.money {
+    max-width: 34rem;
+  }
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  text-align: left;
+  padding: 6px 4px;
+  .money &:not(:first-child) {
+    text-align: right;
+  }
+}
+th {
+  color: var(--text-secondary);
+  font-weight: 500;
+  overflow-wrap: normal;
+}
+td {
+  border-top: 1px solid var(--border-dim);
+  &:not(:first-child) {
+    white-space: nowrap;
+  }
+}
+@container figures (width >= 17em) {
+  table {
+    table-layout: fixed;
+  }
+  th:not(:first-child) {
+    width: calc(4rem * var(--text-scale, 1));
+  }
+  .money th:last-child {
+    width: calc(6rem * var(--text-scale, 1));
+  }
+}
+tbody tr {
+  position: relative;
+  height: var(--ctl-h);
+  &:has(.chart-action) {
+    cursor: pointer;
+    @include can-hover {
+      &:hover:not(:has(.chart-selected)) {
+        background: var(--ctl-hover);
+      }
+    }
+  }
+  &:has(.chart-selected),
+  &:has(:focus-visible) {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -2px;
+    background: var(--accent-tint);
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
+  }
+  &:has(:focus-visible) {
+    outline-color: var(--focus);
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
+  }
+}
+
+td [tabindex] {
+  outline: none;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+}
+td:first-child {
+  overflow-wrap: anywhere;
+  i,
+  app-set-icon {
+    vertical-align: middle;
+    margin-inline-end: 4px;
+  }
+  i {
+    forced-color-adjust: none;
+    color: var(--bg-surface);
+  }
+}
+
+@container figures (width < 17em) {
+  table {
+    display: block;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+  }
+  thead,
+  tbody {
+    display: block;
+  }
+  tbody tr {
+    height: auto;
+    min-height: var(--ctl-h);
+    border-top: 1px solid var(--border-dim);
+  }
+  td {
+    border: 0;
+  }
+  tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  th,
+  td {
+    padding-inline: 2px;
+    max-width: 100%;
+    flex: none;
+    &:first-child {
+      flex: 1 0 max-content;
+    }
+    &:last-child {
+      margin-left: auto;
+    }
+  }
+  // Numbers go to the right edge here, so a count and its share stay apart.
+  th:not(:first-child),
+  td:not(:first-child) {
+    text-align: right;
+  }
+  // Reserve the share beside the count so both wrap as a unit.
+  :is(th, td):nth-child(2):not(:last-child) {
+    margin-left: auto;
+    margin-right: 6ch;
+    + :last-child {
+      width: 6ch;
+      margin-left: -6ch;
+    }
+  }
+  table[aria-label='Most valuable'] {
+    :is(th, td):first-child {
+      flex-basis: 100%;
+    }
+    :is(th, td):nth-child(2) {
+      margin: 0;
+      text-align: left;
+      + :last-child {
+        width: auto;
+        margin-left: auto;
+      }
+    }
+  }
+}

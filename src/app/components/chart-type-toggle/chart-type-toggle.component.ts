@@ -1,3 +1,4 @@
+import { views } from '../../services/chart-views';
 import { NgClass, NgFor } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -19,9 +20,9 @@ interface ChartTypeOption<T extends string = ChartType> {
 }
 
 const DEFAULT_OPTIONS: readonly ChartTypeOption<string>[] = [
-  { type: 'bar', name: 'Horizontal bars', icon: 'bi-bar-chart-fill bar-sideways' },
-  { type: 'vbar', name: 'Vertical bars', icon: 'bi-bar-chart-fill' },
-  { type: 'pie', name: 'Pie chart', icon: 'bi-pie-chart-fill' },
+  { type: 'bar', name: views.bars.deck, icon: views.bars.icon },
+  { type: 'vbar', name: views.columns.deck, icon: views.columns.icon },
+  { type: 'pie', name: views.donut.deck, icon: views.donut.icon },
 ];
 /**
  * The chart-type switch on each Deck Stats section (MtgEngine#494): horizontal bars, vertical

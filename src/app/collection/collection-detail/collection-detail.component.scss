@@ -577,15 +577,6 @@ app-collection-insights {
   color: #fff;
 }
 
-.cover-edit-label {
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.85);
-}
-
 // ---- Grid filter bar ------------------------------------------
 //
 // The bar itself is app-card-grid-filters and brings its own layout; this only places

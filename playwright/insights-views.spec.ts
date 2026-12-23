@@ -1,0 +1,316 @@
+import { test, expect, ctlHeight, resize, textScale, settleLayout, capture } from './support/kit';
+import { open, scope } from './support/insights';
+test('section headings stay anchored and tables preserve chart names', async ({ page }, info) => {
+  await open(page);
+  const panel = page.locator(scope);
+  const more = panel.getByRole('button', { name: /Show all charts/ });
+  if (await more.isVisible()) await more.click();
+  const buttons = panel.locator('app-view-menu button');
+  await expect(buttons).toHaveCount(8);
+  await page.addStyleTag({
+    content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
+  });
+  const width = page.viewportSize()!.width;
+  for (const size of [320, width]) {
+    await resize(page, { width: size, height: page.viewportSize()!.height });
+    await settleLayout(page);
+    if (await more.isVisible()) await more.click();
+    await expect(buttons).toHaveCount(8);
+    const movers = panel.locator('header').filter({ hasText: 'Movers since added' });
+    await capture(page, 'heading-' + size, movers);
+    const h = ctlHeight(info.project.use.hasTouch, size);
+    for (const heading of await panel.locator('article header').all())
+      expect((await heading.boundingBox())!.height, await heading.innerText()).toBe(h);
+  }
+  for (const button of await buttons.all()) {
+    await button.evaluate((el) =>
+      el.scrollIntoView({
+        block: el.closest('article')?.querySelector('app-pie-chart') ? 'center' : 'end',
+      }),
+    );
+    await settleLayout(page);
+    const card = button.locator('xpath=ancestor::article');
+    const names = await card
+      .locator('[tabindex][aria-label]:not([inert] *):not(button),li[aria-label]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+    expect(names.length).toBeGreaterThan(0);
+    const closed = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await button.click();
+
+    await settleLayout(page);
+    if (info.project.name !== 'forced-colors')
+      expect(await button.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(closed);
+    const before = await button.boundingBox();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    if (await card.getByRole('heading', { name: 'Movers since added' }).count()) {
+      await expect(menu.getByRole('menuitemradio', { name: 'Gains and losses' })).toBeVisible();
+      await capture(page, 'gains-menu');
+    }
+    const table = menu.getByRole('menuitemradio', { name: 'Table' });
+    await expect(table).toBeInViewport({ ratio: 1 });
+    if (await card.locator('app-pie-chart').count()) await capture(page, 'colors-menu');
+    await table.click();
+    await settleLayout(page);
+    await expect(button).toBeFocused();
+    expect(await button.boundingBox()).toEqual(before);
+    expect
+      .soft(
+        await button.evaluate((el) => {
+          const label = Array.from(el.querySelectorAll('span span')).find(
+            (span) => getComputedStyle(span).visibility === 'visible',
+          )!;
+          if (!label.getClientRects().length) return 0;
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return Math.round(
+            range.getBoundingClientRect().left -
+              el.querySelector('i')!.getBoundingClientRect().right -
+              parseFloat(getComputedStyle(el).columnGap),
+          );
+        }),
+      )
+      .toBe(0);
+    const labels = await card
+      .locator('tbody td:first-child [tabindex]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+    for (const heading of await card.locator('th').all()) {
+      expect(
+        await heading.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        }),
+      ).toBe(1);
+    }
+    expect(new Set(labels)).toEqual(new Set(names));
+    if (labels.some((l) => l?.startsWith('Blue,'))) await capture(page, 'colors-table');
+  }
+  await resize(page, { width: 320, height: 667 });
+  if (await more.isVisible()) await more.click();
+  await expect(panel.locator('app-insight-table')).toHaveCount(9);
+  expect
+    .soft((await panel.locator('th:first-child').allTextContents()).map((t) => t.trim()).sort())
+    .toEqual(['Card', 'Card', 'Color', 'Finish', 'Mana value', 'Month', 'Rarity', 'Set', 'Type']);
+  await textScale(page, 2);
+  const colors = panel.getByRole('button', { name: 'Colors view, Table' });
+  await colors.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await capture(page, 'large-text');
+  const rows = panel.locator('tbody tr');
+  expect(await rows.count()).toBeGreaterThan(20);
+  expect(
+    await rows.evaluateAll((els) =>
+      els
+        .filter((row) => row.scrollHeight > row.clientHeight + 1)
+        .map((row) => row.getAttribute('aria-label')),
+    ),
+  ).toEqual([]);
+  expect(await colors.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(70);
+  // Large text may wrap a section heading, but only between words.
+  expect(
+    await panel.locator('article header h3').evaluateAll((headings) =>
+      headings.flatMap((h) => {
+        const text = h.firstChild as Text;
+        return Array.from(text.data.matchAll(/\S+/g))
+          .filter((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index!);
+            range.setEnd(text, word.index! + word[0].length);
+            return range.getClientRects().length > 1;
+          })
+          .map((word) => word[0]);
+      }),
+    ),
+  ).toEqual([]);
+  // A count and its share on one line must not read as one number.
+  expect(
+    await panel.locator('table:not(.money) tbody tr').evaluateAll((els) =>
+      els
+        .filter((row) => {
+          const [count, share] = [row.children[1], row.children[2]].map((cell) => {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            return range.getBoundingClientRect();
+          });
+          return Math.abs(count.top - share.top) < 2 && share.left - count.right < 8;
+        })
+        .map((row) => row.textContent),
+    ),
+  ).toEqual([]);
+  const mana = panel.getByRole('table', { name: 'Mana curve' });
+  await capture(page, 'mana-large', mana);
+  await capture(page, 'sets-large', panel.getByRole('table', { name: 'Sets' }));
+  await capture(page, 'types-large', panel.getByRole('table', { name: 'Types' }));
+  expect
+    .soft(
+      await mana.evaluate((table) => {
+        const rows = Array.from(table.querySelectorAll('tbody tr'));
+        const right = (cell: Element) => Math.round(cell.getBoundingClientRect().right);
+        const headers = table.querySelectorAll('th');
+        return (
+          rows.length > 0 &&
+          rows.every((row) =>
+            Array.from(row.children).every(
+              (cell, i) =>
+                cell.getBoundingClientRect().top === row.children[0].getBoundingClientRect().top &&
+                (!i || right(cell) === right(headers[i])),
+            ),
+          )
+        );
+      }),
+    )
+    .toBe(true);
+  await colors.click();
+  await expect(page.getByRole('menuitemradio', { name: 'Table' })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(colors).toBeFocused();
+  expect(
+    await panel
+      .locator('article,table,header')
+      .evaluateAll((els) =>
+        els
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.outerHTML.slice(0, 120)),
+      ),
+  ).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('compact section controls and aligned interactive tables', async ({ page }, info) => {
+  await open(page);
+  const panel = page.locator(scope);
+  const more = panel.getByRole('button', { name: /Show all charts/ });
+  await page.addStyleTag({
+    content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
+  });
+  const buttons = panel.locator('app-view-menu button');
+  for (const width of [320, 375, 744, 1280, 1920]) {
+    await resize(page, { width, height: width === 375 ? 667 : 800 });
+    if (await more.isVisible()) await more.click();
+    await settleLayout(page);
+    await expect(buttons).toHaveCount(8);
+    const labels = await buttons.evaluateAll((bs) =>
+      bs.map((b) => {
+        const text = Array.from(b.querySelectorAll('span span')).find(
+          (s) => getComputedStyle(s).visibility === 'visible',
+        )!;
+        const r = document.createRange();
+        r.selectNodeContents(text);
+        return [
+          b.getAttribute('aria-label'),
+          r.getClientRects().length,
+          b.clientWidth,
+          b.scrollWidth,
+        ] as const;
+      }),
+    );
+    expect.soft(labels.filter(([, lines, w, scroll]) => lines > 1 || scroll > w)).toEqual([]);
+    if (width === 375)
+      for (const [name, lines] of labels)
+        expect.soft(lines, name!).toBe(name?.startsWith('Movers since added view,') ? 0 : 1);
+    const gains = labels.find(([name]) => name?.endsWith('Gains and losses'))!;
+    if (width === 375 || width >= 1280) expect.soft(gains[1]).toBe(width === 375 ? 0 : 1);
+    if (width === 375 || width === 1280)
+      await capture(
+        page,
+        'controls-' + width,
+        panel.locator('header').filter({ hasText: 'Movers since added' }),
+      );
+  }
+  for (const button of await buttons.all()) {
+    await button.click();
+    await page.getByRole('menuitemradio', { name: 'Table' }).click();
+  }
+  await expect(panel.getByRole('table')).toHaveCount(9);
+  expect.soft(await panel.locator('.pair h4').count()).toBe(0);
+  for (const width of [375, 744, 1280, 1920]) {
+    await resize(page, { width, height: 800 });
+    await settleLayout(page);
+    const short = panel.locator('table:not(.money)');
+    await expect(short).toHaveCount(7);
+    const violations = await short.evaluateAll((tables) => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const bounds = (el: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect();
+      };
+      return tables.flatMap((table) => {
+        const rows = Array.from(table.querySelectorAll('tbody tr'));
+        const title = table.getAttribute('aria-label');
+        if (!rows.length) return [title];
+        return rows
+          .filter((row) => {
+            const [name, count, share] = Array.from(row.children);
+            const gap =
+              bounds(count).left - bounds(name.querySelector('span > span:last-child')!).right;
+            return (
+              gap > 10 * rem ||
+              [count, share, ...Array.from(table.querySelectorAll('th'))].some(
+                (cell) => getComputedStyle(cell).textAlign !== 'left',
+              )
+            );
+          })
+          .map((row) => title + ': ' + row.textContent);
+      });
+    });
+    expect.soft(violations, String(width)).toEqual([]);
+    const sizes = await panel.locator('table').evaluateAll((ts) =>
+      ts.map((t) => {
+        const [first, ...numbers] = Array.from(t.querySelectorAll('th'));
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return {
+          gap:
+            (numbers[0].getBoundingClientRect().left - first.getBoundingClientRect().right) / rem,
+          width: t.getBoundingClientRect().width / rem,
+          limit: first.textContent!.trim() === 'Card' ? 34 : 17,
+          numbers: numbers.map(
+            (n) => [n.textContent!.trim(), n.getBoundingClientRect().width / rem] as const,
+          ),
+        };
+      }),
+    );
+    expect.soft(sizes.filter((t) => t.gap > 1 || t.width > t.limit)).toEqual([]);
+    const columns = sizes.flatMap((t) => t.numbers);
+    for (const name of ['Count', 'Share', 'Copies', 'Change', 'Value']) {
+      const widths = columns.filter(([n]) => n === name).map(([, w]) => w);
+      expect.soft(new Set(widths).size, name).toBe(1);
+      expect.soft(widths[0], name).toBe(['Change', 'Value'].includes(name) ? 6 : 4);
+    }
+    const pair = panel.locator('.pair');
+    const rarity = await pair.getByRole('table', { name: 'Rarity' }).boundingBox();
+    const finish = await pair.getByRole('table', { name: 'Finish' }).boundingBox();
+    expect.soft(finish!.y === rarity!.y).toBe((await pair.boundingBox())!.width >= 560);
+    // Side by side they stay together, not spread across the card.
+    if (finish!.y === rarity!.y)
+      expect.soft(finish!.x - (rarity!.x + rarity!.width), String(width)).toBeLessThanOrEqual(17);
+    await capture(page, 'paired-' + width, pair);
+  }
+  await resize(page, {
+    width: info.project.use.viewport!.width,
+    height: info.project.use.viewport!.height,
+  });
+  await settleLayout(page);
+  const colors = panel.getByRole('table', { name: 'Colors' });
+  const row = colors.getByRole('row').filter({ hasText: 'Blue' });
+  expect(await row.count()).toBe(1);
+  await expect(row.getByRole('cell')).toHaveCount(3);
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(
+    ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width),
+  );
+  const blue = row.getByRole('button', { name: /^Blue,/ });
+  await row.scrollIntoViewIfNeeded();
+  await settleLayout(page);
+  const count = (await row.getByRole('cell').nth(1).boundingBox())!;
+  await page.mouse.click(count.x + count.width / 2, count.y + count.height / 2);
+  await expect(blue).toHaveAttribute('aria-pressed', 'true');
+  expect(await row.evaluate((r) => getComputedStyle(r).outlineStyle)).toBe('solid');
+  await blue.press('ArrowDown');
+  await expect(colors.getByRole('button', { name: /^Black,/ })).toBeFocused();
+  expect(
+    await colors
+      .getByRole('button', { name: /^Black,/ })
+      .evaluate((b) => getComputedStyle(b.closest('tr')!).outlineStyle),
+  ).toBe('solid');
+  await capture(page, 'selected-table', colors);
+});

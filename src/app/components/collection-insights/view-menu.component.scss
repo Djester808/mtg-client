@@ -1,0 +1,73 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/layers';
+@use '../../../styles/popup-menu' as *;
+:host {
+  flex: 1;
+  min-width: max-content;
+}
+.frame {
+  container: available / inline-size;
+  display: flex;
+  justify-content: flex-end;
+}
+.trigger {
+  @include ctl-button;
+
+  line-height: 1.2;
+  max-width: 100%;
+  display: flex;
+  text-align: left;
+
+  i {
+    width: 1em;
+  }
+  > span {
+    display: grid;
+    min-width: 0;
+    align-items: center;
+    span {
+      grid-area: 1/1;
+    }
+  }
+}
+@mixin compact-trigger {
+  padding-inline: var(--ctl-pad-x-tight);
+  min-width: var(--ctl-h);
+  > span {
+    display: none;
+  }
+}
+@container available (width < 15em) {
+  .trigger[aria-label^='Movers since added view,'] {
+    @include compact-trigger;
+  }
+}
+@container available (width < 10em) {
+  .trigger {
+    @include compact-trigger;
+  }
+}
+// Classes, not roles: the leaving copy drops its roles and must keep its look.
+.menu {
+  position: fixed;
+  @include popup-menu-panel;
+  & {
+    z-index: layers.$z-modal;
+    overflow-y: auto;
+    width: max-content;
+    min-width: 0;
+  }
+}
+@include popup-menu-keyframes;
+.item {
+  @include popup-menu-item;
+  & {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bi-check-lg {
+    margin-left: auto;
+    color: var(--accent-text);
+  }
+}
