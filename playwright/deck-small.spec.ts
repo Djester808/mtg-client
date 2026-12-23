@@ -364,6 +364,17 @@ for (const tall of [false, true]) {
       await page.locator('.cgf-clusters .build-toggle').click();
       const search = page.locator('app-card-search-panel.is-open');
       const toggle = search.locator('.fx-toggle');
+      if (tall && info.project.name === 'se-375') {
+        await textScale(page, 2);
+        for (const suffix of ['', '-filters']) {
+          if (suffix) await toggle.click();
+          await settleLayout(page);
+          await page.screenshot({
+            path: 'node_modules/.cache/after3/build-375x667-200-longname' + suffix + '.png',
+          });
+        }
+        await textScale(page, 1);
+      }
       await sweep(page, {
         widths: phones.slice(0, 2),
         scales: tall ? [1] : [1, 2],
@@ -412,6 +423,63 @@ for (const tall of [false, true]) {
   );
 }
 
+for (const mode of ['click', 'tap', 'keyboard'])
+  test('Covering filters isolate navigation with ' + mode, async ({ page, context }, info) => {
+    await page.setViewportSize(phones[0]);
+    const { trigger, panel, toggle, close } = await sharedDeck(page, context);
+    test.skip(mode === 'tap' && !info.project.use.hasTouch);
+    await trigger.click();
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+      if (mode === 'keyboard') await toggle.press('Enter');
+      else if (mode === 'tap') await toggle.tap();
+      else await toggle.click();
+    }
+    await expect(close).toBeFocused();
+    await settleLayout(page);
+    if (info.project.name === 'se-375')
+      await page.screenshot({ path: 'node_modules/.cache/after3/close-' + mode + '.png' });
+    expect
+      .soft(await close.evaluate((n) => getComputedStyle(n).outlineStyle !== 'none'), mode)
+      .toBe(mode === 'keyboard');
+    const nav = page.locator('app-navbar .nav-logo');
+    const box = (await nav.boundingBox())!;
+    const url = page.url();
+    await nav.evaluate((n) =>
+      n.addEventListener('click', () => n.setAttribute('data-hit', 'yes'), { once: true }),
+    );
+    await (mode === 'tap'
+      ? page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+      : page.mouse.click(box.x + box.width / 2, box.y + box.height / 2));
+    await expect(panel).toBeHidden({ timeout: 1500 });
+    await expect(page).toHaveURL(url);
+    expect(await nav.getAttribute('data-hit')).toBeNull();
+  });
+
+test('Covering Set options stay inside the dialog and dismiss first', async ({ page, context }) => {
+  await page.setViewportSize(phones[0]);
+  const { trigger, panel, toggle } = await sharedDeck(page, context);
+  await trigger.click();
+  await toggle.click();
+  const set = panel.locator('.set-filter-menu button').first();
+  await set.click();
+  const options = page.locator('.asm-menu [role=option]');
+  await expect(options.first()).toBeVisible();
+  expect.soft(await panel.locator('.asm-menu').count()).toBe(1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(options).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await set.click();
+  await page.keyboard.press('ArrowDown');
+  const choice = options.nth(1);
+  await expect(choice).toBeInViewport({ ratio: 1 });
+  const name = await choice.innerText();
+  await choice.click();
+  await expect(set).toContainText(name.trim());
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+});
+
 test('Shared Close clears every covering panel control throughout scrolling', async ({
   page,
   context,
@@ -452,6 +520,14 @@ test('Shared Close clears every covering panel control throughout scrolling', as
         }
         return { end, count: controls.length, overlap: null };
       });
+      expect
+        .soft(
+          await panel.evaluate(
+            (el) => getComputedStyle(el).paddingLeft === getComputedStyle(el).paddingRight,
+          ),
+          where,
+        )
+        .toBe(true);
       await capture(page, 'cover-scroll-' + where);
       expect(result.count).toBeGreaterThan(0);
       if (width === 667) expect(result.end).toBeGreaterThan(0);
