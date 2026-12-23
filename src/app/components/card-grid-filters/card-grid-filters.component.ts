@@ -133,6 +133,10 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Output() zoomIn = new EventEmitter<void>();
   @Output() zoomOut = new EventEmitter<void>();
 
+  @Input() sharedDeck = false;
+  @ViewChild(FilterFacetsComponent) facetPanel?: FilterFacetsComponent;
+  @ViewChild('menuTrigger') private menuTrigger!: ElementRef<HTMLButtonElement>;
+
   /** The collection bar's filters (`ownableTypes`); the only bar `clearToSearch` serves. */
   @ViewChild(CollectionFiltersComponent) private collectionFilters!: CollectionFiltersComponent;
 
@@ -174,13 +178,14 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   suggOpen = false;
 
   /**
-   * Phone width. Two things genuinely differ by breakpoint rather than by CSS, so they
+   * Phone width. Three things differ by breakpoint and need a template decision. They
    * cannot be expressed in the stylesheet:
    *
    *  - the Set picker sits in its own labelled column on the controls line at desktop
    *    (where it has always been), and rides the CMC line on a phone (where a sixth
    *    labelled column does not fit). CSS cannot move a node between two parents.
    *  - the type chip list — see `allTypeChips`.
+   *  - the shared deck puts Clear in the menu footer above phone width.
    *
    * The width itself lives in BreakpointsService, with the others.
    */
@@ -199,6 +204,12 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
     event.stopPropagation();
     this.menuOpen = !this.menuOpen;
     this.placeMenu();
+  }
+
+  closeFilters(): void {
+    this.menuOpen = false;
+    this.placeMenu();
+    this.menuTrigger.nativeElement.focus({ preventScroll: true });
   }
 
   /** A layout change can move the bar while its controls are still open. */

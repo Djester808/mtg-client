@@ -977,7 +977,64 @@
       }
     }
   }
+
+  // In Build, show two deck rows and a peek of the third. The
+  // search panel keeps its minimum and the shell can scroll at larger text sizes.
+  @include upto($bp-phone) {
+    app-deck-detail > div.detail-shell.is-building {
+      overflow-y: auto;
+
+      > .detail-body {
+        flex: 1 0 auto;
+
+        > app-card-side-list {
+          flex: none;
+          max-height: none;
+
+          .side-list-header {
+            padding-block: 2px;
+            gap: 4px;
+          }
+
+          .swap-board-switch {
+            --ctl-font-size: 12px;
+          }
+
+          .side-list-rows,
+          html[data-large-text] & .side-list-rows {
+            flex: 0 0 96px;
+            overflow-y: auto;
+          }
+        }
+      }
+    }
+  }
+
   @include short-landscape {
+    @include upto($bp-nav) {
+      // Leave room for two 280px panes on wider phones. At large text even
+      // half the space beside the rail cannot hold the board counts.
+      app-deck-detail > div.detail-shell.is-building {
+        --detail-rail-w: min(40vw, 280px);
+
+        html[data-large-text] & {
+          display: block;
+        }
+      }
+
+      app-deck-detail > div.detail-shell.is-building > .detail-body > app-card-side-list {
+        flex: 0 1 280px;
+        max-width: 50%;
+        overflow-y: auto;
+
+        .side-list-rows,
+        html[data-large-text] & .side-list-rows {
+          flex: 1 0 132px;
+          overflow-y: auto;
+        }
+      }
+    }
+
     app-deck-detail .filter-bar .cgf-row > .cgf-clusters.is-open {
       max-width: 100%;
       width: 100%;

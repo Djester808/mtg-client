@@ -140,6 +140,7 @@
       <!-- The same bar the collection and deck grids use. Sort and the view toggle move
              into it as Group By and Layout; zoom and the search box are the bar's own. -->
       <app-card-grid-filters
+        [sharedDeck]="true"
         [filters]="filters"
         [facets]="true"
         [sortControls]="false"

@@ -1,5 +1,10 @@
+import type { BrowserContext, Page } from '@playwright/test';
+import { FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
 import {
+  sweep,
+  sweepFixtures,
+  noHorizontalScroll,
   capture,
   test,
   expect,
@@ -80,3 +85,303 @@ for (const count of [0, 3, 4]) {
     }
   });
 }
+
+const phones = [
+  { width: 375, height: 667 },
+  { width: 360, height: 640 },
+  { width: 667, height: 375 },
+  { width: 320, height: 667 },
+];
+
+test('Build split keeps each board and its cards reachable', async ({ page, context }, info) => {
+  test.skip(!['se-375', 'forced-colors'].includes(info.project.name));
+  test.setTimeout(120_000);
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  const cards = Array.from({ length: 62 }, (_, i) => {
+    const board = i < 60 ? 'main' : i === 60 ? 'side' : 'maybe';
+    const card = deck.cards[1];
+    return {
+      ...card,
+      id: 'card-' + i,
+      oracleId: 'oracle-' + i,
+      board,
+      quantity: 1,
+      cardDetails: { ...card.cardDetails, name: board + ' card ' + i },
+    };
+  });
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: { ...deck, cards } }));
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: '.tool-btn',
+    signedIn: true,
+  });
+  await page.locator('.cgf-menu-btn').click();
+  await page.locator('.cgf-clusters .build-toggle').click();
+  const side = page.locator('app-card-side-list');
+  const search = page.locator('app-card-search-panel.is-open');
+  const tabs = side.locator('.board-tab');
+  const rows = side.locator('.side-list-row');
+  await expect(rows).toHaveCount(60);
+  await sweep(page, {
+    widths: [...phones, { width: 844, height: 390 }],
+    scales: [1, 2],
+    each: async ({ width, scale, where }) => {
+      for (const open of [false, true]) {
+        const toggle = search.locator('.fx-toggle');
+        if ((await toggle.getAttribute('aria-expanded')) !== String(open)) await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded', String(open));
+        await settle(page);
+        await capture(page, 'build-' + where + '-' + open);
+        await noHorizontalScroll(page, where);
+        if (width >= 640) {
+          const body = (await page.locator('.detail-body').boundingBox())!;
+          const listWidth = (await side.boundingBox())!.width;
+          expect
+            .soft(listWidth, where)
+            .toBeCloseTo(width === 844 ? 280 : Math.min(280, body.width / 2), 0);
+          expect
+            .soft(
+              await search.locator('.panel-title').evaluate((n) => {
+                const node = n.lastChild!;
+                const range = document.createRange();
+                range.setStart(node, node.textContent!.indexOf('Cards'));
+                range.setEnd(node, node.textContent!.indexOf('Cards') + 5);
+                return range.getClientRects().length;
+              }),
+              where,
+            )
+            .toBe(1);
+        } else {
+          const list = side.locator('.side-list-rows');
+          expect.soft(await list.evaluate((n) => n.clientHeight), where).toBe(96);
+          expect.soft(await list.evaluate((n) => getComputedStyle(n).overflowY)).toBe('auto');
+          if (scale === 1 && width >= 360) {
+            const tops = await tabs.evaluateAll((ns) =>
+              ns.map((n) => n.getBoundingClientRect().top),
+            );
+            expect.soft(new Set(tops).size, where).toBe(1);
+            await expect.soft(tabs.first()).toHaveCSS('font-size', '12px', { timeout: 300 });
+            expect
+              .soft(
+                await page
+                  .locator('.detail-shell')
+                  .evaluate((n) => n.scrollHeight - n.clientHeight),
+              )
+              .toBe(0);
+            expect
+              .soft(
+                await rows.evaluateAll(
+                  (ns) =>
+                    ns.filter((n) => {
+                      const r = n.getBoundingClientRect();
+                      const box = n.closest('.side-list-rows')!.getBoundingClientRect();
+                      return r.top >= box.top && r.bottom <= Math.min(box.bottom, innerHeight);
+                    }).length,
+                ),
+                where,
+              )
+              .toBe(2);
+            const third = (await rows.nth(2).boundingBox())!;
+            const block = (await list.boundingBox())!;
+            expect.soft(block.y + block.height - third.y, where).toBeGreaterThan(0);
+            if (width === 375) {
+              const panel = (await search.boundingBox())!;
+              expect.soft(panel.height, where).toBeGreaterThanOrEqual(250);
+              if (open) {
+                const chips = search.locator('.fx-colors button');
+                await expect(chips).toHaveCount(7);
+                for (const chip of await chips.all()) {
+                  await expect.soft(chip).toBeInViewport({ ratio: 1, timeout: 300 });
+                }
+              } else {
+                const hint = search.locator('.search-hint');
+                await expect(hint).toHaveText('Search cards or use filters above');
+                const visible = await hint.evaluate((n, bottom) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(n);
+                  const text = range.getBoundingClientRect();
+                  const body = n.closest('.panel-body')!.getBoundingClientRect();
+                  return (
+                    text.height > 0 &&
+                    text.top >= body.top &&
+                    text.bottom <= Math.min(body.bottom, bottom)
+                  );
+                }, panel.y + panel.height);
+                expect.soft(visible, where).toBe(true);
+              }
+            }
+          }
+        }
+        for (const button of [
+          side.locator('.build-toggle'),
+          search.locator('.panel-close'),
+          toggle,
+        ]) {
+          await button.click({ trial: true, timeout: 2000 });
+          const box = (await button.boundingBox())!;
+          expect(Math.min(box.width, box.height), where).toBeGreaterThanOrEqual(44);
+        }
+        for (const [index, name] of [
+          [1, 'side'],
+          [2, 'maybe'],
+          [0, 'main'],
+        ] as const) {
+          const tab = tabs.nth(index);
+          await tab.click({ timeout: 2000 });
+          await expect(tab).toHaveAttribute('aria-checked', 'true');
+          expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+          await expect(rows.first().locator('.row-name')).toHaveText(
+            new RegExp('^' + name + ' card '),
+          );
+          await rows.first().click({ trial: true, timeout: 2000 });
+        }
+      }
+    },
+  });
+});
+
+async function sharedDeck(page: Page, context: BrowserContext) {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await sweepFixtures(page, 'forum-post');
+  await openRoute(page, context, {
+    id: 'forum-post',
+    path: '/forum/' + FORUM_POST,
+    ready: '.copy-deck-btn',
+    signedIn: true,
+  });
+  const trigger = page.locator('.cgf-menu-btn');
+  const panel = page.locator('.cgf-clusters');
+  const close = panel.getByRole('button', { name: 'Close filters' });
+  const toggle = panel.locator('.fx-toggle');
+  return { trigger, panel, close, toggle };
+}
+
+test('Shared deck expanded chips fit below navigation and close to the trigger', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'forced-colors'].includes(info.project.name));
+  const { trigger, panel, close, toggle } = await sharedDeck(page, context);
+  await sweep(page, {
+    widths: phones,
+    scales: [1, 2],
+    each: async ({ width, height, where, scale }) => {
+      await trigger.click();
+      await settle(page);
+      await expect(close).toBeHidden();
+      await capture(page, 'shared-closed-' + where);
+      await toggle.click();
+      await settle(page);
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const box = (await panel.boundingBox())!;
+      const nav = (await page.locator('main.app-content').boundingBox())!;
+      expect.soft(box.y, where).toBeGreaterThanOrEqual(nav.y);
+      expect.soft(box.y + box.height, where).toBeLessThanOrEqual(height);
+      expect.soft(box.x, where).toBeGreaterThanOrEqual(0);
+      expect.soft(box.x + box.width, where).toBeLessThanOrEqual(width);
+      await capture(page, 'shared-open-' + where);
+      if (scale === 1 && (width === 375 || width === 360))
+        expect.soft(await panel.evaluate((n) => n.scrollHeight - n.clientHeight), where).toBe(0);
+      await expect(close).toBeVisible({ timeout: 1000 });
+      const corner = (await close.boundingBox())!;
+      expect(Math.min(corner.height, corner.width)).toBeGreaterThanOrEqual(44);
+      expect(corner.y - box.y).toBeLessThanOrEqual(14);
+      expect(box.x + box.width - corner.x - corner.width).toBeLessThanOrEqual(16);
+      // A sticky Close must not take a tap from a picker beside it.
+      const covered = await panel
+        .locator('.cgf-controls-line button:visible')
+        .evaluateAll((buttons, close) => {
+          return buttons
+            .filter((button) => {
+              const b = button.getBoundingClientRect();
+              return b.right > close.x && b.top < close.y + close.height && b.bottom > close.y;
+            })
+            .map((b) => b.getAttribute('title'));
+        }, corner);
+      expect.soft(covered, where).toEqual([]);
+      await panel.getByRole('button', { name: 'Blue', exact: true }).click();
+      await settle(page);
+      if (scale === 1 && (width === 375 || width === 360))
+        expect(await panel.evaluate((n) => n.scrollHeight - n.clientHeight)).toBe(0);
+      await panel.evaluate((n) => (n.scrollTop = n.scrollHeight));
+      await capture(page, 'shared-scrolled-' + where);
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const main = page.locator('main.app-content');
+      const scroll = await main.evaluate((n) => n.scrollTop);
+      if (scale === 2) await close.press('Enter');
+      else await close.click();
+      await expect(trigger).toBeFocused();
+      await expect(panel).toBeHidden();
+      expect(await main.evaluate((n) => n.scrollTop)).toBe(scroll);
+      // Reopening remembers the disclosure. Exercise both ways out before
+      // collapsing it again for the next size.
+      await trigger.click();
+      await expect(close).toBeVisible();
+      if (scale === 1) await page.keyboard.press('Escape');
+      else await page.touchscreen.tap(2, 100);
+      await expect(panel).toBeHidden();
+      await trigger.click();
+      await toggle.click();
+      await expect(close).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      await noHorizontalScroll(page, where);
+    },
+  });
+});
+
+test('Shared deck chips and Clear leave every other control in place', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  const { trigger, panel, close } = await sharedDeck(page, context);
+  await sweep(page, {
+    widths: [1280, 1024],
+    height: 800,
+    scales: [1, 2],
+    each: async ({ where, scale }) => {
+      await trigger.click();
+      await settle(page);
+      await expect(close).toBeHidden();
+      await capture(page, 'shared-closed-' + where);
+      const positions = () =>
+        panel
+          .locator('button:visible')
+          .filter({ hasNotText: 'Clear' })
+          .evaluateAll((ns) =>
+            ns.map((n) => {
+              const { x, y } = n.getBoundingClientRect();
+              return [x, y];
+            }),
+          );
+      const before = await positions();
+      expect(before.length).toBeGreaterThan(10);
+      const original = await panel.boundingBox();
+      for (const chip of ['.color-chip', '.fx-types button', '.rarity-badge']) {
+        await panel.locator(chip).first().click();
+        await settle(page);
+        const clear = panel.getByRole('button', { name: 'Clear', exact: true });
+        await expect(clear).toBeVisible();
+        if (chip === '.color-chip') await capture(page, 'shared-active-' + where);
+        for (const active of [true, false]) {
+          if (!active) {
+            await clear.click();
+            await settle(page);
+            await expect(clear).toBeHidden();
+          }
+          expect.soft(await panel.boundingBox(), where).toEqual(original);
+          expect.soft(await positions(), where).toEqual(before);
+          if (scale === 1)
+            expect.soft(await panel.evaluate((n) => n.scrollHeight - n.clientHeight)).toBe(0);
+        }
+      }
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      await noHorizontalScroll(page, where);
+    },
+  });
+});

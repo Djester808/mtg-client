@@ -251,6 +251,29 @@ describe('Grid color matching', () => {
     return { fixture, root, bar, modes };
   }
 
+  it('closes expanded shared deck filters and returns focus without scrolling', () => {
+    const { fixture, root } = render();
+    expect(root.querySelector('.cgf-close')).toBeNull();
+    root.style.width = '360px';
+    fixture.componentRef.setInput('sharedDeck', true);
+    fixture.detectChanges();
+    const trigger = root.querySelector<HTMLButtonElement>('.cgf-menu-btn')!;
+    trigger.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.fx-toggle')!.click();
+    fixture.detectChanges();
+    const close = root.querySelector<HTMLButtonElement>('[aria-label="Close filters"]')!;
+    expect(close).withContext('expanded panel has a close button').not.toBeNull();
+    root.classList.add('cgf-overlay');
+    const focus = spyOn(trigger, 'focus').and.callThrough();
+    close.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(root.classList).not.toContain('cgf-overlay');
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('switches the deck from Only to Includes, notifies the host and focuses search', () => {
     const { bar, root, modes } = render();
     bar.includeColors();

@@ -1,4 +1,8 @@
-<div class="detail-shell" (click)="showFormatMenu = false; showCommanderPicker = false">
+<div
+  class="detail-shell"
+  [class.is-building]="swapMode"
+  (click)="showFormatMenu = false; showCommanderPicker = false"
+>
   <div class="detail-bg">
     <div class="bg-orb orb-1"></div>
     <div class="bg-grid"></div>

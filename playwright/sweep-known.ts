@@ -49,39 +49,6 @@ function small(issue: number, screen: Known['screen'], kinds: (string | RegExp)[
 
 // Match the stable key only. Remove an entry as soon as its issue is fixed.
 export const KNOWN: Known[] = [
-  // #829 Selecting a colour, type or rarity adds a scrollbar to the shared deck panel.
-  ...known(
-    829,
-    'shared deck filters',
-    'scrollbar',
-    [
-      /^scrollbar button\.color-chip\.ng-star-inserted "(Blue|Colorless)" open div\.cgf-clusters\./,
-      /^scrollbar button\.text-chip\.ng-star-inserted "(Creature|Land)" open div\.cgf-clusters\./,
-      'button.rarity-badge.rarity-common.ng-star-inserted "Common" open div.cgf-clusters.',
-    ],
-    '1280',
-  ),
-  // #830 Opening Filters on a phone adds a scrollbar to the shared deck panel.
-  ...known(
-    830,
-    'shared deck filters',
-    'scrollbar',
-    ['button.fx-toggle.is-collapsed "Filters" open div.cgf-clusters.'],
-    '375',
-  ),
-  // #827 Build mode on a phone: detail-body clips the Sideboard and Maybeboard tabs.
-  ...known(
-    827,
-    'deck filters',
-    'cut',
-    ['Sideboard', 'Maybeboard'].map(
-      (board) =>
-        'button.build-toggle "Build" open button.board-tab.ng-star-inserted "' +
-        board +
-        ' (0)" cut by div.detail-body',
-    ),
-    '375',
-  ),
   // #806 Select adds a phone scrollbar.
   ...known(
     806,

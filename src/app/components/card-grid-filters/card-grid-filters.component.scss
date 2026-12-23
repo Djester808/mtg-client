@@ -717,3 +717,61 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     }
   }
 }
+
+.cgf-close {
+  display: none;
+}
+
+@include from($bp-phone) {
+  .cgf-clusters.shared-deck::after {
+    display: none;
+  }
+}
+
+@mixin covering-filters {
+  .cgf-clusters.shared-deck.chips-open {
+    position: fixed;
+    top: auto;
+    bottom: calc(8px + var(--safe-bottom));
+    left: 50%;
+    translate: -50% 0;
+    width: min(460px, 100vw - 16px);
+    max-height: calc(100dvh - var(--nav-top) - var(--safe-bottom) - 16px);
+
+    .cgf-close {
+      @include drawer-close;
+      display: block;
+      position: sticky;
+      top: 0;
+      align-self: flex-end;
+      z-index: layers.local(1);
+      height: $tap-min;
+      // Share the first row, including its 10px gap, even while scrolling.
+      margin-right: -4px;
+      margin-bottom: -($tap-min + 10px);
+      background: var(--bg-surface);
+    }
+  }
+}
+
+@include upto($bp-phone) {
+  @include covering-filters;
+
+  // Keep the sticky button clear of enlarged controls throughout the scroll.
+  :host-context([data-large-text]) .cgf-clusters.shared-deck.chips-open {
+    padding-right: $tap-min;
+
+    .cgf-close {
+      margin-right: -($tap-min - 4px);
+    }
+
+    .cgf-zoom {
+      flex-wrap: wrap;
+    }
+  }
+}
+@include short-landscape {
+  @include upto($bp-nav) {
+    @include covering-filters;
+  }
+}
