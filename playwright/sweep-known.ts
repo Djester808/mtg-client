@@ -132,7 +132,6 @@ export const KNOWN: Known[] = [
     rarity.map((k) => 'text ' + k + ' "'),
     '1280',
   ),
-  ...small(804, filters, ['span.fx-toggle-pill'], '375'),
   ...small(
     804,
     filters,
@@ -173,53 +172,6 @@ export const KNOWN: Known[] = [
     'samestate input.filter-input "Search this collection by name"',
   ]),
 
-  // #808 Forum post metadata, filters, badges and detail counts.
-  ...small(808, 'forum', [
-    'p.post-author',
-    'a.author-link',
-    'span.post-meta-item',
-    'span.post-meta-item.post-time',
-    'div.post-format-badge.ng-star-inserted',
-  ]),
-  ...small(808, 'forum', ['span.ff-menu-label'], '375'),
-  ...small(
-    808,
-    'forum',
-    [
-      'span.ff-label',
-      'button.ff-chip.ng-star-inserted',
-      'button.ff-sort-btn.is-active.ng-star-inserted',
-      'button.ff-sort-btn.ng-star-inserted',
-    ],
-    '1280',
-  ),
-  ...known(
-    808,
-    'forum',
-    'faint',
-    ['text button.ff-sort-btn.is-active.ng-star-inserted "Newest"'],
-    '1280',
-  ),
-  ...known(808, 'forum', 'faint', ['text div.post-format-badge.ng-star-inserted "']),
-  ...small(808, 'forum-post', [
-    'span.group-label',
-    'span.group-count',
-    'span.comment-count',
-    'div.header-format.ng-star-inserted',
-  ]),
-
-  // #809 Explore links, prompts and clipped missing-art preview.
-  ...known(809, 'explore', 'faint', [
-    'text a.back-link "← Explore"',
-    'text p.eyebrow "Discover your next deck"',
-    `text a.ng-star-inserted "Atraxa, Praetors' Voice"`,
-    /^faint text input\.ng-untouched\.ng-pristine\.ng-valid::placeholder "(Atraxa, Sol Ring…|Names or oracle IDs, separated)"$/,
-  ]),
-  ...known(809, 'explore', 'cut', [
-    /^cut span\.ng-star-inserted "Atraxa, Praetors' Voice" cut by button\.card-preview\.ng-star-inserted$/,
-    'cut input.ng-untouched.ng-pristine.ng-valid "Names or oracle IDs, separated"',
-  ]),
-
   // #810 Deck builder steps and brief hints.
   ...small(810, 'builder', ['li.ab-step.is-active', 'li.ab-step', 'span.ab-note']),
 
@@ -243,7 +195,6 @@ export const KNOWN: Known[] = [
     'span.cd-deck-tag.ng-star-inserted',
     ...[1, 2, 3, 4].map((n) => 'span.cd-bracket-badge.bracket-' + n),
   ]),
-  ...small(692, 'commanders', [/^small span "Filters"$/], '375'),
   ...small(692, 'commanders', ['span.clf-result-count']),
 
   // #694 Commander zoom and deck filter chips.

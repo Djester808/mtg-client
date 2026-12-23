@@ -275,16 +275,19 @@
       >
       <label
         >WITH cards<input
-          placeholder="Names or oracle IDs, separated by commas"
+          placeholder="Name or ID"
+          aria-describedby="card-filter-hint"
           [ngModel]="advanced().with"
           (ngModelChange)="changeState('with', $event)"
       /></label>
       <label
         >WITHOUT cards<input
-          placeholder="Names or oracle IDs, separated by commas"
+          placeholder="Name or ID"
+          aria-describedby="card-filter-hint"
           [ngModel]="advanced().without"
           (ngModelChange)="changeState('without', $event)"
       /></label>
+      <span id="card-filter-hint">Names or oracle IDs, separated by commas</span>
     </div>
     @for (s of visibleSections(); track s.tag) {
       <section class="explore-section">

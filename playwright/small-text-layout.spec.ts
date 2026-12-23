@@ -1,12 +1,15 @@
 import { ROUTES } from './routes';
 import {
   capture,
+  ctlHeight,
   expect,
+  findCutText,
   fonts,
   openRoute,
   readInk,
   resize,
   routeFixtures,
+  sweepFixtures,
   test,
   textScale,
 } from './support/kit';
@@ -88,4 +91,162 @@ test('active and hovered community tabs have at least the resting contrast', asy
     .first()
     .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   expect(await contrast(inactive + ':hover')).toBeGreaterThanOrEqual(rest);
+});
+
+test('forum sort, Clear and list metadata remain legible', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await openRoute(page, context, ROUTES.find((r) => r.id === 'forum')!);
+  const toggle = page.locator('.ff-menu-btn');
+  if (await toggle.isVisible()) await toggle.click();
+  const measure = async (selector: string) => {
+    const elements = page.locator(selector);
+    await expect(elements.first()).toBeVisible();
+    const sizes = await elements.evaluateAll((nodes) =>
+      nodes.map((n) => parseFloat(getComputedStyle(n).fontSize)),
+    );
+    expect.soft(Math.min(...sizes), selector).toBeGreaterThanOrEqual(12);
+    const { inks, unread } = await readInk(page, selector);
+    expect(unread).toEqual([]);
+    const ratios = inks.filter((i) => i.what.startsWith('text')).map((i) => i.ratio);
+    expect(ratios.length, selector).toBeGreaterThan(0);
+    const ratio = Math.min(...ratios);
+    expect.soft(ratio, selector).toBeGreaterThanOrEqual(4.5);
+    return ratio;
+  };
+  expect
+    .soft(await measure('.ff-sort-btn.is-active'))
+    .toBeGreaterThan(await measure('.ff-sort-btn:not(.is-active)'));
+  await page.locator('.ff-chip').first().click();
+  await page.mouse.move(0, 0);
+  await capture(page, 'forum-filter-options', page.locator('.forum-filters'));
+  const height = ctlHeight(!!test.info().project.use.hasTouch, page.viewportSize()!.width);
+  const buttons = page.locator('.ff-view-btn');
+  await expect(buttons).toHaveCount(2);
+  for (const button of await buttons.all()) {
+    expect.soft(await button.boundingBox()).toMatchObject({ width: height, height });
+  }
+  expect
+    .soft(
+      await page
+        .locator('.ff-chip')
+        .first()
+        .evaluate((el) => getComputedStyle(el).borderRadius),
+    )
+    .toBe('999px');
+  expect
+    .soft((await page.locator('.ff-formats').boundingBox())!.height)
+    .toBeLessThanOrEqual(3 * height + 10);
+  const sortRows = await page
+    .locator('.ff-sort-btn')
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+  expect(sortRows).toHaveLength(3);
+  expect.soft(new Set(sortRows).size).toBe(1);
+  await measure('.ff-clear');
+  await page.locator('.ff-clear').click();
+  await page.getByTitle('List view').click();
+  await capture(page, 'forum-list-row', page.locator('.post-row').first());
+  for (const selector of ['.pr-deck-name', '.pr-author', '.pr-badge', '.pr-desc'])
+    await measure(selector);
+});
+
+test('forum shows the full grid name and list badge at 320px with double text', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await resize(page, { width: 320, height: 667 });
+  await openRoute(page, context, ROUTES.find((r) => r.id === 'forum')!);
+  await page.locator('.ff-menu-btn').click();
+  const formats = page.locator('.ff-formats');
+  await capture(page, 'forum-formats-320', formats);
+  expect
+    .soft((await formats.boundingBox())!.height)
+    .toBeLessThanOrEqual(3 * ctlHeight(true, 320) + 10);
+  await textScale(page, 2);
+  await expect(
+    page.locator('.post-deck-name').filter({ hasText: 'Goblin Avalanche' }),
+  ).toBeVisible();
+  await capture(page, 'forum-double-grid', page.locator('.post-deck-name').last());
+  expect.soft(await findCutText(page, '.posts-grid', ['.post-desc'])).toEqual([]);
+  await page.getByTitle('List view').click();
+  const badge = page.locator('.pr-badge').first();
+  await expect(badge).toHaveText(/commander/i);
+  await capture(page, 'forum-double-list', page.locator('.post-row').first());
+  expect.soft(await findCutText(page, '.pr-author')).toEqual([]);
+});
+
+test('Explore explains both card filters and wraps missing art names at double size', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await sweepFixtures(page, 'explore');
+  await openRoute(page, context, {
+    id: 'explore',
+    path: '/community/explore',
+    ready: '.card-preview span',
+  });
+  const hint = 'Names or oracle IDs, separated by commas';
+  await capture(page, 'explore-fields', page.locator('.explore-filters').last());
+  expect.soft(await page.getByText(hint, { exact: true }).isVisible()).toBe(true);
+  for (const label of ['WITH cards', 'WITHOUT cards']) {
+    const field = page.getByLabel(label, { exact: true });
+    await expect(field).toBeVisible();
+    expect.soft(await field.getAttribute('placeholder')).toBe('Name or ID');
+    expect
+      .soft(
+        await field.evaluate((el) =>
+          document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent?.trim(),
+        ),
+      )
+      .toBe(hint);
+  }
+  expect.soft(await findCutText(page, '.explore-filters:has(#card-filter-hint)')).toEqual([]);
+  const button = page.locator('.card-preview').filter({ hasText: "Atraxa, Praetors' Voice" });
+  const view = page.locator('select:has(option[value=grid])');
+  await view.selectOption('grid');
+  const card = page.locator('.card-grid .explore-entry').first();
+  await capture(page, 'explore-grid-no-art', card);
+  expect
+    .soft(
+      await card.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return (
+          el.getBoundingClientRect().width -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth)
+        );
+      }),
+    )
+    .toBe((await button.boundingBox())!.width);
+  await view.selectOption('rows');
+  await textScale(page, 2);
+  const width = page.viewportSize()!.width;
+  for (const size of width === 375 ? [375, 320] : [width]) {
+    if (size !== width) await resize(page, { width: size, height: 667 });
+    await capture(page, 'explore-no-art-double-' + size, button.locator('..'));
+    const fits = await button.evaluate((el) => {
+      const range = document.createRange();
+      const node = el.querySelector('span')!.firstChild!;
+      const box = el.getBoundingClientRect();
+      return Array.from(node.textContent!.matchAll(/\S+/g), (m) => {
+        range.setStart(node, m.index!);
+        range.setEnd(node, m.index! + m[0].length);
+        const r = range.getBoundingClientRect();
+        return (
+          range.getClientRects().length === 1 &&
+          r.left >= box.left + 4 &&
+          r.right <= box.right - 4 &&
+          r.top >= box.top &&
+          r.bottom <= box.bottom
+        );
+      });
+    });
+    expect.soft(fits).toEqual([true, true, true]);
+  }
 });
