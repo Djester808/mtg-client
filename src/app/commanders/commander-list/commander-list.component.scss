@@ -125,7 +125,8 @@
 .clf-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  // 8, not 10: at 667 wide the field, the caption and six 44 px pips stay on one line.
+  gap: 8px;
 
   @include upto($bp-phone) {
     flex-wrap: wrap;
@@ -354,6 +355,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  container-type: inline-size;
 }
 
 // The rank and the name share one line of text, so the rank takes room only on the first
@@ -399,6 +401,22 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px var(--space-2);
+}
+
+// A two-column phone or a landscape card has no room for five pips beside a four-digit count:
+// the decorative icon goes, and the pips are drawn at the type floor.
+@container (width < 12rem) {
+  .commander-meta {
+    column-gap: 4px;
+  }
+
+  .deck-count i {
+    display: none;
+  }
+
+  .commander-mana {
+    font-size: var(--type-min);
+  }
 }
 
 // The count and its word never break apart ("1234 / decks"), and it reads at the type floor.

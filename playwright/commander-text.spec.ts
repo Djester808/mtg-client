@@ -257,6 +257,94 @@ test('commander filter captions and totals meet the minimum', async ({ page, con
   expect(await findSmallText(page, '.cl-filters', ['.clf-date-btn'])).toEqual([]);
 });
 
+test('commander cards and filter bar take no more lines', async ({ page, context, hasTouch }) => {
+  // A phone or tablet layout: with a mouse the pips are small and the bar breaks elsewhere.
+  test.skip(!hasTouch, 'touch layouts');
+  // The longest ordinary card foot: five pips beside a four-digit count.
+  await page.route(/\/api\/commanders(\?.*)?$/, (r) =>
+    r.fulfill({
+      json: ['Atraxa', 'Kenrith', 'Najeela'].map((name, i) => ({
+        oracleId: 'five-' + i,
+        name,
+        imageUri: null,
+        colorIdentity: ['W', 'U', 'B', 'R', 'G'],
+        manaCost: '{W}{U}{B}{R}{G}',
+        deckCount: 1234,
+        rank: i + 1,
+      })),
+    }),
+  );
+  await fonts(page, 'dejavu');
+  for (const [width, height] of [
+    [360, 740],
+    [375, 667],
+    [412, 915],
+    [667, 375],
+    [915, 412],
+  ]) {
+    const where = `${width} x ${height}`;
+    await page.setViewportSize({ width, height });
+    await openRoute(page, context, {
+      id: 'commanders',
+      path: '/community/commanders',
+      ready: '.commander-card',
+    });
+    await settle(page);
+    const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+    const middle = async (selector: string) => {
+      const b = await box(selector);
+      return b.y + b.height / 2;
+    };
+    if (width <= 412) {
+      const count = await box('.deck-count');
+      const pips = await page
+        .locator('.commander-card')
+        .first()
+        .locator('.commander-mana > *')
+        .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+      expect(pips).toHaveLength(5);
+      for (const pip of pips)
+        expect(Math.abs(pip.y + pip.height / 2 - (count.y + count.height / 2)), where).toBeLessThan(
+          3,
+        );
+      expect(pips[0].x - (count.x + count.width), where).toBeGreaterThanOrEqual(4);
+      const card = await box('.commander-card');
+      expect(pips[4].x + pips[4].width, where).toBeLessThanOrEqual(card.x + card.width);
+    } else {
+      // Search and colours share the first line; period and the total share the second.
+      expect(
+        Math.abs((await middle('.clf-colors')) - (await middle('.clf-search-wrap'))),
+        where,
+      ).toBeLessThan(2);
+      expect(
+        Math.abs((await middle('.clf-result-count')) - (await middle('.clf-date-group'))),
+        where,
+      ).toBeLessThan(2);
+      const input = page.locator('.clf-search-wrap input');
+      const em = await input.evaluate((e) =>
+        parseFloat(getComputedStyle(e.closest('.clf-search-wrap')!).fontSize),
+      );
+      expect((await box('.clf-search-wrap')).width, where).toBeGreaterThanOrEqual(10 * em);
+      // The placeholder's text against the input's content box (search-field-room.spec.ts).
+      const cut = await input.evaluate((e: HTMLInputElement) => {
+        const style = getComputedStyle(e);
+        const px = (v: string) => parseFloat(v) || 0;
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        canvas.font = `400 ${style.fontSize} ${style.fontFamily}`;
+        return (
+          canvas.measureText(e.placeholder).width -
+          (e.getBoundingClientRect().width -
+            px(style.borderLeftWidth) -
+            px(style.borderRightWidth) -
+            px(style.paddingLeft) -
+            px(style.paddingRight))
+        );
+      });
+      expect(cut, where).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 test('all six avatar tints support the initial', async ({ page, context }) => {
   // Forced colours paint every avatar in the system pair, by design.
   await page.emulateMedia({ forcedColors: 'none' });
