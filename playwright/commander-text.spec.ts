@@ -78,7 +78,32 @@ test('commander text and charts fit at both text sizes', async ({ page, context 
           await noOverlappingText(page, part, { where });
         }
         const months = page.locator(alternate ? '.area-label:visible' : '.history-label:visible');
-        expect(await months.count()).toBeGreaterThanOrEqual(2);
+        // All twelve with room, every second one on a phone, every third at large text on the
+        // narrowest; the latest month in each case.
+        const all = await page
+          .locator(alternate ? '.area-label' : '.history-label')
+          .allTextContents();
+        const step = width === 1280 ? 1 : scale === 2 ? 3 : 2;
+        expect(await months.allTextContents(), where).toEqual(
+          all.filter((_, i) => (all.length - 1 - i) % step === 0),
+        );
+        for (const row of await page.locator('.deck-filter-row').all()) {
+          const label = (await row.locator('.deck-filter-label').boundingBox())!;
+          const chips = (await row.locator('.deck-filter-chips').boundingBox())!;
+          const box = (await row.boundingBox())!;
+          if (scale === 1 && width >= 375)
+            expect(chips.x, where).toBeGreaterThan(label.x + label.width);
+          if (scale === 2 && width === 320) {
+            expect(chips.y, where).toBeGreaterThanOrEqual(label.y + label.height);
+            expect(Math.abs(chips.width - box.width), where).toBeLessThan(1);
+          }
+        }
+        if (!alternate) {
+          const pads = await page
+            .locator('.cd-deck-tag')
+            .evaluateAll((es) => es.map((e) => parseFloat(getComputedStyle(e).paddingLeft)));
+          expect(Math.min(...pads), where).toBeGreaterThanOrEqual(7);
+        }
         if (!alternate) {
           const gaps = await page.locator('.type-label').evaluateAll((rows) =>
             rows.map((row) => {
@@ -134,6 +159,8 @@ test('commander text and charts fit at both text sizes', async ({ page, context 
 });
 
 test('deck choices have distinct targets and arrow selection', async ({ page, context }, info) => {
+  // The colours under test are the app's own; forced colours are turned on below.
+  await page.emulateMedia({ forcedColors: 'none' });
   await routeCommanderPage(page);
   await openRoute(page, context, COMMANDER_ROUTE);
   const chips = page.locator('.deck-chip');
@@ -205,6 +232,17 @@ test('deck choices have distinct targets and arrow selection', async ({ page, co
     await tag.click();
     await expect(tag).toHaveAttribute('aria-pressed', state);
   }
+  // Chosen looks the same in all three rows.
+  await page.emulateMedia({ forcedColors: 'none' });
+  await tag.click();
+  await page.mouse.move(0, 0);
+  const fill = (chip: typeof tag) =>
+    chip.evaluate((e) => {
+      const style = getComputedStyle(e);
+      return [style.backgroundColor, style.color, style.boxShadow].join(' | ');
+    });
+  const sort = page.getByRole('radiogroup', { name: 'Sort' }).getByRole('radio', { checked: true });
+  await expect.poll(async () => (await fill(tag)) === (await fill(sort))).toBe(true);
 });
 
 test('commander filter captions and totals meet the minimum', async ({ page, context }) => {
@@ -220,6 +258,8 @@ test('commander filter captions and totals meet the minimum', async ({ page, con
 });
 
 test('all six avatar tints support the initial', async ({ page, context }) => {
+  // Forced colours paint every avatar in the system pair, by design.
+  await page.emulateMedia({ forcedColors: 'none' });
   const names = ['gisa', 'atraxa', 'bruna', 'kaalia', 'dovin', 'hazezon'];
   await page.route(/\/api\/users(\?.*)?$/, (r) =>
     r.fulfill({

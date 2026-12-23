@@ -347,7 +347,8 @@
 }
 
 // Keep all twelve slots and bar titles. Thin only the month ink as the
-// space per label shrinks, reserving equal height under every bar.
+// space per label shrinks, reserving equal height under every bar. Counted
+// from the end, so the latest month is always named.
 .history-chart,
 .area-labels {
   container-type: inline-size;
@@ -360,15 +361,15 @@
 }
 
 @container (12em <= width < 36em) {
-  .history-bar-wrap:not(:nth-child(3n + 2)) .history-label,
-  .area-label:not(:nth-child(3n + 2)) {
+  .history-bar-wrap:not(:nth-last-child(2n + 1)) .history-label,
+  .area-label:not(:nth-last-child(2n + 1)) {
     visibility: hidden;
   }
 }
 
 @container (width < 12em) {
-  .history-bar-wrap:not(:nth-child(6n + 3)) .history-label,
-  .area-label:not(:nth-child(6n + 3)) {
+  .history-bar-wrap:not(:nth-last-child(3n + 1)) .history-label,
+  .area-label:not(:nth-last-child(3n + 1)) {
     visibility: hidden;
   }
 }
