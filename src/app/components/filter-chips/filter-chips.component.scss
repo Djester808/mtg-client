@@ -19,9 +19,16 @@
   flex-wrap: wrap;
 }
 
+.color-chip,
+:host-context([data-large-text]) .rarity-badge {
+  --chip-size: max(23px, calc(20px * var(--text-scale, 1)));
+  min-width: var(--chip-size);
+  min-height: var(--chip-size);
+}
+
 .color-chip {
-  width: 23px;
-  height: 23px;
+  width: var(--chip-size);
+  height: var(--chip-size);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -97,9 +104,7 @@
 // piercing fight that kept silently losing. Here there is no fight — and because every
 // filter bar in the app renders these same chips, one rule sizes all of them.
 //
-// 22px is load-bearing: 7 colour pips plus 4 rarity badges plus gaps is ~286px, which
-// fits the ~297px a filter panel gets on a 375px screen, so those two rows share one
-// line instead of stacking.
+// At 200%, seven 40px pips and six 3px gaps still fit the 302px block.
 @include upto($bp-phone) {
   // Row geometry lives HERE and nowhere else. The deck bar and the search panel each
   // carried their own .chip-row gap (5px vs 4px) and chip paddings, so the "identical"
@@ -136,13 +141,13 @@
   // desktop bar uses; the chip is sized to hold it rather than the reverse.
   .color-chip,
   .rarity-badge {
-    width: 24px;
-    height: 24px;
-    min-width: 24px;
-    min-height: 24px;
+    --chip-size: max(24px, calc(20px * var(--text-scale, 1)));
+    width: var(--chip-size);
+    height: var(--chip-size);
 
     .ms {
-      font-size: calc(17px * var(--text-scale, 1));
+      // Mana's disc is 1.3em. Keep it inside the picked border.
+      font-size: min(calc(17px * var(--text-scale, 1)), calc((var(--chip-size) - 2px) / 1.3));
     }
   }
 
@@ -159,8 +164,7 @@
 
 // ---- Touch hit area (MtgEngine#313) ---------------------------
 //
-// The drawn chip cannot grow: the 22-24px size above is what keeps pips and rarities on
-// one line of the 302px phone facet block. So the hit area grows instead, by half the gap
+// At default text the chips share one line. Grow the hit area by half the gap
 // on every side, and stops there. A centred $tap-min square was tried first and it
 // overlapped the neighbours: a tap on the lower or right part of a chip toggled the next
 // chip, a third of all drawn chip pixels went to another filter. Half the gap meets the
