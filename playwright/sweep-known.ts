@@ -57,19 +57,4 @@ export const KNOWN: Known[] = [
     [/^scrollbar button\.collection-select "Select" open div\.detail-shell$/],
     '375',
   ),
-
-  // #649 Commander list filter captions and dates.
-  ...small(
-    649,
-    'commanders',
-    ['button.clf-date-btn.is-active.ng-star-inserted', 'button.clf-date-btn.ng-star-inserted'],
-    '1280',
-  ),
-  ...known(
-    649,
-    'commanders',
-    'faint',
-    ['text button.clf-date-btn.is-active.ng-star-inserted "All"'],
-    '1280',
-  ),
 ];

@@ -1,3 +1,4 @@
+import { ROUTES } from './routes';
 import {
   test,
   expect,
@@ -9,7 +10,9 @@ import {
   COMMANDER_PAGE,
   COMMANDER_ROUTE,
   sweep,
+  resize,
   textScale,
+  noClippedControls,
   noHorizontalScroll,
   noCutText,
   noOverlappingText,
@@ -25,6 +28,43 @@ test.beforeEach(async ({ page }) => {
   await routeFixtures(page);
 });
 
+test('chart switches share the title row at 375 and fit at 320 with double text', async ({
+  page,
+  context,
+}) => {
+  await routeCommanderPage(page);
+  await resize(page, { width: 375, height: 667 });
+  await openRoute(page, context, COMMANDER_ROUTE);
+  const headers = page.locator('.chart-header:has(app-chart-type-toggle)');
+  await expect(headers).toHaveCount(3);
+  await textScale(page, 1);
+  for (const width of [375, 1280]) {
+    await resize(page, { width, height: 800 });
+    await settle(page);
+    await capture(page, 'chart-headings-' + width, page.locator('.charts-section'));
+    for (const header of await headers.all()) {
+      const sub = (await header.locator('.chart-sub').boundingBox())!;
+      const title = header.locator('.chart-title');
+      const heading = (await title.boundingBox())!;
+      expect.soft(sub.y >= heading.y + heading.height, width + ' subtitle').toBe(width === 375);
+
+      const b = (await header.locator('app-chart-type-toggle').boundingBox())!;
+      expect
+        .soft(
+          Math.min(heading.y + heading.height, b.y + b.height) - Math.max(heading.y, b.y),
+          await title.innerText(),
+        )
+        .toBeGreaterThan(0);
+    }
+  }
+  await resize(page, { width: 320, height: 667 });
+  await textScale(page, 2);
+  const where = '320 at 200%';
+  await noHorizontalScroll(page, where);
+  await noCutText(page, '.charts-section', { where });
+  await noClippedControls(page, '.charts-section');
+});
+
 test('commander text and charts fit at both text sizes', async ({ page, context }, info) => {
   await routeCommanderPage(page, {
     decks: COMMANDER_PAGE.decks.map((d) => ({
@@ -37,10 +77,22 @@ test('commander text and charts fit at both text sizes', async ({ page, context 
   await openRoute(page, context, COMMANDER_ROUTE);
   await page.locator('.ai-suggest-btn').click();
   await expect(page.locator('.suggest-card-reason').first()).toBeVisible();
+  await expect(page.locator('.chart-card app-chart-type-toggle')).toHaveCount(3);
   for (const alternate of [false, true]) {
-    if (alternate)
-      for (const card of await page.locator('.chart-card:has(.chart-toggle)').all())
-        await card.locator('.chart-toggle:not(.active)').click();
+    if (alternate) {
+      for (const [name, option, chart] of [
+        ['Mana Curve', 'Horizontal bars', '.charts-row .chart-card:first-child .type-dist'],
+        ['Card Types', 'Ring chart', '.ring-wrap'],
+        ['Popularity History', 'Area chart', '.area-wrap'],
+      ]) {
+        const group = page.getByRole('radiogroup', { name: name + ' chart type' });
+        await group.getByRole('radio', { checked: true }).press('ArrowRight');
+        const chosen = group.getByRole('radio', { name: option });
+        await expect(chosen).toBeFocused();
+        await expect(chosen).toBeChecked();
+        await expect(page.locator(chart)).toBeVisible();
+      }
+    }
     await sweep(page, {
       widths: info.project.use.hasTouch ? [320, 375] : [1280],
       scales: [1, 2],
@@ -254,7 +306,7 @@ test('commander filter captions and totals meet the minimum', async ({ page, con
   const menu = page.locator('.clf-menu-btn');
   if (await menu.isVisible()) await menu.click();
   await expect(page.locator('.clf-label:visible').first()).toBeVisible();
-  expect(await findSmallText(page, '.cl-filters', ['.clf-date-btn'])).toEqual([]);
+  expect(await findSmallText(page, '.cl-filters')).toEqual([]);
 });
 
 test('commander cards and filter bar take no more lines', async ({ page, context, hasTouch }) => {
@@ -389,4 +441,223 @@ test('profile tabs keep their counts on narrow screens', async ({ page, context 
   await expect(page.locator('.up-tab')).toHaveCount(2);
   for (const tab of await page.locator('.up-tab').all())
     expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('period fits beside its caption without growing the filter bar', async ({
+  page,
+  context,
+  hasTouch,
+}) => {
+  await openRoute(page, context, {
+    id: 'commanders',
+    path: '/community/commanders',
+    ready: '.commander-card',
+  });
+  const group = page.locator('.clf-date-group');
+  for (const filtered of [false, true]) {
+    await sweep(page, {
+      widths: [
+        320,
+        360,
+        { width: 375, height: 667 },
+        412,
+        { width: 667, height: 375 },
+        744,
+        { width: 1280, height: 800 },
+        1920,
+      ],
+      scales: [1, 2],
+      each: async ({ width, scale, where }) => {
+        if (scale === 2 && width > 412) return;
+        const menu = page.locator('.clf-menu-btn');
+        if ((await menu.isVisible()) && (await menu.getAttribute('aria-expanded')) === 'false')
+          await menu.click();
+        const bar = page.locator('.cl-filters');
+        if (filtered) await expect(bar.locator('.clf-clear')).toBeVisible();
+        const button = (await group.getByRole('radio').first().boundingBox())!;
+        expect.soft(button.height, where).toBeGreaterThanOrEqual(hasTouch || width < 640 ? 44 : 36);
+        await expect(bar.locator('.clf-color-btn')).toHaveCount(6);
+        if (scale === 1 && width >= 667) {
+          const rows = await bar
+            .locator('.clf-search-wrap,.clf-color-btn,.clf-date-group,.clf-clear,.clf-result-count')
+            .evaluateAll((elements) => {
+              const centers = elements.map((el) => {
+                const r = el.getBoundingClientRect();
+                return r.y + r.height / 2;
+              });
+              return centers.filter((y, i) =>
+                centers.slice(0, i).every((other) => Math.abs(y - other) > 2),
+              ).length;
+            });
+          expect.soft(rows, where).toBe(width >= 1280 ? 1 : 2);
+          expect
+            .soft((await bar.boundingBox())!.height, where)
+            .toBeLessThanOrEqual(width >= 1280 ? (hasTouch ? 72 : 64) : hasTouch ? 126 : 98);
+        }
+        if (scale === 1 && width >= 360 && width <= 412) {
+          const label = (await bar.getByText('Period', { exact: true }).boundingBox())!;
+          expect
+            .soft(Math.abs(label.y + label.height / 2 - button.y - button.height / 2), where)
+            .toBeLessThan(2);
+        }
+        if ([320, 375, 667, 1280].includes(width))
+          await capture(page, 'period-' + width + '-' + scale + '-' + filtered, bar);
+        await noHorizontalScroll(page, where, true);
+        // Past 100% text the placeholder may end in an ellipsis (search-field-room.spec.ts).
+        await noCutText(page, '.cl-filters', {
+          where,
+          skip: scale === 1 ? [] : ['.clf-search-wrap input'],
+        });
+      },
+    });
+    if (!filtered) {
+      await group.getByRole('radio').nth(1).click();
+      await page.locator('.clf-color-btn').first().click();
+    }
+  }
+});
+
+for (const [id, prefix] of [
+  ['commanders', 'clf'],
+  ['forum', 'ff'],
+]) {
+  test(id + ' filter circles and Clear', async ({ page, context, hasTouch }) => {
+    await openRoute(page, context, ROUTES.find((r) => r.id === id)!);
+    const menu = page.locator('.' + prefix + '-menu-btn');
+    const buttons = page.locator('.' + prefix + '-color-btn');
+    if (await menu.isVisible()) await menu.click();
+    await buttons.first().click();
+    await page.mouse.move(0, 0);
+    const clear = page.locator('.' + prefix + '-clear');
+    await expect(clear).toBeVisible();
+    await settle(page);
+    await expect.soft(clear).toHaveCSS('font-family', /DejaVu Sans/, { timeout: 300 });
+    if (hasTouch) expect.soft((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches))) {
+      const { inks } = await readInk(page, '.' + prefix + '-clear');
+      expect.soft(inks.length).toBeGreaterThan(0);
+      expect.soft(faintInks(inks)).toEqual([]);
+    }
+    // Expanded bar heights at 100% with DejaVu Sans. Allow room for Clear at control height.
+    const limits =
+      id === 'forum'
+        ? { touch: [616, 472, 472, 168], mouse: [551, 456, 456, 102] }
+        : { touch: [384, 313, 313, 66], mouse: [320, 297, 297, 58] };
+    const heights = hasTouch ? limits.touch : limits.mouse;
+    for (const [index, width] of [320, 360, 375, 1280].entries()) {
+      await resize(page, { width, height: 800 });
+      if ((await menu.isVisible()) && !(await buttons.first().isVisible())) await menu.click();
+      for (const scale of [1, 2] as const) {
+        await textScale(page, scale);
+        await settle(page);
+        const pips = buttons.locator('.ms');
+        await expect(pips).toHaveCount(6);
+        const boxes = await pips.evaluateAll((es) =>
+          es.map((e) => {
+            const r = e.getBoundingClientRect();
+            // The hovered symbol scales around its centre. Count rows by the button layout.
+            return [r.width, r.height, e.parentElement!.offsetTop];
+          }),
+        );
+        expect
+          .soft(
+            boxes.filter(([w, h]) => w <= 0 || Math.abs(w - h) > 0.5),
+            width + ' x ' + scale,
+          )
+          .toEqual([]);
+        const rows = new Set(boxes.map((b) => b[2])).size;
+        expect
+          .soft(rows, id + ' ' + width + ' x ' + scale)
+          .toBeLessThanOrEqual(width === 320 && hasTouch ? 2 : 1);
+        const bar = page.locator(id === 'forum' ? '.forum-filters' : '.cl-filters');
+        if (scale === 1) {
+          expect
+            .soft((await bar.boundingBox())!.height, id + ' ' + width)
+            .toBeLessThanOrEqual(heights[index]);
+        }
+        await capture(page, id + '-filters-' + width + '-' + scale, bar);
+      }
+    }
+  });
+}
+for (const action of ['Report', 'Block']) {
+  test('profile dialog ' + action + ' escapes containment', async ({ page, context }) => {
+    await sweepFixtures(page, 'profile');
+    await openRoute(page, context, {
+      id: 'profile',
+      path: '/u/other-player',
+      ready: '.up-menu .content-menu-btn',
+      signedIn: true,
+    });
+    await page.locator('.up-menu .content-menu-btn').click();
+    await page.getByRole('menuitem', { name: new RegExp('^' + action) }).click();
+    const dialog = page.getByRole(action === 'Block' ? 'alertdialog' : 'dialog');
+    await expect(dialog).toBeVisible();
+    // The dialogs move to body on init. Check their original host as well.
+    for (const target of [dialog, page.locator('.up-menu')])
+      expect(
+        await target.evaluate((el) => {
+          const traps = [];
+          for (let p = el.parentElement; p; p = p.parentElement)
+            if (getComputedStyle(p).containerType !== 'normal') traps.push(p.className);
+          return traps;
+        }),
+      ).toEqual([]);
+  });
+}
+
+test('forced chart fills in both views', async ({ page, context }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await routeCommanderPage(page);
+  await openRoute(page, context, COMMANDER_ROUTE);
+  await expect(page.locator('.chart-card app-chart-type-toggle')).toHaveCount(3);
+  for (const alternate of [false, true]) {
+    if (alternate)
+      for (const group of await page.locator('.chart-card app-chart-type-toggle').all())
+        await group.getByRole('radio', { checked: true }).press('ArrowRight');
+    await settle(page);
+    const ink = await page.evaluate(() => {
+      if (!matchMedia('(forced-colors: active)').matches)
+        throw new Error('Forced colours inactive');
+      const probe = document.createElement('div');
+      probe.style.color = 'CanvasText';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+    for (const sel of alternate
+      ? ['.type-bar-fill']
+      : ['.bar-fill', '.type-bar-fill', '.history-bar-fill']) {
+      const bars = page.locator(sel + ':visible');
+      expect(await bars.count()).toBeGreaterThan(0);
+      expect
+        .soft(
+          await bars.evaluateAll((es) => [
+            ...new Set(es.map((e) => getComputedStyle(e).backgroundColor)),
+          ]),
+          sel,
+        )
+        .toEqual([ink]);
+    }
+    if (alternate) {
+      await expect
+        .soft(page.locator('.area-svg path[stroke]'))
+        .toHaveCSS('stroke', ink, { timeout: 500 });
+      const ring = page.locator('.ring');
+      await expect.soft(ring).toHaveCSS('background-image', /conic-gradient/, { timeout: 500 });
+      const dots = await page
+        .locator('.ring-dot')
+        .evaluateAll((es) => es.map((e) => getComputedStyle(e).backgroundColor));
+      expect.soft(new Set(dots).size).toBeGreaterThan(1);
+      const gradient = await ring.evaluate((e) => getComputedStyle(e).backgroundImage);
+      for (const color of dots) expect.soft(gradient).toContain(color);
+    }
+    for (const [i, chart] of (
+      await page.locator('.chart-card:has(app-chart-type-toggle)').all()
+    ).entries()) {
+      await chart.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await capture(page, 'forced-chart-' + i + '-' + alternate, chart);
+    }
+  }
 });

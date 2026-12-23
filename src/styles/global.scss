@@ -2372,32 +2372,12 @@ app-card-search-panel {
 
   // Clear filters button
   .clear-btn {
-    padding: 3px 10px;
-    background: none;
-    border: 1px solid var(--border-subtle);
-    border-radius: 5px;
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    cursor: pointer;
-    transition:
-      color 0.15s,
-      border-color 0.15s;
-    white-space: nowrap;
+    @include filter-clear;
     flex-shrink: 0;
-
-    &:hover {
-      color: #e74c3c;
-      border-color: rgba(231, 76, 60, 0.4);
-    }
   }
 
   @include upto($bp-phone) {
-    .filter-label,
-    .clear-btn {
+    .filter-label {
       text-transform: none;
     }
   }

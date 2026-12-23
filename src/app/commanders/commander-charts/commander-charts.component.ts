@@ -18,6 +18,14 @@ import { CommandersApiService } from '../../services/commanders-api.service';
 import { CardType } from '../../models/card.models';
 import { ManaLabelPipe } from '../../components/collection-insights/mana-label.pipe';
 
+import { ChartTypeToggleComponent } from '../../components/chart-type-toggle/chart-type-toggle.component';
+
+const vertical = { type: 'bar-v', name: 'Vertical bars', icon: 'bi-bar-chart-fill' } as const;
+const horizontal = {
+  type: 'bar-h',
+  name: 'Horizontal bars',
+  icon: 'bi-bar-chart-fill bar-sideways',
+} as const;
 type CurveMode = 'bar-v' | 'bar-h';
 type TypeMode = 'bar-h' | 'ring';
 type HistoryMode = 'bar-v' | 'area';
@@ -25,7 +33,7 @@ type HistoryMode = 'bar-v' | 'area';
 @Component({
   selector: 'app-commander-charts',
   standalone: true,
-  imports: [CommonModule, RouterModule, ManaLabelPipe],
+  imports: [CommonModule, RouterModule, ManaLabelPipe, ChartTypeToggleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './commander-charts.component.html',
   styleUrls: ['./commander-charts.component.scss'],
@@ -45,7 +53,15 @@ export class CommanderChartsComponent implements OnChanges, OnDestroy {
   manaCurveData: { name: string; value: number }[] = [];
   typeDistData: { name: string; value: number }[] = [];
 
-  // Chart mode toggles
+  readonly curveOptions = [vertical, horizontal] as const;
+  readonly typeOptions = [
+    horizontal,
+    { type: 'ring', name: 'Ring chart', icon: 'bi-pie-chart-fill' },
+  ] as const;
+  readonly historyOptions = [
+    vertical,
+    { type: 'area', name: 'Area chart', icon: 'bi-graph-up-arrow' },
+  ] as const;
   curveMode: CurveMode = 'bar-v';
   typeMode: TypeMode = 'bar-h';
   historyMode: HistoryMode = 'bar-v';
@@ -241,18 +257,5 @@ export class CommanderChartsComponent implements OnChanges, OnDestroy {
       C: 'pip-c',
     };
     return map[c] ?? 'pip-c';
-  }
-
-  setCurveMode(m: CurveMode) {
-    this.curveMode = m;
-    this.cdr.markForCheck();
-  }
-  setTypeMode(m: TypeMode) {
-    this.typeMode = m;
-    this.cdr.markForCheck();
-  }
-  setHistoryMode(m: HistoryMode) {
-    this.historyMode = m;
-    this.cdr.markForCheck();
   }
 }

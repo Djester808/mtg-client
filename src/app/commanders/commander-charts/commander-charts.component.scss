@@ -1,3 +1,5 @@
+@use '../../../styles/breakpoints' as *;
+
 .charts-section {
   max-width: 1100px;
   margin: 0 auto;
@@ -56,38 +58,12 @@
   flex-wrap: wrap;
 }
 
-.chart-toggles {
+.chart-heading {
+  flex: 1 1 12ch;
   display: flex;
-  gap: 3px;
-  margin-left: auto;
-}
-
-.chart-toggle {
-  width: 26px;
-  height: 26px;
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-  color: var(--text-dim);
-  font-size: 0.7rem;
-  cursor: pointer;
-  transition:
-    background 0.12s,
-    color 0.12s,
-    border-color 0.12s;
-
-  &:hover {
-    color: var(--text-secondary);
-    border-color: rgba(255, 255, 255, 0.16);
-  }
-  &.active {
-    background: rgba(184, 0, 224, 0.15);
-    border-color: rgba(184, 0, 224, 0.4);
-    color: var(--accent-text);
-  }
+  gap: 4px 10px;
 }
 
 .chart-title {
@@ -104,6 +80,10 @@
 }
 
 .chart-sub {
+  @include upto($bp-phone) {
+    flex-basis: 100%;
+  }
+
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   strong {
@@ -328,6 +308,26 @@
   height: 100px;
   display: block;
   overflow: visible;
+}
+
+@media (forced-colors: active) {
+  .history-bar-fill,
+  .bar-fill,
+  .type-bar-fill {
+    // Card Types sets its gradient inline.
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+
+  .area-svg path[stroke] {
+    stroke: CanvasText;
+  }
+
+  .ring,
+  .ring-dot {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+  }
 }
 
 .area-labels {

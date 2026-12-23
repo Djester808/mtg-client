@@ -151,7 +151,7 @@
     display: none;
 
     // Centred clusters, matching the card search panel's native idiom: each row is a
-    // small-caps label INLINE with its controls, the whole cluster centred, everything at
+    // label INLINE with its controls, the whole cluster centred, everything at
     // its natural width. The previous full-width stacked version wasted most of the
     // screen and looked nothing like the other bars.
     &.is-open {
@@ -176,6 +176,12 @@
       justify-content: center;
       gap: 5px;
       width: 100%;
+    }
+
+    .ff-label,
+    .ff-chip,
+    .ff-sort-btn {
+      text-transform: none;
     }
 
     .ff-label {
@@ -253,8 +259,7 @@
   @include filter-color-toggle;
 }
 
-.ff-sort-btn,
-.ff-clear {
+.ff-sort-btn {
   min-height: var(--ctl-h);
 }
 
@@ -336,23 +341,7 @@
 }
 
 .ff-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(184, 0, 224, 0.3);
-  background: none;
-  color: var(--text-dim);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  cursor: pointer;
-  transition: all 0.12s;
-  white-space: nowrap;
-
-  &:hover {
-    background: rgba(184, 0, 224, 0.1);
-    color: var(--accent-text);
-  }
+  @include filter-clear($with-icon: true);
 }
 
 // ---- Posts grid ------------------------------------------
