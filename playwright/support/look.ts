@@ -88,7 +88,7 @@ export function ctlHeight(touch: boolean | undefined, width: number): number {
 }
 
 /** The text sizes worth checking: 100%, the largest the settings offer, and 200% (WCAG 1.4.4). */
-export type TextScale = 1 | 1.6 | 2;
+export type TextScale = 1 | 1.25 | 1.6 | 2;
 
 /**
  * Sets the reader's text size the way `UiPreferencesService.apply` writes it (`--text-scale`,
