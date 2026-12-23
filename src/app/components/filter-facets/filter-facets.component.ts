@@ -39,16 +39,18 @@ import { FilterChipsComponent, FilterChip } from '../filter-chips/filter-chips.c
     <button
       type="button"
       class="fx-toggle"
+      aria-label="Filters"
       (click)="collapsed = !collapsed"
       [class.is-collapsed]="collapsed"
       [class.has-active]="hasActive"
       [attr.aria-expanded]="!collapsed"
     >
       <span class="fx-toggle-pill">
-        <i class="bi bi-sliders"></i> Filters
+        <i class="bi bi-sliders"></i> <span class="fx-label">Filters</span>
         <i class="bi" [class.bi-chevron-up]="!collapsed" [class.bi-chevron-down]="collapsed"></i>
       </span>
     </button>
+    <ng-content select="[facetActions]"></ng-content>
     <div *ngIf="colors.length" class="fx-color-group">
       <app-filter-chips
         class="fx-colors"
