@@ -1,5 +1,39 @@
 import { expect, type Page } from '@playwright/test';
 
+// Finders separate the stable name from the measured diagnostic with a tab.
+const diagnostic = (finding: string) => finding.slice(finding.indexOf('\t') + 1);
+
+/** Page overflow, plus each scrolling box in a supplied dialog. */
+export function findHorizontalScroll(
+  page: Page,
+  dialog?: string,
+  skip: string[] = [],
+): Promise<string[]> {
+  return page.evaluate(
+    ([scope, ignore]) => {
+      const boxes = new Set([document.documentElement, document.querySelector('main.app-content')]);
+      if (scope) {
+        const host = document.querySelector(scope)!;
+        for (const el of [host, ...Array.from(host.querySelectorAll('*'))]) {
+          if (
+            !ignore.some((sel) => el.closest(sel)) &&
+            /auto|scroll/.test(getComputedStyle(el).overflowX)
+          )
+            boxes.add(el);
+        }
+      }
+      const found: string[] = [];
+      for (const el of boxes) {
+        if (!el || el.scrollWidth <= el.clientWidth) continue;
+        const name = [el.localName, ...Array.from(el.classList)].join('.');
+        found.push(`${name}\t${el.scrollWidth - el.clientWidth} px sideways`);
+      }
+      return found;
+    },
+    [dialog, skip] as const,
+  );
+}
+
 /**
  * Nothing may overflow the document (CLAUDE.md, "Mobile is the baseline"): the page never
  * scrolls sideways. `soft` records the failure and lets a sweep go on to the next width.
@@ -11,13 +45,8 @@ import { expect, type Page } from '@playwright/test';
  * page 5 px too wide reports an innerWidth 5 px wider and `scrollWidth - innerWidth` reads 0.
  */
 export async function noHorizontalScroll(page: Page, where = '', soft = false): Promise<void> {
-  const overflow = await page.evaluate(() =>
-    Math.max(
-      ...[document.documentElement, document.querySelector('main.app-content')]
-        .filter((el): el is Element => el !== null)
-        .map((el) => el.scrollWidth - el.clientWidth),
-    ),
-  );
+  const found = await findHorizontalScroll(page);
+  const overflow = Math.max(0, ...found.map((f) => parseInt(diagnostic(f), 10)));
   (soft ? expect.soft : expect)(
     overflow,
     `px the page scrolls sideways ${where}`,
@@ -31,7 +60,11 @@ export async function noHorizontalScroll(page: Page, where = '', soft = false): 
  * measured (card tiles are content, a drawer parked off screen is closed). The probe of
  * mtg-client#193's header-controls-clipping spec, for any screen.
  */
-function clippedControls(page: Page, scope: string, skip: string[] = []): Promise<string[]> {
+export function findClippedControls(
+  page: Page,
+  scope: string,
+  skip: string[] = [],
+): Promise<string[]> {
   return page.evaluate(
     ([root, ignore]) => {
       const found: string[] = [];
@@ -73,7 +106,7 @@ export async function noClippedControls(
   options: { where?: string; skip?: string[] } = {},
 ): Promise<void> {
   expect(
-    await clippedControls(page, scope, options.skip),
+    await findClippedControls(page, scope, options.skip),
     `clipped controls ${options.where ?? ''}`,
   ).toEqual([]);
 }
@@ -81,6 +114,7 @@ export async function noClippedControls(
 /** One drawn line of a text node: `node` numbers the node, so two lines of one node match. */
 interface TextLine {
   node: number;
+  name: string;
   text: string;
   left: number;
   right: number;
@@ -123,6 +157,7 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       const lines: TextLine[] = [];
       const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
       const short = (s: string) => squash(s).slice(0, 30);
+      const name = (el: Element) => [el.localName, ...Array.from(el.classList)].join('.');
       // A clipping box of 1 px or less hides its text from the eye and keeps it for a screen
       // reader (`sr-only`): nothing is drawn, so nothing is cut or overlapped.
       const srOnly = (el: Element) => {
@@ -135,7 +170,7 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       };
       const shown = (el: Element) =>
         !ignore.some((sel) => el.closest(sel)) &&
-        el.checkVisibility({ checkVisibilityCSS: true }) &&
+        el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) &&
         !srOnly(el);
       // `data-may-truncate` on the clipping box or on a box inside it that holds the text.
       const marked = (el: HTMLElement, clip: HTMLElement) => {
@@ -193,6 +228,7 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         if (!text || !shown(node.parentElement!)) return;
         const range = document.createRange();
         range.selectNodeContents(node);
+        const label = name(node.parentElement!);
         const clips = clipsOf(node.parentElement!);
         const allowed = allowedEllipsis(node.parentElement!, clips);
         for (const r of Array.from(range.getClientRects()).filter((x) => x.width > 0.5)) {
@@ -211,7 +247,7 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
             drawn.bottom = Math.min(drawn.bottom, c.bottom);
           }
           if (drawn.right - drawn.left > 0.5 && drawn.bottom - drawn.top > 0.5)
-            lines.push({ node: index, text, ...drawn, height: r.height });
+            lines.push({ node: index, name: label, text, ...drawn, height: r.height });
           // What an allowed ellipsis hides is not cut: the line is measured up to that box, so
           // the box itself must still fit inside every box around it and the scope. An ellipsis
           // hides the end of a line, never its start, so the left edge only guards a line
@@ -222,13 +258,13 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
             : r;
           if (outside(seen, left, right))
             cut.add(
-              `"${text}" ${Math.round(seen.left)}..${Math.round(seen.right)} runs past the edge`,
+              `${label} "${text}" past edge\t"${text}" ${Math.round(seen.left)}..${Math.round(seen.right)} runs past the edge`,
             );
           for (const a of clips) {
             const inner = innerOf(a);
             if (outside(seen, inner.from, inner.to))
               cut.add(
-                `"${text}" cut by ${a.className} content ${a.scrollWidth} > box ${a.clientWidth}`,
+                `${label} "${text}" cut by ${name(a)}\t"${text}" cut by ${a.className} content ${a.scrollWidth} > box ${a.clientWidth}`,
               );
           }
         }
@@ -248,7 +284,9 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         );
         const needs = ctx.measureText(value).width;
         if (needs > room + 0.5)
-          cut.add(`field "${short(value)}" needs ${Math.round(needs)} > room ${Math.round(room)}`);
+          cut.add(
+            `${name(field)} "${short(value)}"\tfield "${short(value)}" needs ${Math.round(needs)} > room ${Math.round(room)}`,
+          );
       };
 
       const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
@@ -278,10 +316,26 @@ function overlapsOf(lines: TextLine[]): string[] {
       const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
       const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       if (w > 1 && h > Math.min(a.height, b.height) / 4)
-        overlaps.push(`"${a.text}" overlaps "${b.text}" by ${Math.round(w)} x ${Math.round(h)}`);
+        overlaps.push(
+          `${a.name} "${a.text}" overlaps ${b.name} "${b.text}"\t"${a.text}" overlaps "${b.text}" by ${Math.round(w)} x ${Math.round(h)}`,
+        );
     }
   });
   return overlaps;
+}
+
+export async function findCutText(page: Page, scope: string, skip: string[] = []) {
+  return (await measureText(page, scope, skip)).cut;
+}
+
+export async function findOverlappingText(page: Page, scope: string, skip: string[] = []) {
+  return overlapsOf((await measureText(page, scope, skip)).lines);
+}
+
+/** Both checks from the same settled lines when a sweep needs them together. */
+export async function findTextLayout(page: Page, scope: string, skip: string[] = []) {
+  const { cut, lines } = await measureText(page, scope, skip);
+  return { cut, overlap: overlapsOf(lines) };
 }
 
 /**
@@ -293,7 +347,7 @@ export async function noCutText(
   scope: string,
   options: { where?: string; skip?: string[] } = {},
 ): Promise<void> {
-  const { cut } = await measureText(page, scope, options.skip);
+  const cut = Array.from(new Set((await findCutText(page, scope, options.skip)).map(diagnostic)));
   expect(cut, `cut text ${options.where ?? ''}`).toEqual([]);
 }
 
@@ -303,6 +357,90 @@ export async function noOverlappingText(
   scope: string,
   options: { where?: string; skip?: string[] } = {},
 ): Promise<void> {
-  const { lines } = await measureText(page, scope, options.skip);
-  expect(overlapsOf(lines), `overlapping text ${options.where ?? ''}`).toEqual([]);
+  const overlaps = await findOverlappingText(page, scope, options.skip);
+  expect(overlaps.map(diagnostic), `overlapping text ${options.where ?? ''}`).toEqual([]);
+}
+
+/** Minimum type at normal reader size, including generated text and SVG viewBox scaling. */
+export function findSmallText(page: Page, scope: string, skip: string[] = []): Promise<string[]> {
+  return page.evaluate(
+    ([root, ignore]) => {
+      const found: string[] = [];
+      const host = document.querySelector(root)!;
+      const hidden = (el: Element) => {
+        if (el.closest('[data-may-be-small],.sr-only') || ignore.some((sel) => el.closest(sel)))
+          return true;
+        for (let a: Element | null = el; a; a = a.parentElement) {
+          const s = getComputedStyle(a);
+          if (
+            s.opacity === '0' ||
+            s.display === 'none' ||
+            s.getPropertyValue('content-visibility') === 'hidden'
+          )
+            return true;
+          if (s.overflowX !== 'visible') {
+            const r = a.getBoundingClientRect();
+            if (r.width <= 1 && r.height <= 1) return true;
+          }
+        }
+        return false;
+      };
+      const measure = (el: Element) => {
+        const take = (text: string, pseudo = '') => {
+          const value = text.replace(/\s+/g, ' ').trim().slice(0, 30);
+          if (!value) return;
+          const s = getComputedStyle(el, pseudo || null);
+          if (s.display === 'none' || s.visibility !== 'visible' || s.opacity === '0') return;
+          const matrix = el instanceof SVGGraphicsElement ? el.getScreenCTM() : null;
+          const px = parseFloat(s.fontSize) * (matrix ? Math.hypot(matrix.c, matrix.d) : 1);
+          if (px > 0 && px < 12) {
+            const name = [el.localName, ...Array.from(el.classList)].join('.');
+            found.push(`${name}${pseudo} "${value}"\t${+px.toFixed(4)} px`);
+          }
+        };
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+          if (
+            !el.matches(
+              '[type=checkbox],[type=radio],[type=range],[type=color],[type=image],[type=file]',
+            )
+          ) {
+            if (el.value) take(el.value);
+            else if (el.matches(':placeholder-shown')) take(el.placeholder, '::placeholder');
+          }
+        } else if (el instanceof HTMLSelectElement) {
+          for (const option of Array.from(el.options))
+            if (option.selected || el.multiple || el.size > 1) take(option.label);
+        } else if (!el.closest('option,script,style,title,desc,defs')) {
+          for (const node of Array.from(el.childNodes)) {
+            if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            if (range.getBoundingClientRect().width > 0) take(node.textContent);
+          }
+        }
+        for (const pseudo of ['::before', '::after']) {
+          const content = getComputedStyle(el, pseudo).content;
+          // Bootstrap and Mana draw icons with private-use glyphs, not labels.
+          if (content.startsWith('"') && !/^"[\uE000-\uF8FF]"$/.test(content))
+            take(content.slice(1, content.lastIndexOf('"')), pseudo);
+        }
+      };
+      for (const el of [host, ...Array.from(host.querySelectorAll('*'))]) {
+        if (!hidden(el)) measure(el);
+      }
+      return found;
+    },
+    [scope, skip] as const,
+  );
+}
+
+export async function noSmallText(
+  page: Page,
+  scope: string,
+  options: { where?: string; skip?: string[] } = {},
+): Promise<void> {
+  expect(
+    await findSmallText(page, scope, options.skip),
+    `small text ${options.where ?? ''}`,
+  ).toEqual([]);
 }

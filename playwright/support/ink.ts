@@ -18,7 +18,8 @@ export interface InkOptions {
   skip?: string[];
   /**
    * Pictures laid under a host's content: `layer`, an element inside `host`, drawn at its own
-   * opacity. A picture's pixels cannot be read from its style, so the caller names the grey
+   * opacity. For an image painted on the host itself, use ':scope' as the layer.
+   * A picture's pixels cannot be read from its style, so the caller names the grey
    * (0 to 255) to hold the ink over; 255 is the lightest picture there is.
    */
   pictures?: { host: string; layer: string; grey: number }[];
@@ -73,7 +74,11 @@ export function readInk(
           backs = backs.map((b) => over(b, fill.c, fill.a));
           if (s.backgroundImage !== 'none') {
             const stops = (s.backgroundImage.match(/rgba?\([^)]*\)/g) ?? []).map(rgba);
-            if (!s.backgroundImage.startsWith('linear-gradient') || !stops.length) unread = true;
+            const picture = pictures.find((p) => p.layer === ':scope' && e.matches(p.host));
+            if (picture && s.backgroundImage.startsWith('url('))
+              backs = [Array(3).fill(picture.grey)];
+            else if (!s.backgroundImage.startsWith('linear-gradient') || !stops.length)
+              unread = true;
             else backs = stops.flatMap((st) => backs.map((b) => over(b, st.c, st.a)));
           }
           for (const { host, layer, grey } of pictures) {
@@ -143,3 +148,22 @@ export const faintInks = (inks: Ink[]): string[] =>
     .filter((i) => i.ratio < i.need)
     .sort((a, b) => a.ratio - b.ratio)
     .map((i) => `${i.ratio.toFixed(2)}:1 (needs ${i.need}) ${i.what} "${i.text}" ${i.px} px`);
+
+/** Unread pictures are findings too. Keep changing measurements out of the key. */
+export async function findContrast(
+  page: Page,
+  scope: string,
+  options: InkOptions = {},
+): Promise<string[]> {
+  const { inks, unread } = await readInk(page, scope, {
+    ...options,
+    skip: [':disabled', '[aria-disabled="true"]', '.sr-only', ...(options.skip ?? [])],
+  });
+  return [
+    ...faintInks(inks).map((message) => {
+      const label = message.replace(/^[\d.]+:1 \(needs [\d.]+\) /, '').replace(/ [\d.]+ px$/, '');
+      return label.replace(/\s+/g, ' ') + '\t' + message;
+    }),
+    ...unread.map((label) => label.replace(/\s+/g, ' ') + '\tunread'),
+  ];
+}

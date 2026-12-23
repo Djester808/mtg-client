@@ -26,22 +26,31 @@ export { capture, tokenDump, type ElementTokens } from './capture';
 export { COMMANDER_PAGE, COMMANDER_ROUTE, routeCommanderPage } from './commander-page';
 export {
   DIALOG_NAMES,
+  dialogScreen,
   openDialog,
   openEveryDialog,
   openScreen,
   type DialogName,
   type Screen,
 } from './dialogs';
-export { faintInks, readInk, type Ink } from './ink';
+export { faintInks, findContrast, readInk, type Ink } from './ink';
+export { findInteractions } from './interaction-checks';
 export {
+  findClippedControls,
+  findCutText,
+  findHorizontalScroll,
+  findOverlappingText,
+  findSmallText,
+  findTextLayout,
   noClippedControls,
   noCutText,
   noHorizontalScroll,
   noOverlappingText,
+  noSmallText,
 } from './layout-checks';
 export { LIFE_TABLE, seedTable, type TableOptions } from './life-table';
 export { ctlHeight, fonts, textScale, type Face, type TextScale } from './look';
 export { openRoute } from './open-route';
-export { routeFixtures, WORST_CASE } from './route-fixtures';
+export { routeFixtures, sweepFixtures, WORST_CASE } from './route-fixtures';
 export { settle, settleLayout } from './settle';
 export { resize, sweep, type SweepStep } from './sweep';

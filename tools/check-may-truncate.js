@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 //
-// Lists every `data-may-truncate` under `src/` with its reason, and fails when one has none.
+// Lists every `data-may-truncate` and `data-may-be-small` under src/ and fails a missing reason.
+// noSmallText's exception needs its own comment: `may-be-small: <reason>` (MtgEngine#771).
 //
 // The capture kit's `noCutText` passes an ellipsis only on a box marked `data-may-truncate`
 // (MtgEngine#687). That makes the mark the one way to silence the check, so each use has to
@@ -16,30 +17,37 @@ const path = require('path');
 const { stripComments } = require('./strip-comments');
 
 const SRC = path.join(__dirname, '..', 'src');
-const MARK = /data-may-truncate\b/g;
-/** A reason that runs to the end of its block or HTML comment, or else to the end of its line. */
-const REASON = [/may-truncate:\s*([\s\S]*?)\s*(?:-->|\*\/)/, /may-truncate:\s*(.*)/];
+const MARK = /data-(may-truncate|may-be-small)\b/g;
 /** Lines above a mark that its reason may sit on. */
 const ABOVE = 3;
 /** A reason shorter than this is a placeholder, not a reason. */
 const MIN_REASON = 20;
 
-/** Every mark in a set of { file, text }: { file, line, reason } (reason '' when missing). */
+/** Every mark in a set of { file, text }: { file, line, mark, reason } (reason '' when missing). */
 function findMarks(sources) {
   const marks = [];
   for (const { file, text } of sources) {
     const code = stripComments(text);
-    const lines = text.split('\n');
+    const comments = Array.from(
+      text.matchAll(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|(?<!\S)\/\/[^\n]*/g),
+    );
     for (const m of code.matchAll(MARK)) {
+      const mark = m[1];
       const line = code.slice(0, m.index).split('\n').length;
       let reason = '';
-      for (let at = line; at >= Math.max(1, line - ABOVE) && !reason; at--) {
-        if (!lines[at - 1].includes('may-truncate:')) continue;
-        const rest = lines.slice(at - 1, line).join('\n');
-        const found = (REASON[0].exec(rest) ?? REASON[1].exec(rest))[1].replace(/\s+/g, ' ');
+      for (const comment of comments) {
+        const start = comment[0].indexOf(mark + ':');
+        if (start < 0) continue;
+        const at = text.slice(0, comment.index + start).split('\n').length;
+        if (at > line || at < line - ABOVE) continue;
+        const found = comment[0]
+          .slice(start + mark.length + 1)
+          .replace(/(-->|\*\/)$/, '')
+          .trim()
+          .replace(/\s+/g, ' ');
         if (found.length >= MIN_REASON) reason = found;
       }
-      marks.push({ file, line, reason });
+      marks.push({ file, line, mark, reason });
     }
   }
   return marks;
@@ -58,17 +66,15 @@ function main() {
   const sources = walk(SRC).map((file) => ({ file, text: fs.readFileSync(file, 'utf8') }));
   const marks = findMarks(sources);
   const where = (m) => `${path.relative(SRC, m.file).replace(/\\/g, '/')}:${m.line}`;
-  console.log(`check-may-truncate: ${marks.length} data-may-truncate mark(s) under src/`);
-  for (const m of marks.filter((x) => x.reason)) console.log(`  ${where(m)}  ${m.reason}`);
+  console.log(`check-may-truncate: ${marks.length} layout mark(s) under src/`);
+  for (const m of marks.filter((x) => x.reason))
+    console.log(`  ${where(m)}  data-${m.mark}  ${m.reason}`);
   const bare = marks.filter((m) => !m.reason);
   if (bare.length) {
+    for (const m of bare)
+      console.error(`  ${where(m)}  data-${m.mark} needs "${m.mark}: <reason>"`);
     console.error(
-      '\ndata-may-truncate with no reason (noCutText passes its ellipsis unmeasured):\n',
-    );
-    for (const m of bare) console.error(`  ${where(m)}`);
-    console.error(
-      `\nPut "may-truncate: <why the design allows the ellipsis, and where the whole text is read>"\n` +
-        `in a comment on the mark's line or one of the ${ABOVE} above it (at least ${MIN_REASON} characters).\n`,
+      `Explain the exception in a comment on the mark's line or one of the ${ABOVE} above it (at least ${MIN_REASON} characters).\n`,
     );
     process.exit(1);
   }
