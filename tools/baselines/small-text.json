@@ -1,16 +1,4 @@
 {
-  "src/app/commanders/commander-charts/commander-charts.component.scss": {
-    "font-size: 0.7rem": {
-      "count": 1,
-      "reason": "todo #826"
-    }
-  },
-  "src/app/commanders/commander-list/commander-list.component.scss": {
-    "font-size: calc(9px * var(--text-scale, 1))": {
-      "count": 1,
-      "reason": "todo #826"
-    }
-  },
   "src/app/community/user-profile/user-profile.component.scss": {
     "font-size: calc(10px * var(--text-scale, 1))": {
       "count": 1,
