@@ -1,12 +1,13 @@
 import { CardFilters } from '../../models/card-filters';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionInsightsComponent } from './collection-insights.component';
-import { CollectionInsight } from '../../services/collection-insights.service';
+import { ChartActions, ChartGroupDirective, ChartMarkDirective } from './chart-actions';
+import { CollectionInsight, InsightChart } from '../../services/collection-insights.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 
 // The binder's Insights panel (MtgEngine#427, #435), laid out by the real stylesheet in a
@@ -54,6 +55,19 @@ describe('CollectionInsightsComponent', () => {
     localStorage.clear();
   });
 
+  it('clears type and rarity before notifying the binder', () => {
+    const filters = new CardFilters();
+    filters.types.add('Land');
+    filters.rarities.add('rare');
+    const changed = jasmine.createSpy().and.callFake(() => {
+      expect(filters.types.size).toBe(0);
+      expect(filters.rarities.size).toBe(0);
+    });
+    fixture.componentRef.setInput('actions', { filters, changed });
+    render([]);
+    fixture.componentInstance.clear();
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
   it('names the set and rarity and only reports a known collection share', () => {
     const filters = new CardFilters();
     filters.selectSet('mar');
@@ -331,4 +345,184 @@ describe('CollectionInsightsComponent', () => {
       },
     );
   }
+});
+@Component({
+  standalone: true,
+  imports: [ChartGroupDirective, ChartMarkDirective],
+  template: ` <section [appChart]="chart" [actions]="actions">
+    <div class="stack">
+      @for (p of chart.points; track $index) {
+        <div class="pc-legend-row" [appMark]="p" [index]="$index"></div>
+      }
+    </div>
+    <div class="key"><span [appMark]="chart.points[0]" [index]="0" [passive]="true"></span></div>
+    <i [appMark]="chart.points[0]" [index]="0" [proxy]="true" [passive]="true"></i>
+  </section>`,
+})
+class MarkHostComponent {
+  chart!: InsightChart;
+  actions?: ChartActions;
+}
+
+describe('Collection chart interactions', () => {
+  function draw(
+    title: string,
+    label: string,
+    options: {
+      money?: boolean;
+      oracleId?: string;
+      tailLabels?: number;
+      tail?: boolean;
+      setCode?: string;
+    } = {},
+    filters = new CardFilters(),
+    readonly = false,
+  ) {
+    const fixture = TestBed.createComponent(MarkHostComponent);
+    const changed = jasmine.createSpy(),
+      lookup = jasmine.createSpy();
+    fixture.componentInstance.chart = {
+      title,
+      ...options,
+      points: [
+        { label, value: 1, ...options },
+        { label: title === 'Finish' ? 'Regular' : 'Second', value: 1 },
+      ],
+    };
+    if (!readonly) fixture.componentInstance.actions = { filters, changed, lookup };
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const [first, second] = Array.from(host.querySelectorAll<HTMLElement>('.pc-legend-row'));
+    return {
+      first,
+      second,
+      key: host.querySelector('span')!,
+      arc: host.querySelector('i')!,
+      fixture,
+      changed,
+      lookup,
+      filters,
+    };
+  }
+  function press(el: HTMLElement, key: string) {
+    return el.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true }));
+  }
+  for (const [title, label, opts] of [
+    ['Types', 'Unknown', {}],
+    ['Types', 'Other', { tailLabels: 2 }],
+    ['Types', 'Group', { tail: true }],
+    ['Colors', 'Purple', {}],
+    ['Sets', 'Missing', {}],
+    ['Prices', 'Missing', { money: true }],
+    ['Misc', 'Card', { oracleId: 'id' }],
+  ] as const) {
+    it('only previews ' + title + ' ' + label, () => {
+      const { first, changed, lookup } = draw(title, label, opts);
+      expect(first.getAttribute('role')).toBe('img');
+      expect(first.classList.contains('chart-action')).toBeFalse();
+      const focus = spyOn(first, 'focus').and.callThrough();
+      first.click();
+      expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+      expect(press(first, 'Enter')).toBeTrue();
+      expect(changed).not.toHaveBeenCalled();
+      expect(lookup).not.toHaveBeenCalled();
+    });
+  }
+  it('focuses the stack segment when clicking an aggregate key', () => {
+    const { first, key } = draw('Types', 'Other', { tailLabels: 2 });
+    expect(key.hasAttribute('tabindex')).toBeFalse();
+    const focus = spyOn(first, 'focus').and.callThrough();
+    key.click();
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    expect(document.activeElement).toBe(first);
+  });
+  it('keeps missing money artwork out of the tab order and skips lookup', () => {
+    const { key, lookup } = draw('Prices', 'Missing', { money: true });
+    const focus = spyOn(key, 'focus');
+    key.click();
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    expect(key.hasAttribute('tabindex')).toBeFalse();
+    expect(lookup).not.toHaveBeenCalled();
+  });
+  it('opens money artwork by keyboard when identified', () => {
+    const { key, lookup } = draw('Prices', 'Card', { money: true, oracleId: 'id' });
+    expect(key.tabIndex).toBe(0);
+    expect(press(key, 'Enter')).toBeFalse();
+    expect(lookup).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ oracleId: 'id' }),
+      key,
+      'Prices',
+    );
+  });
+  it('wraps focus without selecting and consumes only arrows and activation', () => {
+    const { first, second, key, changed, filters, fixture } = draw('Types', 'Creature');
+    expect([first.tabIndex, second.tabIndex, key.getAttribute('tabindex')]).toEqual([0, -1, '-1']);
+    first.focus();
+    expect(press(first, 'ArrowLeft')).toBeFalse();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(second);
+    expect([first.tabIndex, second.tabIndex]).toEqual([-1, 0]);
+    expect(press(second, 'Tab')).toBeTrue();
+    expect(changed).not.toHaveBeenCalled();
+    expect(press(second, ' ')).toBeFalse();
+    expect([...filters.types]).toEqual(['Second']);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it('leaves read-only clicks and arrows to the browser', () => {
+    const { first } = draw('Types', 'Creature', {}, new CardFilters(), true);
+    const focus = spyOn(first, 'focus');
+    first.click();
+    expect(focus).not.toHaveBeenCalled();
+    expect(press(first, 'ArrowRight')).toBeTrue();
+  });
+  it('delegates arcs to the legend without adding a tab stop', () => {
+    const { first, arc, changed } = draw('Colors', 'Blue');
+    expect(arc.hasAttribute('tabindex')).toBeFalse();
+    const focus = spyOn(first, 'focus').and.callThrough();
+    arc.click();
+    expect(focus.calls.first().args).toEqual([{ preventScroll: true }]);
+    expect(document.activeElement).toBe(first);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  for (const [title, label, field, value, empty] of [
+    ['Mana curve', '3', 'cmc', '3', null],
+    ['Finish', 'Foil', 'finish', 'foil', ''],
+    ['Sets', 'March', 'set', 'mar', null],
+  ] as const) {
+    it('selects and clears ' + title, () => {
+      const f = new CardFilters();
+      for (const expected of [value, empty]) {
+        const { first, changed } = draw(title, label, { setCode: 'MAR' }, f);
+        expect(first.classList.contains('chart-action')).toBeTrue();
+        expect(first.classList.contains('chart-selected')).toBe(expected === empty);
+        expect(first.getAttribute('aria-pressed')).toBe(String(expected === empty));
+        const focus = spyOn(first, 'focus').and.callThrough();
+        first.click();
+        expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+        expect(f[field]).toBe(expected);
+        expect(changed).toHaveBeenCalledTimes(1);
+      }
+    });
+  }
+  it('allows ordinary Other types and named rarities beside a tail', () => {
+    const f = new CardFilters();
+    draw('Types', 'Other', {}, f).first.click();
+    f.rarities.add('rare');
+    draw('Rarity', 'Common', { tailLabels: 2 }, f).first.click();
+    expect([...f.types]).toEqual(['Other']);
+    expect([...f.rarities]).toEqual(['common']);
+  });
+  it('narrows inclusive and multiple colors before clearing a single exact color', () => {
+    const f = new CardFilters();
+    f.toggleColor('U');
+    for (const multiple of [false, true]) {
+      if (multiple) f.toggleColor('G');
+      draw('Colors', 'Blue', {}, f).first.click();
+      expect([...f.colors]).toEqual(['U']);
+      expect(f.colorMode).toBe('exactly');
+    }
+    draw('Colors', 'Blue', {}, f).first.click();
+    expect(f.colors.size).toBe(0);
+    expect(f.colorMode).toBe('includes');
+  });
 });

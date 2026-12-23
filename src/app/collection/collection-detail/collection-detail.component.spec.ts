@@ -1327,6 +1327,83 @@ describe('CollectionDetailComponent — no matching cards', () => {
 // ── Quantity mutations ───────────────────────────────────────────────────────
 
 describe('CollectionDetailComponent — active binder reads', () => {
+  it('focuses results before scrolling cards to the start', async () => {
+    await setupTestBed();
+    show(TestBed.inject(MockStore), pagedCollection());
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const grid: HTMLElement = fixture.nativeElement.querySelector('.grid-area');
+    const focus = spyOn(grid, 'focus').and.callThrough();
+    const scroll = spyOn(grid, 'scrollIntoView');
+    fixture.componentInstance.showCards();
+    expect(document.activeElement).toBe(grid);
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    expect(scroll).toHaveBeenCalledOnceWith({ block: 'start' });
+    expect(focus).toHaveBeenCalledBefore(scroll);
+    fixture.destroy();
+  });
+  it('ignores superseded results and retries the failed card by oracle ID', async () => {
+    const { collectionApi } = await setupTestBed();
+    show(TestBed.inject(MockStore), pagedCollection());
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const button: HTMLElement = fixture.nativeElement.querySelector('.grid-area');
+    const focus = spyOn(button, 'focus').and.callThrough();
+    const open = spyOn(page, 'openCard');
+    const old = new Subject<CollectionCardDto[]>(),
+      current = new Subject<CollectionCardDto[]>();
+    const card = makeCollectionCard({ scryfallId: 'match' });
+    collectionApi.lookupRows.and.returnValues(
+      old,
+      current,
+      of([makeCollectionCard({ scryfallId: 'other' }), card]),
+      of([]),
+    );
+    const lookup = (oracleId: string) =>
+      page.chartActions.lookup(
+        { label: 'Card', value: 1, oracleId, scryfallId: 'match' },
+        button,
+        'Prices',
+      );
+    lookup('old');
+    lookup('new');
+    old.next([card]);
+    expect(open).not.toHaveBeenCalled();
+    expect(page.lookup).toEqual({ title: 'Prices', message: 'Loading\u2026' });
+    current.error(new Error('offline'));
+    expect(page.lookup?.message).toBe('Could not load card');
+    page.lookup!.retry!();
+    expect(collectionApi.lookupRows.calls.allArgs()).toEqual([
+      ['col-1', ['old']],
+      ['col-1', ['new']],
+      ['col-1', ['new']],
+    ]);
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    expect(open).toHaveBeenCalledOnceWith(card);
+    expect(page.lookup).toBeUndefined();
+    lookup('gone');
+    expect(page.lookup).toEqual({ title: 'Prices', message: 'No longer in this collection' });
+    expect(open).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+  it('does not open a card after its trigger disappears', async () => {
+    const { collectionApi } = await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const open = spyOn(page, 'openCard');
+    const response = new Subject<CollectionCardDto[]>();
+    collectionApi.lookupRows.and.returnValue(response);
+    const button = document.createElement('button');
+    fixture.nativeElement.append(button);
+    page.chartActions.lookup({ label: 'Card', value: 1, oracleId: 'id' }, button, 'Prices');
+    button.remove();
+    response.next([makeCollectionCard()]);
+    expect(page.lookup).toBeUndefined();
+    expect(open).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
   it('binds paging to the route before accepting totals and applies each new filter', async () => {
     const { preferencesApi } = await setupTestBed();
     preferencesApi.load.and.returnValue(NEVER);
