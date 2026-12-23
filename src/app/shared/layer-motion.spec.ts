@@ -21,6 +21,18 @@ describe('layer motion', () => {
     host.remove();
   });
 
+  for (const size of ['width', 'height'] as const) {
+    it(`skips an absolute menu with zero ${size} after resize`, fakeAsync(() => {
+      panel.style.cssText = 'position:absolute;width:80px;height:40px';
+      const close = enterLayer(panel, 'menu');
+      panel.style[size] = '0';
+      window.dispatchEvent(new Event('resize'));
+      panel.remove();
+      close();
+      expect(leaving('menu')).toBeNull();
+      tick(1000);
+    }));
+  }
   for (const kind of ['dialog', 'sheet', 'responsive', 'drawer', 'menu'] as const) {
     it(`copies the ${kind} layer and only finishes on its own panel animation`, fakeAsync(() => {
       panel.innerHTML = '<span>child</span>';

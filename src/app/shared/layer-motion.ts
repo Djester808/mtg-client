@@ -40,7 +40,17 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
   // Absolute menus lose their containing block when Angular removes the view.
   let bounds: DOMRect | undefined;
   const measure = () => {
-    if (root.isConnected) bounds = root.getBoundingClientRect();
+    if (!root.isConnected) return;
+    // Ignore entrance scale without finishing the live menu's animation.
+    if (inherited.transform === 'none') {
+      bounds = root.getBoundingClientRect();
+      return;
+    }
+    const transform = root.style.transform;
+    const priority = root.style.getPropertyPriority('transform');
+    root.style.setProperty('transform', 'none', 'important');
+    bounds = root.getBoundingClientRect();
+    root.style.setProperty('transform', transform, priority);
   };
   const absolute = kind === 'menu' && inherited.position === 'absolute';
   if (absolute) {
@@ -50,7 +60,7 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
     document.addEventListener('scroll', measure, true);
   }
   // Remember the top layer before Angular detaches the menu. Body sits behind it.
-  const menuParent = kind === 'menu' ? root.parentElement?.closest('dialog,[popover]') : null;
+  const menuParent = kind === 'menu' ? root.parentElement?.closest('[popover]') : null;
   const context = root.closest('app-deck-detail');
 
   return () => {
@@ -62,6 +72,7 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
       document.removeEventListener('scroll', measure, true);
     }
     if (
+      (bounds && (!bounds.width || !bounds.height)) ||
       !names.length ||
       document.documentElement.classList.contains('reduce-motion') ||
       matchMedia('(prefers-reduced-motion: reduce)').matches

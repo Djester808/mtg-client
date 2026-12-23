@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { capture, openDialog, openRoute, openScreen, routeFixtures, settle } from './support/kit';
 import { DECK } from './support/deck-layout-dialogs';
 import { FORUM_POST, forumPost } from './support/forum-post';
@@ -202,12 +202,54 @@ test('binder filter bar stays put during quantity sheet exit', async ({ page, co
   expect(duringExit).toEqual(after);
 });
 
+async function checkMenuInteraction(page: Page, trigger: Locator, host: string, reduced: boolean) {
+  if (host === 'route') {
+    await page.evaluate(() => {
+      history.pushState({}, '', '/deck');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.locator('.deck-card').first()).toBeVisible();
+    await expect(page.locator('.asm-menu,[data-leaving="menu"]')).toHaveCount(0);
+    return true;
+  }
+  if (host === 'choose' || host === 'reopen') {
+    const result = await trigger.evaluate(async (button, choose) => {
+      const option = document.querySelector<HTMLElement>('.asm-menu [aria-selected=false]')!;
+      const label = option.innerText.trim();
+      if (choose) option.click();
+      else (button as HTMLElement).click();
+      await new Promise(requestAnimationFrame);
+      const fading = document.querySelector('[data-leaving=menu]')?.getAnimations()[0]?.playState;
+      const title = button.querySelector<HTMLElement>('.asm-label')!.innerText.trim();
+      if (!choose) (button as HTMLElement).click();
+      await new Promise(requestAnimationFrame);
+      return {
+        label,
+        fading,
+        title,
+        copies: document.querySelectorAll('[data-leaving=menu]').length,
+        menus: document.querySelectorAll('.asm-menu:not([data-leaving])').length,
+      };
+    }, host === 'choose');
+    expect(result.fading).toBe(reduced ? undefined : 'running');
+    if (host === 'choose') expect(result.title).toBe(result.label);
+    else expect(result.copies).toBe(0);
+    expect(result.menus).toBe(host === 'choose' ? 0 : 1);
+    return true;
+  }
+  return false;
+}
+
 for (const [host, selector, panel] of [
   ['content', '.post-menu .content-menu-btn', '[role=menu]'],
   ['export', '.export-btn', '[role=menu]'],
   ['format', '.format-btn', '.format-menu'],
   ['view', '[popover] .asm-btn', '.asm-menu'],
   ['select', '.sort-select-menu .asm-btn', '.asm-menu'],
+  ['instant', '.account-btn', '#account-menu'],
+  ['choose', '[popover] .asm-btn', '.asm-menu'],
+  ['reopen', '[popover] .asm-btn', '.asm-menu'],
+  ['route', '.sort-select-menu .asm-btn', '.asm-menu'],
   ['account', '.account-btn', '#account-menu'],
   ['tile', '.deck-card .menu-btn', '.tile-menu[role=menu]'],
 ]) {
@@ -224,7 +266,7 @@ for (const [host, selector, panel] of [
         ready: selector,
         signedIn: true,
       });
-    } else if (host === 'format' || host === 'select') {
+    } else if (['format', 'select', 'route'].includes(host)) {
       await routeFixtures(page);
       await openRoute(page, context, {
         id: 'deck',
@@ -232,35 +274,49 @@ for (const [host, selector, panel] of [
         ready: '.tool-btn',
         signedIn: true,
       });
-      if (host === 'select' && !(await page.locator(selector).isVisible()))
+      if (['select', 'route'].includes(host) && !(await page.locator(selector).isVisible()))
         await page.locator('.cgf-menu-btn').click();
-    } else if (host === 'view') {
+    } else if (['view', 'choose', 'reopen'].includes(host)) {
       await openScreen(page, context, 'binder');
       await page.getByRole('button', { name: /^View:/ }).click();
       await settle(page);
     } else await openScreen(page, context, host === 'export' ? 'binder' : 'decks');
-    const trigger =
-      host === 'view'
-        ? page
-            .getByRole('dialog', { name: 'View', exact: true })
-            .getByRole('combobox', { name: /^Sort by:/ })
-        : page.locator(selector).first();
-    if (host === 'account' && !(await trigger.isVisible()))
+    const trigger = ['view', 'choose', 'reopen'].includes(host)
+      ? page
+          .getByRole('dialog', { name: 'View', exact: true })
+          .getByRole('combobox', { name: /^Sort by:/ })
+      : page.locator(selector).first();
+    if (['account', 'instant'].includes(host) && !(await trigger.isVisible()))
       await page.setViewportSize({ width: 1280, height: 800 });
+    const freezeEntrance = host === 'instant' && !reduced;
+    if (freezeEntrance)
+      await page.addStyleTag({
+        content:
+          '@keyframes test-in {from{transform:scale(.96)}to{transform:scale(1)}} #account-menu {animation:test-in 1s linear -500ms paused !important}',
+      });
     await trigger.click({ timeout: 4000 });
     const live = page.locator(panel + ':not([data-leaving])');
     await expect(live).toBeVisible();
-    await settle(page);
-    if (host === 'account' || host === 'format') {
+
+    if (await checkMenuInteraction(page, trigger, host, reduced)) return;
+    if (host !== 'instant') await settle(page);
+    if (['account', 'format'].includes(host)) {
       const { width, height } = page.viewportSize()!;
       await page.setViewportSize({ width: width - 32, height });
       await settle(page);
     }
-    const navbarLayer =
-      host === 'account'
-        ? await page.locator('.top-bar').evaluate((el) => getComputedStyle(el).zIndex)
-        : null;
-    const rect = await live.boundingBox();
+    const navbarLayer = ['account', 'instant'].includes(host)
+      ? await page.locator('.top-bar').evaluate((el) => getComputedStyle(el).zIndex)
+      : null;
+    const rect = freezeEntrance
+      ? await live.evaluate((el) => {
+          const animation = el.getAnimations()[0];
+          animation.currentTime = 1000;
+          const { x, y, width, height } = el.getBoundingClientRect();
+          animation.currentTime = 0;
+          return { x, y, width, height };
+        })
+      : await live.boundingBox();
     await live.evaluate((menu) => {
       const parent = menu.parentElement;
       const observer = new MutationObserver(() => {
@@ -283,7 +339,7 @@ for (const [host, selector, panel] of [
           pointer: getComputedStyle(copy).pointerEvents,
           inert: copy.inert,
           hidden: copy.ariaHidden,
-          sameParent: parent?.matches('[popover],dialog') ? copy.parentElement === parent : null,
+          sameParent: parent?.matches('[popover]') ? copy.parentElement === parent : null,
           navbarLayer: copy.matches('.account-dropdown') ? getComputedStyle(copy).zIndex : null,
         });
         animation?.play();

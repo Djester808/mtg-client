@@ -331,8 +331,8 @@ export class SelectMenuComponent implements OnDestroy {
     // mutation-gate equivalent `true`: a null layer compares as 0, never >= the page menu layer.
     // mutation-gate equivalent `"Stryker was here!"`: the browser drops an invalid z-index, as ''.
     menu.style.zIndex = layer !== null && layer >= own ? String(layer + 1) : '';
-    // A native popover or modal dialog is in the browser's top layer. A menu on body would sit behind it.
-    (this.host.nativeElement.closest('dialog,[popover]') ?? document.body).appendChild(menu);
+    // A native popover is in the browser's top layer. A menu on body would sit behind it.
+    (this.host.nativeElement.closest('[popover]') ?? document.body).appendChild(menu);
   }
 
   /** The highest z-index among the positioned ancestors of `el`, or null when none sets one. */
