@@ -214,8 +214,9 @@ export class CardFilters {
     };
   }
 
-  /** Single-select facets read as one-entry sets, which is what a chip row expects. */
+  /** A single selection lights one chip, or both parts of the legacy 6+ range. */
   activeAsSet(value: string | null): ReadonlySet<string> {
+    if (value === '6+') return new Set(['6', '7+']);
     return value === null ? EMPTY_SET : new Set([value]);
   }
 }

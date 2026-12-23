@@ -405,6 +405,21 @@
   app-card-search-panel.is-open:not(.is-board) {
     width: clamp(360px, 42vw, 600px);
     min-width: 360px;
+
+    @include desktop-mouse {
+      // Keep all eight mana values beside the set picker in the Add Cards drawer.
+      .fx-cmc {
+        margin-inline-start: 10px;
+      }
+
+      .fx-cmc .chip-row {
+        --chip-gap: 4px;
+
+        .text-chip.is-narrow {
+          padding-inline: 6px;
+        }
+      }
+    }
   }
 
   @include upto($bp-nav) {

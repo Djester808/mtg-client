@@ -23,6 +23,13 @@
     transform: translateY(-50%);
   }
 }
+.layout {
+  position: absolute;
+  inset: 0;
+  &[inert] {
+    visibility: hidden;
+  }
+}
 .set-tile {
   position: absolute;
   overflow: clip;

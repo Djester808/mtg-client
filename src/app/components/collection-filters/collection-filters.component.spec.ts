@@ -1,3 +1,4 @@
+import { CardSearchBase } from '../card-search-base';
 import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -41,6 +42,37 @@ describe('Collection filters in the binder', () => {
   });
   afterEach(() => http.verify());
 
+  it('builds exact and open mana searches', () => {
+    class Search extends CardSearchBase {
+      query() {
+        return this.buildNonSetQuery('');
+      }
+    }
+    const search = new Search();
+    for (const [value, query] of Object.entries({ '6': 'cmc=6', '7+': 'cmc>=7', '6+': 'cmc>=6' })) {
+      search.filters.cmc = value;
+      expect(search.query()).toBe(query);
+    }
+  });
+  for (const rarity of ['Special', 'Bonus']) {
+    it('removes ' + rarity, () => {
+      filters.toggleRarity(rarity.toLowerCase());
+      input('copies', 201);
+      click('[aria-label="Remove Rarity: ' + rarity + '"]');
+      expect(filters.rarities.size).toBe(0);
+    });
+  }
+  for (const value of ['6', '7+']) {
+    it('replaces a legacy mana range with ' + value, () => {
+      filters.cmc = '6+';
+      input('copies', 201);
+      expect(query('.filter-token').textContent?.trim()).toBe('Mana value: 6+');
+      expand();
+      expect(all('[aria-pressed=true]').map((e) => e.title)).toEqual(['6', '7+']);
+      click('[title="' + value + '"]');
+      expect(filters.cmc).toBe(value);
+    });
+  }
   it('shows only the total for an older page, and counts a single matching card', () => {
     input('copies', 5);
     input('matchingCopies', undefined);
@@ -141,7 +173,7 @@ describe('Collection filters in the binder', () => {
     click('[title=Creature]');
     click('[title=Green]');
     click('[title=Mythic]');
-    click('[title="6+"]');
+    click('[title="7+"]');
     expect(changed).toBe(4);
     expect(query('.badge-count').textContent).toBe('4');
     expect(all('[aria-pressed=true]').length).toBe(4);
