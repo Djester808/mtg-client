@@ -405,9 +405,7 @@ describe('CollectionDetailComponent — header', () => {
       if (f.set) expect(['abc', 'def']).toContain(f.set);
       if (f.colors.size) expect(f.colorMode).toBe('exactly');
       expect(find('.chart-strip strong').textContent).toBe(
-        f.cmc !== null
-          ? 'Mana value ' + f.cmc
-          : (f.set?.toUpperCase() ?? name.split(', ')[0]),
+        f.cmc !== null ? 'Mana value ' + f.cmc : (f.set?.toUpperCase() ?? name.split(', ')[0]),
       );
       expect(find('.chart-strip').textContent).toContain('Updating');
       const cards = rules.apply(col.cards, f.toState());
