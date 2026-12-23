@@ -517,9 +517,7 @@ test.describe('mouse including folded layouts', () => {
     for (const kind of ['Set', 'chosen Set', 'Color', 'Rarity']) {
       if (host !== 'home' && kind === 'Rarity') continue;
       test(host + ' ' + kind, async ({ page, context }) => {
-        // At phone width the panel's Set button leaves a chosen set's name no room, so its
-        // ink is measured at the project's own width.
-        if (host === 'home' || kind !== 'chosen Set') await phone(page);
+        await phone(page);
         await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [] }));
         if (host === 'home') await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
         else {

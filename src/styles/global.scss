@@ -6095,8 +6095,11 @@ app-deck-detail {
     }
   }
 
-  .cp-check.clickable:hover:not([aria-expanded='true']) {
-    filter: brightness(1.2);
+  @include can-hover {
+    .cp-check.clickable:hover:not([aria-expanded='true']) {
+      background: var(--border-dim);
+      border-color: var(--check-ink);
+    }
   }
 
   .bracket-info-panel {
@@ -7021,6 +7024,22 @@ main h1[tabindex='-1']:focus {
 html {
   font-size: calc(16px * var(--text-scale, 1));
 }
+// Keep the black SVG on its own system surface even inside a Highlight selection.
+@media (forced-colors: active) {
+  app-set-icon {
+    background-color: Canvas !important;
+
+    > img.set-icon[alt] {
+      opacity: 1;
+      filter: none;
+
+      @media (prefers-color-scheme: dark) {
+        filter: invert(100%);
+      }
+    }
+  }
+}
+
 html.high-contrast {
   --text-primary: #fff;
   --text-secondary: #fff;

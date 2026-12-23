@@ -731,6 +731,35 @@
     }
   }
 
+  // Let Add cards use a second line for the set, including at the phone boundary.
+  @include upto($bp-phone + 1px) {
+    app-card-search-panel app-filter-facets .fx-last {
+      flex-direction: column;
+
+      [facetTrail] {
+        flex: none;
+        width: 100%;
+      }
+
+      .set-dropdown-wrap,
+      .set-trigger {
+        max-width: 100%;
+      }
+
+      .set-trigger-text {
+        flex-wrap: wrap;
+        overflow: visible;
+      }
+
+      .set-trigger-name {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        overflow: visible;
+        text-overflow: clip;
+      }
+    }
+  }
+
   app-deck-detail .groups-area.is-free {
     container-type: inline-size;
     .board-row {
