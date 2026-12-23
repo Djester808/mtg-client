@@ -510,6 +510,8 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
       if (add)
         await page.locator(host === 'add' ? '.header-actions .add-btn' : '.vbar-add-btn').click();
     });
+    // At 12 px the hint wraps on a narrow phone, and must stay centred with the rest of the header.
+    if (home) await expect(page.locator('.search-hint')).toHaveCSS('text-align', 'center');
     const scope = home
       ? 'app-home'
       : add

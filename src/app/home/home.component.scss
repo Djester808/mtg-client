@@ -737,6 +737,8 @@ app-search-clear {
 // ---- Search hint -----------------------------------------
 
 .search-hint {
+  text-align: center;
+  text-wrap: balance;
   font-family: var(--font-body);
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
