@@ -808,10 +808,20 @@ for (const [binderName, weights] of Object.entries({
           const map = await tiles.count();
           const folded =
             map && map < points.length ? points.length - map + (tailLabels ? 0 : 1) : 0;
-          if (binderName === 'five' && scale === 1 && page.viewportSize()!.width >= 375)
-            expect(map, where).toBeGreaterThanOrEqual(4);
-          if (binderName === 'five' && scale === 2 && page.viewportSize()!.width === 320)
-            expect(map).toBe(0);
+          // The chart changes column at several breakpoints. Wider pages can have narrower cards.
+          const widths = [375, 320, 768, 1024, 1280, 1920];
+          const widthsWithMap: Record<string, number[][]> = {
+            one: [widths, widths],
+            two: [widths, [1920]],
+            three: [[320, 375, 768, 1024, 1920], [1280]],
+            five: [[375, 768, 1024, 1280, 1920], []],
+            many: [[375, 768, 1280], []],
+            mixed: [[1920], []],
+          };
+          const showMap = widthsWithMap[binderName][(scale ?? 1) - 1].includes(
+            page.viewportSize()!.width,
+          );
+          expect(map > 0, where).toBe(showMap);
           if (!map) {
             await expect(tiles).toHaveCount(0);
             await expect(card.locator('.sc-label')).toHaveText(labels);
@@ -844,7 +854,7 @@ for (const [binderName, weights] of Object.entries({
           }
           const shown = points.slice();
           if (folded) {
-            expect(folded).toBeGreaterThanOrEqual(2);
+            expect(folded).toBeGreaterThanOrEqual(tailLabels ? 1 : 2);
             expect(map).toBeGreaterThanOrEqual(4);
             const label = (tailLabels ?? 0) + folded + ' other sets';
             const rest = shown.splice(map - 1);

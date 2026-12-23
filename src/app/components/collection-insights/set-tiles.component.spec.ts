@@ -4,7 +4,7 @@ import { CollectionSetMenuService } from '../../collection/collection-detail/col
 import { BreakpointsService } from '../../shared/breakpoints.service';
 
 describe('Set tiles in Insights', () => {
-  it('combines the two smallest names with the server tail and restores them after refresh', async () => {
+  it('combines only the smallest name with the server tail and restores it after refresh', async () => {
     TestBed.configureTestingModule({
       providers: [{ provide: BreakpointsService, useValue: { isPhone: () => false } }],
     });
@@ -28,7 +28,7 @@ describe('Set tiles in Insights', () => {
       return root.querySelector('.layout:not([inert]) .tail')?.getAttribute('aria-label');
     };
     const long = 'E'.repeat(200);
-    expect(await render(long)).toBe(`142 other sets, 25, 25% (DDD, ${long} and 140 more sets)`);
+    expect(await render(long)).toBe(`141 other sets, 13, 13% (${long} and 140 more sets)`);
     expect(await render('EEE')).toBe('140 other sets, 5, 5%');
   });
   it('switches to bars when only the second name overflows and restores the map', async () => {

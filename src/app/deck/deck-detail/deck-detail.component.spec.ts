@@ -277,7 +277,7 @@ describe('DeckDetailComponent — getGroups (CMC sort)', () => {
     expect(last.label).toBe('Lands');
   });
 
-  it('cards with CMC >= 6 go into 6+ bucket', async () => {
+  it('cards with CMC >= 7 go into 7+ bucket', async () => {
     const { component } = await setup();
     component.sortMode = 'cmc';
     const cards = [
@@ -288,7 +288,7 @@ describe('DeckDetailComponent — getGroups (CMC sort)', () => {
       }),
     ];
     const groups = component.getGroups(makeDeck(cards));
-    expect(groups.some((g) => g.key === 'cmc-6+')).toBeTrue();
+    expect(groups.some((g) => g.key === 'cmc-7+')).toBeTrue();
   });
 
   it('name sort returns a single All Cards group', async () => {

@@ -183,20 +183,45 @@
 }
 
 @include touch {
+  :host(.fx-cmc) {
+    container-type: inline-size;
+    --chip-h: max(var(--ctl-h), #{$tap-min});
+    width: calc(8 * var(--chip-h));
+    max-width: 100%;
+  }
+
   :host(.fx-cmc) .chip-row {
     display: grid;
-    grid-template-columns: repeat(4, minmax($tap-min, auto));
+    grid-template-columns: repeat(8, var(--chip-h));
     gap: 0;
+    @container (width < #{8 * $tap-min}) {
+      grid-template-columns: repeat(4, var(--chip-h));
+    }
     .chip-row-label {
       grid-column: 1 / -1;
       font-size: calc(12px * var(--text-scale, 1));
     }
     .text-chip {
-      min-height: $tap-min;
-      padding-inline: 2px;
+      // Keep the hit square intact. Draw the border around the smaller fill.
+      --inset: max(1px, (var(--chip-h) - 2em) / 2);
+      width: var(--chip-h);
+      height: var(--chip-h);
+      border-width: 0;
+      padding: var(--inset);
+      background-clip: content-box;
       font-size: calc(12px * var(--text-scale, 1));
+      letter-spacing: normal;
+      line-height: 1;
       &::before {
         content: none;
+      }
+      &::after {
+        content: '';
+        position: absolute;
+        inset: var(--inset);
+        border: 1px solid;
+        border-color: inherit;
+        border-radius: 50%;
       }
     }
   }

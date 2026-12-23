@@ -343,16 +343,25 @@ describe('CardGridFilterService', () => {
   const land = (over: Partial<CollectionCardDto>, details: Record<string, unknown> = {}) =>
     card(over, { cardTypes: [CardType.Land], ...details });
 
-  it('buckets by mana value, keeps 6+ open-ended, and puts lands last', () => {
+  it('buckets by mana value, keeps 7+ open-ended, and puts lands last', () => {
     const cards = [
       land({ id: 'l' }, { name: 'Forest' }),
       creature({ id: 'a' }, { name: 'Big', manaValue: 9 }),
       creature({ id: 'b' }, { name: 'Small', manaValue: 1 }),
       creature({ id: 'c' }, { name: 'Also six', manaValue: 6 }),
     ];
-    expect(labels(svc, cards, 'cmc')).toEqual(['CMC 1', 'CMC 6+', 'Lands']);
+    expect(labels(svc, cards, 'cmc')).toEqual(['CMC 1', 'CMC 6', 'CMC 7+', 'Lands']);
     // A land's mana value never puts it in a CMC bucket, even though it has one.
-    expect(svc.sections(cards, 'cmc')[2].cards.map((c) => c.id)).toEqual(['l']);
+    expect(
+      svc
+        .sections(cards, 'cmc')
+        .slice(1, 3)
+        .map((g) => [g.key, g.cards[0].id]),
+    ).toEqual([
+      ['cmc-6', 'c'],
+      ['cmc-7+', 'a'],
+    ]);
+    expect(svc.sections(cards, 'cmc')[3].cards.map((c) => c.id)).toEqual(['l']);
   });
 
   it('sorts within a CMC bucket by cost then name', () => {

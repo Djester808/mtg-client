@@ -655,12 +655,11 @@ export class CardGridFilterService {
     const nonLands = cards.filter((c) => !isLand(c)).sort(byCmcThenName);
     const lands = cards.filter(isLand).sort(byName);
 
-    const buckets = bucket(nonLands, (c) => (mv(c) >= 6 ? '6+' : String(mv(c))));
+    const buckets = bucket(nonLands, (c) => (mv(c) >= 7 ? '7+' : String(mv(c))));
     const sections: CardSection[] = [];
-    for (const key of ['0', '1', '2', '3', '4', '5', '6+']) {
+    for (const key of ['0', '1', '2', '3', '4', '5', '6', '7+']) {
       const inBucket = buckets.get(key);
-      if (inBucket?.length)
-        sections.push(section(key === '6+' ? 'CMC 6+' : `CMC ${key}`, `cmc-${key}`, inBucket));
+      if (inBucket?.length) sections.push(section(`CMC ${key}`, `cmc-${key}`, inBucket));
     }
     if (lands.length) sections.push(section('Lands', 'lands', lands));
     return sections;
