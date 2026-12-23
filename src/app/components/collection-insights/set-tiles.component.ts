@@ -19,7 +19,7 @@ import {
   CollectionInsight,
   setBreakdown,
   tileCaption,
-  tileLayout,
+  setLayouts,
 } from '../../services/collection-insights.service';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { StatsChartComponent } from '../stats-chart/stats-chart.component';
@@ -79,10 +79,18 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
     const { width, height } = entry.contentRect;
     if (width && height) this.zone.run(() => this.aspect.set(width / height));
   });
-  readonly tiles = computed(() =>
-    this.model().bars ? [] : tileLayout(this.model().points, this.aspect()),
-  );
-  readonly bars = computed(() => this.model().bars || this.captions().some((c) => !c.named()));
+  readonly layouts = computed(() => setLayouts(this.model(), this.aspect()));
+  // Hidden layouts retain their dimensions so widening can restore the first complete map.
+  readonly selected = computed(() => {
+    const captions = this.captions();
+    let offset = 0;
+    return this.layouts().findIndex((layout) => {
+      const start = offset;
+      offset += layout.length;
+      return captions.slice(start, offset).every((c) => c.named());
+    });
+  });
+  readonly bars = computed(() => this.selected() < 0);
   readonly active = openMark<string>();
 
   ngAfterViewInit() {

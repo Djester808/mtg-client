@@ -595,7 +595,8 @@ test.describe('collection filter panel on a phone', () => {
         await openPanel(page);
         const g = await panelGeometry(page);
         expect.soft(g.colors, 'colour rows').toEqual([7]);
-        expect.soft(g.cmc, 'mana value rows').toEqual(g.manaWidth < 8 * 44 ? [4, 4] : [8]);
+        const manaTarget = scale === '1' ? 44 : 50.4;
+        expect.soft(g.cmc, 'mana value rows').toEqual(g.manaWidth < 8 * manaTarget ? [4, 4] : [8]);
         expect.soft(g.smallest, 'smallest target').toBeGreaterThanOrEqual(44);
         expect.soft(g.overlaps, 'targets overlapping the next').toBe(0);
         expect.soft(g.outside, 'targets outside the panel').toBe(0);
@@ -767,14 +768,29 @@ for (const width of [320, 375, 1280]) {
           const range = document.createRange();
           range.selectNodeContents(el);
           const label = range.getBoundingClientRect();
-          return Math.min(
-            label.left - box.left - parseFloat(disc.left),
-            box.right - label.right - parseFloat(disc.right),
-            label.top - box.top - parseFloat(disc.top),
-            box.bottom - label.bottom - parseFloat(disc.bottom),
-          );
+          const prev = el.previousElementSibling!.getBoundingClientRect();
+          const radius = parseFloat(disc.width) / 2;
+          return {
+            size: parseFloat(getComputedStyle(el).fontSize),
+            gap: box.left - prev.left - 2 * radius,
+            room:
+              radius -
+              Math.hypot(
+                Math.max(box.right - label.left, label.right - box.left) - box.width / 2,
+                Math.max(box.bottom - label.top, label.bottom - box.top) - box.height / 2,
+              ),
+          };
         });
-        expect.soft(clearance, `scale ${scale}, selected ${selected}`).toBeGreaterThanOrEqual(0);
+        expect.soft(clearance.size).toBeGreaterThanOrEqual(12 * Number(scale));
+        const geometry = await panelGeometry(page);
+        const minimum = Math.max(target, clearance.size * 2.25);
+        expect(geometry.cmc).toEqual(geometry.manaWidth < 8 * minimum ? [4, 4] : [8]);
+        expect(geometry.outside).toBe(0);
+        expect(geometry.overlaps).toBe(0);
+        if (scale === '2' && width === 1280) expect.soft(clearance.gap).toBeGreaterThanOrEqual(2);
+        expect
+          .soft(clearance.room, JSON.stringify(clearance))
+          .toBeGreaterThanOrEqual(scale === '2' ? 3 : 0);
         await chip.click();
       }
     }

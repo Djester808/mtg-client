@@ -733,6 +733,8 @@ const names: Record<string, string> = {
 // Reconstruct the visible leaders and tail totals from the review captures.
 for (const [binderName, weights] of Object.entries({
   one: { MH3: 40 },
+  two: { MH3: 164, BLB: 98 },
+  three: { MH3: 164, BLB: 98, FDN: 71 },
   five: { MH3: 164, BLB: 98, FDN: 71, DSK: 66, ZNR: 12 },
   many: {
     MH3: 160,
@@ -786,7 +788,7 @@ for (const [binderName, weights] of Object.entries({
       const card = page.locator(scope + ' article:has(app-set-tiles)');
       const tiles = card.locator('.set-tile:visible');
       await sweep(page, {
-        widths: [375, 320, 768, { width: 1280, height: 800 }, 1920],
+        widths: [375, 320, 768, 1024, { width: 1280, height: 800 }, 1920],
         scales: [1, 2],
         each: async ({ scale, where }) => {
           await capture(page, 'sets-' + binderName + '-' + where, card);
@@ -803,6 +805,12 @@ for (const [binderName, weights] of Object.entries({
             p.label === 'Other' ? tailLabels + ' other sets' : names[p.label],
           );
           const map = await tiles.count();
+          const folded =
+            map && map < points.length ? points.length - map + (tailLabels ? 0 : 1) : 0;
+          if (binderName === 'five' && scale === 1 && page.viewportSize()!.width >= 375)
+            expect(map, where).toBeGreaterThanOrEqual(4);
+          if (binderName === 'five' && scale === 2 && page.viewportSize()!.width === 320)
+            expect(map).toBe(0);
           if (!map) {
             await expect(tiles).toHaveCount(0);
             await expect(card.locator('.sc-label')).toHaveText(labels);
@@ -833,9 +841,37 @@ for (const [binderName, weights] of Object.entries({
             await expect(card.getByRole('tooltip')).toHaveCount(0);
             return;
           }
+          const shown = points.slice();
+          if (folded) {
+            expect(folded).toBeGreaterThanOrEqual(2);
+            expect(map).toBeGreaterThanOrEqual(4);
+            const label = (tailLabels ?? 0) + folded + ' other sets';
+            const rest = shown.splice(map - 1);
+            shown.push(
+              point(
+                label,
+                rest.reduce((v, p) => v + p.value, 0),
+              ),
+            );
+            const hidden = labels.splice(map - 1, folded);
+            labels.splice(map - 1, labels.length, label);
+            const tail = tiles.last();
+            const description = (await tail.getAttribute('aria-label'))!;
+            if (binderName === 'five')
+              expect(description).toBe(
+                '2 other sets, 78, 19% (Duskmourn: House of Horror, Zendikar Rising)',
+              );
+            expect(description).toContain(
+              hidden.join(', ') + (tailLabels ? ' and ' + tailLabels + ' more sets' : ''),
+            );
+            await tail.blur();
+            await tail.focus();
+            await expect(card.getByRole('tooltip')).toHaveText(description);
+            await page.keyboard.press('Escape');
+          }
           await expect(tiles.locator('strong:visible')).toHaveText(labels);
           await expect(tiles.locator('small:visible')).toHaveText(
-            points.map((p, i) => String(p.value) + (i ? '' : p.value === 1 ? ' card' : ' cards')),
+            shown.map((p, i) => String(p.value) + (i ? '' : p.value === 1 ? ' card' : ' cards')),
           );
           for (const tile of await tiles.all()) {
             const name = (await tile.locator('strong').boundingBox())!;
@@ -847,6 +883,48 @@ for (const [binderName, weights] of Object.entries({
             await expect(tiles.locator('app-set-icon')).toBeVisible();
         },
       });
+      if (binderName === 'five') {
+        const results = new Map<string, string>();
+        for (let run = 0; run < 3; run++) {
+          for (const [width, scale] of [
+            [1920, 1],
+            [375, 1],
+            [320, 2],
+            [375, 1],
+            [1920, 1],
+          ] as const) {
+            await textScale(page, scale);
+            await resize(page, { width, height: 800 });
+            await settleLayout(page);
+            const key = width + '@' + scale;
+            const state = await card.locator('app-set-tiles').evaluate(async (el) => {
+              const read = () =>
+                Array.from(
+                  el.querySelectorAll('.layout:not([inert]) .set-tile,.sc-bar-row'),
+                  (node) => node.getAttribute('aria-label'),
+                );
+              const initial = read();
+              let changes = 0;
+              const observer = new MutationObserver((records) => (changes += records.length));
+              observer.observe(el, {
+                subtree: true,
+                attributes: true,
+                childList: true,
+                characterData: true,
+              });
+              for (let i = 0; i < 8; i++)
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+              observer.disconnect();
+              return { initial, changes };
+            });
+            expect(state.changes, key).toBe(0);
+            expect(state.initial.length).toBe(scale === 2 ? 5 : 4);
+            const labels = JSON.stringify(state.initial);
+            if (run) expect(labels, key).toBe(results.get(key)!);
+            results.set(key, labels);
+          }
+        }
+      }
       if (binderName === 'one') {
         await textScale(page, 1);
         await resize(page, { width: 375, height: 667 });
