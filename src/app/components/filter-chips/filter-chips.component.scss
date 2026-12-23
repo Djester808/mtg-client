@@ -35,9 +35,10 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 50%;
-  // Mana's 1.3em disc occupies about 16.45px of the original 23px chip.
+  // The symbol keeps mana-font's own size at 100% (0.95em of a button's 13.33px, 12.67px in
+  // a 23px chip), to the pixel, and grows with the chip.
   .ms {
-    font-size: calc(var(--chip-size) * 0.55);
+    font-size: calc(var(--chip-size) * 38 / 69);
   }
 
   cursor: pointer;

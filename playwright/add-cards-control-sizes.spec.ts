@@ -35,7 +35,7 @@ test.beforeEach(async ({ page }, info) => {
   );
   await servePrintings(page);
 });
-async function openDeck(page: Page, context: BrowserContext, commander = false) {
+async function openDeck(page: Page, context: BrowserContext, commander = false, inDeck = true) {
   const [first, land] = deck.cards;
   const card = signetCard();
   const row = { ...first, cardDetails: card, oracleId: ORACLE, scryfallId: OLD_FRAME.scryfallId };
@@ -45,7 +45,7 @@ async function openDeck(page: Page, context: BrowserContext, commander = false) 
         ...deck,
         format: 'commander',
         commanderOracleId: commander ? null : first.oracleId,
-        cards: [first, land, row],
+        cards: inDeck ? [first, land, row] : [first, land],
       },
     }),
   );
@@ -97,6 +97,22 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
     await reveal();
     if (host === 'add') {
       await advance(page);
+      if (test.info().project.name === 'desktop-1280') {
+        await settleLayout(page);
+        const filters = page.locator(panel + ' app-filter-facets');
+        await capture(page, 'drawer-branch', filters);
+        expect(
+          await filters.locator('.fx-cmc, .set-trigger').evaluateAll((es) =>
+            es.map((e) => {
+              const { x, y, width, height } = e.getBoundingClientRect();
+              return [x, y, width, height];
+            }),
+          ),
+        ).toEqual([
+          [890.890625, 552.046875, 246.109375, 22],
+          [1171.46875, 552.546875, 81.59375, 21],
+        ]);
+      }
       await page.locator(panel + ' .set-trigger').click();
       await page
         .locator(panel + ' .set-option')
@@ -114,7 +130,10 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
           await expect(chips.first()).toHaveAttribute('aria-pressed', 'true');
           await shot(page, host + '-pips', scope + ' .chip-row:has(.color-chip)');
           await chips.first().click();
-          if (host === 'add') await shot(page, 'set', panel + ' .set-trigger');
+          if (host === 'add') {
+            await expect(page.locator(panel + ' .set-trigger-code')).toHaveText('PAFR');
+            await shot(page, 'set', panel + ' .set-trigger');
+          }
         }
         if (host === 'add' && width < 640)
           expect
@@ -412,4 +431,49 @@ for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana'
       },
     });
   });
+}
+
+for (const inDeck of [false, true]) {
+  test(
+    'commander row aligns actions ' + (inDeck ? 'in deck' : 'outside deck'),
+    async ({ page, context }, info) => {
+      const width = info.project.use.viewport!.width;
+      let expected: number[] | undefined;
+      for (const state of ['unowned', 'owned', 'zero']) {
+        await page.route('**/api/collections/owned', (r) =>
+          state === 'unowned'
+            ? r.abort()
+            : r.fulfill({
+                json: state === 'zero' ? [] : [{ oracleId: ORACLE, quantity: 2, quantityFoil: 0 }],
+              }),
+        );
+        await openDeck(page, context, false, inDeck);
+        await fonts(page, 'dejavu');
+        if (!(await page.locator(panel).isVisible())) await page.locator('.vbar-add-btn').click();
+        await page.locator(panel + ' .search-input').fill('Arcane Signet');
+        await advance(page);
+        const row = page.locator('.result-row').first();
+        await expect(row.locator('.fit-btn')).toBeVisible();
+        const badge = row.locator('app-owned-card-badge');
+        if (state === 'unowned') await expect(badge).toBeEmpty();
+        else
+          await expect(badge).toContainText(
+            'Owned across collections: ' + (state === 'owned' ? 2 : 0),
+          );
+        await expect(row.locator('.remove-deck-btn')).toHaveCount(inDeck ? 1 : 0);
+        await expect(row.locator('.add-result-btn')).toBeVisible();
+        await settleLayout(page);
+        const positions = await row
+          .locator('.add-result-btn, .remove-deck-btn')
+          .evaluateAll((es) => es.map((e) => e.getBoundingClientRect().x));
+        if (state === 'unowned')
+          expect
+            .soft(await row.locator('.result-fit').evaluate((e) => getComputedStyle(e).order))
+            .toBe('0');
+        expected ??= positions;
+        expect.soft(positions, state).toEqual(expected);
+        await capture(page, 'row-' + width + '-' + state + '-' + (inDeck ? 'in' : 'out'), row);
+      }
+    },
+  );
 }

@@ -6864,11 +6864,11 @@ app-collection-detail .card-tile {
     gap: var(--space-2) 6px;
 
     // Keep printing and quantity controls together. Fit shares the ownership line.
-    > .result-fit {
+    > .result-fit:has(+ app-owned-card-badge:not(:empty)) {
       order: 2;
     }
 
-    > .result-fit + app-owned-card-badge {
+    > .result-fit + app-owned-card-badge:not(:empty) {
       flex: 1 1 66%;
     }
   }

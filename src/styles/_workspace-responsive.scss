@@ -190,6 +190,33 @@
   }
 }
 
+@mixin stack-add-cards-set {
+  flex-direction: column;
+
+  [facetTrail] {
+    flex: none;
+    width: 100%;
+  }
+
+  .set-dropdown-wrap,
+  .set-trigger {
+    max-width: 100%;
+  }
+
+  .set-trigger-text {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .set-trigger-name {
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+
 @mixin workspace-layouts {
   // When a large title and Insights fill the viewport, scroll the shell to
   // keep all controls reachable and reserve a usable area for the cards.
@@ -731,32 +758,18 @@
     }
   }
 
-  // A desktop Add Cards drawer can be just as narrow as the phone panel.
-  @container (max-width: #{$bp-phone}) {
+  // Let Add cards use a second line for the set, including at the phone boundary.
+  @include upto($bp-phone + 1px) {
     app-card-search-panel app-filter-facets .fx-last {
-      flex-direction: column;
+      @include stack-add-cards-set;
+    }
+  }
 
-      [facetTrail] {
-        flex: none;
-        width: 100%;
-      }
-
-      .set-dropdown-wrap,
-      .set-trigger {
-        max-width: 100%;
-      }
-
-      .set-trigger-text {
-        flex-wrap: wrap;
-        overflow: visible;
-      }
-
-      .set-trigger-name {
-        text-align: left;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        overflow: visible;
-        text-overflow: clip;
+  @include from($bp-phone + 1px) {
+    @container (max-width: #{$bp-phone}) {
+      app-card-search-panel app-filter-facets .fx-last:has(.set-trigger.is-active),
+      :root[data-large-text] app-card-search-panel app-filter-facets .fx-last {
+        @include stack-add-cards-set;
       }
     }
   }
