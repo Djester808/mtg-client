@@ -369,3 +369,43 @@ test('Explore explains both card filters and wraps missing art names at double s
     }
   }
 });
+
+test('a wrapped format badge sits close under the author in a phone list row', async ({
+  page,
+  context,
+}) => {
+  test.skip(page.viewportSize()!.width !== 375, 'the width where fixture-planeswalker wraps');
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await openRoute(page, context, ROUTES.find((r) => r.id === 'forum')!);
+  await page.locator('.ff-menu-btn').click();
+  await page.getByTitle('List view').click();
+  const row = page.locator('.post-row').nth(1);
+  await expect(row).toContainText('fixture-planeswalker');
+  await row.scrollIntoViewIfNeeded();
+  // One, two and three lines of name: the badge follows the last of them.
+  for (const repeat of [0, 1, 2]) {
+    const result = await row.evaluate((el, repeat) => {
+      const link = el.querySelector('.author-link')!;
+      if (repeat) link.textContent = 'an-extraordinarily-long-planeswalker-name-'.repeat(repeat);
+      const range = document.createRange();
+      range.selectNodeContents(link);
+      const name = range.getBoundingClientRect();
+      const box = link.getBoundingClientRect();
+      const badge = el.querySelector('.pr-badge')!.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      return {
+        gap: badge.top - name.bottom,
+        height: box.height,
+        // The whole tap area still belongs to the author link.
+        edges: [box.top + 0.5, box.bottom - 0.5].map((y) =>
+          link.contains(document.elementFromPoint(x, y)),
+        ),
+      };
+    }, repeat);
+    expect(result.gap, 'the badge sits under the name, not on it').toBeGreaterThanOrEqual(0);
+    expect(result.gap).toBeLessThanOrEqual(8);
+    expect(result.height).toBeGreaterThanOrEqual(44);
+    expect(result.edges).toEqual([true, true]);
+  }
+});

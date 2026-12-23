@@ -670,9 +670,10 @@
 
 .pr-author {
   flex-wrap: wrap;
+  align-content: flex-start;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-secondary);
@@ -682,6 +683,15 @@
 // Move the badge to the next line before breaking a long username.
 .pr-by {
   min-width: 0;
+
+  // The link keeps its 44px tap box without making the line that tall, so a badge that wraps
+  // sits right under the name. Positioned, so the whole box still takes the tap over the badge.
+  .author-link {
+    position: relative;
+    line-height: 1.5;
+    padding-block: calc((44px - 1.5em) / 2);
+    margin-block: calc((1.5em - 44px) / 2);
+  }
 }
 
 .pr-desc {
