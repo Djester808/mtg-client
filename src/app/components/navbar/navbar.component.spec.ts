@@ -376,11 +376,25 @@ describe('NavbarComponent landmarks and keyboard', () => {
     fixture.detectChanges();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.account-dropdown')).toBeNull();
+    expect(focus).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('leaves a hidden copy of the closing account menu to fade', () => {
+    const fixture = mount();
+    // The folded Karma window hides the cluster, and a menu with no box makes no copy.
+    const cluster: HTMLElement = fixture.nativeElement.querySelector('.account-menu');
+    cluster.style.setProperty('display', 'flex', 'important');
+    cluster.style.setProperty('visibility', 'visible', 'important');
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.account-btn');
+    button.click();
+    fixture.detectChanges();
+    button.click();
+    fixture.detectChanges();
     expect(
       document.querySelector('[data-leaving="menu"].account-dropdown')?.getAttribute('aria-hidden'),
     ).toBe('true');
-    expect(fixture.nativeElement.querySelector('.account-dropdown')).toBeNull();
-    expect(focus).toHaveBeenCalledTimes(1);
     fixture.destroy();
   });
 
