@@ -2,6 +2,7 @@
 @use '../../styles/breakpoints' as *;
 @use '../../styles/detail-page' as *;
 @use '../../styles/layers';
+@use '../../styles/filter-bar' as *;
 :host {
   display: block;
   height: 100%;
@@ -349,26 +350,10 @@ app-search-clear {
 
 // Clear button
 .clear-btn {
+  @include filter-clear;
   padding: 4px 12px;
-  background: none;
-  border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 700;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  cursor: pointer;
-  transition:
-    color 0.15s,
-    border-color 0.15s;
-  white-space: nowrap;
-
-  &:hover {
-    color: #e74c3c;
-    border-color: rgba(231, 76, 60, 0.4);
-  }
 }
 
 // ---- Recent sets -----------------------------------------
@@ -574,8 +559,7 @@ app-search-clear {
 
 @include upto($bp-phone) {
   .sort-btn,
-  .filter-label,
-  .clear-btn {
+  .filter-label {
     text-transform: none;
   }
 

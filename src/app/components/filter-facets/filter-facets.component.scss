@@ -158,10 +158,6 @@ app-color-mode {
 // Shared with the forum bar's trigger — see styles/_filter-bar.scss.
 .fx-toggle-pill {
   @include filter-toggle-pill;
-
-  @include upto($bp-phone) {
-    text-transform: none;
-  }
 }
 
 .fx-toggle.has-active.is-collapsed .fx-toggle-pill::after {

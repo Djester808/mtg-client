@@ -10,17 +10,19 @@
   <ng-container *ngIf="!loading && profile as p">
     <!-- Hero -->
     <header class="up-hero">
-      <app-user-avatar
-        [username]="p.username"
-        [displayName]="p.displayName"
-        [avatarUrl]="p.avatarUrl"
-        [size]="72"
-      ></app-user-avatar>
+      <div class="up-identity">
+        <app-user-avatar
+          [username]="p.username"
+          [displayName]="p.displayName"
+          [avatarUrl]="p.avatarUrl"
+          [size]="72"
+        ></app-user-avatar>
 
-      <div class="up-hero-info">
-        <h1 class="up-name">{{ name }}</h1>
-        <div class="up-handle" *ngIf="p.displayName">&#64;{{ p.username }}</div>
-        <p class="up-tagline" *ngIf="p.tagline">{{ p.tagline }}</p>
+        <div class="up-hero-info">
+          <h1 class="up-name">{{ name }}</h1>
+          <div class="up-handle" *ngIf="p.displayName">&#64;{{ p.username }}</div>
+          <p class="up-tagline" *ngIf="p.tagline">{{ p.tagline }}</p>
+        </div>
       </div>
 
       <app-content-menu

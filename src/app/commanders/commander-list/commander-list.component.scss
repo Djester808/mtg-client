@@ -231,26 +231,7 @@
 }
 
 .clf-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(184, 0, 224, 0.3);
-  background: none;
-  color: rgba(184, 0, 224, 0.6);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  cursor: pointer;
-  transition: all 0.12s;
-
-  &:hover {
-    background: rgba(184, 0, 224, 0.1);
-    color: var(--accent-text);
-  }
-
-  @include touch {
-    min-height: $tap-min;
-  }
+  @include filter-clear($with-icon: true);
 }
 
 .clf-result-count {

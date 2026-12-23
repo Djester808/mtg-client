@@ -1,3 +1,4 @@
+import { ROUTES } from './routes';
 import {
   test,
   expect,
@@ -37,15 +38,25 @@ test('chart switches share the title row at 375 and fit at 320 with double text'
   const headers = page.locator('.chart-header:has(app-chart-type-toggle)');
   await expect(headers).toHaveCount(3);
   await textScale(page, 1);
-  for (const header of await headers.all()) {
-    const title = header.locator('.chart-title');
-    const a = (await title.boundingBox())!;
-    const b = (await header.locator('app-chart-type-toggle').boundingBox())!;
-    expect
-      .soft(Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y), await title.innerText())
-      .toBeGreaterThan(0);
-  }
+  for (const width of [375, 1280]) {
+    await resize(page, { width, height: 800 });
+    await settle(page);
+    await capture(page, 'chart-headings-' + width, page.locator('.charts-section'));
+    for (const header of await headers.all()) {
+      const sub = (await header.locator('.chart-sub').boundingBox())!;
+      const title = header.locator('.chart-title');
+      const heading = (await title.boundingBox())!;
+      expect.soft(sub.y >= heading.y + heading.height, width + ' subtitle').toBe(width === 375);
 
+      const b = (await header.locator('app-chart-type-toggle').boundingBox())!;
+      expect
+        .soft(
+          Math.min(heading.y + heading.height, b.y + b.height) - Math.max(heading.y, b.y),
+          await title.innerText(),
+        )
+        .toBeGreaterThan(0);
+    }
+  }
   await resize(page, { width: 320, height: 667 });
   await textScale(page, 2);
   const where = '320 at 200%';
@@ -502,6 +513,151 @@ test('period fits beside its caption without growing the filter bar', async ({
     if (!filtered) {
       await group.getByRole('radio').nth(1).click();
       await page.locator('.clf-color-btn').first().click();
+    }
+  }
+});
+
+for (const [id, prefix] of [
+  ['commanders', 'clf'],
+  ['forum', 'ff'],
+]) {
+  test(id + ' filter circles and Clear', async ({ page, context, hasTouch }) => {
+    await openRoute(page, context, ROUTES.find((r) => r.id === id)!);
+    const menu = page.locator('.' + prefix + '-menu-btn');
+    const buttons = page.locator('.' + prefix + '-color-btn');
+    if (await menu.isVisible()) await menu.click();
+    await buttons.first().click();
+    await page.mouse.move(0, 0);
+    const clear = page.locator('.' + prefix + '-clear');
+    await expect(clear).toBeVisible();
+    await settle(page);
+    await expect.soft(clear).toHaveCSS('font-family', /DejaVu Sans/, { timeout: 300 });
+    if (hasTouch) expect.soft((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches))) {
+      const { inks } = await readInk(page, '.' + prefix + '-clear');
+      expect.soft(inks.length).toBeGreaterThan(0);
+      expect.soft(faintInks(inks)).toEqual([]);
+    }
+    // Expanded bar heights at 100% with DejaVu Sans. Allow room for Clear at control height.
+    const limits =
+      id === 'forum'
+        ? { touch: [616, 472, 472, 168], mouse: [551, 456, 456, 102] }
+        : { touch: [384, 313, 313, 66], mouse: [320, 297, 297, 58] };
+    const heights = hasTouch ? limits.touch : limits.mouse;
+    for (const [index, width] of [320, 360, 375, 1280].entries()) {
+      await resize(page, { width, height: 800 });
+      if ((await menu.isVisible()) && !(await buttons.first().isVisible())) await menu.click();
+      for (const scale of [1, 2] as const) {
+        await textScale(page, scale);
+        await settle(page);
+        const pips = buttons.locator('.ms');
+        await expect(pips).toHaveCount(6);
+        const boxes = await pips.evaluateAll((es) =>
+          es.map((e) => {
+            const r = e.getBoundingClientRect();
+            // The hovered symbol scales around its centre. Count rows by the button layout.
+            return [r.width, r.height, e.parentElement!.offsetTop];
+          }),
+        );
+        expect
+          .soft(
+            boxes.filter(([w, h]) => w <= 0 || Math.abs(w - h) > 0.5),
+            width + ' x ' + scale,
+          )
+          .toEqual([]);
+        const rows = new Set(boxes.map((b) => b[2])).size;
+        expect
+          .soft(rows, id + ' ' + width + ' x ' + scale)
+          .toBeLessThanOrEqual(width === 320 && hasTouch ? 2 : 1);
+        const bar = page.locator(id === 'forum' ? '.forum-filters' : '.cl-filters');
+        if (scale === 1) {
+          expect
+            .soft((await bar.boundingBox())!.height, id + ' ' + width)
+            .toBeLessThanOrEqual(heights[index]);
+        }
+        await capture(page, id + '-filters-' + width + '-' + scale, bar);
+      }
+    }
+  });
+}
+for (const action of ['Report', 'Block']) {
+  test('profile dialog ' + action + ' escapes containment', async ({ page, context }) => {
+    await sweepFixtures(page, 'profile');
+    await openRoute(page, context, {
+      id: 'profile',
+      path: '/u/other-player',
+      ready: '.up-menu .content-menu-btn',
+      signedIn: true,
+    });
+    await page.locator('.up-menu .content-menu-btn').click();
+    await page.getByRole('menuitem', { name: new RegExp('^' + action) }).click();
+    const dialog = page.getByRole(action === 'Block' ? 'alertdialog' : 'dialog');
+    await expect(dialog).toBeVisible();
+    // The dialogs move to body on init. Check their original host as well.
+    for (const target of [dialog, page.locator('.up-menu')])
+      expect(
+        await target.evaluate((el) => {
+          const traps = [];
+          for (let p = el.parentElement; p; p = p.parentElement)
+            if (getComputedStyle(p).containerType !== 'normal') traps.push(p.className);
+          return traps;
+        }),
+      ).toEqual([]);
+  });
+}
+
+test('forced chart fills in both views', async ({ page, context }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await routeCommanderPage(page);
+  await openRoute(page, context, COMMANDER_ROUTE);
+  await expect(page.locator('.chart-card app-chart-type-toggle')).toHaveCount(3);
+  for (const alternate of [false, true]) {
+    if (alternate)
+      for (const group of await page.locator('.chart-card app-chart-type-toggle').all())
+        await group.getByRole('radio', { checked: true }).press('ArrowRight');
+    await settle(page);
+    const ink = await page.evaluate(() => {
+      if (!matchMedia('(forced-colors: active)').matches)
+        throw new Error('Forced colours inactive');
+      const probe = document.createElement('div');
+      probe.style.color = 'CanvasText';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+    for (const sel of alternate
+      ? ['.type-bar-fill']
+      : ['.bar-fill', '.type-bar-fill', '.history-bar-fill']) {
+      const bars = page.locator(sel + ':visible');
+      expect(await bars.count()).toBeGreaterThan(0);
+      expect
+        .soft(
+          await bars.evaluateAll((es) => [
+            ...new Set(es.map((e) => getComputedStyle(e).backgroundColor)),
+          ]),
+          sel,
+        )
+        .toEqual([ink]);
+    }
+    if (alternate) {
+      await expect
+        .soft(page.locator('.area-svg path[stroke]'))
+        .toHaveCSS('stroke', ink, { timeout: 500 });
+      const ring = page.locator('.ring');
+      await expect.soft(ring).toHaveCSS('background-image', /conic-gradient/, { timeout: 500 });
+      const dots = await page
+        .locator('.ring-dot')
+        .evaluateAll((es) => es.map((e) => getComputedStyle(e).backgroundColor));
+      expect.soft(new Set(dots).size).toBeGreaterThan(1);
+      const gradient = await ring.evaluate((e) => getComputedStyle(e).backgroundImage);
+      for (const color of dots) expect.soft(gradient).toContain(color);
+    }
+    for (const [i, chart] of (
+      await page.locator('.chart-card:has(app-chart-type-toggle)').all()
+    ).entries()) {
+      await chart.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await capture(page, 'forced-chart-' + i + '-' + alternate, chart);
     }
   }
 });

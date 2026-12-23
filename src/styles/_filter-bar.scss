@@ -93,6 +93,41 @@
   flex-shrink: 0;
 }
 
+/// Clear action shared by Home, Add Cards, Commander Hub and the forum.
+@mixin filter-clear($with-icon: false) {
+  padding: 3px 10px;
+  border-radius: 5px;
+  @if $with-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--ctl-h);
+  }
+
+  background: none;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-display);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--danger-text);
+    border-color: var(--danger-text);
+  }
+
+  @include upto($bp-phone) {
+    text-transform: none;
+  }
+}
+
 /// The round colour-identity toggle: one mana symbol in a circle, ringed when active. The
 /// forum bar and the commander list each wrote this out by hand, declaration for
 /// declaration. 28px suits a mouse; on touch it grows to $tap-min, because a row of six
@@ -113,8 +148,9 @@
     background 0.12s;
   padding: 0;
 
+  // Mana Font draws a 1.3em disc. Cap it inside the two 2px borders before flex shrinks its width.
   .ms {
-    font-size: calc(17px * var(--text-scale, 1));
+    font-size: min(calc(17px * var(--text-scale, 1)), calc((28px - 4px) / 1.3));
   }
 
   @include can-hover {
@@ -137,7 +173,7 @@
     height: $tap-min;
 
     .ms {
-      font-size: calc(20px * var(--text-scale, 1));
+      font-size: min(calc(20px * var(--text-scale, 1)), calc(($tap-min - 4px) / 1.3));
     }
   }
 }

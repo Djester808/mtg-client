@@ -26,20 +26,32 @@
 // ---- Hero -----------------------------------------------------------------
 
 .up-hero {
+  display: grid;
+  margin-bottom: 12px;
+}
+
+// Only the avatar and text belong in the query container. Keep the menu and its
+// fixed layers outside it, sharing the same grid cell.
+.up-identity {
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
   gap: 14px;
   flex-wrap: wrap;
   container-type: inline-size;
   font-size: calc(var(--type-min) * var(--text-scale, 1));
-  margin-bottom: 12px;
+}
+
+.up-hero:has(.up-menu) .up-hero-info {
+  @container (width >= 18em) {
+    margin-inline-end: calc(var(--ctl-h) + 14px);
+  }
 }
 
 .up-hero-info {
   // Reserve a readable line before wrapping below the avatar and menu.
   flex: 1;
   @container (width < 18em) {
-    order: 1;
     flex-basis: 100%;
   }
   min-width: 0;
@@ -48,8 +60,8 @@
 
 // Report / block sits at the far end of the hero row, top-aligned with the name.
 .up-menu {
-  align-self: flex-start;
-  margin-left: auto;
+  grid-area: 1 / 1;
+  place-self: start end;
 }
 
 .up-blocked {
