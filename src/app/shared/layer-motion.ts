@@ -60,7 +60,9 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
     document.addEventListener('scroll', measure, true);
   }
   // Remember the top layer before Angular detaches the menu. Body sits behind it.
-  const menuParent = kind === 'menu' ? root.parentElement?.closest('[popover]') : null;
+  const menuParent =
+    kind === 'menu' ? root.parentElement?.closest('[popover], [aria-modal="true"]') : null;
+  const shownPopover = kind === 'menu' && root.matches(':popover-open');
   const context = root.closest('app-deck-detail');
 
   return () => {
@@ -130,6 +132,7 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
       mount.append(copy);
     }
     (menuParent ?? document.body).append(mount);
+    if (shownPopover && copy.isConnected) copy.showPopover();
     restore.forEach((fn) => fn());
     const moving = kind === 'menu' ? copy : copy.querySelector<HTMLElement>('[data-panel]')!;
     const style = getComputedStyle(moving);

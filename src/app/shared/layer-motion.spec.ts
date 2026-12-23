@@ -99,6 +99,24 @@ describe('layer motion', () => {
     }));
   }
 
+  it('keeps a lifted menu visible and inert in its modal during exit', fakeAsync(() => {
+    host.setAttribute('popover', 'manual');
+    host.showPopover();
+    root.setAttribute('aria-modal', 'true');
+    panel.setAttribute('popover', 'manual');
+    panel.textContent = 'Table';
+    panel.showPopover();
+    const close = enterLayer(panel, 'menu');
+    panel.remove();
+    close();
+    const copy = leaving('menu');
+    expect(copy.parentElement).toBe(root);
+    expect(copy.matches(':popover-open')).toBeTrue();
+    expect(copy.checkVisibility()).toBeTrue();
+    expect(copy.inert).toBeTrue();
+    tick(1000);
+  }));
+
   it('can enter and close a menu with no parent', () => {
     panel.remove();
     expect(() => enterLayer(panel, 'menu')()).not.toThrow();
