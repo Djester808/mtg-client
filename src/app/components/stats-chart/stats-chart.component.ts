@@ -1,3 +1,4 @@
+import { ChartGroupDirective, ChartMarkDirective } from '../collection-insights/chart-actions';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -34,7 +35,7 @@ const UPRIGHT_MAX = 2;
 @Component({
   selector: 'app-stats-chart',
   standalone: true,
-  imports: [CommonModule, PieChartComponent, SetIconComponent],
+  imports: [ChartMarkDirective, CommonModule, PieChartComponent, SetIconComponent],
   templateUrl: './stats-chart.component.html',
   styleUrls: ['./stats-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,6 +51,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   @Input() type: ChartType = 'bar';
   @Input() insights = false;
   @Input() copies?: number;
+  private readonly group = inject(ChartGroupDirective, { optional: true });
   marks: ReturnType<typeof markText>[] = [];
   readonly active = openMark<string>();
   max = 1;
@@ -120,7 +122,8 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
       this.pieSlices = this.data.map((d, i) => ({ ...d, color: this.color(i, d.color) }));
     if (this.insights) {
       const total = this.copies ?? this.data.reduce((sum, d) => sum + d.value, 0);
-      this.marks = this.data.map((d) => markText(d.label, d.value, total));
+      const mana = this.group?.section().title === 'Mana curve';
+      this.marks = this.data.map((d) => markText(d.label, d.value, total, mana));
     }
     const signature = [
       this.type,

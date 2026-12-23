@@ -2,8 +2,8 @@
   @for (segment of segments(); track segment.label) {
     <div
       #mark
-      role="img"
-      tabindex="0"
+      [appMark]="segment"
+      [index]="$index"
       [attr.aria-label]="segment.name"
       [style.background]="segment.color"
       [style.flex-grow]="segment.value"
@@ -23,6 +23,13 @@
 <div class="key">
   @for (segment of segments(); track segment.label) {
     <span
+      [appMark]="segment"
+      [passive]="true"
+      [index]="$index"
+      [attr.aria-label]="segment.name"
+      (focus)="active.set(segment.label)"
+      (blur)="active.set(null)"
+      (keydown.escape)="active.set(null)"
       ><i [style.background]="segment.color"></i>{{ segment.label }}
       <b>{{ segment.value.toLocaleString('en-US') }}</b></span
     >

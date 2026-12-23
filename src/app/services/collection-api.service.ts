@@ -219,6 +219,23 @@ export class CollectionApiService {
     );
   }
 
+  hasActiveFilters(id: string): boolean {
+    const q = this.queries.get(id);
+    return !!(
+      q.colors?.length ||
+      q.types?.length ||
+      q.rarities?.length ||
+      q.cmc ||
+      q.set ||
+      q.finish ||
+      q.query ||
+      q.location ||
+      q.tag ||
+      q.language ||
+      q.condition ||
+      q.duplicatesOnly
+    );
+  }
   getCollection(id: string): Observable<CollectionDetailDto> {
     return this.queryCollection(id, this.queries.get(id));
   }

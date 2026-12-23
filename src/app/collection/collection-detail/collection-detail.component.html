@@ -109,6 +109,13 @@
       "
       [collectionId]="col.kind === 'wishlist' ? null : col.id"
       [summary]="col.pageData?.insights ?? null"
+      [actions]="swapMode ? undefined : chartActions"
+      [count]="paging.pending ? undefined : col.pageData?.matchingCopies"
+      [rows]="col.pageData?.total"
+      [lookup]="lookup"
+      [failed]="paging.failed"
+      (retry)="paging.retry()"
+      (showCards)="showCards()"
     />
   </ng-container>
 
@@ -116,6 +123,8 @@
   <div class="detail-body">
     <!-- Card grid area -->
     <div
+      #results
+      tabindex="-1"
       class="grid-area"
       (focusin)="revealSelection($event)"
       [class.is-panel-open]="showSearchPanel"

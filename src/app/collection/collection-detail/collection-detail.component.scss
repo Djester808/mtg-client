@@ -24,6 +24,15 @@
   }
 }
 
+// Keep the same scroll range when Clear removes the strip above the cards.
+.detail-shell:has(> app-collection-insights) > .detail-body {
+  min-height: calc(100% - var(--strip-height, 0px));
+  @include short-landscape {
+    height: calc(100dvh - var(--nav-top) - var(--strip-height, 0px));
+    min-height: 0;
+  }
+}
+
 @include detail-bg(rgba(184, 0, 224, 0.08));
 
 // Keep the decorative glow out of the shell's scrollable area on focus changes.

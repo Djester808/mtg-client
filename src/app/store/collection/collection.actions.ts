@@ -32,6 +32,7 @@ export const CollectionActions = createActionGroup({
 
     // Load one
     'Load Collection': props<{ id: string }>(),
+    'Leave Collection': props<{ id: string }>(),
     'Load Collection Success': props<{ collection: CollectionDetailDto }>(),
     'Load Collection Failure': props<LoadFailure & { id: string }>(),
 
