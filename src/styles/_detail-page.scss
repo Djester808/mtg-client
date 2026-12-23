@@ -458,7 +458,7 @@ $text-body: 15px;
 
   .zoom-label {
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.08em;
     color: var(--text-secondary);
@@ -468,7 +468,7 @@ $text-body: 15px;
   }
 }
 
-// Cover thumbnail block (label above a clickable image). The deck and collection pages
+// Cover thumbnail block (a clickable image). The deck and collection pages
 // had separate copies of this; the only real difference was the accent colour.
 @mixin cover-block($prefix, $accent, $wash) {
   .#{$prefix}-cover-group {
@@ -476,16 +476,6 @@ $text-body: 15px;
     flex-direction: column;
     align-items: center;
     flex-shrink: 0;
-  }
-
-  .#{$prefix}-section-label {
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    padding: 0 0 5px;
   }
 
   .#{$prefix}-cover {

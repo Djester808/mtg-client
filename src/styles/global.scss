@@ -1242,11 +1242,6 @@ body.is-dragging-card * {
     }
   }
 
-  .cgf-clusters .cgf-label {
-    font-size: calc(8px * var(--text-scale, 1));
-    letter-spacing: 0.1em;
-  }
-
   .cgf-clusters .cgf-group {
     gap: 6px;
   }
@@ -1275,12 +1270,17 @@ body.is-dragging-card * {
 
 .cgf-label {
   font-family: var(--font-display);
-  font-size: calc(10.5px * var(--text-scale, 1));
+  font-size: calc(12px * var(--text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-dim);
   white-space: nowrap;
+
+  @include upto($bp-phone) {
+    text-transform: none;
+    letter-spacing: normal;
+  }
 }
 
 // A pill of segmented controls, and the buttons in it. Both pages project one of these
@@ -1406,7 +1406,7 @@ app-select-menu.sort-select-menu {
     background: none;
     border: none;
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -4450,7 +4450,7 @@ app-deck-detail {
     align-items: center;
     justify-content: center;
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.08em;
     color: var(--text-secondary);
@@ -5163,15 +5163,6 @@ app-deck-detail {
     color: #fff;
   }
 
-  .cover-edit-label {
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.85);
-  }
-
   // ============================================================
   // Modal quantity controls
   // ============================================================
@@ -5669,16 +5660,6 @@ app-deck-detail {
     text-overflow: ellipsis;
   }
 
-  .cp-type {
-    font-family: var(--font-body);
-    font-size: calc(11px * var(--text-scale, 1));
-    color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-top: -4px;
-  }
-
   .cp-identity-row {
     display: flex;
     align-items: center;
@@ -5744,16 +5725,6 @@ app-deck-detail {
       background: var(--border-subtle);
       border-radius: 2px;
     }
-  }
-
-  .cp-picker-header {
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    padding: 10px 14px 6px;
   }
 
   .cp-picker-empty {
@@ -6299,20 +6270,6 @@ app-deck-detail {
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-
-  .bip-close {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: calc(11px * var(--text-scale, 1));
-    padding: 2px 4px;
-    border-radius: 4px;
-    &:hover {
-      color: var(--text-primary);
-      background: rgba(255, 255, 255, 0.06);
-    }
   }
 
   .bip-note {
@@ -6875,12 +6832,6 @@ app-collection-detail .card-tile {
 // with those components.
 @include upto($bp-phone) {
   // Chips and pips at a size a thumb can hit — the one change every bar genuinely needs.
-  .filter-pill {
-    min-height: 24px;
-    padding: 3px 8px;
-    font-size: calc(8px * var(--text-scale, 1));
-  }
-
   // The search panel's filters, compressed to five rows. The template's three
   // .filter-row wrappers dissolve (display: contents) so every cluster shares one wrap
   // flow, and `order` seats them: colours and rarities on one line, the nine type chips

@@ -5,6 +5,7 @@ import deck from './fixtures/deck-detail.json';
 import { ROUTES, type SnapshotRoute } from './routes';
 import { FORUM_POST } from './support/forum-post';
 import {
+  capture,
   COMMANDER_ROUTE,
   DIALOG_NAMES,
   dialogScreen,
@@ -56,8 +57,16 @@ interface Screen {
   dialog?: DialogName;
   panel?: { trigger: string; scope: string };
 }
+const gridPanel = { trigger: '.cgf-menu-btn', scope: '.cgf-clusters' };
 const screens: Screen[] = [
   ...routes.map((route) => ({ id: route.id, route })),
+  ...routes
+    .filter((r) => r.id === 'deck-detail' || r.id === 'forum-post')
+    .map((route) => ({
+      id: route.id === 'deck-detail' ? 'deck filters' : 'shared deck filters',
+      route,
+      panel: gridPanel,
+    })),
   { id: 'binder' },
   { id: 'Insights', panel: { trigger: '.insights-btn', scope: '.collection-insights' } },
   { id: 'Add cards', panel: { trigger: '.add-btn', scope: 'app-card-search-panel.is-open' } },
@@ -70,6 +79,8 @@ const sizes: Record<string, Size> = { 'se-375': '375', 'desktop-1280': '1280' };
 function minimums(size: Size): Record<string, [minText: number, minControls: number]> {
   const phone = size === '375';
   return {
+    'deck filters': [6, 6],
+    'shared deck filters': [6, 6],
     home: phone ? [10, 8] : [29, 32],
     login: [9, 4],
     register: [15, 6],
@@ -271,7 +282,7 @@ test.describe('main screen sweep', () => {
       const scope = panel?.scope ?? (dialog ? '[data-sweep-dialog]' : 'body');
       await fonts(page, 'dejavu');
       if (route) await routeFixtures(page);
-      await sweepFixtures(page, id);
+      await sweepFixtures(page, route?.id ?? id);
       const open = async () => {
         // Build in the View sheet persists a different landing layout. A replay
         // needs the same empty store as the first visit (signIn seeds it again).
@@ -300,6 +311,30 @@ test.describe('main screen sweep', () => {
         await settle(page);
       };
       await open();
+      if (panel === gridPanel) {
+        const labels = page.locator(scope + ' .cgf-label:visible');
+        await capture(page, id);
+        await expect(labels.first()).toHaveText('Group by');
+        for (const target of ['.zoom-label', '.sort-select-menu .asm-label']) {
+          await expect(page.locator(scope + ' ' + target)).toHaveCSS('font-size', '12px');
+        }
+        const styles = await labels.evaluateAll((nodes) =>
+          nodes.map((n) => {
+            const s = getComputedStyle(n);
+            return [s.fontSize, s.textTransform, s.letterSpacing];
+          }),
+        );
+        for (const [font, transform, spacing] of styles) {
+          expect(font).toBe('12px');
+          if (size === '375') expect([transform, spacing]).toEqual(['none', 'normal']);
+        }
+        // DejaVu content heights before #826. Allow the larger labels, less than one extra row.
+        const previous =
+          route?.id === 'deck-detail' ? { 375: 357, 1280: 406 } : { 375: 272, 1280: 243 };
+        expect(await page.locator(scope).evaluate((n) => n.scrollHeight)).toBeLessThanOrEqual(
+          previous[size] + 12,
+        );
+      }
       const { cut, overlap } = await findTextLayout(page, scope, rails);
       const found = [
         ...findings('small', await findSmallText(page, scope)),

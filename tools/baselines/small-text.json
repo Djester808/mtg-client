@@ -1,0 +1,256 @@
+{
+  "src/app/commanders/commander-charts/commander-charts.component.scss": {
+    "font-size: 0.7rem": {
+      "count": 1,
+      "reason": "Commander charts styling reserved for its open PR."
+    }
+  },
+  "src/app/commanders/commander-list/commander-list.component.scss": {
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Commander list styling reserved for its open PR."
+    }
+  },
+  "src/app/community/user-profile/user-profile.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "User profile styling reserved for its open PR."
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 5,
+      "reason": "User profile styling reserved for its open PR."
+    }
+  },
+  "src/app/components/card-modal/card-modal.component.scss": {
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Card modal sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/card-prices-panel/card-prices-panel.component.scss": {
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Card prices panel sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Card prices panel sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/card-side-list/card-side-list.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Card side list sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Card side list sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/collection-picker-dialog/collection-picker-dialog.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Collection picker dialog sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Collection picker dialog sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/deck-refine-panel/deck-refine-panel.component.scss": {
+    "font-size: calc(11.5px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Deck refine panel sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Deck refine panel sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Deck refine panel sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/filter-chips/filter-chips.component.scss": {
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Filter chips styling reserved for its open PR."
+    },
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 4,
+      "reason": "Filter chips styling reserved for its open PR."
+    }
+  },
+  "src/app/components/keyword-sheet/keyword-sheet.component.scss": {
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Keyword sheet sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Keyword sheet sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/location-select/location-select.component.scss": {
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Location select sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/mana-suggest-panel/mana-suggest-panel.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 4,
+      "reason": "Mana suggest panel sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 4,
+      "reason": "Mana suggest panel sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/report-dialog/report-dialog.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Report dialog sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/rule-block/rule-block.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Rule block sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Rule block sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/search-input/search-input.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Search input sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/components/select-menu/select-menu.component.ts": {
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Select menu sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/deck/ai-deck-builder/ai-deck-builder.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 9,
+      "reason": "Ai deck builder sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Ai deck builder sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/deck/deck-list/deck-list.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Deck list sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/forum/forum-detail/forum-detail.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Forum detail sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Forum detail sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Forum detail sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/home/home.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 7,
+      "reason": "Home styling reserved for its open PR."
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 9,
+      "reason": "Home styling reserved for its open PR."
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Home styling reserved for its open PR."
+    }
+  },
+  "src/app/kb/kb.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 3,
+      "reason": "Kb sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Kb sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Kb sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Kb sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/profile/profile-edit/profile-edit.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Profile edit sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/tools/life-counter/background-picker/background-picker.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Background picker sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Background picker sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/tools/life-counter/life-counter.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Life counter sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/app/tools/life-counter/seat-sheet/seat-sheet.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 3,
+      "reason": "Seat sheet sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Seat sheet sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "Seat sheet sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/styles/_detail-page.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "Deck, collection, life counter sizing deferred beyond the grid labels in #826."
+    }
+  },
+  "src/styles/global.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 23,
+      "reason": "Select menus, Card tiles, Collection detail, Add cards, Deck detail sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 22,
+      "reason": "Card tiles, Deck and shared deck, Add cards, Deck detail, Rarity filters sizing deferred beyond the grid labels in #826."
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 7,
+      "reason": "Deck and shared deck, Add cards, Deck detail sizing deferred beyond the grid labels in #826."
+    }
+  }
+}

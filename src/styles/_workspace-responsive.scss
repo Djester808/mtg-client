@@ -526,6 +526,18 @@
           flex-wrap: wrap;
           justify-content: flex-end;
         }
+        // At large type a single tag can be wider than the space beside Publish.
+        @include upto($bp-phone) {
+          html[data-large-text] &:has(.deck-tag) {
+            .header-labeled-group:has(.deck-tag-input),
+            .header-actions {
+              grid-column: 1 / -1;
+            }
+            .header-actions {
+              grid-row: 4;
+            }
+          }
+        }
         .header-actions > * {
           @include ctl-caption;
           min-height: var(--ctl-h);
