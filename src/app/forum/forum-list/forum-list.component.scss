@@ -1,5 +1,6 @@
 // Three levels to src/ — this component sits at app/forum/forum-list/.
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as controls;
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/layers';
 @use '../../../styles/detail-page' as *;
@@ -290,6 +291,7 @@
 .ff-sort-group {
   flex-wrap: wrap;
   display: flex;
+  justify-content: center;
   align-items: center;
   gap: 3px;
   background: rgba(255, 255, 255, 0.03);
@@ -319,6 +321,7 @@
   &.is-active {
     background: var(--accent-tint);
     color: var(--accent-text);
+    @include controls.ctl-chosen-forced;
   }
 }
 
@@ -546,6 +549,7 @@
     color: var(--accent-text);
     border-color: rgba(184, 0, 224, 0.4);
     background: rgba(184, 0, 224, 0.08);
+    @include controls.ctl-chosen-forced;
   }
 
   &:not(.is-active):hover {

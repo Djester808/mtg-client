@@ -104,7 +104,8 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
     const pills = page.locator(selector);
     await expect(pills.first()).toBeVisible();
     for (const pill of await pills.all()) {
-      await pill.scrollIntoViewIfNeeded();
+      // The hit area extends beyond the border box that scrollIntoViewIfNeeded checks.
+      await pill.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
       const result = await pill.evaluate((el, h) => {
         const r = el.getBoundingClientRect();
         const y = r.top + r.height / 2;
@@ -163,16 +164,6 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
     expect.soft(view.center).toBe(sort.center);
     expect.soft(sort.center).toBeGreaterThan(search.center);
   }
-  const gaps = await page.locator('.ff-sort-btn').evaluateAll((nodes) => {
-    const labels = nodes.map((n) => {
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      return range.getBoundingClientRect();
-    });
-    return labels.slice(1).map((r, i) => r.left - labels[i].right);
-  });
-
-  expect.soft(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
   const measure = async (selector: string) => {
     const elements = page.locator(selector);
     await expect(elements.first()).toBeVisible();
@@ -188,9 +179,10 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
     expect.soft(ratio, selector).toBeGreaterThanOrEqual(4.5);
     return ratio;
   };
-  expect
-    .soft(await measure('.ff-sort-btn.is-active'))
-    .toBeGreaterThan(await measure('.ff-sort-btn:not(.is-active)'));
+  const active = await measure('.ff-sort-btn.is-active');
+  const resting = await measure('.ff-sort-btn:not(.is-active)');
+  const forced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
+  if (!forced) expect.soft(active).toBeGreaterThan(resting);
   await page.locator('.ff-chip').first().click();
   await page.mouse.move(0, 0);
   await capture(page, 'forum-filter-options', page.locator('.forum-filters'));
@@ -211,11 +203,49 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
   expect
     .soft((await page.locator('.ff-formats').boundingBox())!.height)
     .toBeLessThanOrEqual(3 * height + 10);
-  const sortRows = await page
-    .locator('.ff-sort-btn')
-    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
-  expect(sortRows).toHaveLength(3);
-  expect.soft(new Set(sortRows).size).toBe(1);
+  if (forced) {
+    const highlight = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.cssText =
+        'background: Highlight; color: HighlightText; forced-color-adjust: none';
+      document.body.append(probe);
+      const { backgroundColor, color } = getComputedStyle(probe);
+      probe.remove();
+      return { backgroundColor, color };
+    });
+    for (const selector of ['.ff-sort-btn', '.ff-chip', '.ff-view-btn']) {
+      const chosen = ':is(.is-active, [aria-pressed="true"])';
+      const selected = page.locator(selector + chosen);
+      const paint = await selected.evaluate((el) => {
+        const { backgroundColor, color } = getComputedStyle(el);
+        return { backgroundColor, color };
+      });
+      expect.soft(paint, selector).toEqual(highlight);
+      const others = await page
+        .locator(selector + ':not(' + chosen + ')')
+        .evaluateAll((nodes) => nodes.map((el) => getComputedStyle(el).backgroundColor));
+      expect(others.length).toBeGreaterThan(0);
+      expect.soft(others, selector).not.toContain(paint.backgroundColor);
+    }
+  }
+  const labels = await page.locator('.ff-sort-btn').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const { left, right, top, bottom } = range.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }),
+  );
+  expect(labels).toHaveLength(3);
+  for (const [i, label] of labels.slice(1).entries()) {
+    const prev = labels[i];
+    const gap = label.top === prev.top ? label.left - prev.right : label.top - prev.bottom;
+    expect.soft(gap).toBeGreaterThanOrEqual(8);
+  }
+  if (labels[2].top > labels[1].top) {
+    const group = (await page.locator('.ff-sort-group').boundingBox())!;
+    expect.soft((labels[2].left + labels[2].right) / 2).toBeCloseTo(group.x + group.width / 2, 0);
+  }
   await measure('.ff-clear');
   await page.locator('.ff-clear').click();
   await page.getByTitle('List view').click();
