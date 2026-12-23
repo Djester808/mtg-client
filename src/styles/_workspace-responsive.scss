@@ -548,11 +548,29 @@
           max-height: calc(100dvh - var(--nav-top));
           overflow-y: auto;
           overscroll-behavior: contain;
+          // Opaque, so cards cannot show through the header that stays over them.
+          background: var(--bg-surface);
+          padding-top: 0;
+          @include safe-area-padding(right left, $gap: 20px);
+          @include safe-area-padding(bottom, $gap: 14px);
         }
         // Title and Close share the first line, so large text cannot push Close off the sheet.
         .vp-header {
+          position: sticky;
+          top: 0;
+          z-index: layers.local(1);
           flex-wrap: wrap;
           row-gap: 4px;
+          margin-bottom: 0;
+          padding-block: 12px;
+          background: inherit;
+        }
+        .vp-close,
+        .vp-remove-btn {
+          min-height: $tap-min;
+        }
+        .vp-close {
+          min-width: $tap-min;
         }
         .vp-title {
           flex: 1;
@@ -857,6 +875,9 @@
       &:has(.deck-tag-input):not(:has(.deck-tag)) {
         --rename-overhang: calc(var(--ctl-h) - 32px);
         .rename-btn {
+          // Over the tags row, which comes later and would take the overhanging edge.
+          position: relative;
+          z-index: layers.local(1);
           margin-left: auto;
           margin-bottom: calc(-1 * var(--rename-overhang));
         }

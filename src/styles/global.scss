@@ -3387,8 +3387,12 @@ app-deck-detail {
       transition: border-color 0.15s;
     }
 
+    // Solid and twice as thick, so focus still shows where forced colours flatten the hue.
     &:focus-within::before {
-      border-color: var(--gold-dim);
+      border: 2px solid var(--focus);
+      @media (forced-colors: active) {
+        border-color: Highlight;
+      }
     }
   }
 

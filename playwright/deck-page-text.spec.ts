@@ -14,7 +14,7 @@ import {
   settle,
   ctlHeight,
 } from './support/kit';
-import type { Locator, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 
 async function intact(loc: Locator, wholeLine = false) {
   await expect(loc.first()).toBeVisible();
@@ -669,4 +669,110 @@ test('violation panel fits 320 px at large text', async ({ page, context }) => {
   await expect.soft(close).toBeInViewport({ ratio: 1, timeout: 300 });
   await intact(panel.locator('.vp-title,.vp-card-name,.vp-card-type'));
   await fits(panel);
+});
+
+async function openViolations(page: Page, context: BrowserContext, offenders = 1, cardName = '') {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await deckViolations(page, [], { offenders, cardName });
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.cp-check.clickable',
+    signedIn: true,
+  });
+}
+
+/** True when the point `at` of the way down the element (0 top, 1 bottom) hits the element. */
+function hits(loc: Locator, at: number) {
+  return loc.evaluate((n, f) => {
+    const b = n.getBoundingClientRect();
+    const y = b.top + 0.5 + f * (b.height - 1);
+    return n.contains(document.elementFromPoint(b.x + b.width / 2, y));
+  }, at);
+}
+
+test('landscape rail: the pencil and the tag field keep their own areas', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await openViolations(page, context);
+  for (const target of ['.rename-btn', 'input.deck-tag-input'])
+    for (const at of [0, 0.5, 1])
+      expect.soft(await hits(page.locator(target), at), target + ' at ' + at).toBe(true);
+});
+
+test('violation sheet keeps off the safe areas', async ({ page, context }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await openViolations(page, context);
+  await page.locator('.vbar-checks button[data-check=singleton]').click();
+  const panel = page.locator('.violation-panel');
+  const padding = () =>
+    panel.evaluate((n) => {
+      const s = getComputedStyle(n);
+      return [s.paddingLeft, s.paddingRight, s.paddingBottom];
+    });
+  expect.soft(await padding()).toEqual(['20px', '20px', '14px']);
+  await page.evaluate(() => {
+    for (const [edge, value] of [
+      ['left', '44px'],
+      ['right', '30px'],
+      ['bottom', '21px'],
+    ])
+      document.documentElement.style.setProperty('--safe-' + edge, value);
+  });
+  expect.soft(await padding()).toEqual(['64px', '50px', '35px']);
+});
+
+test('violation sheet has full tap targets and a header that stays', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  await openViolations(page, context, 9, 'Asmoranomardicadaistinaculdacar the Magnificent');
+  await page.locator('.vbar-checks button[data-check=singleton]').click();
+  const panel = page.locator('.violation-panel');
+  const close = panel.locator('.vp-close');
+  const remove = panel.locator('.vp-remove-btn');
+  await expect(remove).toHaveCount(9);
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await settle(page);
+    await panel.evaluate((n) => (n.scrollTop = 0));
+    for (const button of [close, remove.first()]) {
+      await button.evaluate((n) => n.scrollIntoView({ block: 'end', behavior: 'instant' }));
+      const box = (await button.boundingBox())!;
+      expect.soft(box.height).toBeGreaterThanOrEqual(44);
+      for (const at of [0, 1]) expect.soft(await hits(button, at), scale + ' at ' + at).toBe(true);
+    }
+  }
+  await panel.evaluate((n) => (n.scrollTop = (n.scrollHeight - n.clientHeight) / 2));
+  await settle(page);
+  expect(await panel.evaluate((n) => n.scrollTop)).toBeGreaterThan(20);
+  await capture(page, 'sheet-long-scrolled-320-2');
+  const header = (await panel.locator('.vp-header').boundingBox())!;
+  const sheet = (await panel.boundingBox())!;
+  // Under the sheet's 2 px accent edge.
+  expect.soft(Math.round(header.y - sheet.y)).toBe(2);
+  for (const at of [0, 0.5, 1]) expect.soft(await hits(close, at), 'close at ' + at).toBe(true);
+  expect
+    .soft(
+      await panel
+        .locator('.vp-header')
+        .evaluate((n) => getComputedStyle(n).backgroundColor.startsWith('rgb(')),
+    )
+    .toBe(true);
+});
+
+test('focused tag field shows a solid ring', async ({ page, context }) => {
+  await openViolations(page, context);
+  const input = page.locator('input.deck-tag-input');
+  const ring = () =>
+    input.evaluate((n) => {
+      const s = getComputedStyle(n.parentElement!, '::before');
+      return [s.borderTopStyle, s.borderTopWidth];
+    });
+  expect(await ring()).toEqual(['dashed', '1px']);
+  await input.focus();
+  await settle(page);
+  await capture(page, 'tag-focused', page.locator('.detail-header'));
+  expect(await ring()).toEqual(['solid', '2px']);
 });
