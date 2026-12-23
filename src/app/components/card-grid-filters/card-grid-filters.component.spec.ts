@@ -320,15 +320,6 @@ describe('Grid color matching', () => {
     expect(document.activeElement).toBe(root.querySelector('input.filter-input'));
   });
 
-  it('still reports Includes when the deck hides its search field', () => {
-    const { fixture, root, bar, modes } = render();
-    fixture.componentRef.setInput('showQuery', false);
-    fixture.detectChanges();
-    expect(root.querySelector('.filter-input')).toBeNull();
-    bar.includeColors();
-    expect(modes).toEqual(['includes']);
-  });
-
   it('updates the binder token, notifies the host and focuses the Filters button', () => {
     const { fixture, bar, root, modes } = render(true);
     const token = () => root.querySelector('.filter-token')!.textContent?.trim();

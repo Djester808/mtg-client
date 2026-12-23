@@ -227,7 +227,7 @@
       "reason": "todo #826"
     },
     "font-size: calc(9px * var(--text-scale, 1))": {
-      "count": 7,
+      "count": 6,
       "reason": "todo #826"
     }
   }

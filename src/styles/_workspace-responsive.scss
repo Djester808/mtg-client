@@ -1123,6 +1123,12 @@
     }
     .filter-bar {
       padding-block: 8px 12px;
+
+      // The menu can cross into the board row's column. Raise its stacking context
+      // above the switch and tools, keeping the picker popups above both.
+      &:has(.cgf-clusters.is-open) {
+        z-index: layers.$z-filter-panel + 1;
+      }
     }
     .free-toolbar {
       margin: 0;
@@ -1146,12 +1152,6 @@
   app-deck-detail .groups-area.is-free {
     // A landscape header rail can leave less space than a portrait phone.
     @container (max-width: #{$bp-phone}) {
-      .filter-bar.without-query .cgf-row {
-        flex-wrap: wrap;
-      }
-      .filter-bar.without-query .cgf-clusters .cgf-left {
-        flex-basis: 100%;
-      }
       .cgf-clusters .cgf-group,
       .layout-line {
         max-width: 100%;
