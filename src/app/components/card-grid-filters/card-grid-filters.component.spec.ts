@@ -498,12 +498,42 @@ describe('The bar watching its own height and the screen', () => {
     expect(bar.el.classList).not.toContain('cgf-unpinned');
   });
 
+  it('repositions the open menu up to the last pixel before inline controls', async () => {
+    await mount(600, 100);
+    const box = spyOn(bar.el, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 0, 600, 100));
+    bar.c.toggleMenu(new MouseEvent('click'));
+    expect(bar.c.menuOpensUp).toBeFalse();
+    box.and.returnValue(new DOMRect(0, window.innerHeight - 100, 1439, 100));
+    bar.el.style.width = '1439px';
+    await frames();
+    expect(bar.c.menuOpen).toBeTrue();
+    expect(bar.c.menuOpensUp).toBeTrue();
+  });
+
+  it('releases the lifted menu on toggle, Escape and outside click', async () => {
+    await mount(600, 100);
+    for (const close of [
+      () => bar.c.toggleMenu(new MouseEvent('click')),
+      () => bar.c.onEscape(new Event('keydown')),
+      () => bar.c.onDocClick(new MouseEvent('click')),
+    ]) {
+      bar.c.menuOpen = true;
+      bar.el.classList.add('cgf-overlay');
+      bar.el.style.setProperty('--cgf-overlay-bottom', '68px');
+      close();
+      expect(bar.c.menuOpen).toBeFalse();
+      expect(bar.el.classList).not.toContain('cgf-overlay');
+      expect(bar.el.style.getPropertyValue('--cgf-overlay-bottom')).toBe('');
+    }
+  });
   it('closes an open controls menu once the bar is wide enough to lay the controls out', async () => {
     await mount(600, 100);
     bar.c.toggleMenu(new MouseEvent('click'));
+    bar.el.classList.add('cgf-overlay');
     bar.el.style.width = '1440px';
     await frames();
     expect(bar.c.menuOpen).toBeFalse();
+    expect(bar.el.classList).not.toContain('cgf-overlay');
   });
 
   it('keeps the menu open when only the screen grows wide, not the bar', async () => {

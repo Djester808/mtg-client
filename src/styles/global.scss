@@ -5217,7 +5217,7 @@ app-deck-detail {
     border-radius: 8px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7);
     min-width: 150px;
-    max-height: min(320px, 50dvh);
+    max-height: min(470px, calc(100dvh - 130px));
     overflow-y: auto;
     z-index: layers.$z-popover;
     animation: menu-in 0.1s ease;
@@ -5460,6 +5460,7 @@ app-deck-detail {
 
   // Sits at the right edge of the validation chips row.
   .vbar-add-btn {
+    min-height: var(--ctl-h);
     column-gap: var(--ctl-icon-gap);
     padding: 7px 14px;
     margin-left: auto;
@@ -5860,18 +5861,42 @@ app-deck-detail {
     align-items: center;
   }
 
-  .cp-check {
+  .vbar-checks {
+    gap: 16px 4px;
+    // Anchor the extended hit area outside the button's scroll box.
+    .check-slot {
+      display: grid;
+      position: relative;
+      min-width: 0;
+      .cp-check {
+        position: static;
+        &::before {
+          inset: calc((28px - var(--ctl-h)) / 2) 0;
+        }
+      }
+    }
+    .check-short {
+      display: none;
+    }
+  }
+
+  .vbar-checks .cp-check {
     display: flex;
     align-items: center;
     @include ctl-caption;
     line-height: 1.1;
     justify-content: center;
-    min-height: var(--ctl-h);
-    gap: 2px;
-    padding: 0 4px;
+    min-height: 28px;
+    gap: 4px;
+    padding: 0 8px;
+    position: relative;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: calc((28px - var(--ctl-h)) / 2 - 1px) -1px;
+    }
     border-radius: var(--ctl-radius);
     border: 1px solid transparent;
-    overflow-wrap: anywhere;
 
     &.ok {
       color: #4ade80;
@@ -6212,7 +6237,7 @@ app-deck-detail {
     }
   }
 
-  .cp-check.clickable {
+  .vbar-checks .cp-check.clickable {
     cursor: pointer;
     // A check that opens its violation list is a <button> (MtgEngine#243); these keep it
     // drawn exactly like the passing checks beside it, which are text.
@@ -6225,7 +6250,7 @@ app-deck-detail {
   }
 
   @include can-hover {
-    .cp-check.clickable:hover:not([aria-expanded='true']) {
+    .vbar-checks .cp-check.clickable:hover:not([aria-expanded='true']) {
       background: var(--ctl-hover);
       border-color: var(--check-ink);
     }

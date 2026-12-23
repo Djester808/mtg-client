@@ -223,6 +223,9 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
         place.overlay ? viewport - box.top + 8 + 'px' : null,
       );
       this.host.nativeElement.style.setProperty('--cgf-menu-room', place.height + 'px');
+    } else {
+      this.host.nativeElement.classList.remove('cgf-overlay');
+      this.host.nativeElement.style.removeProperty('--cgf-overlay-bottom');
     }
     this.cdr.markForCheck();
   }
@@ -265,10 +268,10 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
           !barPins(bar.offsetHeight, root.getBoundingClientRect().height),
         );
         const width = entries.find((e) => e.target === bar)?.contentRect.width ?? 0;
-        if (this.menuOpen && width >= CardGridFiltersComponent.WIDE_AT) {
+        if (this.menuOpen) {
           this.zone.run(() => {
-            this.menuOpen = false;
-            this.cdr.markForCheck();
+            if (width >= CardGridFiltersComponent.WIDE_AT) this.menuOpen = false;
+            this.placeMenu();
           });
         }
       });
@@ -285,7 +288,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   onDocClick(e: MouseEvent): void {
     if (this.menuOpen && !this.host.nativeElement.contains(e.target as Node)) {
       this.menuOpen = false;
-      this.cdr.markForCheck();
+      this.placeMenu();
     }
   }
 
@@ -293,7 +296,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   onEscape(event: Event): void {
     if (this.menuOpen && !event.defaultPrevented && !SelectMenuComponent.isAnyOpen()) {
       this.menuOpen = false;
-      this.cdr.markForCheck();
+      this.placeMenu();
     }
   }
 

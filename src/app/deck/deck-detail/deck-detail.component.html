@@ -308,6 +308,8 @@
         >
           <span
             class="cp-check"
+            role="group"
+            [attr.aria-label]="'Card count ' + totalCount(deck) + ' of 100'"
             [class.ok]="totalCount(deck) === 100"
             [class.bad]="totalCount(deck) !== 100"
           >
@@ -318,7 +320,10 @@
                 [class.bi-x-lg]="totalCount(deck) !== 100"
               ></i
             ></span>
-            Card Count {{ totalCount(deck) }}/100
+            <span
+              ><span class="check-long">Card Count</span><span class="check-short">Cards</span>
+              {{ totalCount(deck) }}/100</span
+            >
           </span>
           <!-- The server judges the designation (CR 903.3, 702.124): missing, not in the
                main deck, ineligible, or a pair whose partner abilities do not match. The
@@ -340,7 +345,7 @@
           </span>
           <!-- A check with violations opens their list, so it is a button (MtgEngine#243);
                a passing check opens nothing and stays text. -->
-          <ng-container *ngFor="let check of violationChecks(deck); trackBy: trackCheck">
+          <span class="check-slot" *ngFor="let check of violationChecks(deck); trackBy: trackCheck">
             <button
               *ngIf="check.count > 0; else passingCheck"
               type="button"
@@ -364,7 +369,7 @@
                 {{ check.label }}
               </span>
             </ng-template>
-          </ng-container>
+          </span>
           <span
             class="cp-check info-gc"
             *ngIf="gameChangerCards(deck).length > 0"
