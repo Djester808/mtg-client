@@ -111,10 +111,18 @@ button {
     flex-basis: max(280px, 22%);
   }
 }
+// A long list of card names can make the row very tall. Only cap the vertical plot:
+// the horizontal fallback needs a row for every month.
+app-stats-chart.added ::ng-deep .columns {
+  max-height: 320px;
+}
 // With prices hidden, Cards added gets the whole row. Measure the chart itself.
 @container sc-chart (min-width: 960px) {
-  .hidden-value ~ article app-stats-chart.added ::ng-deep .sc-vbar-col {
-    max-width: 180px;
+  .hidden-value ~ article app-stats-chart.added ::ng-deep .columns {
+    justify-content: space-around;
+    .sc-vbar-col {
+      max-width: 100px;
+    }
   }
 }
 @container (min-width: 960px) {

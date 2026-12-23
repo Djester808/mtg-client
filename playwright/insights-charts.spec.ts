@@ -78,8 +78,15 @@ function sections(n: number, copies: number) {
       title: 'Movers since added',
       money: true,
       points: [],
-      gains: [point(spaced, 28.4), point(unbroken, 9.6), point('Doubling Season', 4.1)],
-      losses: [point('Dockside Extortionist', -17.8), point('Cyclonic Rift', -3.3)],
+      gains: [
+        { ...point(spaced, 28.4), copies: 2 },
+        point(unbroken, 9.6),
+        point('Doubling Season', 4.1),
+      ],
+      losses: [
+        { ...point('Dockside Extortionist', -17.8), copies: 1 },
+        point('Cyclonic Rift', -3.3),
+      ],
     },
     { ...identity, buckets: identity.points },
     { ...split('Mana curve', '1', '0'), lands: 1 },
@@ -437,6 +444,59 @@ test('hover stays beside the first, middle and last mark inside its card', async
   });
 });
 
+test('the range has an inset selection that follows keyboard focus', async ({ page }, info) => {
+  await open(page);
+  const group = page.getByRole('radiogroup', { name: 'Value history range' });
+  const selected = group.getByRole('radio', { checked: true });
+  const off = group.getByRole('radio', { name: '30 days' });
+  const height = ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width);
+  const forced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
+  await page.mouse.move(0, 0);
+  await capture(page, 'range-rest', group);
+  const ink = (item: Locator) => item.evaluate((el) => getComputedStyle(el).color);
+  const idle = await ink(off);
+  if (
+    !forced &&
+    (await page.evaluate(() => matchMedia('(hover:hover) and (pointer:fine)').matches))
+  ) {
+    await off.hover();
+    await settleLayout(page);
+    await expect(off).toHaveCSS('color', await ink(page.locator(scope + ' h3').first()));
+    expect(await ink(off)).not.toBe(idle);
+    await capture(page, 'range-hover', group);
+    await page.mouse.move(0, 0);
+  }
+  await selected.focus();
+  const thumb = group.locator('.ctl-seg-thumb');
+  for (const name of ['90 days', '1 year', '30 days']) {
+    if (name !== '90 days') await page.keyboard.press('ArrowRight');
+    await settleLayout(page);
+    await expect(selected).toHaveAccessibleName(name);
+    await expect(selected).toBeFocused();
+    if (name !== '90 days') await expect(selected).toHaveCSS('outline-style', 'solid');
+    await expect(selected).toHaveCSS('padding-inline-start', '12px');
+    await expect(selected).toHaveCSS('height', height + 'px');
+    await expect(thumb).toHaveCSS('border-radius', '6px');
+    const mark = (await thumb.boundingBox())!;
+    const button = (await selected.boundingBox())!;
+    expect(mark.x).toBeCloseTo(button.x, 1);
+    expect(mark.width).toBeCloseTo(button.width, 1);
+    expect(mark.y - button.y).toBeCloseTo(3, 1);
+    expect(mark.height).toBe(height - 6);
+    const fill = await thumb.evaluate((el) => getComputedStyle(el).backgroundColor);
+    if (forced) {
+      await expect(thumb).toHaveCSS('border-width', '2px');
+      await expect(thumb).toHaveCSS('border-color', await ink(selected));
+    } else {
+      expect(fill).toBe('rgb(184, 0, 224)');
+      expect(await ink(selected)).toBe('rgb(255, 255, 255)');
+    }
+    expect(fill).not.toBe(await ink(selected));
+    await noHorizontalScroll(page, name);
+    await capture(page, 'range-' + name, group.locator('..'));
+  }
+});
+
 test('the range and table stay together, amounts stay whole and chart columns line up', async ({
   page,
 }, info) => {
@@ -485,6 +545,58 @@ test('the range and table stay together, amounts stay whole and chart columns li
   });
 });
 
+test('double text keeps range labels on one line beside a usable table button', async ({
+  page,
+}, info) => {
+  await fonts(page, 'dejavu');
+  await open(page, 6, 5, 9, undefined, {
+    singleDay: 0.73,
+    summary: [{ title: 'Rarity', points: [point('uncommon', 5)] }],
+  });
+  const chart = page.locator(scope + ' app-collection-value-chart');
+  const table = chart.getByRole('button', { name: 'Show as table' });
+  await sweep(page, {
+    widths: [320, 375],
+    scales: [2],
+    each: async ({ width, where }) => {
+      await capture(page, 'value-controls-' + where, chart.locator('.value-controls'));
+      const radios = chart.getByRole('radio');
+      await expect(radios).toHaveText(['30D', '90D', '1Y']);
+      const lines = await radios.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const text = document.createRange();
+          text.selectNodeContents(button);
+          return text.getClientRects().length;
+        }),
+      );
+      expect.soft(lines, where).toEqual([1, 1, 1]);
+      const controls = chart.locator(
+        '.value-controls, .value-actions, .range-group, .value-actions button',
+      );
+      const overflow = await controls.evaluateAll((els) =>
+        els
+          .filter((el) => el.scrollWidth > el.clientWidth)
+          .map((el) => el.className || el.textContent),
+      );
+      expect(overflow, where).toEqual([]);
+      const min = ctlHeight(info.project.use.hasTouch, width);
+      const target = (await table.boundingBox())!;
+      for (const button of [...(await radios.all()), table]) {
+        const box = (await button.boundingBox())!;
+        expect(Math.min(box.width, box.height), where).toBeGreaterThanOrEqual(min);
+        expect(box.y, where).toBe(target.y);
+      }
+      await noHorizontalScroll(page, where);
+      await noClippedControls(page, '.value-controls', { where });
+      await noCutText(page, '.value-controls', { where });
+      await table.click();
+      await expect(chart.getByRole('table')).toBeVisible();
+      await table.click();
+      await expect(chart.getByRole('table')).toHaveCount(0);
+    },
+  });
+});
+
 test('the newest hover or focus owns the only chart tooltip', async ({ page }) => {
   await open(page, 6, 10000);
   const panel = page.locator(scope);
@@ -498,7 +610,12 @@ test('the newest hover or focus owns the only chart tooltip', async ({ page }) =
   const common = 'Common, 9,994, >99%';
   const black = 'Black, 0, 0%';
   await panel.locator('app-movers-list [role=img]').first().hover();
-  await expect(tooltip).toHaveText([spaced + ', +$28.40']);
+  await expect(tooltip).toHaveText([spaced + ', +$28.40, 2 copies']);
+  const loss = panel.locator('app-movers-list [role=img]').last();
+  await loss.hover();
+  const label = 'Dockside Extortionist, −$17.80, 1 copy';
+  await expect(loss).toHaveAccessibleName(label);
+  await expect(tooltip).toHaveText([label]);
   await panel
     .getByRole('img', { name: blue })
     .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
@@ -916,7 +1033,7 @@ for (let remaining = 1; remaining <= 9; remaining++) {
 for (const [mode, amounts] of [
   ['mixed', [28.4, 9.6, 4.1, -3.3, -17.8]],
   ['gains', [28.4, 9.6, 4.1]],
-  ['losses', [-3.3, -17.8]],
+  ['losses', [-17.8, -3.3]],
   ['legacy', [28.4, 9.6, 4.1, -3.3, -17.8]],
 ] as const) {
   test(
@@ -944,7 +1061,7 @@ for (const [mode, amounts] of [
       const list = page.locator('app-movers-list');
       await expect(list.locator('.centre')).toHaveCount(mixed ? amounts.length : 0);
       await expect(list.locator('strong')).toHaveText(
-        amounts.map((n) => (n > 0 ? '+' : '-') + '$' + Math.abs(n).toFixed(2)),
+        amounts.map((n) => (n > 0 ? '+' : '−') + '$' + Math.abs(n).toFixed(2)),
       );
       const max = Math.max(...amounts.map(Math.abs));
       const tracks = list.locator('.insight-track');
@@ -976,6 +1093,62 @@ for (const [mode, amounts] of [
     },
   );
 }
+
+for (const count of [2, 3, 5]) {
+  test(
+    count + ' valuable cards keep bounded art and never wrap four plus one',
+    async ({ page }) => {
+      await fonts(page, 'dejavu');
+      await resize(page, { width: 1024, height: 800 });
+      await open(page, 6, 500, 9, undefined, {
+        summary: sections(6, 500).map((section) =>
+          section.title === 'Most valuable'
+            ? { ...section, points: artCards.slice(0, count) }
+            : section,
+        ),
+      });
+      const list = page.locator('app-top-cards');
+      await sweep(page, {
+        widths: [1024, 1280, 1920],
+        scales: [1, 2],
+        each: async ({ width, scale, where }) => {
+          const art = await list
+            .locator('.art')
+            .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+          expect(art, where).toHaveLength(count);
+          await capture(page, 'art-' + count + '-' + where, list);
+          const columns = scale === 1 && width >= 1280 ? 5 : scale === 2 && width < 1920 ? 2 : 3;
+          for (const [index, box] of art.entries()) {
+            expect.soft(box.width, where).toBeLessThanOrEqual(200);
+            expect.soft(box.top === art[0].top, where).toBe(index < columns);
+            expect.soft(box.width / box.height, where).toBeCloseTo(1.6, 2);
+          }
+          await noCutText(page, scope + ' app-top-cards', { where });
+        },
+      });
+    },
+  );
+}
+
+test('Cards added limits the plot beside tall names at double text', async ({ page }) => {
+  await resize(page, { width: 768, height: 800 });
+  await open(page, 6);
+  const chart = page.locator('app-stats-chart.added');
+  await sweep(page, {
+    widths: [768, 1280],
+    scales: [2],
+    each: async ({ where }) => {
+      const bars = await chart
+        .locator('.sc-vbar-track')
+        .evaluateAll((tracks) => tracks.map((track) => track.getBoundingClientRect().height));
+      expect(bars, where).toHaveLength(6);
+      expect.soft(bars[5], where).toBeLessThanOrEqual(320);
+      expect(bars[5], where).toBeGreaterThan(100);
+      expect(bars[2], where).toBeCloseTo(bars[5] / 2, 1);
+      await capture(page, 'added-' + where, chart);
+    },
+  });
+});
 
 test('five art crops keep their server order, wrap into two columns and finish with a wide row', async ({
   page,
@@ -1131,18 +1304,23 @@ test('hidden value lets six months fill wide Cards added cards up to the column 
         .locator('.sc-vbar-col')
         .evaluateAll((columns) => columns.map((col) => col.getBoundingClientRect().toJSON()));
       expect(boxes, where).toHaveLength(6);
-      const content = (await added.locator('h3').boundingBox())!;
-      expect(Math.abs(boxes[0].left - content.x), where).toBeLessThanOrEqual(1);
-      for (const [i, box] of boxes.entries()) {
-        expect(box.width, where).toBeLessThanOrEqual(width === 768 ? 72 : 180);
-        if (i) expect(box.left - boxes[i - 1].right, where).toBeCloseTo(6, 1);
-      }
-      if (width >= 1280) {
-        const span = boxes[5].right - boxes[0].left;
-        // At 1920 the six columns hit their cap before reaching 70% of the full row.
-        expect(span, where).toBeGreaterThanOrEqual(Math.min(content.width * 0.7, 6 * 180 + 5 * 6));
-      }
       await capture(page, 'insights-hidden-months-' + where, added);
+      const card = (await added.boundingBox())!;
+      const centres = boxes.map((box) => box.left + box.width / 2);
+      const span = centres[5] - centres[0];
+      if (width === 768) {
+        const content = (await added.locator('h3').boundingBox())!;
+        expect(Math.abs(boxes[0].left - content.x), where).toBeLessThanOrEqual(1);
+      } else {
+        expect((centres[0] + centres[5]) / 2, where).toBeCloseTo(card.x + card.width / 2, 0);
+        expect(span, where).toBeGreaterThan(card.width * 0.8);
+      }
+      for (const [i, box] of boxes.entries()) {
+        expect(box.width, where).toBeCloseTo(width === 768 ? 72 : 100, 1);
+        if (!i) continue;
+        if (width === 768) expect(box.left - boxes[i - 1].right, where).toBeCloseTo(6, 1);
+        else expect(centres[i] - centres[i - 1], where).toBeCloseTo(span / 5, 1);
+      }
     },
   });
 });

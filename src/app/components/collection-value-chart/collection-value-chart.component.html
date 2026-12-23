@@ -2,17 +2,23 @@
   <ng-content></ng-content>
   <div class="value-actions">
     <!-- One range of three, so a radio group (MtgEngine#588). -->
-    <div class="sort-group" role="radiogroup" aria-label="Value history range" appTabKeys>
+    <div
+      class="range-group"
+      role="radiogroup"
+      aria-label="Value history range"
+      appTabKeys
+      [style.--seg-index]="rangeIndex"
+      [style.--seg-count]="ranges.length"
+    >
+      <span class="ctl-seg-thumb" aria-hidden="true"></span>
       <button
         type="button"
         role="radio"
-        class="sort-btn"
-        *ngFor="let r of ranges"
-        [class.is-active]="rangeDays === r.days"
-        [attr.aria-checked]="rangeDays === r.days"
-        [attr.tabindex]="rangeDays === r.days ? 0 : -1"
+        *ngFor="let r of ranges; index as i"
+        [attr.aria-checked]="rangeIndex === i"
+        [attr.tabindex]="rangeIndex === i ? 0 : -1"
         [attr.aria-label]="r.name"
-        (click)="selectRange(r.days)"
+        (click)="selectRange(i)"
       >
         {{ r.label }}
       </button>
@@ -34,7 +40,7 @@
 </p>
 
 @if (!failed && view === 'chart' && points.length) {
-  <div class="latest">
+  <div class="latest" [class.is-loading]="loading" [attr.aria-busy]="loading">
     @if (points[points.length - 1].usd | currency: 'USD'; as amount) {
       <strong class="recorded-value" [style.--digits]="amount.length">{{ amount }}</strong>
     }
@@ -43,11 +49,13 @@
         @if (change) {
           <span aria-hidden="true">{{ change > 0 ? '▲' : '▼' }}</span>
           <span class="sr-only">{{ change > 0 ? 'Up' : 'Down' }}</span>
-          <span class="amount"> {{ (change > 0 ? change : -change) | currency: 'USD' }}</span>
+          <span class="amount">
+            {{ change < 0 ? '−' : '' }}{{ (change > 0 ? change : -change) | currency: 'USD' }}</span
+          >
         } @else {
           <span>No change</span>
         }
-        since {{ points[0].date | date: 'MMM d' : 'UTC' }}
+        since {{ points[0].date | date: sinceFormat : 'UTC' }}
       </span>
       <span>includes cards you added</span>
     }

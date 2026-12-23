@@ -58,6 +58,9 @@ li:only-child {
 }
 // The query follows the scaled type of this card, independent of the panel width.
 @container (min-width: 19em) {
+  .art {
+    max-width: 200px;
+  }
   ol {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -71,6 +74,12 @@ li:only-child {
 }
 @container (min-width: 29em) {
   ol {
-    grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+// Five 9em columns and four gaps. Skip four so the fifth card never sits alone.
+@container (min-width: calc(45em + 48px)) {
+  ol {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }

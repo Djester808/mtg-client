@@ -123,10 +123,15 @@ describe('CollectionValueChartComponent', () => {
     expect(el().querySelector('svg.chart-svg path')?.getAttribute('d')).toContain('L');
   });
 
-  it('asks for a full year from the 1Y button', () => {
+  it('includes the starting year only across a UTC year boundary', () => {
     expectDays(90).flush(rows);
     rangeButton('1Y').click();
-    expectDays(365).flush(rows);
+    expectDays(365).flush([
+      { ...rows[0], date: '2025-12-23T00:00:00Z' },
+      { ...rows[1], date: '2026-01-01T00:00:00Z' },
+    ]);
+    fixture.detectChanges();
+    expect(el().querySelector('.change')?.textContent?.trim()).toMatch(/since Dec 23, 2025$/);
   });
 
   it('ignores a slow answer for a range the owner already left', () => {
@@ -192,7 +197,7 @@ describe('CollectionValueChartComponent', () => {
 
   for (const [count, first, last, total, direction, triangle, change] of [
     [2, 812, 1148, '$1,148.00', 'Up', '▲', '$336.00'],
-    [3, 12.42, 12.41, '$12.41', 'Down', '▼', '$0.01'],
+    [3, 12.42, 12.41, '$12.41', 'Down', '▼', '−$0.01'],
     [3, 12.412, 12.414, '$12.41', '', '', 'No change'],
     [90, 0.99, 1, '$1.00', 'Up', '▲', '$0.01'],
   ] as const) {
@@ -245,19 +250,26 @@ describe('CollectionValueChartComponent', () => {
   it('dims the old chart while a new range loads, and not once a loaded range is back', () => {
     expectDays(90).flush(rows);
     fixture.detectChanges();
-    const svg = (): Element | null => el().querySelector('svg.chart-svg');
-    expect(svg()?.classList.contains('is-loading')).toBeFalse();
-
+    const check = (change: string, opacity: string) => {
+      const latest = el().querySelector('.latest')!;
+      expect(getComputedStyle(latest).opacity).toBe(opacity);
+      expect(el().querySelector('svg.chart-svg')!.classList.contains('is-loading')).toBe(
+        opacity !== '1',
+      );
+      expect(latest.querySelector('.change')?.textContent?.trim()).toContain(change);
+    };
+    check('$11.20 since Dec 1', '1');
     rangeButton('30D').click();
     fixture.detectChanges();
-    expect(svg()?.classList.contains('is-loading')).toBeTrue();
-    expectDays(30).flush(rows);
+    check('$11.20 since Dec 1', '0.45');
+    expectDays(30).flush([{ ...rows[0], date: '2026-11-30', valueUsd: 140 }, rows[1]]);
     fixture.detectChanges();
-    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+    check('−$8.40 since Nov 30', '1');
 
     rangeButton('90D').click();
     fixture.detectChanges();
-    expect(svg()?.classList.contains('is-loading')).toBeFalse();
+    http.expectNone(url + '?days=90');
+    check('$11.20 since Dec 1', '1');
   });
 
   it('cancels a pending request when the chart is destroyed', () => {

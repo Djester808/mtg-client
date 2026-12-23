@@ -292,13 +292,13 @@ function describe(answers: Map<string, string>, copies: number) {
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 function moneyMark(point: InsightPoint, mover: boolean, copies?: number) {
-  const amount = (mover && point.value > 0 ? '+' : '') + usd.format(point.value);
+  const amount = (mover && point.value > 0 ? '+' : '') + usd.format(point.value).replace('-', '−');
   let name = point.label + ', ' + amount;
   let copiesText;
   if (point.copies != null) {
     copiesText = point.copies.toLocaleString('en-US') + (point.copies === 1 ? ' copy' : ' copies');
     name += ', ' + copiesText;
-    if (copies) name += ', ' + markText(point.label, point.copies, copies).share + '%';
+    if (!mover && copies) name += ', ' + markText(point.label, point.copies, copies).share + '%';
   }
   return { ...point, name, amount, copiesText };
 }
@@ -338,7 +338,8 @@ function normalizedPoints(title: string, section: CollectionInsight) {
     const losses = (section.losses ?? legacy)
       .filter((p) => p.value < 0)
       .sort((a, b) => a.value - b.value);
-    return [...gains.slice(0, 5), ...losses.slice(0, 5).reverse()];
+    const largestLosses = losses.slice(0, 5);
+    return gains.length ? [...gains.slice(0, 5), ...largestLosses.reverse()] : largestLosses;
   }
   return title === 'Mana curve' && points.length ? curve(points) : points;
 }

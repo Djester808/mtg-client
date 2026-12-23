@@ -1,4 +1,3 @@
-@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 
 :host {
@@ -9,6 +8,7 @@
 }
 
 .value-controls {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -20,23 +20,21 @@
   gap: var(--space-2);
 }
 
-// The shared segment's 10 px label is below the 12 px floor Insights holds to (MtgEngine#435).
-.sort-btn {
-  min-height: var(--ctl-h);
-  margin-block: -1px; // Keep the full hit area within the group's border.
-  line-height: 1;
-  padding: 0 4px;
-  min-width: var(--ctl-h);
-  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-  letter-spacing: normal;
-  color: var(--text-secondary);
+.range-group {
+  @include ctl-segmented;
 
-  // Forced colours replace the global `.sort-btn.is-active` tint and text, so the checked range
-  // looked like the rest; it takes the system selection pair (MtgEngine#567, #588).
-  &.is-active {
-    background: var(--accent-tint);
-    color: var(--text-primary);
-    @include ctl-chosen-forced;
+  > button {
+    // Extend the targets through the frame and inset, level with the table button.
+    margin-block: -3px;
+    min-width: var(--ctl-h);
+    white-space: nowrap;
+  }
+}
+
+// At large text keep all three choices beside the table, without shrinking their targets.
+@container (width < 11em) {
+  .range-group > button {
+    padding-inline: 2px;
   }
 }
 
@@ -56,14 +54,13 @@
   gap: 8px;
 }
 
-.sort-group {
-  padding: 0 3px;
-  border-color: var(--ctl-border);
-}
 .value-error button {
   @include ctl-button;
 }
 .latest {
+  &.is-loading {
+    opacity: 0.45;
+  }
   container-type: inline-size;
   display: flex;
   align-items: baseline;

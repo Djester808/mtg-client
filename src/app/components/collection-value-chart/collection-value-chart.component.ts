@@ -40,11 +40,12 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
   private readonly api = inject(CollectionApiService);
   private readonly cdr = inject(ChangeDetectorRef);
 
-  rangeDays = 90;
+  rangeIndex = 1;
   view: 'chart' | 'table' = 'chart';
   // mutation-gate equivalent `["Stryker was here"]`: the first render is during the first load, and a list with no priced day draws the same nothing as an empty one.
   points: PricePointDto[] = [];
   change = 0;
+  sinceFormat?: string;
 
   // mutation-gate equivalent `true`: ngOnChanges runs load() before the first render, and an uncached load sets loading to true.
   loading = false;
@@ -63,9 +64,13 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
     this.sub?.unsubscribe();
   }
 
-  selectRange(days: number): void {
-    if (days === this.rangeDays) return;
-    this.rangeDays = days;
+  private get rangeDays(): number {
+    return this.ranges[this.rangeIndex].days;
+  }
+
+  selectRange(index: number): void {
+    if (index === this.rangeIndex) return;
+    this.rangeIndex = index;
     this.load();
   }
 
@@ -78,6 +83,11 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
     const cents = (point: PricePointDto) => Math.round((point.usd ?? 0) * 100);
     this.change =
       points.length < 2 ? 0 : (cents(points[points.length - 1]) - cents(points[0])) / 100;
+    if (points.length > 1) {
+      const firstYear = points[0].date.slice(0, 4);
+      this.sinceFormat =
+        firstYear === points[points.length - 1].date.slice(0, 4) ? 'MMM d' : 'MMM d, y';
+    }
     this.loading = false;
   }
 

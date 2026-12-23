@@ -178,7 +178,7 @@ describe('Insights money rankings', () => {
       [10, 8, 7, 5, 3, -2, -4, -6, -9, -12],
     ],
     ['gains alone', { gains, points: losses }, [10, 8, 7, 5, 3]],
-    ['losses alone', { losses, points: gains }, [-2, -4, -6, -9, -12]],
+    ['losses alone', { losses: [...losses].reverse(), points: gains }, [-12, -9, -6, -4, -2]],
     ['empty rankings', { gains: [], losses: [], points: gains }, []],
   ] satisfies [
     string,

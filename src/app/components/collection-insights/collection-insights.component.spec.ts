@@ -206,7 +206,7 @@ describe('CollectionInsightsComponent', () => {
     };
     render([data]);
     const row = el().querySelector<HTMLElement>('app-movers-list [role=img]')!;
-    const name = 'Island, +$3.00, 1 copy, 25%';
+    const name = 'Island, +$3.00, 1 copy';
     expect(row.getAttribute('aria-label')).toBe(name);
     row.focus();
     fixture.detectChanges();
