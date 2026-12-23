@@ -49,9 +49,7 @@
         @if (change) {
           <span aria-hidden="true">{{ change > 0 ? '▲' : '▼' }}</span>
           <span class="sr-only">{{ change > 0 ? 'Up' : 'Down' }}</span>
-          <span class="amount">
-            {{ change < 0 ? '−' : '' }}{{ (change > 0 ? change : -change) | currency: 'USD' }}</span
-          >
+          <span class="amount"> {{ (change > 0 ? change : -change) | currency: 'USD' }}</span>
         } @else {
           <span>No change</span>
         }

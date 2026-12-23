@@ -4,9 +4,11 @@
 :host {
   display: block;
   min-width: 0;
-  container-type: inline-size;
+  container: panel / inline-size;
 }
 .collection-insights {
+  container: insights / inline-size;
+  font-size: calc(13px * var(--text-scale, 1));
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -103,7 +105,7 @@ button {
 }
 
 // Each row distributes its own spare width, even after a section collapses.
-@container (min-width: #{$bp-phone}) {
+@container panel (min-width: #{$bp-phone}) {
   article {
     flex-basis: max(280px, 30%);
   }
@@ -125,7 +127,7 @@ app-stats-chart.added ::ng-deep .columns {
     }
   }
 }
-@container (min-width: 960px) {
+@container panel (min-width: 960px) {
   .collection-insights:not(.compact) {
     .value-over-time {
       flex-basis: 63%;
@@ -133,6 +135,20 @@ app-stats-chart.added ::ng-deep .columns {
     .highlight,
     .pair {
       flex-basis: 48%;
+    }
+  }
+}
+
+// Two 29em three-column grids, two article frames and the row gap.
+@container insights (width < calc(58em + 84px)) {
+  .collection-insights:not(.compact) article.highlight {
+    flex-basis: 100%;
+    &
+      ~ article
+      app-stats-chart.added
+      ::ng-deep
+      .columns:has(> .sc-vbar-col:nth-child(6):last-child) {
+      justify-content: space-around;
     }
   }
 }

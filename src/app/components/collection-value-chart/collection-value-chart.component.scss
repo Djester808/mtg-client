@@ -16,12 +16,14 @@
   gap: var(--space-2);
 }
 .value-actions {
+  flex-wrap: wrap;
   display: flex;
   gap: var(--space-2);
 }
 
 .range-group {
   @include ctl-segmented;
+  flex: none;
 
   > button {
     // Extend the targets through the frame and inset, level with the table button.
@@ -31,10 +33,10 @@
   }
 }
 
-// At large text keep all three choices beside the table, without shrinking their targets.
+// Keep room around each label when the table button wraps.
 @container (width < 11em) {
   .range-group > button {
-    padding-inline: 2px;
+    padding-inline: 8px;
   }
 }
 

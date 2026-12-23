@@ -197,7 +197,7 @@ describe('CollectionValueChartComponent', () => {
 
   for (const [count, first, last, total, direction, triangle, change] of [
     [2, 812, 1148, '$1,148.00', 'Up', '▲', '$336.00'],
-    [3, 12.42, 12.41, '$12.41', 'Down', '▼', '−$0.01'],
+    [3, 12.42, 12.41, '$12.41', 'Down', '▼', '$0.01'],
     [3, 12.412, 12.414, '$12.41', '', '', 'No change'],
     [90, 0.99, 1, '$1.00', 'Up', '▲', '$0.01'],
   ] as const) {
@@ -264,7 +264,7 @@ describe('CollectionValueChartComponent', () => {
     check('$11.20 since Dec 1', '0.45');
     expectDays(30).flush([{ ...rows[0], date: '2026-11-30', valueUsd: 140 }, rows[1]]);
     fixture.detectChanges();
-    check('−$8.40 since Nov 30', '1');
+    check('Down $8.40 since Nov 30', '1');
 
     rangeButton('90D').click();
     fixture.detectChanges();

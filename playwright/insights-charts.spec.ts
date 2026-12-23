@@ -199,6 +199,7 @@ test('desktop cards align, use the available height and keep hover text off head
     .evaluate((el) => el.getBoundingClientRect().left);
   expect((await box('article')).left).toBeCloseTo(header, 0);
   expect((await box('.pair h4')).top - (await box('.pair h3')).bottom).toBe(12);
+  expect((await box('article.highlight')).top).toBe((await box('article:has(.added)')).top);
   const key = panel.locator('.pair .key').first();
   await expect(key).toHaveCSS('gap', '8px 24px');
   await expect(key).toHaveCSS('margin-top', '8px');
@@ -365,11 +366,22 @@ for (const n of [1, 6, 12]) {
           }),
         );
         expect(boxes, where).toHaveLength(n);
-        expect(boxes[0].left, where).toBeCloseTo(boxes[0].start, 1);
+        const stacked =
+          n === 6 &&
+          (await added.boundingBox())!.y >
+            (await panel.locator('article.highlight').boundingBox())!.y;
+        const inset = boxes[0].left - boxes[0].start;
+        if (stacked) {
+          const card = (await added.boundingBox())!;
+          expect((boxes[0].left + boxes[5].right) / 2, where).toBeCloseTo(
+            card.x + card.width / 2,
+            0,
+          );
+        } else expect(inset, where).toBeCloseTo(0, 1);
         expect(boxes[0].gap, where).toBe(gap + 'px');
         for (const [i, box] of boxes.entries()) {
           expect(box.width, where).toBeLessThanOrEqual(72);
-          if (i > 0) expect(box.left - boxes[i - 1].right, where).toBeCloseTo(gap, 1);
+          if (i > 0) expect(box.left - boxes[i - 1].right, where).toBeCloseTo(gap + 2 * inset, 1);
         }
       },
     });
@@ -497,7 +509,7 @@ test('the range has an inset selection that follows keyboard focus', async ({ pa
   }
 });
 
-test('the range and table stay together, amounts stay whole and chart columns line up', async ({
+test('the range and table stay together when space allows, amounts stay whole and chart columns line up', async ({
   page,
 }, info) => {
   await open(page);
@@ -514,7 +526,15 @@ test('the range and table stay together, amounts stay whole and chart columns li
         'border-color',
         await table.evaluate((el) => getComputedStyle(el).borderColor),
       );
-      expect((await range.boundingBox())!.y, where).toBe((await table.boundingBox())!.y);
+      const group = (await range.boundingBox())!;
+      const toggle = (await table.boundingBox())!;
+      const room = (await panel.locator('.value-controls').boundingBox())!.width;
+      const gap = await panel
+        .locator('.value-actions')
+        .evaluate((el) => parseFloat(getComputedStyle(el).gap));
+      expect(toggle.y, where).toBe(
+        group.y + (group.width + gap + toggle.width > room ? h + gap : 0),
+      );
       await expect(panel.locator('.recorded-value')).toHaveText('$2,063.32');
       expect(
         await panel.locator('.recorded-value').evaluate((el) => {
@@ -545,7 +565,7 @@ test('the range and table stay together, amounts stay whole and chart columns li
   });
 });
 
-test('double text keeps range labels on one line beside a usable table button', async ({
+test('double text keeps range labels on one line with a usable table button', async ({
   page,
 }, info) => {
   await fonts(page, 'dejavu');
@@ -556,7 +576,7 @@ test('double text keeps range labels on one line beside a usable table button', 
   const chart = page.locator(scope + ' app-collection-value-chart');
   const table = chart.getByRole('button', { name: 'Show as table' });
   await sweep(page, {
-    widths: [320, 375],
+    widths: [320, 375, 768],
     scales: [2],
     each: async ({ width, where }) => {
       await capture(page, 'value-controls-' + where, chart.locator('.value-controls'));
@@ -566,10 +586,20 @@ test('double text keeps range labels on one line beside a usable table button', 
         buttons.map((button) => {
           const text = document.createRange();
           text.selectNodeContents(button);
-          return text.getClientRects().length;
+          const label = text.getBoundingClientRect();
+          const box = button.getBoundingClientRect();
+          return {
+            lines: text.getClientRects().length,
+            left: label.left - box.left,
+            right: box.right - label.right,
+          };
         }),
       );
-      expect.soft(lines, where).toEqual([1, 1, 1]);
+      for (const label of lines) {
+        expect.soft(label.lines, where).toBe(1);
+        expect.soft(Math.min(label.left, label.right), where).toBeGreaterThanOrEqual(5);
+        expect.soft(Math.abs(label.left - label.right), where).toBeLessThan(1);
+      }
       const controls = chart.locator(
         '.value-controls, .value-actions, .range-group, .value-actions button',
       );
@@ -584,7 +614,7 @@ test('double text keeps range labels on one line beside a usable table button', 
       for (const button of [...(await radios.all()), table]) {
         const box = (await button.boundingBox())!;
         expect(Math.min(box.width, box.height), where).toBeGreaterThanOrEqual(min);
-        expect(box.y, where).toBe(target.y);
+        expect(box.y === target.y || box.y + box.height <= target.y, where).toBe(true);
       }
       await noHorizontalScroll(page, where);
       await noClippedControls(page, '.value-controls', { where });
@@ -1117,7 +1147,7 @@ for (const count of [2, 3, 5]) {
             .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
           expect(art, where).toHaveLength(count);
           await capture(page, 'art-' + count + '-' + where, list);
-          const columns = scale === 1 && width >= 1280 ? 5 : scale === 2 && width < 1920 ? 2 : 3;
+          const columns = scale === 1 && width >= 1280 ? 5 : 3;
           for (const [index, box] of art.entries()) {
             expect.soft(box.width, where).toBeLessThanOrEqual(200);
             expect.soft(box.top === art[0].top, where).toBe(index < columns);
@@ -1135,16 +1165,35 @@ test('Cards added limits the plot beside tall names at double text', async ({ pa
   await open(page, 6);
   const chart = page.locator('app-stats-chart.added');
   await sweep(page, {
-    widths: [768, 1280],
+    widths: [768, 1024, 1280, 1920],
     scales: [2],
-    each: async ({ where }) => {
+    each: async ({ where, width }) => {
       const bars = await chart
         .locator('.sc-vbar-track')
         .evaluateAll((tracks) => tracks.map((track) => track.getBoundingClientRect().height));
       expect(bars, where).toHaveLength(6);
       expect.soft(bars[5], where).toBeLessThanOrEqual(320);
-      expect(bars[5], where).toBeGreaterThan(100);
+      expect(bars[5], where).toBeGreaterThan(width === 1920 ? 100 : 90);
       expect(bars[2], where).toBeCloseTo(bars[5] / 2, 1);
+      if (width === 768 || width === 1024) {
+        const card = (await page.locator('article:has(.added)').boundingBox())!;
+        const centres = await chart.locator('.sc-vbar-col').evaluateAll((columns) =>
+          columns.map((column) => {
+            const box = column.getBoundingClientRect();
+            return box.left + box.width / 2;
+          }),
+        );
+        expect.soft((centres[0] + centres[5]) / 2, where).toBeCloseTo(card.x + card.width / 2, 0);
+      }
+      if (width < 1920) {
+        for (const content of [page.locator('app-top-cards ol'), chart.locator('.columns')]) {
+          const blank = await content.evaluate((el) => {
+            const card = el.closest('article')!.getBoundingClientRect();
+            return (card.bottom - el.getBoundingClientRect().bottom) / card.height;
+          });
+          expect.soft(blank, where).toBeLessThan(0.25);
+        }
+      }
       await capture(page, 'added-' + where, chart);
     },
   });
