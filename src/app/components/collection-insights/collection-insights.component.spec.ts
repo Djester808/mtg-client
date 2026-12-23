@@ -58,6 +58,72 @@ describe('CollectionInsightsComponent', () => {
   const options = () =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]'));
 
+  it('offers each view in order and draws server Bars with shared names and identities', () => {
+    const api = TestBed.inject(PreferencesApiService);
+    try {
+      saveAuth('a', 'Alice', true);
+      api.load().subscribe();
+      http.expectOne('/api/preferences').flush({
+        insightViews: {
+          colors: 'bars',
+          sets: 'bars',
+          rarityAndFinish: 'bars',
+          mostValuable: 'bars',
+        },
+      });
+      render([
+        { ...chart('Color identity'), buckets: chart('Colors', ['U', 'G']).points },
+        chart('Sets', ['MAR', 'ABC']),
+        chart('Rarity', ['rare', 'common']),
+        chart('Finish', ['foil', 'nonfoil']),
+        {
+          title: 'Most valuable',
+          money: true,
+          points: ['a', 'b'].map((oracleId, i) => ({
+            label: 'Twin',
+            oracleId,
+            value: i + 1,
+            copies: 2,
+          })),
+        },
+      ]);
+      const menus = Array.from(el().querySelectorAll<HTMLButtonElement>('app-view-menu button'));
+      expect(menus.length).toBe(4);
+      for (const button of menus) {
+        button.click();
+        fixture.detectChanges();
+        expect(
+          options()
+            .map((o) => o.textContent!.trim())
+            .slice(1),
+        ).toEqual(['Bars', 'Table']);
+        expect(button.ariaLabel).toContain('view, Bars');
+        button.click();
+        fixture.detectChanges();
+      }
+      expect(el().querySelectorAll('app-stats-chart').length).toBe(5);
+      const rows = Array.from(el().querySelectorAll<HTMLElement>('.sc-bar-row'));
+      expect(rows.map((r) => r.ariaLabel)).toEqual(
+        jasmine.arrayContaining([
+          'March, 2, 50%',
+          'Blue, 2, 50%',
+          'Rare, 2, 50%',
+          'Regular, 2, 50%',
+          'Twin, $1.00, 2 copies, 50%',
+        ]),
+      );
+      expect(
+        rows.find((r) => r.ariaLabel?.startsWith('Blue,'))?.querySelector('.ms-u'),
+      ).toBeTruthy();
+      const twins = rows.filter((r) => r.ariaLabel?.startsWith('Twin'));
+      expect(twins.map((r) => r.querySelector('.sc-val')!.textContent)).toEqual(['$1.00', '$2.00']);
+      twins[1].dispatchEvent(new Event('pointerenter'));
+      fixture.detectChanges();
+      expect(twins.map((r) => !!r.querySelector('[role=tooltip]'))).toEqual([false, true]);
+    } finally {
+      clearAuth();
+    }
+  });
   it('switches the open panel to another account before and after its preferences arrive', () => {
     const api = TestBed.inject(PreferencesApiService);
     try {
@@ -320,6 +386,12 @@ describe('CollectionInsightsComponent', () => {
     trigger().click();
     fixture.detectChanges();
     options()[1].click();
+    fixture.detectChanges();
+    const blue = el().querySelector<HTMLElement>('.sc-bar-row[aria-label^="Blue,"]')!;
+    expect(blue.getAttribute('aria-pressed')).toBe('true');
+    trigger().click();
+    fixture.detectChanges();
+    options()[2].click();
     fixture.detectChanges();
     const rows = el().querySelectorAll<HTMLElement>('tbody tr');
     const marks = el().querySelectorAll<HTMLElement>('tbody td:first-child [tabindex]');

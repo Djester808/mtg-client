@@ -34,6 +34,15 @@ article {
   flex: 1 1 100%;
   gap: 12px;
   &.pair {
+    &:has(> app-stats-chart) {
+      align-self: flex-start;
+      // Both lists reserve the same column for the longest label (Uncommon).
+      --rank-label-width: 10ch;
+      // Unknown is passive, but its stacked track still aligns with selectable rows.
+      app-stats-chart ::ng-deep .sc-bar-row:not(.chart-action) {
+        padding-inline: var(--space-2);
+      }
+    }
     gap: 6px;
     &:has(> app-insight-table + app-insight-table) {
       flex-flow: row wrap;

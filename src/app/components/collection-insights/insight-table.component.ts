@@ -8,15 +8,9 @@ import {
   inject,
   input,
 } from '@angular/core';
-import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import { ChartMarkDirective, ChartGroupDirective } from './chart-actions';
-import {
-  setBreakdown,
-  splitSegments,
-  InsightChart,
-} from '../../services/collection-insights.service';
+import { insightRows } from '../../services/collection-insights.service';
 import { SetIconComponent } from '../set-icon/set-icon.component';
-import { markText } from '../stats-chart/chart-mark';
 
 const headings: Record<string, string> = {
   Colors: 'Color',
@@ -99,33 +93,10 @@ export class InsightTableComponent implements DoCheck {
     );
   }
 
-  readonly copies = input<number>();
+  readonly rows = input.required<ReturnType<typeof insightRows>>();
   readonly chart = this.group.section;
   readonly movers = computed(() => this.chart().title === 'Movers since added');
   readonly heading = computed(() =>
     this.chart().money ? 'Card' : (headings[this.chart().title] ?? this.chart().title),
   );
-  private readonly catalog = inject(CollectionSetMenuService, { optional: true });
-  readonly rows = computed(() => {
-    const section = this.chart(),
-      title = section.title;
-    const points: InsightChart['points'] =
-      title === 'Sets'
-        ? setBreakdown(section, this.copies(), (code) => this.catalog?.name(code) ?? code).points
-        : title === 'Rarity' || title === 'Finish'
-          ? splitSegments(section, this.copies())
-          : (section.slices ?? section.points);
-    const total = (!section.slices && this.copies()) || points.reduce((sum, p) => sum + p.value, 0);
-    return points.map((p, i) => {
-      const text = markText(p.label, p.value, total, title === 'Mana curve');
-      return {
-        ...p,
-        key: p.oracleId ?? p.setCode ?? p.label,
-        slice: section.slices?.[i],
-        name: p.name ?? text.name,
-        count: (section.money ? p.copies : p.value)?.toLocaleString('en-US') ?? '\u2014',
-        result: p.amount ?? text.shareText,
-      };
-    });
-  });
 }

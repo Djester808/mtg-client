@@ -70,6 +70,7 @@
         <h2>{{ card.heading }}</h2>
       }
       <article
+        #article
         [class.highlight]="card.title === 'Most valuable'"
         [class.pair]="card.sections.length > 1"
       >
@@ -81,9 +82,8 @@
           }
           <app-view-menu
             [title]="card.title"
-            [initial]="sections[card.key][1]"
-            [current]="saved()[card.key] === 'table' ? 'table' : sections[card.key][1]"
-            (choose)="changeView(card.key, $event)"
+            [current]="view(card.key)"
+            (choose)="changeView(card.key, $event, article)"
           />
         </header>
         @for (section of card.sections; track section.title) {
@@ -101,7 +101,20 @@
             </div>
           }
           @if (saved()[card.key] === 'table' && (section.slices || section.points.length)) {
-            <app-insight-table [appChart]="section" [actions]="actions()" [copies]="copies" />
+            <app-insight-table [appChart]="section" [actions]="actions()" [rows]="section.rows()" />
+          } @else if (
+            view(card.key) === 'bars' &&
+            section.title !== 'Sets' &&
+            (section.slices || section.points.length)
+          ) {
+            <app-stats-chart
+              [appChart]="section"
+              [actions]="actions()"
+              [class.priced]="section.money"
+              [data]="section.rows()"
+              [insights]="true"
+              type="bar"
+            />
           } @else if (section.slices) {
             <app-pie-chart
               [appChart]="section"
@@ -129,6 +142,7 @@
             </p>
           } @else if (section.title === 'Sets') {
             <app-set-tiles
+              [barRows]="view(card.key) === 'bars' ? section.rows() : undefined"
               [appChart]="section"
               [actions]="actions()"
               [section]="section"

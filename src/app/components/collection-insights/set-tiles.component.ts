@@ -18,6 +18,7 @@ import {
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import {
   CollectionInsight,
+  insightRows,
   setBreakdown,
   tileCaption,
   setLayouts,
@@ -80,7 +81,10 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
     const { width, height } = entry.contentRect;
     if (width && height) this.zone.run(() => this.aspect.set(width / height));
   });
-  readonly layouts = computed(() => setLayouts(this.model(), this.aspect()));
+  readonly barRows = input<ReturnType<typeof insightRows>>();
+  readonly layouts = computed(() =>
+    this.barRows() ? [] : setLayouts(this.model(), this.aspect()),
+  );
   // Hidden layouts retain their dimensions so widening can restore the first complete map.
   readonly selected = computed(() => {
     const captions = this.captions();

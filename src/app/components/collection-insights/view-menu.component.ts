@@ -17,7 +17,7 @@ import { ToBodyDirective } from '../../shared/to-body.directive';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { enterLayer } from '../../shared/layer-motion';
 import { placeMenu } from '../../shared/menu-placement';
-import { views, View } from '../../services/chart-views';
+import { views, View, sections, sectionKey } from '../../services/chart-views';
 
 @Component({
   selector: 'app-view-menu',
@@ -79,10 +79,9 @@ import { views, View } from '../../services/chart-views';
 export class ViewMenuComponent implements OnDestroy {
   readonly title = input.required<string>();
   readonly current = input.required<View>();
-  readonly initial = input.required<View>();
   readonly choose = output<View>();
   readonly views = views;
-  readonly options = computed<View[]>(() => [this.initial(), 'table']);
+  readonly options = computed<View[]>(() => sections[sectionKey(this.title())].slice(1) as View[]);
   readonly open = signal(false);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');

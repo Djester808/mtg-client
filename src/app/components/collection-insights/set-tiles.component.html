@@ -1,5 +1,10 @@
 @if (bars()) {
-  <app-stats-chart [data]="model().points" [copies]="copies()" [insights]="true" type="bar" />
+  <app-stats-chart
+    [data]="barRows() ?? model().points"
+    [copies]="copies()"
+    [insights]="true"
+    type="bar"
+  />
 }
 <!-- Keep the same measuring area behind the bars so a resize or smaller text restores the tiles. -->
 <div [class.measuring]="bars()" [attr.inert]="bars() ? '' : null">

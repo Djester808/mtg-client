@@ -44,7 +44,7 @@ $sc-stagger: 45ms;
 // to an ellipsis (MtgEngine#666).
 .sc-bars {
   display: grid;
-  grid-template-columns: fit-content(70%) minmax(24px, 1fr) auto;
+  grid-template-columns: var(--rank-label-width, fit-content(70%)) minmax(24px, 1fr) auto;
   column-gap: var(--space-2);
   align-content: space-evenly;
   min-height: 80px;
@@ -87,8 +87,8 @@ $sc-stagger: 45ms;
 // 12.6em is 189 px at 100% (no host is that narrow), 302 px at 160% and 378 px at 200%: the
 // 10.5em it was before the labels reached the 12 px floor, grown with them (MtgEngine#731).
 // The gap goes between entries, so a label sits nearer its own bar than the one above it.
-@container sc-chart (max-width: 12.6em) {
-  .sc-bars {
+@mixin stacked-labels {
+  & {
     grid-template-columns: minmax(24px, 1fr) auto;
     row-gap: var(--space-2);
   }
@@ -103,6 +103,17 @@ $sc-stagger: 45ms;
   }
 }
 
+@container sc-chart (max-width: 12.6em) {
+  .sc-bars {
+    @include stacked-labels;
+  }
+}
+// A long card name and a dollar amount would leave only the minimum track.
+@container sc-chart (max-width: 30em) {
+  :host(.priced) .sc-bars {
+    @include stacked-labels;
+  }
+}
 .sc-track {
   height: 10px;
   background: var(--bg-raised);

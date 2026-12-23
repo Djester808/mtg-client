@@ -1,4 +1,5 @@
-import { sectionKey, sections } from '../../services/chart-views';
+import { motionReduced } from '../../shared/reorder-motion.directive';
+import { sectionKey, sections, Section, View } from '../../services/chart-views';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { ViewMenuComponent } from './view-menu.component';
 import { InsightTableComponent } from './insight-table.component';
@@ -28,6 +29,7 @@ import {
 import {
   CollectionInsight,
   presentInsights,
+  insightRows,
   InsightChart,
 } from '../../services/collection-insights.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
@@ -51,7 +53,11 @@ function remembered() {
   }
 }
 
-function tiles(charts: InsightChart[]) {
+function tiles(
+  charts: InsightChart[],
+  copies: number | undefined,
+  setName: (code: string) => string,
+) {
   const finish = charts.find((c) => c.title === 'Finish');
   const combine = finish && charts.some((c) => c.title === 'Rarity');
   return charts
@@ -68,7 +74,10 @@ function tiles(charts: InsightChart[]) {
         key: sectionKey(c.title),
         heading,
         title: pair ? 'Rarity and finish' : c.title,
-        sections: pair ? [c, finish] : [c],
+        sections: (pair ? [c, finish] : [c]).map((section) => ({
+          ...section,
+          rows: computed(() => insightRows(section, copies, setName)),
+        })),
       };
     });
 }
@@ -96,8 +105,26 @@ function tiles(charts: InsightChart[]) {
 export class CollectionInsightsComponent implements OnChanges, OnDestroy {
   private readonly prefs = inject(PreferencesApiService);
   readonly saved = computed(() => this.prefs.insightViews ?? {});
-  readonly sections = sections;
-  changeView(key: string, view: string) {
+  view(key: Section) {
+    return (this.saved()[key] as View | undefined) ?? sections[key][1];
+  }
+  changeView(key: Section, view: View, article?: HTMLElement) {
+    if (this.view(key) === view) return;
+    if (article)
+      afterNextRender(
+        () => {
+          article.querySelectorAll(':scope > :not(header, .lookup)').forEach((content) => {
+            for (const a of content.getAnimations()) if (a.id === 'view-fade') a.cancel();
+            if (!motionReduced(document))
+              content.animate([{ opacity: 0 }, { opacity: 1 }], {
+                id: 'view-fade',
+                duration: 150,
+                easing: 'ease-out',
+              });
+          });
+        },
+        { injector: this.injector },
+      );
     const button = document.activeElement;
     if (button) this.holdPosition(button, button.getBoundingClientRect().top, button);
     this.prefs.save({ insightViews: { [key]: view } });
@@ -229,7 +256,9 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
         summary.some((s) => s.points?.length || s.buckets?.length)
       );
     this.parts = model.parts;
-    const cards = this.empty ? [] : tiles(model.charts);
+    const cards = this.empty
+      ? []
+      : tiles(model.charts, this.copies, (code) => this.catalog?.name(code) ?? code);
     this.cards.set(cards);
     this.compact = !!model.sentence && cards.length + (this.collectionId ? 1 : 0) <= 4;
   }
