@@ -265,6 +265,45 @@ test('All Sets stays inside the phone and its search shell', async ({ page }) =>
           }).length;
         });
         expect.soft(visible, where).toBeGreaterThanOrEqual(3);
+
+        // Codes of 3 to 5 letters share one column: every name starts at the same x.
+        const names = await menu
+          .locator('.set-opt-name')
+          .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().x)));
+        expect.soft(new Set(names).size, where + ' name starts ' + names.join()).toBe(1);
+        expect
+          .soft(
+            await menu
+              .locator('.set-opt-code')
+              .evaluateAll((els) => Math.max(...els.map((el) => el.scrollWidth - el.clientWidth))),
+            where,
+          )
+          .toBeLessThanOrEqual(0);
+
+        if (selected && scale === 2) {
+          const lines = await trigger.evaluate((el) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            const rects: DOMRect[] = [];
+            while (walker.nextNode()) {
+              // Text clipped away for a screen reader draws no line.
+              if (getComputedStyle(walker.currentNode.parentElement!).clipPath !== 'none') continue;
+              const range = document.createRange();
+              range.selectNodeContents(walker.currentNode);
+              rects.push(...Array.from(range.getClientRects()).filter((r) => r.width > 1));
+            }
+            let count = 0;
+            let bottom = -Infinity;
+            for (const r of rects.sort((a, b) => a.top - b.top)) {
+              if (r.top + r.height / 2 > bottom) count++;
+              bottom = Math.max(bottom, r.bottom);
+            }
+            return count;
+          });
+          expect.soft(lines, where + ' trigger lines').toBeLessThanOrEqual(3);
+          await expect
+            .soft(trigger, where)
+            .toHaveAccessibleName(/The Lost Caverns of Ixalan Commander 0/);
+        }
       }
       await trigger.click();
       await page.locator('.set-clear-btn').click();

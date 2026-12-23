@@ -688,8 +688,20 @@ app-search-clear {
     font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 
+  // One column for the longest code (5 letters), so every name starts at the same place.
   .set-opt-code {
-    width: auto;
+    width: 7ch;
+  }
+
+  // At large text a chosen set shows its code alone, so the trigger stays one line. The name is
+  // only hidden from view: it stays in the button's accessible name, and the list shows it.
+  html[data-large-text] :host .set-trigger-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .set-opt-name {
