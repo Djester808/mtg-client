@@ -8,7 +8,7 @@ import {
   settleLayout,
   capture,
 } from './support/kit';
-import { open, scope, sections, point } from './support/insights';
+import { open, scope, sections, point, showAll } from './support/insights';
 test('Bars share table marks and fade only on choice', async ({ page }, info) => {
   // The reduced-motion project starts with the preference on; this test switches it itself.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -19,8 +19,7 @@ test('Bars share table marks and fade only on choice', async ({ page }, info) =>
     content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
   });
   const panel = page.locator(scope);
-  const more = panel.getByRole('button', { name: /Show all charts/ });
-  if (await more.isVisible()) await more.click();
+  await showAll(page);
   await page.evaluate(() => {
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args) {
@@ -104,7 +103,7 @@ test('Bars share table marks and fade only on choice', async ({ page }, info) =>
     for (const width of [320, 375, 1280]) {
       await resize(page, { width, height: 800 });
       await settleLayout(page);
-      if (await more.isVisible()) await more.click();
+      await showAll(page);
       await expect(panel.locator('app-set-tiles .sc-bar-row')).toHaveCount(2);
       const tracks = await panel
         .locator('.pair .sc-track')
@@ -134,8 +133,7 @@ test('Bars share table marks and fade only on choice', async ({ page }, info) =>
 test('section headings stay anchored and tables preserve chart names', async ({ page }, info) => {
   await open(page);
   const panel = page.locator(scope);
-  const more = panel.getByRole('button', { name: /Show all charts/ });
-  if (await more.isVisible()) await more.click();
+  await showAll(page);
   const buttons = panel.locator('app-view-menu button');
   await expect(buttons).toHaveCount(8);
   await page.addStyleTag({
@@ -145,7 +143,7 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
   for (const size of [320, width]) {
     await resize(page, { width: size, height: page.viewportSize()!.height });
     await settleLayout(page);
-    if (await more.isVisible()) await more.click();
+    await showAll(page);
     await expect(buttons).toHaveCount(8);
     const movers = panel.locator('header').filter({ hasText: 'Movers since added' });
     await capture(page, 'heading-' + size, movers);
@@ -218,7 +216,7 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
     if (labels.some((l) => l?.startsWith('Blue,'))) await capture(page, 'colors-table');
   }
   await resize(page, { width: 320, height: 667 });
-  if (await more.isVisible()) await more.click();
+  await showAll(page);
   await expect(panel.locator('app-insight-table')).toHaveCount(9);
   expect
     .soft((await panel.locator('th:first-child').allTextContents()).map((t) => t.trim()).sort())
@@ -310,14 +308,13 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
 test('compact section controls and aligned interactive tables', async ({ page }, info) => {
   await open(page);
   const panel = page.locator(scope);
-  const more = panel.getByRole('button', { name: /Show all charts/ });
   await page.addStyleTag({
     content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
   });
   const buttons = panel.locator('app-view-menu button');
   for (const width of [320, 375, 744, 1280, 1920]) {
     await resize(page, { width, height: width === 375 ? 667 : 800 });
-    if (await more.isVisible()) await more.click();
+    await showAll(page);
     await settleLayout(page);
     await expect(buttons).toHaveCount(8);
     const labels = await buttons.evaluateAll((bs) =>
@@ -459,8 +456,7 @@ test('Insight numbers follow their own fills and split legend swatches align', a
     content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
   });
   const panel = page.locator(scope);
-  const more = panel.getByRole('button', { name: /Show all charts/ });
-  if (await more.isVisible()) await more.click();
+  await showAll(page);
   const pair = panel.locator('.pair');
   for (const view of ['split', 'bars']) {
     if (view === 'bars') {
@@ -476,7 +472,7 @@ test('Insight numbers follow their own fills and split legend swatches align', a
       await textScale(page, width === 320 ? 2 : 1);
       await resize(page, { width, height: width === 375 ? 667 : 800 });
       await settleLayout(page);
-      if (await more.isVisible()) await more.click();
+      await showAll(page);
       await page.mouse.move(0, 0);
       await capture(page, view + '-pair-' + width, pair);
       const [rarity, finish] = await pair
@@ -619,8 +615,7 @@ test('eleven Sets bars stretch both cards and explain unavailable Tiles', async 
   }
   await resize(page, { width: 320, height: 667 });
   await textScale(page, 2);
-  const more = panel.getByRole('button', { name: /Show all charts/ });
-  if (await more.isVisible()) await more.click();
+  await showAll(page);
   await button.click();
   const item = page.getByRole('menuitemradio', { name: /Tiles/ });
   await expect(item).toBeDisabled({ timeout: 1500 });
@@ -644,15 +639,14 @@ test('eleven Sets bars stretch both cards and explain unavailable Tiles', async 
 test("Rarity labels stay on one line in the app's own font", async ({ page }) => {
   await open(page);
   const panel = page.locator(scope);
-  const more = panel.getByRole('button', { name: /Show all charts/ });
-  if (await more.isVisible()) await more.click();
+  await showAll(page);
   const pair = panel.locator('.pair');
   await pair.locator('app-view-menu button').click();
   await page.getByRole('menuitemradio', { name: 'Bars', exact: true }).click();
   for (const width of [375, 1280]) {
     await resize(page, { width, height: 800 });
     await settleLayout(page);
-    if (await more.isVisible()) await more.click();
+    await showAll(page);
     const wrapped = await pair.locator('.sc-label > span').evaluateAll((es) =>
       es
         .filter((e) => {
