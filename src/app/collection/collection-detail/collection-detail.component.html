@@ -113,6 +113,8 @@
       [count]="paging.pending ? undefined : col.pageData?.matchingCopies"
       [rows]="col.pageData?.total"
       [lookup]="lookup"
+      [failed]="paging.failed"
+      (retry)="paging.retry()"
       (showCards)="showCards()"
     />
   </ng-container>

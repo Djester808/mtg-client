@@ -24,6 +24,14 @@
   }
 }
 
+.detail-shell:has(.chart-strip) > .detail-body {
+  min-height: calc(100% - var(--strip-height));
+  @include short-landscape {
+    height: calc(100dvh - var(--nav-top) - var(--strip-height));
+    min-height: 0;
+  }
+}
+
 @include detail-bg(rgba(184, 0, 224, 0.08));
 
 // Keep the decorative glow out of the shell's scrollable area on focus changes.

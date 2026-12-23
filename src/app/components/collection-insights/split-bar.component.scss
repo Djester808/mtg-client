@@ -61,7 +61,7 @@
 }
 
 .key .chart-action {
-  padding-inline: 4px;
+  padding-inline: calc(var(--space-2) + 2px);
   border-radius: var(--ctl-radius);
   min-height: var(--ctl-h);
 }

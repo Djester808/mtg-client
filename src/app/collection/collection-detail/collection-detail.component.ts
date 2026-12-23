@@ -1,3 +1,4 @@
+import { Actions, ofType } from '@ngrx/effects';
 import { ChartActions } from '../../components/collection-insights/chart-actions';
 import { InsightPoint } from '../../services/collection-insights.service';
 import { Subscription } from 'rxjs';
@@ -459,7 +460,19 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     }
   }
 
+  private readonly events = inject(Actions);
   ngOnInit(): void {
+    this.events
+      .pipe(
+        ofType(CollectionActions.refreshCollection, CollectionActions.refreshCollectionFailure),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(({ id, type }) => {
+        if (id !== this.collectionId) return;
+        if (type === CollectionActions.refreshCollection.type) this.paging.begin();
+        else this.paging.fail();
+        this.cdr.markForCheck();
+      });
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
     this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
     this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
@@ -795,7 +808,14 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   showCards() {
     const grid = this.results!.nativeElement;
     grid.focus({ preventScroll: true });
-    grid.scrollIntoView({ block: 'start' });
+    grid.scrollIntoView({ block: 'end' });
+    // At large text the filter bar scrolls with the results. Reveal the first row below it.
+    const tile = grid.querySelector<HTMLElement>('[data-tile-key]');
+    if (tile) {
+      const area = grid.getBoundingClientRect();
+      const row = tile.getBoundingClientRect();
+      if (row.top < area.top || row.bottom > area.bottom) grid.scrollTop += row.top - area.top;
+    }
   }
   readonly languages$ = inject(CardLanguagesService)
     .languages()

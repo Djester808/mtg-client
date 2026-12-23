@@ -1,7 +1,12 @@
-import { ChartGroupDirective, ChartActions, chartLabels, clearCharts } from './chart-actions';
+import {
+  ChartGroupDirective,
+  ChartActions,
+  chartLabels,
+  clearCharts,
+  selectedColor,
+} from './chart-actions';
 import { afterNextRender, Injector, input, output } from '@angular/core';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
-import { COLOR_CHIPS } from '../filter-chips/filter-chip-sets';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -10,6 +15,7 @@ import {
   ElementRef,
   Input,
   OnChanges,
+  OnDestroy,
   ViewChild,
   computed,
   inject,
@@ -80,18 +86,54 @@ function tiles(charts: InsightChart[]) {
   styleUrls: ['./collection-insights.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionInsightsComponent implements OnChanges {
+export class CollectionInsightsComponent implements OnChanges, OnDestroy {
   readonly actions = input<ChartActions>();
   readonly count = input<number>();
   readonly rows = input<number>();
   readonly lookup = input<{ title: string; message: string; retry?: () => void }>();
+  readonly failed = input(false);
+  readonly retry = output<void>();
+  readonly atCards = signal(false);
+  private resize?: ResizeObserver;
+  private intersection?: IntersectionObserver;
+  @ViewChild('strip') set strip(ref: ElementRef<HTMLElement> | undefined) {
+    this.disconnect();
+    const shell = this.host.closest<HTMLElement>('.detail-shell');
+    const body = shell?.querySelector('.detail-body');
+    if (!ref || !shell || !body) return;
+    const strip = ref.nativeElement;
+    const fit = () => shell.style.setProperty('--strip-height', strip.offsetHeight + 'px');
+    fit();
+    this.resize = new ResizeObserver(fit);
+    this.resize.observe(strip);
+    this.intersection = new IntersectionObserver(
+      ([entry]) => this.atCards.set(entry.intersectionRatio >= 0.95),
+      { threshold: 0.95 },
+    );
+    this.intersection.observe(body);
+  }
+  private disconnect() {
+    this.resize?.disconnect();
+    this.intersection?.disconnect();
+    this.host.closest<HTMLElement>('.detail-shell')?.style.removeProperty('--strip-height');
+  }
+  ngOnDestroy() {
+    this.disconnect();
+  }
+  focusChart() {
+    const mark =
+      this.host.querySelector<HTMLElement>('.chart-selected[tabindex]:not([inert] *)') ??
+      this.host.querySelector<HTMLElement>('.chart-action[tabindex]:not([inert] *)');
+    mark?.focus({ preventScroll: true });
+    mark?.scrollIntoView({ block: 'center' });
+  }
   readonly showCards = output<void>();
   private readonly catalog = inject(CollectionSetMenuService, { optional: true });
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly color = computed(() => {
-    const colors = this.actions()?.filters.colors;
-    return colors?.size === 1 ? COLOR_CHIPS.find((c) => colors.has(c.code)) : undefined;
+    const a = this.actions();
+    return a && selectedColor(a.filters);
   });
   readonly labels = computed(() => {
     const a = this.actions();
@@ -100,6 +142,7 @@ export class CollectionInsightsComponent implements OnChanges {
   });
   clear() {
     const a = this.actions()!;
+    this.focusChart();
     clearCharts(a.filters);
     a.changed();
   }

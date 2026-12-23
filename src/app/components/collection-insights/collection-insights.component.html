@@ -1,5 +1,5 @@
 @if (labels()) {
-  <div class="chart-strip" role="status">
+  <div #strip class="chart-strip" role="status">
     <span>
       @if (color(); as chip) {
         <i
@@ -9,10 +9,15 @@
         ></i>
       }
       <strong>{{ labels() }}</strong> &middot;
-      @if (count() != null) {
-        {{ count() | number }} {{ count() === 1 ? 'card' : 'cards' }}
+      @if (failed()) {
+        Could not update count
+        <button type="button" (click)="clearButton.focus(); retry.emit()">Try again</button>
+      } @else if (count() != null) {
+        {{ count() | number }} <span class="unit">{{ count() === 1 ? 'card' : 'cards' }}</span>
         @if (rows() !== count()) {
-          in {{ rows() | number }} {{ rows() === 1 ? 'row' : 'rows' }}
+          <span class="rows"
+            >&nbsp;in {{ rows() | number }} {{ rows() === 1 ? 'row' : 'rows' }}</span
+          >
         }
         @if (!phone() && copies) {
           <span class="share">{{ count()! / copies | percent }} of this collection</span>
@@ -21,8 +26,12 @@
         Updating&hellip;
       }
     </span>
-    <button type="button" (click)="clear()">Clear</button>
-    <button type="button" (click)="showCards.emit()">Show cards</button>
+    <button type="button" #clearButton aria-label="Clear" (click)="clear()">
+      <i class="bi bi-x-lg" aria-hidden="true"></i><span>Clear</span>
+    </button>
+    <button type="button" (click)="atCards() ? focusChart() : showCards.emit()">
+      {{ atCards() ? 'Back to charts' : 'Show cards' }}
+    </button>
   </div>
 }
 <section class="collection-insights" [class.compact]="compact" aria-label="Collection insights">

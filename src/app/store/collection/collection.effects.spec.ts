@@ -1,3 +1,4 @@
+import { CollectionQueryState } from '../../services/collection-query-state';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -438,6 +439,58 @@ describe('CollectionEffects — one request per card change', () => {
 
   const pageQueries = () => http.match((r) => r.url.endsWith('/query'));
 
+  for (const [name, action, filter] of [
+    [
+      'add',
+      CollectionActions.addCardSuccess({ collectionId: 'col-1', card: row as never, summary }),
+      { colors: ['U'] },
+    ],
+    [
+      'remove',
+      CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
+      { colors: ['U'] },
+    ],
+    [
+      'finish change',
+      CollectionActions.updateCardSuccess({
+        collectionId: 'col-1',
+        card: { ...row, quantityFoil: 1 } as never,
+        summary,
+      }),
+      { finish: 'foil' },
+    ],
+  ] as const) {
+    it('requests fresh matching copies after ' + name, () => {
+      const query = { page: 1, pageSize: 100, ...filter };
+      TestBed.inject(CollectionQueryState).set('col-1', query as never);
+      actions.next(action);
+      expect(pageQueries().map((q) => q.request.body)).toEqual([query]);
+    });
+  }
+  for (const filter of [
+    { types: ['Creature'] },
+    { rarities: ['rare'] },
+    { cmc: '0' },
+    { set: 'neo' },
+    { query: 'Mox' },
+    { location: 'Shelf' },
+    { tag: 'trade' },
+    { language: 'en' },
+    { condition: 'NM' },
+    { duplicatesOnly: true },
+  ]) {
+    it(
+      'keeps the active ' + Object.keys(filter)[0] + ' constraint when updating matching copies',
+      () => {
+        const query = { page: 1, pageSize: 100, ...filter };
+        TestBed.inject(CollectionQueryState).set('col-1', query);
+        actions.next(
+          CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
+        );
+        expect(pageQueries().map((q) => q.request.body)).toEqual([query]);
+      },
+    );
+  }
   const changes: [string, Action, string, string, Record<string, unknown>][] = [
     [
       'an add',

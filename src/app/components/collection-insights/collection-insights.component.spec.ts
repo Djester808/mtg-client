@@ -84,9 +84,69 @@ describe('CollectionInsightsComponent', () => {
     expect(strip.textContent).not.toContain('%');
   });
 
+  it('does not highlight either mono-color for an exact pair', () => {
+    const filters = new CardFilters('exactly');
+    filters.toggleColor('U');
+    filters.toggleColor('G');
+    fixture.componentRef.setInput('actions', { filters });
+    render([{ ...chart('Color identity'), buckets: chart('Colors', ['U', 'G']).points }]);
+    expect(el().querySelector('strong')!.textContent).toBe('Exactly blue and green');
+    expect(el().querySelector('.chart-selected')).toBeNull();
+  });
+  for (const [code, label, selected] of [
+    ['U', 'Includes blue', false],
+    ['C', 'Colorless', true],
+    ['M', 'Multicolor', true],
+  ] as const) {
+    it('describes ' + label + ' and marks only matching buckets', () => {
+      const filters = new CardFilters();
+      filters.toggleColor(code);
+      fixture.componentRef.setInput('actions', { filters });
+      render([{ ...chart('Color identity'), buckets: chart('Colors', [code, 'G']).points }]);
+      expect(el().querySelector('strong')!.textContent).toBe(label);
+      expect(el().querySelectorAll('.pc-legend-row.chart-selected').length).toBe(Number(selected));
+      expect(/of 4 cards/.test(el().querySelector('.pc-center')!.textContent!)).toBe(selected);
+    });
+  }
+  for (const exact of [false, true]) {
+    it('returns focus to ' + (exact ? 'the cleared mark' : 'the first available mark'), () => {
+      const filters = new CardFilters();
+      filters.toggleColor('G');
+      if (exact) filters.colorMode = 'exactly';
+      fixture.componentRef.setInput('actions', { filters, changed: () => undefined });
+      render([{ ...chart('Color identity'), buckets: chart('Colors', ['U', 'G']).points }]);
+      const clear = el().querySelector<HTMLButtonElement>('.chart-strip button')!;
+      clear.focus();
+      clear.click();
+      expect(document.activeElement).toBe(el().querySelectorAll('.pc-legend-row')[exact ? 4 : 0]);
+    });
+  }
+  it('leaves focus on Clear while retrying the count', () => {
+    const filters = new CardFilters();
+    filters.toggleColor('U');
+    fixture.componentRef.setInput('actions', { filters });
+    fixture.componentRef.setInput('failed', true);
+    const retry = jasmine.createSpy();
+    fixture.componentInstance.retry.subscribe(retry);
+    render([chart('Mana curve', ['1'])]);
+    const button = el().querySelector<HTMLButtonElement>('.chart-strip span button')!;
+    button.focus();
+    button.click();
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(el().querySelector('[aria-label=Clear]'));
+  });
+  it('names the mana group and its buttons', () => {
+    fixture.componentRef.setInput('actions', { filters: new CardFilters() });
+    render([chart('Mana curve', ['2', '3'])]);
+    expect(el().querySelector('[role=group]')?.getAttribute('aria-label')).toBe('Mana curve');
+    expect(el().querySelectorAll('.chart-action')[2]?.getAttribute('aria-label')).toBe(
+      'Mana value 2, 2 cards, 50%',
+    );
+  });
   it('shows a single color in the strip and its bucket count in the ring', () => {
     const filters = new CardFilters();
     filters.toggleColor('U');
+    filters.colorMode = 'exactly';
     fixture.componentRef.setInput('actions', { filters });
     render([{ ...chart('Color identity'), buckets: chart('Colors', ['U', 'G']).points }]);
     expect(el().querySelector('.chart-strip .ms-u')).not.toBeNull();
@@ -453,6 +513,15 @@ describe('Collection chart interactions', () => {
       key,
       'Prices',
     );
+  });
+  it('retains a tab stop when the focused tail disappears', () => {
+    const { fixture, first, second } = draw('Types', 'Creature');
+    second.focus();
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.chart = { ...c.chart, points: c.chart.points.slice(0, 1) };
+    fixture.detectChanges();
+    expect(first.tabIndex).toBe(0);
   });
   it('wraps focus without selecting and consumes only arrows and activation', () => {
     const { first, second, key, changed, filters, fixture } = draw('Types', 'Creature');

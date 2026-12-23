@@ -405,7 +405,9 @@ describe('CollectionDetailComponent — header', () => {
       if (f.set) expect(['abc', 'def']).toContain(f.set);
       if (f.colors.size) expect(f.colorMode).toBe('exactly');
       expect(find('.chart-strip strong').textContent).toBe(
-        f.cmc !== null ? 'Mana value ' + f.cmc : (f.set?.toUpperCase() ?? name.split(', ')[0]),
+        f.colors.size && !f.colors.has('C') && !f.colors.has('M')
+          ? f.colorLabel
+          : (f.set?.toUpperCase() ?? name.split(', ')[0]),
       );
       expect(find('.chart-strip').textContent).toContain('Updating');
       const cards = rules.apply(col.cards, f.toState());
@@ -415,7 +417,7 @@ describe('CollectionDetailComponent — header', () => {
       );
       expect(matchingCopies)
         .withContext(name)
-        .toBe(Number(name.split(', ')[1]));
+        .toBe(parseInt(name.split(', ')[1], 10));
       tick(181);
       show(TestBed.inject(MockStore), {
         ...col,
@@ -470,11 +472,11 @@ describe('CollectionDetailComponent — header', () => {
     expect(cmp.filters.colorMode).toBe('exactly');
     click('.sc-bar-row[aria-label^="Creature,"]');
     expect([...cmp.filters.types]).toEqual(['Creature']);
-    expect(find('.chart-strip strong').textContent).toBe('Blue \u00b7 Creature');
+    expect(find('.chart-strip strong').textContent).toBe('Exactly blue \u00b7 Creature');
     el.querySelector<HTMLButtonElement>('[aria-label="Remove Type: Creature"]')!.click();
     fixture.detectChanges();
     expect(find('.sc-bar-row[aria-label^="Creature,"]').getAttribute('aria-pressed')).toBe('false');
-    expect(find('.chart-strip strong').textContent).toBe('Blue');
+    expect(find('.chart-strip strong').textContent).toBe('Exactly blue');
     press(blue, ' ');
     expect(cmp.filters.colorMode).toBe('includes');
     expect(find('.chart-strip')).toBeNull();
@@ -554,7 +556,7 @@ describe('CollectionDetailComponent — header', () => {
     fixture.detectChanges();
     const panel = el.querySelector('app-collection-insights')!;
     expect(panel.textContent).toContain('All 462 are foil.');
-    expect(panel.querySelector('[aria-label="0, 410, 89%"]')).not.toBeNull();
+    expect(panel.querySelector('[aria-label="Mana value 0, 410 cards, 89%"]')).not.toBeNull();
     show(store, { ...col, cards: [], pageData: { ...page, total: 0 } });
     fixture.detectChanges();
     expect(panel.textContent).toContain('All 462 are foil.');
@@ -1327,7 +1329,31 @@ describe('CollectionDetailComponent — no matching cards', () => {
 // ── Quantity mutations ───────────────────────────────────────────────────────
 
 describe('CollectionDetailComponent — active binder reads', () => {
-  it('focuses results before scrolling cards to the start', async () => {
+  it('hides stale counts during a background refresh and only accepts failures for this collection', async () => {
+    const stream = new Subject<
+      | ReturnType<typeof CollectionActions.refreshCollection>
+      | ReturnType<typeof CollectionActions.refreshCollectionFailure>
+    >();
+    await setupTestBed(new Actions(stream));
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const id = 'col-1';
+    const { paging } = fixture.componentInstance;
+    stream.next(CollectionActions.refreshCollection({ id }));
+    expect(paging.pending).toBeTrue();
+    const failure = { status: 500, queryNotice: null };
+    stream.next(CollectionActions.refreshCollectionFailure({ id: 'other', ...failure }));
+    expect(paging.pending).toBeTrue();
+    expect(paging.failed).toBeFalse();
+    stream.next(CollectionActions.refreshCollectionFailure({ id, ...failure }));
+    expect(paging.pending).toBeFalse();
+    expect(paging.failed).toBeTrue();
+    stream.next(CollectionActions.refreshCollection({ id }));
+    expect(paging.pending).toBeTrue();
+    expect(paging.failed).toBeFalse();
+    fixture.destroy();
+  });
+  it('focuses results before aligning the bottom edge below the sticky strip', async () => {
     await setupTestBed();
     show(TestBed.inject(MockStore), pagedCollection());
     const fixture = TestBed.createComponent(CollectionDetailComponent);
@@ -1338,7 +1364,7 @@ describe('CollectionDetailComponent — active binder reads', () => {
     fixture.componentInstance.showCards();
     expect(document.activeElement).toBe(grid);
     expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
-    expect(scroll).toHaveBeenCalledOnceWith({ block: 'start' });
+    expect(scroll).toHaveBeenCalledOnceWith({ block: 'end' });
     expect(focus).toHaveBeenCalledBefore(scroll);
     fixture.destroy();
   });

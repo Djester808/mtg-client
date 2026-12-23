@@ -19,9 +19,20 @@ export interface ChartActions {
   lookup: (point: InsightPoint, button: HTMLElement, title: string) => void;
 }
 
+export function selectedColor(f: CardFilters) {
+  if (f.colors.size !== 1) return;
+  return COLOR_CHIPS.find(
+    (c) => f.colors.has(c.code) && (c.code === 'M' || c.code === 'C' || f.colorMode === 'exactly'),
+  );
+}
+
 export function chartLabels(f: CardFilters, setName?: string) {
   const values = [
-    ...COLOR_CHIPS.filter((c) => f.colors.has(c.code)).map((c) => c.title),
+    ...COLOR_CHIPS.filter((c) => (c.code === 'C' || c.code === 'M') && f.colors.has(c.code)).map(
+      (c) => c.title,
+    ),
+    COLOR_CHIPS.some((c) => c.code !== 'C' && c.code !== 'M' && f.colors.has(c.code)) &&
+      f.colorLabel,
     ...f.types,
     ...Array.from(f.rarities, (r) => r.charAt(0).toUpperCase() + r.slice(1)),
     f.cmc && 'Mana value ' + f.cmc,
@@ -56,13 +67,12 @@ function choice(
     case 'Colors': {
       const code = COLOR_CHIPS.find((c) => c.title === label)?.code;
       if (!code) return;
-      const active = f.colors.has(code);
+      const active = selectedColor(f)?.code === code;
       return {
         active,
         select: () => {
-          const clear = active && f.colors.size === 1 && f.colorMode === 'exactly';
           clearColors(f);
-          if (!clear) {
+          if (!active) {
             f.colorMode = 'exactly';
             f.toggleColor(code);
           }
@@ -107,7 +117,17 @@ export class ChartGroupDirective {
   readonly section = input.required<InsightChart>({ alias: 'appChart' });
   readonly actions = input<ChartActions>();
   readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  @HostBinding('attr.role') get role() {
+    return this.actions() ? 'group' : null;
+  }
+  @HostBinding('attr.aria-label') get name() {
+    return this.actions() ? this.section().title : null;
+  }
   readonly current = signal(0);
+  readonly tabStop = computed(() => {
+    const chart = this.section();
+    return Math.min(this.current(), (chart.slices ?? chart.points).length - 1);
+  });
 }
 
 // The shared tablist selects on movement. Here arrows only preview a mark.
@@ -144,7 +164,7 @@ export class ChartMarkDirective {
     if (!this.actions()) return this.passive() ? null : 0;
     if (this.proxy() || !this.role()) return null;
     if (this.passive() && !this.group!.section().money) return -1;
-    return this.index() === this.group!.current() ? 0 : -1;
+    return this.index() === this.group!.tabStop() ? 0 : -1;
   });
   @HostBinding('attr.role') get markRole() {
     return this.role();

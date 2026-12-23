@@ -9,7 +9,13 @@
   .chart-action:is(.pc-legend-row, .sc-bar-row) {
     padding-inline: var(--space-2);
   }
+  .sc-vbar-col.chart-action {
+    // Use the existing tooltip clearance above the count for the top of the frame.
+    margin-block-start: calc(-1 * var(--space-2));
+    padding-block: var(--space-2);
+  }
   .chart-selected:not(circle) {
+    border-radius: var(--ctl-radius);
     outline: 2px solid var(--accent-text);
     outline-offset: -2px;
     @media (forced-colors: active) {

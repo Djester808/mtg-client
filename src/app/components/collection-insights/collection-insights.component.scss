@@ -163,6 +163,12 @@ app-stats-chart.added ::ng-deep .columns {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--page-x-phone);
+  @include from($bp-nav) {
+    padding-inline: var(--page-x);
+  }
+  .bi-x-lg {
+    display: none;
+  }
   background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg-void);
   border: 1px solid var(--accent);
   border-radius: var(--ctl-radius);
@@ -183,6 +189,38 @@ app-stats-chart.added ::ng-deep .columns {
   > span {
     flex: 1 1 15ch;
     overflow-wrap: anywhere;
+  }
+}
+// Reserve a single row for the two actions when enlarged text runs out of space.
+@container panel (max-width: 480px) {
+  :host-context([data-large-text]) .chart-strip {
+    .share,
+    .rows {
+      display: none;
+    }
+    > span {
+      flex-basis: 100%;
+    }
+  }
+  :host-context([data-large-text]) .chart-strip {
+    .unit,
+    .ms,
+    button[aria-label='Clear'] span {
+      display: none;
+    }
+    .bi-x-lg {
+      display: inline;
+    }
+    button[aria-label='Clear'] {
+      padding-inline: 0;
+      min-width: var(--ctl-h);
+    }
+    button:last-child {
+      flex: 1;
+      font-size: inherit;
+      padding-inline: var(--space-2);
+    }
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 }
 .chart-strip + section {

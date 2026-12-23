@@ -1574,7 +1574,13 @@ test('selection holds the mark under the pointer and keyboard focus', async ({ p
         return range.getClientRects().length;
       });
       expect.soft(lines).toBe(1);
-      await expect.soft(strip).toHaveCSS('border-top-color', 'rgb(184, 0, 224)', { timeout: 500 });
+      const border = await strip.evaluate((el) =>
+        matchMedia('(forced-colors: active)').matches
+          ? getComputedStyle(el).color
+          : 'rgb(184, 0, 224)',
+      );
+      await expect.soft(strip).toHaveCSS('border-top-color', border, { timeout: 500 });
+      await expect(strip).toHaveCSS('border-top-style', 'solid');
       await expect.soft(strip).toHaveCSS('border-radius', '8px', { timeout: 500 });
       await expect
         .soft(page.locator('.pc-legend-row').last().locator('i'))
@@ -1589,6 +1595,7 @@ test('selected rows leave room inside both edges at double text', async ({ page 
   await resize(page, { width: 320, height: 667 });
   await open(page);
   await textScale(page, 2);
+  await fonts(page, 'dejavu');
   await page.emulateMedia({ forcedColors: 'active' });
   for (const selector of ['.pc-legend-row', '.ranked .sc-bar-row']) {
     const row = page.locator(selector).first();
@@ -1675,12 +1682,135 @@ test('filter from last breakdown and show matching cards', async ({ page }, info
         expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(
           ctlHeight(info.project.use.hasTouch, width),
         );
-      if (scale === 1 && [375, 1280].includes(width))
-        await page.screenshot({
-          path: 'node_modules/.cache/strip-' + info.project.name + '-' + width + '.png',
-        });
+      if (scale === 1 && [375, 1280].includes(width)) await capture(page, 'strip-' + width);
     }
   }
   await strip.getByText('Show cards').click();
   await expect(page.locator('.grid-area')).toBeFocused();
 });
+test('selection geometry and keyboard return', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('collection.insights.showAll', 'true'));
+  await resize(page, { width: 1280, height: 800 });
+  await open(page);
+  await fonts(page, 'dejavu');
+  const strip = page.locator('.chart-strip');
+  for (const selector of [
+    '.key .chart-action',
+    '.columns .chart-action',
+    '.ranked .chart-action',
+  ]) {
+    const mark = page.locator(scope + ' ' + selector).first();
+    const sibling = page.locator(scope + ' ' + selector).nth(1);
+    const x = (await sibling.boundingBox())!.x;
+    await mark.press('Enter');
+    await settleLayout(page);
+    await expect.soft(mark).toHaveCSS('border-radius', '8px', { timeout: 400 });
+    expect.soft((await sibling.boundingBox())!.x).toBe(x);
+    await expect.soft(strip).toHaveCSS('padding-left', '32px', { timeout: 400 });
+    if (selector.startsWith('.key')) {
+      const b = (await mark.boundingBox())!;
+      expect.soft((await mark.locator('i').boundingBox())!.x - b.x).toBeGreaterThanOrEqual(10);
+      const end = (await mark.locator('b').boundingBox())!;
+      expect.soft(b.x + b.width - end.x - end.width).toBeGreaterThanOrEqual(10);
+    }
+    if (selector.startsWith('.columns')) {
+      const b = (await mark.boundingBox())!,
+        l = (await mark.locator('.sc-vbar-label').boundingBox())!;
+      expect.soft(b.y + b.height - l.y - l.height).toBeGreaterThanOrEqual(6);
+      await mark.press('Escape');
+      await mark.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await capture(page, 'chosen-mana', mark.locator('..'));
+    }
+    await strip.getByRole('button', { name: 'Clear' }).press('Enter');
+    await expect
+      .soft(
+        selector.startsWith('.key')
+          ? page.locator('app-split-bar .stack .chart-action').first()
+          : mark,
+      )
+      .toBeFocused({ timeout: 500 });
+  }
+});
+test('failed selection count can be retried', async ({ page }) => {
+  await open(page);
+  const url = '**/api/collections/*/query';
+  await page.route(url, (r) =>
+    r.fulfill({
+      json: {
+        ...binder,
+        pageData: {
+          ...binder.pageData,
+          matchingCopies: 410,
+          valuation: { copies: 500, priced: 500, value: 2063.32 },
+          insights: sections(12, 500),
+        },
+      },
+    }),
+  );
+  await page.route(url, (r) => r.fulfill({ status: 500 }), { times: 1 });
+  await page.locator('.pc-legend-row').first().press('Enter');
+  const strip = page.locator('.chart-strip');
+  await expect(strip).toContainText('Could not update count');
+  await strip.getByRole('button', { name: 'Try again' }).press('Enter');
+  await expect(strip.getByRole('button', { name: 'Clear' })).toBeFocused();
+  await expect(strip).toContainText('410 cards');
+});
+for (const [width, height, scale] of [
+  [375, 667, 1],
+  [667, 375, 1],
+  [320, 667, 2],
+] as const) {
+  test('whole cards below selection at ' + width, async ({ page }) => {
+    await resize(page, { width, height });
+    await open(page);
+    await fonts(page, 'dejavu');
+    await textScale(page, scale);
+    await page.route('**/api/collections/*/query', (r) =>
+      r.fulfill({
+        json: {
+          ...binder,
+          pageData: {
+            ...binder.pageData,
+            matchingCopies: 410,
+            valuation: { copies: 500, priced: 500, value: 2063.32 },
+            insights: sections(12, 500),
+          },
+        },
+      }),
+    );
+    const mark = page.locator('.pc-legend-row').filter({ hasText: 'Blue' });
+    await mark.press('Enter');
+    const strip = page.locator('.chart-strip');
+    await expect(strip).toContainText('410 cards');
+    await settleLayout(page);
+    if (scale === 2) {
+      expect.soft((await strip.locator(':scope > span').boundingBox())!.height).toBeLessThan(40);
+      const buttons = await strip.getByRole('button').all();
+      expect.soft((await buttons[0].boundingBox())!.y).toBe((await buttons[1].boundingBox())!.y);
+    }
+    await strip.getByText('Show cards').click();
+    await settleLayout(page);
+    await capture(page, 'whole-' + width);
+    const box = (await strip.boundingBox())!;
+    await expect.soft(strip).toBeInViewport({ ratio: 0.99 });
+    const tiles = page.locator('.card-grid [data-tile-key]');
+    await expect(tiles).toHaveCount(2);
+    const first = (await tiles.first().boundingBox())!;
+    for (const tile of await tiles.all()) {
+      const rect = (await tile.boundingBox())!;
+      if (scale === 2 && rect.y !== first.y) break;
+      expect(rect.y).toBe(first.y);
+      await expect(tile).toBeInViewport({ ratio: 0.999 });
+      expect(rect.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
+    }
+    await expect(strip).toContainText('Back to charts');
+    if (scale === 2) {
+      const back = strip.getByText('Back to charts');
+      expect((await back.boundingBox())!.height).toBeLessThan(60);
+      await expect(strip.getByRole('button', { name: 'Clear' })).toHaveAccessibleName('Clear');
+    }
+    await strip.getByText('Back to charts').click();
+    await expect(mark).toBeFocused();
+    await expect(mark).toBeInViewport();
+  });
+}
