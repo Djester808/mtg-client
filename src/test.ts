@@ -7,3 +7,17 @@ import {
 } from '@angular/platform-browser-dynamic/testing';
 
 getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
+
+// TestBed can destroy a fixture after the spec's own afterEach. Its exit copy
+// then loses its scoped positioning and pushes the next fixture down the page.
+// Finish the real exit so its timer, pending entry and any wrapper go too.
+jasmine.getEnv().addReporter({
+  specDone() {
+    for (const copy of Array.from(document.querySelectorAll('[data-leaving]'))) {
+      const panel = copy.matches('[data-panel]') ? copy : copy.querySelector('[data-panel]')!;
+      const animationName = getComputedStyle(panel).animationName;
+      panel.dispatchEvent(new AnimationEvent('animationend', { animationName }));
+    }
+    if (document.querySelector('[data-leaving]')) throw new Error('Exit copy leaked after spec');
+  },
+});

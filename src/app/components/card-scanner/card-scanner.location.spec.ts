@@ -86,6 +86,7 @@ describe('CardScannerComponent session location', () => {
       .find((o) => o.textContent!.trim() === name)!
       .click();
     render();
+    tick(400); // Let the location picker finish its sheet or dialog exit.
   }
 
   /** A card framed by the camera: Scan Now, then Add to Collection in the review. */

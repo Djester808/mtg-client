@@ -1,3 +1,4 @@
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { provideMockStore } from '@ngrx/store/testing';
@@ -55,7 +56,10 @@ describe('SeatSheetComponent', () => {
 
     await TestBed.configureTestingModule({
       imports: [HttpClientTestingModule, SeatSheetComponent],
-      providers: [provideMockStore({ initialState: { auth: { token: null } } })],
+      providers: [
+        { provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false },
+        provideMockStore({ initialState: { auth: { token: null } } }),
+      ],
     }).compileComponents();
 
     counter = TestBed.inject(LifeCounterService);
@@ -65,6 +69,14 @@ describe('SeatSheetComponent', () => {
     fixture = TestBed.createComponent(SeatSheetComponent);
     component = fixture.componentInstance;
     render();
+  });
+
+  it('leaves a noninteractive side sheet until its exit ends', () => {
+    fixture.destroy();
+    const copy = document.querySelector('[data-leaving]:has(> .sheet)')!;
+    expect(copy).toBeTruthy();
+    expect(copy.hasAttribute('inert')).toBeTrue();
+    expect(getComputedStyle(copy.querySelector('.sheet')!).animationName).toBe('layer-drawer-out');
   });
 
   afterEach(() => {

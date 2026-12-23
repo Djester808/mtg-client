@@ -715,7 +715,7 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     expect(document.querySelector('.tile-menu')).not.toBeNull();
     key(document.activeElement!, 'Tab');
     fixture.detectChanges();
-    expect(document.querySelector('.tile-menu')).toBeNull();
+    expect(document.querySelector('.tile-menu[role=menu]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 

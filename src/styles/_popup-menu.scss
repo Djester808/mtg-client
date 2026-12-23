@@ -7,6 +7,7 @@
 // and the collection header's Export menu. The surface, radius, shadow and opening motion are
 // the control system's (styles/_controls.scss, #369): it grows .98→1 and fades in 150 ms from
 // its trigger (the includer sets `transform-origin`), and only fades under reduced motion.
+// (The tile menu keeps its own styles and opens and closes instantly under reduced motion.)
 // Placement (above or below the trigger) is the includer's: only the panel's frame is here.
 // Angular scopes @keyframes per component, so each includer emits `popup-menu-keyframes`.
 

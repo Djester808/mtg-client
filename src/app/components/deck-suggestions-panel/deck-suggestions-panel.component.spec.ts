@@ -123,7 +123,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     );
     fixture.detectChanges();
     expect(component.moreCategory).toBeNull();
-    expect(document.querySelector('.sugg-more-modal')).toBeNull();
+    expect(document.querySelector('.sugg-more-modal[role=dialog]')).toBeNull();
     fixture.destroy();
   });
 

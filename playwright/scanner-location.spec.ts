@@ -185,8 +185,9 @@ for (const size of SIZES) {
       const scanner = page.getByRole('dialog', { name: 'Scan Card' });
       const chip = scanner.getByRole('button', { name: 'Filing into: No location' });
       await expect(chip).toBeVisible();
-      expectAtLeastPx((await chip.boundingBox())!.height, desktop ? 36 : 44);
+      // Sizes are read at rest: the panel enters at scale .97.
       await settle(page);
+      expectAtLeastPx((await chip.boundingBox())!.height, desktop ? 36 : 44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
       await shot('1-closed');
 

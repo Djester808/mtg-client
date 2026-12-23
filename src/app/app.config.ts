@@ -1,3 +1,4 @@
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { ApplicationConfig, APP_INITIALIZER, ErrorHandler, isDevMode } from '@angular/core';
 import { provideRouter, RouteReuseStrategy, TitleStrategy } from '@angular/router';
 import { DetailRouteReuseStrategy } from './shared/detail-route-reuse.strategy';
@@ -37,6 +38,8 @@ export function loadKeywordLinks(keywords: KeywordLinkService) {
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    // Exit copies still need the last instance's styles in their original cascade order.
+    { provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false },
     provideRouter(routes),
     { provide: RouteReuseStrategy, useClass: DetailRouteReuseStrategy },
     { provide: TitleStrategy, useClass: AppTitleStrategy },
