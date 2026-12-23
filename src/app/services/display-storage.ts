@@ -1,3 +1,4 @@
+import { validViews } from './chart-views';
 import type { UserPreferences } from './preferences-api.service';
 
 const GROUP_MODES = [
@@ -15,15 +16,6 @@ const GROUP_MODES = [
   'artist',
   'set',
 ];
-
-function validViews(views: unknown): views is Record<string, string> {
-  return (
-    views !== null &&
-    typeof views === 'object' &&
-    !Array.isArray(views) &&
-    Object.values(views).every((v) => typeof v === 'string')
-  );
-}
 
 /** Only recognized values enter local storage, the grid, or a replacement PUT. */
 export function validPreferences(raw: UserPreferences): UserPreferences {
@@ -48,7 +40,8 @@ export function validPreferences(raw: UserPreferences): UserPreferences {
   if (typeof collectionZoom === 'number' && collectionZoom >= 0.5 && collectionZoom <= 2)
     prefs.collectionZoom = collectionZoom;
   if (typeof collectionSwapMode === 'boolean') prefs.collectionSwapMode = collectionSwapMode;
-  if (validViews(raw.insightViews)) prefs.insightViews = raw.insightViews;
+  const views = validViews(raw.insightViews);
+  if (views) prefs.insightViews = views;
   return prefs;
 }
 

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { CollectionInsightsComponent } from './collection-insights.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 
@@ -6,6 +7,7 @@ describe('Split bars in Insights', () => {
   for (const title of ['Finish', 'Rarity']) {
     it('keeps ' + title + ' when its partner collapses and preserves focus on refresh', () => {
       TestBed.configureTestingModule({
+        imports: [HttpClientTestingModule],
         providers: [{ provide: BreakpointsService, useValue: { isPhone: () => false } }],
       });
       const fixture = TestBed.createComponent(CollectionInsightsComponent);
