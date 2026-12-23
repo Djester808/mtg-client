@@ -9,6 +9,9 @@ import {
   viewChild,
   HostListener,
   OnDestroy,
+  OnChanges,
+  afterNextRender,
+  Injector,
   signal,
   ChangeDetectorRef,
 } from '@angular/core';
@@ -60,12 +63,19 @@ import { views, View, sections, sectionKey } from '../../services/chart-views';
           <button
             type="button"
             class="item"
+            [disabled]="option === 'tiles' && !!reason()"
             role="menuitemradio"
             tabindex="-1"
             [attr.aria-checked]="current() === option"
             (click)="close(); choose.emit(option)"
           >
-            <i aria-hidden="true" class="bi {{ views[option].icon }}"></i>{{ views[option].name }}
+            <i aria-hidden="true" class="bi {{ views[option].icon }}"></i
+            ><span
+              >{{ views[option].name }}
+              @if (option === 'tiles' && reason()) {
+                <small>{{ reason() }}</small>
+              }
+            </span>
             @if (current() === option) {
               <i aria-hidden="true" class="bi bi-check-lg"></i>
             }
@@ -76,8 +86,9 @@ import { views, View, sections, sectionKey } from '../../services/chart-views';
   `,
   styleUrls: ['./view-menu.component.scss'],
 })
-export class ViewMenuComponent implements OnDestroy {
+export class ViewMenuComponent implements OnChanges, OnDestroy {
   readonly title = input.required<string>();
+  readonly reason = input('');
   readonly current = input.required<View>();
   readonly choose = output<View>();
   readonly views = views;
@@ -86,6 +97,15 @@ export class ViewMenuComponent implements OnDestroy {
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');
   private readonly cd = inject(ChangeDetectorRef);
+  private readonly injector = inject(Injector);
+  ngOnChanges() {
+    const menu = this.menu()?.nativeElement;
+    if (!menu) return;
+    // A resize can disable Tiles while it has keyboard focus.
+    if (this.reason() && document.activeElement === menu.firstElementChild)
+      menu.querySelectorAll('button')[1].focus({ preventScroll: true });
+    afterNextRender(() => this.place(), { injector: this.injector });
+  }
   private readonly onScroll = () => this.place();
   ngOnDestroy() {
     this.dismiss();

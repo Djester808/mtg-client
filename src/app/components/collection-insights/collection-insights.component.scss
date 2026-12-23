@@ -35,9 +35,8 @@ article {
   gap: 12px;
   &.pair {
     &:has(> app-stats-chart) {
-      align-self: flex-start;
       // Both lists reserve the same column for the longest label (Uncommon).
-      --rank-label-width: 10ch;
+      --rank-label-width: 7em;
     }
     &:has(> h4 + app-split-bar + h4, > h4 + app-stats-chart + h4) {
       display: grid;

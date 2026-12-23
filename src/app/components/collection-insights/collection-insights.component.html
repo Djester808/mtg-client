@@ -71,6 +71,7 @@
       }
       <article
         #article
+        [attr.data-section]="card.key"
         [class.highlight]="card.title === 'Most valuable'"
         [class.pair]="card.sections.length > 1"
       >
@@ -82,7 +83,8 @@
           }
           <app-view-menu
             [title]="card.title"
-            [current]="view(card.key)"
+            [current]="current(card.key)"
+            [reason]="card.key === 'sets' ? tileReason() : ''"
             (choose)="changeView(card.key, $event, article)"
           />
         </header>
@@ -100,7 +102,11 @@
               }
             </div>
           }
-          @if (saved()[card.key] === 'table' && (section.slices || section.points.length)) {
+          @if (
+            section.title !== 'Sets' &&
+            saved()[card.key] === 'table' &&
+            (section.slices || section.points.length)
+          ) {
             <app-insight-table [appChart]="section" [actions]="actions()" [rows]="section.rows()" />
           } @else if (
             view(card.key) === 'bars' &&
@@ -142,10 +148,11 @@
             </p>
           } @else if (section.title === 'Sets') {
             <app-set-tiles
-              [barRows]="view(card.key) === 'bars' ? section.rows() : undefined"
+              [rows]="section.rows()"
+              [view]="view(card.key)"
+              [model]="sets()!"
               [appChart]="section"
               [actions]="actions()"
-              [section]="section"
               [copies]="copies"
             />
           } @else if (section.title === 'Rarity' || section.title === 'Finish') {

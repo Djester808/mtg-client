@@ -362,6 +362,7 @@ describe('Insights chart marks', () => {
     fixture.componentRef.setInput('data', [{ ...b }, { ...a }]);
     fixture.detectChanges();
     expect(rows()[0]).toBe(second);
+    expect(document.activeElement).toBe(second);
     expect(rows()[1]).toBe(first);
     first.focus();
     fixture.detectChanges();

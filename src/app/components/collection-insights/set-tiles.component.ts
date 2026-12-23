@@ -15,9 +15,9 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
+import { InsightTableComponent } from './insight-table.component';
+import { View } from '../../services/chart-views';
 import {
-  CollectionInsight,
   insightRows,
   setBreakdown,
   tileCaption,
@@ -61,18 +61,21 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
 @Component({
   selector: 'app-set-tiles',
   standalone: true,
-  imports: [ChartMarkDirective, SetIconComponent, StatsChartComponent, TileCaptionDirective],
+  imports: [
+    InsightTableComponent,
+    ChartMarkDirective,
+    SetIconComponent,
+    StatsChartComponent,
+    TileCaptionDirective,
+  ],
   templateUrl: './set-tiles.component.html',
   styleUrls: ['./set-tiles.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SetTilesComponent implements AfterViewInit, OnDestroy {
-  readonly section = input.required<CollectionInsight>();
   readonly copies = input<number>();
-  private readonly catalog = inject(CollectionSetMenuService, { optional: true });
-  readonly model = computed(() =>
-    setBreakdown(this.section(), this.copies(), (code) => this.catalog?.name(code) ?? code),
-  );
+  readonly model = input.required<ReturnType<typeof setBreakdown>>();
+  readonly view = input.required<View>();
   private readonly tree = viewChild.required<ElementRef<HTMLElement>>('tree');
   private readonly captions = viewChildren(TileCaptionDirective);
   private readonly zone = inject(NgZone);
@@ -81,10 +84,8 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
     const { width, height } = entry.contentRect;
     if (width && height) this.zone.run(() => this.aspect.set(width / height));
   });
-  readonly barRows = input<ReturnType<typeof insightRows>>();
-  readonly layouts = computed(() =>
-    this.barRows() ? [] : setLayouts(this.model(), this.aspect()),
-  );
+  readonly rows = input.required<ReturnType<typeof insightRows>>();
+  readonly layouts = computed(() => setLayouts(this.model(), this.aspect()));
   // Hidden layouts retain their dimensions so widening can restore the first complete map.
   readonly selected = computed(() => {
     const captions = this.captions();
@@ -95,7 +96,7 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
       return captions.slice(start, offset).every((c) => c.named());
     });
   });
-  readonly bars = computed(() => this.selected() < 0);
+  readonly bars = computed(() => this.view() !== 'tiles' || this.selected() < 0);
   readonly active = openMark<string>();
 
   ngAfterViewInit() {

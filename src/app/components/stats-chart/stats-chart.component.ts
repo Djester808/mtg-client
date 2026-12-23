@@ -1,4 +1,8 @@
-import { ChartGroupDirective, ChartMarkDirective } from '../collection-insights/chart-actions';
+import {
+  ChartGroupDirective,
+  ChartMarkDirective,
+  insightRowFocus,
+} from '../collection-insights/chart-actions';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -56,6 +60,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   @Input() insights = false;
   @Input() copies?: number;
   private readonly group = inject(ChartGroupDirective, { optional: true });
+  private readonly preserveFocus = insightRowFocus();
   marks: ReturnType<typeof markText>[] = [];
   readonly active = openMark<string>();
   max = 1;
@@ -125,6 +130,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
     if (this.type === 'pie')
       this.pieSlices = this.data.map((d, i) => ({ ...d, color: this.color(i, d.color) }));
     if (this.insights) {
+      if (this.type === 'bar') this.preserveFocus(this.data);
       const total = this.copies ?? this.data.reduce((sum, d) => sum + d.value, 0);
       const mana = this.group?.section().title === 'Mana curve';
       this.marks = this.data.map((d) => {

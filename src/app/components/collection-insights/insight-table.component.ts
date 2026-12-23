@@ -1,14 +1,12 @@
 import {
-  afterNextRender,
   DoCheck,
-  Injector,
   ChangeDetectionStrategy,
   Component,
   computed,
   inject,
   input,
 } from '@angular/core';
-import { ChartMarkDirective, ChartGroupDirective } from './chart-actions';
+import { ChartMarkDirective, ChartGroupDirective, insightRowFocus } from './chart-actions';
 import { insightRows } from '../../services/collection-insights.service';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 
@@ -69,30 +67,10 @@ const headings: Record<string, string> = {
 })
 export class InsightTableComponent implements DoCheck {
   private readonly group = inject(ChartGroupDirective);
-  private readonly injector = inject(Injector);
-  private previous?: ReturnType<InsightTableComponent['rows']>;
-
+  private readonly preserveFocus = insightRowFocus();
   ngDoCheck() {
-    const rows = this.rows();
-    const before = this.previous;
-    if (before === rows) return;
-    this.previous = rows;
-    const mark = document.activeElement;
-    if (!before || !(mark instanceof HTMLElement) || !this.group.host.contains(mark)) return;
-    const key = before[mark.closest('tr')!.sectionRowIndex].key;
-    const index = rows.findIndex((row) => row.key === key);
-    if (index < 0) return;
-    this.group.current.set(index);
-    // Moving a keyed row can detach its focused control during reconciliation.
-    afterNextRender(
-      () => {
-        if (mark.isConnected && document.activeElement === document.body)
-          mark.focus({ preventScroll: true });
-      },
-      { injector: this.injector },
-    );
+    this.preserveFocus(this.rows());
   }
-
   readonly rows = input.required<ReturnType<typeof insightRows>>();
   readonly chart = this.group.section;
   readonly movers = computed(() => this.chart().title === 'Movers since added');

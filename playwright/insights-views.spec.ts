@@ -1,13 +1,19 @@
-import { test, expect, ctlHeight, resize, textScale, settleLayout, capture } from './support/kit';
+import {
+  test,
+  expect,
+  readInk,
+  ctlHeight,
+  resize,
+  textScale,
+  settleLayout,
+  capture,
+} from './support/kit';
 import { open, scope, sections, point } from './support/insights';
 test('Bars share table marks and fade only on choice', async ({ page }, info) => {
   // The reduced-motion project starts with the preference on; this test switches it itself.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, 12, 500, 9, {
-    points: [
-      ...Array.from({ length: 199 }, (_, i) => ({ label: 'S' + i, value: 1 })),
-      { label: 'Other', value: 301 },
-    ],
+    points: [point('AAA', 300), point('BBB', 200)],
   });
   await page.addStyleTag({
     content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
@@ -69,10 +75,14 @@ test('Bars share table marks and fade only on choice', async ({ page }, info) =>
     if (title === 'Sets') await capture(page, 'bars-sets');
     else await capture(page, 'bars-' + title, card);
     if (title === 'Sets') {
-      await choose('Tiles');
+      // The Sets host stays mounted to measure labels, including in Table.
       await expect(card.locator('app-set-tiles')).toHaveAttribute('data-fade', '2');
-      await choose('Bars');
+      await choose('Tiles');
+      await expect(card.locator('.set-tile:visible').first()).toBeVisible();
+      await expect(card.locator('.sc-bar-row')).toHaveCount(0);
       await expect(card.locator('app-set-tiles')).toHaveAttribute('data-fade', '3');
+      await choose('Bars');
+      await expect(card.locator('app-set-tiles')).toHaveAttribute('data-fade', '4');
     }
     if (title === 'Colors') {
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -95,7 +105,7 @@ test('Bars share table marks and fade only on choice', async ({ page }, info) =>
       await resize(page, { width, height: 800 });
       await settleLayout(page);
       if (await more.isVisible()) await more.click();
-      await expect(panel.locator('app-set-tiles .sc-bar-row')).toHaveCount(200);
+      await expect(panel.locator('app-set-tiles .sc-bar-row')).toHaveCount(2);
       const tracks = await panel
         .locator('.pair .sc-track')
         .evaluateAll((es) =>
@@ -570,5 +580,88 @@ test('Insight numbers follow their own fills and split legend swatches align', a
       });
       expect.soft(gap).toBeGreaterThanOrEqual(8);
     }
+  }
+});
+
+test('eleven Sets bars stretch both cards and explain unavailable Tiles', async ({ page }) => {
+  await resize(page, { width: 1280, height: 800 });
+  await open(page, 12, 500, 9, {
+    points: [...Array.from({ length: 10 }, (_, i) => point('S' + i, 25)), point('Other', 250)],
+  });
+  const panel = page.locator(scope);
+  const pair = panel.locator('.pair');
+  const sets = panel.locator('article:has(app-set-tiles)');
+  await pair.locator('app-view-menu button').click();
+  await page.getByRole('menuitemradio', { name: 'Bars' }).click();
+  await expect(sets.locator('.sc-bar-row')).toHaveCount(11);
+  for (const width of [1280, 1920]) {
+    await resize(page, { width, height: 800 });
+    await settleLayout(page);
+    const bottom = (e: Element) => e.getBoundingClientRect().bottom;
+    expect.soft(await pair.evaluate(bottom)).toBe(await sets.evaluate(bottom));
+  }
+  const button = sets.locator('app-view-menu button');
+  await button.click();
+  await page.getByRole('menuitemradio', { name: 'Bars' }).click();
+  for (const [width, height] of [
+    [375, 667],
+    [1280, 800],
+  ]) {
+    await resize(page, { width, height });
+    const expand = panel.getByRole('button', { name: /Show all charts/ });
+    if (await expand.isVisible()) await expand.click();
+    await button.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await button.click();
+    await settleLayout(page);
+    await capture(page, 'sets-fallback-' + width);
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+  }
+  await resize(page, { width: 320, height: 667 });
+  await textScale(page, 2);
+  const more = panel.getByRole('button', { name: /Show all charts/ });
+  if (await more.isVisible()) await more.click();
+  await button.click();
+  const item = page.getByRole('menuitemradio', { name: /Tiles/ });
+  await expect(item).toBeDisabled({ timeout: 1500 });
+  await expect(item).toContainText('Too many sets');
+  await expect(page.getByRole('menuitemradio', { name: 'Bars' })).toBeFocused();
+  await settleLayout(page);
+  await capture(page, 'sets-unavailable');
+  const { inks } = await readInk(page, '[role=menuitemradio]:disabled small');
+  expect(inks.map((ink) => ink.text)).toEqual(['Too many sets']);
+  expect(inks[0].ratio).toBeGreaterThanOrEqual(4.5);
+  expect(
+    await item.locator('small').evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    }),
+  ).toBe(1);
+  expect(await item.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});
+
+test("Rarity labels stay on one line in the app's own font", async ({ page }) => {
+  await open(page);
+  const panel = page.locator(scope);
+  const more = panel.getByRole('button', { name: /Show all charts/ });
+  if (await more.isVisible()) await more.click();
+  const pair = panel.locator('.pair');
+  await pair.locator('app-view-menu button').click();
+  await page.getByRole('menuitemradio', { name: 'Bars', exact: true }).click();
+  for (const width of [375, 1280]) {
+    await resize(page, { width, height: 800 });
+    await settleLayout(page);
+    if (await more.isVisible()) await more.click();
+    const wrapped = await pair.locator('.sc-label > span').evaluateAll((es) =>
+      es
+        .filter((e) => {
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+        })
+        .map((e) => e.textContent!.trim()),
+    );
+    expect(wrapped, String(width)).toEqual([]);
   }
 });

@@ -58,9 +58,32 @@ describe('Set tiles in Insights', () => {
     title.style.width = '3000px';
     await settle();
     expect(root.querySelectorAll('.sc-label').length).toBe(2);
+    const trigger = root.querySelector<HTMLButtonElement>('app-view-menu button')!;
+    expect(trigger.ariaLabel).toBe('Sets view, Bars');
+    trigger.click();
+    fixture.detectChanges();
+    const tiles = document.querySelector<HTMLButtonElement>('[role=menuitemradio]')!;
+    expect(tiles.disabled).toBeTrue();
+    expect(tiles.textContent).toContain('Too little room');
     title.style.width = '';
     await settle();
     expect(root.querySelector('.measuring')).toBeNull();
+    expect(trigger.ariaLabel).toBe('Sets view, Tiles');
+    expect(tiles.disabled).toBeFalse();
+    tiles.focus();
+    title.style.width = '3000px';
+    await settle();
+    expect(document.activeElement).toBe(tiles.nextElementSibling);
+    expect(tiles.disabled).toBeTrue();
+    (tiles.nextElementSibling as HTMLButtonElement).click();
+    fixture.detectChanges();
+    title.style.width = '';
+    await settle();
+    expect(trigger.ariaLabel).toBe('Sets view, Bars');
+    trigger.click();
+    fixture.detectChanges();
+    expect(document.querySelector<HTMLButtonElement>('[role=menuitemradio]')!.disabled).toBeFalse();
+    localStorage.removeItem('pref.guest.display');
   });
   it('retains focus by code, shows exact counts and switches to named ranked bars', () => {
     TestBed.configureTestingModule({
