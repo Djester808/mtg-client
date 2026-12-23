@@ -23,6 +23,7 @@ export interface LoadFailure {
 }
 
 /** Deleting a storage location can change rows in any collection. */
+// mutation-gate equivalent `""`: Both keys are outside the collection GUIDs and all readers use this constant.
 export const ALL_COLLECTIONS = '*';
 
 export const CollectionActions = createActionGroup({

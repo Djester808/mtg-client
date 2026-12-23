@@ -64,6 +64,15 @@ function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): Collect
 }
 
 describe('collectionReducer', () => {
+  it('releases only the held side of a late finish and counts the next write in full', () => {
+    const start = CollectionActions.writeStarted({ ids: ['a'] });
+    const held = collectionReducer(initialState(), start);
+    const released = collectionReducer(held, CollectionActions.writeFinished({ ids: ['a', 'b'] }));
+    expect(released.pendingWrites).toEqual({});
+    const next = collectionReducer(released, CollectionActions.writeStarted({ ids: ['b'] }));
+    expect(next.pendingWrites).toEqual({ b: 1 });
+  });
+
   // ---- loadCollections ----------------------------------------
 
   it('sets the list loading flag on loadCollections and leaves the detail flag alone', () => {

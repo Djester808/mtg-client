@@ -36,6 +36,34 @@ describe('Collection mutation undo', () => {
     TestBed.inject(HttpTestingController).verify();
     clearAuth();
   });
+  for (const success of [true, false]) {
+    it(
+      'restores the previous add after ' + (success ? 'successful' : 'failed') + ' Undo',
+      fakeAsync(() => {
+        const service = TestBed.inject(CollectionUndoService);
+        const ownership = TestBed.inject(CollectionOwnershipService);
+        const completed: string[][] = [];
+        const sub = service.completed.subscribe((ids) => completed.push(ids));
+        service.accept(headers('add').set('X-Compleat-Undo', 'previous'), 'Owner');
+        service.accept(headers('add'), 'Owner');
+        expect(service.lastAdd('source')?.token).toBe('undo-token');
+        service.undo(service.offer()!);
+        const request = TestBed.inject(HttpTestingController).expectOne(
+          '/api/collections/undo/undo-token',
+        );
+        if (success) request.flush(null);
+        else request.flush(null, { status: 400, statusText: 'Bad Request' });
+        expect(service.offer()).toBeNull();
+        expect(service.lastAdd('source')?.token).toBe('previous');
+        expect(ownership.invalidate).toHaveBeenCalledTimes(success ? 1 : 0);
+        expect(completed).toEqual(success ? [['source', 'target']] : []);
+        expect(service.error()).toBe(success ? '' : 'Undo could not be completed safely.');
+        sub.unsubscribe();
+        tick(4000);
+      }),
+    );
+  }
+
   it('shows a bounded undo offer and refreshes the affected collection after undo', fakeAsync(() => {
     const f = TestBed.createComponent(CollectionUndoComponent),
       service = TestBed.inject(CollectionUndoService),

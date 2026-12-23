@@ -76,6 +76,13 @@ describe('CollectionEffects — load failures', () => {
 
   afterEach(() => sub?.unsubscribe());
 
+  it('stops watching collection state when the refresh effect is torn down', () => {
+    sub = effects.refreshCollection$.subscribe();
+    expect(state.observed).toBeTrue();
+    sub.unsubscribe();
+    expect(state.observed).toBeFalse();
+  });
+
   const collect = (stream: { subscribe: (fn: (a: Action) => void) => Subscription }) => {
     const out: Action[] = [];
     sub = stream.subscribe((a) => out.push(a));
@@ -635,6 +642,47 @@ describe('CollectionEffects — one request per card change', () => {
         saved(2);
       }));
     }
+
+    it('cancels an in-flight refresh on leave and ignores refreshes until reopened', fakeAsync(() => {
+      refresh();
+      const old = read();
+      actions.next(CollectionActions.leaveCollection({ id }));
+      stale(old);
+      refresh();
+      tick();
+      expect(pageQueries()).toHaveSize(0);
+      expect(out).toEqual([]);
+      load(page());
+      refresh();
+      read().flush(page(3));
+      expect(active().cards[0].quantity).toBe(3);
+    }));
+
+    it('never resumes a waiting refresh after leaving and reopening the same collection', fakeAsync(() => {
+      actions.next(CollectionActions.writeStarted({ ids: [id] }));
+      refresh();
+      actions.next(CollectionActions.leaveCollection({ id }));
+      load(page());
+      tick(15000);
+      actions.next(CollectionActions.writeFinished({ ids: [id] }));
+      tick();
+      expect(pageQueries()).toHaveSize(0);
+      expect(out).toEqual([]);
+    }));
+
+    it('replaces the fallback read when one of two overdue writes finishes', fakeAsync(() => {
+      const ids = [id];
+      actions.next(CollectionActions.writeStarted({ ids }));
+      actions.next(CollectionActions.writeStarted({ ids }));
+      refresh();
+      tick(15000);
+      const old = read();
+      actions.next(CollectionActions.writeFinished({ ids }));
+      stale(old);
+      read().flush(page(4));
+      expect(active().cards[0].quantity).toBe(4);
+      actions.next(CollectionActions.writeFinished({ ids }));
+    }));
 
     it('cancels a timeout read if another write begins while the first is stuck', fakeAsync(() => {
       plus();

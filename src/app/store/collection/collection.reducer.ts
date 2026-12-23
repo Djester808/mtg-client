@@ -105,9 +105,10 @@ const initialState: CollectionState = {
 };
 
 function countWrites(state: CollectionState, delta: 1 | -1, ...ids: string[]): CollectionState {
-  if (delta < 0 && !ids.some((id) => state.pendingWrites?.[id])) return state;
+  const starting = delta === 1;
+  if (!starting && !ids.some((id) => state.pendingWrites?.[id])) return state;
   const pending = { ...state.pendingWrites };
-  const numbers = delta > 0 ? { ...state.writeNumbers } : undefined;
+  const numbers = starting ? { ...state.writeNumbers } : undefined;
   for (const id of ids) {
     if (numbers) numbers[id] = (numbers[id] ?? 0) + 1;
     const count = (pending[id] ?? 0) + delta;

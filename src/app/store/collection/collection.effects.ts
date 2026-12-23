@@ -48,16 +48,17 @@ function writesFor(state: CollectionState, id: string) {
 }
 
 interface WriteClock {
-  collection?: CollectionState;
+  collection: CollectionState;
   startedAt: Record<string, number>;
 }
 
 // Observe starts even before the first refresh. Only busy collections need a clock.
-function trackWrites(previous: WriteClock, collection: CollectionState): WriteClock {
+function trackWrites(previous: WriteClock | undefined, collection: CollectionState): WriteClock {
   const startedAt: Record<string, number> = {};
   for (const id of Object.keys(collection.pendingWrites ?? {})) {
     startedAt[id] =
-      previous.collection?.writeNumbers?.[id] === collection.writeNumbers?.[id]
+      // The reducer numbers every pending write at its start.
+      previous && previous.collection.writeNumbers?.[id] === collection.writeNumbers![id]
         ? previous.startedAt[id]
         : Date.now();
   }
@@ -157,7 +158,10 @@ export class CollectionEffects {
 
   private readonly writeClock$ = this.store
     .select((state) => state.collection)
-    .pipe(scan(trackWrites, { startedAt: {} }), shareReplay({ bufferSize: 1, refCount: true }));
+    .pipe(
+      scan<CollectionState, WriteClock, undefined>(trackWrites, undefined),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
 
   // Same fetch as loadCollection, but the reducer never blanks the current view.
   // Guarded so a resync for collection A that resolves after the user opened collection
@@ -166,15 +170,16 @@ export class CollectionEffects {
     this.actions$.pipe(
       ofType(CollectionActions.refreshCollection),
       withLatestFrom(this.writeClock$),
-      filter(([{ id }, clock]) => clock.collection?.activeCollection?.id === id),
+      filter(([{ id }, clock]) => clock.collection.activeCollection?.id === id),
       switchMap(([{ id }]) =>
         this.writeClock$.pipe(
           map(({ collection, startedAt }) => {
-            if (collection?.activeCollection?.id !== id) return null;
+            if (collection.activeCollection?.id !== id) return null;
             const latest = Math.max(startedAt[id] ?? 0, startedAt[ALL_COLLECTIONS] ?? 0);
             return { pending: writesFor(collection, id).pending, latest };
           }),
-          distinctUntilChanged((a, b) => a?.pending === b?.pending && a?.latest === b?.latest),
+          // Each start or finish changes the count, even when two starts share a timestamp.
+          distinctUntilChanged(Object.is, (busy) => busy?.pending),
           // Pass the final null through so leaving also cancels a read already in flight.
           takeWhile((busy) => busy !== null, true),
           switchMap((busy, index) => {
