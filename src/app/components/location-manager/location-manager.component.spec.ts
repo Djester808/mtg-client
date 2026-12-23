@@ -150,7 +150,7 @@ describe('LocationManagerComponent', () => {
     q<HTMLButtonElement>('.confirm-cancel')!.click();
     fixture.detectChanges();
 
-    expect(q('.confirm-lead')).toBeNull();
+    expect(q('[role=alertdialog]')).toBeNull();
     expect(names()).toEqual(['Box 3']);
     expect(removed).toEqual([]);
     http.expectNone({ method: 'DELETE' });

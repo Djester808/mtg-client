@@ -1,3 +1,4 @@
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { Component } from '@angular/core';
 import { NgIf } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
@@ -26,7 +27,10 @@ class HostComponent {
 
 describe('TileQtySheetComponent', () => {
   async function render() {
-    await TestBed.configureTestingModule({ imports: [HostComponent] }).compileComponents();
+    await TestBed.configureTestingModule({
+      providers: [{ provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false }],
+      imports: [HostComponent],
+    }).compileComponents();
     const fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
@@ -65,7 +69,14 @@ describe('TileQtySheetComponent', () => {
     expect(scrim.parentElement).toBe(document.body);
     fixture.componentInstance.open = false;
     fixture.detectChanges();
-    expect(document.querySelector('.qty-sheet-scrim')).toBeNull();
+    expect(scrim.isConnected).toBeFalse();
+    const exit = document.querySelector('[data-leaving="sheet"]')!;
+    expect(exit).toBeTruthy();
+    expect(getComputedStyle(exit, '::before').animationDuration).toBe('0.2s');
+    const style = getComputedStyle(exit.querySelector('.qty-sheet')!);
+    expect(style.animationName).toBe('layer-sheet-out');
+    expect(style.animationDuration).toBe('0.3s');
+    expect(style.animationTimingFunction).toBe(style.getPropertyValue('--ease-drawer').trim());
   });
 
   it('puts focus inside the sheet, on its first control', async () => {

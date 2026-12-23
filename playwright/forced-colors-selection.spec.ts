@@ -360,6 +360,9 @@ test('the commander hub period shows the chosen period', async ({ page, context 
   await expect(group).toBeVisible();
   await settle(page);
   await expectChoiceShows(group, 'period');
+  await group.getByRole('radio', { name: '2Y' }).click();
+  await settle(page);
+  await expectChoiceShows(group, 'changed period');
 });
 
 test('the life counter bar toggle, seat tabs and partner pair show the choice', async ({

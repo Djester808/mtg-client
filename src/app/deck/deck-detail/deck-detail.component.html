@@ -432,7 +432,7 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="violation-panel-title"
-        appDialogFocus
+        appDialogFocus="inline"
         (keydown.escape)="closeViolationPanel()"
         [class.vp-banned]="violationPanelType === 'banned'"
         [class.vp-singleton]="violationPanelType === 'singleton'"

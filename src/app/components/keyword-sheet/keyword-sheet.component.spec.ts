@@ -1,3 +1,4 @@
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
@@ -61,6 +62,7 @@ describe('KeywordSheetComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
+      providers: [{ provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false }],
       imports: [KeywordSheetComponent, HttpClientTestingModule, RouterTestingModule],
     });
 
@@ -135,6 +137,7 @@ describe('KeywordSheetComponent', () => {
   });
 
   it('closes without touching the page underneath', () => {
+    link.focus();
     clickLink();
     http.expectOne('/api/rules/keywords/Cascade').flush(makeKeyword());
     fixture.detectChanges();
@@ -144,6 +147,13 @@ describe('KeywordSheetComponent', () => {
 
     expect(component.open).toBeFalse();
     expect(fixture.nativeElement.querySelector('.kws-panel')).toBeNull();
+    expect(document.activeElement).toBe(link);
+    const exit = document.querySelector('[data-leaving="drawer"]')!;
+    expect(exit).toBeTruthy();
+    expect(getComputedStyle(exit.querySelector('.kws-panel')!).animationName).toBe(
+      'layer-drawer-out',
+    );
+    expect(getComputedStyle(exit.querySelector('.kws-backdrop')!).animationDuration).toBe('0.2s');
   });
 
   it('survives a host that stops click propagation, like the card modal', () => {
