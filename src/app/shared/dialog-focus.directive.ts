@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import {
-  AfterViewInit,
+  AfterViewChecked,
   Attribute,
   Directive,
   ElementRef,
@@ -13,7 +13,10 @@ import { enterLayer, Layer } from './layer-motion';
 
 /** Keeps keyboard focus in a modal and returns it to the control that opened it. */
 @Directive({ selector: '[appDialogFocus]', standalone: true })
-export class DialogFocusDirective implements AfterViewInit, OnDestroy {
+export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
+  /** A responsive panel can enter and leave dialog mode without being destroyed. */
+  @Input() dialogActive = true;
+  private active = false;
   /**
    * Whether Tab stays inside. A dialog shown without its backdrop (the search panel's
    * floating preview) is not modal: focus goes in and comes back, but Tab may leave it.
@@ -37,7 +40,10 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
     @Attribute('aria-modal') private modal: string | null,
     @Attribute('appDialogFocus') private motion: Layer | 'inline' | null,
   ) {}
-  ngAfterViewInit() {
+  ngAfterViewChecked() {
+    if (this.active === this.dialogActive) return;
+    if (!this.dialogActive) return this.restoreFocus();
+    this.active = true;
     if (this.modal === 'true' && this.motion !== 'inline')
       this.leave = enterLayer(this.host.nativeElement, this.motion || 'dialog');
     this.previous = this.document.activeElement as HTMLElement | null;
@@ -47,7 +53,7 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
     (preferred ?? this.controls()[0])?.focus({ preventScroll: true });
   }
   @HostListener('keydown', ['$event']) keydown(event: KeyboardEvent) {
-    if (event.key !== 'Tab' || !this.trapFocus) return;
+    if (event.key !== 'Tab' || !this.active || !this.trapFocus) return;
     const controls = this.controls();
     if (!controls.length) {
       event.preventDefault();
@@ -66,18 +72,28 @@ export class DialogFocusDirective implements AfterViewInit, OnDestroy {
     }
   }
   ngOnDestroy() {
+    if (this.active) this.restoreFocus();
+  }
+  private restoreFocus() {
+    this.active = false;
     const named = this.returnFocusTo
       ? this.document.querySelector<HTMLElement>(this.returnFocusTo)
       : null;
     const target = named ?? this.previous;
-    if (target?.isConnected) target.focus({ preventScroll: true });
+    if (target?.isConnected && target !== this.document.activeElement)
+      target.focus({ preventScroll: true });
     this.leave?.();
   }
   private controls() {
+    // A reserved control (such as Clear before the first filter) has a box
+    // but cannot receive focus, so it cannot be either end of the Tab loop.
     return Array.from(
       this.host.nativeElement.querySelectorAll<HTMLElement>(
         'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]',
       ),
-    ).filter((element) => element.getClientRects().length > 0);
+    ).filter(
+      (element) =>
+        element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible',
+    );
   }
 }

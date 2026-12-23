@@ -3,6 +3,7 @@
        this button and the name box. Hidden at full width by CSS alone. -->
   <button
     *ngIf="!ownableTypes"
+    #menuTrigger
     class="cgf-menu-btn"
     type="button"
     [class.is-open]="menuOpen"
@@ -14,14 +15,42 @@
     <i class="bi bi-sliders" aria-hidden="true"></i>
   </button>
 
+  <div *ngIf="covering" class="cgf-scrim" aria-hidden="true" (click)="closeFilters()"></div>
+
   <!-- `display: contents` at full width, so everything inside is laid out by the bar's
        own grid; a dropping panel below the button once the bar is narrow. -->
   <div
     *ngIf="!ownableTypes"
     class="cgf-clusters"
+    appDialogFocus
+    [dialogActive]="covering"
+    [returnFocusTo]="
+      menuOpen && facetPanel?.collapsed ? '.shared-deck .fx-toggle' : '.cgf-menu-btn'
+    "
+    [attr.role]="covering ? 'dialog' : null"
+    [attr.aria-modal]="covering ? 'true' : null"
+    [attr.aria-label]="covering ? 'Deck filters' : null"
+    [class.shared-deck]="sharedDeck"
     [class.is-open]="menuOpen"
+    [class.cover-form]="coverForm"
     [class.opens-up]="menuOpensUp"
   >
+    <button
+      *ngIf="sharedDeck"
+      type="button"
+      class="cgf-close"
+      aria-label="Close filters"
+      (click)="closeFilters()"
+    >
+      <i class="bi bi-x-lg" aria-hidden="true"></i>
+    </button>
+    <ng-template #clear>
+      <app-filter-chips
+        [chips]="clearChips"
+        [active]="none"
+        (toggled)="onClear()"
+      ></app-filter-chips>
+    </ng-template>
     <div class="cgf-controls-line">
       <!-- Page-specific controls at the left, then the bar's own columns. -->
       <div class="cgf-left">
@@ -62,15 +91,11 @@
            nothing under it reads as a control that failed to render. -->
         <div
           class="cgf-group"
-          *ngIf="!ownableTypes && facets"
+          *ngIf="!ownableTypes && facets && (!sharedDeck || isPhone)"
           [class.is-reserved]="!filters.hasAny"
         >
           <span class="cgf-label">Filters</span>
-          <app-filter-chips
-            [chips]="clearChips"
-            [active]="none"
-            (toggled)="onClear()"
-          ></app-filter-chips>
+          <ng-container *ngTemplateOutlet="clear" />
         </div>
       </div>
 
@@ -138,6 +163,11 @@
           ></app-select-menu>
         </div>
       </app-filter-facets>
+    </div>
+    <!-- The forum bar always folds. Use its bottom gap for Clear, so selecting
+         a chip never changes the width of the controls line. -->
+    <div *ngIf="sharedDeck && !isPhone && facets" [class.is-reserved]="!filters.hasAny">
+      <ng-container *ngTemplateOutlet="clear" />
     </div>
   </div>
 

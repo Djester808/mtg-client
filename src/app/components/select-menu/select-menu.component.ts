@@ -250,13 +250,13 @@ export class SelectMenuComponent implements OnDestroy {
     this.place();
     this.activeIdx = this.options.findIndex((o) => o.value === this.value);
     this.open = true;
-    // Render the menu now, then lift it out to <body>. position: fixed is only relative
+    // Render the menu now, then lift it out of the grid. position: fixed is only relative
     // to the viewport while no ancestor establishes a containing block for it, and the
     // collection grid's .card-bottom has a transform *and* a backdrop-filter — either is
     // enough. Left in place there, the menu was laid out against that box and landed
     // 161px below the bottom of the screen: open, populated, and entirely invisible.
     this.cdr.detectChanges();
-    this.liftMenuToBody();
+    this.liftMenu();
     this.placeAtRenderedHeight();
     if (this.movedMenu) this.leave = enterLayer(this.movedMenu, 'menu');
     SelectMenuComponent.openInstance = this;
@@ -267,7 +267,7 @@ export class SelectMenuComponent implements OnDestroy {
   }
 
   /**
-   * Viewport coordinates — correct only because the menu is lifted to <body>. Left in the
+   * Viewport coordinates rely on lifting to body or the browser's top layer. Left in the
    * template it would be laid out against any ancestor that establishes a containing block for
    * position: fixed (a transform or backdrop-filter is enough). Clamped to the safe area, not
    * the viewport, whose edge on a notched phone is under the glass, a rounded corner or the
@@ -311,11 +311,11 @@ export class SelectMenuComponent implements OnDestroy {
     this.host.nativeElement.querySelector<HTMLElement>('.asm-btn')?.focus();
   }
 
-  /** The menu node while it is parked on <body>, and the slot to put it back into. */
+  /** The lifted menu node and the slot to put it back into. */
   private movedMenu: HTMLElement | null = null;
   private menuHome: Node | null = null;
 
-  private liftMenuToBody(): void {
+  private liftMenu(): void {
     const menu = this.host.nativeElement.querySelector('.asm-menu') as HTMLElement | null;
     if (!menu?.parentNode) return;
     this.movedMenu = menu;
@@ -331,8 +331,17 @@ export class SelectMenuComponent implements OnDestroy {
     // mutation-gate equivalent `true`: a null layer compares as 0, never >= the page menu layer.
     // mutation-gate equivalent `"Stryker was here!"`: the browser drops an invalid z-index, as ''.
     menu.style.zIndex = layer !== null && layer >= own ? String(layer + 1) : '';
-    // A native popover is in the browser's top layer. A menu on body would sit behind it.
-    (this.host.nativeElement.closest('[popover]') ?? document.body).appendChild(menu);
+    // Keep options in the focus trap. The top layer escapes clipping and transforms
+    // without leaving the dialog. Manual dismissal keeps Escape with our key handler.
+    const dialog = this.host.nativeElement.closest('[popover], [aria-modal="true"]');
+    (dialog ?? document.body).appendChild(menu);
+    if (dialog && menu.showPopover) {
+      menu.popover = 'manual';
+      menu.style.right = 'auto';
+      menu.style.bottom = 'auto';
+      menu.style.margin = '0';
+      menu.showPopover();
+    }
   }
 
   /** The highest z-index among the positioned ancestors of `el`, or null when none sets one. */

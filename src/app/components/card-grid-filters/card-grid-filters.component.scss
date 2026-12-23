@@ -1,5 +1,6 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/layers';
+@use '../../../styles/dialog';
 @use '../../../styles/controls' as *;
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/detail-page' as *;
@@ -716,4 +717,78 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
       @include view-own-row(calc(19.8em + 72px));
     }
   }
+}
+
+.cgf-close {
+  display: none;
+}
+
+@include from($bp-phone) {
+  .cgf-clusters.shared-deck::after {
+    display: none;
+  }
+}
+
+// Older Safari treats an inline-size container as the fixed panel's viewport.
+// Keep the narrow menu's stretched facet band while the bar stops querying.
+:host(.cgf-covering) {
+  container-type: normal;
+  z-index: layers.$z-dialog;
+
+  .cgf-scrim {
+    @include dialog.dialog-scrim;
+    position: fixed;
+    inset: 0;
+    z-index: layers.$z-filter-bar;
+  }
+
+  .cgf-facets {
+    align-self: stretch;
+  }
+
+  .cgf-clusters.shared-deck {
+    position: fixed;
+    top: auto;
+    bottom: calc(8px + var(--safe-bottom));
+    left: 50%;
+    translate: -50% 0;
+    width: min(460px, 100vw - 16px);
+    max-height: calc(100dvh - var(--nav-top) - var(--safe-bottom) - 16px);
+
+    .cgf-close {
+      @include drawer-close;
+      display: block;
+      position: sticky;
+      top: 0;
+      align-self: flex-end;
+      z-index: layers.local(1);
+      height: $tap-min;
+      // Share the first row, including its 10px gap, even while scrolling.
+      margin-right: -4px;
+      margin-bottom: -($tap-min + 10px);
+      background: var(--bg-surface);
+    }
+  }
+}
+
+// Keep every scrolling control clear of sticky Close. Match the gutter on
+// the left where enlarged controls do not need that space.
+:host(.cgf-covering) .cgf-clusters.shared-deck[aria-modal] {
+  padding-inline: $tap-min + 4px;
+
+  .cgf-close {
+    margin-right: -$tap-min;
+  }
+}
+
+:host-context([data-large-text]) .cgf-clusters.shared-deck[aria-modal] {
+  .cgf-zoom {
+    flex-wrap: wrap;
+  }
+}
+
+// Closing drops the covering form at once, so a fade would be drawn back at the bar, partly
+// off the screen. It goes at once instead.
+.cgf-clusters.cover-form:not(.is-open) {
+  transition: none;
 }
