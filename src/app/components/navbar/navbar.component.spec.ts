@@ -374,10 +374,11 @@ describe('NavbarComponent landmarks and keyboard', () => {
     const focus = spyOn(button, 'focus');
     button.click();
     fixture.detectChanges();
-
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
-
+    expect(
+      document.querySelector('[data-leaving="menu"].account-dropdown')?.getAttribute('aria-hidden'),
+    ).toBe('true');
     expect(fixture.nativeElement.querySelector('.account-dropdown')).toBeNull();
     expect(focus).toHaveBeenCalledTimes(1);
     fixture.destroy();

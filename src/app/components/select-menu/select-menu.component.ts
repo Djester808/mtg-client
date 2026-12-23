@@ -1,3 +1,4 @@
+import { enterLayer } from '../../shared/layer-motion';
 import {
   Component,
   Input,
@@ -184,6 +185,7 @@ export interface SelectMenuOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SelectMenuComponent implements OnDestroy {
+  private leave?: () => void;
   @Input() options: SelectMenuOption[] = [];
   @Input() value: string | null = null;
   @Input() placeholder = 'Select';
@@ -256,6 +258,7 @@ export class SelectMenuComponent implements OnDestroy {
     this.cdr.detectChanges();
     this.liftMenuToBody();
     this.placeAtRenderedHeight();
+    if (this.movedMenu) this.leave = enterLayer(this.movedMenu, 'menu');
     SelectMenuComponent.openInstance = this;
     // Capture-phase: inner containers (scrolling lists) don't bubble scroll to window,
     // and a fixed-position menu strands wherever it was measured — close instead.
@@ -328,8 +331,8 @@ export class SelectMenuComponent implements OnDestroy {
     // mutation-gate equivalent `true`: a null layer compares as 0, never >= the page menu layer.
     // mutation-gate equivalent `"Stryker was here!"`: the browser drops an invalid z-index, as ''.
     menu.style.zIndex = layer !== null && layer >= own ? String(layer + 1) : '';
-    // A native popover is in the browser's top layer. A menu on body would sit behind it.
-    (this.host.nativeElement.closest('[popover]') ?? document.body).appendChild(menu);
+    // A native popover or modal dialog is in the browser's top layer. A menu on body would sit behind it.
+    (this.host.nativeElement.closest('dialog,[popover]') ?? document.body).appendChild(menu);
   }
 
   /** The highest z-index among the positioned ancestors of `el`, or null when none sets one. */
@@ -354,6 +357,8 @@ export class SelectMenuComponent implements OnDestroy {
   }
 
   private close(): void {
+    this.leave?.();
+    this.leave = undefined;
     this.restoreMenu();
     this.typed = '';
     this.open = false;
@@ -385,6 +390,7 @@ export class SelectMenuComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     // Otherwise a menu open at teardown is stranded on <body> forever.
+    this.leave?.();
     this.movedMenu?.remove();
     this.movedMenu = null;
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;

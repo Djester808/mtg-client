@@ -136,6 +136,12 @@ describe('MenuKeysDirective', () => {
     const outside = jasmine.createSpy('outside keydown');
     document.addEventListener('keydown', outside);
     const event = press('Escape');
+    fixture.componentInstance.open = false;
+    fixture.detectChanges();
+
+    expect(document.querySelector('[data-leaving="menu"]')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
     document.removeEventListener('keydown', outside);
     expect(fixture.componentInstance.closes).toBe(1);
     expect(event.defaultPrevented).toBeTrue();

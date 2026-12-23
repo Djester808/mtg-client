@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { capture, openDialog, openScreen, settle } from './support/kit';
+import { capture, openDialog, openRoute, openScreen, routeFixtures, settle } from './support/kit';
+import { DECK } from './support/deck-layout-dialogs';
+import { FORUM_POST, forumPost } from './support/forum-post';
 
 for (const menu of [false, true]) {
   for (const preference of ['system', 'class'] as const) {
@@ -199,3 +201,115 @@ test('binder filter bar stays put during quantity sheet exit', async ({ page, co
   expect(pausedCount).toBeGreaterThan(0);
   expect(duringExit).toEqual(after);
 });
+
+for (const [host, selector, panel] of [
+  ['content', '.post-menu .content-menu-btn', '[role=menu]'],
+  ['export', '.export-btn', '[role=menu]'],
+  ['format', '.format-btn', '.format-menu'],
+  ['view', '[popover] .asm-btn', '.asm-menu'],
+  ['select', '.sort-select-menu .asm-btn', '.asm-menu'],
+  ['account', '.account-btn', '#account-menu'],
+  ['tile', '.deck-card .menu-btn', '.tile-menu[role=menu]'],
+]) {
+  test('menu exit ' + host, async ({ page, context }, info) => {
+    const reduced = info.project.use.reducedMotion === 'reduce';
+    if (host === 'content') {
+      await routeFixtures(page);
+      await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
+        r.fulfill({ contentType: 'application/json', body: forumPost('fixture-planeswalker') }),
+      );
+      await openRoute(page, context, {
+        id: 'forum-post',
+        path: '/forum/' + FORUM_POST,
+        ready: selector,
+        signedIn: true,
+      });
+    } else if (host === 'format' || host === 'select') {
+      await routeFixtures(page);
+      await openRoute(page, context, {
+        id: 'deck',
+        path: DECK,
+        ready: '.tool-btn',
+        signedIn: true,
+      });
+      if (host === 'select' && !(await page.locator(selector).isVisible()))
+        await page.locator('.cgf-menu-btn').click();
+    } else if (host === 'view') {
+      await openScreen(page, context, 'binder');
+      await page.getByRole('button', { name: /^View:/ }).click();
+      await settle(page);
+    } else await openScreen(page, context, host === 'export' ? 'binder' : 'decks');
+    const trigger =
+      host === 'view'
+        ? page
+            .getByRole('dialog', { name: 'View', exact: true })
+            .getByRole('combobox', { name: /^Sort by:/ })
+        : page.locator(selector).first();
+    if (host === 'account' && !(await trigger.isVisible()))
+      await page.setViewportSize({ width: 1280, height: 800 });
+    await trigger.click({ timeout: 4000 });
+    const live = page.locator(panel + ':not([data-leaving])');
+    await expect(live).toBeVisible();
+    await settle(page);
+    if (host === 'account' || host === 'format') {
+      const { width, height } = page.viewportSize()!;
+      await page.setViewportSize({ width: width - 32, height });
+      await settle(page);
+    }
+    const navbarLayer =
+      host === 'account'
+        ? await page.locator('.top-bar').evaluate((el) => getComputedStyle(el).zIndex)
+        : null;
+    const rect = await live.boundingBox();
+    await live.evaluate((menu) => {
+      const parent = menu.parentElement;
+      const observer = new MutationObserver(() => {
+        const copy = document.querySelector<HTMLElement>('[data-leaving="menu"]');
+        if (!copy) return;
+        observer.disconnect();
+        const animation = copy.getAnimations()[0];
+        if (animation) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+        const { x, y, width, height } = copy.getBoundingClientRect();
+        document.body.dataset['exitMenu'] = JSON.stringify({
+          x,
+          y,
+          width,
+          height,
+          duration: animation?.effect?.getTiming().duration,
+          end: (animation?.effect as KeyframeEffect)?.getKeyframes().at(-1)?.['transform'],
+          pointer: getComputedStyle(copy).pointerEvents,
+          inert: copy.inert,
+          hidden: copy.ariaHidden,
+          sameParent: parent?.matches('[popover],dialog') ? copy.parentElement === parent : null,
+          navbarLayer: copy.matches('.account-dropdown') ? getComputedStyle(copy).zIndex : null,
+        });
+        animation?.play();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.keyboard.press('Escape');
+    await expect(live).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    const result = await page.evaluate(() =>
+      JSON.parse(document.body.dataset['exitMenu'] ?? 'null'),
+    );
+    expect(result).toEqual(
+      reduced
+        ? null
+        : {
+            ...rect,
+            duration: 100,
+            end: 'scale(0.98)',
+            pointer: 'none',
+            inert: true,
+            hidden: 'true',
+            sameParent: host === 'view' ? true : null,
+            navbarLayer,
+          },
+    );
+    await expect(page.locator('[data-leaving="menu"]')).toHaveCount(0);
+  });
+}
