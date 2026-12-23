@@ -106,6 +106,22 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
     ),
   ).toEqual([]);
   expect(await colors.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(70);
+  // Large text may wrap a section heading, but only between words.
+  expect(
+    await panel.locator('article header h3').evaluateAll((headings) =>
+      headings.flatMap((h) => {
+        const text = h.firstChild as Text;
+        return Array.from(text.data.matchAll(/\S+/g))
+          .filter((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index!);
+            range.setEnd(text, word.index! + word[0].length);
+            return range.getClientRects().length > 1;
+          })
+          .map((word) => word[0]);
+      }),
+    ),
+  ).toEqual([]);
   const mana = panel.getByRole('table', { name: 'Mana curve' });
   await capture(page, 'mana-large', mana);
   await capture(page, 'sets-large', panel.getByRole('table', { name: 'Sets' }));
