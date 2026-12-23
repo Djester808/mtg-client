@@ -1420,6 +1420,51 @@ app-select-menu.sort-select-menu {
   }
 }
 
+// Match the deck and shared deck controls without changing the collection panel.
+app-card-grid-filters:not(.ctl-panel) .cgf-clusters {
+  // Keep the controls on their existing rows and spend less space between them.
+  gap: 10px;
+  padding-block: 12px;
+  :is(.cgf-left, .cgf-right, .cgf-controls-line) {
+    row-gap: 8px;
+  }
+
+  .cgf-group :is(.sort-group, .zoom-group, .density-picker) {
+    box-sizing: border-box;
+    min-height: var(--ctl-h);
+    padding-block: 0;
+  }
+
+  .cgf-group :is(.sort-btn, .zoom-btn, .density-btn) {
+    min-height: calc(var(--ctl-h) - 2px);
+  }
+
+  // On phones the facet slot was sized for the browser's narrower default font.
+  // Let the picker move below the mana values if large text needs the full line.
+  .fx-last:has(.set-filter-menu) {
+    flex-wrap: wrap;
+  }
+  app-filter-facets [facetTrail]:has(.set-filter-menu) {
+    flex-basis: auto;
+    width: auto;
+    .set-filter-menu {
+      max-width: none;
+    }
+  }
+
+  .sort-group:has(.sort-select-menu) {
+    border-block-width: 0;
+    box-shadow:
+      inset 0 1px var(--border-subtle),
+      inset 0 -1px var(--border-subtle);
+  }
+
+  app-select-menu .asm-btn {
+    min-height: var(--ctl-h);
+    font-family: var(--font-display);
+  }
+}
+
 // A select trigger on the control system (MtgEngine#369): the collection's Group By. Global
 // because .asm-btn sits behind app-select-menu's encapsulation; qualified by element and
 // two classes to outrank the `.sort-select-menu` blend above, which the deck keeps.
@@ -6459,8 +6504,7 @@ app-deck-detail {
     }
   }
 
-  .cp-name,
-  .cp-type {
+  .cp-name {
     span {
       display: inline-block;
     }

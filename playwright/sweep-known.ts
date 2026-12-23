@@ -49,9 +49,9 @@ function small(issue: number, screen: Known['screen'], kinds: (string | RegExp)[
 
 // Match the stable key only. Remove an entry as soon as its issue is fixed.
 export const KNOWN: Known[] = [
-  // #826 Pressing a filter in the shared deck's panel makes the panel scroll.
+  // #829 Selecting a colour, type or rarity adds a scrollbar to the shared deck panel.
   ...known(
-    826,
+    829,
     'shared deck filters',
     'scrollbar',
     [
@@ -61,8 +61,9 @@ export const KNOWN: Known[] = [
     ],
     '1280',
   ),
+  // #830 Opening Filters on a phone adds a scrollbar to the shared deck panel.
   ...known(
-    826,
+    830,
     'shared deck filters',
     'scrollbar',
     ['button.fx-toggle.is-collapsed "Filters" open div.cgf-clusters.'],

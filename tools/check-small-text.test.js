@@ -60,3 +60,50 @@ test('inline Angular string bindings count too', () =>
   ]));
 test('an empty file entry is stale', () =>
   assert.deepEqual(check('', { [file]: {} }), ['Empty exception list: ' + file]));
+
+for (const size of [
+  'min(14px, .7em)',
+  'max(calc(16px * .3), .6rem)',
+  'clamp(1vw, 16px, 11px)',
+  'min(calc(1rem - 1px), 10pt, 8pt) !important',
+  '8pt',
+  'small',
+  'x-small',
+  'xx-small',
+  'smaller',
+]) {
+  test(size + ' is below the floor', () =>
+    assert.deepEqual(check('font-size:' + size + ';'), [
+      file + ' font-size: ' + size + ' (found 1, allowed 0)',
+    ]),
+  );
+}
+for (const [source, expected] of [
+  ['font: bold min(1rem, 10px)/1.5 Arial;', 'font: bold min(1rem, 10px)/1.5 Arial'],
+  ['--caption: 10px; font-size:var(--caption, 1em);', 'font-size: var(--caption, 1em)'],
+  ['$caption: 10px; font: bold $caption Arial;', 'font: bold $caption Arial'],
+  ['--caption: 8pt; font-size:var(--caption);', 'font-size: var(--caption)'],
+  [`<b [ngStyle]="{'font-size':'10px'}">`, 'font-size: 10px'],
+  [`<b [ngStyle]="{fontSize: 'small'}">`, 'font-size: small'],
+  ['<b [style.font-size.rem]=".7">', 'font-size: .7rem'],
+  ['<b [style.font-size.em]="0.5">', 'font-size: 0.5em'],
+])
+  test(source, () =>
+    assert.deepEqual(check(source), [file + ' ' + expected + ' (found 1, allowed 0)']),
+  );
+test('ignore safe floors, unused variables and offsets', () =>
+  assert.deepEqual(
+    check(
+      'font: bold max(10px, 1rem) Arial; $gap:5px;--gap:6px;font-size:max(10px,12px);font-size:clamp(9pt,1em,10px);font-size:max(var(--type-min),10px);font-size:min(1rem,calc(100% - 1px));',
+    ),
+    [],
+  ));
+for (const count of [0, 1])
+  test('reject growth from ' + count, () => {
+    const { errors, scan } = require('./check-small-text');
+    const next = { [file]: { 'font-size: 11px': { ...entry, count: count + 1 } } };
+    assert.deepEqual(
+      errors(scan(file, 'font-size:11px;'.repeat(count + 1)), next, count ? baseline : {}),
+      ['Increased exception: ' + file + ' font-size: 11px'],
+    );
+  });

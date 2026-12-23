@@ -24,8 +24,15 @@ for (const count of [0, 3, 4]) {
       ready: '.publish-btn',
       signedIn: true,
     });
-    for (const scale of [1, 2] as const) {
-      if (scale === 2) await page.setViewportSize({ width: 320, height: 667 });
+    const original = page.viewportSize()!;
+    for (const [width, height, scale] of [
+      [original.width, original.height, 1],
+      [375, 667, 1.25],
+      [667, 375, 2],
+      [320, 667, 2],
+    ] as const) {
+      if ((width === 667 || scale === 1.25) && count !== 3) continue;
+      await page.setViewportSize({ width, height });
       await textScale(page, scale);
       await settle(page);
       const header = page.locator('.detail-header');
@@ -39,16 +46,35 @@ for (const count of [0, 3, 4]) {
         }),
       );
 
-      await capture(page, 'tags-' + count + '-' + scale);
+      await capture(page, 'deck-actions-' + count + '-' + width + '-' + scale);
+      if (width === 667 && scale === 2) {
+        for (const button of await header.locator('.export-btn,.publish-btn').all()) {
+          await button.scrollIntoViewIfNeeded();
+          await button.click({ trial: true });
+        }
+        await capture(page, 'deck-actions-landscape-scrolled');
+      }
+      if (width === 320 && scale === 2 && count) {
+        const row = (await header.locator('.header-actions').boundingBox())!;
+        for (const action of boxes.slice(-2)) {
+          expect.soft(action.x).toBeCloseTo(row.x, 0);
+          expect.soft(action.right - action.x).toBeCloseTo(row.width, 0);
+        }
+      }
       for (const box of boxes) {
         expect(box.right).toBeGreaterThan(box.x);
         expect(box.right).toBeLessThanOrEqual(page.viewportSize()!.width);
         expect(box.overflow).toBeLessThanOrEqual(1);
       }
-      for (const tag of boxes.slice(0, -2)) {
-        for (const action of boxes.slice(-2))
+      for (const [i, tag] of boxes.entries()) {
+        for (const action of boxes.slice(i + 1))
           expect
-            .soft(tag.right <= action.x || tag.bottom <= action.y || tag.y >= action.bottom)
+            .soft(
+              tag.right <= action.x ||
+                action.right <= tag.x ||
+                tag.bottom <= action.y ||
+                tag.y >= action.bottom,
+            )
             .toBe(true);
       }
     }

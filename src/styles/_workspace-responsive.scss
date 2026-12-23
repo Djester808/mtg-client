@@ -537,6 +537,11 @@
             .header-actions {
               grid-row: 4;
               margin-top: 6px;
+              .export-btn,
+              .publish-btn {
+                flex: 1 1 auto;
+                justify-content: center;
+              }
             }
           }
         }

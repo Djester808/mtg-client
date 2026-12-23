@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as unit } from '@playwright/test';
+import { test as unit, type Locator } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES, type SnapshotRoute } from './routes';
 import { FORUM_POST } from './support/forum-post';
@@ -57,6 +57,48 @@ interface Screen {
   dialog?: DialogName;
   panel?: { trigger: string; scope: string };
 }
+async function checkPanelRows(labels: Locator, size: Size, isDeck: boolean) {
+  const groups = await labels.evaluateAll((nodes) =>
+    nodes.map((label) => {
+      const controls = Array.from(
+        label.parentElement!.querySelectorAll(
+          '.sort-group,.build-toggle,.set-filter-menu .asm-btn,.zoom-group,.density-picker,.sort-select-menu .asm-btn',
+        ),
+      );
+      return {
+        name: label.textContent ?? '',
+        y: label.getBoundingClientRect().top,
+        font: getComputedStyle(label).fontFamily,
+        controls: controls.map((n) => ({
+          height: n.getBoundingClientRect().height,
+          font: getComputedStyle(n).fontFamily,
+        })),
+      };
+    }),
+  );
+  const target = size === '375' ? 44 : 36;
+  const rows =
+    size === '375'
+      ? groups.map((g) => [g.name])
+      : isDeck
+        ? [['Group by', 'Layout'], ['Set'], ['Zoom', 'Display']]
+        : [['Group by', 'Layout', 'Set'], ['Zoom']];
+  expect(groups.length).toBe((isDeck ? 5 : 4) - (size === '375' ? 1 : 0));
+  for (const row of rows) {
+    const columns = groups.filter((g) => row.includes(g.name));
+    expect(columns).toHaveLength(row.length);
+    for (const column of columns) {
+      expect.soft(Math.abs(column.y - columns[0].y)).toBeLessThanOrEqual(0.5);
+      expect(column.controls.length).toBeGreaterThan(0);
+      expect.soft(column.font).toBe('"DejaVu Sans"');
+      for (const control of column.controls) {
+        expect.soft(control.height, column.name).toBe(target);
+        expect.soft(control.font).toBe('"DejaVu Sans"');
+      }
+    }
+  }
+}
+
 const gridPanel = { trigger: '.cgf-menu-btn', scope: '.cgf-clusters' };
 const screens: Screen[] = [
   ...routes.map((route) => ({ id: route.id, route })),
@@ -314,6 +356,8 @@ test.describe('main screen sweep', () => {
       if (panel === gridPanel) {
         const labels = page.locator(scope + ' .cgf-label:visible');
         await capture(page, id);
+
+        await checkPanelRows(labels, size, route?.id === 'deck-detail');
         await expect(labels.first()).toHaveText('Group by');
         for (const target of ['.zoom-label', '.sort-select-menu .asm-label']) {
           await expect(page.locator(scope + ' ' + target)).toHaveCSS('font-size', '12px');

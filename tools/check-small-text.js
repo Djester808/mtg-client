@@ -1,8 +1,52 @@
 #!/usr/bin/env node
 // Count copies within each file, independent of line numbers.
+// Static literals only. Assumes 16px per em/rem. Does not evaluate the cascade,
+// imports, Sass interpolation, runtime Angular expressions, percentages, viewport
+// units or computed arithmetic. Direct same-file variables use the last definition;
+// variable chains and nested fallbacks are not resolved.
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { stripComments } = require('./strip-comments');
+
+function pixels(number, unit) {
+  return Number(number) * { px: 1, pt: 4 / 3, em: 16, rem: 16 }[unit.toLowerCase()];
+}
+
+// Split only at the current depth so a var() fallback isn't a max() floor.
+function parts(value, separator) {
+  let depth = 0,
+    start = 0;
+  const result = [];
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '(') depth++;
+    if (value[i] === ')') depth--;
+    if (!depth && value[i] === separator) {
+      result.push(value.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  result.push(value.slice(start).trim());
+  return result;
+}
+
+function safeFloor(arg) {
+  const size = /^(\d*\.?\d+)(px|rem|em|pt)$/i.exec(arg);
+  return arg === 'var(--type-min)' || (size && pixels(size[1], size[2]) >= 12);
+}
+
+function small(value) {
+  const fn = /^(clamp|max|min)\((.*)\)$/is.exec(value);
+  if (fn) {
+    const args = parts(fn[2], ',');
+    if (fn[1].toLowerCase() === 'clamp' && safeFloor(args[0])) return false;
+    if (fn[1].toLowerCase() === 'max' && args.some(safeFloor)) return false;
+    return args.some(small);
+  }
+  if (/(?<![\w-])(?:xx-small|x-small|small|smaller)\b/i.test(value)) return true;
+  const size = /(?<![\w.-])(\d*\.?\d+)(px|rem|em|pt)\b/i.exec(value);
+  return size && !/[+/-]\s*$/.test(value.slice(0, size.index)) && pixels(size[1], size[2]) < 12;
+}
 
 function scan(file, text) {
   const hits = [];
@@ -10,18 +54,30 @@ function scan(file, text) {
   const source = stripComments(text)
     .replace(/(?<=[;{}])\/\/[^\n]*/g, '')
     .replace(/\[style\.font-?size\]\s*=\s*["']\s*['"]([^'"]+)['"]\s*["']/gi, 'font-size:$1;')
-    .replace(/\[style\.font-?size\.px\]\s*=\s*["'](\d*\.?\d+)["']/gi, 'font-size:$1px;');
+    .replace(
+      /\[style\.font-?size\.(px|rem|em)\]\s*=\s*["']\s*(\d*\.?\d+)\s*["']/gi,
+      'font-size:$2$1;',
+    )
+    .replace(/\[ngStyle\]\s*=\s*(["'])(.*?)\1/gis, (_, quote, styles) =>
+      styles.replace(
+        /['"]?\b(font-?size|font)(?:\.(px|rem|em))?['"]?\s*:\s*(?:['"]([^'"]+)['"]|(\d*\.?\d+))/gi,
+        (_, key, unit, literal, num) =>
+          (key === 'font' ? 'font' : 'font-size') + ':' + (literal ?? num) + (unit ?? '') + ';',
+      ),
+    );
+  const variables = new Map();
+  for (const [, name, value] of source.matchAll(/(\$[\w-]+|--[\w-]+)\s*:\s*([^;{}]+)/g))
+    variables.set(name, value.trim());
   for (const m of source.matchAll(declarations)) {
     // In a shorthand the line height can be smaller than the size.
-    const value = m[2].trim();
-    if (/^(clamp|max)\(\s*var\(--type-min\)/i.test(value)) continue;
-    const size = /(?<![\w.-])(\d*\.?\d+)(px|rem|em)\b/i.exec(value);
-    if (
-      !size ||
-      /[+\/-]\s*$/.test(value.slice(0, size.index)) ||
-      Number(size[1]) * (size[2].toLowerCase() === 'px' ? 1 : 16) >= 12
-    )
-      continue;
+    const value = m[2]
+      .trim()
+      .replace(
+        /\$[\w-]+|var\(\s*(--[\w-]+)\s*(?:,[^()]*)?\)/g,
+        (token, name) => variables.get(name ?? token) ?? token,
+      );
+    const beforeLineHeight = parts(value.replace(/\s+/g, ' '), '/')[0];
+    if (!parts(beforeLineHeight, ' ').some(small)) continue;
     hits.push({
       file,
       declaration: m[1] + ': ' + m[2].trim().replace(/\s+/g, ' '),
@@ -31,7 +87,7 @@ function scan(file, text) {
   return hits;
 }
 
-function errors(hits, baseline) {
+function errors(hits, baseline, base) {
   const counts = new Map();
   for (const { file, declaration } of hits) {
     const key = file + ' ' + declaration;
@@ -49,6 +105,8 @@ function errors(hits, baseline) {
       const key = file + ' ' + declaration;
       if (!Number.isInteger(count) || count < 1 || !reason?.trim())
         problems.push('Invalid exception: ' + key);
+      if (base && count > (base[file]?.[declaration]?.count ?? 0))
+        problems.push('Increased exception: ' + key);
       compare(key, count);
     }
   }
@@ -68,7 +126,17 @@ function collect() {
 }
 if (require.main === module) {
   const hits = collect();
-  const problems = errors(hits, require('./baselines/small-text.json'));
+  const index = process.argv.indexOf('--base');
+  let base;
+  if (index !== -1) {
+    const ref = process.argv[index + 1];
+    const file = 'tools/baselines/small-text.json';
+    const git = (...args) =>
+      execFileSync('git', args, { encoding: 'utf8', cwd: path.resolve(__dirname, '..') });
+    if (git('ls-tree', '--name-only', ref, '--', file).trim())
+      base = JSON.parse(git('show', ref + ':' + file));
+  }
+  const problems = errors(hits, require('./baselines/small-text.json'), base);
   if (problems.length) {
     console.error(
       'Small text: use at least 12px or remove stale exceptions.\n' + problems.join('\n'),
