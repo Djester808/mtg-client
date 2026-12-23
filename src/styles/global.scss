@@ -1634,16 +1634,29 @@ app-card-grid-filters.ctl-panel {
       .chip-row {
         --round-row: calc(8 * var(--ctl-h));
         grid-template-columns: repeat(8, var(--ctl-h));
-        @container (width < 352px) {
+        @mixin split-mana-row {
           --round-row: calc(4 * var(--ctl-h));
           grid-template-columns: repeat(4, var(--ctl-h));
           width: calc(var(--round-row) + 3 * 8px);
           margin-inline: auto;
         }
+        @container (width < #{8 * $ctl-pointer}) {
+          @include split-mana-row;
+        }
+        @container (#{8 * $ctl-pointer} <= width < #{8 * $tap-min}) {
+          @include upto($bp-phone) {
+            @include split-mana-row;
+          }
+          @include touch {
+            @include split-mana-row;
+          }
+        }
       }
     }
 
     [data-chips='cmc'] .chip-row .text-chip {
+      // Grow the disc with the two-character label, within the existing target.
+      --round-inset: clamp(0px, (var(--ctl-h) - 1.6em) / 2, (var(--ctl-h) - var(--chip-disc)) / 2);
       color: var(--text-primary);
       font-family: var(--font-body);
       font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));

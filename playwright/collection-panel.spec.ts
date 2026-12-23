@@ -595,7 +595,7 @@ test.describe('collection filter panel on a phone', () => {
         await openPanel(page);
         const g = await panelGeometry(page);
         expect.soft(g.colors, 'colour rows').toEqual([7]);
-        expect.soft(g.cmc, 'mana value rows').toEqual(g.manaWidth < 352 ? [4, 4] : [8]);
+        expect.soft(g.cmc, 'mana value rows').toEqual(g.manaWidth < 8 * 44 ? [4, 4] : [8]);
         expect.soft(g.smallest, 'smallest target').toBeGreaterThanOrEqual(44);
         expect.soft(g.overlaps, 'targets overlapping the next').toBe(0);
         expect.soft(g.outside, 'targets outside the panel').toBe(0);
@@ -735,6 +735,52 @@ async function expectSelectedColourMarked(page: Page): Promise<void> {
   await expect(three).toHaveAttribute('aria-pressed', 'false');
 }
 
+for (const width of [320, 375, 1280]) {
+  test(`fits 7+ inside its mana disc at ${width}px`, async ({ page, context }) => {
+    await resize(page, { width, height: 800 });
+    await answerDetail(page);
+    await openRoute(page, context, route);
+    await openPanel(page);
+    const group = page.locator('.ctl-panel [data-chips="cmc"]');
+    const target = await group.evaluate((el) =>
+      parseFloat(getComputedStyle(el).getPropertyValue('--ctl-h')),
+    );
+    for (const w of [8 * target - 1, 8 * target]) {
+      await group.evaluate((el, w) => (el.style.width = w + 'px'), w);
+      const g = await panelGeometry(page);
+      expect(g.manaWidth).toBe(w);
+      expect.soft(g.cmc).toEqual(w === 8 * target ? [8] : [4, 4]);
+    }
+    await group.evaluate((el) => el.style.removeProperty('width'));
+    const chip = page.locator('.ctl-panel [data-chips="cmc"] button').filter({ hasText: '7+' });
+    for (const scale of ['1', '2']) {
+      await page.evaluate(
+        (s) => document.documentElement.style.setProperty('--text-scale', s),
+        scale,
+      );
+      for (const selected of [false, true]) {
+        await expect(chip).toHaveAttribute('aria-pressed', String(selected));
+        await settle(chip);
+        const clearance = await chip.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const disc = getComputedStyle(el, '::after');
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const label = range.getBoundingClientRect();
+          return Math.min(
+            label.left - box.left - parseFloat(disc.left),
+            box.right - label.right - parseFloat(disc.right),
+            label.top - box.top - parseFloat(disc.top),
+            box.bottom - label.bottom - parseFloat(disc.bottom),
+          );
+        });
+        expect.soft(clearance, `scale ${scale}, selected ${selected}`).toBeGreaterThanOrEqual(0);
+        await chip.click();
+      }
+    }
+  });
+}
+
 // MtgEngine#407: John's desktop feedback. The 820 px flyout spent a whole row on Location.
 test('packs desktop Filters into 670 px with two rows of three fields in reading order', async ({
   page,
@@ -746,6 +792,8 @@ test('packs desktop Filters into 670 px with two rows of three fields in reading
   for (const [width, height] of [
     [1280, 800],
     [1551, 844],
+    [1024, 768],
+    [1920, 1080],
   ] as const) {
     await resize(page, { width, height });
     await openPanel(page);
@@ -798,7 +846,7 @@ test('packs desktop Filters into 670 px with two rows of three fields in reading
     expect.soft(geometry.colors, `${width}: colour rows`).toEqual([7]);
     expect
       .soft(geometry.cmc, `${width}: mana value rows`)
-      .toEqual(geometry.manaWidth < 352 ? [4, 4] : [8]);
+      .toEqual(geometry.manaWidth < 8 * 36 ? [4, 4] : [8]);
     expect.soft(geometry.smallest, `${width}: smallest target`).toBeGreaterThanOrEqual(36);
     await expectSelectedColourMarked(page);
     await page.keyboard.press('Escape');
