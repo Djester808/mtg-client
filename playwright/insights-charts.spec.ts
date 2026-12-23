@@ -1528,9 +1528,7 @@ test('hidden money has one full-width action and no price or history until resto
   expect(calls).toBe(1);
 });
 
-test('selection holds the mark under the pointer and keyboard focus', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('collection.insights.showAll', 'true'));
-  await open(page);
+async function answerBlueQuery(page: Page) {
   await page.route('**/api/collections/*/query', (route) =>
     route.fulfill({
       json: {
@@ -1545,6 +1543,12 @@ test('selection holds the mark under the pointer and keyboard focus', async ({ p
       },
     }),
   );
+}
+
+test('selection holds the mark under the pointer and keyboard focus', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('collection.insights.showAll', 'true'));
+  await open(page);
+  await answerBlueQuery(page);
   // Also cover browsers without native scroll anchoring.
   await page.locator('.detail-shell').evaluate((el) => (el.style.overflowAnchor = 'none'));
   const row = page.locator('.pc-legend-row').filter({ hasText: 'Blue' });
@@ -1732,26 +1736,42 @@ test('selection geometry and keyboard return', async ({ page }) => {
   }
 });
 for (const place of ['charts', 'cards']) {
-  test('Clear keeps scroll at the ' + place, async ({ page }) => {
-    await open(page);
-    const mark = page.locator('.pc-legend-row').filter({ hasText: 'Blue' });
-    await mark.press('Enter');
-    const strip = page.locator('.chart-strip');
-    const grid = page.locator('.grid-area');
-    if (place === 'cards') {
-      await strip.getByText('Show cards').click();
-      await expect(strip.getByText('Back to charts')).toBeVisible();
-    }
-    await settleLayout(page);
-    const position = () =>
-      grid.evaluate((el) => [el.closest('.detail-shell')!.scrollTop, el.scrollTop]);
-    const before = await position();
-    await strip.getByRole('button', { name: 'Clear' }).click();
-    await expect(strip).toHaveCount(0);
-    await settleLayout(page);
-    expect.soft(await position()).toEqual(before);
-    await expect(place === 'cards' ? grid : mark).toBeFocused({ timeout: 500 });
-  });
+  for (const landscape of [false, true]) {
+    test(
+      'Clear holds the ' + place + (landscape ? ' at 667x375' : ' in place'),
+      async ({ page }, info) => {
+        test.skip(landscape && info.project.name !== 'se-375');
+        if (landscape) await resize(page, { width: 667, height: 375 });
+        await fonts(page, 'dejavu');
+        await open(page);
+        await answerBlueQuery(page);
+        const mark = page.locator('.pc-legend-row').filter({ hasText: 'Blue' });
+        const strip = page.locator('.chart-strip');
+        const grid = page.locator('.grid-area');
+        const query = () => page.waitForResponse('**/api/collections/*/query');
+        await mark.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await mark.press('Enter');
+        await expect(strip).toContainText('410 cards');
+        const cards = place === 'cards';
+        if (cards) {
+          await strip.getByText('Show cards').click();
+          await expect(strip.getByText('Back to charts')).toBeVisible();
+        }
+        await settleLayout(page);
+        const anchor = cards ? grid.locator('[data-tile-key]').first() : mark;
+        await expect(anchor).toBeInViewport();
+        const y = (await anchor.boundingBox())!.y;
+        const name = 'clear-' + place + '-' + page.viewportSize()!.width;
+        await capture(page, name + '-before');
+        await Promise.all([query(), strip.getByRole('button', { name: 'Clear' }).click()]);
+        await expect(strip).toHaveCount(0);
+        await settleLayout(page);
+        await capture(page, name + '-after');
+        await expect(cards ? grid : mark).toBeFocused();
+        expect(Math.abs((await anchor.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+      },
+    );
+  }
 }
 
 test('failed selection count can be retried', async ({ page }) => {

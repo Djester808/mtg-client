@@ -507,6 +507,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();
+    this.store.dispatch(CollectionActions.leaveCollection({ id: this.collectionId }));
   }
 
   goBack(): void {

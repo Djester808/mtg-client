@@ -140,22 +140,40 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
     const code = a?.filters.set?.toUpperCase();
     return a && chartLabels(a.filters, code && (this.catalog?.name(code) ?? code));
   });
-  private clearing = false;
   clear() {
     const a = this.actions()!;
-    const shell = this.host.closest('.detail-shell');
-    const top = shell?.scrollTop ?? 0;
-    this.clearing = true;
-    if (this.atCards())
-      shell?.querySelector<HTMLElement>('.grid-area')?.focus({ preventScroll: true });
-    else this.focusChart(false);
+    if (this.atCards()) {
+      const grid = this.host.closest('.detail-shell')?.querySelector<HTMLElement>('.grid-area');
+      if (grid) {
+        grid.focus({ preventScroll: true });
+        const area = grid.getBoundingClientRect();
+        const bar = grid.querySelector('.grid-filters')?.getBoundingClientRect();
+        const edge = Math.max(area.top, bar?.bottom ?? area.top);
+        for (const row of Array.from(grid.querySelectorAll('[data-tile-key], .col-text-row'))) {
+          const box = row.getBoundingClientRect();
+          if (box.bottom > edge && box.top < area.bottom) {
+            this.holdPosition(row, box.top, grid);
+            break;
+          }
+        }
+      }
+    } else this.focusChart(false);
     clearCharts(a.filters);
     a.changed();
-    // Removing the sticky strip can move the browser's scroll anchor.
+  }
+
+  // The strip and filter tokens can both change height. Correct only the movement
+  // left after native scroll anchoring, while focus still belongs to this view.
+  private holdPosition(anchor: Element, top: number, focus: Element) {
     afterNextRender(
       () => {
-        this.clearing = false;
-        if (shell) shell.scrollTop = top;
+        if (!focus.matches(':focus') || !anchor.isConnected) return;
+        // With the header in a side rail the shell grows and the app scrolls instead.
+        const scroller = this.shortLandscape() ? '.app-content' : '.detail-shell';
+        this.host.closest(scroller)?.scrollBy({
+          top: anchor.getBoundingClientRect().top - top,
+          behavior: 'instant',
+        });
       },
       { injector: this.injector },
     );
@@ -168,6 +186,7 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
   private readonly preferences = inject(UiPreferencesService);
   readonly hidden = computed(() => this.preferences.state().hideCollectionValue);
   readonly phone = inject(BreakpointsService).isPhone;
+  private readonly shortLandscape = inject(BreakpointsService).isShortLandscape;
   readonly expanded = signal(remembered());
   private readonly cards = signal<ReturnType<typeof tiles>>([]);
   readonly hasMoney = computed(() => this.cards().some((c) => c.sections[0].money));
@@ -183,21 +202,9 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
   compact = false;
 
   ngOnChanges() {
-    // The pending and final counts can wrap differently. Correct only the movement
-    // left after native scroll anchoring on each render.
+    // The pending and final counts can wrap differently. Clear removes the strip entirely.
     const mark = this.host.querySelector('.chart-action:focus');
-    if (mark && !this.clearing) {
-      const top = mark.getBoundingClientRect().top;
-      afterNextRender(
-        () => {
-          if (mark.matches(':focus'))
-            this.host
-              .closest('.detail-shell')
-              ?.scrollBy({ top: mark.getBoundingClientRect().top - top, behavior: 'instant' });
-        },
-        { injector: this.injector },
-      );
-    }
+    if (mark) this.holdPosition(mark, mark.getBoundingClientRect().top, mark);
     const summary = this.summary ?? [];
     const model = presentInsights(summary, this.copies, new Date());
     this.empty =

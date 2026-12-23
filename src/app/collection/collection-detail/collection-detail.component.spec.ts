@@ -1353,6 +1353,40 @@ describe('CollectionDetailComponent — active binder reads', () => {
     expect(paging.failed).toBeFalse();
     fixture.destroy();
   });
+  it('leaves the active collection when the detail page closes', async () => {
+    await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    const dispatch = spyOn(store, 'dispatch');
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    dispatch.calls.reset();
+    fixture.destroy();
+    expect(dispatch).toHaveBeenCalledWith(CollectionActions.leaveCollection({ id: 'col-1' }));
+  });
+
+  for (const [top, bottom, expected] of [
+    [99, 160, 49],
+    [140, 201, 90],
+    [140, 200, 50],
+    [100, 160, 50],
+  ]) {
+    it('reveals the first card at ' + top + ' to ' + bottom + ' only if clipped', async () => {
+      await setupTestBed();
+      show(TestBed.inject(MockStore), pagedCollection([makeCollectionCard()]));
+      const fixture = TestBed.createComponent(CollectionDetailComponent);
+      fixture.detectChanges();
+      const grid: HTMLElement = fixture.nativeElement.querySelector('.grid-area');
+      const tile = grid.querySelector<HTMLElement>('[data-tile-key]')!;
+      spyOn(grid, 'scrollIntoView');
+      spyOn(grid, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 100, 100, 100));
+      spyOn(tile, 'getBoundingClientRect').and.returnValue(new DOMRect(0, top, 80, bottom - top));
+      Object.defineProperty(grid, 'scrollTop', { value: 50, writable: true });
+      fixture.componentInstance.showCards();
+      expect(grid.scrollTop).toBe(expected);
+      fixture.destroy();
+    });
+  }
+
   it('focuses results before aligning the bottom edge below the sticky strip', async () => {
     await setupTestBed();
     show(TestBed.inject(MockStore), pagedCollection());

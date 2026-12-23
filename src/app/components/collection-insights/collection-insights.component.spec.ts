@@ -20,6 +20,7 @@ describe('CollectionInsightsComponent', () => {
   const titles = () =>
     Array.from(el().querySelectorAll('article h3'), (h) => h.textContent!.trim());
   const phone = signal(false);
+  const landscape = signal(false);
   const chart = (title: string, labels = ['A', 'B']): CollectionInsight => ({
     title,
     points: labels.map((label) => ({ label, value: 2 })),
@@ -32,6 +33,7 @@ describe('CollectionInsightsComponent', () => {
   beforeEach(() => {
     phone.set(false);
     localStorage.clear();
+    landscape.set(false);
     TestBed.configureTestingModule({
       imports: [CollectionInsightsComponent],
       providers: [
@@ -39,7 +41,7 @@ describe('CollectionInsightsComponent', () => {
           provide: CollectionSetMenuService,
           useValue: { name: (code: string) => (code === 'MAR' ? 'March' : code) },
         },
-        { provide: BreakpointsService, useValue: { isPhone: phone } },
+        { provide: BreakpointsService, useValue: { isPhone: phone, isShortLandscape: landscape } },
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -68,6 +70,83 @@ describe('CollectionInsightsComponent', () => {
     fixture.componentInstance.clear();
     expect(changed).toHaveBeenCalledTimes(1);
   });
+  it('switches at 95% of the body and returns focus to the grid without scrolling on Clear', () => {
+    const shell = el();
+    shell.className = 'detail-shell';
+    const body = document.createElement('div');
+    body.className = 'detail-body';
+    const grid = document.createElement('div');
+    grid.className = 'grid-area';
+    grid.tabIndex = -1;
+    body.append(grid);
+    shell.append(body);
+    let notify: (ratio: number) => void;
+    const observe = jasmine.createSpy();
+    const disconnect = jasmine.createSpy();
+    spyOn(window, 'IntersectionObserver').and.callFake(function (
+      this: IntersectionObserver,
+      callback: IntersectionObserverCallback,
+      options: IntersectionObserverInit,
+    ) {
+      expect(options.threshold).toBe(0.95);
+      notify = (intersectionRatio) =>
+        callback([{ intersectionRatio } as IntersectionObserverEntry], this);
+      return { observe, disconnect };
+    } as never);
+    const filters = new CardFilters();
+    filters.types.add('Land');
+    fixture.componentRef.setInput('actions', { filters, changed: () => undefined });
+    render([]);
+    const strip = shell.querySelector<HTMLElement>('.chart-strip')!;
+    expect(observe).toHaveBeenCalledOnceWith(body);
+    expect(shell.style.getPropertyValue('--strip-height')).toBe(strip.offsetHeight + 'px');
+    for (const ratio of [0.95, 0.949, 1]) {
+      notify!(ratio);
+      fixture.detectChanges();
+      expect(strip.textContent).toContain(ratio >= 0.95 ? 'Back to charts' : 'Show cards');
+    }
+    const focus = spyOn(grid, 'focus').and.callThrough();
+    const scroll: jasmine.Spy = spyOn(shell, 'scrollBy');
+    spyOn(grid, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 100, 320, 400));
+    const hidden = document.createElement('div');
+    hidden.dataset['tileKey'] = 'previous';
+    const visible = hidden.cloneNode() as HTMLElement;
+    grid.append(hidden, visible);
+    spyOn(hidden, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 20, 100, 80));
+    spyOn(visible, 'getBoundingClientRect').and.returnValues(
+      new DOMRect(0, 116, 100, 80),
+      new DOMRect(0, 42, 100, 80),
+    );
+    const clear = strip.querySelector('button')!;
+    clear.focus();
+    clear.click();
+    fixture.componentRef.setInput('actions', { filters });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(grid);
+    expect(scroll).toHaveBeenCalledOnceWith({ top: -74, behavior: 'instant' });
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    expect(shell.style.getPropertyValue('--strip-height')).toBe('');
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('corrects only the remaining movement of the selected mark in short landscape', () => {
+    landscape.set(true);
+    const shell = el();
+    shell.className = 'app-content';
+    const filters = new CardFilters('exactly');
+    filters.toggleColor('G');
+    fixture.componentRef.setInput('actions', { filters, changed: () => undefined });
+    render([{ ...chart('Color identity'), buckets: chart('Colors', ['U', 'G']).points }]);
+    const mark = shell.querySelector<HTMLElement>('.pc-legend-row.chart-selected')!;
+    const scroll: jasmine.Spy = spyOn(shell, 'scrollBy');
+    spyOn(mark, 'getBoundingClientRect').and.returnValues(new DOMRect(0, 155), new DOMRect(0, 134));
+    shell.querySelector<HTMLButtonElement>('.chart-strip button')!.click();
+    fixture.componentRef.setInput('actions', { filters });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(mark);
+    expect(scroll).toHaveBeenCalledOnceWith({ top: -21, behavior: 'instant' });
+  });
+
   it('clears at the charts without centring the focused mark', () => {
     fixture.componentRef.setInput('actions', {
       filters: new CardFilters(),
