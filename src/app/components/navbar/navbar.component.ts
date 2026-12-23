@@ -1,5 +1,7 @@
+import { enterLayer } from '../../shared/layer-motion';
 import {
   AfterViewInit,
+  ViewChild,
   Component,
   ChangeDetectionStrategy,
   ElementRef,
@@ -52,6 +54,11 @@ export class NavbarComponent implements AfterViewInit, OnDestroy {
   readonly navSymbols = ['⌕', '▶', '▤', '▣', '♧', '◇', '?'];
   isLoggedIn$ = this.store.select(selectIsLoggedIn);
   accountOpen = signal(false);
+  private leaveAccount?: () => void;
+  @ViewChild('accountPanel') set accountPanel(panel: ElementRef<HTMLElement> | undefined) {
+    this.leaveAccount?.();
+    this.leaveAccount = panel ? enterLayer(panel.nativeElement, 'menu') : undefined;
+  }
   private readonly accountButton = viewChild<ElementRef<HTMLButtonElement>>('accountButton');
 
   /**
@@ -180,6 +187,7 @@ export class NavbarComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.leaveAccount?.();
     this.foldWatch?.disconnect();
   }
 

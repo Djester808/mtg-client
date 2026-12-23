@@ -1,3 +1,4 @@
+import { enterLayer } from '../../shared/layer-motion';
 import {
   Component,
   Input,
@@ -184,6 +185,7 @@ export interface SelectMenuOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SelectMenuComponent implements OnDestroy {
+  private leave?: () => void;
   @Input() options: SelectMenuOption[] = [];
   @Input() value: string | null = null;
   @Input() placeholder = 'Select';
@@ -256,6 +258,7 @@ export class SelectMenuComponent implements OnDestroy {
     this.cdr.detectChanges();
     this.liftMenu();
     this.placeAtRenderedHeight();
+    if (this.movedMenu) this.leave = enterLayer(this.movedMenu, 'menu');
     SelectMenuComponent.openInstance = this;
     // Capture-phase: inner containers (scrolling lists) don't bubble scroll to window,
     // and a fixed-position menu strands wherever it was measured — close instead.
@@ -363,6 +366,8 @@ export class SelectMenuComponent implements OnDestroy {
   }
 
   private close(): void {
+    this.leave?.();
+    this.leave = undefined;
     this.restoreMenu();
     this.typed = '';
     this.open = false;
@@ -394,6 +399,7 @@ export class SelectMenuComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     // Otherwise a menu open at teardown is stranded on <body> forever.
+    this.leave?.();
     this.movedMenu?.remove();
     this.movedMenu = null;
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
