@@ -265,21 +265,35 @@
 
 .deck-meta {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+// The badge drops under the count before the menu loses its place beside them.
+.deck-facts {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  min-width: min-content;
 }
 
 .card-count {
   font-family: var(--font-display);
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
   text-transform: uppercase;
   color: var(--text-dim);
 }
 
 .deck-actions {
   position: relative;
+  margin-left: auto;
   display: flex;
   align-items: center;
 }
@@ -425,6 +439,7 @@ a.import-btn {
 // ---- Format badge on deck cards --------------------------
 
 .format-badge {
+  flex-shrink: 0;
   font-family: var(--font-display);
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
