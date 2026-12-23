@@ -1,4 +1,5 @@
 import {
+  presentInsights,
   tileCaption,
   tileLayout,
   setBreakdown,
@@ -6,6 +7,20 @@ import {
 } from './collection-insights.service';
 
 const p = (label: string, value: number) => ({ label, value });
+
+describe('Insights finish sentence', () => {
+  for (const [label, sentence] of [
+    ['Nonfoil', 'All 3 are regular.'],
+    ['Foil', 'All 3 are foil.'],
+    ['Etched', 'All 3 are etched.'],
+    ['Unlisted', 'All 3 are unlisted.'],
+  ]) {
+    it('names the shared finish for ' + label, () => {
+      const summary = [{ title: 'Finish', points: [p(label, 3)] }];
+      expect(presentInsights(summary, 3, new Date()).sentence).toBe(sentence);
+    });
+  }
+});
 
 describe('Insights set areas', () => {
   it('keeps the count, then its icon where possible, even if the name cannot fit', () => {

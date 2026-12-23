@@ -187,51 +187,6 @@ app-select-menu {
   }
 }
 
-// The disclosure marker sits at the row's end, inside the summary's own box, so the heading
-// keeps the plain sections' left edge. The whole row is the 44 px target.
-.import-group summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border-radius: var(--ctl-radius);
-  cursor: pointer;
-  list-style: none;
-
-  &::-webkit-details-marker {
-    display: none;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-
-  @include can-hover {
-    &:hover .import-disclosure {
-      color: var(--text-primary);
-    }
-  }
-}
-
-.import-disclosure {
-  flex: none;
-  color: var(--text-secondary);
-  font-size: calc(14px * var(--text-scale, 1));
-  // Its own line box never grows the 44 px row past the plain sections' heading row.
-  line-height: 1;
-  // The Export menu caret's turn (collection-tools), so the app has one disclosure motion.
-  transition: transform var(--dur-thumb) var(--ease-out);
-
-  details[open] > summary & {
-    transform: rotate(180deg);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-}
-
 .import-row {
   display: flex;
   flex-wrap: wrap;

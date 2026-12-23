@@ -6,12 +6,6 @@
   padding: 14px;
   color: var(--text-primary);
 }
-summary {
-  cursor: pointer;
-  min-height: $tap-min;
-  display: flex;
-  align-items: center;
-}
 h2 {
   font-size: calc(16px * var(--text-scale, 1));
   margin: 10px 0;
@@ -99,12 +93,4 @@ circle:focus {
   min-height: $tap-min;
   padding: 6px 0;
   text-align: left;
-}
-
-summary {
-  -webkit-tap-highlight-color: transparent;
-}
-summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
 }
