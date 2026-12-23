@@ -1,10 +1,139 @@
-import { test, expect, ctlHeight, resize, textScale, settleLayout, capture } from './support/kit';
-import { open, scope } from './support/insights';
+import {
+  test,
+  expect,
+  readInk,
+  ctlHeight,
+  resize,
+  textScale,
+  settleLayout,
+  capture,
+} from './support/kit';
+import { open, scope, sections, point, showAll } from './support/insights';
+test('Bars share table marks and fade only on choice', async ({ page }, info) => {
+  // The reduced-motion project starts with the preference on; this test switches it itself.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, 12, 500, 9, {
+    points: [point('AAA', 300), point('BBB', 200)],
+  });
+  await page.addStyleTag({
+    content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
+  });
+  const panel = page.locator(scope);
+  await showAll(page);
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const a = animate.apply(this, args);
+      if (
+        a.id === 'view-fade' &&
+        a.effect?.getTiming().duration === 150 &&
+        this.matches('app-stats-chart,app-set-tiles,app-insight-table')
+      )
+        this.setAttribute('data-fade', String(Number(this.getAttribute('data-fade')) + 1));
+      return a;
+    };
+  });
+  for (const title of ['Colors', 'Rarity and finish', 'Most valuable', 'Sets']) {
+    const card = panel
+      .locator('article')
+      .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+    const button = card.locator('app-view-menu button');
+    const heading = card.locator('header');
+    await button.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await settleLayout(page);
+    const height = (await heading.boundingBox())!.height;
+    const choose = async (name: string) => {
+      await button.click();
+      const before = await button.boundingBox();
+      await page.getByRole('menuitemradio', { name, exact: true }).click();
+      await settleLayout(page);
+      await expect(button).toBeFocused();
+      expect((await heading.boundingBox())!.height).toBe(height);
+      expect(Math.abs((await button.boundingBox())!.y - before!.y)).toBeLessThan(1);
+    };
+    await expect(card.locator('[data-fade]')).toHaveCount(0);
+    await choose('Table');
+    const names = await card
+      .locator('tbody [aria-label]')
+      .evaluateAll((es) => es.map((e) => e.ariaLabel));
+    expect(names.length).toBeGreaterThan(0);
+    await choose('Bars');
+    const rows = card.locator('.sc-bar-row');
+    expect(await rows.evaluateAll((es) => es.map((e) => e.ariaLabel))).toEqual(names);
+    await expect(card.locator('[data-fade]')).toHaveCount(title === 'Rarity and finish' ? 2 : 1);
+    const fill = card.locator('.sc-fill').first();
+    await expect(fill).toBeVisible();
+    if (info.project.name === 'forced-colors')
+      await expect(fill).toHaveCSS('forced-color-adjust', 'none');
+    if (title === 'Most valuable' && info.project.name === 'se-375')
+      expect((await fill.boundingBox())!.width).toBeGreaterThan(
+        (await card.boundingBox())!.width / 2,
+      );
+    await page.mouse.move(0, 0);
+    await settleLayout(page);
+    if (title === 'Sets') await capture(page, 'bars-sets');
+    else await capture(page, 'bars-' + title, card);
+    if (title === 'Sets') {
+      // The Sets host stays mounted to measure labels, including in Table.
+      await expect(card.locator('app-set-tiles')).toHaveAttribute('data-fade', '2');
+      await choose('Tiles');
+      await expect(card.locator('.set-tile:visible').first()).toBeVisible();
+      await expect(card.locator('.sc-bar-row')).toHaveCount(0);
+      await expect(card.locator('app-set-tiles')).toHaveAttribute('data-fade', '3');
+      await choose('Bars');
+      await expect(card.locator('app-set-tiles')).toHaveAttribute('data-fade', '4');
+    }
+    if (title === 'Colors') {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await choose('Table');
+      await expect(card.locator('[data-fade]')).toHaveCount(0);
+      await choose('Bars');
+      await expect(card.locator('[data-fade]')).toHaveCount(0);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.evaluate(() => document.documentElement.classList.add('reduce-motion'));
+      await choose('Table');
+      await expect(card.locator('[data-fade]')).toHaveCount(0);
+      await choose('Bars');
+      await expect(card.locator('[data-fade]')).toHaveCount(0);
+      await page.evaluate(() => document.documentElement.classList.remove('reduce-motion'));
+    }
+  }
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    for (const width of [320, 375, 1280]) {
+      await resize(page, { width, height: 800 });
+      await settleLayout(page);
+      await showAll(page);
+      await expect(panel.locator('app-set-tiles .sc-bar-row')).toHaveCount(2);
+      const tracks = await panel
+        .locator('.pair .sc-track')
+        .evaluateAll((es) =>
+          es.map((e) =>
+            [
+              e.getBoundingClientRect().left -
+                e.closest('app-stats-chart')!.getBoundingClientRect().left,
+              e.getBoundingClientRect().width,
+            ].join(':'),
+          ),
+        );
+      expect(tracks.length).toBe(9);
+      expect(new Set(tracks).size).toBe(1);
+      expect(
+        await panel.locator('.sc-bars,.sc-bar-row,.sc-label').evaluateAll((es) =>
+          es
+            .filter((e) => e.scrollWidth > e.clientWidth + 1)
+            .map((e) => e.className)
+            .slice(0, 3),
+        ),
+      ).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  }
+});
 test('section headings stay anchored and tables preserve chart names', async ({ page }, info) => {
   await open(page);
   const panel = page.locator(scope);
-  const more = panel.getByRole('button', { name: /Show all charts/ });
-  if (await more.isVisible()) await more.click();
+  await showAll(page);
   const buttons = panel.locator('app-view-menu button');
   await expect(buttons).toHaveCount(8);
   await page.addStyleTag({
@@ -14,7 +143,7 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
   for (const size of [320, width]) {
     await resize(page, { width: size, height: page.viewportSize()!.height });
     await settleLayout(page);
-    if (await more.isVisible()) await more.click();
+    await showAll(page);
     await expect(buttons).toHaveCount(8);
     const movers = panel.locator('header').filter({ hasText: 'Movers since added' });
     await capture(page, 'heading-' + size, movers);
@@ -87,7 +216,7 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
     if (labels.some((l) => l?.startsWith('Blue,'))) await capture(page, 'colors-table');
   }
   await resize(page, { width: 320, height: 667 });
-  if (await more.isVisible()) await more.click();
+  await showAll(page);
   await expect(panel.locator('app-insight-table')).toHaveCount(9);
   expect
     .soft((await panel.locator('th:first-child').allTextContents()).map((t) => t.trim()).sort())
@@ -179,14 +308,13 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
 test('compact section controls and aligned interactive tables', async ({ page }, info) => {
   await open(page);
   const panel = page.locator(scope);
-  const more = panel.getByRole('button', { name: /Show all charts/ });
   await page.addStyleTag({
     content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
   });
   const buttons = panel.locator('app-view-menu button');
   for (const width of [320, 375, 744, 1280, 1920]) {
     await resize(page, { width, height: width === 375 ? 667 : 800 });
-    if (await more.isVisible()) await more.click();
+    await showAll(page);
     await settleLayout(page);
     await expect(buttons).toHaveCount(8);
     const labels = await buttons.evaluateAll((bs) =>
@@ -313,4 +441,222 @@ test('compact section controls and aligned interactive tables', async ({ page },
       .evaluate((b) => getComputedStyle(b.closest('tr')!).outlineStyle),
   ).toBe('solid');
   await capture(page, 'selected-table', colors);
+});
+test('Insight numbers follow their own fills and split legend swatches align', async ({ page }) => {
+  const summary = sections(12, 12346);
+  const types: ReturnType<typeof point>[] = summary.find((s) => s.title === 'Types')!.points;
+  types.push(point('Artifact', 0));
+  summary.find((s) => s.title === 'Most valuable')!.points[0].value = 1234.56;
+  summary.find((s) => s.title === 'Sets')!.points = [
+    ...Array.from({ length: 199 }, (_, i) => point('S' + i, 1)),
+    point('Other', 12147),
+  ];
+  await open(page, 12, 12346, 9, undefined, { summary });
+  await page.addStyleTag({
+    content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
+  });
+  const panel = page.locator(scope);
+  await showAll(page);
+  const pair = panel.locator('.pair');
+  for (const view of ['split', 'bars']) {
+    if (view === 'bars') {
+      for (const title of ['Colors', 'Rarity and finish', 'Most valuable', 'Sets']) {
+        const card = panel
+          .locator('article')
+          .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+        await card.locator('app-view-menu button').click();
+        await page.getByRole('menuitemradio', { name: 'Bars', exact: true }).click();
+      }
+    }
+    for (const width of [375, 1280, 1920, 320]) {
+      await textScale(page, width === 320 ? 2 : 1);
+      await resize(page, { width, height: width === 375 ? 667 : 800 });
+      await settleLayout(page);
+      await showAll(page);
+      await page.mouse.move(0, 0);
+      await capture(page, view + '-pair-' + width, pair);
+      const [rarity, finish] = await pair
+        .locator('h4')
+        .evaluateAll((es) => es.map((e) => e.getBoundingClientRect()));
+      expect.soft(finish.y === rarity.y, view + width).toBe(width >= 1280);
+      if (width >= 1280) expect.soft(finish.x).toBeGreaterThan(rarity.x);
+      if (view === 'split') {
+        const legend = pair.locator('.key').filter({ hasText: 'Unknown' });
+        const insets = await legend
+          .locator('span')
+          .evaluateAll((es) =>
+            es.map(
+              (e) =>
+                e.querySelector('i')!.getBoundingClientRect().left - e.getBoundingClientRect().left,
+            ),
+          );
+        expect(insets.length).toBeGreaterThan(1);
+        expect.soft(new Set(insets).size, 'legend ' + width).toBe(1);
+        continue;
+      }
+      await expect(panel.locator('app-set-tiles .sc-bar-row')).toHaveCount(200);
+      await expect(panel.locator('.priced .sc-val').first()).toHaveText('$1,234.56');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+      const lists = await panel.locator('.ranked').evaluateAll((lists) =>
+        lists.map((list) => {
+          const priced = list.closest('.priced');
+          return Array.from(list.querySelectorAll('.sc-bar-row'), (row) => {
+            const label = row.querySelector('.sc-label')!.getBoundingClientRect();
+            const start = row.querySelector('.sc-track')!.getBoundingClientRect().left;
+            const fill = row.querySelector('.sc-fill')?.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(row.querySelector('.sc-val')!);
+            const count = range.getBoundingClientRect();
+            const box = row.getBoundingClientRect();
+            const end = box.right - parseFloat(getComputedStyle(row).paddingRight);
+            return {
+              left: label.left,
+              start,
+              width: fill?.width ?? 0,
+              value: Number(range.toString().replace(/[$,]/g, '')),
+              gap: count.left - (fill?.right ?? start),
+              remaining: end - count.right,
+              fits:
+                range.getClientRects().length === 1 &&
+                count.right <= end + 1 &&
+                count.top >= box.top - 1 &&
+                count.bottom <= box.bottom + 1 &&
+                (!priced ||
+                  label.bottom <= count.top ||
+                  label.width <=
+                    list.closest('article')!.getBoundingClientRect().width * 0.45 + 1) &&
+                [list, row].every((e) => e.scrollWidth <= e.clientWidth + 1) &&
+                Array.from(row.querySelectorAll('.sc-label,.sc-label span,.sc-val')).every(
+                  (e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1,
+                ),
+            };
+          });
+        }),
+      );
+      await expect(panel.locator('app-set-tiles .sc-bar-row:not(.chart-action)')).toContainText(
+        '19 other sets',
+      );
+      await expect(
+        panel.locator('article').filter({ hasText: 'Types' }).locator('.ranked'),
+      ).toHaveCount(1);
+      expect(lists.length).toBeGreaterThanOrEqual(6);
+      expect(lists.flat().some((r) => r.value === 0)).toBe(true);
+      expect.soft(lists.flat().some((r) => r.value === 12345)).toBe(true);
+      for (const rows of lists) {
+        expect(rows.length).toBeGreaterThan(0);
+        expect.soft(new Set(rows.map((r) => r.left)).size).toBe(1);
+        expect.soft(new Set(rows.map((r) => r.start)).size).toBe(1);
+        const longest = rows.reduce((a, b) => (a.value > b.value ? a : b));
+        expect.soft(Math.abs(longest.remaining), 'end ' + width).toBeLessThanOrEqual(3);
+        expect
+          .soft(
+            rows
+              .filter(
+                (r) =>
+                  !r.fits ||
+                  r.gap < 0 ||
+                  r.gap > 12 ||
+                  Math.abs(r.gap - (r.value ? 8 : 0)) > 1 ||
+                  (r.value > 0 &&
+                    (r.width < 1 ||
+                      Math.abs(r.width - (longest.width * r.value) / longest.value) > 2)),
+              )
+              .slice(0, 2),
+            'rows ' + width,
+          )
+          .toEqual([]);
+      }
+      const gap = await panel.locator('.priced .sc-label > span').evaluateAll((names) => {
+        const range = document.createRange();
+        range.selectNodeContents(names[0]);
+        return range.getClientRects().length > 1
+          ? names[1].getBoundingClientRect().top - range.getBoundingClientRect().bottom
+          : -1;
+      });
+      expect.soft(gap).toBeGreaterThanOrEqual(8);
+    }
+  }
+});
+
+test('eleven Sets bars stretch both cards and explain unavailable Tiles', async ({ page }) => {
+  await resize(page, { width: 1280, height: 800 });
+  await open(page, 12, 500, 9, {
+    points: [...Array.from({ length: 10 }, (_, i) => point('S' + i, 25)), point('Other', 250)],
+  });
+  const panel = page.locator(scope);
+  const pair = panel.locator('.pair');
+  const sets = panel.locator('article:has(app-set-tiles)');
+  await pair.locator('app-view-menu button').click();
+  await page.getByRole('menuitemradio', { name: 'Bars' }).click();
+  await expect(sets.locator('.sc-bar-row')).toHaveCount(11);
+  for (const width of [1280, 1920]) {
+    await resize(page, { width, height: 800 });
+    await settleLayout(page);
+    const bottom = (e: Element) => e.getBoundingClientRect().bottom;
+    expect.soft(await pair.evaluate(bottom)).toBe(await sets.evaluate(bottom));
+  }
+  const button = sets.locator('app-view-menu button');
+  await button.click();
+  await page.getByRole('menuitemradio', { name: 'Bars' }).click();
+  for (const [width, height] of [
+    [375, 667],
+    [1280, 800],
+  ]) {
+    await resize(page, { width, height });
+    const expand = panel.getByRole('button', { name: /Show all charts/ });
+    if (await expand.isVisible()) await expand.click();
+    await button.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await button.click();
+    await settleLayout(page);
+    await capture(page, 'sets-fallback-' + width);
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+  }
+  await resize(page, { width: 320, height: 667 });
+  await textScale(page, 2);
+  await showAll(page);
+  await button.click();
+  const item = page.getByRole('menuitemradio', { name: /Tiles/ });
+  await expect(item).toBeDisabled({ timeout: 1500 });
+  await expect(item).toContainText('Too many sets');
+  await expect(page.getByRole('menuitemradio', { name: 'Bars' })).toBeFocused();
+  await settleLayout(page);
+  await capture(page, 'sets-unavailable');
+  const { inks } = await readInk(page, '[role=menuitemradio]:disabled small');
+  expect(inks.map((ink) => ink.text)).toEqual(['Too many sets']);
+  expect(inks[0].ratio).toBeGreaterThanOrEqual(4.5);
+  expect(
+    await item.locator('small').evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    }),
+  ).toBe(1);
+  expect(await item.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});
+
+test("Rarity labels stay on one line in the app's own font", async ({ page }) => {
+  await open(page);
+  const panel = page.locator(scope);
+  await showAll(page);
+  const pair = panel.locator('.pair');
+  await pair.locator('app-view-menu button').click();
+  await page.getByRole('menuitemradio', { name: 'Bars', exact: true }).click();
+  for (const width of [375, 1280]) {
+    await resize(page, { width, height: 800 });
+    await settleLayout(page);
+    await showAll(page);
+    const wrapped = await pair.locator('.sc-label > span').evaluateAll((es) =>
+      es
+        .filter((e) => {
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          const tops = Array.from(range.getClientRects(), (r) => Math.round(r.top));
+          return new Set(tops).size > 1;
+        })
+        .map((e) => e.textContent!.trim()),
+    );
+    expect(wrapped, String(width)).toEqual([]);
+  }
 });

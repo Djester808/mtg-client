@@ -54,10 +54,262 @@ describe('CollectionInsightsComponent', () => {
     fixture = TestBed.createComponent(CollectionInsightsComponent);
   });
 
+  describe('view transitions', () => {
+    let article: HTMLElement;
+    let content: HTMLElement;
+    let animate: jasmine.Spy;
+    let animations: jasmine.Spy;
+    let reduced: boolean;
+
+    beforeEach(() => {
+      render([chart('Types')]);
+      article = document.createElement('article');
+      content = document.createElement('section');
+      const lookup = document.createElement('div');
+      lookup.className = 'lookup';
+      article.append(document.createElement('header'), lookup, content);
+      reduced = document.documentElement.classList.contains('reduce-motion');
+      document.documentElement.classList.remove('reduce-motion');
+      const match = window.matchMedia.bind(window);
+      spyOn(window, 'matchMedia').and.callFake((query) =>
+        match(query === '(prefers-reduced-motion: reduce)' ? 'not all' : query),
+      );
+      animate = spyOn(Element.prototype, 'animate');
+      animations = spyOn(Element.prototype, 'getAnimations').and.returnValue([]);
+    });
+
+    afterEach(() => {
+      document.documentElement.classList.toggle('reduce-motion', reduced);
+    });
+
+    it('saves an explicit current choice without movement', () => {
+      const save = spyOn(TestBed.inject(PreferencesApiService), 'save');
+      fixture.componentInstance.changeView('types', 'bars', article);
+      fixture.detectChanges();
+      expect(save).toHaveBeenCalledOnceWith({ insightViews: { types: 'bars' } });
+      expect(animations).not.toHaveBeenCalled();
+      expect(animate).not.toHaveBeenCalled();
+    });
+
+    it('fades only section content once and replaces only its previous view fade', () => {
+      fixture.componentInstance.changeView('types', 'table', article);
+      fixture.detectChanges();
+      expect(animate).toHaveBeenCalledOnceWith([{ opacity: 0 }, { opacity: 1 }], {
+        id: 'view-fade',
+        duration: 150,
+        easing: 'ease-out',
+      });
+      expect(animate.calls.first().object).toBe(content);
+      const fade = jasmine.createSpyObj<Animation>('fade', ['cancel'], { id: 'view-fade' });
+      const other = jasmine.createSpyObj<Animation>('other', ['cancel'], { id: 'other' });
+      animations.and.returnValue([other, fade]);
+      fixture.componentInstance.changeView('types', 'bars', article);
+      fixture.detectChanges();
+      expect(animations.calls.mostRecent().object).toBe(content);
+      expect(fade.cancel).toHaveBeenCalledTimes(1);
+      expect(other.cancel).not.toHaveBeenCalled();
+      expect(animate).toHaveBeenCalledTimes(2);
+    });
+
+    it('finishes only the second view when a fade is interrupted', () => {
+      animate.and.callThrough();
+      animations.and.callThrough();
+      render([chart('Sets', ['MAR', 'ABC'])]);
+      const sets = el().querySelector<HTMLElement>('article:has(app-set-tiles)')!;
+      const choose = (view: 'table' | 'bars') => {
+        fixture.componentInstance.changeView('sets', view, sets);
+        fixture.detectChanges();
+        return sets
+          .querySelector('app-set-tiles')!
+          .getAnimations()
+          .find((a) => a.id === 'view-fade')!;
+      };
+      const first = choose('table');
+      expect(first.playState).toBe('running');
+      const second = choose('bars');
+      expect(first.playState).toBe('idle');
+      second.finish();
+      expect(sets.querySelector('table')).toBeNull();
+      expect(sets.querySelectorAll('.sc-bar-row').length).toBe(2);
+      expect(getComputedStyle(sets.querySelector('app-set-tiles')!).opacity).toBe('1');
+    });
+    it('switches without a fade when motion is reduced', () => {
+      document.documentElement.classList.add('reduce-motion');
+      fixture.componentInstance.changeView('types', 'table', article);
+      fixture.detectChanges();
+      expect(el().querySelector('table')).toBeTruthy();
+      expect(animate).not.toHaveBeenCalled();
+    });
+  });
+
   const trigger = () => el().querySelector<HTMLButtonElement>('app-view-menu button')!;
   const options = () =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]'));
 
+  it('keeps an explicit Bars choice against an older response', () => {
+    try {
+      saveAuth('a', 'Alice', true);
+      TestBed.inject(PreferencesApiService).load().subscribe();
+      render([chart('Types')]);
+      trigger().click();
+      fixture.detectChanges();
+      options()[0].click();
+      fixture.detectChanges();
+      http.expectOne('/api/preferences').flush({ insightViews: { types: 'table' } });
+      fixture.detectChanges();
+      expect(trigger().ariaLabel).toBe('Types view, Bars');
+      expect(http.expectOne('/api/preferences').request.body.insightViews).toEqual({
+        types: 'bars',
+      });
+    } finally {
+      clearAuth();
+    }
+  });
+  it('reports the fallback above 40% and restores Tiles at exactly 40%', () => {
+    const show = (n: number) =>
+      render(
+        [
+          {
+            title: 'Sets',
+            points: [
+              { label: 'MAR', value: 100 - n },
+              { label: 'Other', value: n },
+            ],
+          },
+        ],
+        100,
+      );
+    show(41);
+    expect(trigger().ariaLabel).toBe('Sets view, Bars');
+    trigger().click();
+    fixture.detectChanges();
+    expect(options()[0].disabled).toBeTrue();
+    expect(options()[0].textContent).toContain('Too many sets');
+    expect(document.activeElement).toBe(options()[1]);
+    options()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(document.activeElement).toBe(options()[2]);
+    show(40);
+    expect(trigger().ariaLabel).toBe('Sets view, Tiles');
+    expect(options()[0].disabled).toBeFalse();
+  });
+  it('holds the same mark on late preferences and never fades a load or refetch', () => {
+    const api = TestBed.inject(PreferencesApiService);
+    try {
+      saveAuth('a', 'Alice', true);
+      api.load().subscribe();
+      fixture.componentRef.setInput('actions', { filters: new CardFilters() });
+      render([chart('Types', ['Creature', 'Land'])]);
+      el().classList.add('detail-shell');
+      const scroll: jasmine.Spy = spyOn(el(), 'scrollBy');
+      const animate = spyOn(Element.prototype, 'animate');
+      spyOn(trigger(), 'getBoundingClientRect').and.returnValues(
+        new DOMRect(0, 75),
+        new DOMRect(0, 102),
+      );
+      el().querySelectorAll<HTMLElement>('.sc-bar-row')[1].focus();
+      http.expectOne('/api/preferences').flush({ insightViews: { types: 'table' } });
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(el().querySelector('tbody tr:last-child [tabindex]'));
+      expect(scroll).toHaveBeenCalledOnceWith({ top: 27, behavior: 'instant' });
+      render([chart('Types', ['Land', 'Creature'])]);
+      expect(animate).not.toHaveBeenCalled();
+    } finally {
+      clearAuth();
+    }
+  });
+  it('returns to the view button when a late preference removes the focused mark', () => {
+    try {
+      saveAuth('a', 'Alice', true);
+      TestBed.inject(PreferencesApiService).load().subscribe();
+      render([chart('Types')]);
+      el().querySelector<HTMLElement>('.sc-bar-row')!.focus();
+      http.expectOne('/api/preferences').flush({ insightViews: { types: 'table' } });
+      render([chart('Types', ['Creature', 'Land'])]);
+      expect(document.activeElement).toBe(trigger());
+    } finally {
+      clearAuth();
+    }
+  });
+  it('keeps focus and the single tab stop on reordered insight bars', () => {
+    fixture.componentRef.setInput('actions', { filters: new CardFilters() });
+    render([chart('Types', ['Creature', 'Land'])]);
+    const mark = el().querySelector<HTMLElement>('.sc-bar-row')!;
+    mark.focus();
+    for (const labels of [
+      ['Land', 'Creature'],
+      ['Creature', 'Land'],
+    ]) {
+      render([chart('Types', labels)]);
+      expect(document.activeElement).toBe(mark);
+      expect(Array.from(el().querySelectorAll('.sc-bar-row[tabindex="0"]'))).toEqual([mark]);
+    }
+  });
+  it('offers each view in order and draws server Bars with shared names and identities', () => {
+    const api = TestBed.inject(PreferencesApiService);
+    try {
+      saveAuth('a', 'Alice', true);
+      api.load().subscribe();
+      http.expectOne('/api/preferences').flush({
+        insightViews: {
+          colors: 'bars',
+          sets: 'bars',
+          rarityAndFinish: 'bars',
+          mostValuable: 'bars',
+        },
+      });
+      render([
+        { ...chart('Color identity'), buckets: chart('Colors', ['U', 'G']).points },
+        chart('Sets', ['MAR', 'ABC']),
+        chart('Rarity', ['rare', 'common']),
+        chart('Finish', ['foil', 'nonfoil']),
+        {
+          title: 'Most valuable',
+          money: true,
+          points: ['a', 'b'].map((oracleId, i) => ({
+            label: 'Twin',
+            oracleId,
+            value: i + 1,
+            copies: 2,
+          })),
+        },
+      ]);
+      const menus = Array.from(el().querySelectorAll<HTMLButtonElement>('app-view-menu button'));
+      expect(menus.length).toBe(4);
+      for (const button of menus) {
+        button.click();
+        fixture.detectChanges();
+        expect(
+          options()
+            .map((o) => o.textContent!.trim())
+            .slice(1),
+        ).toEqual(['Bars', 'Table']);
+        expect(button.ariaLabel).toContain('view, Bars');
+        button.click();
+        fixture.detectChanges();
+      }
+      expect(el().querySelectorAll('app-stats-chart').length).toBe(5);
+      const rows = Array.from(el().querySelectorAll<HTMLElement>('.sc-bar-row'));
+      expect(rows.map((r) => r.ariaLabel)).toEqual(
+        jasmine.arrayContaining([
+          'March, 2, 50%',
+          'Blue, 2, 50%',
+          'Rare, 2, 50%',
+          'Regular, 2, 50%',
+          'Twin, $1.00, 2 copies, 50%',
+        ]),
+      );
+      expect(
+        rows.find((r) => r.ariaLabel?.startsWith('Blue,'))?.querySelector('.ms-u'),
+      ).toBeTruthy();
+      const twins = rows.filter((r) => r.ariaLabel?.startsWith('Twin'));
+      expect(twins.map((r) => r.querySelector('.sc-val')!.textContent)).toEqual(['$1.00', '$2.00']);
+      twins[1].dispatchEvent(new Event('pointerenter'));
+      fixture.detectChanges();
+      expect(twins.map((r) => !!r.querySelector('[role=tooltip]'))).toEqual([false, true]);
+    } finally {
+      clearAuth();
+    }
+  });
   it('switches the open panel to another account before and after its preferences arrive', () => {
     const api = TestBed.inject(PreferencesApiService);
     try {
@@ -156,7 +408,7 @@ describe('CollectionInsightsComponent', () => {
   it('changes view even with no active element', () => {
     render([chart('Types')]);
     spyOnProperty(document, 'activeElement', 'get').and.returnValue(null);
-    fixture.componentInstance.changeView('types', 'table');
+    fixture.componentInstance.changeView('types', 'table', el().querySelector('article')!);
     fixture.detectChanges();
     expect(el().querySelector('table')).toBeTruthy();
   });
@@ -322,6 +574,12 @@ describe('CollectionInsightsComponent', () => {
     trigger().click();
     fixture.detectChanges();
     options()[1].click();
+    fixture.detectChanges();
+    const blue = el().querySelector<HTMLElement>('.sc-bar-row[aria-label^="Blue,"]')!;
+    expect(blue.getAttribute('aria-pressed')).toBe('true');
+    trigger().click();
+    fixture.detectChanges();
+    options()[2].click();
     fixture.detectChanges();
     const rows = el().querySelectorAll<HTMLElement>('tbody tr');
     const marks = el().querySelectorAll<HTMLElement>('tbody td:first-child [tabindex]');

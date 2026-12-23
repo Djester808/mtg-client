@@ -70,6 +70,8 @@
         <h2>{{ card.heading }}</h2>
       }
       <article
+        #article
+        [attr.data-section]="card.key"
         [class.highlight]="card.title === 'Most valuable'"
         [class.pair]="card.sections.length > 1"
       >
@@ -81,9 +83,9 @@
           }
           <app-view-menu
             [title]="card.title"
-            [initial]="sections[card.key][1]"
-            [current]="saved()[card.key] === 'table' ? 'table' : sections[card.key][1]"
-            (choose)="changeView(card.key, $event)"
+            [current]="current(card.key)"
+            [reason]="card.key === 'sets' ? tileReason() : ''"
+            (choose)="changeView(card.key, $event, article)"
           />
         </header>
         @for (section of card.sections; track section.title) {
@@ -100,8 +102,25 @@
               }
             </div>
           }
-          @if (saved()[card.key] === 'table' && (section.slices || section.points.length)) {
-            <app-insight-table [appChart]="section" [actions]="actions()" [copies]="copies" />
+          @if (
+            section.title !== 'Sets' &&
+            saved()[card.key] === 'table' &&
+            (section.slices || section.points.length)
+          ) {
+            <app-insight-table [appChart]="section" [actions]="actions()" [rows]="section.rows()" />
+          } @else if (
+            view(card.key) === 'bars' &&
+            section.title !== 'Sets' &&
+            (section.slices || section.points.length)
+          ) {
+            <app-stats-chart
+              [appChart]="section"
+              [actions]="actions()"
+              [class.priced]="section.money"
+              [data]="section.rows()"
+              [insights]="true"
+              type="bar"
+            />
           } @else if (section.slices) {
             <app-pie-chart
               [appChart]="section"
@@ -129,9 +148,11 @@
             </p>
           } @else if (section.title === 'Sets') {
             <app-set-tiles
+              [rows]="section.rows()"
+              [view]="view(card.key)"
+              [model]="sets()!"
               [appChart]="section"
               [actions]="actions()"
-              [section]="section"
               [copies]="copies"
             />
           } @else if (section.title === 'Rarity' || section.title === 'Finish') {

@@ -316,6 +316,77 @@ describe('StatsChartComponent type floor (MtgEngine#731)', () => {
 });
 
 describe('Insights chart marks', () => {
+  function bars(data: ChartEntry[]) {
+    const fixture = TestBed.createComponent(StatsChartComponent);
+    fixture.componentRef.setInput('type', 'bar');
+    fixture.componentRef.setInput('insights', true);
+    fixture.componentRef.setInput('data', data);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('scales sub-dollar bars to the largest amount', () => {
+    const fixture = bars([
+      { label: 'A', value: 0.25, amount: '$0.25' },
+      { label: 'B', value: 0.5, amount: '$0.50' },
+    ]);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(
+      Array.from(el.querySelectorAll<HTMLElement>('.sc-fill'), (fill) => fill.style.width),
+    ).toEqual(['50%', '100%']);
+  });
+
+  it('keeps a finite zero width and omits the fill for zero money', () => {
+    const fixture = bars([{ label: 'A', value: 0, amount: '$0.00' }]);
+    expect(fixture.componentInstance.barPct(0)).toBe(0);
+    expect(fixture.nativeElement.querySelector('.sc-bar-row')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.sc-fill')).toBeNull();
+  });
+
+  it('keeps a minimum scale of one for counts', () => {
+    const fixture = bars([{ label: 'A', value: 0.5 }]);
+    expect(fixture.nativeElement.querySelector('.sc-fill').style.width).toBe('50%');
+  });
+
+  it('moves the focused row and its tooltip with the key when labels match', () => {
+    const a = { label: 'Same', key: 'a', value: 1 };
+    const b = { label: 'Same', key: 'b', value: 3 };
+    const fixture = bars([a, b]);
+    const el = fixture.nativeElement as HTMLElement;
+    const rows = () => el.querySelectorAll<HTMLElement>('.sc-bar-row');
+    const [first, second] = Array.from(rows());
+    second.focus();
+    fixture.detectChanges();
+    expect(second.querySelector('[role=tooltip]')?.textContent).toBe('Same, 3, 75%');
+    expect(first.querySelector('[role=tooltip]')).toBeNull();
+    fixture.componentRef.setInput('data', [{ ...b }, { ...a }]);
+    fixture.detectChanges();
+    expect(rows()[0]).toBe(second);
+    expect(document.activeElement).toBe(second);
+    expect(rows()[1]).toBe(first);
+    first.focus();
+    fixture.detectChanges();
+    expect(first.querySelector('[role=tooltip]')?.textContent).toBe('Same, 1, 25%');
+    expect(second.querySelector('[role=tooltip]')).toBeNull();
+  });
+
+  it('keeps full counts, prices and zeros beside insight bars', () => {
+    const fixture = TestBed.createComponent(StatsChartComponent);
+    fixture.componentRef.setInput('insights', true);
+    fixture.componentRef.setInput('data', [
+      { label: 'Creature', value: 12345 },
+      { label: 'Card', value: 1234.56, amount: '$1,234.56' },
+      { label: 'Artifact', value: 0 },
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(Array.from(el.querySelectorAll('.sc-val'), (e) => e.textContent)).toEqual([
+      '12,345',
+      '$1,234.56',
+      '0',
+    ]);
+  });
+
   it('shows the full count on focus while shortening the column and keeping month labels upright', () => {
     const fixture = TestBed.createComponent(StatsChartComponent);
     fixture.componentRef.setInput('type', 'vbar');

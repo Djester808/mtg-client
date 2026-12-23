@@ -32,6 +32,7 @@
   font-size: calc(13px * var(--text-scale, 1));
   span {
     display: flex;
+    padding-inline: calc(var(--space-2) + 2px);
     align-items: center;
     gap: 8px;
     min-width: 0;
@@ -61,7 +62,6 @@
 }
 
 .key .chart-action {
-  padding-inline: calc(var(--space-2) + 2px);
   border-radius: var(--ctl-radius);
   min-height: var(--ctl-h);
 }

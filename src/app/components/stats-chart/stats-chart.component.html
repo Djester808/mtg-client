@@ -10,9 +10,9 @@
       [index]="i"
       [passive]="!insights"
       [attr.aria-label]="insights ? marks[i].name : null"
-      (focus)="insights && active.set(d.label)"
+      (focus)="insights && active.set(d.key ?? d.label)"
       (blur)="active.set(null)"
-      (pointerenter)="insights && active.set(d.label)"
+      (pointerenter)="insights && active.set(d.key ?? d.label)"
       (pointerleave)="active.set(null)"
       (keydown.escape)="active.set(null)"
     >
@@ -23,8 +23,19 @@
         @for (symbol of d.symbols; track symbol) {
           <i class="ms ms-cost ms-shadow ms-{{ symbol }}" aria-hidden="true"></i>
         }
-        <i *ngIf="d.manaSymbol" class="ms ms-cost ms-shadow" [ngClass]="'ms-' + d.manaSymbol"></i>
-        <span *ngIf="!d.manaSymbol">{{ d.label }}</span>
+        <i
+          aria-hidden="true"
+          [style.background-color]="insights ? d.color : null"
+          *ngIf="d.manaSymbol"
+          class="ms ms-cost ms-shadow"
+          [ngClass]="'ms-' + d.manaSymbol"
+        ></i>
+        <span *ngIf="insights || !d.manaSymbol"
+          >{{ d.label }}
+          @if (d.copiesText) {
+            ({{ d.copiesText }})
+          }
+        </span>
       </span>
       <div class="sc-track">
         <div
@@ -33,9 +44,17 @@
           [style.width.%]="barPct(d.value)"
           [style.background]="color(i, d.color)"
         ></div>
+        @if (insights) {
+          <span class="sc-val">{{ d.amount ?? (d.value | number) }}</span>
+        }
       </div>
-      <span class="sc-val">{{ insights ? marks[i].count : d.value }}</span>
-      @if (insights && active() === d.label) {
+      @if (insights) {
+        <!-- Size the shared grid column without pinning the visible number to it. -->
+        <span class="sc-reserve" aria-hidden="true">{{ d.amount ?? (d.value | number) }}</span>
+      } @else {
+        <span class="sc-val">{{ d.value }}</span>
+      }
+      @if (insights && active() === (d.key ?? d.label)) {
         <div role="tooltip">{{ marks[i].name }}</div>
       }
     </div>
@@ -57,14 +76,14 @@
       [index]="i"
       [passive]="!insights"
       [attr.aria-label]="insights ? marks[i].name : null"
-      (focus)="insights && active.set(d.label)"
+      (focus)="insights && active.set(d.key ?? d.label)"
       (blur)="active.set(null)"
-      (pointerenter)="insights && active.set(d.label)"
+      (pointerenter)="insights && active.set(d.key ?? d.label)"
       (pointerleave)="active.set(null)"
       (keydown.escape)="active.set(null)"
     >
       <span #value class="sc-vbar-val">{{ insights ? marks[i].count : d.value }}</span>
-      @if (insights && active() === d.label) {
+      @if (insights && active() === (d.key ?? d.label)) {
         <div
           role="tooltip"
           class="column-tip"

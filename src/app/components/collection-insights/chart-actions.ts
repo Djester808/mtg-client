@@ -1,5 +1,7 @@
 import {
   Directive,
+  afterNextRender,
+  Injector,
   HostBinding,
   HostListener,
   ElementRef,
@@ -226,4 +228,33 @@ export class ChartMarkDirective {
     const i = this.index();
     marks[(i + step + marks.length) % marks.length]?.focus();
   }
+}
+
+// Reconciliation can detach a focused keyed row. Read its old identity before
+// Angular moves it, then recover focus only if nobody else has taken it.
+export function insightRowFocus() {
+  const injector = inject(Injector);
+  const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  const group = inject(ChartGroupDirective, { optional: true });
+  type Row = { key?: string; label: string };
+  let previous: Row[] | undefined;
+  return (rows: Row[]) => {
+    const before = previous;
+    previous = rows;
+    if (!before || before === rows) return;
+    const mark = document.activeElement;
+    if (!(mark instanceof HTMLElement) || !host.contains(mark)) return;
+    const old = before[Array.from(host.querySelectorAll('[tabindex]')).indexOf(mark)];
+    if (!old) return;
+    const index = rows.findIndex((row) => (row.key ?? row.label) === (old.key ?? old.label));
+    if (index < 0) return;
+    group?.current.set(index);
+    afterNextRender(
+      () => {
+        if (mark.isConnected && document.activeElement === document.body)
+          mark.focus({ preventScroll: true });
+      },
+      { injector },
+    );
+  };
 }

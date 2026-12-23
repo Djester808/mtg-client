@@ -71,3 +71,15 @@
     color: var(--accent-text);
   }
 }
+
+.item:disabled {
+  // The explanation inside this disabled button must remain readable.
+  opacity: 1;
+  color: var(--text-dim);
+  cursor: default;
+  background: none;
+  small {
+    display: block;
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+}

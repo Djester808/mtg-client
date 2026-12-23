@@ -4,6 +4,10 @@
   display: block;
   container-type: inline-size;
 }
+// A nested table needs a block box for its figures container queries.
+app-insight-table {
+  display: block;
+}
 .measuring {
   visibility: hidden;
   height: 0;

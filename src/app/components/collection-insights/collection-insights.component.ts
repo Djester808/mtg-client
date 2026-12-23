@@ -1,4 +1,5 @@
-import { sectionKey, sections } from '../../services/chart-views';
+import { motionReduced } from '../../shared/reorder-motion.directive';
+import { sectionKey, sections, Section, View } from '../../services/chart-views';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { ViewMenuComponent } from './view-menu.component';
 import { InsightTableComponent } from './insight-table.component';
@@ -9,7 +10,7 @@ import {
   clearCharts,
   selectedColor,
 } from './chart-actions';
-import { afterNextRender, Injector, input, output } from '@angular/core';
+import { afterNextRender, Injector, DoCheck, viewChild, input, output } from '@angular/core';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import { CommonModule } from '@angular/common';
 import {
@@ -28,6 +29,8 @@ import {
 import {
   CollectionInsight,
   presentInsights,
+  insightRows,
+  setBreakdown,
   InsightChart,
 } from '../../services/collection-insights.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
@@ -51,7 +54,11 @@ function remembered() {
   }
 }
 
-function tiles(charts: InsightChart[]) {
+function tiles(
+  charts: InsightChart[],
+  copies: number | undefined,
+  setName: (code: string) => string,
+) {
   const finish = charts.find((c) => c.title === 'Finish');
   const combine = finish && charts.some((c) => c.title === 'Rarity');
   return charts
@@ -68,7 +75,10 @@ function tiles(charts: InsightChart[]) {
         key: sectionKey(c.title),
         heading,
         title: pair ? 'Rarity and finish' : c.title,
-        sections: pair ? [c, finish] : [c],
+        sections: (pair ? [c, finish] : [c]).map((section) => ({
+          ...section,
+          rows: computed(() => insightRows(section, copies, setName)),
+        })),
       };
     });
 }
@@ -93,14 +103,68 @@ function tiles(charts: InsightChart[]) {
   styleUrls: ['./collection-insights.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionInsightsComponent implements OnChanges, OnDestroy {
+export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestroy {
   private readonly prefs = inject(PreferencesApiService);
   readonly saved = computed(() => this.prefs.insightViews ?? {});
-  readonly sections = sections;
-  changeView(key: string, view: string) {
+  view(key: Section) {
+    return (this.saved()[key] as View | undefined) ?? sections[key][1];
+  }
+  private readonly setTiles = viewChild(SetTilesComponent);
+  readonly sets = computed(() => {
+    const card = this.cards().find((c) => c.key === 'sets');
+    return (
+      card &&
+      setBreakdown(card.sections[0], this.copies, (code) => this.catalog?.name(code) ?? code)
+    );
+  });
+  readonly tileReason = computed(() => {
+    if (this.sets()?.bars) return 'Too many sets';
+    const tiles = this.setTiles();
+    return tiles?.layouts().length && tiles.selected() < 0 ? 'Too little room' : '';
+  });
+  current(key: Section) {
+    const choice = this.view(key);
+    return choice === 'tiles' && this.tileReason() ? 'bars' : choice;
+  }
+  private previous?: Record<string, string>;
+  ngDoCheck() {
+    const before = this.previous;
+    const saved = this.saved();
+    this.previous = saved;
+    if (!before || before === saved) return;
+    const focus = document.activeElement;
+    const article = focus?.closest('article');
+    if (!article || !this.host.contains(article)) return;
+    const key = article.getAttribute('data-section') as Section;
+    if (!key || (before[key] ?? sections[key][1]) === this.view(key)) return;
+    const trigger = article.querySelector<HTMLElement>('app-view-menu button')!;
+    const label = focus!.getAttribute('aria-label');
+    this.holdPosition(trigger, trigger.getBoundingClientRect().top, focus!, () => {
+      const marks = article.querySelectorAll<HTMLElement>('[tabindex]:not([inert] *)');
+      return Array.from(marks).find((m) => label && m.ariaLabel === label) ?? trigger;
+    });
+  }
+  changeView(key: Section, view: View, article: HTMLElement) {
+    const changed = this.current(key) !== view;
+    this.prefs.save({ insightViews: { [key]: view } });
+    this.previous = this.saved();
+    if (!changed) return;
+    afterNextRender(
+      () => {
+        article.querySelectorAll(':scope > :not(header, .lookup)').forEach((content) => {
+          for (const a of content.getAnimations()) if (a.id === 'view-fade') a.cancel();
+          if (!motionReduced(document))
+            content.animate([{ opacity: 0 }, { opacity: 1 }], {
+              id: 'view-fade',
+              duration: 150,
+              easing: 'ease-out',
+            });
+        });
+      },
+      { injector: this.injector },
+    );
     const button = document.activeElement;
     if (button) this.holdPosition(button, button.getBoundingClientRect().top, button);
-    this.prefs.save({ insightViews: { [key]: view } });
   }
   readonly actions = input<ChartActions>();
   readonly count = input<number>();
@@ -179,10 +243,19 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
 
   // The strip and filter tokens can both change height. Correct only the movement
   // left after native scroll anchoring, while focus still belongs to this view.
-  private holdPosition(anchor: Element, top: number, focus: Element) {
+  private holdPosition(
+    anchor: Element,
+    top: number,
+    focus: Element,
+    replacement?: () => HTMLElement,
+  ) {
     afterNextRender(
       () => {
-        if (!focus.matches(':focus') || !anchor.isConnected) return;
+        if (!anchor.isConnected) return;
+        if (!focus.matches(':focus')) {
+          if (!replacement || document.activeElement !== document.body) return;
+          replacement().focus({ preventScroll: true });
+        }
         // With the header in a side rail the shell grows and the app scrolls instead.
         const scroller = this.shortLandscape() ? '.app-content' : '.detail-shell';
         this.host.closest(scroller)?.scrollBy({
@@ -229,7 +302,9 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
         summary.some((s) => s.points?.length || s.buckets?.length)
       );
     this.parts = model.parts;
-    const cards = this.empty ? [] : tiles(model.charts);
+    const cards = this.empty
+      ? []
+      : tiles(model.charts, this.copies, (code) => this.catalog?.name(code) ?? code);
     this.cards.set(cards);
     this.compact = !!model.sentence && cards.length + (this.collectionId ? 1 : 0) <= 4;
   }

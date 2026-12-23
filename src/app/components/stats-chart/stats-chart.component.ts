@@ -1,4 +1,8 @@
-import { ChartGroupDirective, ChartMarkDirective } from '../collection-insights/chart-actions';
+import {
+  ChartGroupDirective,
+  ChartMarkDirective,
+  insightRowFocus,
+} from '../collection-insights/chart-actions';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -23,6 +27,10 @@ export interface ChartEntry {
   manaSymbol?: string;
   symbols?: string[];
   setCode?: string;
+  key?: string;
+  name?: string;
+  amount?: string;
+  copiesText?: string;
 }
 
 /**
@@ -52,6 +60,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   @Input() insights = false;
   @Input() copies?: number;
   private readonly group = inject(ChartGroupDirective, { optional: true });
+  private readonly preserveFocus = insightRowFocus();
   marks: ReturnType<typeof markText>[] = [];
   readonly active = openMark<string>();
   max = 1;
@@ -117,13 +126,17 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   ngOnChanges(): void {
     // The parent hands in a new array on every change-detection pass, so only entries that
     // differ are measured again; otherwise a crowded chart would redraw on every mouse move.
-    this.max = Math.max(...this.data.map((d) => d.value), 1);
+    this.max = Math.max(...this.data.map((d) => d.value), this.data[0]?.amount ? 0 : 1) || 1;
     if (this.type === 'pie')
       this.pieSlices = this.data.map((d, i) => ({ ...d, color: this.color(i, d.color) }));
     if (this.insights) {
+      if (this.type === 'bar') this.preserveFocus(this.data);
       const total = this.copies ?? this.data.reduce((sum, d) => sum + d.value, 0);
       const mana = this.group?.section().title === 'Mana curve';
-      this.marks = this.data.map((d) => markText(d.label, d.value, total, mana));
+      this.marks = this.data.map((d) => {
+        const mark = markText(d.label, d.value, total, mana);
+        return { ...mark, name: d.name ?? mark.name, count: d.amount ?? mark.count };
+      });
     }
     const signature = [
       this.type,
@@ -167,7 +180,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   // label-keyed tracking every ngFor row is torn down and recreated constantly —
   // invisible before, but a permanent flicker once rows carry entrance animations.
   trackEntry(_: number, d: ChartEntry): string {
-    return d.label;
+    return d.key ?? d.label;
   }
 
   color(i: number, override?: string): string {

@@ -409,10 +409,19 @@ test('the range and table stay together when space allows, amounts stay whole an
       );
       expect(aligned, where).toEqual(Array(7).fill([aligned[0][0], aligned[0][1], 0]));
       if (width === 1280) {
-        const starts = await panel
+        const stacks = await panel
           .locator('.pair .stack')
-          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
-        expect(starts, where).toEqual([starts[0], starts[0]]);
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+        const headings = await panel
+          .locator('.pair h4')
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+        expect(stacks, where).toHaveLength(2);
+        expect(
+          stacks.map((s) => s.left),
+          where,
+        ).toEqual(headings.map((h) => h.left));
+        expect(stacks[1].width, where).toBeCloseTo(stacks[0].width, 1);
+        if (stacks[0].top !== stacks[1].top) expect(stacks[1].left, where).toBe(stacks[0].left);
       }
     },
   });
