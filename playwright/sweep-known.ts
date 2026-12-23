@@ -258,22 +258,7 @@ export const KNOWN: Known[] = [
     '375',
   ),
 
-  // #806 Expanding filters, Insights or selection adds a phone scrollbar.
-  ...known(
-    806,
-    'Add cards',
-    'scrollbar',
-    [/^scrollbar button\.fx-toggle\.is-collapsed "FILTERS" open app-card-search-panel\.is-open$/],
-    '375',
-  ),
-  ...known(
-    806,
-    'binder',
-    'scrollbar',
-    [/^scrollbar button\.insights-btn "Insights" open div\.detail-shell$/],
-    '375',
-    'Insights',
-  ),
+  // #806 Select adds a phone scrollbar.
   ...known(
     806,
     'binder',

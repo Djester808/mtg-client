@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { NON_TEXT_INPUTS } from './ink';
 
 // Finders separate the stable name from the measured diagnostic with a tab.
 const diagnostic = (finding: string) => finding.slice(finding.indexOf('\t') + 1);
@@ -364,7 +365,7 @@ export async function noOverlappingText(
 /** Minimum type at normal reader size, including generated text and SVG viewBox scaling. */
 export function findSmallText(page: Page, scope: string, skip: string[] = []): Promise<string[]> {
   return page.evaluate(
-    ([root, ignore]) => {
+    ([root, ignore, nonTextInputs]) => {
       const found: string[] = [];
       const host = document.querySelector(root)!;
       const hidden = (el: Element) => {
@@ -399,11 +400,7 @@ export function findSmallText(page: Page, scope: string, skip: string[] = []): P
           }
         };
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-          if (
-            !el.matches(
-              '[type=checkbox],[type=radio],[type=range],[type=color],[type=image],[type=file]',
-            )
-          ) {
+          if (!el.matches(nonTextInputs)) {
             if (el.value) take(el.value);
             else if (el.matches(':placeholder-shown')) take(el.placeholder, '::placeholder');
           }
@@ -430,7 +427,7 @@ export function findSmallText(page: Page, scope: string, skip: string[] = []): P
       }
       return found;
     },
-    [scope, skip] as const,
+    [scope, skip, NON_TEXT_INPUTS] as const,
   );
 }
 

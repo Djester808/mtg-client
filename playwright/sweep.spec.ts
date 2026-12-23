@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as unit, type Page } from '@playwright/test';
+import { test as unit } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES, type SnapshotRoute } from './routes';
 import { FORUM_POST } from './support/forum-post';
@@ -59,6 +59,47 @@ const screens: Screen[] = [
 ];
 const sizes: Record<string, Size> = { 'se-375': '375', 'desktop-1280': '1280' };
 
+// Minimum measured text and exercised controls inside each screen, excluding the shell.
+// Keep some room for fixture changes. A new screen needs an explicit pair, even for zero controls.
+function minimums(size: Size): Record<string, [minText: number, minControls: number]> {
+  const phone = size === '375';
+  return {
+    home: phone ? [10, 8] : [29, 32],
+    login: [9, 4],
+    register: [15, 6],
+    settings: phone ? [13, 7] : [26, 11],
+    kb: phone ? [16, 8] : [19, 8],
+    forum: phone ? [20, 9] : [32, 24],
+    commanders: phone ? [16, 7] : [22, 16],
+    players: [24, 9],
+    tools: [5, 1],
+    'life-counter': [18, 12],
+    collection: [8, 5],
+    deck: [10, 7],
+    'deck-detail': [22, 16],
+    'commander-detail': [160, 38],
+    'forum-post': [40, 10],
+    explore: [28, 19],
+    account: [26, 7],
+    profile: [26, 3],
+    security: [32, 12],
+    builder: [12, 8],
+    'not-found': [3, 1],
+    binder: phone ? [15, 11] : [19, 15],
+    Insights: [5, 3],
+    'Add cards': phone ? [11, 9] : [35, 36],
+    'Import cards': [8, 3],
+    'Export collection': [20, 7],
+    Filters: [34, 28],
+    View: [21, 14],
+    'Card modal': [44, 15],
+    'Delete binder': [4, 2],
+    'New Collection': [5, 3],
+    'New Deck': [6, 4],
+    'Import Deck': [10, 7],
+  };
+}
+
 interface Finding {
   check: Check;
   key: string;
@@ -96,60 +137,6 @@ function errors(screen: string, size: Size, found: Finding[], list: Known[]) {
     if (!matched.has(entry))
       errors.push(`fixed: remove it from the list — #${entry.issue} ${entry.check} ${entry.match}`);
   return errors;
-}
-
-// A plant lives only in this test document. A dialog gets its own scrolling
-// box, since overflow behind it says nothing about the dialog.
-async function plant(page: Page, scope: string, kind: string) {
-  const examples: Record<Check, string> = {
-    small: '<span style="font-size:11px">Small plant</span>',
-    faint: '<span style="color:#949494">Faint plant</span>',
-    cut: '<div style="width:12px;overflow:hidden;white-space:nowrap">Cut name</div>',
-    overlap:
-      '<div style="display:grid"><span style="grid-area:1/1">Over</span><span style="grid-area:1/1">Under</span></div>',
-    sideways: '<div style="width:80px;overflow:auto"><div style="width:100px">Wide</div></div>',
-    scrollbar:
-      '<button type="button">Hover</button><div style="width:80px;height:20px;overflow:auto"><div></div></div>',
-    samestate: '<button type="button" aria-pressed="false">Toggle plant</button>',
-  };
-  if (!Object.hasOwn(examples, kind)) throw new Error('Unknown SWEEP_PLANT ' + kind);
-  if (kind === 'scrollbar')
-    await page.addStyleTag({
-      content: '.sweep-plant button:hover + div > div { width:100px;height:1px }',
-    });
-  await page.evaluate(
-    ({ scope, kind, html }) => {
-      const host = document.querySelector(scope)!;
-      const el = document.createElement('div');
-      el.className = 'sweep-plant';
-      el.style.cssText =
-        'position:fixed;left:16px;top:64px;z-index:2147483647;background:white;color:black;font:16px/1.25 sans-serif';
-      el.innerHTML = html;
-      if (kind === 'sideways' && scope === 'body') {
-        const main = document.querySelector('main.app-content') ?? document.body;
-        if (getComputedStyle(main).position === 'static')
-          (main as HTMLElement).style.position = 'relative';
-        el.style.cssText =
-          'position:absolute;left:0;top:0;height:1px;pointer-events:none;width:' +
-          (main.clientWidth + 20) +
-          'px';
-        el.replaceChildren();
-        main.append(el);
-      } else host.append(el);
-      const button = el.querySelector('button');
-      if (button) {
-        button.style.cssText =
-          'all:initial!important;display:block!important;font:16px sans-serif!important;padding:6px!important';
-        if (kind === 'samestate')
-          button.onclick = () =>
-            button.setAttribute(
-              'aria-pressed',
-              String(button.getAttribute('aria-pressed') !== 'true'),
-            );
-      }
-    },
-    { scope, kind, html: examples[kind as Check] },
-  );
 }
 
 const rails = ['.token-rail', '.modal-compact-name', '.modal-drag-name', '.up-rail'];
@@ -259,6 +246,7 @@ test.describe('main screen sweep', () => {
   for (const { id, route, dialog, panel } of screens) {
     test(id, async ({ page, context }, info) => {
       const size = sizes[info.project.name];
+      const [minText, minControls] = minimums(size)[id];
       const scope = panel?.scope ?? (dialog ? '[data-sweep-dialog]' : 'body');
       await fonts(page, 'dejavu');
       if (route) await routeFixtures(page);
@@ -287,7 +275,6 @@ test.describe('main screen sweep', () => {
               .evaluate((img: HTMLImageElement) => img.decode());
         }
         if (id === 'binder') await expect(page.locator('.insights-btn')).toBeVisible();
-        if (process.env['SWEEP_PLANT']) await plant(page, scope, process.env['SWEEP_PLANT']);
         await page.mouse.move(-1, -1);
         await settle(page);
       };
@@ -297,7 +284,11 @@ test.describe('main screen sweep', () => {
         ...findings('small', await findSmallText(page, scope)),
         ...findings(
           'faint',
-          await findContrast(page, scope, { pictures, skip: ['.empty-icon', '.no-cover-icon'] }),
+          await findContrast(page, scope, {
+            minText,
+            pictures,
+            skip: ['.empty-icon', '.no-cover-icon'],
+          }),
         ),
         ...findings('cut', cut),
         ...findings('overlap', overlap),
@@ -313,6 +304,7 @@ test.describe('main screen sweep', () => {
       await cdp.send('Animation.setPlaybackRate', { playbackRate: 20 });
       const interactions = await findInteractions(page, scope, open, rails, {
         // Exercise the two navbar variants once each, including their menus.
+        minControls,
         skipControls: id === 'home' || id === 'collection' ? undefined : 'app-navbar',
         bodyCuts: scope === 'body' ? cut : undefined,
       });

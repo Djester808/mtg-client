@@ -94,6 +94,39 @@ test.describe('helpers', () => {
     await noSmallText(page, 'main', { skip: ['.skip'] });
   });
 
+  test('ink measures drawn fields but skips slider values and other non-text inputs', async ({
+    page,
+  }) => {
+    await page.setContent(`<main>
+      <input type="range" value="100"><input type="checkbox"><input type="radio">
+      <input type="color"><input type="image" value="Image"><input type="file" placeholder="File">
+      <input type="number" value="42"><input placeholder="Search">
+    </main>`);
+    const { inks } = await readInk(page, 'main');
+    expect(inks.map(({ what, text }) => [what, text])).toEqual([
+      ['text input', '42'],
+      ['text input::placeholder', 'Search'],
+    ]);
+  });
+
+  test('an empty screen cannot borrow measured text or exercised controls from the navbar', async ({
+    page,
+  }) => {
+    await page.setContent(
+      '<a class="skip-link" href="#main">Skip</a><app-navbar><button>Menu</button></app-navbar><main id="main"></main>',
+    );
+    const contrast = (minText = 1) => findContrast(page, 'body', { minText });
+    const interactions = (minControls = 1) =>
+      findInteractions(page, 'body', undefined, [], { minControls });
+    await expect.soft(contrast()).rejects.toThrow('Measured text count 0, expected at least 1');
+    await expect.soft(interactions()).rejects.toThrow('Exercised 0 controls, expected at least 1');
+    await page.locator('main').evaluate((el) => (el.innerHTML = '<button>Local</button>'));
+    await expect(contrast(2)).rejects.toThrow('Measured text count 1, expected at least 2');
+    await expect(interactions(2)).rejects.toThrow('Exercised 1 controls, expected at least 2');
+    expect(await contrast()).toEqual([]);
+    expect((await interactions()).scrollbar).toEqual([]);
+  });
+
   test('finders name the exact faint, cut and overlapping labels and the sideways box', async ({
     page,
   }) => {
@@ -169,6 +202,57 @@ test.describe('helpers', () => {
     await expect(page.locator('button')).toHaveAttribute('aria-expanded', 'false');
     await page.locator('main').evaluate((el) => el.classList.remove('bad'));
     expect(await findInteractions(page, 'main')).toEqual({ scrollbar: [], samestate: [], cut: [] });
+  });
+
+  test('Insights open must differ from closed hover even when it differs from idle', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>button:hover, [aria-expanded=true]{background:red}</style>
+      <main><button class="insights-btn" aria-expanded="false"
+        onclick="this.ariaExpanded=String(this.ariaExpanded!=='true')">Insights</button>
+      <div class="collection-insights">Panel</div></main>`);
+    expect((await findInteractions(page, 'main')).samestate).toEqual([
+      'button.insights-btn "Insights"\taria-expanded false -> true, open looks identical to closed hover',
+    ]);
+  });
+
+  test('only inline disclosures may add vertical scroll on open and neither may add horizontal scroll', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>
+      .detail-shell, app-card-search-panel{display:block;width:200px;height:80px;overflow:auto}
+      [aria-expanded=true]{background:red}
+      button + div{height:1px}
+      [aria-expanded=true] + div{height:120px}
+      .wide [aria-expanded=true] + div{width:240px}
+      button{display:block;height:30px}
+    </style><main>
+      <div class="detail-shell"><button class="insights-btn">Insights</button><div class="collection-insights"></div></div>
+      <app-card-search-panel class="is-open"><button class="fx-toggle is-collapsed">Filters</button><div></div></app-card-search-panel>
+      <div class="detail-shell"><button class="collection-select">Select</button><div></div></div>
+      <div class="detail-shell"><button class="fx-toggle">Other</button><div></div></div>
+    </main>`);
+    await page.locator('button').evaluateAll((buttons) => {
+      for (const button of buttons) {
+        button.ariaExpanded = 'false';
+        button.addEventListener(
+          'click',
+          () => (button.ariaExpanded = String(button.ariaExpanded !== 'true')),
+        );
+      }
+    });
+    const scrollbars = async () => (await findInteractions(page, 'main')).scrollbar;
+    expect(await scrollbars()).toEqual([
+      'button.collection-select "Select" open div.detail-shell\t200x80 (-) -> 200x150 (y)',
+      'button.fx-toggle "Other" open div.detail-shell\t200x80 (-) -> 200x150 (y)',
+    ]);
+    await page.locator('main').evaluate((el) => el.classList.add('wide'));
+    expect(await scrollbars()).toEqual([
+      'button.insights-btn "Insights" open div.detail-shell\t200x80 (-) -> 240x150 (xy)',
+      'button.fx-toggle.is-collapsed "Filters" open app-card-search-panel.is-open\t200x80 (-) -> 240x150 (xy)',
+      'button.collection-select "Select" open div.detail-shell\t200x80 (-) -> 240x150 (xy)',
+      'button.fx-toggle "Other" open div.detail-shell\t200x80 (-) -> 240x150 (xy)',
+    ]);
   });
 
   test('skipping shared triggers still measures their scrollers for local controls', async ({

@@ -157,6 +157,11 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
+  // Only these inline panels can legitimately extend their own scrolling host.
+  const inlineDisclosures = [
+    { trigger: 'button.insights-btn', host: '.detail-shell' },
+    { trigger: 'button.fx-toggle', host: 'app-card-search-panel.is-open' },
+  ];
   const checkScroll = (after: ReturnType<typeof snapshot>, phase: string, scrollbar: string[]) => {
     for (const [el, now] of after.boxes) {
       const was = before.boxes.get(el);
@@ -169,10 +174,17 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
         now.w < was.w &&
         !was.bars.includes('x') &&
         !now.bars.includes('x');
+      const inlineGrowth =
+        phase === 'open' &&
+        inlineDisclosures.some(
+          ({ trigger, host }) => button.matches(trigger) && button.closest(host) === el,
+        );
       const changed = was
         ? (!reflow && was.w !== now.w) ||
           (phase !== 'open' && was.h !== now.h) ||
-          Array.from(now.bars).some((b) => !was.bars.includes(b))
+          Array.from(now.bars).some(
+            (bar) => !was.bars.includes(bar) && !(inlineGrowth && bar === 'y'),
+          )
         : now.bars.includes('x') || (phase !== 'open' && !!now.bars);
       if (changed)
         scrollbar.push(
@@ -245,6 +257,7 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
       return {
         x: point[0],
         y: point[1],
+        local: scope !== 'body' || !!button.closest('main'),
         toggle,
         lens,
         privacy: button.id === 'deck-privacy',
@@ -310,13 +323,18 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
 /**
  * Exercise the controls present on arrival. Reopen a replaced workspace before continuing.
  * skipControls omits triggers only. bodyCuts reuses a settled whole-body scan with the same rails.
+ * minControls counts completed probes in the scope, inside main only for whole-page scans.
  */
 export async function findInteractions(
   page: Page,
   scope: string,
   reopen?: () => Promise<void>,
   rails: string[] = [],
-  { skipControls, bodyCuts }: { skipControls?: string; bodyCuts?: string[] } = {},
+  {
+    skipControls,
+    bodyCuts,
+    minControls,
+  }: { skipControls?: string; bodyCuts?: string[]; minControls?: number } = {},
 ) {
   const result = { scrollbar: [] as string[], samestate: [] as string[], cut: [] as string[] };
   const url = page.url();
@@ -357,6 +375,7 @@ export async function findInteractions(
     else await page.reload();
     probe = await discover();
   };
+  let exercised = 0;
   for (const [i, key] of keys.entries()) {
     const prepare = () =>
       probe.evaluate((p, { index, key }) => p.keys[index] === key && p.prepare(index), {
@@ -368,7 +387,7 @@ export async function findInteractions(
       if (!(await prepare())) throw new Error('Could not restore ' + key);
     }
     await settle(page);
-    const { x, y, toggle, lens, privacy, insights } = await probe.evaluate(
+    const { x, y, local, toggle, lens, privacy, insights } = await probe.evaluate(
       (p, index) => p.begin(index),
       i,
     );
@@ -391,6 +410,7 @@ export async function findInteractions(
     await probe.evaluate((p) => p.focus());
     await inspect('focus');
     await probe.evaluate((p) => p.blur());
+    if (local) exercised++;
     if (!toggle) continue;
     await settle(page);
     try {
@@ -412,5 +432,7 @@ export async function findInteractions(
     await reset();
   }
   await probe.dispose();
+  if (minControls !== undefined && exercised < minControls)
+    throw new Error(`Exercised ${exercised} controls, expected at least ${minControls}`);
   return result;
 }

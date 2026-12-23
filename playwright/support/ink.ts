@@ -1,5 +1,8 @@
 import type { Page } from '@playwright/test';
 
+export const NON_TEXT_INPUTS =
+  '[type=checkbox],[type=radio],[type=range],[type=color],[type=image],[type=file]';
+
 /** One drawn piece of a page: its ink over what is behind it, and its type. */
 export interface Ink {
   /** `text div.chart-sub`, `icon i.bi.bi-x`: what it is, for a failure message. */
@@ -32,14 +35,15 @@ export interface InkOptions {
  * reads worst on, and the chosen option of a `ctl-segmented` is read over the sliding thumb.
  * `unread` names what sits on a picture no `pictures` entry stands for: it was not measured, so
  * a spec that ignores it has a hole. Under forced colours the computed values are the system's.
+ * textCount counts measured text only, inside main for whole-page scans to exclude the shell.
  */
 export function readInk(
   page: Page,
   scope: string,
   options: InkOptions = {},
-): Promise<{ inks: Ink[]; unread: string[] }> {
+): Promise<{ inks: Ink[]; unread: string[]; textCount: number }> {
   return page.evaluate(
-    ([scope, skip, pictures]) => {
+    ([scope, skip, pictures, nonTextInputs]) => {
       const rgba = (css: string) => {
         const [r, g, b, a = 1] = css.match(/[\d.]+/g)!.map(Number);
         return { c: [r, g, b], a };
@@ -99,6 +103,7 @@ export function readInk(
       const named = (el: Element) =>
         [el.tagName.toLowerCase(), ...Array.from(el.classList)].join('.');
 
+      let textCount = 0;
       const inks: Ink[] = [];
       const unread: string[] = [];
       const take = (el: Element, kind: string, text: string, pseudo?: string) => {
@@ -111,6 +116,7 @@ export function readInk(
         const { c, a } = rgba(s.color);
         const px = parseFloat(s.fontSize);
         const large = px >= 24 || (px >= 18.66 && parseInt(s.fontWeight, 10) >= 700);
+        if (kind === 'text' && (scope !== 'body' || el.closest('main'))) textCount++;
         inks.push({
           what,
           text: text.slice(0, 30),
@@ -131,14 +137,15 @@ export function readInk(
           .join(' ')
           .trim();
         if (el instanceof HTMLInputElement) {
+          if (el.matches(nonTextInputs)) continue;
           if (el.value) take(el, 'text', el.value);
           else if (el.placeholder) take(el, 'text', el.placeholder, '::placeholder');
         } else if (own) take(el, 'text', own);
         else if (el.matches('i.bi')) take(el, 'icon', '');
       }
-      return { inks, unread };
+      return { inks, unread, textCount };
     },
-    [scope, options.skip ?? [], options.pictures ?? []] as const,
+    [scope, options.skip ?? [], options.pictures ?? [], NON_TEXT_INPUTS] as const,
   );
 }
 
@@ -153,12 +160,14 @@ export const faintInks = (inks: Ink[]): string[] =>
 export async function findContrast(
   page: Page,
   scope: string,
-  options: InkOptions = {},
+  options: InkOptions & { minText?: number } = {},
 ): Promise<string[]> {
-  const { inks, unread } = await readInk(page, scope, {
+  const { inks, unread, textCount } = await readInk(page, scope, {
     ...options,
     skip: [':disabled', '[aria-disabled="true"]', '.sr-only', ...(options.skip ?? [])],
   });
+  if (options.minText !== undefined && textCount < options.minText)
+    throw new Error(`Measured text count ${textCount}, expected at least ${options.minText}`);
   return [
     ...faintInks(inks).map((message) => {
       const label = message.replace(/^[\d.]+:1 \(needs [\d.]+\) /, '').replace(/ [\d.]+ px$/, '');
