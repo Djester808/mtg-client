@@ -1,3 +1,6 @@
+import { makeCard } from '../../testing/test-factories';
+import { CardGridFilterService } from '../../services/card-grid-filter.service';
+import { finishQuantity, finishTotal } from '../../models/card-finishes';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService } from '../../services/collection-api.service';
@@ -99,8 +102,10 @@ function pagedCollection(cards: CollectionCardDto[] = []): CollectionDetailDto {
 async function setupTestBed(actions: Actions = new Actions(NEVER)) {
   const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
     'searchCards',
+    'getCardRulings',
     'getSets',
   ]);
+  gameApi.getCardRulings.and.returnValue(of([]));
   gameApi.searchCards.and.returnValue(of([]));
   gameApi.getSets.and.returnValue(of([]));
 
@@ -315,6 +320,220 @@ describe('CollectionDetailComponent — header', () => {
     expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');
   });
 
+  function charts() {
+    const row = (
+      id: string,
+      manaValue: number,
+      colorIdentity: string[],
+      cardTypes: string[],
+      rarity: string,
+      setCode: string,
+    ) =>
+      makeCollectionCard({
+        id,
+        oracleId: id,
+        cardDetails: {
+          name: id,
+          manaValue,
+          colorIdentity,
+          colors: colorIdentity.slice(0, 1),
+          cardTypes,
+          rarity,
+          setCode,
+        } as CollectionCardDto['cardDetails'],
+      });
+    const col = pagedCollection([
+      {
+        ...row('a', 6, ['U'], ['Creature', 'Artifact'], 'special', 'ABC'),
+        quantityFoil: 2,
+        quantityEtched: 3,
+      },
+      row('b', 7, ['U', 'G'], ['Creature'], 'bonus', 'ABC'),
+      row('c', 14, ['R', 'B'], ['Artifact'], 'rare', 'DEF'),
+      row('d', 0, [], ['Land'], 'rare', 'DEF'),
+      makeCollectionCard(),
+    ]);
+    const page = col.pageData!;
+    page.valuation.copies = 10;
+    page.insights = Object.entries({
+      'Color identity': { U: 6, Multicolor: 2, Colorless: 2 },
+      'Mana curve': { 0: 1, 6: 6, 7: 1, '14+': 1, Unknown: 1 },
+      Types: { Creature: 7, Artifact: 7, Land: 1, Unknown: 1 },
+      Rarity: { special: 6, bonus: 1, rare: 2, Unknown: 1 },
+      Sets: { ABC: 7, DEF: 2, Unknown: 1 },
+      Finish: { Nonfoil: 5, Foil: 2, Etched: 3 },
+    }).map(([title, values]) => {
+      const points = Object.entries(values).map(([label, value]) => ({ label, value }));
+      return { title, points, ...(title === 'Color identity' ? { buckets: points } : {}) };
+    });
+    page.insights.push(
+      ...['Most valuable', 'Movers since added'].map((title) => ({
+        title,
+        money: true,
+        points: [{ label: 'Alpha', value: 4, oracleId: 'a', scryfallId: 'wanted' }],
+      })),
+    );
+    show(TestBed.inject(MockStore), col);
+    fixture.componentInstance.showInsights = true;
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.collection-insights > button')?.click();
+    fixture.detectChanges();
+    return col;
+  }
+  const find = (selector: string) =>
+    el.querySelector<HTMLElement>('app-collection-insights ' + selector)!;
+  const click = (selector: string) => {
+    find(selector).click();
+    fixture.detectChanges();
+  };
+  it('matches every chart count with the grid rules and preserves focus on fresh page data', fakeAsync(() => {
+    const col = charts();
+    const rules = TestBed.inject(CardGridFilterService);
+    const marks = Array.from(
+      el.querySelectorAll<HTMLElement>(
+        'app-collection-insights article:not(.value-over-time) [aria-pressed][aria-label]:not(.key *):not([inert] *)',
+      ),
+    );
+    expect(marks.length).toBe(26);
+    for (const mark of marks) {
+      const name = mark.getAttribute('aria-label')!;
+      mark.focus();
+      mark.click();
+      fixture.detectChanges();
+      const f = fixture.componentInstance.filters;
+      expect(mark.getAttribute('aria-pressed')).withContext(name).toBe('true');
+      if (f.set) expect(['abc', 'def']).toContain(f.set);
+      if (f.colors.size) expect(f.colorMode).toBe('exactly');
+      expect(find('.chart-strip strong').textContent).toBe(
+        f.colors.size && !f.colors.has('C') && !f.colors.has('M')
+          ? f.colorLabel
+          : (f.set?.toUpperCase() ?? name.split(', ')[0]),
+      );
+      expect(find('.chart-strip').textContent).toContain('Updating');
+      const cards = rules.apply(col.cards, f.toState());
+      const matchingCopies = cards.reduce(
+        (sum, r) => sum + (f.finish ? finishQuantity(r, f.finish as CardFinish) : finishTotal(r)),
+        0,
+      );
+      expect(matchingCopies)
+        .withContext(name)
+        .toBe(parseInt(name.split(', ')[1], 10));
+      tick(181);
+      show(TestBed.inject(MockStore), {
+        ...col,
+        cards,
+        pageData: {
+          ...col.pageData!,
+          insights: structuredClone(col.pageData!.insights),
+          total: cards.length,
+          matchingCopies,
+        },
+      });
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(mark);
+      expect(find('.chart-strip').textContent!.replace(/\s+/g, ' ')).toContain(
+        matchingCopies +
+          ' card' +
+          (matchingCopies === 1 ? '' : 's') +
+          (cards.length === matchingCopies
+            ? ''
+            : ' in ' + cards.length + ' row' + (cards.length === 1 ? '' : 's')),
+      );
+      mark.click();
+      fixture.detectChanges();
+      expect(find('.chart-strip')).toBeNull();
+    }
+    tick(181);
+  }));
+  it('replaces only one facet, mirrors tokens, clears chart choices and keeps search', () => {
+    charts();
+    const cmp = fixture.componentInstance;
+    const f = cmp.filters;
+    f.query = 'test';
+    f.toggleColor('U');
+    f.toggleType('Land');
+    f.toggleType('Creature');
+    cmp.onFiltersChanged();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.sc-bar-row[aria-pressed=true]').length).toBe(2);
+    expect(find('.chart-strip strong').textContent).toBe('3 filters');
+    const blue = find('.pc-legend-row[aria-label^="Blue,"]');
+    const press = (mark: HTMLElement, key: string) => {
+      mark.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+    blue.focus();
+    press(blue, 'ArrowLeft');
+    expect(document.activeElement).toBe(find('.pc-legend-row'));
+    press(find('.pc-legend-row'), 'ArrowRight');
+    expect(document.activeElement).toBe(blue);
+    expect(cmp.filters.colorMode).toBe('includes');
+    press(blue, 'Enter');
+    expect(cmp.filters.colorMode).toBe('exactly');
+    click('.sc-bar-row[aria-label^="Creature,"]');
+    expect([...cmp.filters.types]).toEqual(['Creature']);
+    expect(find('.chart-strip strong').textContent).toBe('Exactly blue \u00b7 Creature');
+    el.querySelector<HTMLButtonElement>('[aria-label="Remove Type: Creature"]')!.click();
+    fixture.detectChanges();
+    expect(find('.sc-bar-row[aria-label^="Creature,"]').getAttribute('aria-pressed')).toBe('false');
+    expect(find('.chart-strip strong').textContent).toBe('Exactly blue');
+    press(blue, ' ');
+    expect(cmp.filters.colorMode).toBe('includes');
+    expect(find('.chart-strip')).toBeNull();
+    find('app-pie-chart circle').dispatchEvent(new MouseEvent('click'));
+    fixture.detectChanges();
+    expect([...cmp.filters.colors]).toEqual(['U']);
+    expect(document.activeElement).toBe(blue);
+    el.querySelector<HTMLButtonElement>('[aria-label="Remove Exactly blue"]')!.click();
+    fixture.detectChanges();
+    expect(cmp.filters.colorMode).toBe('includes');
+    expect(blue.getAttribute('aria-pressed')).toBe('false');
+    blue.click();
+    fixture.detectChanges();
+    click('.chart-strip button');
+    expect(cmp.filters.query).toBe('test');
+    expect(cmp.filters.colorMode).toBe('includes');
+    expect(cmp.filters.colors.size).toBe(0);
+  });
+  it('retries a failed lookup, reports removal and ignores an older card response', () => {
+    charts();
+    const api = TestBed.inject(CollectionApiService).lookupRows as jasmine.Spy;
+    // The card dialog renders community links even when the test never follows them.
+    Object.assign(TestBed.inject(Router), {
+      events: NEVER,
+      createUrlTree: () => null,
+      serializeUrl: () => '',
+    });
+    const late = new Subject<CollectionCardDto[]>();
+    const target = makeCollectionCard({
+      oracleId: 'a',
+      scryfallId: 'wanted',
+      cardDetails: makeCard({ name: 'Alpha', oracleId: 'a' }),
+    });
+    api.and.returnValues(
+      throwError(() => new Error()),
+      of([]),
+      late,
+      of([makeCollectionCard(), target]),
+      of([target]),
+    );
+    const open = spyOn(fixture.componentInstance, 'openCard').and.callThrough();
+    click('.mover');
+    expect(find('.lookup').textContent).toContain('Could not load card');
+    click('.lookup button');
+    expect(find('.lookup').textContent).toContain('No longer in this collection');
+    click('.mover');
+    expect(find('.lookup').textContent).toContain('Loading');
+    click('app-top-cards li');
+    late.next([makeCollectionCard()]);
+    expect(open).toHaveBeenCalledOnceWith(target);
+    // ToBodyDirective moves the modal outside the fixture.
+    expect(document.querySelector('app-card-modal [role="dialog"]')).not.toBeNull();
+    fixture.componentInstance.closeCard();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(find('app-top-cards li'));
+  });
+
   it('keeps whole-binder shares and shared answers when the query matches fewer or no copies', () => {
     const col = pagedCollection([makeCollectionCard()]);
     const page = col.pageData!;
@@ -337,7 +556,7 @@ describe('CollectionDetailComponent — header', () => {
     fixture.detectChanges();
     const panel = el.querySelector('app-collection-insights')!;
     expect(panel.textContent).toContain('All 462 are foil.');
-    expect(panel.querySelector('[aria-label="0, 410, 89%"]')).not.toBeNull();
+    expect(panel.querySelector('[aria-label="Mana value 0, 410 cards, 89%"]')).not.toBeNull();
     show(store, { ...col, cards: [], pageData: { ...page, total: 0 } });
     fixture.detectChanges();
     expect(panel.textContent).toContain('All 462 are foil.');
@@ -1110,6 +1329,141 @@ describe('CollectionDetailComponent — no matching cards', () => {
 // ── Quantity mutations ───────────────────────────────────────────────────────
 
 describe('CollectionDetailComponent — active binder reads', () => {
+  it('hides stale counts during a background refresh and only accepts failures for this collection', async () => {
+    const stream = new Subject<
+      | ReturnType<typeof CollectionActions.refreshCollection>
+      | ReturnType<typeof CollectionActions.refreshCollectionFailure>
+    >();
+    await setupTestBed(new Actions(stream));
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const id = 'col-1';
+    const { paging } = fixture.componentInstance;
+    stream.next(CollectionActions.refreshCollection({ id }));
+    expect(paging.pending).toBeTrue();
+    const failure = { status: 500, queryNotice: null };
+    stream.next(CollectionActions.refreshCollectionFailure({ id: 'other', ...failure }));
+    expect(paging.pending).toBeTrue();
+    expect(paging.failed).toBeFalse();
+    stream.next(CollectionActions.refreshCollectionFailure({ id, ...failure }));
+    expect(paging.pending).toBeFalse();
+    expect(paging.failed).toBeTrue();
+    stream.next(CollectionActions.refreshCollection({ id }));
+    expect(paging.pending).toBeTrue();
+    expect(paging.failed).toBeFalse();
+    fixture.destroy();
+  });
+  it('leaves the active collection when the detail page closes', async () => {
+    await setupTestBed();
+    const store = TestBed.inject(MockStore);
+    const dispatch = spyOn(store, 'dispatch');
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    dispatch.calls.reset();
+    fixture.destroy();
+    expect(dispatch).toHaveBeenCalledWith(CollectionActions.leaveCollection({ id: 'col-1' }));
+  });
+
+  for (const [top, bottom, expected] of [
+    [99, 160, 49],
+    [140, 201, 90],
+    [140, 200, 50],
+    [100, 160, 50],
+  ]) {
+    it('reveals the first card at ' + top + ' to ' + bottom + ' only if clipped', async () => {
+      await setupTestBed();
+      show(TestBed.inject(MockStore), pagedCollection([makeCollectionCard()]));
+      const fixture = TestBed.createComponent(CollectionDetailComponent);
+      fixture.detectChanges();
+      const grid: HTMLElement = fixture.nativeElement.querySelector('.grid-area');
+      const tile = grid.querySelector<HTMLElement>('[data-tile-key]')!;
+      spyOn(grid, 'scrollIntoView');
+      spyOn(grid, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 100, 100, 100));
+      spyOn(tile, 'getBoundingClientRect').and.returnValue(new DOMRect(0, top, 80, bottom - top));
+      Object.defineProperty(grid, 'scrollTop', { value: 50, writable: true });
+      fixture.componentInstance.showCards();
+      expect(grid.scrollTop).toBe(expected);
+      fixture.destroy();
+    });
+  }
+
+  it('focuses results before aligning the bottom edge below the sticky strip', async () => {
+    await setupTestBed();
+    show(TestBed.inject(MockStore), pagedCollection());
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const grid: HTMLElement = fixture.nativeElement.querySelector('.grid-area');
+    const focus = spyOn(grid, 'focus').and.callThrough();
+    const scroll = spyOn(grid, 'scrollIntoView');
+    fixture.componentInstance.showCards();
+    expect(document.activeElement).toBe(grid);
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    expect(scroll).toHaveBeenCalledOnceWith({ block: 'end' });
+    expect(focus).toHaveBeenCalledBefore(scroll);
+    fixture.destroy();
+  });
+  it('ignores superseded results and retries the failed card by oracle ID', async () => {
+    const { collectionApi } = await setupTestBed();
+    show(TestBed.inject(MockStore), pagedCollection());
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const button: HTMLElement = fixture.nativeElement.querySelector('.grid-area');
+    const focus = spyOn(button, 'focus').and.callThrough();
+    const open = spyOn(page, 'openCard');
+    const old = new Subject<CollectionCardDto[]>(),
+      current = new Subject<CollectionCardDto[]>();
+    const card = makeCollectionCard({ scryfallId: 'match' });
+    collectionApi.lookupRows.and.returnValues(
+      old,
+      current,
+      of([makeCollectionCard({ scryfallId: 'other' }), card]),
+      of([]),
+    );
+    const lookup = (oracleId: string) =>
+      page.chartActions.lookup(
+        { label: 'Card', value: 1, oracleId, scryfallId: 'match' },
+        button,
+        'Prices',
+      );
+    lookup('old');
+    lookup('new');
+    old.next([card]);
+    expect(open).not.toHaveBeenCalled();
+    expect(page.lookup).toEqual({ title: 'Prices', message: 'Loading\u2026' });
+    current.error(new Error('offline'));
+    expect(page.lookup?.message).toBe('Could not load card');
+    page.lookup!.retry!();
+    expect(collectionApi.lookupRows.calls.allArgs()).toEqual([
+      ['col-1', ['old']],
+      ['col-1', ['new']],
+      ['col-1', ['new']],
+    ]);
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    expect(open).toHaveBeenCalledOnceWith(card);
+    expect(page.lookup).toBeUndefined();
+    lookup('gone');
+    expect(page.lookup).toEqual({ title: 'Prices', message: 'No longer in this collection' });
+    expect(open).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+  it('does not open a card after its trigger disappears', async () => {
+    const { collectionApi } = await setupTestBed();
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const open = spyOn(page, 'openCard');
+    const response = new Subject<CollectionCardDto[]>();
+    collectionApi.lookupRows.and.returnValue(response);
+    const button = document.createElement('button');
+    fixture.nativeElement.append(button);
+    page.chartActions.lookup({ label: 'Card', value: 1, oracleId: 'id' }, button, 'Prices');
+    button.remove();
+    response.next([makeCollectionCard()]);
+    expect(page.lookup).toBeUndefined();
+    expect(open).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
   it('binds paging to the route before accepting totals and applies each new filter', async () => {
     const { preferencesApi } = await setupTestBed();
     preferencesApi.load.and.returnValue(NEVER);

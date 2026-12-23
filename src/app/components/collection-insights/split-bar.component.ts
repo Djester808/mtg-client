@@ -1,3 +1,4 @@
+import { ChartMarkDirective } from '../collection-insights/chart-actions';
 import { openMark } from '../stats-chart/chart-mark';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CollectionInsight, splitSegments } from '../../services/collection-insights.service';
@@ -5,6 +6,7 @@ import { CollectionInsight, splitSegments } from '../../services/collection-insi
 @Component({
   selector: 'app-split-bar',
   standalone: true,
+  imports: [ChartMarkDirective],
   templateUrl: './split-bar.component.html',
   styleUrls: ['./split-bar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

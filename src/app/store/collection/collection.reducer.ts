@@ -31,6 +31,8 @@ export interface CollectionState {
   queryNotice: { id: string; message: string } | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */
   pendingCardUpdates?: Record<string, number>;
+  /** Optimistic removals have no quantity to reconcile, but a refresh must wait for them. */
+  pendingRemovals?: number;
   /**
    * The counts the server last confirmed for a card with updates in flight: what a failed
    * update rolls back to once none is left (MtgEngine#444), so a "+" the server never took
@@ -128,6 +130,9 @@ export const collectionReducer = createReducer(
     queryNotice: null,
     activeCollection: null,
   })),
+  on(CollectionActions.leaveCollection, (state, { id }) =>
+    state.activeCollection?.id === id ? { ...state, activeCollection: null } : state,
+  ),
   on(CollectionActions.loadCollectionSuccess, (state, { collection }) => ({
     ...state,
     detailLoading: false,
@@ -135,6 +140,7 @@ export const collectionReducer = createReducer(
     queryNotice: null,
     activeCollection: collection,
     pendingCardUpdates: {},
+    pendingRemovals: 0,
     confirmedCounts: {},
   })),
   on(CollectionActions.loadCollectionFailure, (state, { id, status }) => ({
@@ -246,13 +252,29 @@ export const collectionReducer = createReducer(
     const active = state.activeCollection;
     if (active?.id !== collectionId) return state;
     const cards = active.cards.filter((c) => c.id !== cardId);
-    if (!active.pageData) return { ...state, activeCollection: { ...active, cards } };
-    const total = active.pageData.total - onPage(active.cards, [cardId]);
+    const pageData = active.pageData;
     return {
       ...state,
-      activeCollection: { ...active, cards, pageData: { ...active.pageData, total } },
+      pendingRemovals: (state.pendingRemovals ?? 0) + 1,
+      activeCollection: {
+        ...active,
+        cards,
+        pageData: pageData && {
+          ...pageData,
+          total: pageData.total - onPage(active.cards, [cardId]),
+        },
+      },
     };
   }),
+
+  on(
+    CollectionActions.removeCardSuccess,
+    CollectionActions.removeCardFailure,
+    (state, { collectionId }) =>
+      state.activeCollection?.id === collectionId && state.pendingRemovals
+        ? { ...state, pendingRemovals: state.pendingRemovals - 1 }
+        : state,
+  ),
 
   // Move — applied on success rather than optimistically: the server decides whether the
   // row emptied and left, or kept a remainder, and guessing wrong shows a phantom count.

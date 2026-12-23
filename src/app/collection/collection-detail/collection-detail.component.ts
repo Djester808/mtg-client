@@ -1,3 +1,7 @@
+import { Actions, ofType } from '@ngrx/effects';
+import { ChartActions } from '../../components/collection-insights/chart-actions';
+import { InsightPoint } from '../../services/collection-insights.service';
+import { Subscription } from 'rxjs';
 import { CollectionQueryState } from '../../services/collection-query-state';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
@@ -456,7 +460,19 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     }
   }
 
+  private readonly events = inject(Actions);
   ngOnInit(): void {
+    this.events
+      .pipe(
+        ofType(CollectionActions.refreshCollection, CollectionActions.refreshCollectionFailure),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(({ id, type }) => {
+        if (id !== this.collectionId) return;
+        if (type === CollectionActions.refreshCollection.type) this.paging.begin();
+        else this.paging.fail();
+        this.cdr.markForCheck();
+      });
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
     this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
     this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
@@ -491,6 +507,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();
+    this.store.dispatch(CollectionActions.leaveCollection({ id: this.collectionId }));
   }
 
   goBack(): void {
@@ -746,7 +763,61 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // One shared vocabulary with the card search panel — see models/card-filters.ts. The
   // *controls* are app-card-grid-filters and the *rules* (what matches, how it sorts, how
   // copies group) are CardGridFilterService; this component owns neither, only the state.
-  readonly filters = new CardFilters();
+  filters = new CardFilters();
+  chartActions: ChartActions = this.actions();
+  lookup?: { title: string; message: string; retry?: () => void };
+  private request?: Subscription;
+  private actions(): ChartActions {
+    return {
+      filters: this.filters,
+      changed: () => {
+        // The OnPush filter bar rebuilds its tokens when the input reference changes.
+        this.filters = Object.assign(new CardFilters(), this.filters);
+        this.onFiltersChanged();
+      },
+      lookup: (p, b, t) => this.lookupCard(p, b, t),
+    };
+  }
+  private lookupCard(point: InsightPoint, button: HTMLElement, title: string) {
+    this.request?.unsubscribe();
+    this.lookup = { title, message: 'Loading\u2026' };
+    this.request = this.collectionApi
+      .lookupRows(this.collectionId, [point.oracleId!])
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (rows) => {
+          this.lookup = undefined;
+          const row = rows.find((r) => r.scryfallId === point.scryfallId) ?? rows[0];
+          if (!row) this.lookup = { title, message: 'No longer in this collection' };
+          else if (button.isConnected && !this.cardModal.selectedCard) {
+            button.focus({ preventScroll: true });
+            this.openCard(row);
+          }
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          this.lookup = {
+            title,
+            message: 'Could not load card',
+            retry: () => this.lookupCard(point, button, title),
+          };
+          this.cdr.markForCheck();
+        },
+      });
+  }
+  @ViewChild('results') private results?: ElementRef<HTMLElement>;
+  showCards() {
+    const grid = this.results!.nativeElement;
+    grid.focus({ preventScroll: true });
+    grid.scrollIntoView({ block: 'end' });
+    // At large text the filter bar scrolls with the results. Reveal the first row below it.
+    const tile = grid.querySelector<HTMLElement>('[data-tile-key]');
+    if (tile) {
+      const area = grid.getBoundingClientRect();
+      const row = tile.getBoundingClientRect();
+      if (row.top < area.top || row.bottom > area.bottom) grid.scrollTop += row.top - area.top;
+    }
+  }
   readonly languages$ = inject(CardLanguagesService)
     .languages()
     .pipe(catchError(() => of(null)));
@@ -770,6 +841,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
+    this.chartActions = this.actions();
     this.syncPaging(this.collection());
     this.cdr.markForCheck();
   }
@@ -939,6 +1011,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   // ---- Card detail modal ----------------------------------------
 
   openCard(card: CollectionCardDto): void {
+    this.request?.unsubscribe();
+    this.lookup = undefined;
     this.cardModal.open(card);
   }
 

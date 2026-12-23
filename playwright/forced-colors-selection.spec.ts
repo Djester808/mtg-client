@@ -1,3 +1,7 @@
+import { ROUTES } from './routes';
+import { FORUM_POST } from './support/forum-post';
+import deck from './fixtures/deck-detail.json';
+import { sweepFixtures } from './support/kit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -715,3 +719,107 @@ for (const scheme of ['light', 'dark'] as const)
     await page.locator('.pe-input').first().fill('Changed name');
     await expectBarPaintsCanvas(page.locator('.pe-savebar'), 'top', 'account save bar');
   });
+
+test('filter proof menu and chosen sort and CMC', async ({ page, context }) => {
+  await routeFixtures(page);
+  await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
+  const toggle = page.locator('.nav-toggle');
+  const bar = toggle.locator('.nav-toggle-bar').first();
+  for (const color of ['ButtonText', 'HighlightText']) {
+    await settle(toggle);
+    expect
+      .soft(await bar.evaluate((e) => getComputedStyle(e).backgroundColor))
+      .toBe(await systemColor(page, color));
+    await toggle.click();
+  }
+  await page.locator('.fx-toggle').click();
+  await expectChoiceShows(page.locator('.filter-group:has(.sort-btn)'), 'sort');
+  await page.locator('.fx-cmc button').first().click();
+  await settle(page.locator('.fx-cmc'));
+  await expectChoiceShows(page.locator('.fx-cmc .chip-row'), 'CMC');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('.nav-btn')).toHaveCSS('border-top-width', '1px');
+});
+async function systemColor(page: Page, color: string) {
+  return page.evaluate((c) => {
+    const probe = document.createElement('i');
+    probe.style.color = c;
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  }, color);
+}
+test('filter proof filled action edges and inactive tabs', async ({ page, context }) => {
+  await openScreen(page, context, 'binders');
+  const create = page.locator('.create-btn').first();
+  await expect.soft(create).toHaveCSS('border-top-width', '1px', { timeout: 500 });
+  await expect
+    .soft(create)
+    .toHaveCSS('border-top-color', await systemColor(page, 'ButtonText'), { timeout: 500 });
+  const dialog = await openDialog(page, 'New Collection');
+  await expect(dialog.locator('.submit-btn')).toHaveCSS('border-top-width', '1px');
+  await openScreen(page, context, 'decks');
+  await expect(page.locator('.create-btn').first()).toHaveCSS('border-top-width', '1px');
+  await openRoute(page, context, { ...ROUTES.find((r) => r.id === 'forum')!, signedIn: true });
+  await expect(page.locator('.publish-btn').first()).toHaveCSS('border-top-width', '1px');
+  await expect
+    .soft(page.locator('.community-tab:not(.active)').first())
+    .toHaveCSS('border-bottom-width', '0px', { timeout: 500 });
+  await expect(page.locator('.community-tab.active')).toHaveCSS(
+    'border-bottom-color',
+    await systemColor(page, 'Highlight'),
+  );
+  await expect(page.locator('.community-tab.active')).toHaveCSS('border-bottom-width', '2px');
+  await openRoute(page, context, ROUTES.find((r) => r.id === 'life-counter')!);
+  await expect(page.locator('.primary-btn').first()).toHaveCSS('border-top-width', '1px');
+});
+
+test('filter proof deck and forum actions retain their edges', async ({ page, context }) => {
+  await routeFixtures(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const edge = async (selector: string) => {
+    const button = page.locator(selector).first();
+    await expect(button).toBeVisible();
+    expect
+      .soft(await button.evaluate((e) => getComputedStyle(e).borderTop))
+      .toBe('1px solid ' + (await systemColor(page, 'ButtonText')));
+  };
+  await page.route('**/api/decks/' + deck.id, (r) =>
+    r.fulfill({
+      json: {
+        ...deck,
+        format: 'commander',
+        commanderOracleId: deck.cards[0].oracleId,
+        isPublished: false,
+      },
+    }),
+  );
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: DECK,
+    ready: '.vbar-add-btn',
+    signedIn: true,
+  });
+  await edge('.vbar-add-btn');
+  expect
+    .soft(await page.locator('.vbar-add-btn').evaluate((e) => getComputedStyle(e).padding))
+    .toBe('6px 13px');
+  await page.locator('.publish-btn').first().click({ timeout: 3000 });
+  await edge('.publish-modal-submit');
+  await sweepFixtures(page, 'forum-post');
+  await openRoute(page, context, {
+    id: 'forum-post',
+    path: '/forum/' + FORUM_POST,
+    ready: '.copy-deck-btn',
+    signedIn: true,
+  });
+  await page.locator('.comment-form textarea').fill('Test comment');
+  await edge('.comment-form .comment-submit-btn');
+});
+
+test('filter proof Add Cards sort uses the system pair', async ({ page, context }) => {
+  await openScreen(page, context, 'binder');
+  await page.locator('.header-actions .add-btn').click();
+  await expectChoiceShows(page.locator('.panel-filters [data-chips=sort] .chip-row'), 'add-sort');
+});

@@ -48,6 +48,10 @@
   .pc-wrap {
     width: min(100%, 168px);
   }
+  .pc-wrap:has(.chart-selected) .pc-center span {
+    max-width: 12ch;
+    font-size: min(1em, 14px);
+  }
   .pc-legend {
     margin-top: 0;
     max-width: 280px;
@@ -88,7 +92,8 @@
   gap: 0 var(--space-2);
   min-height: 23px;
   border-radius: var(--ctl-radius);
-  &.current {
+  &.current,
+  &.chart-selected {
     background: var(--accent-tint);
   }
 }

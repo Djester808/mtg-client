@@ -11,6 +11,33 @@ describe('Server collection paging', () => {
       pageData: { page, pageSize: 100, total, totalRows: 205 },
     } as CollectionDetailDto;
   }
+  it('ends updating after failure and retries the same filter', fakeAsync(() => {
+    const queries = new CollectionQueryState(),
+      service = new CollectionPageService(queries),
+      refresh = jasmine.createSpy();
+    service.bind('owned', refresh);
+    const col = fixture();
+    service.rows(col, queries.from(EMPTY_FILTER, false));
+    const query = queries.from({ ...EMPTY_FILTER, finish: 'foil' }, false);
+    service.rows(col, query);
+    service.fail();
+    expect(service.pending).toBeTrue();
+    expect(service.failed).toBeFalse();
+    tick(180);
+
+    service.fail();
+    expect(service.pending).toBeFalse();
+    expect(service.failed).toBeTrue();
+    service.retry();
+    expect(service.pending).toBeTrue();
+    expect(service.failed).toBeFalse();
+    tick(180);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(queries.get('owned')).toEqual(query);
+    service.rows(fixture(), query);
+    expect(service.pending).toBeFalse();
+    service.destroy();
+  }));
   it('refreshes the first page with a restored mana filter', fakeAsync(() => {
     const queries = new CollectionQueryState();
     const service = new CollectionPageService(queries);

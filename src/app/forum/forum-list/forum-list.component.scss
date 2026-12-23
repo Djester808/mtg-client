@@ -86,6 +86,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 18px;
+  @include controls.ctl-filled-forced(8px, 18px);
   background: #b800e0;
   color: #ffffff;
   border-radius: 8px;

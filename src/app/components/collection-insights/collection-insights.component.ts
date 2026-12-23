@@ -1,3 +1,12 @@
+import {
+  ChartGroupDirective,
+  ChartActions,
+  chartLabels,
+  clearCharts,
+  selectedColor,
+} from './chart-actions';
+import { afterNextRender, Injector, input, output } from '@angular/core';
+import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -6,6 +15,7 @@ import {
   ElementRef,
   Input,
   OnChanges,
+  OnDestroy,
   ViewChild,
   computed,
   inject,
@@ -62,6 +72,7 @@ function tiles(charts: InsightChart[]) {
   selector: 'app-collection-insights',
   standalone: true,
   imports: [
+    ChartGroupDirective,
     CommonModule,
     CollectionValueChartComponent,
     StatsChartComponent,
@@ -75,7 +86,98 @@ function tiles(charts: InsightChart[]) {
   styleUrls: ['./collection-insights.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionInsightsComponent implements OnChanges {
+export class CollectionInsightsComponent implements OnChanges, OnDestroy {
+  readonly actions = input<ChartActions>();
+  readonly count = input<number>();
+  readonly rows = input<number>();
+  readonly lookup = input<{ title: string; message: string; retry?: () => void }>();
+  readonly failed = input(false);
+  readonly retry = output<void>();
+  readonly atCards = signal(false);
+  private resize?: ResizeObserver;
+  private intersection?: IntersectionObserver;
+  @ViewChild('strip') set strip(ref: ElementRef<HTMLElement> | undefined) {
+    this.disconnect();
+    const shell = this.host.closest<HTMLElement>('.detail-shell');
+    const body = shell?.querySelector('.detail-body');
+    if (!ref || !shell || !body) return;
+    const strip = ref.nativeElement;
+    const fit = () => shell.style.setProperty('--strip-height', strip.offsetHeight + 'px');
+    fit();
+    this.resize = new ResizeObserver(fit);
+    this.resize.observe(strip);
+    this.intersection = new IntersectionObserver(
+      ([entry]) => this.atCards.set(entry.intersectionRatio >= 0.95),
+      { threshold: 0.95 },
+    );
+    this.intersection.observe(body);
+  }
+  private disconnect() {
+    this.resize?.disconnect();
+    this.intersection?.disconnect();
+    this.host.closest<HTMLElement>('.detail-shell')?.style.removeProperty('--strip-height');
+  }
+  ngOnDestroy() {
+    this.disconnect();
+  }
+  focusChart(center = true) {
+    const mark =
+      this.host.querySelector<HTMLElement>('.chart-selected[tabindex]:not([inert] *)') ??
+      this.host.querySelector<HTMLElement>('.chart-action[tabindex]:not([inert] *)');
+    mark?.focus({ preventScroll: true });
+    if (center) mark?.scrollIntoView({ block: 'center' });
+  }
+  readonly showCards = output<void>();
+  private readonly catalog = inject(CollectionSetMenuService, { optional: true });
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  readonly color = computed(() => {
+    const a = this.actions();
+    return a && selectedColor(a.filters);
+  });
+  readonly labels = computed(() => {
+    const a = this.actions();
+    const code = a?.filters.set?.toUpperCase();
+    return a && chartLabels(a.filters, code && (this.catalog?.name(code) ?? code));
+  });
+  clear() {
+    const a = this.actions()!;
+    if (this.atCards()) {
+      const grid = this.host.closest('.detail-shell')?.querySelector<HTMLElement>('.grid-area');
+      if (grid) {
+        grid.focus({ preventScroll: true });
+        const area = grid.getBoundingClientRect();
+        const bar = grid.querySelector('.grid-filters')?.getBoundingClientRect();
+        const edge = Math.max(area.top, bar?.bottom ?? area.top);
+        for (const row of Array.from(grid.querySelectorAll('[data-tile-key], .col-text-row'))) {
+          const box = row.getBoundingClientRect();
+          if (box.bottom > edge && box.top < area.bottom) {
+            this.holdPosition(row, box.top, grid);
+            break;
+          }
+        }
+      }
+    } else this.focusChart(false);
+    clearCharts(a.filters);
+    a.changed();
+  }
+
+  // The strip and filter tokens can both change height. Correct only the movement
+  // left after native scroll anchoring, while focus still belongs to this view.
+  private holdPosition(anchor: Element, top: number, focus: Element) {
+    afterNextRender(
+      () => {
+        if (!focus.matches(':focus') || !anchor.isConnected) return;
+        // With the header in a side rail the shell grows and the app scrolls instead.
+        const scroller = this.shortLandscape() ? '.app-content' : '.detail-shell';
+        this.host.closest(scroller)?.scrollBy({
+          top: anchor.getBoundingClientRect().top - top,
+          behavior: 'instant',
+        });
+      },
+      { injector: this.injector },
+    );
+  }
   @Input() summary: CollectionInsight[] | null = null;
   @Input() copies?: number;
   @Input() collectionId: string | null = null;
@@ -84,6 +186,7 @@ export class CollectionInsightsComponent implements OnChanges {
   private readonly preferences = inject(UiPreferencesService);
   readonly hidden = computed(() => this.preferences.state().hideCollectionValue);
   readonly phone = inject(BreakpointsService).isPhone;
+  private readonly shortLandscape = inject(BreakpointsService).isShortLandscape;
   readonly expanded = signal(remembered());
   private readonly cards = signal<ReturnType<typeof tiles>>([]);
   readonly hasMoney = computed(() => this.cards().some((c) => c.sections[0].money));
@@ -99,6 +202,9 @@ export class CollectionInsightsComponent implements OnChanges {
   compact = false;
 
   ngOnChanges() {
+    // The pending and final counts can wrap differently. Clear removes the strip entirely.
+    const mark = this.host.querySelector('.chart-action:focus');
+    if (mark) this.holdPosition(mark, mark.getBoundingClientRect().top, mark);
     const summary = this.summary ?? [];
     const model = presentInsights(summary, this.copies, new Date());
     this.empty =

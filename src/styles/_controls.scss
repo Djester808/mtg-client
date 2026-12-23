@@ -770,3 +770,11 @@
     animation: ctl-fade-in var(--dur-popover-out) linear;
   }
 }
+
+/// Replace a lost fill with an edge inside the existing padding.
+@mixin ctl-filled-forced($block, $inline) {
+  @media (forced-colors: active) {
+    border: 1px solid ButtonText;
+    padding: ($block - 1px) ($inline - 1px);
+  }
+}

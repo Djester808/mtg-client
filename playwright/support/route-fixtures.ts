@@ -1,3 +1,4 @@
+import { deckViolations } from './deck-violations';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -275,7 +276,11 @@ export async function sweepFixtures(page: Page, screen: string) {
     'collections/*/value-history*',
   ])
     await page.route('**/api/' + path, (r) => r.fulfill({ json: [] }));
-  if (screen === 'deck-detail') {
+  if (screen === 'deck-violations') {
+    await deckViolations(page);
+    await page.route('**/api/explore/commanders/**', (r) => r.fulfill({ status: 404, body: '' }));
+  }
+  if (screen === 'deck-detail' || screen === 'deck-violations') {
     await page.route('**/api/decks/mana-tune', (r) =>
       r.fulfill({ json: { advice: [], landSuggestions: [] } }),
     );
