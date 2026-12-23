@@ -625,6 +625,101 @@ app-search-clear {
   font-style: italic;
 }
 
+@include upto($bp-phone) {
+  // Clear can wrap onto another line. Keep the list relative to the trigger.
+  .set-dropdown-wrap {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .set-trigger {
+    min-width: min(180px, 100%);
+  }
+
+  .set-trigger-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  .set-dropdown {
+    right: 0;
+    margin-inline: auto;
+    width: min(100%, 360px);
+  }
+
+  // At large text even three wrapped rows need most of the shell. Keep the
+  // trigger above the list and let the list scroll in the remaining space.
+  .search-shell {
+    position: relative;
+  }
+
+  html[data-large-text] :host .set-dropdown-wrap:has(.set-dropdown) {
+    position: absolute;
+    inset: 0;
+    padding: 8px;
+    width: auto;
+    z-index: layers.$z-popover;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: 6px;
+    background: var(--bg-void);
+
+    .set-trigger {
+      justify-self: center;
+      max-width: 100%;
+    }
+
+    .set-dropdown {
+      position: static;
+      grid-column: 1 / -1;
+      align-self: start;
+      max-height: 100%;
+    }
+
+    .set-list {
+      max-height: none;
+    }
+  }
+
+  .set-opt-code,
+  .set-opt-count {
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+  }
+
+  // One column for the longest code (5 letters), so every name starts at the same place.
+  .set-opt-code {
+    width: 7ch;
+  }
+
+  // At large text a chosen set shows its code alone, so the trigger stays one line. The name is
+  // only hidden from view: it stays in the button's accessible name, and the list shows it.
+  html[data-large-text] :host .set-trigger-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .set-opt-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  html[data-large-text] :host .set-option {
+    display: grid;
+    line-height: 1.2;
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    .set-opt-name {
+      grid-area: 1 / 1 / auto / -1;
+    }
+  }
+}
+
 // ---- Search hint -----------------------------------------
 
 .search-hint {

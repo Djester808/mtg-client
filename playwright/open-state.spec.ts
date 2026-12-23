@@ -957,3 +957,39 @@ test.describe('mouse including folded layouts', () => {
     await check(page.locator('#deck-privacy'), 'privacy');
   });
 });
+
+test('binder suggestions tint the open search field and restore it on Escape', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'binder');
+  await page.emulateMedia({ forcedColors: 'none' });
+  const input = page.locator('app-binder-search .filter-input:visible').first();
+  const paint = () =>
+    input.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.borderTopColor, style.backgroundColor];
+    });
+  const expected = await input.evaluate((el) => {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'color:var(--accent);background:var(--accent-20)';
+    el.after(probe);
+    const style = getComputedStyle(probe);
+    const colors = [style.color, style.backgroundColor];
+    probe.remove();
+    return colors;
+  });
+  const closed = await paint();
+  await input.fill('a');
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(paint).toEqual(expected);
+  expect(expected[1]).not.toBe(closed[1]);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(input).toHaveCSS('border-top-width', '2px');
+  await input.press('Escape');
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await expect(input).toHaveCSS('border-top-width', '1px');
+  await expect(input).toBeFocused();
+  await page.emulateMedia({ forcedColors: 'none' });
+  await expect.poll(paint).toEqual(closed);
+});

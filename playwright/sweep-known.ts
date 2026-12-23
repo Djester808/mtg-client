@@ -65,14 +65,6 @@ function small(issue: number, screen: Known['screen'], kinds: (string | RegExp)[
 
 // Match the stable key only. Remove an entry as soon as its issue is fixed.
 export const KNOWN: Known[] = [
-  // #800 Card modal community link, arrow, legality crosses and set separator.
-  ...known(800, 'Card modal', 'faint', [
-    'text a.community-open "Explore this card"',
-    'text span "↗"',
-    'icon i.bi.bi-x-lg ""',
-    'text span.modal-set-sep.ng-star-inserted "·"',
-  ]),
-
   // #802 Deck group labels and header actions.
   ...small(802, 'deck-detail', [
     'span.group-label',
@@ -149,15 +141,6 @@ export const KNOWN: Known[] = [
     /^small button\.text-chip\.is-narrow\.ng-star-inserted "▲"$/,
   ]),
 
-  // #805 Home set picker extends beyond the search shell.
-  ...known(
-    805,
-    'home',
-    'cut',
-    ['cut button.set-trigger "All Sets" open div.set-dropdown.ng-star-inserted "'],
-    '375',
-  ),
-
   // #806 Select adds a phone scrollbar.
   ...known(
     806,
@@ -166,14 +149,6 @@ export const KNOWN: Known[] = [
     [/^scrollbar button\.collection-select "Select" open div\.detail-shell$/],
     '375',
   ),
-
-  // #807 Binder suggestions open without a visible change to the search field.
-  ...known(807, 'binder', 'samestate', [
-    'samestate input.filter-input "Search this collection by name"',
-  ]),
-
-  // #810 Deck builder steps and brief hints.
-  ...small(810, 'builder', ['li.ab-step.is-active', 'li.ab-step', 'span.ab-note']),
 
   // #727 Avatar initials on generated fills.
   ...known(727, 'players', 'faint', ['text span.ua-initial.ng-star-inserted "']),

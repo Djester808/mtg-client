@@ -54,13 +54,18 @@
 
 .ab-step {
   font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-dim);
   padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.08);
+
+  @include upto($bp-phone) {
+    padding-inline: 8px;
+    letter-spacing: normal;
+  }
 
   &.is-active {
     color: var(--accent-text);
@@ -144,7 +149,7 @@
 .ab-note {
   display: block;
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   margin-top: 5px;
 }

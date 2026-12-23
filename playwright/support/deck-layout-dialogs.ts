@@ -23,27 +23,19 @@ export async function openUnsavedDialog(page: Page, which: LayoutDialog): Promis
   await settle(page);
   const groupBy = page.locator('app-select-menu.sort-select-menu button').first();
   await reveal(groupBy);
-  // From the keyboard: on a phone the free board pans the toolbar with it, and the picker can
-  // sit partly under the page header (MtgEngine#718). The dialog is what is measured.
-  await groupBy.focus();
-  await page.keyboard.press('ArrowDown');
+  await groupBy.click();
   await expect(page.locator('.asm-menu')).toBeVisible();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
+  await page.getByRole('option', { name: 'Type', exact: true }).click();
   let dialog = page.getByRole('alertdialog', { name: 'Reset Layout?' });
   await expect(dialog).toBeVisible();
   if (which === 'Unsaved Layout') {
-    // From the keyboard too: under the bar (the defect measured below) a tap can miss it.
-    await dialog.getByRole('button', { name: 'Reset & Sort' }).focus();
-    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Reset & Sort' }).click();
     const list = page.getByTitle('List view');
     await expect(dialog).toHaveCount(0);
     // The dialog hands focus back as it closes; let it, or it takes focus off List view.
     await settle(page);
     await reveal(list);
-    await list.focus();
-    await expect(list).toBeFocused();
-    await page.keyboard.press('Enter');
+    await list.click();
     dialog = page.getByRole('alertdialog', { name: 'Unsaved Layout' });
     await expect(dialog).toBeVisible();
   }
