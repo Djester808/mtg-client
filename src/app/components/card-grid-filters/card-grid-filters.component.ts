@@ -198,6 +198,11 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   toggleMenu(event: MouseEvent): void {
     event.stopPropagation();
     this.menuOpen = !this.menuOpen;
+    this.placeMenu();
+  }
+
+  /** A layout change can move the bar while its controls are still open. */
+  placeMenu(): void {
     if (this.menuOpen) {
       const box = this.host.nativeElement.getBoundingClientRect();
       const doc = this.host.nativeElement.ownerDocument;
