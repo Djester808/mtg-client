@@ -113,8 +113,8 @@
         <span class="modal-card-name"
           >{{ nameLead
           }}<span class="modal-name-tail"
-            >{{ nameTail
-            }}<app-count-tab
+            ><span class="modal-last-word">{{ nameTail }}</span
+            ><app-count-tab
               class="modal-count"
               *ngIf="countRow"
               [row]="countRow"
