@@ -13,7 +13,7 @@ import {
 export type { RarityCode } from './filter-chips/filter-chip-sets';
 import type { RarityCode } from './filter-chips/filter-chip-sets';
 import { colorSelectionToken } from '../utils/color-filter';
-export type CmcOption = '0' | '1' | '2' | '3' | '4' | '5' | '6+';
+export type CmcOption = (typeof CMC_VALUES)[number] | '6+';
 export type SortBy = 'name' | 'cmc';
 export type SortDir = 'asc' | 'desc';
 
@@ -280,7 +280,8 @@ export abstract class CardSearchBase {
     }
 
     if (this.selectedCmc !== null) {
-      if (this.selectedCmc === '6+') parts.push('cmc>=6');
+      if (this.selectedCmc === '7+') parts.push('cmc>=7');
+      else if (this.selectedCmc === '6+') parts.push('cmc>=6');
       else parts.push(`cmc=${this.selectedCmc}`);
     }
 

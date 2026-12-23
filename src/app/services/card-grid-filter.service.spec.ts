@@ -231,6 +231,13 @@ describe('CardGridFilterService', () => {
     expect(svc.apply(cards, state({ rarities: new Set(['rare']) }))).not.toBe(first);
   });
 
+  for (const [cmc, expected] of Object.entries({ '6': [6], '7+': [7, 14], '6+': [6, 7, 14] })) {
+    it('matches mana value ' + cmc, () =>
+      expect(
+        [5, 6, 7, 14].filter((manaValue) => svc.matches(card({}, { manaValue }), state({ cmc }))),
+      ).toEqual(expected),
+    );
+  }
   it('treats 6+ as an open-ended CMC band', () => {
     expect(svc.matches(card({}, { manaValue: 7 }), state({ cmc: '6+' }))).toBeTrue();
     expect(svc.matches(card({}, { manaValue: 5 }), state({ cmc: '6+' }))).toBeFalse();
@@ -336,16 +343,25 @@ describe('CardGridFilterService', () => {
   const land = (over: Partial<CollectionCardDto>, details: Record<string, unknown> = {}) =>
     card(over, { cardTypes: [CardType.Land], ...details });
 
-  it('buckets by mana value, keeps 6+ open-ended, and puts lands last', () => {
+  it('buckets by mana value, keeps 7+ open-ended, and puts lands last', () => {
     const cards = [
       land({ id: 'l' }, { name: 'Forest' }),
       creature({ id: 'a' }, { name: 'Big', manaValue: 9 }),
       creature({ id: 'b' }, { name: 'Small', manaValue: 1 }),
       creature({ id: 'c' }, { name: 'Also six', manaValue: 6 }),
     ];
-    expect(labels(svc, cards, 'cmc')).toEqual(['CMC 1', 'CMC 6+', 'Lands']);
+    expect(labels(svc, cards, 'cmc')).toEqual(['CMC 1', 'CMC 6', 'CMC 7+', 'Lands']);
     // A land's mana value never puts it in a CMC bucket, even though it has one.
-    expect(svc.sections(cards, 'cmc')[2].cards.map((c) => c.id)).toEqual(['l']);
+    expect(
+      svc
+        .sections(cards, 'cmc')
+        .slice(1, 3)
+        .map((g) => [g.key, g.cards[0].id]),
+    ).toEqual([
+      ['cmc-6', 'c'],
+      ['cmc-7+', 'a'],
+    ]);
+    expect(svc.sections(cards, 'cmc')[3].cards.map((c) => c.id)).toEqual(['l']);
   });
 
   it('sorts within a CMC bucket by cost then name', () => {
@@ -496,8 +512,7 @@ describe('CardGridFilterService', () => {
         card({ id: 'b' }, { manaValue: 3 }),
         card({ id: 'c' }, { manaValue: 9 }),
       ]);
-      // matchesCmc folds everything from six upwards into one chip, so this must too.
-      expect([...f.cmc].sort()).toEqual(['0', '3', '6+']);
+      expect([...f.cmc].sort()).toEqual(['0', '3', '7+']);
     });
 
     it('ignores cards with no details rather than inventing facets', () => {

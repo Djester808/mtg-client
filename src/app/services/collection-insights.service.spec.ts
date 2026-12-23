@@ -3,6 +3,7 @@ import {
   tileCaption,
   tileLayout,
   setBreakdown,
+  setLayouts,
   splitSegments,
 } from './collection-insights.service';
 
@@ -94,6 +95,25 @@ describe('Insights set areas', () => {
   }
   it('returns no rectangles without entries', () => {
     expect(tileLayout([])).toEqual([]);
+  });
+
+  for (const [last, label] of [
+    ['D', '3 other sets'],
+    ['Unknown', '2 other sets'],
+  ]) {
+    it('folds just ' + last + ' into an existing tail as ' + label, () => {
+      const points = [p('A', 9), p('B', 8), p('C', 7), p(last, 2), p('Other', 4)];
+      const layouts = setLayouts(setBreakdown({ title: 'Sets', tailLabels: 2, points }), 1);
+      expect(layouts.map((l) => l.length)).toEqual([5, 4]);
+      expect(layouts[1]?.[3]).toEqual(jasmine.objectContaining({ label, value: 6 }));
+    });
+  }
+
+  it('counts only the known set when starting a tail with Unknown', () => {
+    const points = [p('A', 9), p('B', 8), p('C', 7), p('D', 2), p('Unknown', 1)];
+    const layouts = setLayouts(setBreakdown({ title: 'Sets', points }), 1);
+    expect(layouts.map((l) => l.length)).toEqual([5, 4]);
+    expect(layouts[1][3]).toEqual(jasmine.objectContaining({ label: '1 other set', value: 3 }));
   });
 
   for (const [tailLabels, value, label, bars] of [

@@ -1,3 +1,4 @@
+import { RARITY_LABEL } from '../../services/card-grid-filter.service';
 import { CardFilters } from '../../models/card-filters';
 import { finishInfo } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
@@ -41,7 +42,7 @@ export function filterTokens(f: CardFilters, languages: CardLanguage[] | null): 
   }
   for (const r of f.rarities)
     tokens.push({
-      name: 'Rarity: ' + RARITY_CHIPS.find((c) => c.code === r)!.title,
+      name: 'Rarity: ' + (RARITY_CHIPS.find((c) => c.code === r)?.title ?? RARITY_LABEL[r] ?? r),
       remove: () => f.toggleRarity(r),
     });
   if (f.cmc !== null) tokens.push({ name: 'Mana value: ' + f.cmc, remove: () => (f.cmc = null) });

@@ -12,13 +12,14 @@ import {
   OnDestroy,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import {
   CollectionInsight,
   setBreakdown,
   tileCaption,
-  tileLayout,
+  setLayouts,
 } from '../../services/collection-insights.service';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { StatsChartComponent } from '../stats-chart/stats-chart.component';
@@ -71,17 +72,25 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
     setBreakdown(this.section(), this.copies(), (code) => this.catalog?.name(code) ?? code),
   );
   private readonly tree = viewChild.required<ElementRef<HTMLElement>>('tree');
-  private readonly first = viewChild(TileCaptionDirective);
+  private readonly captions = viewChildren(TileCaptionDirective);
   private readonly zone = inject(NgZone);
   private readonly aspect = signal(1);
   private readonly observer = new ResizeObserver(([entry]) => {
     const { width, height } = entry.contentRect;
     if (width && height) this.zone.run(() => this.aspect.set(width / height));
   });
-  readonly tiles = computed(() =>
-    this.model().bars ? [] : tileLayout(this.model().points, this.aspect()),
-  );
-  readonly bars = computed(() => this.model().bars || this.first()?.named() === false);
+  readonly layouts = computed(() => setLayouts(this.model(), this.aspect()));
+  // Hidden layouts retain their dimensions so widening can restore the first complete map.
+  readonly selected = computed(() => {
+    const captions = this.captions();
+    let offset = 0;
+    return this.layouts().findIndex((layout) => {
+      const start = offset;
+      offset += layout.length;
+      return captions.slice(start, offset).every((c) => c.named());
+    });
+  });
+  readonly bars = computed(() => this.selected() < 0);
   readonly active = openMark<string>();
 
   ngAfterViewInit() {

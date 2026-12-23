@@ -3173,8 +3173,8 @@ describe('CollectionDetailComponent — one control system', () => {
         '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
       ) as NodeListOf<HTMLElement>,
     );
-    // Seven mana values, the Filters trigger, Set and five owned fields including Location.
-    expect(els.length).toBe(14);
+    // Eight mana values, the Filters trigger, Set and five owned fields including Location.
+    expect(els.length).toBe(15);
     for (const el of els) {
       expect(type(el))
         .withContext(el.textContent?.trim() || el.className)

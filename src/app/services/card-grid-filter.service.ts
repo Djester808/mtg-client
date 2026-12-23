@@ -84,7 +84,7 @@ const COLOR_ORDER = ['White', 'Blue', 'Black', 'Red', 'Green', 'Multicolor', 'Co
 
 const RARITY_ORDER = ['mythic', 'rare', 'uncommon', 'common', 'special', 'bonus'];
 
-const RARITY_LABEL: Record<string, string> = {
+export const RARITY_LABEL: Record<string, string> = {
   mythic: 'Mythic Rare',
   rare: 'Rare',
   uncommon: 'Uncommon',
@@ -137,6 +137,7 @@ function matchesQuery(card: CollectionCardDto, query: string): boolean {
 
 function matchesCmc(value: number, cmc: string | null): boolean {
   if (cmc === null) return true;
+  if (cmc === '7+') return value >= 7;
   return cmc === '6+' ? value >= 6 : value === Number(cmc);
 }
 
@@ -467,9 +468,8 @@ export class CardGridFilterService {
 
       for (const t of d.cardTypes ?? []) types.add(String(t));
       if (d.rarity) rarities.add(d.rarity);
-      // Matches `matchesCmc`, which buckets everything from six upwards into "6+".
       const mv = d.manaValue ?? 0;
-      cmc.add(mv >= 6 ? '6+' : String(mv));
+      cmc.add(mv >= 7 ? '7+' : String(mv));
     }
 
     const value: AvailableFacets = { colors, types, rarities, cmc };
@@ -655,12 +655,11 @@ export class CardGridFilterService {
     const nonLands = cards.filter((c) => !isLand(c)).sort(byCmcThenName);
     const lands = cards.filter(isLand).sort(byName);
 
-    const buckets = bucket(nonLands, (c) => (mv(c) >= 6 ? '6+' : String(mv(c))));
+    const buckets = bucket(nonLands, (c) => (mv(c) >= 7 ? '7+' : String(mv(c))));
     const sections: CardSection[] = [];
-    for (const key of ['0', '1', '2', '3', '4', '5', '6+']) {
+    for (const key of ['0', '1', '2', '3', '4', '5', '6', '7+']) {
       const inBucket = buckets.get(key);
-      if (inBucket?.length)
-        sections.push(section(key === '6+' ? 'CMC 6+' : `CMC ${key}`, `cmc-${key}`, inBucket));
+      if (inBucket?.length) sections.push(section(`CMC ${key}`, `cmc-${key}`, inBucket));
     }
     if (lands.length) sections.push(section('Lands', 'lands', lands));
     return sections;

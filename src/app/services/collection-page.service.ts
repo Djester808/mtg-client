@@ -38,6 +38,7 @@ export class CollectionPageService {
       if (
         request.colors?.length ||
         request.query ||
+        request.cmc ||
         request.location ||
         request.groupSameCard ||
         request.sort !== 'name' ||

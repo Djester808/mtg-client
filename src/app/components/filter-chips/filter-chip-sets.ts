@@ -51,7 +51,7 @@ export const SORT_CHIPS: FilterChip[] = [
 
 export const CLEAR_CHIPS: FilterChip[] = [{ code: 'clear', label: 'Clear' }];
 
-export const CMC_VALUES = ['0', '1', '2', '3', '4', '5', '6+'] as const;
+export const CMC_VALUES = ['0', '1', '2', '3', '4', '5', '6', '7+'] as const;
 
 export type RarityCode = 'common' | 'uncommon' | 'rare' | 'mythic';
 
