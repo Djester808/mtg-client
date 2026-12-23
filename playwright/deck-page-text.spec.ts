@@ -66,7 +66,7 @@ for (const host of ['deck', 'collection']) {
       signedIn: true,
     });
     if (swap) {
-      await page.locator('.cgf-menu-btn').click();
+      // Each width opens the menu itself: a wide project has no menu button until resized.
       for (const width of [375, 320])
         for (const scale of [1, 2] as const) {
           await page.setViewportSize({ width, height: 667 });
