@@ -2,7 +2,7 @@ import { PreferencesApiService } from '../../services/preferences-api.service';
 import { saveAuth, clearAuth } from '../../services/auth-storage';
 import { CardFilters } from '../../models/card-filters';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
-import { Component, signal } from '@angular/core';
+import { Component, ErrorHandler, signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -52,6 +52,82 @@ describe('CollectionInsightsComponent', () => {
     const preferences = TestBed.inject(UiPreferencesService);
     preferences.state.set({ ...preferences.state(), hideCollectionValue: false });
     fixture = TestBed.createComponent(CollectionInsightsComponent);
+  });
+
+  describe('view transitions', () => {
+    let article: HTMLElement;
+    let content: HTMLElement;
+    let animate: jasmine.Spy;
+    let animations: jasmine.Spy;
+    let reduced: boolean;
+
+    beforeEach(() => {
+      render([chart('Types')]);
+      article = document.createElement('article');
+      content = document.createElement('section');
+      const lookup = document.createElement('div');
+      lookup.className = 'lookup';
+      article.append(document.createElement('header'), lookup, content);
+      reduced = document.documentElement.classList.contains('reduce-motion');
+      document.documentElement.classList.remove('reduce-motion');
+      const match = window.matchMedia.bind(window);
+      spyOn(window, 'matchMedia').and.callFake((query) =>
+        match(query === '(prefers-reduced-motion: reduce)' ? 'not all' : query),
+      );
+      animate = spyOn(Element.prototype, 'animate');
+      animations = spyOn(Element.prototype, 'getAnimations').and.returnValue([]);
+    });
+
+    afterEach(() => {
+      document.documentElement.classList.toggle('reduce-motion', reduced);
+    });
+
+    it('leaves the current view unsaved and untouched', () => {
+      const save = spyOn(TestBed.inject(PreferencesApiService), 'save');
+      fixture.componentInstance.changeView('types', 'bars', article);
+      fixture.detectChanges();
+      expect(save).not.toHaveBeenCalled();
+      expect(animations).not.toHaveBeenCalled();
+      expect(animate).not.toHaveBeenCalled();
+    });
+
+    it('fades only section content once and replaces only its previous view fade', () => {
+      fixture.componentInstance.changeView('types', 'table', article);
+      fixture.detectChanges();
+      expect(animate).toHaveBeenCalledOnceWith([{ opacity: 0 }, { opacity: 1 }], {
+        id: 'view-fade',
+        duration: 150,
+        easing: 'ease-out',
+      });
+      expect(animate.calls.first().object).toBe(content);
+      const fade = jasmine.createSpyObj<Animation>('fade', ['cancel'], { id: 'view-fade' });
+      const other = jasmine.createSpyObj<Animation>('other', ['cancel'], { id: 'other' });
+      animations.and.returnValue([other, fade]);
+      fixture.componentInstance.changeView('types', 'bars', article);
+      fixture.detectChanges();
+      expect(animations.calls.mostRecent().object).toBe(content);
+      expect(fade.cancel).toHaveBeenCalledTimes(1);
+      expect(other.cancel).not.toHaveBeenCalled();
+      expect(animate).toHaveBeenCalledTimes(2);
+    });
+
+    it('switches without a fade when motion is reduced', () => {
+      document.documentElement.classList.add('reduce-motion');
+      fixture.componentInstance.changeView('types', 'table', article);
+      fixture.detectChanges();
+      expect(el().querySelector('table')).toBeTruthy();
+      expect(animate).not.toHaveBeenCalled();
+    });
+
+    it('switches without looking for animations when no article is supplied', () => {
+      const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+      fixture.componentInstance.changeView('types', 'table');
+      fixture.detectChanges();
+      expect(el().querySelector('table')).toBeTruthy();
+      expect(errors).not.toHaveBeenCalled();
+      expect(animations).not.toHaveBeenCalled();
+      expect(animate).not.toHaveBeenCalled();
+    });
   });
 
   const trigger = () => el().querySelector<HTMLButtonElement>('app-view-menu button')!;
