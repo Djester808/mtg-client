@@ -382,6 +382,58 @@ describe('Grid menu room above the controls', () => {
 });
 
 describe('Grid menu clipping boundary', () => {
+  it('uses the viewport when neither side fits the menu', () => {
+    const expected = { up: true, height: 522, overlay: true };
+    expect(gridMenuPlacement({ top: 590, bottom: 648 }, 667, 562, 52)).toEqual(expected);
+  });
+  it('leaves the grid only while the better side is under 160px', () => {
+    // 160px below the controls is enough; 159px is not.
+    expect(gridMenuPlacement({ top: 430, bottom: 491 }, 667, 400, 52)).toEqual({
+      up: false,
+      height: 160,
+    });
+    expect(gridMenuPlacement({ top: 430, bottom: 492 }, 667, 400, 52)).toEqual({
+      up: true,
+      height: 362,
+      overlay: true,
+    });
+  });
+  it('leaves the grid only when the screen above holds more than either side', () => {
+    // More than above (0px) but less than below (150px).
+    expect(gridMenuPlacement({ top: 100, bottom: 501 }, 667, 90, 52)).toEqual({
+      up: false,
+      height: 150,
+    });
+    // Exactly what the grid already offers above.
+    expect(gridMenuPlacement({ top: 202, bottom: 600 }, 667, 52, 52)).toEqual({
+      up: true,
+      height: 134,
+    });
+  });
+  it('pins a lifted deck menu above its button, and unpins it when the grid has room', () => {
+    const { c, el } = make();
+    const grid = document.createElement('div');
+    grid.className = 'groups-area';
+    grid.appendChild(el);
+    document.body.appendChild(grid);
+    const top = window.innerHeight - 60;
+    const gridBox = spyOn(grid, 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, top - 20, 100, 80),
+    );
+    spyOn(el, 'getBoundingClientRect').and.returnValue(new DOMRect(0, top, 100, 58));
+    try {
+      c.menuOpen = true;
+      c.placeMenu();
+      expect(el.classList).toContain('cgf-overlay');
+      expect(el.style.getPropertyValue('--cgf-overlay-bottom')).toBe('68px');
+      gridBox.and.returnValue(new DOMRect(0, 0, 100, 80));
+      c.placeMenu();
+      expect(el.classList).not.toContain('cgf-overlay');
+      expect(el.style.getPropertyValue('--cgf-overlay-bottom')).toBe('');
+    } finally {
+      grid.remove();
+    }
+  });
   it('keeps the menu below the bar when the page header occupies the space above', () => {
     expect(gridMenuPlacement({ top: 470, bottom: 530 }, 667, 354)).toEqual({
       up: false,

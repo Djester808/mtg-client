@@ -1,4 +1,5 @@
 @use 'breakpoints' as *;
+@use 'controls' as *;
 @use 'safe-area' as *;
 @use 'detail-page' as *;
 @use 'layers';
@@ -389,7 +390,8 @@
       flex-wrap: wrap;
     }
     .header-name-wrap {
-      flex: 1 1 240px;
+      // Give the title twice the spare space of the header spacer.
+      flex: 2 1 240px;
     }
     .header-name {
       white-space: normal;
@@ -463,8 +465,8 @@
           grid-column: 1;
           grid-row: 1;
           width: max-content;
-          min-height: 36px;
-          padding: 6px 10px;
+          min-height: var(--ctl-h);
+          padding: 0 10px;
         }
         > .header-spacer {
           display: none;
@@ -502,7 +504,8 @@
           justify-content: flex-end;
         }
         .header-actions > * {
-          min-height: $tap-min;
+          @include ctl-caption;
+          min-height: var(--ctl-h);
           padding: 6px 10px;
         }
       }
@@ -525,15 +528,56 @@
         display: none;
       }
       .vbar-right {
-        padding: 8px 16px;
+        container-type: inline-size;
+        padding: 8px;
+        html[data-large-text] & {
+          padding-inline: 4px;
+        }
         min-width: 0;
         gap: 4px;
       }
       .vbar-row {
         gap: 5px;
       }
+      .vbar-checks {
+        display: grid;
+        // Six controls including Add Cards. A short landscape rail can be
+        // narrower than a phone, so use the checks' available width.
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        @container (min-width: 350px) {
+          grid-template-columns: 1.5fr 1fr 1fr;
+        }
+        grid-auto-rows: 1fr;
+        align-items: stretch;
+        gap: 4px;
+        .cp-check,
+        .vbar-add-btn {
+          min-width: 0;
+          padding: 0 2px;
+          line-height: 1.1;
+        }
+        .vbar-add-btn {
+          @include ctl-caption;
+          white-space: normal;
+        }
+        html[data-large-text] & {
+          grid-template-columns: 1fr 1.12fr;
+          .cp-check {
+            flex-direction: column;
+            position: relative;
+            text-align: center;
+            letter-spacing: -0.04em;
+            padding-inline: 0;
+          }
+          .cp-check-caret {
+            position: absolute;
+            right: 4px;
+            top: 0;
+          }
+        }
+      }
       .vbar-add-btn {
-        min-height: $tap-min;
+        min-height: var(--ctl-h);
         margin-left: 0;
       }
       .vbar-legend-row {
@@ -603,6 +647,15 @@
         flex: 0 0 28%;
         min-height: 130px;
         max-height: 32dvh;
+        // At large text the board switch alone can fill the split. Scroll
+        // the heading with the cards so the rows still have a viewport.
+        html[data-large-text] & {
+          overflow-y: auto;
+          .side-list-rows {
+            flex: none;
+            overflow: visible;
+          }
+        }
         width: 100%;
         min-width: 0;
         border-left: 0;
@@ -618,6 +671,25 @@
     }
     .cgf-clusters .cgf-group {
       min-width: 0;
+    }
+    app-deck-detail .cgf-clusters.is-open :is(.cgf-group, .layout-line, .fbar-display-controls) {
+      max-width: 100%;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    // Six tap targets and their divider need 287px before padding and scrollbars.
+    // Keep the four density choices together and the two directions together.
+    @container (max-width: 320px) {
+      app-deck-detail .cgf-clusters.is-open .density-picker:has(.density-sep) {
+        flex-wrap: wrap;
+        justify-content: center;
+        width: calc(4 * #{$tap-min} + 12px);
+        .density-sep {
+          flex-basis: 100%;
+          height: 1px;
+          margin: 0;
+        }
+      }
     }
     .cgf-clusters
       :is(.sort-btn, .zoom-btn, .density-picker button, .free-save-btn, .free-reset-btn) {
@@ -840,8 +912,17 @@
       @include short-landscape {
         @include compact-arrange-actions;
       }
-      html[data-large-text] & {
-        @include compact-arrange-actions;
+      @include upto($bp-nav) {
+        html[data-large-text] & {
+          @include compact-arrange-actions;
+        }
+      }
+      @include from($bp-nav) {
+        .free-toolbar :is(.free-save-btn, .free-reset-btn) {
+          @include ctl-caption;
+          max-width: 100%;
+          overflow-wrap: anywhere;
+        }
       }
     }
     .zoom-group .zoom-label,

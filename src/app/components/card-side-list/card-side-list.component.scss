@@ -33,8 +33,9 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
+  flex-wrap: wrap;
+  gap: 0 7px;
+  min-height: 34px;
   padding: 0 8px;
   flex-shrink: 0;
   border: 1px solid var(--border-dim);
@@ -191,20 +192,19 @@
 
 .row-name {
   position: relative;
-  flex: 1;
+  flex: 1 1 min-content;
   min-width: 0;
   font-family: var(--font-display);
   font-size: calc(12px * var(--text-scale, 1));
   font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
 .row-mana {
   position: relative;
+  margin-left: auto;
   flex-shrink: 0;
   transition: opacity 0.15s;
 }
