@@ -84,7 +84,7 @@ const COLOR_ORDER = ['White', 'Blue', 'Black', 'Red', 'Green', 'Multicolor', 'Co
 
 const RARITY_ORDER = ['mythic', 'rare', 'uncommon', 'common', 'special', 'bonus'];
 
-const RARITY_LABEL: Record<string, string> = {
+export const RARITY_LABEL: Record<string, string> = {
   mythic: 'Mythic Rare',
   rare: 'Rare',
   uncommon: 'Uncommon',
@@ -137,6 +137,7 @@ function matchesQuery(card: CollectionCardDto, query: string): boolean {
 
 function matchesCmc(value: number, cmc: string | null): boolean {
   if (cmc === null) return true;
+  if (cmc === '7+') return value >= 7;
   return cmc === '6+' ? value >= 6 : value === Number(cmc);
 }
 
@@ -467,9 +468,8 @@ export class CardGridFilterService {
 
       for (const t of d.cardTypes ?? []) types.add(String(t));
       if (d.rarity) rarities.add(d.rarity);
-      // Matches `matchesCmc`, which buckets everything from six upwards into "6+".
       const mv = d.manaValue ?? 0;
-      cmc.add(mv >= 6 ? '6+' : String(mv));
+      cmc.add(mv >= 7 ? '7+' : String(mv));
     }
 
     const value: AvailableFacets = { colors, types, rarities, cmc };

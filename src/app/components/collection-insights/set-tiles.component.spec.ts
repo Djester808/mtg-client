@@ -4,6 +4,34 @@ import { CollectionSetMenuService } from '../../collection/collection-detail/col
 import { BreakpointsService } from '../../shared/breakpoints.service';
 
 describe('Set tiles in Insights', () => {
+  it('switches to bars when only the second name overflows and restores the map', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: BreakpointsService, useValue: { isPhone: () => false } }],
+    });
+    const fixture = TestBed.createComponent(CollectionInsightsComponent);
+    const root: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('summary', [
+      {
+        title: 'Sets',
+        points: [
+          { label: 'ABC', value: 6 },
+          { label: 'DEF', value: 4 },
+        ],
+      },
+    ]);
+    fixture.detectChanges();
+    const title = root.querySelector<HTMLElement>('.set-tile:nth-child(2) strong')!;
+    const settle = async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      fixture.detectChanges();
+    };
+    title.style.width = '3000px';
+    await settle();
+    expect(root.querySelectorAll('.sc-label').length).toBe(2);
+    title.style.width = '';
+    await settle();
+    expect(root.querySelector('.measuring')).toBeNull();
+  });
   it('retains focus by code, shows exact counts and switches to named ranked bars', () => {
     TestBed.configureTestingModule({
       providers: [

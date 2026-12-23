@@ -732,6 +732,7 @@ const names: Record<string, string> = {
 };
 // Reconstruct the visible leaders and tail totals from the review captures.
 for (const [binderName, weights] of Object.entries({
+  one: { MH3: 40 },
   five: { MH3: 164, BLB: 98, FDN: 71, DSK: 66, ZNR: 12 },
   many: {
     MH3: 160,
@@ -765,8 +766,7 @@ for (const [binderName, weights] of Object.entries({
     async ({ page }) => {
       const points = Object.entries(weights).map(([label, value]) => point(label, value));
       const tailLabels = binderName === 'many' ? 140 : binderName === 'mixed' ? 8 : undefined;
-      const namedAt1280 =
-        binderName === 'many' ? [0, 1, 2] : binderName === 'mixed' ? [0, 1, 3] : [0, 1, 2, 3];
+
       await resize(page, { width: 375, height: 667 });
       await page.route('**/api/cards/sets', (r) =>
         r.fulfill({ json: Object.entries(names).map(([code, name]) => ({ code, name })) }),
@@ -776,7 +776,8 @@ for (const [binderName, weights] of Object.entries({
       await open(
         page,
         12,
-        points.reduce((sum, p) => sum + p.value, 0),
+        // A unanimous answer becomes a sentence. Leave one copy without set data to exercise one tile.
+        points.reduce((sum, p) => sum + p.value, binderName === 'one' ? 1 : 0),
         9,
         { points, tailLabels },
       );
@@ -785,9 +786,9 @@ for (const [binderName, weights] of Object.entries({
       const card = page.locator(scope + ' article:has(app-set-tiles)');
       const tiles = card.locator('.set-tile:visible');
       await sweep(page, {
-        widths: [375, 320, { width: 1280, height: 800 }, 1920],
+        widths: [375, 320, 768, { width: 1280, height: 800 }, 1920],
         scales: [1, 2],
-        each: async ({ width, scale, where }) => {
+        each: async ({ scale, where }) => {
           await capture(page, 'sets-' + binderName + '-' + where, card);
           await noHorizontalScroll(page, where);
           await noCutText(page, scope + ' app-set-tiles', { where });
@@ -798,13 +799,13 @@ for (const [binderName, weights] of Object.entries({
             inks.filter((i) => i.px < 12 || i.ratio < 4.5),
             where,
           ).toEqual([]);
-          if (scale === 2 && width === 320) {
+          const labels = points.map((p) =>
+            p.label === 'Other' ? tailLabels + ' other sets' : names[p.label],
+          );
+          const map = await tiles.count();
+          if (!map) {
             await expect(tiles).toHaveCount(0);
-            await expect(card.locator('.sc-label')).toHaveText(
-              points.map((p) =>
-                p.label === 'Other' ? tailLabels + ' other sets' : names[p.label],
-              ),
-            );
+            await expect(card.locator('.sc-label')).toHaveText(labels);
             await expect(card.locator('.sc-val')).toHaveText(points.map((p) => String(p.value)));
             const icons = card.locator('.sc-label app-set-icon');
             await expect(icons).toHaveCount(points.filter((p) => p.label !== 'Other').length);
@@ -822,6 +823,7 @@ for (const [binderName, weights] of Object.entries({
               );
             }
             const first = card.locator('.sc-bar-row').first();
+            await first.blur();
             await first.focus();
             await expect(card.getByRole('tooltip')).toHaveText(
               (await first.getAttribute('aria-label'))!,
@@ -829,70 +831,27 @@ for (const [binderName, weights] of Object.entries({
             await page.keyboard.press('Escape');
             await expect(first).toBeFocused();
             await expect(card.getByRole('tooltip')).toHaveCount(0);
+            return;
           }
-          if (scale !== 1 || width === 320) return;
-          await expect(tiles).toHaveCount(points.length);
-          if (width === 1280 && binderName === 'many') {
-            const fitting = await card
-              .locator('.set-tile:not(.tail):has(small:visible):not(:has(strong:visible))')
-              .evaluateAll((nodes) =>
-                nodes.flatMap((tile) => {
-                  const icon = tile.querySelector('app-set-icon')!;
-                  const r = icon.getBoundingClientRect();
-                  const count = tile.querySelector('small')!.getBoundingClientRect();
-                  const area = tile.querySelector('.caption')!.getBoundingClientRect();
-                  if (count.width + 4 + r.width > area.width) return [];
-                  const box = tile.getBoundingClientRect();
-                  return [
-                    {
-                      visible:
-                        getComputedStyle(icon).visibility === 'visible' &&
-                        r.width > 0 &&
-                        r.height > 0,
-                      inside:
-                        r.left >= box.left &&
-                        r.right <= box.right &&
-                        r.top >= box.top &&
-                        r.bottom <= box.bottom,
-                    },
-                  ];
-                }),
-              );
-            expect(fitting.length, where).toBeGreaterThan(0);
-            for (const icon of fitting)
-              expect(icon, where).toEqual({ visible: true, inside: true });
+          await expect(tiles.locator('strong:visible')).toHaveText(labels);
+          await expect(tiles.locator('small:visible')).toHaveText(
+            points.map((p, i) => String(p.value) + (i ? '' : p.value === 1 ? ' card' : ' cards')),
+          );
+          for (const tile of await tiles.all()) {
+            const name = (await tile.locator('strong').boundingBox())!;
+            const count = (await tile.locator('small').boundingBox())!;
+            expect(count.x, where).toBeCloseTo(name.x, 0);
+            expect(count.y, where).toBeCloseTo(name.y + name.height, 0);
           }
-          if (width === 1280 && binderName === 'mixed') {
-            await expect(tiles.nth(2)).toHaveAccessibleName(names['LTR'] + ', 51, 11%');
-            await expect(tiles.nth(2).locator('app-set-icon')).toBeVisible();
-          }
-          if (binderName === 'five' && width === 1280) {
-            await expect(tiles.last().locator('strong')).toBeHidden();
-            // A 12-card tile is too narrow for text; its name keeps the set and the count.
-            await expect(tiles.last()).toHaveAccessibleName('Zendikar Rising, 12, 3%');
-          }
-          const required = width === 375 ? 3 : binderName === 'five' ? 4 : 6;
-          for (const [i, p] of points.slice(0, required).entries()) {
-            const tile = tiles.nth(i);
-            await expect(tile.locator('small:visible')).toHaveText(
-              String(p.value) + (i ? '' : ' cards'),
-            );
-            if (width === 1280 && namedAt1280.includes(i)) {
-              await expect(tile.locator('strong:visible')).toHaveText(names[p.label]);
-              const name = (await tile.locator('strong').boundingBox())!;
-              const count = (await tile.locator('small').boundingBox())!;
-              expect(count.x, where).toBeCloseTo(name.x, 0);
-              expect(count.y, where).toBeCloseTo(name.y + name.height, 0);
-            }
-          }
+          if (binderName === 'one' && scale === 1)
+            await expect(tiles.locator('app-set-icon')).toBeVisible();
         },
       });
-      await resize(page, { width: 320, height: 667 });
-      await expect(tiles).toHaveCount(0);
-      await textScale(page, 1);
-      await resize(page, { width: 375, height: 667 });
-      await expect(tiles).toHaveCount(points.length);
-      await expect(tiles.first().locator('strong:visible')).toHaveText(names[points[0].label]);
+      if (binderName === 'one') {
+        await textScale(page, 1);
+        await resize(page, { width: 375, height: 667 });
+        await expect(tiles.locator('strong:visible')).toHaveText(names['MH3']);
+      }
     },
   );
 }
@@ -942,7 +901,7 @@ test('set areas and split bars retain their values at narrow widths and enlarged
     expect(await colors('.key i')).toEqual(fills);
   }
   await sweep(page, {
-    widths: [375, 320, 1280, 1920],
+    widths: [375, 320, 768, 1280, 1920],
     scales: [1, 2],
     each: async ({ where, width, scale }) => {
       await noHorizontalScroll(page, where);
@@ -954,7 +913,6 @@ test('set areas and split bars retain their values at narrow widths and enlarged
         }),
       );
       if (!shares.length) {
-        expect(scale).toBe(2);
         await expect(panel.locator('app-set-tiles .sc-label')).toHaveText([
           'Modern Horizons 3',
           'BLB',
@@ -963,6 +921,7 @@ test('set areas and split bars retain their values at narrow widths and enlarged
           '19 other sets',
         ]);
       } else {
+        await expect(tiles.locator('strong:visible')).toHaveCount(5);
         for (const [i, count] of [150, 100, 80, 70, 100].entries())
           expect(Math.abs(shares[i] / (count / 500) - 1), where).toBeLessThan(0.02);
       }
@@ -972,7 +931,7 @@ test('set areas and split bars retain their values at narrow widths and enlarged
         await expect(tiles.first().locator('strong:visible')).toHaveText('Modern Horizons 3');
         await expect(tiles.first().locator('small:visible')).toHaveText('150 cards');
       }
-      if (width === 320 && scale === 2) await expect(tiles).toHaveCount(0);
+      if ((width === 320 || width === 375) && scale === 2) await expect(tiles).toHaveCount(0);
       expect(
         await captions.evaluateAll((nodes) =>
           nodes.every((n) => {

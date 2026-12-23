@@ -133,10 +133,14 @@ function panelGeometry(page: Page) {
     );
     return {
       colors: rows(q('[data-chips="colors"] button')),
+      manaWidth: q('[data-chips="cmc"]')[0].clientWidth,
       cmc: rows(q('[data-chips="cmc"] button')),
       smallest: Math.min(...targets.map((r) => Math.min(r.width, r.height))),
       overlaps: targets.filter(
-        (r, i) => i % 7 < 6 && r.right > targets[i + 1].left + 0.5 && r.top === targets[i + 1].top,
+        (r, i) =>
+          i + 1 < targets.length &&
+          r.right > targets[i + 1].left + 0.5 &&
+          r.top === targets[i + 1].top,
       ).length,
       outside: targets.filter((r) => r.left < inner.left || r.right > inner.right).length,
       // The owned-copy fields per row: Location through Tag.
@@ -578,7 +582,7 @@ test.describe('collection filter panel on a phone', () => {
     [414, 896],
   ] as const) {
     for (const scale of ['1', '1.6']) {
-      test(`keeps seven 44 px colour and mana value targets on one row at ${width}px and ${Number(scale) * 100}% text`, async ({
+      test(`keeps seven colours and eight mana values in balanced 44 px rows at ${width}px and ${Number(scale) * 100}% text`, async ({
         page,
         context,
       }) => {
@@ -591,7 +595,7 @@ test.describe('collection filter panel on a phone', () => {
         await openPanel(page);
         const g = await panelGeometry(page);
         expect.soft(g.colors, 'colour rows').toEqual([7]);
-        expect.soft(g.cmc, 'mana value rows').toEqual([7]);
+        expect.soft(g.cmc, 'mana value rows').toEqual(g.manaWidth < 352 ? [4, 4] : [8]);
         expect.soft(g.smallest, 'smallest target').toBeGreaterThanOrEqual(44);
         expect.soft(g.overlaps, 'targets overlapping the next').toBe(0);
         expect.soft(g.outside, 'targets outside the panel').toBe(0);
@@ -792,7 +796,9 @@ test('packs desktop Filters into 670 px with two rows of three fields in reading
     expect.soft(g.overflow, `${width}: panel overflow`).toBe(0);
     const geometry = await panelGeometry(page);
     expect.soft(geometry.colors, `${width}: colour rows`).toEqual([7]);
-    expect.soft(geometry.cmc, `${width}: mana value rows`).toEqual([7]);
+    expect
+      .soft(geometry.cmc, `${width}: mana value rows`)
+      .toEqual(geometry.manaWidth < 352 ? [4, 4] : [8]);
     expect.soft(geometry.smallest, `${width}: smallest target`).toBeGreaterThanOrEqual(36);
     await expectSelectedColourMarked(page);
     await page.keyboard.press('Escape');

@@ -181,3 +181,23 @@
     }
   }
 }
+
+@include touch {
+  :host(.fx-cmc) .chip-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax($tap-min, auto));
+    gap: 0;
+    .chip-row-label {
+      grid-column: 1 / -1;
+      font-size: calc(12px * var(--text-scale, 1));
+    }
+    .text-chip {
+      min-height: $tap-min;
+      padding-inline: 2px;
+      font-size: calc(12px * var(--text-scale, 1));
+      &::before {
+        content: none;
+      }
+    }
+  }
+}

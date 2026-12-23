@@ -12,6 +12,7 @@ import {
   OnDestroy,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import {
@@ -71,7 +72,7 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
     setBreakdown(this.section(), this.copies(), (code) => this.catalog?.name(code) ?? code),
   );
   private readonly tree = viewChild.required<ElementRef<HTMLElement>>('tree');
-  private readonly first = viewChild(TileCaptionDirective);
+  private readonly captions = viewChildren(TileCaptionDirective);
   private readonly zone = inject(NgZone);
   private readonly aspect = signal(1);
   private readonly observer = new ResizeObserver(([entry]) => {
@@ -81,7 +82,7 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
   readonly tiles = computed(() =>
     this.model().bars ? [] : tileLayout(this.model().points, this.aspect()),
   );
-  readonly bars = computed(() => this.model().bars || this.first()?.named() === false);
+  readonly bars = computed(() => this.model().bars || this.captions().some((c) => !c.named()));
   readonly active = openMark<string>();
 
   ngAfterViewInit() {

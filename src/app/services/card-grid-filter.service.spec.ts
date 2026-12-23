@@ -231,6 +231,13 @@ describe('CardGridFilterService', () => {
     expect(svc.apply(cards, state({ rarities: new Set(['rare']) }))).not.toBe(first);
   });
 
+  for (const [cmc, expected] of Object.entries({ '6': [6], '7+': [7, 14], '6+': [6, 7, 14] })) {
+    it('matches mana value ' + cmc, () =>
+      expect(
+        [5, 6, 7, 14].filter((manaValue) => svc.matches(card({}, { manaValue }), state({ cmc }))),
+      ).toEqual(expected),
+    );
+  }
   it('treats 6+ as an open-ended CMC band', () => {
     expect(svc.matches(card({}, { manaValue: 7 }), state({ cmc: '6+' }))).toBeTrue();
     expect(svc.matches(card({}, { manaValue: 5 }), state({ cmc: '6+' }))).toBeFalse();
@@ -496,8 +503,7 @@ describe('CardGridFilterService', () => {
         card({ id: 'b' }, { manaValue: 3 }),
         card({ id: 'c' }, { manaValue: 9 }),
       ]);
-      // matchesCmc folds everything from six upwards into one chip, so this must too.
-      expect([...f.cmc].sort()).toEqual(['0', '3', '6+']);
+      expect([...f.cmc].sort()).toEqual(['0', '3', '7+']);
     });
 
     it('ignores cards with no details rather than inventing facets', () => {

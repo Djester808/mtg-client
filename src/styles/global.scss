@@ -1531,7 +1531,7 @@ app-card-grid-filters.ctl-panel {
       font-weight: 700;
     }
 
-    // Colour identity and mana value: one row of seven round chips at every width
+    // Colour identity: one row of seven round chips at every width
     // (MtgEngine#407). Each button is the --ctl-h target; its disc (::after) is drawn at
     // --chip-disc inside it, so on a phone seven 44 px targets sit edge to edge with 8 px
     // between the discs. The row reaches out by the disc's inset so the first and last discs
@@ -1628,6 +1628,21 @@ app-card-grid-filters.ctl-panel {
     }
 
     // Mana value: the control frame and type, drawn round; selected fills with the accent.
+    // Eight targets split evenly whenever a full row would exceed the panel.
+    [data-chips='cmc'] {
+      container-type: inline-size;
+      .chip-row {
+        --round-row: calc(8 * var(--ctl-h));
+        grid-template-columns: repeat(8, var(--ctl-h));
+        @container (width < 352px) {
+          --round-row: calc(4 * var(--ctl-h));
+          grid-template-columns: repeat(4, var(--ctl-h));
+          width: calc(var(--round-row) + 3 * 8px);
+          margin-inline: auto;
+        }
+      }
+    }
+
     [data-chips='cmc'] .chip-row .text-chip {
       color: var(--text-primary);
       font-family: var(--font-body);
