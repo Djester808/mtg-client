@@ -1,3 +1,5 @@
+import { injectCollectionWrite } from '../store/collection/collection-write';
+import { ALL_COLLECTIONS } from '../store/collection/collection.actions';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -26,6 +28,7 @@ export const LOCATION_CAP = 200;
  */
 @Injectable({ providedIn: 'root' })
 export class StorageLocationsService {
+  private readonly trackWrite = injectCollectionWrite();
   private readonly http = inject(HttpClient);
   private readonly endpoint = '/api/storage-locations';
   private readonly changed = new Subject<void>();
@@ -91,6 +94,7 @@ export class StorageLocationsService {
   /** The server clears the location from every card row that named it, so pages showing it refetch. */
   remove(id: string) {
     return this.http.delete<void>(`${this.endpoint}/${id}`).pipe(
+      this.trackWrite(ALL_COLLECTIONS),
       takeUntil(this.changed),
       tap(() => {
         this.list.update((list) => list && list.filter((x) => x.id !== id));

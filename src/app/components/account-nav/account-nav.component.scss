@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 :host {
   display: block;
   margin-bottom: 28px;
@@ -34,6 +35,9 @@ a.is-active {
   color: var(--accent-text);
   border-bottom-color: var(--accent);
   background: rgba(184, 0, 224, 0.06);
+}
+a {
+  @include ctl-tab-edge-forced('.is-active', 10px);
 }
 i {
   font-size: 16px;

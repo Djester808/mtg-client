@@ -31,8 +31,10 @@ export interface CollectionState {
   queryNotice: { id: string; message: string } | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */
   pendingCardUpdates?: Record<string, number>;
-  /** Optimistic removals have no quantity to reconcile, but a refresh must wait for them. */
-  pendingRemovals?: number;
+  /** Card writes outlive the open page. Count queued requests too, on both sides of a transfer. */
+  pendingWrites?: Record<string, number>;
+  /** Starts since login, including writes that finished while a page was loading. */
+  writeNumbers?: Record<string, number>;
   /**
    * The counts the server last confirmed for a card with updates in flight: what a failed
    * update rolls back to once none is left (MtgEngine#444), so a "+" the server never took
@@ -102,8 +104,64 @@ const initialState: CollectionState = {
   deletingIds: [],
 };
 
+function countWrites(state: CollectionState, delta: 1 | -1, ...ids: string[]): CollectionState {
+  const starting = delta === 1;
+  if (!starting && !ids.some((id) => state.pendingWrites?.[id])) return state;
+  const pending = { ...state.pendingWrites };
+  const numbers = starting ? { ...state.writeNumbers } : undefined;
+  for (const id of ids) {
+    if (numbers) numbers[id] = (numbers[id] ?? 0) + 1;
+    const count = (pending[id] ?? 0) + delta;
+    if (count > 0) pending[id] = count;
+    else delete pending[id];
+  }
+  return { ...state, pendingWrites: pending, writeNumbers: numbers ?? state.writeNumbers };
+}
+
 export const collectionReducer = createReducer(
   initialState,
+
+  // Count independently of the active page and its per-card rollback state.
+  on(CollectionActions.writeStarted, (state, { ids }) => countWrites(state, 1, ...ids)),
+  on(CollectionActions.writeFinished, (state, { ids }) => countWrites(state, -1, ...ids)),
+  on(
+    CollectionActions.addCard,
+    CollectionActions.updateCard,
+    CollectionActions.removeCard,
+    (state, { collectionId }) => countWrites(state, 1, collectionId),
+  ),
+  on(
+    CollectionActions.addCardSuccess,
+    CollectionActions.addCardFailure,
+    CollectionActions.updateCardSuccess,
+    CollectionActions.updateCardFailure,
+    CollectionActions.removeCardSuccess,
+    CollectionActions.removeCardFailure,
+    (state, { collectionId }) => countWrites(state, -1, collectionId),
+  ),
+  on(CollectionActions.moveCard, (state, { collectionId, request }) =>
+    countWrites(state, 1, collectionId, request.targetCollectionId),
+  ),
+  on(CollectionActions.moveCards, (state, { collectionId, targetCollectionId }) =>
+    countWrites(state, 1, collectionId, targetCollectionId),
+  ),
+  on(
+    CollectionActions.moveCardSuccess,
+    CollectionActions.moveCardFailure,
+    CollectionActions.moveCardsSuccess,
+    CollectionActions.moveCardsFailure,
+    (state, { collectionId, targetCollectionId }) =>
+      countWrites(state, -1, collectionId, targetCollectionId),
+  ),
+  on(CollectionActions.mergeCollections, (state, { sourceCollectionId, targetCollectionId }) =>
+    countWrites(state, 1, sourceCollectionId, targetCollectionId),
+  ),
+  on(CollectionActions.mergeCollectionsSuccess, (state, { sourceCollectionId, result }) =>
+    countWrites(state, -1, sourceCollectionId, result.target.id),
+  ),
+  on(CollectionActions.mergeCollectionsFailure, (state, { sourceCollectionId, collectionId }) =>
+    countWrites(state, -1, sourceCollectionId, collectionId),
+  ),
 
   // Load all. A retry keeps the error until it settles, so the error panel stays where it
   // is and goes busy rather than flashing to the loading line and taking focus with it.
@@ -140,7 +198,6 @@ export const collectionReducer = createReducer(
     queryNotice: null,
     activeCollection: collection,
     pendingCardUpdates: {},
-    pendingRemovals: 0,
     confirmedCounts: {},
   })),
   on(CollectionActions.loadCollectionFailure, (state, { id, status }) => ({
@@ -255,7 +312,6 @@ export const collectionReducer = createReducer(
     const pageData = active.pageData;
     return {
       ...state,
-      pendingRemovals: (state.pendingRemovals ?? 0) + 1,
       activeCollection: {
         ...active,
         cards,
@@ -266,15 +322,6 @@ export const collectionReducer = createReducer(
       },
     };
   }),
-
-  on(
-    CollectionActions.removeCardSuccess,
-    CollectionActions.removeCardFailure,
-    (state, { collectionId }) =>
-      state.activeCollection?.id === collectionId && state.pendingRemovals
-        ? { ...state, pendingRemovals: state.pendingRemovals - 1 }
-        : state,
-  ),
 
   // Move — applied on success rather than optimistically: the server decides whether the
   // row emptied and left, or kept a remainder, and guessing wrong shows a phantom count.

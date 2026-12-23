@@ -1,3 +1,4 @@
+import { injectCollectionWrite } from '../store/collection/collection-write';
 import { CollectionQueryState, CollectionPageRequest } from './collection-query-state';
 import { storedAuth } from './auth-storage';
 import { CollectionUndoService } from './collection-undo.service';
@@ -54,6 +55,7 @@ export interface CollectionExportPresetLimits {
 
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {
+  private readonly trackWrite = injectCollectionWrite();
   private readonly queries = inject(CollectionQueryState);
   private readonly ownership = inject(CollectionOwnershipService);
   private readonly undo = inject(CollectionUndoService);
@@ -124,7 +126,7 @@ export class CollectionApiService {
         { observe: 'response' },
       ),
       undoLabel,
-    );
+    ).pipe(this.trackWrite(id));
   }
 
   /** The whole collection as a file in one format; the response's Content-Disposition names it. */

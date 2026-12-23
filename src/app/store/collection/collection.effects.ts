@@ -15,15 +15,19 @@ import {
   map,
   mergeMap,
   of,
+  scan,
+  shareReplay,
   subscribeOn,
   switchMap,
   take,
   takeWhile,
+  timer,
   tap,
   withLatestFrom,
 } from 'rxjs';
 import { AppState } from '..';
-import { CollectionActions } from './collection.actions';
+import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
+import { CollectionState } from './collection.reducer';
 import {
   selectActiveCollection,
   selectCollectionError,
@@ -34,6 +38,32 @@ import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
+
+const WRITE_WAIT_MS = 15_000;
+
+function writesFor(state: CollectionState, id: string) {
+  const total = (counts?: Record<string, number>) =>
+    (counts?.[id] ?? 0) + (counts?.[ALL_COLLECTIONS] ?? 0);
+  return { pending: total(state.pendingWrites), started: total(state.writeNumbers) };
+}
+
+interface WriteClock {
+  collection: CollectionState;
+  startedAt: Record<string, number>;
+}
+
+// Observe starts even before the first refresh. Only busy collections need a clock.
+function trackWrites(previous: WriteClock | undefined, collection: CollectionState): WriteClock {
+  const startedAt: Record<string, number> = {};
+  for (const id of Object.keys(collection.pendingWrites ?? {})) {
+    startedAt[id] =
+      // The reducer numbers every pending write at its start.
+      previous && previous.collection.writeNumbers?.[id] === collection.writeNumbers![id]
+        ? previous.startedAt[id]
+        : Date.now();
+  }
+  return { collection, startedAt };
+}
 
 /** The HTTP status of a failed load; 0 when the request never got a response. */
 const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
@@ -103,33 +133,35 @@ export class CollectionEffects {
   loadCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.loadCollection),
-      switchMap(({ id }) =>
-        this.api.getCollection(id).pipe(
-          map((collection) => CollectionActions.loadCollectionSuccess({ collection })),
+      withLatestFrom(this.store.select((state) => state.collection)),
+      switchMap(([{ id }, state]) => {
+        const before = writesFor(state, id);
+        return this.api.getCollection(id).pipe(
+          withLatestFrom(this.store.select((latest) => latest.collection)),
+          concatMap(([collection, latest]) => {
+            const success = CollectionActions.loadCollectionSuccess({ collection });
+            const after = writesFor(latest, id);
+            // A write pending now was pending at the start or has been numbered since; one
+            // that started and ended inside the read shows only in the number.
+            return before.pending > 0 || after.started > before.started
+              ? of(success, CollectionActions.refreshCollection({ id }))
+              : of(success);
+          }),
           catchError((err) =>
             of(CollectionActions.loadCollectionFailure({ id, status: statusOf(err) })),
           ),
-        ),
-      ),
+        );
+      }),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  private busy$(id: string) {
-    return this.store
-      .select(({ collection }) => {
-        if (collection.activeCollection?.id !== id) return null;
-        return (
-          !!collection.pendingRemovals ||
-          Object.keys(collection.pendingCardUpdates ?? {}).length > 0
-        );
-      })
-      .pipe(
-        distinctUntilChanged(),
-        // Pass the final null through so leaving also cancels a read already in flight.
-        takeWhile((busy) => busy !== null, true),
-      );
-  }
+  private readonly writeClock$ = this.store
+    .select((state) => state.collection)
+    .pipe(
+      scan<CollectionState, WriteClock, undefined>(trackWrites, undefined),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
 
   // Same fetch as loadCollection, but the reducer never blanks the current view.
   // Guarded so a resync for collection A that resolves after the user opened collection
@@ -137,15 +169,30 @@ export class CollectionEffects {
   refreshCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.refreshCollection),
-      withLatestFrom(this.store.select(selectActiveCollection)),
-      filter(([{ id }, active]) => active?.id === id),
+      withLatestFrom(this.writeClock$),
+      filter(([{ id }, clock]) => clock.collection.activeCollection?.id === id),
       switchMap(([{ id }]) =>
-        this.busy$(id).pipe(
+        this.writeClock$.pipe(
+          map(({ collection, startedAt }) => {
+            if (collection.activeCollection?.id !== id) return null;
+            const latest = Math.max(startedAt[id] ?? 0, startedAt[ALL_COLLECTIONS] ?? 0);
+            return { pending: writesFor(collection, id).pending, latest };
+          }),
+          // Each start or finish changes the count, even when two starts share a timestamp.
+          distinctUntilChanged(Object.is, (busy) => busy?.pending),
+          // Pass the final null through so leaving also cancels a read already in flight.
+          takeWhile((busy) => busy !== null, true),
           switchMap((busy, index) => {
-            if (busy !== false) return EMPTY;
+            if (!busy) return EMPTY;
             // A write's success or failure may itself dispatch a refresh. Let that action
             // replace the waiting refresh before resuming, so only one request goes out.
             const read = defer(() => this.api.getCollection(id));
+            // A filter change inherits the latest write's deadline. A count change
+            // cancels even a fallback read that has already started.
+            if (busy.pending) {
+              const remaining = busy.latest + WRITE_WAIT_MS - Date.now();
+              return remaining > 0 ? timer(remaining).pipe(switchMap(() => read)) : read;
+            }
             return index ? read.pipe(subscribeOn(asapScheduler)) : read;
           }),
           take(1),
@@ -311,7 +358,13 @@ export class CollectionEffects {
             }),
           ),
           catchError((err) =>
-            of(CollectionActions.moveCardFailure({ collectionId, error: describeHttpError(err) })),
+            of(
+              CollectionActions.moveCardFailure({
+                collectionId,
+                targetCollectionId: request.targetCollectionId,
+                error: describeHttpError(err),
+              }),
+            ),
           ),
         ),
       ),
@@ -340,7 +393,11 @@ export class CollectionEffects {
             ),
             catchError((err) =>
               of(
-                CollectionActions.moveCardsFailure({ collectionId, error: describeHttpError(err) }),
+                CollectionActions.moveCardsFailure({
+                  collectionId,
+                  targetCollectionId,
+                  error: describeHttpError(err),
+                }),
               ),
             ),
           ),
@@ -365,6 +422,7 @@ export class CollectionEffects {
             of(
               CollectionActions.mergeCollectionsFailure({
                 collectionId: targetCollectionId,
+                sourceCollectionId,
                 error: describeHttpError(err),
               }),
             ),
