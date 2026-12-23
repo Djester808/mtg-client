@@ -1,6 +1,7 @@
 import {
   test,
   expect,
+  fonts,
   openScreen,
   openRoute,
   resize,
@@ -45,6 +46,7 @@ for (const host of ['home', 'add', 'deck', 'forum']) {
               }
             : { id: 'deck', path: '/deck/' + deck.id, ready: '.tool-btn', signedIn: true },
       );
+    await fonts(page, 'dejavu');
     if (host === 'deck' || host === 'forum')
       await page.getByTitle('Grid controls and filters').click();
     if (host === 'add') await page.locator('.header-actions .add-btn').click();

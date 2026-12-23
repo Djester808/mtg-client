@@ -217,7 +217,7 @@
     }
     .text-chip {
       // Keep the hit square intact. Draw the border around the smaller fill.
-      --inset: max(1px, (var(--chip-h) - 2em) / 2);
+      --inset: max(1px, (var(--chip-h) - 2.25em) / 2);
       width: var(--chip-h);
       height: var(--chip-h);
       border-width: 0;
@@ -226,6 +226,10 @@
       font-size: calc(12px * var(--text-scale, 1));
       letter-spacing: normal;
       line-height: 1;
+      // At double text size the gap caps the 7+ disc at 42px.
+      &:last-child {
+        letter-spacing: -0.025em;
+      }
       &::before {
         content: none;
       }
