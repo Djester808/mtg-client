@@ -1,5 +1,6 @@
 // Three levels to src/ — this component sits at app/forum/forum-list/.
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as controls;
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/layers';
 @use '../../../styles/detail-page' as *;
@@ -106,16 +107,15 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
   margin-bottom: 28px;
-  padding: 10px 14px;
+  padding: 8px 10px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 12px;
 
   @include upto($bp-phone) {
     gap: 8px;
-    padding: 8px 10px;
     margin-bottom: 16px;
   }
 }
@@ -181,30 +181,19 @@
       margin: 0 4px 0 0;
     }
 
-    // Six touch-size pips fill the row on their own; the symbols already say "colour",
-    // so the caption goes rather than wrap the last pip onto a line of its own.
-    .ff-colors .ff-label {
+    // Keep the six pips together and the named formats within three rows at 320px.
+    // Both groups retain their accessible labels.
+    .ff-colors .ff-label,
+    .ff-formats .ff-label {
       display: none;
     }
 
-    .ff-chip {
-      min-height: 30px;
-      padding: 5px 10px;
-      font-size: calc(9px * var(--text-scale, 1));
+    .ff-formats {
+      gap: 4px;
     }
 
     .ff-sort-btn {
-      min-height: 30px;
-      padding: 5px 10px;
-    }
-
-    .ff-view-btn {
-      min-width: 38px;
-      min-height: 34px;
-    }
-
-    .ff-clear {
-      min-height: 34px;
+      padding: 5px 4px;
     }
   }
 }
@@ -250,9 +239,9 @@
 
 .ff-label {
   font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: normal;
   text-transform: uppercase;
   color: var(--text-dim);
   margin-right: 3px;
@@ -263,16 +252,26 @@
   @include filter-color-toggle;
 }
 
+.ff-sort-btn,
+.ff-clear {
+  min-height: var(--ctl-h);
+}
+
 .ff-chip {
-  padding: 4px 10px;
-  border-radius: 12px;
+  @include compact-filter-pill;
+  @include desktop-mouse {
+    @include compact-filter-pill(28px);
+  }
+
+  padding: 4px 8px;
+  border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-dim);
   font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: normal;
   text-transform: uppercase;
   cursor: pointer;
   transition: all 0.12s;
@@ -290,7 +289,9 @@
 }
 
 .ff-sort-group {
+  flex-wrap: wrap;
   display: flex;
+  justify-content: center;
   align-items: center;
   gap: 3px;
   background: rgba(255, 255, 255, 0.03);
@@ -306,9 +307,9 @@
   background: none;
   color: var(--text-dim);
   font-family: var(--font-display);
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: normal;
   text-transform: uppercase;
   cursor: pointer;
   transition: all 0.12s;
@@ -318,9 +319,15 @@
     color: var(--accent-text);
   }
   &.is-active {
-    background: rgba(184, 0, 224, 0.15);
-    color: rgba(184, 0, 224, 0.95);
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    @include controls.ctl-chosen-forced;
   }
+}
+
+.ff-colors,
+.ff-formats {
+  gap: 4px;
 }
 
 .ff-formats {
@@ -335,8 +342,8 @@
   border-radius: 10px;
   border: 1px solid rgba(184, 0, 224, 0.3);
   background: none;
-  color: rgba(184, 0, 224, 0.6);
-  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--text-dim);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   cursor: pointer;
   transition: all 0.12s;
   white-space: nowrap;
@@ -418,13 +425,13 @@
   position: absolute;
   top: 10px;
   left: 10px;
-  background: rgba(0, 0, 0, 0.7);
+  background: var(--scrim-80);
   border: 1px solid rgba(184, 0, 224, 0.4);
   color: var(--accent-text);
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   font-family: var(--font-display);
-  letter-spacing: 0.1em;
+  letter-spacing: normal;
   text-transform: uppercase;
   padding: 3px 8px;
   border-radius: 4px;
@@ -453,18 +460,22 @@
 
 .post-deck-name {
   @include header-name;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: calc(14px * var(--text-scale, 1));
   letter-spacing: normal;
   color: var(--text-primary);
 }
 
 .post-author {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-secondary);
   margin: 0;
 }
 
 .author-link {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: inherit;
   text-decoration: none;
   &:hover {
@@ -484,6 +495,7 @@
 }
 
 .post-meta {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -493,14 +505,15 @@
 }
 
 .post-meta-item {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 
   i {
-    font-size: calc(11px * var(--text-scale, 1));
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 }
 
@@ -516,8 +529,8 @@
 }
 
 .ff-view-btn {
-  width: 28px;
-  height: 28px;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -536,6 +549,7 @@
     color: var(--accent-text);
     border-color: rgba(184, 0, 224, 0.4);
     background: rgba(184, 0, 224, 0.08);
+    @include controls.ctl-chosen-forced;
   }
 
   &:not(.is-active):hover {
@@ -560,11 +574,11 @@
 .post-row {
   @include upto($bp-phone) {
     display: grid;
-    grid-template-columns: 84px 1fr;
+    grid-template-columns: min(84px, 18%) minmax(0, 1fr);
     align-items: start;
 
     .pr-cover {
-      width: 84px;
+      width: 100%;
       height: 100%;
       min-height: 90px;
       grid-row: 1 / span 2;
@@ -639,54 +653,44 @@
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 700;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 
-  // A phone row leaves the name ~150px next to the thumb and the format badge, so
-  // "Kodama of the West Tree — Tuned" ellipsized at "Kodama of the…" — every deck in the
-  // list starting with the same few words is a list you cannot read. Smaller type buys
-  // characters, and what still does not fit pans instead of being cut.
+  // Leave room beside the thumbnail, but let longer deck names wrap in full.
   @include upto($bp-phone) {
-    font-size: calc(11.5px * var(--text-scale, 1));
-    overflow-x: auto;
-    text-overflow: clip;
-    scrollbar-width: none;
-    touch-action: pan-x;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 }
 
 .pr-badge {
   position: static;
   flex-shrink: 0;
-  font-size: calc(9px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   padding: 2px 6px;
 }
 
 .pr-author {
+  flex-wrap: wrap;
+  align-content: flex-start;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-secondary);
   margin-top: 2px;
 }
 
-// The author name gives way before the badge does — the badge is a fixed short word.
+// Move the badge to the next line before breaking a long username.
 .pr-by {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+
+  .author-link {
+    position: relative;
+  }
 }
 
 .pr-desc {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   margin: 2px 0 0;
   white-space: nowrap;
@@ -711,8 +715,7 @@
   }
 }
 
-.publish-btn,
-.ff-menu-btn {
+.publish-btn {
   min-height: 44px;
   min-width: 44px;
   align-items: center;
@@ -724,4 +727,21 @@
   align-items: center;
   min-height: 44px;
   min-width: 44px;
+}
+
+// Not 44px in a list row: the deck name and description right above and below belong to the
+// row, which is one large link to the deck, and a taller box took their taps. A finger gets
+// 24px (WCAG 2.5.8), 2px up and the rest down over the badge gap; a mouse gets the text alone.
+.pr-by .author-link {
+  min-height: 0;
+  line-height: 1.5;
+  padding-block: 2px max(0px, calc(22px - 1.5em));
+  margin-block: -2px min(0px, calc(1.5em - 22px));
+
+  @include can-hover {
+    @media (pointer: fine) {
+      padding-block: 0;
+      margin-block: 0;
+    }
+  }
 }

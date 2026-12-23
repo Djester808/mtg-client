@@ -90,6 +90,13 @@ async function measure(button: Locator) {
         ]);
       }
     }
+    // The transparent hit area extends scrollHeight beyond the visible pill.
+    // Measure content alone, keeping the active dot and the original layout.
+    const hitArea = getComputedStyle(b).getPropertyValue('--pill-space')
+      ? b.animate({ inset: ['0px', '0px'] }, { pseudoElement: '::before', fill: 'both' })
+      : null;
+    const clipped = b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1;
+    hitArea?.cancel();
     return {
       fill: s.backgroundColor + ' ' + s.backgroundImage,
       edge: s.borderTopColor,
@@ -116,7 +123,7 @@ async function measure(button: Locator) {
       box: [x, y, width, height],
       group,
       scrollers,
-      clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1,
+      clipped,
       hovered: b.matches(':hover'),
       caret: caret
         ? new DOMMatrix(getComputedStyle(caret).transform).a < 0

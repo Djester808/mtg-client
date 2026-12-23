@@ -84,6 +84,10 @@ describe('UserAvatarComponent', () => {
       const ink = channels(style.color);
       const fill = channels(style.backgroundColor);
       const alpha = ink[3] ?? 1;
+      // An empty tint leaves the disc see-through, and the ratio below would read it as black.
+      expect(fill[3] ?? 1)
+        .withContext(username)
+        .toBe(1);
       const drawn = fill.map((v, i) => ink[i] * alpha + v * (1 - alpha));
       const [light, dark] = [luminance(drawn), luminance(fill)].sort((a, b) => b - a);
       expect((light + 0.05) / (dark + 0.05))

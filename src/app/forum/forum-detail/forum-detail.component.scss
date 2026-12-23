@@ -178,13 +178,13 @@ $fd-page-width: 1300px;
 
 .header-format {
   // On the deck's art: a dark plate so the label keeps its contrast, an accent edge.
-  background: var(--scrim-60);
+  background: var(--scrim-80);
   border: 1px solid var(--accent-40);
   color: var(--accent-text);
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   font-family: var(--font-display);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   padding: 3px 8px;
   border-radius: 4px;
@@ -399,16 +399,16 @@ $fd-page-width: 1300px;
 }
 
 .group-label {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 700;
   font-family: var(--font-display);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
 
 .group-count {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
@@ -636,11 +636,11 @@ $fd-page-width: 1300px;
   align-items: center;
   justify-content: center;
   min-width: 20px;
-  height: 18px;
+  min-height: 1.5em;
   padding: 0 5px;
   background: var(--accent-tint);
-  border-radius: 9px;
-  font-size: calc(11px * var(--text-scale, 1));
+  border-radius: 1em;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--accent-text);
   font-family: inherit;
   letter-spacing: 0;

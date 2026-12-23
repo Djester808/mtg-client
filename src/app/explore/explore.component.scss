@@ -20,7 +20,7 @@
     color: var(--text-secondary);
   }
   a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 }
 .explore-page,
@@ -41,6 +41,10 @@
     background: var(--bg-surface);
     color: var(--text-primary);
     min-width: 0;
+  }
+  input::placeholder {
+    color: var(--text-dim);
+    opacity: 1;
   }
   button {
     cursor: pointer;
@@ -63,7 +67,7 @@
   min-height: $tap-min;
 }
 .eyebrow {
-  color: var(--accent);
+  color: var(--accent-text);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: calc(12px * var(--text-scale, 1));
@@ -149,6 +153,17 @@
     flex: 1 1 160px;
   }
 }
+#card-filter-hint {
+  flex-basis: 100%;
+  color: var(--text-dim);
+}
+.explore-entry:has(.card-preview > span) {
+  flex-wrap: wrap;
+  .entry-info {
+    min-width: min(100%, 14ch);
+    overflow-wrap: normal;
+  }
+}
 .explore-entry {
   display: flex;
   gap: 16px;
@@ -171,6 +186,13 @@
   padding: 0 !important;
   flex-shrink: 0;
   width: 56px;
+  &:has(> span) {
+    width: min-content;
+  }
+  > span {
+    display: block;
+    padding-inline: 6px;
+  }
   overflow: hidden;
   img {
     display: block;
@@ -251,7 +273,7 @@
     flex-wrap: wrap;
   }
   .card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(12ch, 46%)), 1fr));
     .explore-entry {
       padding: 8px;
     }
