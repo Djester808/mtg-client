@@ -1,3 +1,4 @@
+@use '../../../styles/layers';
 @use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
 
@@ -151,4 +152,29 @@ app-stats-chart.added ::ng-deep .columns {
       justify-content: space-around;
     }
   }
+}
+
+.chart-strip {
+  position: sticky;
+  top: 0;
+  z-index: layers.local(3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--page-x-phone);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--accent-text);
+  color: var(--text-primary);
+  font-size: calc(13px * var(--text-scale, 1));
+  button:last-child {
+    @include ctl-button-variant(primary);
+  }
+  span {
+    flex: 1 1 15ch;
+    overflow-wrap: anywhere;
+  }
+}
+.chart-strip + section {
+  --mark-inset: calc(3 * var(--ctl-h) + 4em);
 }

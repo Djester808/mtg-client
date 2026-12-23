@@ -7,13 +7,13 @@
     @for (tile of tiles(); track tile.key) {
       <div
         class="set-tile"
+        [appMark]="tile"
+        [index]="$index"
         [class.tail]="tile.tail"
         [style.left.%]="tile.x"
         [style.top.%]="tile.y"
         [style.width.%]="tile.w"
         [style.height.%]="tile.h"
-        tabindex="0"
-        role="img"
         [attr.aria-label]="tile.name"
         (focus)="active.set(tile.key)"
         (blur)="active.set(null)"

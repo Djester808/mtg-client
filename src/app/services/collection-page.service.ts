@@ -10,6 +10,8 @@ export class CollectionPageService {
   private acceptedPage: CollectionDetailDto['pageData'];
   private id = '';
   private refresh: (() => void) | null = null;
+  /** Includes the debounce, when the old page still belongs to the previous selection. */
+  pending = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   constructor(private queries: CollectionQueryState) {}
   bind(id: string, refresh: () => void): void {
@@ -50,7 +52,10 @@ export class CollectionPageService {
     this.total = collection.pageData.total;
     if (this.acceptedPage !== collection.pageData) {
       this.acceptedPage = collection.pageData;
-      if (!this.timer) this.index = collection.pageData.page - 1;
+      if (!this.timer) {
+        this.pending = false;
+        this.index = collection.pageData.page - 1;
+      }
     }
     return collection.cards;
   }
@@ -60,6 +65,7 @@ export class CollectionPageService {
     this.schedule();
   }
   private schedule(): void {
+    this.pending = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;
@@ -69,6 +75,7 @@ export class CollectionPageService {
   destroy(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.pending = false;
     this.refresh = null;
     this.queries.reset();
   }

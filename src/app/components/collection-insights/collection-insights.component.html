@@ -1,3 +1,20 @@
+@if (labels()) {
+  <div class="chart-strip" role="status">
+    <span
+      ><strong>{{ labels() }}</strong> &middot;
+      @if (count() != null) {
+        {{ count() | number }} {{ count() === 1 ? 'card' : 'cards' }}
+        @if (rows() !== count()) {
+          in {{ rows() | number }} {{ rows() === 1 ? 'row' : 'rows' }}
+        }
+      } @else {
+        Updating&hellip;
+      }
+    </span>
+    <button type="button" (click)="clear()">Clear</button>
+    <button type="button" (click)="showCards.emit()">Show cards</button>
+  </div>
+}
 <section class="collection-insights" [class.compact]="compact" aria-label="Collection insights">
   @if (empty) {
     <p class="summary" role="status">
@@ -46,8 +63,21 @@
           @if (card.sections.length > 1) {
             <h4>{{ section.title }}</h4>
           }
+          @if (lookup()?.title === section.title) {
+            <div class="lookup" role="status">
+              {{ lookup()?.message }}
+              @if (lookup()?.retry; as retry) {
+                <button type="button" (click)="retry()">Retry</button>
+              }
+            </div>
+          }
           @if (section.slices) {
-            <app-pie-chart [slices]="section.slices" unit="cards" />
+            <app-pie-chart
+              [appChart]="section"
+              [actions]="actions()"
+              [slices]="section.slices"
+              unit="cards"
+            />
           } @else if (!section.points.length) {
             <p>
               @switch (section.title) {
@@ -66,15 +96,27 @@
               }
             </p>
           } @else if (section.title === 'Sets') {
-            <app-set-tiles [section]="section" [copies]="copies" />
+            <app-set-tiles
+              [appChart]="section"
+              [actions]="actions()"
+              [section]="section"
+              [copies]="copies"
+            />
           } @else if (section.title === 'Rarity' || section.title === 'Finish') {
-            <app-split-bar [section]="section" [copies]="copies" />
+            <app-split-bar
+              [appChart]="section"
+              [actions]="actions()"
+              [section]="section"
+              [copies]="copies"
+            />
           } @else if (section.title === 'Most valuable') {
-            <app-top-cards [section]="section" />
+            <app-top-cards [appChart]="section" [actions]="actions()" [section]="section" />
           } @else if (section.title === 'Movers since added') {
-            <app-movers-list [section]="section" />
+            <app-movers-list [appChart]="section" [actions]="actions()" [section]="section" />
           } @else {
             <app-stats-chart
+              [appChart]="section"
+              [actions]="actions()"
               [class.added]="section.title === 'Cards added'"
               [data]="section.points"
               [copies]="copies"

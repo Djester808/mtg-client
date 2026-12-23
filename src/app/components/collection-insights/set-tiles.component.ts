@@ -1,3 +1,4 @@
+import { ChartMarkDirective } from '../collection-insights/chart-actions';
 import { openMark } from '../stats-chart/chart-mark';
 import {
   AfterViewInit,
@@ -59,7 +60,7 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
 @Component({
   selector: 'app-set-tiles',
   standalone: true,
-  imports: [SetIconComponent, StatsChartComponent, TileCaptionDirective],
+  imports: [ChartMarkDirective, SetIconComponent, StatsChartComponent, TileCaptionDirective],
   templateUrl: './set-tiles.component.html',
   styleUrls: ['./set-tiles.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

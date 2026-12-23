@@ -3,6 +3,10 @@
     @for (s of rows; track s.label) {
       @if (s.value > 0) {
         <circle
+          [appMark]="s"
+          [index]="$index"
+          [proxy]="true"
+          [passive]="true"
           cx="90"
           cy="90"
           r="64"
@@ -29,8 +33,8 @@
   @for (s of rows; track s.label) {
     <div
       class="pc-legend-row"
-      role="img"
-      tabindex="0"
+      [appMark]="s"
+      [index]="$index"
       [attr.aria-label]="s.name"
       [class.current]="active() === s.label"
       (focus)="active.set(s.label)"

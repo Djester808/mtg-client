@@ -260,7 +260,7 @@ export class CardGridFilterService {
       // A printing with no rarity recorded never matches a rarity filter — it is
       // unknown, not common.
       (s.rarities.size === 0 || s.rarities.has(d?.rarity ?? '')) &&
-      matchesCmc(d?.manaValue ?? 0, s.cmc)
+      (s.cmc === null || (!!d && matchesCmc(d.manaValue, s.cmc)))
     );
   }
 

@@ -1,3 +1,5 @@
+import { ChartGroupDirective, ChartActions, chartLabels, clearCharts } from './chart-actions';
+import { input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -62,6 +64,7 @@ function tiles(charts: InsightChart[]) {
   selector: 'app-collection-insights',
   standalone: true,
   imports: [
+    ChartGroupDirective,
     CommonModule,
     CollectionValueChartComponent,
     StatsChartComponent,
@@ -76,6 +79,20 @@ function tiles(charts: InsightChart[]) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionInsightsComponent implements OnChanges {
+  readonly actions = input<ChartActions>();
+  readonly count = input<number>();
+  readonly rows = input<number>();
+  readonly lookup = input<{ title: string; message: string; retry?: () => void }>();
+  readonly showCards = output<void>();
+  readonly labels = computed(() => {
+    const a = this.actions();
+    return a && chartLabels(a.filters);
+  });
+  clear() {
+    const a = this.actions()!;
+    clearCharts(a.filters);
+    a.changed();
+  }
   @Input() summary: CollectionInsight[] | null = null;
   @Input() copies?: number;
   @Input() collectionId: string | null = null;

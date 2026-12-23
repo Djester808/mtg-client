@@ -231,7 +231,7 @@ test('desktop cards align, use the available height and keep hover text off head
     '.pc-legend-row',
     '.sc-bar-row',
     '.sc-vbar-col',
-    'app-movers-list [role=img]',
+    'app-movers-list .mover',
   ]) {
     const mark = panel.locator(selector).first();
     await mark.focus();
@@ -639,22 +639,23 @@ test('the newest hover or focus owns the only chart tooltip', async ({ page }) =
   const blue = 'Blue, 9,999, >99%';
   const common = 'Common, 9,994, >99%';
   const black = 'Black, 0, 0%';
-  await panel.locator('app-movers-list [role=img]').first().hover();
+  await panel.locator('app-movers-list .mover').first().hover();
   await expect(tooltip).toHaveText([spaced + ', +$28.40, 2 copies']);
-  const loss = panel.locator('app-movers-list [role=img]').last();
+  const loss = panel.locator('app-movers-list .mover').last();
   await loss.hover();
   const label = 'Dockside Extortionist, −$17.80, 1 copy';
   await expect(loss).toHaveAccessibleName(label);
   await expect(tooltip).toHaveText([label]);
   await panel
-    .getByRole('img', { name: blue })
+    .getByRole('button', { name: blue })
     .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
   await expect(tooltip).toHaveText([blue]);
   await panel
-    .getByRole('img', { name: common })
+    .locator('.stack')
+    .getByRole('button', { name: common })
     .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
   await expect(tooltip).toHaveText([common]);
-  await panel.getByRole('img', { name: black }).hover();
+  await panel.getByRole('button', { name: black }).hover();
   await expect(tooltip).toHaveText([black]);
 });
 
@@ -668,7 +669,7 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   // tooltip, as the newest hover. Hover against focus has its own test above.
   await page.mouse.move(0, 0);
   const panel = page.locator(scope);
-  const blue = panel.getByRole('img', { name: 'Blue, 9,999, >99%' });
+  const blue = panel.getByRole('button', { name: 'Blue, 9,999, >99%' });
   await expect(blue.locator('.pc-pct')).toHaveText('100%');
   await expect(panel.locator('.pc-total')).toHaveText('10K');
   await expect(panel.locator('.pc-legend-row')).toHaveCount(7);
@@ -692,7 +693,7 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
       await expect(mark).toHaveCSS('background-color', ink);
     }
   }
-  for (const selector of ['.stack [role=img]', '.key i']) {
+  for (const selector of ['.stack > div', '.key i']) {
     await expect(panel.locator(selector).first()).toHaveCSS('background-color', ink);
   }
   await expect(panel.locator('.set-tile').first()).toHaveCSS('border-color', ink);
@@ -712,10 +713,10 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   await page.waitForLoadState('networkidle');
   await settleLayout(page);
   await expect(blue).toBeFocused();
-  await expect(panel.getByRole('img', { name: 'Creature, 9,999, >99%' })).toHaveCount(1);
-  await expect(panel.getByRole('img', { name: 'Instant, 1, <1%' })).toHaveCount(1);
-  await page.keyboard.press('Tab');
-  await expect(panel.getByRole('img', { name: 'Black, 0, 0%' })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'Creature, 9,999, >99%' })).toHaveCount(1);
+  await expect(panel.getByRole('button', { name: 'Instant, 1, <1%' })).toHaveCount(1);
+  await page.keyboard.press('ArrowRight');
+  await expect(panel.getByRole('button', { name: 'Black, 0, 0%' })).toBeFocused();
 });
 
 const names: Record<string, string> = {
@@ -868,7 +869,7 @@ test('set areas and split bars retain their values at narrow widths and enlarged
   await panel.getByRole('button', { name: /Show all charts/ }).click();
   await page.mouse.move(0, 0);
   const tiles = panel.locator('.set-tile:visible');
-  const segments = panel.locator('.stack [role=img]');
+  const segments = panel.locator('.stack > div');
   await expect(tiles).toHaveCount(5);
   await expect(tiles.first()).toHaveAccessibleName('Modern Horizons 3, 150, 30%');
   await expect(tiles.last()).toHaveAccessibleName('19 other sets, 100, 20%');
@@ -891,7 +892,7 @@ test('set areas and split bars retain their values at narrow widths and enlarged
       rarity
         .locator(selector)
         .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
-    const fills = await colors('.stack [role=img]');
+    const fills = await colors('.stack > div');
     expect(new Set(fills).size).toBe(7);
     expect(fills.slice(4)).toEqual([
       'rgb(141, 91, 191)',
@@ -969,7 +970,13 @@ test('set areas and split bars retain their values at narrow widths and enlarged
           Math.abs(box.x + box.width / 2 - rect.x - rect.width / 2),
           where,
         ).toBeLessThanOrEqual(box.width);
-        await expect(mark).not.toHaveCSS('cursor', 'pointer');
+        if (name === '19 other sets, 100, 20%') {
+          await expect(mark).toHaveRole('img');
+          await expect(mark).not.toHaveCSS('cursor', 'pointer');
+        } else {
+          await expect(mark).toHaveRole('button');
+          await expect(mark).toHaveCSS('cursor', 'pointer');
+        }
         await page.keyboard.press('Escape');
         await expect(panel.getByRole('tooltip')).toHaveCount(0);
       }
@@ -1431,4 +1438,78 @@ test('hidden money has one full-width action and no price or history until resto
   ).toHaveCount(3);
   await expect(panel.locator('.recorded-value')).toHaveText('$2,063.32');
   expect(calls).toBe(1);
+});
+
+test('filter from last breakdown and show matching cards', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('collection.insights.showAll', 'true'));
+  await open(page);
+  await page.route('**/api/collections/*/query', async (route) => {
+    const body = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        ...binder,
+        pageData: {
+          ...binder.pageData,
+          valuation: { copies: 500, value: 2063.32, priced: 500 },
+          insights: sections(12, 500),
+          total: body.finish === 'etched' ? 1 : 500,
+          matchingCopies: body.finish === 'etched' ? 1 : 500,
+        },
+      },
+    });
+  });
+  await fonts(page, 'dejavu');
+  const expand = page.getByRole('button', { name: /Show all charts/ });
+  if (await expand.isVisible()) await expand.click();
+  const segment = page.locator('app-split-bar').last().locator('.key span').last();
+  await segment.click();
+  const strip = page.locator('.chart-strip');
+  await expect(strip).toBeInViewport({ ratio: 0.98, timeout: 3000 });
+  await expect(strip).toContainText('Etched \u00b7 1 card');
+  await expect(page.getByRole('button', { name: 'Remove Finish: Etched' })).toHaveCount(1);
+  await expect(segment).toBeFocused();
+  await expect(segment).toHaveAttribute('aria-pressed', 'true');
+  await expect(segment).toHaveCSS('outline-style', 'solid');
+  for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+    await resize(page, { width, height: width < 768 ? 667 : 800 });
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      await settleLayout(page);
+      if (await expand.isVisible()) await expand.click();
+      await segment.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await expect(strip).toBeInViewport({ ratio: 0.98 });
+      const where = width + ' at ' + scale;
+      await noHorizontalScroll(page, where);
+      await noCutText(page, '.chart-strip', { where });
+      await noOverlappingText(page, '.chart-strip', { where });
+      const box = (await strip.boundingBox())!;
+      const shell = (await page.locator('.detail-shell').boundingBox())!;
+      expect(Math.abs(box.y - shell.y), where).toBeLessThanOrEqual(1);
+      expect(box.y + box.height).toBeLessThanOrEqual((await segment.boundingBox())!.y);
+      expect(await strip.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      const finish = page.locator('app-split-bar').last();
+      const regular = finish.locator('.stack > div').first();
+      await segment.focus();
+      await page.keyboard.press('ArrowLeft');
+      await expect(regular).toBeFocused();
+      await expect(finish.locator('[tabindex="0"]')).toHaveCount(1);
+      expect((await regular.boundingBox())!.y, where).toBeGreaterThanOrEqual(box.y + box.height);
+      await expect(regular).toHaveCSS('opacity', '0.4');
+      await expect(segment).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await page.mouse.move(0, 0);
+      await noClippedControls(page, '.chart-strip', { where });
+      for (const button of await strip.getByRole('button').all())
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(
+          ctlHeight(info.project.use.hasTouch, width),
+        );
+      if (scale === 1 && [375, 1280].includes(width))
+        await page.screenshot({
+          path: 'node_modules/.cache/strip-' + info.project.name + '-' + width + '.png',
+        });
+    }
+  }
+  await strip.getByText('Show cards').click();
+  await expect(page.locator('.grid-area')).toBeFocused();
 });

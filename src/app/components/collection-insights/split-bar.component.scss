@@ -59,3 +59,13 @@
     outline-offset: 1px;
   }
 }
+
+.key .chart-action {
+  padding-inline: 4px;
+  border-radius: var(--ctl-radius);
+  min-height: var(--ctl-h);
+}
+
+:host:has(.key :focus) .stack [role='tooltip'] {
+  inset-block: auto 100%;
+}

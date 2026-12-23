@@ -1,8 +1,8 @@
 @for (point of section().points; track point.oracleId || point.label) {
   <div
     class="mover"
-    tabindex="0"
-    role="img"
+    [appMark]="point"
+    [index]="$index"
     [attr.aria-label]="point.name"
     (focus)="current.set(point)"
     (blur)="current.set(null)"

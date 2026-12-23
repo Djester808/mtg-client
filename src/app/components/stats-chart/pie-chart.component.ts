@@ -1,3 +1,4 @@
+import { ChartMarkDirective } from '../collection-insights/chart-actions';
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { openMark, markText, shortCount } from './chart-mark';
 
@@ -28,6 +29,7 @@ function arcs(slices: PieSlice[], total: number) {
 @Component({
   selector: 'app-pie-chart',
   standalone: true,
+  imports: [ChartMarkDirective],
   templateUrl: './pie-chart.component.html',
   styleUrls: ['./pie-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

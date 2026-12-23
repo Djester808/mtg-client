@@ -1,0 +1,209 @@
+import {
+  Directive,
+  HostBinding,
+  HostListener,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { CardFilters } from '../../models/card-filters';
+import { CARD_FINISHES } from '../../models/card-finishes';
+import { InsightChart, InsightPoint } from '../../services/collection-insights.service';
+import { COLOR_CHIPS } from '../filter-chips/filter-chip-sets';
+
+export interface ChartActions {
+  filters: CardFilters;
+  changed: () => void;
+  lookup: (point: InsightPoint, button: HTMLElement, title: string) => void;
+}
+
+export function chartLabels(f: CardFilters) {
+  const values = [
+    ...COLOR_CHIPS.filter((c) => f.colors.has(c.code)).map((c) => c.title),
+    ...f.types,
+    ...f.rarities,
+    f.cmc && 'Mana value ' + f.cmc,
+    f.set?.toUpperCase(),
+    CARD_FINISHES.find((c) => c.value === f.finish)?.label,
+  ].filter(Boolean);
+  return values.length > 2 ? values.length + ' filters' : values.join(' \u00b7 ');
+}
+
+function clearColors(f: CardFilters) {
+  f.colors.forEach((c) => f.toggleColor(c));
+  f.colorMode = 'includes';
+}
+
+export function clearCharts(f: CardFilters) {
+  clearColors(f);
+  f.types.clear();
+  f.rarities.clear();
+  f.cmc = f.set = null;
+  f.finish = '';
+}
+
+function choice(
+  f: CardFilters,
+  section: InsightChart,
+  mark: InsightPoint & { setCode?: string; tail?: boolean },
+) {
+  const { label } = mark;
+  if (label === 'Unknown' || mark.tail || (label === 'Other' && section.tailLabels)) return;
+  const key = label.toLowerCase();
+  switch (section.title) {
+    case 'Colors': {
+      const code = COLOR_CHIPS.find((c) => c.title === label)?.code;
+      if (!code) return;
+      const active = f.colors.has(code);
+      return {
+        active,
+        select: () => {
+          const clear = active && f.colors.size === 1 && f.colorMode === 'exactly';
+          clearColors(f);
+          if (!clear) {
+            f.colorMode = 'exactly';
+            f.toggleColor(code);
+          }
+        },
+      };
+    }
+    case 'Types':
+    case 'Rarity': {
+      const types = section.title === 'Types';
+      const value = types ? label : key;
+      const values = types ? f.types : f.rarities;
+      const active = values.has(value);
+      return {
+        active,
+        select: () => {
+          const clear = active && values.size === 1;
+          values.clear();
+          if (!clear) values.add(value);
+        },
+      };
+    }
+    case 'Mana curve':
+      return { active: f.cmc === label, select: () => f.toggleCmc(label) };
+    case 'Finish': {
+      const finish = CARD_FINISHES.find((c) => c.label === label)!.value;
+      return {
+        active: f.finish === finish,
+        select: () => (f.finish = f.finish === finish ? '' : finish),
+      };
+    }
+    case 'Sets': {
+      const code = mark.setCode?.toLowerCase();
+      if (code)
+        return { active: f.set === code, select: () => f.selectSet(f.set === code ? null : code) };
+    }
+  }
+  return undefined;
+}
+
+@Directive({ selector: '[appChart]', standalone: true })
+export class ChartGroupDirective {
+  readonly section = input.required<InsightChart>({ alias: 'appChart' });
+  readonly actions = input<ChartActions>();
+  readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  readonly current = signal(0);
+}
+
+// The shared tablist selects on movement. Here arrows only preview a mark.
+@Directive({
+  selector: '[appMark]',
+  standalone: true,
+})
+export class ChartMarkDirective {
+  readonly group = inject(ChartGroupDirective, { optional: true });
+  readonly point = input.required<InsightPoint>({ alias: 'appMark' });
+  readonly index = input.required<number>();
+  // Passive elements (extra legend, artwork) have no standalone keyboard behaviour outside collection Insights.
+  readonly passive = input(false);
+  // SVG arcs share the accessible legend button.
+  readonly proxy = input(false);
+  readonly button = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  readonly actions = computed(() => this.group?.actions());
+  readonly selected = computed(() => {
+    const a = this.actions();
+    return a && choice(a.filters, this.group!.section(), this.point());
+  });
+  readonly enabled = computed(
+    () =>
+      !!(
+        this.selected() ||
+        (this.actions() && this.group!.section().money && this.point().oracleId)
+      ),
+  );
+  readonly role = computed(() =>
+    this.enabled() && !this.proxy() ? 'button' : this.passive() ? null : 'img',
+  );
+
+  readonly tab = computed(() => {
+    if (!this.actions()) return this.passive() ? null : 0;
+    if (this.proxy() || !this.role()) return null;
+    if (this.passive() && !this.group!.section().money) return -1;
+    return this.index() === this.group!.current() ? 0 : -1;
+  });
+  @HostBinding('attr.role') get markRole() {
+    return this.role();
+  }
+  @HostBinding('attr.tabindex') get tabIndex() {
+    return this.tab();
+  }
+  @HostBinding('attr.aria-pressed') get state() {
+    return this.proxy() ? null : this.selected()?.active;
+  }
+  @HostBinding('class.chart-selected') get highlighted() {
+    return this.selected()?.active;
+  }
+  @HostBinding('class.chart-action') get interactive() {
+    return this.enabled();
+  }
+
+  @HostListener('focus') focus() {
+    if (this.actions() && this.role()) this.group!.current.set(this.index());
+  }
+  @HostListener('click') activate() {
+    if (!this.actions()) return;
+    if (this.proxy()) {
+      const legend = this.group!.host.querySelectorAll<HTMLElement>('.pc-legend-row')[this.index()];
+      legend.focus({ preventScroll: true });
+      legend.click();
+      return;
+    }
+    if (!this.enabled()) {
+      if (this.passive() && !this.group!.section().money)
+        this.group!.host.querySelectorAll<HTMLElement>('.stack [tabindex]')[this.index()]?.focus({
+          preventScroll: true,
+        });
+      else this.button.focus({ preventScroll: true });
+      return;
+    }
+    this.button.focus({ preventScroll: true });
+    const pick = this.selected();
+    if (pick) {
+      pick.select();
+      this.actions()!.changed();
+    } else this.actions()!.lookup(this.point(), this.button, this.group!.section().title);
+  }
+  @HostListener('keydown', ['$event']) key(event: KeyboardEvent) {
+    if (!this.actions()) return;
+    if (this.enabled() && ['Enter', ' '].includes(event.key)) {
+      event.preventDefault();
+      this.activate();
+      return;
+    }
+    const step = (
+      { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 } as Record<string, number>
+    )[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const marks = Array.from(
+      this.group!.host.querySelectorAll<HTMLElement>('[tabindex]:not([inert] *):not(.key *)'),
+    );
+    const i = this.index();
+    marks[(i + step + marks.length) % marks.length]?.focus();
+  }
+}

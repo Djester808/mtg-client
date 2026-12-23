@@ -1,3 +1,4 @@
+import { ChartMarkDirective } from '../collection-insights/chart-actions';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -34,7 +35,7 @@ const UPRIGHT_MAX = 2;
 @Component({
   selector: 'app-stats-chart',
   standalone: true,
-  imports: [CommonModule, PieChartComponent, SetIconComponent],
+  imports: [ChartMarkDirective, CommonModule, PieChartComponent, SetIconComponent],
   templateUrl: './stats-chart.component.html',
   styleUrls: ['./stats-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

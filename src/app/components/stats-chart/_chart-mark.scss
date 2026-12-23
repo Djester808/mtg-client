@@ -1,5 +1,42 @@
 @use '../../../styles/layers';
 @mixin chart-mark {
+  .chart-action {
+    cursor: pointer;
+  }
+  [tabindex] {
+    scroll-margin-top: var(--mark-inset, 0);
+  }
+  .chart-selected:not(circle) {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -2px;
+    @media (forced-colors: active) {
+      outline: 3px solid Highlight !important;
+    }
+  }
+  :host:has(.chart-selected) {
+    .chart-action:not(.chart-selected) {
+      &.set-tile {
+        background: var(--bg-raised);
+      }
+      &.pc-legend-row :is(.pc-dot, .pc-ms),
+      :is(.sc-fill, .sc-vbar-fill),
+      & > i,
+      &:empty {
+        opacity: 0.4;
+      }
+    }
+    circle:not(.chart-selected) {
+      opacity: 0.4;
+    }
+    circle.chart-selected {
+      stroke-width: 30;
+    }
+  }
+  .chart-action:focus-visible:not(.chart-selected) {
+    outline: 2px dashed var(--text-primary);
+    outline-offset: -2px;
+  }
+
   [tabindex='0']:focus-visible {
     outline: 2px solid var(--accent-text);
     outline-offset: -2px;

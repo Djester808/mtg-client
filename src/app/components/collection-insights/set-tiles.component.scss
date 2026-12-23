@@ -39,6 +39,8 @@
   }
 }
 .caption {
+  // The icon stays measurable even when hidden. Keep its width out of the button's scroll area.
+  contain: paint;
   position: absolute;
   inset: 6px 4px;
   pointer-events: none;
