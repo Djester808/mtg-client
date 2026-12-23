@@ -1,0 +1,33 @@
+export const views = {
+  bars: { name: 'Bars', icon: 'bi-bar-chart-fill bar-sideways', deck: 'Horizontal bars' },
+  columns: { name: 'Columns', icon: 'bi-bar-chart-fill', deck: 'Vertical bars' },
+  donut: { name: 'Donut', icon: 'bi-pie-chart-fill', deck: 'Pie chart' },
+  tiles: { name: 'Tiles', icon: 'bi-grid-fill' },
+  splitBar: { name: 'Split bar', icon: 'bi-distribute-horizontal' },
+  art: { name: 'Art', icon: 'bi-image' },
+  gainsAndLosses: { name: 'Gains and losses', icon: 'bi-arrow-down-up' },
+  table: { name: 'Table', icon: 'bi-table' },
+};
+export type View = keyof typeof views;
+export const sections = {
+  colors: ['Colors', 'donut', 'bars', 'table'],
+  manaCurve: ['Mana curve', 'columns', 'table'],
+  cardsAdded: ['Cards added', 'columns', 'table'],
+  types: ['Types', 'bars', 'table'],
+  sets: ['Sets', 'tiles', 'bars', 'table'],
+  rarityAndFinish: ['Rarity and finish', 'splitBar', 'bars', 'table'],
+  mostValuable: ['Most valuable', 'art', 'bars', 'table'],
+  movers: ['Movers since added', 'gainsAndLosses', 'table'],
+} as const;
+export type Section = keyof typeof sections;
+const keys = Object.keys(sections) as Section[];
+export function sectionKey(title: string) {
+  return keys.find((k) => sections[k][0] === title) ?? 'rarityAndFinish';
+}
+export function validViews(raw: unknown) {
+  if (!raw || typeof raw !== 'object') return;
+  const entries = Object.entries(raw).filter(([key, value]) =>
+    keys.some((k) => k === key && sections[k].some((view, i) => i > 0 && view === value)),
+  );
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}

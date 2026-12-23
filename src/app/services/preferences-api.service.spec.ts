@@ -41,6 +41,57 @@ describe('Account display preferences', () => {
     service = TestBed.inject(PreferencesApiService);
     http = TestBed.inject(HttpTestingController);
   });
+
+  it('merges queued sections with the first read and keeps the last choice across failed writes', () => {
+    let loaded: UserPreferences | undefined;
+    service.load().subscribe((p) => (loaded = p));
+    const save = (colors: string) => service.save({ insightViews: { colors } });
+    save('table');
+    service.save({ insightViews: { types: 'table' } });
+    save('donut');
+    request('GET').flush({ insightViews: { sets: 'bars', colors: 'bars' } });
+    const insightViews = { sets: 'bars', colors: 'donut', types: 'table' };
+    expect(loaded).toEqual({ insightViews });
+    // What an account's screen draws: the views read from the server with the queued choices.
+    expect(service.insightViews).toEqual(insightViews);
+    put({ insightViews: { sets: 'bars', colors: 'table' } });
+    put({ insightViews: { ...insightViews, colors: 'table' } });
+    const last = request('PUT');
+    expect(last.request.body).toEqual({ insightViews });
+    last.error(new ProgressEvent('error'));
+    expect(read({ insightViews: { sets: 'bars', types: 'table', colors: 'table' } })).toEqual({
+      insightViews,
+    });
+    service.save({ deckLayout: 'list' });
+    put({ deckLayout: 'list', insightViews });
+  });
+  it("lets another device's later choice win once this one is saved", () => {
+    service.save({ insightViews: { types: 'table' } });
+    request('GET').flush({});
+    put({ insightViews: { types: 'table' } });
+    expect(read({ insightViews: { types: 'bars' } })).toEqual({
+      insightViews: { types: 'bars' },
+    });
+  });
+  it('merges guest sections with stored views', () => {
+    clearAuth();
+    localStorage.setItem(
+      'pref.guest.display',
+      JSON.stringify({ insightViews: { colors: 'bars' } }),
+    );
+    service.save({ insightViews: { sets: 'table' } });
+    expect(JSON.parse(localStorage.getItem('pref.guest.display')!)).toEqual({
+      insightViews: { colors: 'bars', sets: 'table' },
+    });
+    localStorage.removeItem('pref.guest.display');
+  });
+  it('retries the choice with the next save when the initial read failed', () => {
+    service.save({ insightViews: { types: 'table' } });
+    request('GET').error(new ProgressEvent('offline'));
+    service.save({ collectionZoom: 1 });
+    request('GET').flush({ insightViews: { sets: 'bars' } });
+    put({ collectionZoom: 1, insightViews: { sets: 'bars', types: 'table' } });
+  });
   afterEach(() => {
     reset();
     http.verify();

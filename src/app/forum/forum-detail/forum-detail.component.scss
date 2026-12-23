@@ -62,6 +62,11 @@
 }
 
 .detail-content {
+  // The covering filter dialog must clear the navbar outside this stacking context.
+  &:has(app-card-grid-filters.cgf-covering) {
+    z-index: layers.$z-dialog;
+  }
+
   position: relative;
   z-index: layers.local(1);
 }
@@ -300,6 +305,11 @@ $fd-page-width: 1300px;
   border: 1px solid var(--border-dim);
   border-radius: 12px;
   padding: 16px 18px;
+}
+
+// Projected labels can wrap above their controls inside the symmetric Close gutters.
+app-card-grid-filters.cgf-covering .cgf-group {
+  flex-wrap: wrap;
 }
 
 .detail-body {

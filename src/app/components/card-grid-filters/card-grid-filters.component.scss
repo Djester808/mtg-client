@@ -1,5 +1,6 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/layers';
+@use '../../../styles/dialog';
 @use '../../../styles/controls' as *;
 @use '../../../styles/filter-bar' as *;
 @use '../../../styles/detail-page' as *;
@@ -734,6 +735,14 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
 // Keep the narrow menu's stretched facet band while the bar stops querying.
 :host(.cgf-covering) {
   container-type: normal;
+  z-index: layers.$z-dialog;
+
+  .cgf-scrim {
+    @include dialog.dialog-scrim;
+    position: fixed;
+    inset: 0;
+    z-index: layers.$z-filter-bar;
+  }
 
   .cgf-facets {
     align-self: stretch;
@@ -775,8 +784,6 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
 }
 
 :host-context([data-large-text]) .cgf-clusters.shared-deck[aria-modal] {
-  padding-left: 8px;
-
   .cgf-zoom {
     flex-wrap: wrap;
   }

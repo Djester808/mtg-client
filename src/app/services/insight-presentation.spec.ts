@@ -158,9 +158,48 @@ describe('Insights presentation', () => {
     expect(types[0].label).toBe('Land');
   });
 
+  it('retains only server pairs including views awaiting a renderer', () => {
+    const insightViews = {
+      colors: 'bars',
+      manaCurve: 'columns',
+      cardsAdded: 'table',
+      types: 'bars',
+      sets: 'tiles',
+      rarityAndFinish: 'splitBar',
+      mostValuable: 'art',
+      movers: 'gainsAndLosses',
+    };
+    expect(
+      validPreferences({ insightViews: { ...insightViews, Types: 'bars', unknown: 'table' } }),
+    ).toEqual({ insightViews });
+    expect(
+      validPreferences({
+        insightViews: {
+          colors: 'art',
+          types: 'columns',
+          manaCurve: 'donut',
+          cardsAdded: 'bars',
+          sets: 'splitBar',
+          rarityAndFinish: 'tiles',
+          mostValuable: 'columns',
+          movers: 'bars',
+        },
+      }),
+    ).toEqual({});
+  });
   it('keeps saved chart views through validation on a replacement PUT', () => {
-    const insightViews = { Colors: 'donut', Types: 'bars' };
-    expect(validPreferences({ insightViews })).toEqual({ insightViews });
+    const insightViews = { colors: 'donut', types: 'bars', sets: 'bars' };
+    expect(
+      validPreferences({
+        insightViews: {
+          ...insightViews,
+          Colors: 'table',
+          manaCurve: 'bars',
+          movers: 'Table',
+          constructor: 'table',
+        },
+      }),
+    ).toEqual({ insightViews });
   });
 
   it('uses a singular article for one card and the past tense for a date alone', () => {

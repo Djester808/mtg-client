@@ -1,3 +1,7 @@
+import { sectionKey, sections } from '../../services/chart-views';
+import { PreferencesApiService } from '../../services/preferences-api.service';
+import { ViewMenuComponent } from './view-menu.component';
+import { InsightTableComponent } from './insight-table.component';
 import {
   ChartGroupDirective,
   ChartActions,
@@ -61,6 +65,7 @@ function tiles(charts: InsightChart[]) {
             ? 'Highlights'
             : 'Breakdown';
       return {
+        key: sectionKey(c.title),
         heading,
         title: pair ? 'Rarity and finish' : c.title,
         sections: pair ? [c, finish] : [c],
@@ -74,6 +79,8 @@ function tiles(charts: InsightChart[]) {
   imports: [
     ChartGroupDirective,
     CommonModule,
+    ViewMenuComponent,
+    InsightTableComponent,
     CollectionValueChartComponent,
     StatsChartComponent,
     PieChartComponent,
@@ -87,6 +94,14 @@ function tiles(charts: InsightChart[]) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionInsightsComponent implements OnChanges, OnDestroy {
+  private readonly prefs = inject(PreferencesApiService);
+  readonly saved = computed(() => this.prefs.insightViews ?? {});
+  readonly sections = sections;
+  changeView(key: string, view: string) {
+    const button = document.activeElement;
+    if (button) this.holdPosition(button, button.getBoundingClientRect().top, button);
+    this.prefs.save({ insightViews: { [key]: view } });
+  }
   readonly actions = input<ChartActions>();
   readonly count = input<number>();
   readonly rows = input<number>();

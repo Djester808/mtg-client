@@ -810,7 +810,10 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
           );
           expect.soft(missed).toEqual([]);
           const menu = root.locator('.cgf-menu-btn[aria-expanded=true]');
-          if (await menu.isVisible()) await menu.click();
+          // A covering panel is a dialog over its own button: Close is the way out of it.
+          const close = root.getByRole('button', { name: 'Close filters' });
+          if (await close.isVisible()) await close.click();
+          else if (await menu.isVisible()) await menu.click();
         });
       }
     }

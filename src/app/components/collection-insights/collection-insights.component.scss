@@ -35,7 +35,19 @@ article {
   gap: 12px;
   &.pair {
     gap: 6px;
-    h3 {
+    &:has(> app-insight-table + app-insight-table) {
+      flex-flow: row wrap;
+      align-content: start;
+      column-gap: 1rem;
+      header {
+        flex-basis: 100%;
+      }
+      app-insight-table {
+        flex: 1 1 calc(17rem * var(--text-scale, 1));
+        max-width: calc(17rem * var(--text-scale, 1));
+      }
+    }
+    header {
       margin-bottom: 6px;
     }
     h4 {
@@ -249,4 +261,34 @@ app-stats-chart.added ::ng-deep .columns {
 }
 .chart-strip + section {
   --mark-inset: calc(3 * var(--ctl-h) + 4em);
+}
+
+article:has(> header) {
+  container: insight-card / inline-size;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  h3 {
+    max-width: calc(100% - 6em);
+    flex: none;
+  }
+}
+
+@container insight-card (width < 17em) {
+  header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  header h3 {
+    max-width: 100%;
+  }
+  app-view-menu {
+    width: 100%;
+    flex: none;
+    align-self: flex-end;
+  }
 }
