@@ -1,3 +1,5 @@
+import { FORUM_POST } from './support/forum-post';
+import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
 import {
   capture,
@@ -6,6 +8,9 @@ import {
   findCutText,
   fonts,
   openRoute,
+  openScreen,
+  openDialog,
+  settleLayout,
   readInk,
   resize,
   routeFixtures,
@@ -468,3 +473,284 @@ test('the author link in a list row leaves the deck name and description to the 
     }
   }
 });
+
+for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) {
+  test('filter proof readable and separate ' + host, async ({ page, context }, info) => {
+    await routeFixtures(page);
+    const add = host.includes('add');
+    const home = host === 'home';
+    const forum = host === 'forum-post';
+    const binder = host === 'binder';
+    await test.step('Open the filter host', async () => {
+      if (home) await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
+      else if (binder || host === 'add') await openScreen(page, context, 'binder');
+      else {
+        if (!forum)
+          await page.route('**/api/decks/' + deck.id, (r) =>
+            r.fulfill({
+              json: { ...deck, format: 'commander', commanderOracleId: deck.cards[0].oracleId },
+            }),
+          );
+        if (forum) await sweepFixtures(page, 'forum-post');
+        await openRoute(
+          page,
+          context,
+          forum
+            ? { id: host, path: '/forum/' + FORUM_POST, ready: '.copy-deck-btn', signedIn: true }
+            : {
+                id: 'deck-detail',
+                path: '/deck/' + deck.id,
+                ready: '.vbar-add-btn',
+                signedIn: true,
+              },
+        );
+      }
+      await fonts(page, 'dejavu');
+
+      if (add)
+        await page.locator(host === 'add' ? '.header-actions .add-btn' : '.vbar-add-btn').click();
+    });
+    const scope = home
+      ? 'app-home'
+      : add
+        ? 'app-card-search-panel.is-open'
+        : binder
+          ? '.binder-panel'
+          : 'app-card-grid-filters';
+    const root = page.locator(scope).first();
+    const bar = home
+      ? root.locator('.search-header .filter-row')
+      : add
+        ? root.locator('.panel-filters')
+        : root;
+    const desktop = info.project.name === 'desktop-1280';
+    const forced = info.project.name === 'forced-colors';
+    for (const width of desktop ? [1280, 1920] : forced ? [375, 1280] : [375, 320]) {
+      await resize(page, { width, height: width > 400 ? 800 : 667 });
+      for (const scale of [1, 2] as const) {
+        await test.step(
+          'Reveal filters at ' + width + 'px and ' + scale * 100 + '% text',
+          async () => {
+            await textScale(page, scale);
+            await settleLayout(page);
+            if (binder && !(await root.isVisible())) await openDialog(page, 'Filters');
+            for (const button of ['.cgf-menu-btn', '.fx-toggle']) {
+              const toggle = root.locator(button + '[aria-expanded=false]');
+              if (await toggle.isVisible()) {
+                // Position the trigger before opening. Scrolling the open menu's ancestors
+                // changes its available room after the placement measurement.
+                if (host === 'deck')
+                  await toggle.evaluate((e) =>
+                    e.scrollIntoView({ block: 'center', behavior: 'instant' }),
+                  );
+                await toggle.click();
+              }
+            }
+            await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+            await settleLayout(page);
+            await expect(root.locator('.rarity-badge').first()).toBeVisible({ timeout: 2500 });
+          },
+        );
+        const labels =
+          !home && !add
+            ? ':is(.text-chip,.rarity-badge,.chip-row-label)'
+            : ':is(.text-chip,.rarity-badge,.chip-row-label,.filter-label,.sort-btn,.sort-dir-btn,.clear-btn,.search-hint,.set-trigger-placeholder)';
+        await test.step('Check type and row budgets', async () => {
+          const stats = await root.evaluate((el, sel) => {
+            const visible = (s: string) =>
+              Array.from(el.querySelectorAll(s)).filter((e) => e.getClientRects().length);
+            const rows = (s: string) => {
+              const centers: number[] = [];
+              for (const e of visible(s)) {
+                const r = e.getBoundingClientRect();
+                const y = r.top + r.height / 2;
+                if (!centers.some((c) => Math.abs(c - y) < 5)) centers.push(y);
+              }
+              return centers.length;
+            };
+            const nodes = visible(sel);
+            return {
+              min: Math.min(...nodes.map((e) => parseFloat(getComputedStyle(e).fontSize))),
+              types: rows('.fx-types button'),
+              typeCount: visible('.fx-types button').length,
+              line: rows('.rarity-badge,.fx-cmc button,.set-trigger'),
+              overflow: visible('.filter-row,.panel-filters,.binder-panel')
+                .filter((e) => e.scrollWidth > e.clientWidth + 1)
+                .map((e) => e.className),
+              rows: rows(
+                '.fx-toggle,app-color-mode button:first-of-type,.color-chip,.rarity-badge,.text-chip,.sort-btn,.set-trigger',
+              ),
+            };
+          }, labels);
+          const h = (await bar.boundingBox())!.height;
+          info.annotations.push({
+            type: 'layout',
+            description: JSON.stringify({ host, width, scale, height: h, ...stats }),
+          });
+          expect.soft(stats.min).toBeGreaterThanOrEqual(12 * scale);
+          expect.soft(stats.overflow).toEqual([]);
+          // Sentence-case type words keep the phone's chip rows at 12 px.
+          if ((home || add) && width === 375) {
+            const first = root.locator('.fx-types button').first();
+            if (scale === 1) expect.soft(stats.types).toBe(add ? 2 : 3);
+            await expect.soft(first).toHaveCSS('text-transform', 'none');
+          }
+          if (add && width === 1280 && scale === 1) {
+            await root.locator('.fx-types button').first().click();
+            const clear = root.locator('.clear-btn');
+            await expect(clear).toBeVisible();
+            expect.soft(await clear.evaluate((e) => getComputedStyle(e).fontSize)).toBe('12px');
+            const centers = await root
+              .locator('[data-chips^=sort] :is(button,.chip-row-label),.clear-btn')
+              .evaluateAll((nodes) =>
+                nodes.map((n) => {
+                  const r = n.getBoundingClientRect();
+                  return r.y + r.height / 2;
+                }),
+              );
+            expect.soft(centers.length).toBeGreaterThan(3);
+            expect.soft(Math.max(...centers) - Math.min(...centers)).toBeLessThan(2);
+            await capture(page, 'filters-active-' + host + '-' + width, bar);
+            await clear.click();
+          }
+          if (width >= 1280 && scale === 1) {
+            if (home) {
+              expect.soft(stats.typeCount).toBe(9);
+              expect.soft(stats.types).toBe(1);
+              expect.soft(stats.rows).toBe(forced ? 4 : 3);
+              expect.soft(h).toBeLessThanOrEqual(forced ? 139 : 99);
+            }
+            if (add && desktop) {
+              expect.soft(stats.line).toBe(1);
+              expect.soft(stats.rows).toBe(width === 1280 ? 6 : 5);
+              expect.soft(h).toBeLessThanOrEqual(width === 1280 ? 278.8 : 230.8);
+            }
+          }
+        });
+        await test.step('Check contrast and selection', async () => {
+          if (scale === 1 || width <= 375) {
+            await capture(
+              page,
+              'filters-' + info.project.name + '-' + host + '-' + width + '-' + scale,
+              home || add || binder ? bar : root.locator('app-filter-facets'),
+            );
+            if (!forced && scale === 1) {
+              const { inks, unread } = await readInk(page, scope + ' ' + labels);
+              const ratios = inks.filter((i) => i.what.startsWith('text')).map((i) => i.ratio);
+              expect.soft(unread).toEqual([]);
+              expect.soft(ratios.length).toBeGreaterThan(0);
+              expect.soft(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+          if (home && width === 1280 && scale === 1 && !forced) {
+            await expect(root.locator('.sort-btn.is-active')).toHaveCSS(
+              'color',
+              await root.evaluate((e) => {
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--accent-text)';
+                e.append(probe);
+                const color = getComputedStyle(probe).color;
+                probe.remove();
+                return color;
+              }),
+            );
+            if (desktop) {
+              const rare = root.locator('.rarity-badge').nth(2);
+              await rare.hover();
+              await settle(rare);
+              const lit = await root.evaluate((e) => {
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--border-lit)';
+                e.append(probe);
+                const color = getComputedStyle(probe).color;
+                probe.remove();
+                return color;
+              });
+              await expect.soft(rare).toHaveCSS('border-top-color', lit);
+              await page.mouse.move(0, 0);
+            }
+            for (const selector of ['.fx-rarities', '.fx-types', '.fx-colors']) {
+              const button = root.locator(selector + ' button').first();
+              await button.click();
+              await page.mouse.move(0, 0);
+              await settle(button);
+              const paint = await button.evaluate((e) => {
+                const c = getComputedStyle(e);
+                const probe = document.createElement('span');
+                e.append(probe);
+                const token = (name: string) => {
+                  probe.style.color = 'var(' + name + ')';
+                  return getComputedStyle(probe).color;
+                };
+                const value = {
+                  ink: c.color,
+                  edge: c.borderColor,
+                  opacity: c.opacity,
+                  shadow: c.boxShadow,
+                  inkOnAccent: token('--on-accent'),
+                  accent: token('--accent'),
+                  void: token('--bg-void'),
+                };
+                probe.remove();
+                return value;
+              });
+              expect.soft(paint.opacity).toBe('1');
+              if (selector === '.fx-rarities')
+                expect
+                  .soft(paint.shadow)
+                  .toBe(
+                    paint.accent +
+                      ' 0px 0px 0px 2px inset, ' +
+                      paint.void +
+                      ' 0px 0px 0px 3px inset',
+                  );
+              expect.soft(paint.edge).toBe(paint.accent);
+              if (selector === '.fx-types') expect.soft(paint.ink).toBe(paint.inkOnAccent);
+              await expect(root.locator('.clear-btn')).toHaveCSS('font-size', '12px');
+              await button.click();
+              await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+            }
+          }
+        });
+        await test.step('Check scrolling and chip hit areas', async () => {
+          if ((home || add) && width <= 375) {
+            const scroller = home ? root.locator('.search-shell') : root;
+            const last = bar.locator('button:visible').last();
+            await scroller.evaluate((e) => (e.scrollTop = e.scrollHeight));
+            await expect.soft(last).toBeInViewport({ ratio: 0.99, timeout: 500 });
+            expect.soft(await scroller.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+            await scroller.evaluate((e) => (e.scrollTop = 0));
+          }
+          // Scroll the open menu itself. Moving the page as well can put the popup behind the pinned deck header.
+          const missed = await root.locator('.chip-row button:visible').evaluateAll((nodes) =>
+            nodes
+              .filter((e) => {
+                const menu = e.closest('.cgf-clusters');
+                if (menu && menu.scrollHeight > menu.clientHeight) {
+                  menu.scrollTop +=
+                    e.getBoundingClientRect().top -
+                    menu.getBoundingClientRect().top -
+                    menu.clientHeight / 2 +
+                    e.clientHeight / 2;
+                } else e.scrollIntoView({ block: 'center', behavior: 'instant' });
+                const r = e.getBoundingClientRect();
+                return [
+                  [1, r.height / 2],
+                  [r.width - 1, r.height / 2],
+                  [r.width / 2, 1],
+                  [r.width / 2, r.height - 1],
+                ].some(([x, y]) => {
+                  const hit = document.elementFromPoint(r.x + x, r.y + y)?.closest('button');
+                  return hit && hit !== e;
+                });
+              })
+              .map((e) => e.className),
+          );
+          expect.soft(missed).toEqual([]);
+          const menu = root.locator('.cgf-menu-btn[aria-expanded=true]');
+          if (await menu.isVisible()) await menu.click();
+        });
+      }
+    }
+  });
+}

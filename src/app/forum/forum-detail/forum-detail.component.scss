@@ -796,6 +796,7 @@ $fd-page-width: 1300px;
   padding: 8px 16px;
   background: var(--accent);
   border: none;
+  @include ctl-filled-forced(8px, 16px);
   border-radius: 7px;
   color: var(--on-accent);
   font-size: calc(12px * var(--text-scale, 1));
