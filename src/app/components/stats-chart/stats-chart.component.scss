@@ -44,7 +44,9 @@ $sc-stagger: 45ms;
 // to an ellipsis (MtgEngine#666).
 .sc-bars {
   display: grid;
-  grid-template-columns: var(--rank-label-width, fit-content(70%)) minmax(24px, 1fr) auto;
+  grid-template-columns:
+    var(--rank-label-width, fit-content(70%)) minmax(24px, var(--track-limit, 1fr))
+    auto;
   column-gap: var(--space-2);
   align-content: space-evenly;
   min-height: 80px;
@@ -89,7 +91,7 @@ $sc-stagger: 45ms;
 // The gap goes between entries, so a label sits nearer its own bar than the one above it.
 @mixin stacked-labels {
   & {
-    grid-template-columns: minmax(24px, 1fr) auto;
+    grid-template-columns: minmax(24px, var(--track-limit, 1fr)) auto;
     row-gap: var(--space-2);
   }
 
@@ -100,6 +102,10 @@ $sc-stagger: 45ms;
   .sc-label {
     grid-column: 1 / -1;
     line-height: 1.2;
+  }
+  &.ranked .sc-label {
+    // A spanning name must not widen the count column below it.
+    contain: inline-size;
   }
 }
 
@@ -308,12 +314,20 @@ $sc-stagger: 45ms;
     color: var(--text-secondary);
   }
 }
+:host(.priced) .ranked {
+  row-gap: var(--space-2);
+}
 .ranked {
+  --track-limit: 24rem;
+  justify-content: start;
   padding: 0;
   min-height: 0;
   align-content: start;
   .sc-bar-row {
     position: relative;
+    &:not(.chart-action) {
+      padding-inline: var(--space-2);
+    }
   }
   .sc-fill {
     min-width: 0;

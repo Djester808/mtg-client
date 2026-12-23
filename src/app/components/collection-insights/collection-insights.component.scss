@@ -38,9 +38,24 @@ article {
       align-self: flex-start;
       // Both lists reserve the same column for the longest label (Uncommon).
       --rank-label-width: 10ch;
-      // Unknown is passive, but its stacked track still aligns with selectable rows.
-      app-stats-chart ::ng-deep .sc-bar-row:not(.chart-action) {
-        padding-inline: var(--space-2);
+    }
+    &:has(> h4 + app-split-bar + h4, > h4 + app-stats-chart + h4) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      column-gap: 1rem;
+      > * {
+        grid-column: 1 / -1;
+      }
+      @container insight-card (min-width: 40em) {
+        > h4 {
+          grid-area: 2 / auto;
+          margin-top: 0;
+        }
+        > app-split-bar,
+        > app-stats-chart {
+          grid-area: 3 / auto;
+        }
       }
     }
     gap: 6px;

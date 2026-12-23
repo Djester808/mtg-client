@@ -1,6 +1,8 @@
 import { test, expect, ctlHeight, resize, textScale, settleLayout, capture } from './support/kit';
 import { open, scope } from './support/insights';
 test('Bars share table marks and fade only on choice', async ({ page }, info) => {
+  // The reduced-motion project starts with the preference on; this test switches it itself.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, 12, 500, 9, {
     points: [
       ...Array.from({ length: 199 }, (_, i) => ({ label: 'S' + i, value: 1 })),
@@ -96,7 +98,15 @@ test('Bars share table marks and fade only on choice', async ({ page }, info) =>
       await expect(panel.locator('app-set-tiles .sc-bar-row')).toHaveCount(200);
       const tracks = await panel
         .locator('.pair .sc-track')
-        .evaluateAll((es) => es.map((e) => e.getBoundingClientRect().left));
+        .evaluateAll((es) =>
+          es.map((e) =>
+            [
+              e.getBoundingClientRect().left -
+                e.closest('app-stats-chart')!.getBoundingClientRect().left,
+              e.getBoundingClientRect().width,
+            ].join(':'),
+          ),
+        );
       expect(tracks.length).toBe(9);
       expect(new Set(tracks).size).toBe(1);
       expect(
@@ -424,4 +434,83 @@ test('compact section controls and aligned interactive tables', async ({ page },
       .evaluate((b) => getComputedStyle(b.closest('tr')!).outlineStyle),
   ).toBe('solid');
   await capture(page, 'selected-table', colors);
+});
+test('Insight tracks stay near counts and paired charts share the available width', async ({
+  page,
+}) => {
+  await open(page);
+  await page.addStyleTag({
+    content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
+  });
+  const panel = page.locator(scope);
+  const more = panel.getByRole('button', { name: /Show all charts/ });
+  if (await more.isVisible()) await more.click();
+  const pair = panel.locator('.pair');
+  for (const view of ['split', 'bars']) {
+    if (view === 'bars') {
+      for (const title of ['Colors', 'Rarity and finish', 'Most valuable', 'Sets']) {
+        const card = panel
+          .locator('article')
+          .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+        await card.locator('app-view-menu button').click();
+        await page.getByRole('menuitemradio', { name: 'Bars', exact: true }).click();
+      }
+    }
+    for (const width of [375, 1280, 1920]) {
+      await resize(page, { width, height: width === 375 ? 667 : 800 });
+      await settleLayout(page);
+      if (await more.isVisible()) await more.click();
+      await capture(page, view + '-pair-' + width, pair);
+      const [rarity, finish] = await pair
+        .locator('h4')
+        .evaluateAll((es) => es.map((e) => e.getBoundingClientRect()));
+      expect.soft(finish.y === rarity.y, view + width).toBe(width !== 375);
+      if (width !== 375) expect.soft(finish.x).toBeGreaterThan(rarity.x);
+      if (view === 'split') continue;
+      const lists = await panel.locator('.ranked').evaluateAll((lists) =>
+        lists.map((list) => {
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+          return Array.from(list.querySelectorAll('.sc-bar-row'), (row) => {
+            const label = row.querySelector('.sc-label')!.getBoundingClientRect();
+            const track = row.querySelector('.sc-track')!.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(row.querySelector('.sc-val')!);
+            const count = range.getBoundingClientRect();
+            return {
+              left: label.left,
+              right: count.right,
+              width: track.width / rem,
+              gap: count.left - track.right,
+              active: row.classList.contains('chart-action'),
+            };
+          });
+        }),
+      );
+      await expect(panel.locator('app-set-tiles .sc-bar-row:not(.chart-action)')).toContainText(
+        '19 other sets',
+      );
+      await expect(
+        panel.locator('article').filter({ hasText: 'Types' }).locator('.ranked'),
+      ).toHaveCount(1);
+      expect(lists.length).toBeGreaterThanOrEqual(5);
+      expect(lists.some((rows) => rows.some((r) => r.active) && rows.some((r) => !r.active))).toBe(
+        true,
+      );
+      for (const rows of lists) {
+        expect.soft(new Set(rows.map((r) => r.left)).size).toBe(1);
+        expect.soft(new Set(rows.map((r) => r.right)).size).toBe(1);
+        expect
+          .soft(rows.filter((r) => r.width > 24 || r.width <= 0 || r.gap > 40 || r.gap < 0))
+          .toEqual([]);
+      }
+      const gap = await panel.locator('.priced .sc-label > span').evaluateAll((names) => {
+        const range = document.createRange();
+        range.selectNodeContents(names[0]);
+        return range.getClientRects().length > 1
+          ? names[1].getBoundingClientRect().top - range.getBoundingClientRect().bottom
+          : -1;
+      });
+      expect.soft(gap).toBeGreaterThanOrEqual(8);
+    }
+  }
 });
