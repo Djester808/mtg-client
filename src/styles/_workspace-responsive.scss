@@ -987,6 +987,16 @@
       > .detail-body {
         flex: 1 0 auto;
 
+        // Keep Sort in view under a tall header. Allow for the colour switch
+        // stacking from one row to three as the text grows.
+        > app-card-search-panel.is-board.is-open {
+          min-height: 250px;
+
+          &:has(> .panel-filters > app-filter-facets:not(.is-collapsed)) {
+            min-height: calc(220px + 80px * var(--text-scale, 1));
+          }
+        }
+
         > app-card-side-list {
           flex: none;
           max-height: none;
@@ -1012,6 +1022,20 @@
 
   @include short-landscape {
     @include upto($bp-nav) {
+      // Landscape offers only the deck's mana values. Centre those chips
+      // under the caption instead of leaving empty grid tracks on the right.
+      @include touch {
+        app-card-grid-filters .cgf-clusters .cgf-facets .fx-cmc .chip-row {
+          display: flex;
+
+          .chip-row-label {
+            flex-basis: 100%;
+            text-align: center;
+            margin-right: 0;
+          }
+        }
+      }
+
       // Leave room for two 280px panes on wider phones. At large text even
       // half the space beside the rail cannot hold the board counts.
       app-deck-detail > div.detail-shell.is-building {

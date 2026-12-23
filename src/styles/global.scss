@@ -1189,6 +1189,10 @@ body.is-dragging-card * {
   // stretch that used to live here made it sparse instead of tidy.)
 }
 
+main.app-content:has(app-card-grid-filters.cgf-covering) {
+  overflow-y: hidden;
+}
+
 @include upto($bp-phone) {
   // Labels sit INLINE with their controls, matching the search panel's idiom (CMC and
   // SORT there hang their captions on the same line). The caption-above-control column is

@@ -728,8 +728,16 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   }
 }
 
-@mixin covering-filters {
-  .cgf-clusters.shared-deck.chips-open {
+// Older Safari treats an inline-size container as the fixed panel's viewport.
+// Keep the narrow menu's stretched facet band while the bar stops querying.
+:host(.cgf-covering) {
+  container-type: normal;
+
+  .cgf-facets {
+    align-self: stretch;
+  }
+
+  .cgf-clusters.shared-deck {
     position: fixed;
     top: auto;
     bottom: calc(8px + var(--safe-bottom));
@@ -754,24 +762,20 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   }
 }
 
-@include upto($bp-phone) {
-  @include covering-filters;
+// Keep every scrolling control clear of sticky Close. Match the gutter on
+// the left where enlarged controls do not need that space.
+:host(.cgf-covering) .cgf-clusters.shared-deck[aria-modal] {
+  padding-inline: $tap-min + 4px;
 
-  // Keep the sticky button clear of enlarged controls throughout the scroll.
-  :host-context([data-large-text]) .cgf-clusters.shared-deck.chips-open {
-    padding-right: $tap-min;
-
-    .cgf-close {
-      margin-right: -($tap-min - 4px);
-    }
-
-    .cgf-zoom {
-      flex-wrap: wrap;
-    }
+  .cgf-close {
+    margin-right: -$tap-min;
   }
 }
-@include short-landscape {
-  @include upto($bp-nav) {
-    @include covering-filters;
+
+:host-context([data-large-text]) .cgf-clusters.shared-deck[aria-modal] {
+  padding-left: 8px;
+
+  .cgf-zoom {
+    flex-wrap: wrap;
   }
 }

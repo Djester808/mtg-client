@@ -36,6 +36,7 @@ import {
 } from '../filter-chips/filter-chip-sets';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 
 /**
  * The filter bar above a card grid: a name box with suggestions, the facet chips, and a
@@ -62,6 +63,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
     FormsModule,
     FilterChipsComponent,
     FilterFacetsComponent,
+    DialogFocusDirective,
     SelectMenuComponent,
     CollectionFiltersComponent,
   ],
@@ -200,6 +202,16 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
    */
   menuOpen = false;
   menuOpensUp = false;
+
+  @HostBinding('class.cgf-covering') get covering(): boolean {
+    return (
+      this.sharedDeck &&
+      this.menuOpen &&
+      this.facetPanel?.collapsed === false &&
+      (this.isPhone || (this.breakpoints.isShortLandscape() && this.breakpoints.isNavCollapsed()))
+    );
+  }
+
   toggleMenu(event: MouseEvent): void {
     event.stopPropagation();
     this.menuOpen = !this.menuOpen;

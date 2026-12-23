@@ -20,8 +20,15 @@
   <div
     *ngIf="!ownableTypes"
     class="cgf-clusters"
+    appDialogFocus
+    [dialogActive]="covering"
+    [returnFocusTo]="
+      menuOpen && facetPanel?.collapsed ? '.shared-deck .fx-toggle' : '.cgf-menu-btn'
+    "
+    [attr.role]="covering ? 'dialog' : null"
+    [attr.aria-modal]="covering ? 'true' : null"
+    [attr.aria-label]="covering ? 'Deck filters' : null"
     [class.shared-deck]="sharedDeck"
-    [class.chips-open]="sharedDeck && facetPanel?.collapsed === false"
     [class.is-open]="menuOpen"
     [class.opens-up]="menuOpensUp"
   >

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, ElementRef, NgZone } from '@angular/core';
+import { ChangeDetectorRef, ElementRef, NgZone, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
 import {
@@ -250,6 +250,45 @@ describe('Grid color matching', () => {
     const root: HTMLElement = fixture.nativeElement;
     return { fixture, root, bar, modes };
   }
+
+  it('only treats the open shared disclosure as a dialog on a phone or short landscape', () => {
+    const { fixture, root, bar } = render();
+    const screen = TestBed.inject(BreakpointsService);
+    const phone = signal(true);
+    const short = signal(false);
+    const narrow = signal(true);
+    spyOn(screen, 'isPhone').and.callFake(phone);
+    spyOn(screen, 'isShortLandscape').and.callFake(short);
+    spyOn(screen, 'isNavCollapsed').and.callFake(narrow);
+    const trigger = root.querySelector<HTMLButtonElement>('.cgf-menu-btn')!;
+    const toggle = root.querySelector<HTMLButtonElement>('.fx-toggle')!;
+    const panel = root.querySelector<HTMLElement>('.cgf-clusters')!;
+    function check(modal: boolean) {
+      fixture.detectChanges();
+      expect(panel.getAttribute('role')).toBe(modal ? 'dialog' : null);
+      expect(panel.getAttribute('aria-modal')).toBe(modal ? 'true' : null);
+      expect(panel.getAttribute('aria-label')).toBe(modal ? 'Deck filters' : null);
+    }
+    trigger.click();
+    toggle.click();
+    check(false);
+    fixture.componentRef.setInput('sharedDeck', true);
+    check(true);
+    phone.set(false);
+    check(false);
+    short.set(true);
+    check(true);
+    narrow.set(false);
+    check(false);
+    narrow.set(true);
+    toggle.click();
+    check(false);
+    toggle.click();
+    check(true);
+    bar.onEscape(new KeyboardEvent('keydown'));
+    check(false);
+    expect(document.activeElement).toBe(trigger);
+  });
 
   it('closes expanded shared deck filters and returns focus without scrolling', () => {
     const { fixture, root } = render();

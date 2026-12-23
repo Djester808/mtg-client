@@ -11,6 +11,8 @@ import {
   fonts,
   routeFixtures,
   openRoute,
+  openScreen,
+  settleLayout,
   textScale,
   settle,
 } from './support/kit';
@@ -163,13 +165,12 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
             );
             expect.soft(new Set(tops).size, where).toBe(1);
             await expect.soft(tabs.first()).toHaveCSS('font-size', '12px', { timeout: 300 });
-            expect
-              .soft(
-                await page
-                  .locator('.detail-shell')
-                  .evaluate((n) => n.scrollHeight - n.clientHeight),
-              )
-              .toBe(0);
+            // The shell yields only the extra height needed to finish the filter rows.
+            const shell = page.locator('.detail-shell');
+            const extra = await shell.evaluate((n) => n.scrollHeight - n.clientHeight);
+            const available = width === 375 ? 254 : 227;
+            expect.soft(extra, where).toBe(Math.max(0, (open ? 300 : 250) - available));
+            await shell.evaluate((n) => (n.scrollTop = n.scrollHeight));
             expect
               .soft(
                 await rows.evaluateAll(
@@ -332,6 +333,323 @@ test('Shared deck expanded chips fit below navigation and close to the trigger',
     },
   });
 });
+
+async function deckPage(page: Page, context: BrowserContext, tall = false) {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  if (tall) {
+    const tags = ['Tribal aggro', 'Budget', 'Kitchen table', 'Commander'];
+    const name = 'Pauper Faeries and the Very Long Road to the Championship';
+    await page.route('**/api/decks/' + deck.id, (r) =>
+      r.fulfill({ json: { ...deck, name, tags } }),
+    );
+  }
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: '.tool-btn',
+    signedIn: true,
+  });
+  if (tall) await expect(page.locator('.detail-header .deck-tag')).toHaveCount(4);
+  await page.locator('.cgf-menu-btn').click();
+}
+
+for (const tall of [false, true]) {
+  test(
+    'Build shows whole filter rows with ' +
+      (tall ? 'four tags and a long name' : 'normal and doubled text'),
+    async ({ page, context }, info) => {
+      test.skip(!['se-375', 'forced-colors'].includes(info.project.name));
+      await deckPage(page, context, tall);
+      await page.locator('.cgf-clusters .build-toggle').click();
+      const search = page.locator('app-card-search-panel.is-open');
+      const toggle = search.locator('.fx-toggle');
+      await sweep(page, {
+        widths: phones.slice(0, 2),
+        scales: tall ? [1] : [1, 2],
+        each: async ({ where }) => {
+          for (const open of [false, true]) {
+            if ((await toggle.getAttribute('aria-expanded')) !== String(open)) await toggle.click();
+            await settleLayout(page);
+            const measured = await search.evaluate((el, open) => {
+              el.scrollTop = 0;
+              const top = el.getBoundingClientRect().top + el.clientTop;
+              const bottom = top + el.clientHeight;
+              const rows = (selector: string) =>
+                Array.from(el.querySelectorAll(selector), (n) => {
+                  const r = n.getBoundingClientRect();
+                  return {
+                    top: r.top - top,
+                    bottom: r.bottom - top,
+                    whole: r.height > 0 && r.top >= top && r.bottom <= bottom,
+                    partial: r.top < bottom && r.bottom > bottom,
+                  };
+                });
+              const required = rows(
+                open ? '.fx-toggle,.fx-colors button' : '.fx-toggle,[data-chips^="sort"] .chip-row',
+              );
+              return {
+                height: el.clientHeight,
+                required,
+                cut: rows('app-filter-chips button,[role=radiogroup]').filter((r) => r.partial),
+              };
+            }, open);
+            const id = where + ' tall=' + tall + ' open=' + open;
+            await capture(page, 'build-rows-' + id);
+            expect.soft(measured.height, id).toBeGreaterThanOrEqual(250);
+            expect(measured.required, id).toHaveLength(open ? 8 : 3);
+            expect
+              .soft(
+                measured.required.filter((r) => !r.whole),
+                id,
+              )
+              .toEqual([]);
+            if (open) expect.soft(measured.cut, id).toEqual([]);
+          }
+        },
+      });
+    },
+  );
+}
+
+test('Shared Close clears every covering panel control throughout scrolling', async ({
+  page,
+  context,
+}) => {
+  const { trigger, panel, toggle } = await sharedDeck(page, context);
+  await sweep(page, {
+    widths: phones,
+    scales: [1, 2],
+    each: async ({ where, width }) => {
+      await trigger.click();
+      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+      await expect(panel.locator('.cgf-close')).toBeVisible();
+      await settle(page);
+      await settleLayout(page);
+      const result = await panel.evaluate((el) => {
+        const close = el.querySelector('.cgf-close')!;
+        const controls = Array.from(
+          el.querySelectorAll('button,input,select,textarea,a[href],[tabindex],[role=button]'),
+        ).filter((c) => c !== close && c.getClientRects().length);
+        const end = el.scrollHeight - el.clientHeight;
+        for (let i = 0; i <= end; i++) {
+          el.scrollTop = i;
+          const a = close.getBoundingClientRect();
+          for (const control of controls) {
+            const b = control.getBoundingClientRect();
+            if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+              return {
+                end,
+                count: controls.length,
+                overlap: {
+                  i,
+                  control: control.getAttribute('title'),
+                  a: a.toJSON(),
+                  b: b.toJSON(),
+                },
+              };
+          }
+        }
+        return { end, count: controls.length, overlap: null };
+      });
+      await capture(page, 'cover-scroll-' + where);
+      expect(result.count).toBeGreaterThan(0);
+      if (width === 667) expect(result.end).toBeGreaterThan(0);
+      expect.soft(result.overlap, where).toBeNull();
+      await panel.locator('.cgf-close').click();
+      await settleLayout(page);
+    },
+  });
+});
+
+test('Shared covering filters escape every size container', async ({ page, context }) => {
+  const { trigger, panel, toggle } = await sharedDeck(page, context);
+  await page.setViewportSize(phones[0]);
+  await trigger.click();
+  await toggle.click();
+  for (const size of [phones[0], phones[2]]) {
+    await page.setViewportSize(size);
+    await settleLayout(page);
+    await expect(panel).toHaveCSS('position', 'fixed');
+    expect
+      .soft(
+        await panel.evaluate((el) => {
+          const containers = [];
+          for (let n = el.parentElement; n; n = n.parentElement)
+            if (getComputedStyle(n).containerType !== 'normal') containers.push(n.tagName);
+          return containers;
+        }),
+      )
+      .toEqual([]);
+  }
+});
+
+test('Shared dialog contains focus and page scroll only while covering', async ({
+  page,
+  context,
+}, info) => {
+  await page.setViewportSize(phones[0]);
+  const { trigger, panel, toggle, close } = await sharedDeck(page, context);
+  const main = page.locator('main.app-content');
+  const scroll = () => main.evaluate((n) => n.scrollTop);
+  await trigger.click();
+  await toggle.press('Enter');
+  await settleLayout(page);
+  const start = await scroll();
+  expect(await main.evaluate((n) => n.scrollHeight - n.clientHeight)).toBeGreaterThan(0);
+  await page.mouse.move(2, 150);
+  await page.mouse.wheel(0, 180);
+  await settleLayout(page);
+  expect.soft(await scroll(), 'wheel outside').toBe(start);
+  if (info.project.use.hasTouch) {
+    const cdp = await context.newCDPSession(page);
+    for (const y of [450, 410, 370, 330, 290]) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: y === 450 ? 'touchStart' : 'touchMove',
+        touchPoints: [{ x: 2, y }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+    await settleLayout(page);
+    expect.soft(await scroll(), 'swipe outside').toBe(start);
+  }
+  await expect.soft(panel).toHaveRole('dialog', { timeout: 500 });
+  await expect.soft(panel).toHaveAccessibleName('Deck filters', { timeout: 500 });
+  await expect.soft(panel).toHaveAttribute('aria-modal', 'true', { timeout: 500 });
+  await expect.soft(close).toBeFocused({ timeout: 500 });
+  await page.keyboard.press('Shift+Tab');
+  await expect.soft(panel.locator('.set-filter-menu button').first()).toBeFocused({ timeout: 500 });
+  await page.keyboard.press('Tab');
+  await expect.soft(close).toBeFocused({ timeout: 500 });
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect.soft(trigger).toBeFocused({ timeout: 500 });
+  expect.soft(await scroll()).toBe(start);
+  await trigger.click();
+  await expect(close).toBeFocused();
+  await page.setViewportSize(phones[2]);
+  await expect(panel).toHaveAttribute('role', 'dialog');
+  await settleLayout(page);
+  await page.keyboard.press('Shift+Tab');
+  await expect.soft(panel.locator('.fx-cmc button').last()).toBeFocused({ timeout: 500 });
+  await page.keyboard.press('Tab');
+  await expect.soft(close).toBeFocused({ timeout: 500 });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settleLayout(page);
+  await expect(close).toBeHidden();
+  await expect(panel).toBeVisible();
+  for (const attr of ['role', 'aria-modal', 'aria-label'])
+    expect(await panel.getAttribute(attr)).toBeNull();
+  await expect(main).toHaveCSS('overflow-y', 'auto');
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel.locator('button:focus')).toHaveCount(1);
+  await page.keyboard.press('Shift+Tab');
+  await expect(trigger).toBeFocused();
+  await page.setViewportSize(phones[0]);
+  await expect(close).toBeFocused();
+  await toggle.click();
+  await expect(toggle).toBeFocused();
+  await expect(main).toHaveCSS('overflow-y', 'auto');
+  expect(await panel.getAttribute('role')).toBeNull();
+  await toggle.press('Enter');
+  await close.click();
+  await expect(trigger).toBeFocused();
+});
+
+for (const host of ['shared', 'deck', 'build', 'home', 'binder']) {
+  test('Facet focus and alignment in ' + host, async ({ page, context }, info) => {
+    test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
+    await page.setViewportSize(phones[0]);
+    if (host === 'shared') {
+      const { trigger } = await sharedDeck(page, context);
+      await trigger.click();
+    } else if (host === 'home' || host === 'binder') {
+      await fonts(page, 'dejavu');
+      if (host === 'home') {
+        await routeFixtures(page);
+        await openRoute(page, context, { id: 'home', path: '/', ready: '.fx-toggle' });
+      } else {
+        await openScreen(page, context, 'binder');
+        await page.getByRole('button', { name: /^View:/ }).click();
+        await page
+          .getByRole('dialog', { name: 'View' })
+          .getByRole('button', { name: 'Build' })
+          .click();
+      }
+    } else {
+      await deckPage(page, context);
+      if (host === 'build') await page.locator('.cgf-clusters .build-toggle').click();
+    }
+    const facets = page.locator(
+      (host === 'build' || host === 'binder' ? 'app-card-search-panel.is-open ' : '') +
+        'app-filter-facets:visible',
+    );
+    const toggle = facets.locator('.fx-toggle');
+    await toggle.press('Enter');
+    await settleLayout(page);
+    if (host === 'shared') {
+      await toggle.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+    }
+    await expect(toggle).toBeFocused();
+    await capture(page, host + '-facet-focus-375');
+    expect.soft(await toggle.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe('none');
+    await expect(toggle.locator('.fx-toggle-pill')).toHaveCSS('outline-width', '2px');
+    await expect(toggle.locator('.fx-toggle-pill')).toHaveCSS('outline-style', 'solid');
+    if (info.project.use.forcedColors === 'active') {
+      const ink = await page.locator('body').evaluate((n) => getComputedStyle(n).color);
+      expect
+        .soft(
+          await toggle.locator('.fx-toggle-pill').evaluate((n) => getComputedStyle(n).outlineColor),
+        )
+        .toBe(ink);
+    }
+    const cmc = facets.locator('.fx-cmc');
+    await expect(cmc.locator('button')).toHaveCount(8);
+    if ((host === 'shared' || host === 'deck') && info.project.use.hasTouch) {
+      for (const size of [phones[0], phones[2]]) {
+        await page.setViewportSize(size);
+        await settleLayout(page);
+        await expect(cmc.locator('button')).toHaveCount(size.width === 375 ? 8 : 2);
+        await cmc.scrollIntoViewIfNeeded();
+        await capture(page, host + '-cmc-' + size.width);
+        const delta = await cmc.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el.querySelector('.chip-row-label')!);
+          const text = range.getBoundingClientRect();
+          const chips = Array.from(el.querySelectorAll('button'), (n) => n.getBoundingClientRect());
+          return (
+            (text.left +
+              text.right -
+              Math.min(...chips.map((r) => r.left)) -
+              Math.max(...chips.map((r) => r.right))) /
+            2
+          );
+        });
+        expect.soft(Math.abs(delta), String(size.width)).toBeLessThanOrEqual(0.5);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await settleLayout(page);
+    await expect(toggle).toBeHidden();
+    await expect(cmc.locator('button').first()).toBeVisible();
+    await capture(page, host + '-facets-1280');
+    await noHorizontalScroll(page, host);
+    if (host === 'deck') {
+      const panel = page.locator('.cgf-clusters');
+      await expect(panel).toHaveCSS('display', 'flex');
+      await expect(panel).toHaveCSS('position', 'absolute');
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await settleLayout(page);
+      await expect(panel).toHaveCSS('display', 'contents');
+      await expect(page.locator('.cgf-menu-btn')).toBeHidden();
+      await expect(panel.locator('.build-toggle')).toBeVisible();
+      await capture(page, 'deck-inline-1920');
+    }
+  });
+}
 
 test('Shared deck chips and Clear leave every other control in place', async ({
   page,
