@@ -684,13 +684,8 @@
 .pr-by {
   min-width: 0;
 
-  // The link keeps its 44px tap box without making the line that tall, so a badge that wraps
-  // sits right under the name. Positioned, so the whole box still takes the tap over the badge.
   .author-link {
     position: relative;
-    line-height: 1.5;
-    padding-block: calc((44px - 1.5em) / 2);
-    margin-block: calc((1.5em - 44px) / 2);
   }
 }
 
@@ -732,4 +727,21 @@
   align-items: center;
   min-height: 44px;
   min-width: 44px;
+}
+
+// Not 44px in a list row: the deck name and description right above and below belong to the
+// row, which is one large link to the deck, and a taller box took their taps. A finger gets
+// 24px (WCAG 2.5.8), 2px up and the rest down over the badge gap; a mouse gets the text alone.
+.pr-by .author-link {
+  min-height: 0;
+  line-height: 1.5;
+  padding-block: 2px max(0px, calc(22px - 1.5em));
+  margin-block: -2px min(0px, calc(1.5em - 22px));
+
+  @include can-hover {
+    @media (pointer: fine) {
+      padding-block: 0;
+      margin-block: 0;
+    }
+  }
 }

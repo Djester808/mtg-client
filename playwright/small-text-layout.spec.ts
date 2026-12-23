@@ -405,7 +405,66 @@ test('a wrapped format badge sits close under the author in a phone list row', a
     }, repeat);
     expect(result.gap, 'the badge sits under the name, not on it').toBeGreaterThanOrEqual(0);
     expect(result.gap).toBeLessThanOrEqual(8);
-    expect(result.height).toBeGreaterThanOrEqual(44);
+    expect(result.height).toBeGreaterThanOrEqual(24);
     expect(result.edges).toEqual([true, true]);
+  }
+});
+
+test('the author link in a list row leaves the deck name and description to the row', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await openRoute(page, context, ROUTES.find((r) => r.id === 'forum')!);
+  const menu = page.locator('.ff-menu-btn');
+  if (await menu.isVisible()) await menu.click();
+  await page.getByTitle('List view').click();
+  const rows = page.locator('.post-row');
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    for (const long of [false, true]) {
+      await row.scrollIntoViewIfNeeded();
+      const result = await row.evaluate((el, long) => {
+        const link = el.querySelector('.author-link')!;
+        if (long) link.textContent = 'an-extraordinarily-long-planeswalker-name-'.repeat(2);
+        el.scrollIntoView({ block: 'center' });
+        const lines = (node: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return Array.from(range.getClientRects());
+        };
+        const owner = (x: number, y: number) => {
+          const hit = document.elementFromPoint(x, y)!;
+          if (hit.closest('.author-link')) return 'author';
+          return hit.closest('.post-row') === el ? 'row' : 'other';
+        };
+        const box = link.getBoundingClientRect();
+        const linkX = box.left + box.width / 2;
+        // The middle of a line, and the point of it that lies over or under the author link.
+        const points = (line: DOMRect, ys: number[]) =>
+          [line.left + line.width / 2, Math.min(linkX, line.right - 1)].flatMap((x) =>
+            ys.map((y) => owner(x, y)),
+          );
+        const name = lines(el.querySelector('.pr-deck-name')!).at(-1)!;
+        const desc = el.querySelector('.pr-desc');
+        const first = desc && lines(desc)[0];
+        const own = lines(link)[0];
+        return {
+          name: points(name, [name.top + name.height / 2, name.bottom - 1]),
+          desc: first ? points(first, [first.top + 1, first.top + first.height / 2]) : [],
+          own: owner(own.left + own.width / 2, own.top + own.height / 2),
+          height: box.height,
+          lineHeight: parseFloat(getComputedStyle(link).lineHeight),
+          mouse: matchMedia('(hover: hover) and (pointer: fine)').matches,
+        };
+      }, long);
+      expect(result.name, 'deck name').toEqual(result.name.map(() => 'row'));
+      expect(result.desc, 'description').toEqual(result.desc.map(() => 'row'));
+      expect(result.own).toBe('author');
+      // A mouse gets the text lines alone; a finger gets at least 24px (WCAG 2.5.8).
+      if (result.mouse) expect(result.height % result.lineHeight).toBeCloseTo(0, 0);
+      else expect(result.height).toBeGreaterThanOrEqual(24);
+    }
   }
 });
