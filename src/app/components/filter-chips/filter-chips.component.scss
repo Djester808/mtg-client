@@ -115,6 +115,11 @@
   margin-right: 2px;
 }
 
+:host(.fx-cmc) .text-chip {
+  min-width: 24px;
+  min-height: 24px;
+}
+
 // ---- Phone sizing -------------------------------------------
 //
 // The chip owns how big a chip is. Earlier attempts set this from global.scss and from
@@ -151,8 +156,9 @@
     padding: 3px 6px;
   }
 
-  // Nine type words at the 12 px floor: capitals cost Add Cards a third row.
-  :host(.fx-types) .text-chip {
+  .text-chip,
+  .chip-row-label,
+  .rarity-badge {
     text-transform: none;
   }
 

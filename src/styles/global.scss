@@ -2395,6 +2395,13 @@ app-card-search-panel {
     }
   }
 
+  @include upto($bp-phone) {
+    .filter-label,
+    .clear-btn {
+      text-transform: none;
+    }
+  }
+
   // ---- Panel body (results) -----------------------------------
 
   .panel-body {

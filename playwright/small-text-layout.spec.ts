@@ -585,6 +585,64 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
             };
           }, labels);
           const h = (await bar.boundingBox())!.height;
+
+          if ((home || add) && scale === 1 && (width === 375 || width === 1280)) {
+            const costs = bar.locator('.fx-cmc button');
+            await expect(costs).toHaveCount(8);
+            const one = costs.filter({ hasText: /^\s*1\s*$/ });
+            await expect(one).toBeVisible();
+            await one.scrollIntoViewIfNeeded();
+            const size = await one.boundingBox();
+
+            expect.soft(size!.width).toBeGreaterThanOrEqual(24);
+            expect.soft(size!.height).toBeGreaterThanOrEqual(24);
+            if (width === 375 && info.project.use.hasTouch) {
+              const missed = await costs.evaluateAll((buttons) =>
+                buttons
+                  .filter((b) => {
+                    const r = b.getBoundingClientRect();
+                    const x = r.left + r.width / 2;
+                    const y = r.top + r.height / 2;
+                    return [
+                      [r.left + 1, y],
+                      [r.right - 1, y],
+                      [x, r.top + 1],
+                      [x, r.bottom - 1],
+                    ].some(([px, py]) => !b.contains(document.elementFromPoint(px, py)));
+                  })
+                  .map((b) => b.textContent),
+              );
+              expect.soft(missed).toEqual([]);
+            }
+            if (width === 375) {
+              await one.click();
+              const clear = bar.locator('.clear-btn');
+              await expect(clear).toBeVisible();
+              await capture(page, 'filters-active-' + host + '-' + width, bar);
+              const labels = await bar.evaluate((el) => {
+                const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                const result = [];
+                while (walker.nextNode()) {
+                  const node = walker.currentNode;
+                  const text = node.textContent?.trim();
+                  const parent = node.parentElement!;
+                  if (
+                    text &&
+                    parent.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+                  )
+                    result.push({ text, transform: getComputedStyle(parent).textTransform });
+                }
+                return result;
+              });
+              expect
+                .soft(labels.map((l) => l.text))
+                .toEqual(expect.arrayContaining(['Filters', 'CMC', 'Sort']));
+              expect.soft(labels.some((l) => l.text.includes('Clear'))).toBe(true);
+              expect.soft(labels.filter((l) => l.transform !== 'none')).toEqual([]);
+              await clear.click();
+              await settleLayout(page);
+            }
+          }
           info.annotations.push({
             type: 'layout',
             description: JSON.stringify({ host, width, scale, height: h, ...stats }),
@@ -623,6 +681,8 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
               expect.soft(h).toBeLessThanOrEqual(forced ? 139 : 99);
             }
             if (add && desktop) {
+              await expect(bar.locator('.rarity-badge:visible')).toHaveCount(4);
+              await expect(bar.locator('.set-trigger')).toBeVisible();
               expect.soft(stats.line).toBe(1);
               expect.soft(stats.rows).toBe(width === 1280 ? 6 : 5);
               expect.soft(h).toBeLessThanOrEqual(width === 1280 ? 278.8 : 230.8);

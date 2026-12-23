@@ -260,61 +260,6 @@ app-search-clear {
   }
 }
 
-// Rarity badges
-.rarity-badge {
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition:
-    opacity 0.15s,
-    border-color 0.15s,
-    box-shadow 0.15s;
-  opacity: 0.55;
-
-  &:hover {
-    opacity: 0.85;
-  }
-  &.is-active {
-    opacity: 1;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-  }
-
-  &.rarity-common {
-    background: #3a3a3a;
-    color: #b0b0b0;
-    &.is-active {
-      border-color: #888;
-    }
-  }
-  &.rarity-uncommon {
-    background: #2a3a4a;
-    color: #8ab0d0;
-    &.is-active {
-      border-color: #8ab0d0;
-    }
-  }
-  &.rarity-rare {
-    background: #3a3010;
-    color: #d4a830;
-    &.is-active {
-      border-color: #d4a830;
-    }
-  }
-  &.rarity-mythic {
-    background: #3a1800;
-    color: #e07030;
-    &.is-active {
-      border-color: #e07030;
-    }
-  }
-}
-
 // CMC buttons
 .cmc-btn {
   width: 28px;
@@ -628,6 +573,12 @@ app-search-clear {
 }
 
 @include upto($bp-phone) {
+  .sort-btn,
+  .filter-label,
+  .clear-btn {
+    text-transform: none;
+  }
+
   // At large text the expanded filters are taller than the viewport. Let them
   // scroll away while keeping a usable area for results below them.
   html[data-large-text] :host .search-shell:has(app-filter-facets:not(.is-collapsed)) {
