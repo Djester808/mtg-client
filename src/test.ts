@@ -18,5 +18,6 @@ jasmine.getEnv().addReporter({
       const animationName = getComputedStyle(panel).animationName;
       panel.dispatchEvent(new AnimationEvent('animationend', { animationName }));
     }
+    if (document.querySelector('[data-leaving]')) throw new Error('Exit copy leaked after spec');
   },
 });

@@ -63,7 +63,7 @@ describe('CardScannerComponent — dialog semantics', () => {
     }
   });
 
-  it('keeps the final scanner pixels after the camera track stops', async () => {
+  async function checkFinalFrame(close: boolean) {
     const scanner = fixture.componentInstance;
     scanner.state = 'previewing';
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
@@ -84,13 +84,16 @@ describe('CardScannerComponent — dialog semantics', () => {
     expect(brush.getImageData(1, 1, 1, 1).data[0])
       .withContext('live preview')
       .toBeGreaterThan(245);
-    scanner.close();
+    if (close) scanner.close();
     fixture.destroy();
     expect(stream.getVideoTracks()[0].readyState).toBe('ended');
     const frame = document.querySelector<HTMLCanvasElement>('[data-leaving] canvas.scanner-video')!;
     expect(frame).toBeTruthy();
     expect(frame.getContext('2d')!.getImageData(1, 1, 1, 1).data[0]).toBeGreaterThan(245);
-  });
+  }
+
+  it('keeps the final scanner pixels after the camera track stops', () => checkFinalFrame(true));
+  it('keeps the live frame on destroy without close', () => checkFinalFrame(false));
 
   it('Escape closes the scanner', () => {
     let closed = 0;

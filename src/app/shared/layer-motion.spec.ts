@@ -156,7 +156,7 @@ describe('layer motion', () => {
         videoHeight: { value: 5 },
       });
       const draw = spyOn(CanvasRenderingContext2D.prototype, 'drawImage');
-      freezeFrame(video);
+      if (state !== 4) freezeFrame(video); // Navigation destroys a playing preview without close().
       enterLayer(panel, 'dialog')();
       const preview = leaving().querySelector('.preview')!;
       expect(preview.id).toBe('');
@@ -170,8 +170,25 @@ describe('layer motion', () => {
     }));
   }
 
+  it('skips the exit when computed styles omit custom property names', fakeAsync(() => {
+    host.style.setProperty('--local', '8px');
+    const real = window.getComputedStyle.bind(window);
+    spyOn(window, 'getComputedStyle').and.callFake((el) =>
+      el === root
+        ? ({
+            0: 'color',
+            length: 1,
+            getPropertyValue: (name: string) => real(el).getPropertyValue(name),
+          } as unknown as CSSStyleDeclaration)
+        : real(el),
+    );
+    enterLayer(panel, 'dialog')();
+    expect(leaving()).toBeNull();
+    tick(1000);
+  }));
+
   for (const duration of ['125ms', '0.125s']) {
-    it(`removes the deck wrapper exactly at ${duration} without animationend`, fakeAsync(() => {
+    it(`removes the deck wrapper 100 ms after ${duration} without animationend`, fakeAsync(() => {
       const deck = document.createElement('app-deck-detail');
       host.append(deck);
       deck.append(root);
@@ -187,7 +204,7 @@ describe('layer motion', () => {
       expect(wrapper.tagName).toBe('APP-DECK-DETAIL');
       expect(wrapper.style.display).toBe('contents');
       expect(wrapper.inert).toBeTrue();
-      tick(124);
+      tick(224);
       expect(wrapper.isConnected).toBeTrue();
       tick(1);
       expect(wrapper.isConnected).toBeFalse();

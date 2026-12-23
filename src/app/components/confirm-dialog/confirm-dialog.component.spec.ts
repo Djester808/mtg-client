@@ -120,7 +120,7 @@ describe('ConfirmDialogComponent', () => {
       host.open = false;
       fixture.detectChanges();
       fixture.destroy();
-      tick(346);
+      tick(446);
       expect(document.querySelector('[data-leaving="dialog"]')).toBeTruthy();
       tick(1);
       expect(document.querySelector('[data-leaving="dialog"]')).toBeNull();

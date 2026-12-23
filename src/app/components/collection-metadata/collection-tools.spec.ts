@@ -93,7 +93,7 @@ describe('Owned metadata and bulk editing', () => {
     tick(2);
     expect(undo.offer()).toBeNull();
     fixture.destroy();
-    tick(200); // Finish the bulk dialog exit on the same fake clock.
+    tick(300); // Finish the bulk dialog exit on the same fake clock.
     clearAuth();
   }));
   it('keeps newer-work conflicts visible instead of claiming Undo succeeded', () => {

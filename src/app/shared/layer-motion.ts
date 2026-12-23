@@ -32,17 +32,17 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
   root.addEventListener('scroll', remember, true);
   const inherited = getComputedStyle(root);
   const body = getComputedStyle(document.body);
-  const variables = Array.from(inherited)
-    .filter(
-      (name) =>
-        name.startsWith('--') && inherited.getPropertyValue(name) !== body.getPropertyValue(name),
-    )
+  // Some browsers resolve custom properties but omit them from the list.
+  const names = Array.from(inherited).filter((name) => name.startsWith('--'));
+  const variables = names
+    .filter((name) => inherited.getPropertyValue(name) !== body.getPropertyValue(name))
     .map((name) => [name, inherited.getPropertyValue(name)] as const);
   const context = root.closest('app-deck-detail');
 
   return () => {
     root.removeEventListener('scroll', remember, true);
     if (
+      !names.length ||
       document.documentElement.classList.contains('reduce-motion') ||
       matchMedia('(prefers-reduced-motion: reduce)').matches
     )
@@ -74,6 +74,7 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
       )
         node.getContext('2d')?.drawImage(source, 0, 0);
       if (source instanceof HTMLVideoElement) {
+        if (!frames.has(source)) freezeFrame(source);
         const frame = frames.get(source);
         if (!frame) return;
         for (const attr of Array.from(node.attributes)) frame.setAttribute(attr.name, attr.value);
@@ -99,7 +100,7 @@ export function enterLayer(panel: HTMLElement, kind: Layer): () => void {
       pending.delete(copy);
       mount.remove();
     };
-    const timer = setTimeout(remove, ms);
+    const timer = setTimeout(remove, ms + 100);
     pending.set(copy, remove);
     moving.addEventListener('animationend', (event) => {
       if (event.target === moving && event.animationName === style.animationName) remove();
