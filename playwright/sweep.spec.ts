@@ -1,10 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as unit } from '@playwright/test';
+import { test as unit, type Locator } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES, type SnapshotRoute } from './routes';
 import { FORUM_POST } from './support/forum-post';
 import {
+  capture,
   COMMANDER_ROUTE,
   DIALOG_NAMES,
   dialogScreen,
@@ -56,8 +57,58 @@ interface Screen {
   dialog?: DialogName;
   panel?: { trigger: string; scope: string };
 }
+async function checkPanelRows(labels: Locator, size: Size, isDeck: boolean) {
+  const groups = await labels.evaluateAll((nodes) =>
+    nodes.map((label) => {
+      const controls = Array.from(
+        label.parentElement!.querySelectorAll(
+          '.sort-group,.build-toggle,.set-filter-menu .asm-btn,.zoom-group,.density-picker,.sort-select-menu .asm-btn',
+        ),
+      );
+      return {
+        name: label.textContent ?? '',
+        y: label.getBoundingClientRect().top,
+        font: getComputedStyle(label).fontFamily,
+        controls: controls.map((n) => ({
+          height: n.getBoundingClientRect().height,
+          font: getComputedStyle(n).fontFamily,
+        })),
+      };
+    }),
+  );
+  const target = size === '375' ? 44 : 36;
+  const rows =
+    size === '375'
+      ? groups.map((g) => [g.name])
+      : isDeck
+        ? [['Group by', 'Layout'], ['Set'], ['Zoom', 'Display']]
+        : [['Group by', 'Layout', 'Set'], ['Zoom']];
+  expect(groups.length).toBe((isDeck ? 5 : 4) - (size === '375' ? 1 : 0));
+  for (const row of rows) {
+    const columns = groups.filter((g) => row.includes(g.name));
+    expect(columns).toHaveLength(row.length);
+    for (const column of columns) {
+      expect.soft(Math.abs(column.y - columns[0].y)).toBeLessThanOrEqual(0.5);
+      expect(column.controls.length).toBeGreaterThan(0);
+      expect.soft(column.font).toBe('"DejaVu Sans"');
+      for (const control of column.controls) {
+        expect.soft(control.height, column.name).toBe(target);
+        expect.soft(control.font).toBe('"DejaVu Sans"');
+      }
+    }
+  }
+}
+
+const gridPanel = { trigger: '.cgf-menu-btn', scope: '.cgf-clusters' };
 const screens: Screen[] = [
   ...routes.map((route) => ({ id: route.id, route })),
+  ...routes
+    .filter((r) => r.id === 'deck-detail' || r.id === 'forum-post')
+    .map((route) => ({
+      id: route.id === 'deck-detail' ? 'deck filters' : 'shared deck filters',
+      route,
+      panel: gridPanel,
+    })),
   { id: 'binder' },
   { id: 'Insights', panel: { trigger: '.insights-btn', scope: '.collection-insights' } },
   { id: 'Add cards', panel: { trigger: '.add-btn', scope: 'app-card-search-panel.is-open' } },
@@ -70,6 +121,8 @@ const sizes: Record<string, Size> = { 'se-375': '375', 'desktop-1280': '1280' };
 function minimums(size: Size): Record<string, [minText: number, minControls: number]> {
   const phone = size === '375';
   return {
+    'deck filters': [6, 6],
+    'shared deck filters': [6, 6],
     home: phone ? [10, 8] : [29, 32],
     login: [9, 4],
     register: [15, 6],
@@ -271,7 +324,7 @@ test.describe('main screen sweep', () => {
       const scope = panel?.scope ?? (dialog ? '[data-sweep-dialog]' : 'body');
       await fonts(page, 'dejavu');
       if (route) await routeFixtures(page);
-      await sweepFixtures(page, id);
+      await sweepFixtures(page, route?.id ?? id);
       const open = async () => {
         // Build in the View sheet persists a different landing layout. A replay
         // needs the same empty store as the first visit (signIn seeds it again).
@@ -300,6 +353,32 @@ test.describe('main screen sweep', () => {
         await settle(page);
       };
       await open();
+      if (panel === gridPanel) {
+        const labels = page.locator(scope + ' .cgf-label:visible');
+        await capture(page, id);
+
+        await checkPanelRows(labels, size, route?.id === 'deck-detail');
+        await expect(labels.first()).toHaveText('Group by');
+        for (const target of ['.zoom-label', '.sort-select-menu .asm-label']) {
+          await expect(page.locator(scope + ' ' + target)).toHaveCSS('font-size', '12px');
+        }
+        const styles = await labels.evaluateAll((nodes) =>
+          nodes.map((n) => {
+            const s = getComputedStyle(n);
+            return [s.fontSize, s.textTransform, s.letterSpacing];
+          }),
+        );
+        for (const [font, transform, spacing] of styles) {
+          expect(font).toBe('12px');
+          if (size === '375') expect([transform, spacing]).toEqual(['none', 'normal']);
+        }
+        // DejaVu content heights before #826. Allow the larger labels, less than one extra row.
+        const previous =
+          route?.id === 'deck-detail' ? { 375: 357, 1280: 406 } : { 375: 272, 1280: 243 };
+        expect(await page.locator(scope).evaluate((n) => n.scrollHeight)).toBeLessThanOrEqual(
+          previous[size] + 12,
+        );
+      }
       const { cut, overlap } = await findTextLayout(page, scope, rails);
       const found = [
         ...findings('small', await findSmallText(page, scope)),

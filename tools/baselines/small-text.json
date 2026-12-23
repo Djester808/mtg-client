@@ -1,0 +1,234 @@
+{
+  "src/app/community/user-profile/user-profile.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 5,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/card-modal/card-modal.component.scss": {
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/card-prices-panel/card-prices-panel.component.scss": {
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/card-side-list/card-side-list.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/collection-picker-dialog/collection-picker-dialog.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/deck-refine-panel/deck-refine-panel.component.scss": {
+    "font-size: calc(11.5px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/keyword-sheet/keyword-sheet.component.scss": {
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/location-select/location-select.component.scss": {
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/mana-suggest-panel/mana-suggest-panel.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 4,
+      "reason": "todo #826"
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 4,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/report-dialog/report-dialog.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/rule-block/rule-block.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/search-input/search-input.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/components/select-menu/select-menu.component.ts": {
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/deck/ai-deck-builder/ai-deck-builder.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 9,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/deck/deck-list/deck-list.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/forum/forum-detail/forum-detail.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "todo #826"
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/home/home.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 3,
+      "reason": "todo #826"
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 7,
+      "reason": "todo #826"
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/kb/kb.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 3,
+      "reason": "todo #826"
+    },
+    "font-size: calc(8px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/profile/profile-edit/profile-edit.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/tools/life-counter/background-picker/background-picker.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/tools/life-counter/life-counter.component.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/app/tools/life-counter/seat-sheet/seat-sheet.component.scss": {
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 3,
+      "reason": "todo #826"
+    },
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "todo #826"
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 1,
+      "reason": "todo #826"
+    }
+  },
+  "src/styles/_detail-page.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 2,
+      "reason": "todo #826"
+    }
+  },
+  "src/styles/global.scss": {
+    "font-size: calc(11px * var(--text-scale, 1))": {
+      "count": 23,
+      "reason": "todo #826"
+    },
+    "font-size: calc(10px * var(--text-scale, 1))": {
+      "count": 18,
+      "reason": "todo #826"
+    },
+    "font-size: calc(9px * var(--text-scale, 1))": {
+      "count": 7,
+      "reason": "todo #826"
+    }
+  }
+}

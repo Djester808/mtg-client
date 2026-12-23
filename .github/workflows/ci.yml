@@ -84,6 +84,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node tools/check-open-state.js
 
+      - name: No new text below 12px
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
+        run: node tools/check-small-text.js --base "$DIFF_BASE"
+
       # Lists every ellipsis noCutText is told to pass, with its reason (MtgEngine#687).
       - name: data-may-truncate reasons
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
