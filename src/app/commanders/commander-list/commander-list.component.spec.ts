@@ -94,6 +94,15 @@ describe('CommanderListComponent filter bar', () => {
     expect(radioStates(period)).toEqual(checkedAt(2, 5));
   });
 
+  it('reloads the ranking for a new period, not for the one already chosen', () => {
+    const load = spyOn(TestBed.inject(CommandersApiService), 'getTopCommanders').and.callThrough();
+    const period = radioGroup(el, 'Period');
+    click(radios(period)[0]);
+    expect(load).not.toHaveBeenCalled();
+    click(radios(period)[1]);
+    expect(load.calls.allArgs()).toEqual([[200, 3]]);
+  });
+
   it('chooses a period with the arrow keys, wrapping from All to the last', () => {
     const period = radioGroup(el, 'Period');
     radios(period)[0].focus();
@@ -130,7 +139,9 @@ describe('CommanderListComponent filter bar', () => {
   });
 
   it('the pill flags a period filter hidden behind it', () => {
-    click(qa('.clf-date-btn')[1]);
+    click(qa('.clf-date-group button')[1]);
+    expect(q('.clf-date-group').style.getPropertyValue('--seg-index')).toBe('1');
+    expect(q('.clf-date-group').style.getPropertyValue('--seg-count')).toBe('5');
     expect(q('.clf-menu-btn').classList).toContain('has-filters');
   });
 

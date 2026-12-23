@@ -107,3 +107,75 @@ for (const count of [0, 1])
       ['Increased exception: ' + file + ' font-size: 11px'],
     );
   });
+test('small-caps leaves the shorthand size in control', () => {
+  assert.deepEqual(check('font: small-caps 14px serif; font: small-caps 11px serif;'), [
+    file + ' font: small-caps 11px serif (found 1, allowed 0)',
+  ]);
+});
+
+for (const [name, use] of [
+  ['$size', '$size'],
+  ['--size', 'var(--size)'],
+]) {
+  test(name + ' ignores sibling and later definitions', () => {
+    assert.deepEqual(check(`.a{${name}:9px;} .b{font-size:${use}; ${name}:10px;}`), []);
+  });
+  test(name + ' uses the nearest preceding definition and restores the outer one', () => {
+    assert.deepEqual(
+      check(`
+      ${name}:14px; ${name}:10px;
+      .a { ${name}:14px; font-size:${use}; }
+      .b { font:${use} serif; }
+      ${name}:16px;
+    `),
+      [file + ' font: ' + use + ' serif (found 1, allowed 0)'],
+    );
+  });
+}
+
+test('--base follows Git renames and rejects growth against the recorded list', (t) => {
+  const { execFileSync, spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const cwd = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'small-text-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd, stdio: 'pipe' });
+  git('init');
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.com');
+  git('commit', '--allow-empty', '-m', 'Before the list');
+  fs.mkdirSync(path.join(cwd, 'src'));
+  fs.mkdirSync(path.join(cwd, 'tools/baselines'), { recursive: true });
+  for (const script of ['check-small-text.js', 'strip-comments.js'])
+    fs.copyFileSync(path.join(__dirname, script), path.join(cwd, 'tools', script));
+  function write(name, entries, css) {
+    fs.writeFileSync(path.join(cwd, name), css);
+    fs.writeFileSync(
+      path.join(cwd, 'tools/baselines/small-text.json'),
+      JSON.stringify({ [name]: entries }),
+    );
+  }
+  function run(ref, status, message) {
+    const result = spawnSync(process.execPath, ['tools/check-small-text.js', '--base', ref], {
+      cwd,
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, status, result.stderr);
+    assert.match(result.stdout + result.stderr, message);
+  }
+  const css = 'font-size:11px;';
+  write(file, baseline[file], css);
+  git('add', 'src', 'tools/baselines');
+  git('commit', '-m', 'Existing caption');
+  run('HEAD~1', 0, /1 existing exceptions/);
+  write(file, { 'font-size: 11px': { ...entry, count: 2 } }, css + css);
+  run('HEAD', 1, /Increased exception: src\/example\.scss font-size: 11px/);
+  write(file, { ...baseline[file], 'font-size: 9px': entry }, css + 'font-size:9px;');
+  run('HEAD', 1, /Increased exception: src\/example\.scss font-size: 9px/);
+  write(file, baseline[file], css);
+  run('missing-ref', 1, /Cannot read base missing-ref/);
+  const renamed = 'src/new name.scss';
+  git('mv', file, renamed);
+  write(renamed, baseline[file], css);
+  run('HEAD', 0, /1 existing exceptions/);
+});

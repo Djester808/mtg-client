@@ -84,7 +84,9 @@ test('every text and icon on the full page holds its contrast, 320 to 1280 px, 1
 
 test('every choice on the page holds its contrast once made', async ({ page, context }) => {
   await open(page, context);
-  const choices = page.locator('.chart-toggle, .cd-type-tab, .cd-sort-btn, .deck-chip');
+  const choices = page.locator(
+    'app-chart-type-toggle button, .cd-type-tab, .cd-sort-btn, .deck-chip',
+  );
   await expect(choices.first()).toBeVisible();
   for (const choice of await choices.all()) {
     await choice.click();
@@ -132,7 +134,7 @@ test('a control under the pointer changes, and holds its contrast', async ({
     '.cd-type-tab:not(.active)',
     '.cd-sort-btn:not(.active)',
     '.cd-zoom-btn',
-    '.chart-toggle:not(.active)',
+    'app-chart-type-toggle button[aria-checked=false]',
     '.deck-chip[aria-checked="false"]',
     '.deck-search-clear',
     '.cd-card-row',

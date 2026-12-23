@@ -99,7 +99,7 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
   const minus = () => bar().querySelector<HTMLButtonElement>('.fc-dec')!;
   const plus = () => bar().querySelector<HTMLButtonElement>('.fc-inc')!;
   const tile = () => el.querySelector<HTMLElement>('.tile')!;
-  const menu = () => document.querySelector<HTMLElement>('.tile-menu');
+  const menu = () => document.querySelector<HTMLElement>('.tile-menu[role=menu]');
   const items = () => Array.from(menu()?.querySelectorAll<HTMLElement>('[role^=menuitem]') ?? []);
   /** The finish and count drawn between − and +. */
   const shown = () =>
@@ -455,6 +455,7 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     show(counts(1));
     open();
     choose('Printing: M3C #283');
+    expect(document.querySelectorAll('.tile-menu').length).toBe(1);
     expect(menu()!.getAttribute('aria-label')).toBe('Printing of Arcane Signet');
     expect(items().map((i) => [i.textContent!.trim(), i.getAttribute('aria-checked')])).toEqual([
       ['SLD #589', 'false'],

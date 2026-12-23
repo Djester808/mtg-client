@@ -2,7 +2,8 @@
 // Count copies within each file, independent of line numbers.
 // Static literals only. Assumes 16px per em/rem. Does not evaluate the cascade,
 // imports, Sass interpolation, runtime Angular expressions, percentages, viewport
-// units or computed arithmetic. Direct same-file variables use the last definition;
+// units or computed arithmetic. Direct same-file variables use the nearest preceding
+// definition in the same or an enclosing block. Other scopes, ambiguous bindings,
 // variable chains and nested fallbacks are not resolved.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -43,14 +44,15 @@ function small(value) {
     if (fn[1].toLowerCase() === 'max' && args.some(safeFloor)) return false;
     return args.some(small);
   }
-  if (/(?<![\w-])(?:xx-small|x-small|small|smaller)\b/i.test(value)) return true;
+  if (/(?<![\w-])(?:xx-small|x-small|small|smaller)(?![\w-])/i.test(value)) return true;
   const size = /(?<![\w.-])(\d*\.?\d+)(px|rem|em|pt)\b/i.exec(value);
   return size && !/[+/-]\s*$/.test(value.slice(0, size.index)) && pixels(size[1], size[2]) < 12;
 }
 
 function scan(file, text) {
   const hits = [];
-  const declarations = /(?<![\w-])(font(?:-size)?)\s*:\s*([^;{}"'\x60]+)/gi;
+  const declarations =
+    /[{}]|(\$[\w-]+|--[\w-]+)\s*:\s*([^;{}]+)|(?<![\w-])(font(?:-size)?)\s*:\s*([^;{}"'\x60]+)/gi;
   const source = stripComments(text)
     .replace(/(?<=[;{}])\/\/[^\n]*/g, '')
     .replace(/\[style\.font-?size\]\s*=\s*["']\s*['"]([^'"]+)['"]\s*["']/gi, 'font-size:$1;')
@@ -65,22 +67,26 @@ function scan(file, text) {
           (key === 'font' ? 'font' : 'font-size') + ':' + (literal ?? num) + (unit ?? '') + ';',
       ),
     );
-  const variables = new Map();
-  for (const [, name, value] of source.matchAll(/(\$[\w-]+|--[\w-]+)\s*:\s*([^;{}]+)/g))
-    variables.set(name, value.trim());
+  const scopes = [new Map()];
   for (const m of source.matchAll(declarations)) {
+    const [token, name, definition, property, raw] = m;
+    if (token === '{') scopes.push(new Map());
+    else if (token === '}') {
+      if (scopes.length > 1) scopes.pop();
+    } else if (name) scopes.at(-1).set(name, definition.trim());
+    if (!property) continue;
     // In a shorthand the line height can be smaller than the size.
-    const value = m[2]
+    const value = raw
       .trim()
-      .replace(
-        /\$[\w-]+|var\(\s*(--[\w-]+)\s*(?:,[^()]*)?\)/g,
-        (token, name) => variables.get(name ?? token) ?? token,
-      );
+      .replace(/\$[\w-]+|var\(\s*(--[\w-]+)\s*(?:,[^()]*)?\)/g, (use, custom) => {
+        const key = custom ?? use;
+        return scopes.findLast((scope) => scope.has(key))?.get(key) ?? use;
+      });
     const beforeLineHeight = parts(value.replace(/\s+/g, ' '), '/')[0];
     if (!parts(beforeLineHeight, ' ').some(small)) continue;
     hits.push({
       file,
-      declaration: m[1] + ': ' + m[2].trim().replace(/\s+/g, ' '),
+      declaration: property + ': ' + raw.trim().replace(/\s+/g, ' '),
       index: m.index,
     });
   }
@@ -124,18 +130,39 @@ function collect() {
       scan('src/' + f.replaceAll('\\', '/'), fs.readFileSync(path.join(root, 'src', f), 'utf8')),
     );
 }
+function readBase(ref) {
+  try {
+    const file = 'tools/baselines/small-text.json';
+    const git = (...args) =>
+      execFileSync('git', args, {
+        encoding: 'utf8',
+        cwd: path.resolve(__dirname, '..'),
+        stdio: 'pipe',
+      });
+    if (!git('ls-tree', '--name-only', ref, '--', file).trim()) return;
+    const base = JSON.parse(git('show', ref + ':' + file));
+    const paths = git('diff', '-M', '--name-status', '-z', '--diff-filter=R', ref, '--').split(
+      '\0',
+    );
+    for (let i = 0; i + 2 < paths.length; i += 3) {
+      const from = paths[i + 1];
+      const to = paths[i + 2];
+      if (base[from]) {
+        base[to] = base[from];
+        delete base[from];
+      }
+    }
+    return base;
+  } catch (error) {
+    console.error('Cannot read base ' + ref + ': ' + error.message);
+    process.exit(1);
+  }
+}
+
 if (require.main === module) {
   const hits = collect();
   const index = process.argv.indexOf('--base');
-  let base;
-  if (index !== -1) {
-    const ref = process.argv[index + 1];
-    const file = 'tools/baselines/small-text.json';
-    const git = (...args) =>
-      execFileSync('git', args, { encoding: 'utf8', cwd: path.resolve(__dirname, '..') });
-    if (git('ls-tree', '--name-only', ref, '--', file).trim())
-      base = JSON.parse(git('show', ref + ':' + file));
-  }
+  const base = index === -1 ? undefined : readBase(process.argv[index + 1]);
   const problems = errors(hits, require('./baselines/small-text.json'), base);
   if (problems.length) {
     console.error(

@@ -64,17 +64,23 @@
       <div class="clf-group">
         <span class="clf-label" title="Filter by deck publish date" aria-hidden="true">Period</span>
         <!-- One period of five, so a radio group (MtgEngine#588). -->
-        <div class="clf-date-group" role="radiogroup" aria-label="Period" appTabKeys>
+        <div
+          class="clf-date-group"
+          role="radiogroup"
+          aria-label="Period"
+          appTabKeys
+          [style.--seg-count]="datePresets.length"
+          [style.--seg-index]="dateIndex"
+        >
+          <span class="ctl-seg-thumb" aria-hidden="true"></span>
           <button
             type="button"
             role="radio"
-            class="clf-date-btn"
-            *ngFor="let p of datePresets"
-            [class.is-active]="dateMonths === p.months"
+            *ngFor="let p of datePresets; index as i"
             [attr.aria-checked]="dateMonths === p.months"
             [attr.tabindex]="dateMonths === p.months ? 0 : -1"
             [title]="p.months === 0 ? 'Show all time' : 'Show last ' + p.label"
-            (click)="setDatePreset(p.months)"
+            (click)="setDatePreset(i)"
           >
             {{ p.label }}
           </button>

@@ -45,7 +45,10 @@ export class CommanderListComponent implements OnInit, OnDestroy {
 
   searchQuery = '';
   selectedColors = new Set<string>();
-  dateMonths = 0;
+  dateIndex = 0;
+  get dateMonths(): number {
+    return this.datePresets[this.dateIndex].months;
+  }
 
   /** Phone-only disclosure for the colour and period rows; desktop never collapses. */
   filtersOpen = false;
@@ -105,9 +108,9 @@ export class CommanderListComponent implements OnInit, OnDestroy {
     this.loadCommanders();
   }
 
-  setDatePreset(months: number): void {
-    if (this.dateMonths === months) return;
-    this.dateMonths = months;
+  setDatePreset(index: number): void {
+    if (this.dateIndex === index) return;
+    this.dateIndex = index;
     this.loadCommanders();
   }
 
@@ -161,7 +164,7 @@ export class CommanderListComponent implements OnInit, OnDestroy {
     // Clearing a search must reload: the results on screen came from the search
     // endpoint, not the ranked list, so dropping the query alone would leave them up.
     if (this.dateMonths !== 0 || hadQuery) {
-      this.dateMonths = 0;
+      this.dateIndex = 0;
       this.loadCommanders();
     } else {
       this.cdr.markForCheck();

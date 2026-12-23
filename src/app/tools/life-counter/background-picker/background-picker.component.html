@@ -1,6 +1,12 @@
 <div class="picker-scrim" (click)="cancelled.emit()"></div>
 
-<section class="picker" role="dialog" aria-modal="true" aria-label="Choose a backdrop">
+<section
+  class="picker"
+  appDialogFocus
+  role="dialog"
+  aria-modal="true"
+  aria-label="Choose a backdrop"
+>
   <header class="picker-header">
     <h2 class="picker-title"><i aria-hidden="true">◆</i> Backdrop</h2>
     <button type="button" class="picker-close" (click)="cancelled.emit()" aria-label="Close">

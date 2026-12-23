@@ -1,3 +1,4 @@
+import { fonts, sweep, noHorizontalScroll, capture } from './support/kit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -72,5 +73,16 @@ test('the current explore view is announced and marked by a bar, not colour alon
   await expect(average).toHaveAttribute('aria-current', 'page');
   await expect(recommendations).not.toHaveAttribute('aria-current', /.+/);
   await marked(average, recommendations);
+  await fonts(page, 'dejavu');
+  await sweep(page, {
+    widths: [320, 375, 1280],
+    scales: [1, 2],
+    each: async ({ where, width, scale }) => {
+      const box = (await recommendations.boundingBox())!;
+      await capture(page, 'average-' + width + '-' + scale, views);
+      expect.soft(box.x + box.width, where).toBeLessThanOrEqual(width);
+      await noHorizontalScroll(page, where, true);
+    },
+  });
   noUnansweredApi(api);
 });

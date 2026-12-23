@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { ForumListComponent } from './forum-list.component';
 import { ForumPostSummary } from '../../models/forum.models';
 
@@ -304,6 +304,33 @@ describe('ForumListComponent — filteredPosts sort', () => {
     component.setSortBy('comments');
     const result = component.filteredPosts(posts);
     expect(result[0].id).toBe('many');
+  });
+
+  it('reorders the list by the sort option picked by its label', async () => {
+    await setup();
+    const posts = [
+      makePost({ deckName: 'Fresh', publishedAt: '2024-06-01T00:00:00Z', commentCount: 1 }),
+      makePost({ deckName: 'Talked', publishedAt: '2024-03-01T00:00:00Z', commentCount: 9 }),
+      makePost({ deckName: 'Big', publishedAt: '2024-01-01T00:00:00Z', cardCount: 250 }),
+    ];
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      forum: { ...INITIAL_STATE.forum, posts },
+    });
+    const fixture = TestBed.createComponent(ForumListComponent);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const firstAfter = (label: string) => {
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.ff-sort-btn'))
+        .find((button) => button.textContent!.trim() === label)!
+        .click();
+      fixture.detectChanges();
+      return el.querySelector('.post-deck-name')!.textContent!.trim();
+    };
+
+    expect(firstAfter('Most comments')).toBe('Talked');
+    expect(firstAfter('Most cards')).toBe('Big');
+    expect(firstAfter('Newest')).toBe('Fresh');
   });
 
   it('sorts by card count descending when sortBy is cards', async () => {

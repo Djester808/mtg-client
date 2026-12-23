@@ -8,6 +8,8 @@ import {
   noHorizontalScroll,
   openRoute,
   routeFixtures,
+  sweepFixtures,
+  capture,
   sweep,
   test,
 } from './support/kit';
@@ -16,13 +18,25 @@ import {
 // "← Collections" and broke inside a word ("Bind" / "er"). A title wraps between words, and only a
 // word wider than its whole line breaks inside. A narrow box may shrink the title, but never below
 // body text at the reader's text setting (WCAG 1.4.4), and never at 100% text on a phone. The
-// three pages whose title is a name the reader typed are measured here, in DejaVu Sans for both
+// pages whose title is a name the reader typed are measured here, in DejaVu Sans for both
 // font tokens (the face CI draws).
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(join(__dirname, 'fixtures', name + '.json'), 'utf8'));
 
 const HOSTS = [
+  {
+    name: 'profile',
+    title: '.up-name',
+    full: (width: number) => (width < 640 ? 22 : 28),
+    api: '**/api/users/other-player',
+    body: (displayName: string) => ({
+      ...fixture('my-profile').profile,
+      username: 'other-player',
+      displayName,
+    }),
+    route: { id: 'profile', path: '/u/other-player', ready: '.up-name' },
+  },
   {
     name: 'binder',
     title: 'app-collection-detail .header-name',
@@ -61,6 +75,7 @@ const HOSTS = [
 /** One word wider than a phone's line: the only name allowed to break inside a word. */
 const LONG_WORD = 'Bindertastically';
 /** Real names: short, medium, 30 characters of words, and one long word. */
+const PROFILE_WORD = 'a'.repeat(30);
 const NAMES = ['Binder', 'Mono Red Burn Tribal', 'Grand Archive of Forgotten Ink', LONG_WORD];
 /** Body text at 100% (`$text-body`): no title is drawn smaller at any text setting. */
 const BODY_PX = 15;
@@ -82,7 +97,7 @@ function brokenWords(page: Page, selector: string) {
     document.body.append(probe);
     const broken: string[] = [];
     const tooWide: string[] = [];
-    for (const m of text.textContent!.matchAll(/\S+/g)) {
+    for (const m of text.textContent!.matchAll(/[^\s-]+/g)) {
       const range = document.createRange();
       range.setStart(text, m.index!);
       range.setEnd(text, m.index! + m[0].length);
@@ -108,13 +123,14 @@ function brokenWords(page: Page, selector: string) {
 }
 
 for (const host of HOSTS) {
-  for (const name of NAMES) {
+  for (const name of host.name === 'profile' ? ['mono-green-mike', PROFILE_WORD] : NAMES) {
     test(`${host.name}: "${name}" stays at least body size and breaks only a word wider than its line, 320 to 1280 px at 100% and 200% text`, async ({
       page,
       context,
     }, info) => {
       test.skip(info.project.name !== 'se-375', 'one phone project sets every width itself');
-      await routeFixtures(page);
+      if (host.name === 'profile') await sweepFixtures(page, 'profile');
+      else await routeFixtures(page);
       await page.route(host.api, (r) => r.fulfill({ json: host.body(name) }));
       await openRoute(page, context, { ...host.route, signedIn: true });
       await fonts(page, 'dejavu');
@@ -123,6 +139,19 @@ for (const host of HOSTS) {
         scales: [1, 2],
         height: 700,
         each: async ({ width, scale = 1, where }) => {
+          if (host.name === 'profile' && [320, 375, 1280].includes(width)) {
+            await capture(
+              page,
+              'profile-' + width + '-' + scale + '-' + name,
+              page.locator('.up-hero'),
+            );
+          }
+          if (host.name === 'profile' && width === 320 && scale === 2) {
+            const menu = (await page.locator('.up-menu').boundingBox())!;
+            expect
+              .soft((await page.locator(host.title).boundingBox())!.y)
+              .toBeGreaterThan(menu.y + menu.height);
+          }
           const m = await brokenWords(page, host.title);
           const at = `${where} (${m.fontSize}px)`;
           expect
@@ -132,7 +161,8 @@ for (const host of HOSTS) {
             expect.soft(m.fontSize, `title smaller than before at ${at}`).toBe(host.full(width));
           // An ordinary name's words always get a line wide enough to stay whole; the long word
           // breaks only where it is wider than the title's whole line.
-          const cut = name === LONG_WORD ? m.broken : [...m.broken, ...m.tooWide];
+          const cut =
+            name === LONG_WORD || name === PROFILE_WORD ? m.broken : [...m.broken, ...m.tooWide];
           expect.soft(cut, `words cut across lines at ${at}`).toEqual([]);
           expect.soft(m.stickOut, `title past its box at ${at}`).toBe(0);
           await noHorizontalScroll(page, at, true);
