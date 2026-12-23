@@ -12,6 +12,7 @@ import {
   sweep,
   test,
 } from './support/kit';
+import { openFirstCard } from './support/open-card-modal';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { FORUM_POST, forumPost } from './support/forum-post';
 
@@ -259,3 +260,116 @@ test("Add Cards: a result's info header shows the whole name and every symbol of
   });
   expect(wrapped, 'the cost wraps somewhere in the sweep, so the line check ran').toBe(true);
 });
+
+const headers = [
+  ['fifteen', 'Emrakul, the Aeons Torn', '{G}'.repeat(15)],
+  ['progenitus', ...PROGENITUS],
+  ['atraxa', "Atraxa, Praetors' Voice", '{G}{W}{U}{B}'],
+  ['split', 'Fire // Ice', '{1}{R} // {1}{U}'],
+  ['front', 'Delver of Secrets // Insectile Aberration', '{U}'],
+  ['back', 'Delver of Secrets // Insectile Aberration', '{U}'],
+  ['long', ...CARDS[1]],
+  ['short', 'Opt', '{U}'],
+  ['none', 'Island', ''],
+];
+
+for (const [id, name, manaCost] of headers) {
+  test('card window header fits ' + id, async ({ page, context }, info) => {
+    test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+    const double = id === 'front' || id === 'back';
+    await routeFixtures(page);
+    await fonts(page, 'dejavu');
+    await openFirstCard(page, context, 'collection', undefined, (row) => ({
+      ...row,
+      cardDetails: {
+        ...row.cardDetails,
+        name,
+        manaCost,
+        manaValue: manaCost ? manaCost.split('{').length - 1 : 0,
+        imageUriNormalBack: double ? row.cardDetails['imageUriNormal'] : null,
+      },
+    }));
+    if (id === 'back') await page.locator('.modal-flip-btn').press('Enter');
+    const header = page.locator('.modal-name-row');
+    await sweep(page, {
+      widths: [320, 375, { width: 667, height: 375 }, 1280],
+      scales: [1, 1.6, 2],
+      each: async ({ width, height, scale, where }) => {
+        await header.evaluate((row) => row.scrollIntoView({ block: 'center', inline: 'nearest' }));
+        const dir = process.env['CAPTURE_DIR'];
+        if (dir) {
+          const b = (await header.boundingBox())!;
+          await page.screenshot({
+            path: join(dir, info.project.name, id + '-' + width + '-' + scale + '.png'),
+            clip: { x: b.x - 4, y: b.y - 4, width: b.width + 8, height: b.height + 8 },
+          });
+        }
+        // MtgEngine#813: the title bar overflows .card-modal at 667×375 with 200% text.
+        const skipModal = width === 667 && height === 375 && scale === 2;
+        const result = await header.evaluate((row, skipModal) => {
+          const box = (el: Element) => el.getBoundingClientRect();
+          const info = row.closest('.modal-info-col')!;
+          const bounds = box(info);
+          const title = row.querySelector('.modal-card-name')!;
+          const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+          const text: DOMRect[] = [];
+          let label = '';
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (node.parentElement!.closest('app-count-tab')) continue;
+            label += node.textContent;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            text.push(...Array.from(range.getClientRects()).filter((r) => r.width));
+          }
+          const symbols = Array.from(row.querySelectorAll('i.ms'), box);
+          const cost = Array.from(row.querySelectorAll('i.ms,.modal-mv'), box);
+          const intersects = (a: DOMRect, b: DOMRect) => a.top < b.bottom && a.bottom > b.top;
+          return {
+            label: label.trim(),
+            count: symbols.length,
+            outside: [...cost, ...text].some(
+              (r) =>
+                !r.width ||
+                !r.height ||
+                r.left < Math.max(0, bounds.left) - 0.5 ||
+                r.right > Math.min(innerWidth, bounds.right) + 0.5 ||
+                r.top < Math.max(0, bounds.top) - 0.5 ||
+                r.bottom > Math.min(innerHeight, bounds.bottom) + 0.5,
+            ),
+            overlap: cost.some((r) =>
+              text.some((t) => intersects(r, t) && r.left < t.right && r.right > t.left),
+            ),
+            scroll: [
+              document.documentElement,
+              ...(skipModal ? [] : [row.closest('.card-modal')!]),
+              info,
+            ]
+              .filter((e) => e.scrollWidth > e.clientWidth)
+              .map((e) => e.className),
+            below: symbols.every((r) => text.every((t) => r.top >= t.bottom)),
+            right: Math.abs(box(row).right - box(row.querySelector('.modal-cost-col')!).right) < 1,
+            beside: symbols.every((r) => intersects(r, text[0]) && r.left >= text[0].right),
+          };
+        }, skipModal);
+        expect.soft(result, where).toMatchObject({
+          label: double ? name.split(' // ')[Number(id === 'back')] : name,
+          count: manaCost.split('{').length - 1,
+          outside: false,
+          overlap: false,
+          right: true,
+          scroll: [],
+        });
+        if (
+          width === 320 &&
+          scale === 2 &&
+          ['long', 'fifteen', 'progenitus', 'atraxa'].includes(id)
+        )
+          expect.soft(result.below, where).toBe(true);
+        if (id === 'short' || (id === 'progenitus' && scale === 1 && width >= 375))
+          expect.soft(result.beside, where).toBe(true);
+        expect.soft(await linesNotAtTheRight(page, '.modal-name-row'), where).toEqual([]);
+      },
+    });
+  });
+}

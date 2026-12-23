@@ -694,6 +694,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 
 .modal-name-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
@@ -705,6 +706,12 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   align-items: flex-end;
   gap: 3px;
   flex-shrink: 0;
+  max-width: 100%;
+  margin-left: auto;
+
+  app-mana-cost {
+    justify-content: flex-end;
+  }
 }
 
 .modal-card-name {
@@ -713,8 +720,10 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--text-primary);
-  flex: 1;
+  // Reserve the longest word beside the cost. Only break it if it exceeds the whole row.
+  flex: 1 1 min-content;
   min-width: 0;
+  overflow-wrap: break-word;
 }
 
 // The copies the host counts, riding beside the name as a compact count tab (MtgEngine#635).
@@ -726,7 +735,11 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   flex-wrap: wrap;
   align-items: center;
   max-width: 100%;
-  overflow-wrap: anywhere;
+}
+
+// Let the last word shrink inside the tail without losing its intrinsic width in the row.
+.modal-last-word {
+  min-width: 0;
 }
 
 .modal-count {
