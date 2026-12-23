@@ -1,7 +1,7 @@
 import { ROUTES } from './routes';
 import { FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
-import { sweepFixtures } from './support/kit';
+import { resize, sweepFixtures, textScale } from './support/kit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -133,6 +133,51 @@ async function expectUnderlineShows(group: Locator, what: string): Promise<void>
   expect(seen.chosen, `${what}: chosen underline`).toBe(`${seen.highlight} 2px underline`);
   for (const other of seen.others)
     expect(other, `${what}: other tabs are not underlined`).not.toContain('underline');
+}
+
+for (const [id, path] of [
+  ['account', '/account'],
+  ['security', '/account/security'],
+  ['settings', '/settings'],
+] as const) {
+  test(`account tabs underline only ${path} without changing height`, async ({ page, context }) => {
+    await routeFixtures(page);
+    await sweepFixtures(page, id);
+    const api = await openRoute(page, context, {
+      id,
+      path,
+      ready: 'app-account-nav nav',
+      signedIn: true,
+    });
+    const nav = page.locator('app-account-nav nav');
+    await expect(nav.locator('a.is-active')).toHaveAttribute('href', path);
+    const height = () => nav.evaluate((el) => el.getBoundingClientRect().height);
+    for (const [width, scale] of [
+      [375, 1],
+      [1280, 1],
+      [320, 2],
+    ] as const) {
+      await resize(page, { width, height: width === 1280 ? 800 : 667 });
+      await textScale(page, scale);
+      await expectUnderlineShows(nav, `account tabs ${id} ${width}`);
+      expect(
+        await nav.locator('a:not(.is-active)').evaluateAll((links) =>
+          links.map((link) => {
+            const style = getComputedStyle(link);
+            return [style.borderBottomWidth, style.paddingBottom];
+          }),
+        ),
+      ).toEqual([
+        ['0px', '12px'],
+        ['0px', '12px'],
+      ]);
+      const forced = await height();
+      await page.emulateMedia({ forcedColors: 'none' });
+      expect(await height()).toBe(forced);
+      await page.emulateMedia({ forcedColors: 'active' });
+    }
+    noUnansweredApi(api);
+  });
 }
 
 test('community tabs show the chosen tab', async ({ page, context }) => {

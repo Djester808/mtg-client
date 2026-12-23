@@ -15,15 +15,19 @@ import {
   map,
   mergeMap,
   of,
+  repeat,
+  skip,
   subscribeOn,
   switchMap,
   take,
+  takeUntil,
   takeWhile,
+  timer,
   tap,
   withLatestFrom,
 } from 'rxjs';
 import { AppState } from '..';
-import { CollectionActions } from './collection.actions';
+import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
 import {
   selectActiveCollection,
   selectCollectionError,
@@ -34,6 +38,8 @@ import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
+
+const WRITE_WAIT_MS = 15_000;
 
 /** The HTTP status of a failed load; 0 when the request never got a response. */
 const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
@@ -119,10 +125,8 @@ export class CollectionEffects {
     return this.store
       .select(({ collection }) => {
         if (collection.activeCollection?.id !== id) return null;
-        return (
-          !!collection.pendingRemovals ||
-          Object.keys(collection.pendingCardUpdates ?? {}).length > 0
-        );
+        const pending = collection.pendingWrites;
+        return (pending?.[id] ?? 0) + (pending?.[ALL_COLLECTIONS] ?? 0);
       })
       .pipe(
         distinctUntilChanged(),
@@ -141,11 +145,25 @@ export class CollectionEffects {
       filter(([{ id }, active]) => active?.id === id),
       switchMap(([{ id }]) =>
         this.busy$(id).pipe(
+          // Overlapping writes share one deadline until the fallback read actually starts.
+          map((count) => (count === null ? null : count > 0)),
+          distinctUntilChanged(),
           switchMap((busy, index) => {
-            if (busy !== false) return EMPTY;
+            if (busy === null) return EMPTY;
             // A write's success or failure may itself dispatch a refresh. Let that action
             // replace the waiting refresh before resuming, so only one request goes out.
             const read = defer(() => this.api.getCollection(id));
+            // Bound the wait, not the write. Leaving or settling still cancels the timer
+            // (or a slow fallback read) through the same switchMap.
+            if (busy) {
+              // A second write can cross the fallback while the first is still stuck.
+              // Cancel on any count change and wait again unless the page is now idle.
+              const changed = this.busy$(id).pipe(skip(1));
+              return timer(WRITE_WAIT_MS).pipe(
+                switchMap(() => read.pipe(takeUntil(changed))),
+                repeat(),
+              );
+            }
             return index ? read.pipe(subscribeOn(asapScheduler)) : read;
           }),
           take(1),
@@ -311,7 +329,13 @@ export class CollectionEffects {
             }),
           ),
           catchError((err) =>
-            of(CollectionActions.moveCardFailure({ collectionId, error: describeHttpError(err) })),
+            of(
+              CollectionActions.moveCardFailure({
+                collectionId,
+                targetCollectionId: request.targetCollectionId,
+                error: describeHttpError(err),
+              }),
+            ),
           ),
         ),
       ),
@@ -340,7 +364,11 @@ export class CollectionEffects {
             ),
             catchError((err) =>
               of(
-                CollectionActions.moveCardsFailure({ collectionId, error: describeHttpError(err) }),
+                CollectionActions.moveCardsFailure({
+                  collectionId,
+                  targetCollectionId,
+                  error: describeHttpError(err),
+                }),
               ),
             ),
           ),
@@ -365,6 +393,7 @@ export class CollectionEffects {
             of(
               CollectionActions.mergeCollectionsFailure({
                 collectionId: targetCollectionId,
+                sourceCollectionId,
                 error: describeHttpError(err),
               }),
             ),

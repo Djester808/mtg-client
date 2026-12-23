@@ -1,3 +1,4 @@
+import { injectCollectionWrite } from '../store/collection/collection-write';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { tap } from 'rxjs';
@@ -23,6 +24,7 @@ export interface BulkEditResult {
 export type BulkEditAction = 'tag' | 'untag' | 'condition' | 'location' | 'remove';
 @Injectable({ providedIn: 'root' })
 export class CollectionMetadataApiService {
+  private readonly trackWrite = injectCollectionWrite();
   private readonly ownership = inject(CollectionOwnershipService);
   constructor(private http: HttpClient) {}
   get(collectionId: string, rowId: string, finish?: string) {
@@ -32,10 +34,9 @@ export class CollectionMetadataApiService {
     );
   }
   update(collectionId: string, rowId: string, metadata: CollectionMetadata) {
-    return this.http.put<void>(
-      `/api/collections/${collectionId}/cards/${rowId}/metadata`,
-      metadata,
-    );
+    return this.http
+      .put<void>(`/api/collections/${collectionId}/cards/${rowId}/metadata`, metadata)
+      .pipe(this.trackWrite(collectionId));
   }
   bulk(
     collectionId: string,
@@ -54,6 +55,9 @@ export class CollectionMetadataApiService {
         // Read only by the location action, where null clears it (MtgEngine#439).
         locationId,
       })
-      .pipe(tap((result) => this.ownership.applyChanges(result.changes ?? null)));
+      .pipe(
+        this.trackWrite(collectionId),
+        tap((result) => this.ownership.applyChanges(result.changes ?? null)),
+      );
   }
 }

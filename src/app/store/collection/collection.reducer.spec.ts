@@ -557,7 +557,7 @@ describe('collectionReducer', () => {
       expect(state.pendingCardUpdates).toEqual({});
     });
 
-    it('records nothing for an update to a collection that is not on screen', () => {
+    it('counts an offscreen write without editing the active page', () => {
       const state = collectionReducer(
         start(),
         CollectionActions.updateCard({
@@ -567,7 +567,7 @@ describe('collectionReducer', () => {
         }),
       );
 
-      expect(state).toEqual(start());
+      expect(state).toEqual({ ...start(), pendingWrites: { 'col-2': 1 } });
     });
 
     it('leaves another collection’s page alone', () => {
@@ -1278,8 +1278,16 @@ describe('collection card changes apply the returned totals', () => {
 
   // A late answer for a collection the user has left must not touch the one on screen.
   describe('leaves another collection on screen alone', () => {
+    it('counts a removal even when its page is closed, leaving any open page alone', () => {
+      for (const base of [viewing('a'), initialState()]) {
+        const next = collectionReducer(
+          base,
+          CollectionActions.removeCard({ collectionId: 'other', cardId: 'a' }),
+        );
+        expect(next).toEqual({ ...base, pendingWrites: { other: 1 } });
+      }
+    });
     const answers = [
-      ['removeCard', CollectionActions.removeCard({ collectionId: 'other', cardId: 'a' })],
       [
         'moveCardsSuccess',
         CollectionActions.moveCardsSuccess({

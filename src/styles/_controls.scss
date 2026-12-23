@@ -129,6 +129,25 @@
   }
 }
 
+/// Forced colours paint transparent borders. Give inactive tabs their 2px back as
+/// padding so only the current tab draws a line and the row keeps its height.
+@mixin ctl-tab-edge-forced($current, $padding, $compact: $padding) {
+  @media (forced-colors: active) {
+    &:not(#{$current}) {
+      border-bottom-width: 0;
+      padding-bottom: $padding + 2px;
+      @if $compact != $padding {
+        @include upto($bp-nav) {
+          padding-bottom: $compact + 2px;
+        }
+      }
+    }
+  }
+  &#{$current} {
+    @include ctl-chosen-edge-forced;
+  }
+}
+
 /// A bar pinned over content that scrolls under it, in forced colours (MtgEngine#576). The mode
 /// drops every `background-image` (a fade to clear) and keeps the alpha of a `background-color`
 /// (a 0.9 tint), so the bar stayed see-through and the list read through its controls. It is
