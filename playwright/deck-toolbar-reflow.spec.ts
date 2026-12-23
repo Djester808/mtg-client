@@ -177,7 +177,10 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
         await resize(page, { width, height: info.project.use.viewport?.height ?? 800 });
         await setLook(page, { font: DEJAVU_200.font, scale });
         const name = `${dir}/${info.project.name}-${width}-${scale * 100}pct-dejavu`;
-        await page.locator(DECK_HOME).last().screenshot({ path: `${name}-row.png` });
+        await page
+          .locator(DECK_HOME)
+          .last()
+          .screenshot({ path: `${name}-row.png` });
         // The whole screen too: the taller buttons must not push the pinned bands over the cards.
         await page.screenshot({ path: `${name}-page.png` });
       }
