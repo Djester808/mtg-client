@@ -26,7 +26,15 @@ class MenuHostComponent {
   }
 }
 
+@Component({ standalone: true, imports: [MenuKeysDirective], template: '<div appMenuKeys></div>' })
+class UnopenedMenuComponent {}
+
 describe('MenuKeysDirective', () => {
+  it('can be destroyed before view initialization', () => {
+    const unopened = TestBed.createComponent(UnopenedMenuComponent);
+    expect(() => unopened.destroy()).not.toThrow();
+  });
+
   let fixture: ComponentFixture<MenuHostComponent>;
   let menu: HTMLElement;
   let items: HTMLButtonElement[];

@@ -23,6 +23,22 @@ describe('SelectMenuComponent', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('can open and close when the rendered menu is unavailable to lift', () => {
+    const host: HTMLElement = fixture.nativeElement;
+    const query = host.querySelector.bind(host);
+    spyOn(host, 'querySelector').and.callFake((selector: string) =>
+      selector === '.asm-menu' ? null : query(selector),
+    );
+    component.toggle(new Event('click'));
+    expect(component.open).toBeTrue();
+    component.toggle(new Event('click'));
+    expect(component.open).toBeFalse();
+  });
+
+  it('can be destroyed without opening', () => {
+    expect(() => fixture.destroy()).not.toThrow();
+  });
+
   function button(): HTMLButtonElement {
     return fixture.nativeElement.querySelector('.asm-btn');
   }
