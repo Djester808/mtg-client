@@ -827,6 +827,10 @@
     }
   }
 
+  app-deck-detail .filter-flags {
+    display: none;
+  }
+
   // A phone on its side (MtgEngine#534). Stacked above the cards, the portrait header filled
   // the whole height and the page showed no card. The header becomes a rail beside them
   // instead (styles/_detail-page `detail-rail`), and the cards keep the full height in the
@@ -839,6 +843,52 @@
   // binder's desktop header (five actions on their own row, the search field and the Filters
   // row under it) put its first card under the bottom edge at 200% text (MtgEngine#573).
   @include short-landscape {
+    @include upto($bp-nav) {
+      app-deck-detail app-card-search-panel.is-board {
+        .search-wrap,
+        .panel-filters {
+          padding-inline: 8px;
+        }
+
+        .search-input {
+          padding-right: var(--ctl-h);
+        }
+
+        // With a mouse the flags raise the disclosure line from 36px to 44px.
+        @include can-hover {
+          .search-wrap {
+            padding-block: 8px 4px;
+          }
+        }
+
+        .search-flags app-search-toggles {
+          display: none;
+        }
+
+        .filter-flags {
+          display: flex;
+          --ctl-h: #{$tap-min};
+        }
+
+        .fx-toggle {
+          flex: 1 0 $tap-min;
+          height: $tap-min;
+        }
+
+        // Three flags (132px) beside the worded pill: about 39px plus 5.25em at any text size.
+        @container (width < calc(178px + 5.25em)) {
+          .fx-label {
+            display: none;
+          }
+
+          .fx-toggle-pill {
+            padding-inline: 4px;
+            gap: 4px;
+          }
+        }
+      }
+    }
+
     @include detail-rail-page(app-deck-detail);
     @include detail-rail-page(app-collection-detail);
     // In the rail the binder keeps the header it has below $bp-nav at every width. Past

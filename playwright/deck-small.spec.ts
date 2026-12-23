@@ -734,3 +734,92 @@ test('Shared deck covering panel closes where it stands', async ({ page, context
     ).toEqual([]);
   }
 });
+
+test('grid menu gap follows text size', async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await deckPage(page, context);
+  await page.keyboard.press('Escape');
+  for (const width of [320, 375])
+    for (const scale of [1, 1.6, 2] as const) {
+      await page.setViewportSize({ width, height: 667 });
+      await textScale(page, scale);
+      await settle(page);
+      const row = page.locator('.cgf-row:visible').first();
+      const input = (await row.locator('.filter-input').boundingBox())!;
+      const menu = (await row.locator('.cgf-menu-btn').boundingBox())!;
+      if (scale === 1) expect.soft(input.x - (await row.boundingBox())!.x).toBe(52);
+      expect.soft(input.x - menu.x - menu.width).toBeGreaterThanOrEqual(4);
+    }
+});
+
+test('landscape flags share Filters and leave room to type', async ({ page, context }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await deckPage(page, context);
+  await page.locator('.cgf-clusters .build-toggle').click();
+  const panel = page.locator('app-card-search-panel.is-board');
+  const input = panel.locator('.search-input');
+  await input.fill('lightning bo');
+  const toggle = panel.locator('.fx-toggle');
+  for (const [width, height] of [
+    [667, 375],
+    [740, 360],
+    [844, 390],
+  ])
+    for (const scale of [1, 2] as const) {
+      await page.setViewportSize({ width, height });
+      await textScale(page, scale);
+      await settle(page);
+      const matchMouse = await page.evaluate(() => matchMedia('(hover: hover)').matches);
+      const bounds = (await panel.boundingBox())!;
+      const line = (await toggle.boundingBox())!;
+      await expect(toggle).toHaveAccessibleName('Filters');
+      const label = toggle.locator('.fx-label');
+      // At 200% text every one of these panels has room for the word beside the flags.
+      if (width === 844 || scale === 2) await expect.soft(label).toBeVisible();
+      if (width === 667 && scale === 1) await expect.soft(label).toBeHidden();
+      const flags = panel.locator('app-search-toggles button:visible');
+      await expect(flags).toHaveCount(3);
+      const room = await input.evaluate((el) => {
+        const s = getComputedStyle(el);
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:fixed;visibility:hidden;white-space:pre';
+        probe.style.fontFamily = s.fontFamily;
+        probe.style.fontSize = s.fontSize;
+        probe.style.fontWeight = s.fontWeight;
+        probe.style.width = 'max-content';
+        probe.textContent = 'lightning bo';
+        document.body.append(probe);
+        const needed = probe.getBoundingClientRect().width;
+        probe.remove();
+        return (
+          el.getBoundingClientRect().width -
+          parseFloat(s.borderLeftWidth) -
+          parseFloat(s.borderRightWidth) -
+          parseFloat(s.paddingLeft) -
+          parseFloat(s.paddingRight) -
+          needed
+        );
+      });
+      const body = (await panel.locator('.panel-body').boundingBox())!.height;
+
+      expect.soft(room).toBeGreaterThanOrEqual(0);
+      expect
+        .soft(body)
+        .toBeGreaterThanOrEqual(
+          scale === 1 ? (matchMouse ? (width === 667 ? 108 : height - 247) : 132) : height - 58,
+        );
+      for (const control of [input, toggle, ...(await flags.all())]) {
+        const box = (await control.boundingBox())!;
+        expect.soft(box.x).toBeGreaterThanOrEqual(bounds.x);
+        expect.soft(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+        if (control === input) continue;
+        expect.soft(box.width).toBeGreaterThanOrEqual(44);
+        expect.soft(box.height).toBe(44);
+        expect.soft(box.y).toBeCloseTo(line.y, 0);
+      }
+      // Trial clicks scroll the panel at large text. Measure the whole line first.
+      for (const flag of await flags.all()) await flag.click({ trial: true });
+    }
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+});
