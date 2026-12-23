@@ -63,14 +63,17 @@
     </div>
     <!-- The flags, then the clear button at the field's edge: the order Home draws them in. -->
     <div class="search-flags">
-      <app-search-toggles
-        [matchCase]="matchCase"
-        [matchWord]="matchWord"
-        [useRegex]="useRegex"
-        (matchCaseToggled)="toggleMatchCase()"
-        (matchWordToggled)="toggleMatchWord()"
-        (useRegexToggled)="toggleUseRegex()"
-      ></app-search-toggles>
+      <ng-template #flags>
+        <app-search-toggles
+          [matchCase]="matchCase"
+          [matchWord]="matchWord"
+          [useRegex]="useRegex"
+          (matchCaseToggled)="toggleMatchCase()"
+          (matchWordToggled)="toggleMatchWord()"
+          (useRegexToggled)="toggleUseRegex()"
+        ></app-search-toggles>
+      </ng-template>
+      <ng-container *ngTemplateOutlet="flags"></ng-container>
       <app-search-clear
         *ngIf="searchText.value"
         [field]="searchField"
@@ -110,6 +113,9 @@
     [activeCmc]="activeCmc"
     (cmcToggled)="toggleCmc($any($event))"
   >
+    <span facetActions *ngIf="boardMode && isDeckContext" class="filter-flags">
+      <ng-container *ngTemplateOutlet="flags"></ng-container>
+    </span>
     <!-- Set picker rides the CMC line, the same slot the deck bar projects into. -->
     <div class="filter-group filter-group-set" facetTrail>
       <span class="filter-label">Set</span>
