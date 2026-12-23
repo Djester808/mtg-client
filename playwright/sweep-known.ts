@@ -13,6 +13,7 @@ const members = [
   'collection',
   'deck',
   'deck-detail',
+  'deck-violations',
   'forum-post',
   'account',
   'profile',

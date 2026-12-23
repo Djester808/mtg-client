@@ -1,3 +1,4 @@
+import { deckViolations } from './support/deck-violations';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
 import { BINDER } from './support/arcane-signet';
@@ -13,7 +14,7 @@ import {
   settle,
   ctlHeight,
 } from './support/kit';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 async function intact(loc: Locator, wholeLine = false) {
   await expect(loc.first()).toBeVisible();
@@ -161,6 +162,9 @@ async function checkValidationCells(chips: Locator, width: number, scale: number
   );
   expect(boxes).toHaveLength(6);
   const lines = new Set(boxes.map((b) => b.y));
+  // The taller Add Cards button shares the chips' centre line.
+  if (width >= 1280 && scale === 1)
+    expect.soft(new Set(boxes.map((b) => b.y + b.height / 2)).size).toBe(1);
   if (width <= 375) {
     await expect.soft(chips.first()).toHaveAccessibleName('Card count 17 of 100', { timeout: 150 });
     expect.soft(await chips.first().innerText()).toMatch(/Cards\s+17\/100/);
@@ -219,31 +223,45 @@ async function checkValidationCells(chips: Locator, width: number, scale: number
   return lines;
 }
 
+async function checkCaptions(
+  page: Page,
+  width: number,
+  scale: number,
+  h: number,
+  forcedColors: boolean,
+) {
+  const captions = page.locator('.vbar-section-label:visible,.cp-legend-item,.vbar-add-btn');
+  await expect(page.locator('.cp-legend-item')).toHaveCount(4);
+  expect
+    .soft(
+      await captions.evaluateAll((ns) => ns.map((n) => parseFloat(getComputedStyle(n).fontSize))),
+    )
+    .toEqual(Array(width >= 1280 ? 7 : 5).fill(12 * scale));
+  if (scale === 1 && (width === 375 || width >= 1280)) {
+    const legend = page.locator('.cp-legend-item');
+    expect
+      .soft(
+        await legend.evaluateAll(
+          (ns) => new Set(ns.map((n) => n.getBoundingClientRect().top)).size,
+        ),
+      )
+      .toBe(1);
+    await fits(page.locator('.vbar-legend-row'));
+    if (!forcedColors)
+      expect.soft(await findContrast(page, '.validation-bar', { minText: 10 })).toEqual([]);
+    if (width >= 1280) {
+      // Original desktop bar was 93px with a mouse, 101px on touch.
+      expect
+        .soft((await page.locator('.validation-bar').boundingBox())!.height)
+        .toBeLessThanOrEqual(h + 57 + 6);
+    }
+  }
+}
+
 test('deck captions, validation and format choices fit', async ({ page, context }, info) => {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
-  const [sprite, land] = deck.cards;
-  await page.route('**/api/decks/' + deck.id, (r) =>
-    r.fulfill({
-      json: {
-        ...deck,
-        cards: [{ ...sprite, quantity: sprite.quantity + 1 }, ...deck.cards.slice(1)],
-        format: 'commander',
-        commanderOracleId: land.oracleId,
-        legality: {
-          isLegal: false,
-          issues: [],
-          cards: [
-            {
-              oracleId: sprite.oracleId,
-              issues: ['TooManyCopies', 'Banned', 'ColorIdentity'],
-              outsideColors: ['U'],
-            },
-          ],
-        },
-      },
-    }),
-  );
+  await deckViolations(page);
   await openRoute(page, context, {
     id: 'deck',
     path: DECK,
@@ -258,6 +276,7 @@ test('deck captions, validation and format choices fit', async ({ page, context 
       await page.locator('.validation-bar').evaluate((n) => (n.scrollTop = 0));
       await capture(page, 'validation-' + width + '-' + scale);
       const h = ctlHeight(info.project.use.hasTouch, width);
+      await checkCaptions(page, width, scale, h, info.project.name === 'forced-colors');
       const back = page.locator('.detail-header .back-btn');
       expect.soft(await back.evaluate((n) => getComputedStyle(n).alignItems)).toBe('center');
       expect.soft((await page.locator('.format-btn').boundingBox())!.height).toBe(h);
@@ -269,6 +288,7 @@ test('deck captions, validation and format choices fit', async ({ page, context 
       await expect.soft(chips.nth(1)).toContainText('Commander', { useInnerText: true });
       if (width === 1280) await intact(page.locator('.header-name'), true);
       const lines = await checkValidationCells(chips, width, scale, h);
+
       if (width === 1280 && scale === 1) {
         await chips.nth(2).hover();
         await capture(page, 'hovered');
@@ -456,4 +476,197 @@ test('selected cover keeps its round tick', async ({ page, context }) => {
       parseFloat(getComputedStyle(n).borderRadius) >= 9,
     ]),
   ).toEqual([18, 18, true]);
+});
+
+test('open violation panel keeps readable text', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await deckViolations(page);
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.cp-check.clickable',
+    signedIn: true,
+  });
+  await page.locator('.vbar-checks .cp-check').nth(2).click();
+  const panel = page.getByRole('dialog').filter({ has: page.locator('.vp-card-type') });
+  await expect(panel.locator('.vp-card-type').first()).toBeVisible();
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await settle(page);
+    if (page.viewportSize()!.width === 375) {
+      await expect.soft(panel).toBeInViewport({ ratio: 1, timeout: 300 });
+      const remove = panel.locator('.vp-remove-btn').first();
+      await remove.scrollIntoViewIfNeeded();
+      await expect.soft(remove).toBeInViewport({ ratio: 1, timeout: 300 });
+      await panel.evaluate((n) => (n.scrollTop = 0));
+      expect
+        .soft(
+          await panel.locator('.vp-close').evaluate((n) => {
+            const b = n.getBoundingClientRect();
+            return n.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+          }),
+        )
+        .toBe(true);
+    }
+    await capture(page, 'open-violation-' + scale);
+    expect
+      .soft(
+        await panel
+          .locator('*:visible')
+          .evaluateAll(
+            (nodes, min) =>
+              nodes
+                .filter(
+                  (n) =>
+                    Array.from(n.childNodes).some(
+                      (t) => t.nodeType === Node.TEXT_NODE && t.textContent?.trim(),
+                    ) && parseFloat(getComputedStyle(n).fontSize) < min,
+                )
+                .map((n) => n.className),
+            12 * scale,
+          ),
+      )
+      .toEqual([]);
+  }
+});
+
+// Master rail: three chip rows (23.6px each, 6px apart) replace a 20px pill.
+// The longer tags put the pill on a fourth line of its own.
+for (const { tags, railExtra, portrait } of [
+  { tags: [], railExtra: 0, portrait: [161, 249] },
+  { tags: ['Aggro', 'Blue', 'Budget', 'Control'], railExtra: 63, portrait: [200, 376] },
+  { tags: ['Tribal aggro', 'Budget', 'Kitchen table'], railExtra: 89, portrait: [226] },
+])
+  test(
+    'tag target clears neighbours ' +
+      (tags.length ? 'with ' + tags.length + ' tags' : 'without tags'),
+    async ({ page, context }, info) => {
+      await fonts(page, 'dejavu');
+      await routeFixtures(page);
+      await deckViolations(page, tags);
+      await openRoute(page, context, {
+        id: 'deck',
+        path: DECK,
+        ready: '.cp-legend-item',
+        signedIn: true,
+      });
+      for (const width of [375, 667, 1280, 320])
+        for (const scale of [1, 2] as const) {
+          await page.setViewportSize({
+            width,
+            height: width === 667 ? 375 : width < 667 ? 667 : 800,
+          });
+          await textScale(page, scale);
+          await settle(page);
+
+          const input = page.locator('input.deck-tag-input');
+          await expect(page.locator('.deck-tag')).toHaveCount(tags.length);
+          if (width === 667 && scale === 1) {
+            const header = page.locator('.detail-header');
+            expect
+              .soft(Math.round((await header.boundingBox())!.height))
+              .toBeLessThanOrEqual((info.project.use.hasTouch ? 476 : 436) + railExtra);
+          }
+          if (width === 375 && tags.length && scale === 1)
+            await expect
+              .soft(page.locator('.deck-tags-row'))
+              .toHaveCSS('row-gap', '6px', { timeout: 100 });
+          const baseline = portrait[scale - 1];
+          if (width === 375 && baseline !== undefined) {
+            expect
+              .soft(Math.round((await page.locator('.detail-header').boundingBox())!.height))
+              .toBeLessThanOrEqual(baseline);
+          }
+          await input.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
+          await settle(page);
+          await capture(page, 'tags-' + tags.length + '-' + width + '-' + scale);
+          const h = ctlHeight(info.project.use.hasTouch, width);
+          expect
+            .soft(
+              await input.evaluate((n) => {
+                const pill = getComputedStyle(n.parentElement!, '::before');
+                return [pill.borderTopStyle, pill.height];
+              }),
+            )
+            .toEqual(['dashed', scale === 1 ? '20px' : '34px']);
+          expect.soft((await input.boundingBox())!.height, width + ' at ' + scale).toBe(h);
+          expect
+            .soft(
+              await input.evaluate((n: HTMLInputElement) => {
+                const s = getComputedStyle(n, '::placeholder');
+                const ctx = document.createElement('canvas').getContext('2d')!;
+                ctx.font = [s.fontWeight, s.fontSize, s.fontFamily].join(' ');
+                const style = getComputedStyle(n);
+                return (
+                  n.getBoundingClientRect().width -
+                  parseFloat(style.borderLeftWidth) -
+                  parseFloat(style.borderRightWidth) -
+                  parseFloat(style.paddingLeft) -
+                  parseFloat(style.paddingRight) -
+                  ctx.measureText(n.placeholder).width
+                );
+              }),
+            )
+            .toBeGreaterThanOrEqual(0);
+          expect
+            .soft(
+              await input.evaluate((n, size) => {
+                const b = n.getBoundingClientRect();
+                return [-1, 1].every(
+                  (sign) =>
+                    document.elementFromPoint(
+                      b.x + b.width / 2,
+                      b.y + b.height / 2 + sign * (size / 2 - 0.5),
+                    ) === n,
+                );
+              }, h),
+            )
+            .toBe(true);
+          const neighbours = page
+            .locator(
+              '.detail-header :is(button,.header-name,.deck-tag,.header-label):visible,.vbar-checks .cp-check',
+            )
+            .filter({ visible: true });
+          expect(await neighbours.count()).toBeGreaterThan(4);
+          expect
+            .soft(
+              await neighbours.evaluateAll((ns) =>
+                ns.flatMap((n) => {
+                  const b = n.getBoundingClientRect();
+                  for (const x of [b.left + 1, b.left + b.width / 2, b.right - 1])
+                    for (const y of [b.top + 1, b.top + b.height / 2, b.bottom - 1])
+                      if (document.elementFromPoint(x, y)?.matches('.deck-tag-input'))
+                        return [n.className];
+                  return [];
+                }),
+              ),
+            )
+            .toEqual([]);
+        }
+    },
+  );
+
+test('violation panel fits 320 px at large text', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await deckViolations(page);
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.cp-check.clickable',
+    signedIn: true,
+  });
+  await textScale(page, 2);
+  await settle(page);
+  await page.locator('.vbar-checks button[data-check=singleton]').click();
+  const panel = page.locator('.violation-panel');
+  await expect(panel.locator('.vp-card-type')).toBeVisible();
+  await settle(page);
+  await capture(page, 'violation-320-2');
+  const close = panel.locator('.vp-close');
+  await expect.soft(close).toBeInViewport({ ratio: 1, timeout: 300 });
+  await intact(panel.locator('.vp-title,.vp-card-name,.vp-card-type'));
+  await fits(panel);
 });
