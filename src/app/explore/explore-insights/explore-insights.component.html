@@ -1,6 +1,8 @@
 @if (model.charts.length || model.scatter.length) {
   <details class="community-charts">
-    <summary>Detailed insights</summary>
+    <summary class="disclosure-row">
+      Detailed insights<i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
+    </summary>
     <div class="chart-grid">
       @for (chart of model.charts; track chart.title) {
         <section>
@@ -47,7 +49,9 @@
           }
         </svg>
         <details>
-          <summary>Read chart values</summary>
+          <summary class="disclosure-row">
+            Read chart values<i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
+          </summary>
           <dl>
             @for (point of model.scatter; track point.entry.name) {
               <div>

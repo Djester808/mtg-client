@@ -117,7 +117,7 @@ describe('Insights presentation', () => {
       5,
       now,
     );
-    expect(result.sentence).toBe('All 5 are nonfoil.');
+    expect(result.sentence).toBe('All 5 are regular.');
     expect(result.charts.map((c) => c.title)).toEqual(['Rarity']);
   });
 

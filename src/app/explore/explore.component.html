@@ -161,7 +161,12 @@
   }
   @if (!page()) {
     <details (toggle)="directoryOpen = $any($event.target).open">
-      <summary>Browse the full commander directory</summary>
+      <summary class="disclosure-row">
+        Browse the full commander directory<i
+          class="bi bi-chevron-down disclosure-marker"
+          aria-hidden="true"
+        ></i>
+      </summary>
       @if (directoryOpen) {
         <app-commander-directory />
       }

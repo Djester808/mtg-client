@@ -19,6 +19,60 @@
 // deck's Reset Layout and Unsaved Layout). A component emits its own scoped copy.
 @include dialog.dialog-keyframes;
 
+// Every native disclosure row (MtgEngine#790): a new <details> takes this class and the marker.
+// The marker sits at the row's end, inside the summary's own box, so a heading keeps the left
+// edge of its neighbours. The whole row is the 44 px target.
+summary.disclosure-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: var(--ctl-radius);
+  min-height: $tap-min;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @include can-hover {
+    &:hover > .disclosure-marker {
+      color: var(--text-primary);
+    }
+  }
+}
+
+.disclosure-marker {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: calc(14px * var(--text-scale, 1));
+  // Its own line box never grows the 44 px row past the plain sections' heading row.
+  line-height: 1;
+  // The Export menu caret's turn (collection-tools), so the app has one disclosure motion.
+  transition: transform var(--dur-thumb) var(--ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+details[open] > summary.disclosure-row {
+  border-radius: var(--ctl-radius) var(--ctl-radius) 0 0;
+  box-shadow: inset 0 -2px 0 var(--accent);
+
+  > .disclosure-marker {
+    color: var(--text-primary);
+    transform: rotate(180deg);
+  }
+}
+
 // One disabled look on every screen, online and offline (mtg-client#92 "Every control draws
 // every state": 40 % opacity). Offline had a second, dashed one of its own (MtgEngine#449).
 // :where() keeps the element part weightless, so a control's own rule still decides anything
