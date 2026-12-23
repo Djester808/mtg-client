@@ -652,7 +652,8 @@ test("Rarity labels stay on one line in the app's own font", async ({ page }) =>
         .filter((e) => {
           const range = document.createRange();
           range.selectNodeContents(e);
-          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+          const tops = Array.from(range.getClientRects(), (r) => Math.round(r.top));
+          return new Set(tops).size > 1;
         })
         .map((e) => e.textContent!.trim()),
     );
