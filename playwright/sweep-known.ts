@@ -9,17 +9,6 @@ export interface Known {
   note?: string;
 }
 
-const members = [
-  'collection',
-  'deck',
-  'deck-detail',
-  'forum-post',
-  'account',
-  'profile',
-  'security',
-  'builder',
-  'binder',
-];
 const filters = ['home', 'Add cards'];
 const rarity = ['common', 'uncommon', 'rare', 'mythic'].map(
   (name) => 'button.rarity-badge.rarity-' + name + '.ng-star-inserted',
@@ -113,47 +102,11 @@ export const KNOWN: Known[] = [
     '375',
   ),
 
-  // #727 Avatar initials on generated fills.
-  ...known(727, 'players', 'faint', ['text span.ua-initial.ng-star-inserted "']),
-  ...known(727, members, 'faint', ['text span.ua-initial.ng-star-inserted "F"'], '1280'),
-
-  // #692 Commander charts, deck metadata and list summaries.
-  ...small(692, 'commander-detail', [
-    'span.chart-sub',
-    /^small strong "3\.05"$/,
-    'span.bar-value',
-    'div.bar-label',
-    'span.type-count',
-    'span.type-pct',
-    'div.history-label',
-    'span.similar-shared',
-    'span.cd-tag-count',
-    'span.cd-deck-author',
-    'span.cd-deck-date',
-    'span.cd-deck-tag.ng-star-inserted',
-    ...[1, 2, 3, 4].map((n) => 'span.cd-bracket-badge.bracket-' + n),
-  ]),
-  ...small(692, 'commanders', ['span.clf-result-count']),
-
-  // #694 Commander zoom and deck filter chips.
-  ...small(694, 'commander-detail', [
-    'span.cd-zoom-label',
-    'span.deck-filter-label',
-    'button.deck-chip.active',
-    'button.deck-chip',
-    'button.deck-chip.ng-star-inserted',
-    ...[1, 2, 3, 4].map((n) => 'button.deck-chip.bracket-' + n),
-  ]),
-
   // #649 Commander list filter captions and dates.
   ...small(
     649,
     'commanders',
-    [
-      'span.clf-label',
-      'button.clf-date-btn.is-active.ng-star-inserted',
-      'button.clf-date-btn.ng-star-inserted',
-    ],
+    ['button.clf-date-btn.is-active.ng-star-inserted', 'button.clf-date-btn.ng-star-inserted'],
     '1280',
   ),
   ...known(
