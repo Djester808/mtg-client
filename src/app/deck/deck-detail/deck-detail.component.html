@@ -497,13 +497,8 @@
   <!-- Body -->
   <div class="detail-body">
     <!-- Left: card groups -->
-    <!-- appScrollEdges: free view is a canvas of the user's own saved positions, so it
-         pans rather than reflowing. The directive marks which way there is more board, and
-         the stylesheet fades that edge — without it a 2104px arrangement in a 369px window
-         is just sliced off at the glass. -->
     <div
       class="groups-area"
-      appScrollEdges
       [class.is-panel-open]="showSearchPanel"
       [class.is-list]="viewMode === 'list'"
       [class.is-text]="textStyle"
@@ -573,10 +568,16 @@
             <div class="free-toolbar">
               <button
                 class="free-save-btn"
+                [title]="layoutSaved ? 'Saved' : 'Save Layout'"
                 [class.is-saved]="layoutSaved"
                 (click)="saveLayoutExplicit()"
               >
-                <i class="bi" [class.bi-check-lg]="layoutSaved" [class.bi-save]="!layoutSaved"></i>
+                <i
+                  aria-hidden="true"
+                  class="bi"
+                  [class.bi-check-lg]="layoutSaved"
+                  [class.bi-save]="!layoutSaved"
+                ></i>
                 {{ layoutSaved ? 'Saved' : 'Save Layout' }}
               </button>
               <button
@@ -584,7 +585,7 @@
                 (click)="resetFreeLayout(deck)"
                 title="Reset columns to CMC groups"
               >
-                <i class="bi bi-arrow-counterclockwise"></i> Reset
+                <i aria-hidden="true" class="bi bi-arrow-counterclockwise"></i> Reset
               </button>
               <div class="density-picker">
                 <button
@@ -1059,6 +1060,7 @@
       <ng-container *ngIf="viewMode === 'free' && (loading$ | async) === false">
         <div
           class="groups-list is-free"
+          appScrollEdges
           [style.--free-column-count]="freeColumns.length || 1"
           [appReorderMotion]="freeColumns"
           (click)="clearFreeColSelection()"

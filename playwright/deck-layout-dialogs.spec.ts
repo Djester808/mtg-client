@@ -191,6 +191,7 @@ test('forced colours: each action keeps its edge and a focus ring', async ({
   for (const which of DIALOGS) {
     const dialog = await open(page, context, which);
     expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)).toBe(true);
+    await page.keyboard.press('Tab');
     for (const button of await dialog.getByRole('button').all()) {
       await button.focus();
       const s = await button.evaluate((n) => {

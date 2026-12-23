@@ -180,7 +180,7 @@ for (const drawer of DRAWERS) {
     // Every size is measured even after one fails, so a run names all of them.
     const failures: string[] = [];
     await sweep(page, {
-      widths,
+      widths: info.project.name === 'se-375' ? [...widths, { width: 667, height: 375 }] : widths,
       scales: [1, 2],
       each: async ({ width, scale, where }) => {
         await captureDrawer(page, drawer, `${drawer.name}-drawer-${width}-x${scale}`);
@@ -851,14 +851,6 @@ const ROW_SIZES: Record<string, (number | { width: number; height: number })[]> 
 };
 
 /**
- * The drawer itself runs past the screen's right edge on a phone held sideways at 200% text, on
- * master too (MtgEngine#725). Where something is measured against the screen, that size waits for
- * #725; everything measured inside the drawer still runs there.
- */
-const drawerPastEdge = ({ width, scale }: { width: number; scale?: number }) =>
-  width === 667 && scale === 2;
-
-/**
  * For every suggestion row under `scope`: each drawn line of text the add button covers, and where
  * the score sits against the name (its left edge and whether it is under the name's last line).
  */
@@ -975,15 +967,10 @@ test('suggestion rows: the add button covers no text and the score sits in one s
             `${where}: ${label} scores start at ${lefts.map((x) => x.toFixed(1)).join(', ')}`,
           );
       }
-      const pastEdge = drawerPastEdge({ width, scale });
       for (const check of [
         () => noHorizontalScroll(page, where),
-        () =>
-          pastEdge
-            ? Promise.resolve()
-            : noClippedControls(page, 'app-deck-suggestions-panel', { where }),
-        () =>
-          pastEdge ? Promise.resolve() : noCutText(page, 'app-deck-suggestions-panel', { where }),
+        () => noClippedControls(page, 'app-deck-suggestions-panel', { where }),
+        () => noCutText(page, 'app-deck-suggestions-panel', { where }),
         () => noOverlappingText(page, 'app-deck-suggestions-panel', { where }),
         // The list scrolls, so a row past its fold is clipped by it, not cut: the rows themselves
         // are measured above.
@@ -1094,7 +1081,6 @@ test('focus tags: each remove target is a whole control, apart from its neighbou
     widths: sizes,
     scales: [1, 2],
     each: async ({ width, height, scale, where }) => {
-      const pastEdge = drawerPastEdge({ width, scale });
       await page.locator('.sugg-tags-row').scrollIntoViewIfNeeded();
       await capture(page, `sugg-tags-${width}x${height}-x${scale}`);
       const m = await page.locator('.sugg-tags-row').evaluate((row) => {
@@ -1159,7 +1145,7 @@ test('focus tags: each remove target is a whole control, apart from its neighbou
           failures.push(
             `${where}: "${r.label}" is ${r.width.toFixed(1)} x ${r.height.toFixed(1)} px, under ${control}`,
           );
-        if (r.covers.length && !pastEdge)
+        if (r.covers.length)
           failures.push(
             `${where}: "${r.label}" is covered in its own box by ${r.covers.join(', ')}`,
           );
@@ -1177,8 +1163,7 @@ test('focus tags: each remove target is a whole control, apart from its neighbou
           );
       for (const check of [
         () => noHorizontalScroll(page, where),
-        () =>
-          pastEdge ? Promise.resolve() : noClippedControls(page, '.sugg-tags-section', { where }),
+        () => noClippedControls(page, '.sugg-tags-section', { where }),
         () => noCutText(page, '.sugg-tags-section', { where }),
         () => noOverlappingText(page, '.sugg-tags-section', { where }),
       ])
