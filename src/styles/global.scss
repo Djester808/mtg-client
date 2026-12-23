@@ -1538,10 +1538,11 @@ app-card-grid-filters.ctl-panel {
     // line up with the labels, and stops at seven targets with 8 px gaps. Where seven targets
     // do not fit that (320 px), it takes half the shortfall from each gutter.
     :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
-      --round-row: calc(7 * var(--ctl-h));
-      --round-inset: calc((var(--ctl-h) - var(--chip-disc)) / 2);
+      --chip-h: var(--ctl-h);
+      --round-row: calc(7 * var(--chip-h));
+      --round-inset: calc((var(--chip-h) - var(--chip-disc)) / 2);
       display: grid;
-      grid-template-columns: repeat(7, var(--ctl-h));
+      grid-template-columns: repeat(7, var(--chip-h));
       justify-content: space-between;
       gap: 0;
       width: min(
@@ -1555,10 +1556,10 @@ app-card-grid-filters.ctl-panel {
         position: relative;
         isolation: isolate;
         box-sizing: border-box;
-        width: var(--ctl-h);
-        height: var(--ctl-h);
-        min-width: var(--ctl-h);
-        min-height: var(--ctl-h);
+        width: var(--chip-h);
+        height: var(--chip-h);
+        min-width: var(--chip-h);
+        min-height: var(--chip-h);
         padding: 0;
         border: 0;
         border-radius: 50%;
@@ -1567,7 +1568,7 @@ app-card-grid-filters.ctl-panel {
         opacity: 1;
         cursor: pointer;
 
-        // The target is already the whole --ctl-h square: no hit area grown past it.
+        // The target is already the whole --chip-h square: no hit area grown past it.
         &::before {
           content: none;
         }
@@ -1633,19 +1634,13 @@ app-card-grid-filters.ctl-panel {
       container-type: inline-size;
       font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
       .chip-row {
-        --ctl-h: max(#{$ctl-pointer}, 2.25em);
+        --chip-h: max(var(--ctl-h), 2.25em);
         font-size: inherit;
-        @include upto($bp-phone) {
-          --ctl-h: max(#{$tap-min}, 2.25em);
-        }
-        @include touch {
-          --ctl-h: max(#{$tap-min}, 2.25em);
-        }
-        --round-row: calc(8 * var(--ctl-h));
-        grid-template-columns: repeat(8, var(--ctl-h));
+        --round-row: calc(8 * var(--chip-h));
+        grid-template-columns: repeat(8, var(--chip-h));
         @mixin split-mana-row {
-          --round-row: calc(4 * var(--ctl-h));
-          grid-template-columns: repeat(4, var(--ctl-h));
+          --round-row: calc(4 * var(--chip-h));
+          grid-template-columns: repeat(4, var(--chip-h));
           width: calc(var(--round-row) + 3 * 8px);
           margin-inline: auto;
         }
@@ -1665,7 +1660,7 @@ app-card-grid-filters.ctl-panel {
 
     [data-chips='cmc'] .chip-row .text-chip {
       // Reserve a pixel on each side between adjacent enlarged discs.
-      --round-inset: max(1px, (var(--ctl-h) - max(var(--chip-disc), 2.25em)) / 2);
+      --round-inset: max(1px, (var(--chip-h) - max(var(--chip-disc), 2.25em)) / 2);
       color: var(--text-primary);
       font-family: var(--font-body);
       font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
