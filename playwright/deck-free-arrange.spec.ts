@@ -176,6 +176,21 @@ for (const [width, height, scale] of [
               ]),
             )
             .toEqual(['6px', 6]);
+          // Where the two bars meet: unstyled, Chromium paints a white square. Its computed
+          // style reads transparent either way, so the painted pixel is what is measured.
+          const box = (await board.boundingBox())!;
+          const corner = await page.screenshot({
+            clip: { x: box.x + box.width - 3, y: box.y + box.height - 3, width: 1, height: 1 },
+          });
+          const painted = await page.evaluate(async (png) => {
+            const img = new Image();
+            img.src = 'data:image/png;base64,' + png;
+            await img.decode();
+            const ctx = document.createElement('canvas').getContext('2d')!;
+            ctx.drawImage(img, 0, 0);
+            return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+          }, corner.toString('base64'));
+          expect.soft(Math.max(...painted), `scrollbar corner is rgb(${painted})`).toBeLessThan(64);
           expect
             .soft(
               await page.locator('.groups-area').evaluate((e) => e.scrollHeight - e.clientHeight),
