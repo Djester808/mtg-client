@@ -1016,7 +1016,6 @@
 .sugg-add-btn {
   @include icon-action-btn;
   @include icon-action-btn-add;
-  @include ctl-square;
 
   &--added {
     @include icon-action-btn-added;

@@ -8,12 +8,20 @@ import {
   DIALOG_NAMES,
   expect,
   faintInks,
+  findContrast,
+  findCutText,
+  findHorizontalScroll,
+  findInteractions,
+  findOverlappingText,
+  findSmallText,
+  findTextLayout,
   fonts,
   LIFE_TABLE,
   noClippedControls,
   noCutText,
   noHorizontalScroll,
   noOverlappingText,
+  noSmallText,
   openEveryDialog,
   openRoute,
   openScreen,
@@ -49,6 +57,258 @@ const drawnIn = (page: Page, token: string) =>
 test.describe('helpers', () => {
   test.beforeEach(({}, info) => {
     test.skip(info.project.name !== 'se-375', 'the helpers do not depend on the device');
+  });
+
+  test('12 px is inclusive for drawn text, generated labels, fields and scaled chart labels', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>
+      main {font-size:11px} input, textarea {font-size:11px}
+      input::placeholder {font-size:10px}
+      b::before {content:"start"} b::after {content:"end"}
+    </style><main>
+      <span>Small</span><b></b><input value="Value"><input placeholder="Find">
+      <textarea>Note</textarea><input type="checkbox">
+      <svg width="100" height="50" viewBox="0 0 200 100">
+        <text y="30" font-size="22">Tick</text><text y="70" font-size="24">Fine</text>
+      </svg>
+      <i style="font-size:12px">Fine</i><i data-may-be-small>Allowed</i>
+      <div data-may-be-small><span>Inside</span></div>
+      <i hidden>Hidden</i><i style="opacity:0">Clear</i>
+      <div style="width:1px;height:1px;overflow:hidden">Reader</div>
+      <div class="skip">Skip</div>
+    </main>`);
+    expect(await findSmallText(page, 'main', ['.skip'])).toEqual([
+      'span "Small"\t11 px',
+      'b::before "start"\t11 px',
+      'b::after "end"\t11 px',
+      'input "Value"\t11 px',
+      'input::placeholder "Find"\t10 px',
+      'textarea "Note"\t11 px',
+      'text "Tick"\t11 px',
+    ]);
+    await expect(noSmallText(page, 'main', { where: 'chart' })).rejects.toThrow(/small text chart/);
+    await page.setContent(
+      '<main style="font-size:12px">Fine<i class="skip" style="font-size:11px">Skip</i></main>',
+    );
+    await noSmallText(page, 'main', { skip: ['.skip'] });
+  });
+
+  test('ink measures drawn fields but skips slider values and other non-text inputs', async ({
+    page,
+  }) => {
+    await page.setContent(`<main>
+      <input type="range" value="100"><input type="checkbox"><input type="radio">
+      <input type="color"><input type="image" value="Image"><input type="file" placeholder="File">
+      <input type="number" value="42"><input placeholder="Search">
+    </main>`);
+    const { inks } = await readInk(page, 'main');
+    expect(inks.map(({ what, text }) => [what, text])).toEqual([
+      ['text input', '42'],
+      ['text input::placeholder', 'Search'],
+    ]);
+  });
+
+  test('an empty screen cannot borrow measured text or exercised controls from the navbar', async ({
+    page,
+  }) => {
+    await page.setContent(
+      '<a class="skip-link" href="#main">Skip</a><app-navbar><button>Menu</button></app-navbar><main id="main"></main>',
+    );
+    const contrast = (minText = 1) => findContrast(page, 'body', { minText });
+    const interactions = (minControls = 1) =>
+      findInteractions(page, 'body', undefined, [], { minControls });
+    await expect.soft(contrast()).rejects.toThrow('Measured text count 0, expected at least 1');
+    await expect.soft(interactions()).rejects.toThrow('Exercised 0 controls, expected at least 1');
+    await page.locator('main').evaluate((el) => (el.innerHTML = '<button>Local</button>'));
+    await expect(contrast(2)).rejects.toThrow('Measured text count 1, expected at least 2');
+    await expect(interactions(2)).rejects.toThrow('Exercised 1 controls, expected at least 2');
+    expect(await contrast()).toEqual([]);
+    expect((await interactions()).scrollbar).toEqual([]);
+  });
+
+  test('finders name the exact faint, cut and overlapping labels and the sideways box', async ({
+    page,
+  }) => {
+    await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>body{margin:0;background:white;font:16px/1 sans-serif}
+      .bad .grey{color:#949494}.bad .name{overflow:hidden;width:10px;white-space:nowrap}
+      .bad .pair{display:grid}.bad .pair span{grid-area:1/1}
+      .rail{width:100px;overflow:auto}.bad .wide{width:120px}</style>
+      <main class="bad"><div class="grey">Grey</div><div class="name">Long name</div>
+      <div class="pair"><span>First</span><span>Second</span></div>
+      <div class="rail"><div class="wide">X</div></div></main>`);
+    expect(await findContrast(page, 'main')).toEqual([
+      'text div.grey "Grey"\t3.03:1 (needs 4.5) text div.grey "Grey" 16 px',
+    ]);
+    expect(await findCutText(page, 'main')).toEqual([
+      expect.stringMatching(
+        /^div\.name "Long name" cut by div\.name\t"Long name" cut by name content \d+ > box 10$/,
+      ),
+    ]);
+    expect(await findOverlappingText(page, 'main')).toEqual([
+      expect.stringMatching(
+        /^span "First" overlaps span "Second"\t"First" overlaps "Second" by \d+ x \d+$/,
+      ),
+    ]);
+    expect(await findHorizontalScroll(page, 'main')).toEqual(['div.rail\t20 px sideways']);
+    expect(await findTextLayout(page, 'main')).toEqual({
+      cut: await findCutText(page, 'main'),
+      overlap: await findOverlappingText(page, 'main'),
+    });
+    expect(await findHorizontalScroll(page, 'main', ['.rail'])).toEqual([]);
+    await page.locator('main').evaluate((el) => el.classList.remove('bad'));
+    expect(await findContrast(page, 'main')).toEqual([]);
+    expect(await findCutText(page, 'main')).toEqual([]);
+    expect(await findOverlappingText(page, 'main')).toEqual([]);
+    expect(await findHorizontalScroll(page, 'main')).toEqual([]);
+  });
+
+  test('contrast reports unread artwork, measures specified white art and skips disabled controls', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>main {font:16px/1 sans-serif;background:black;color:white}
+      .cover {background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)}</style>
+      <main><div class="cover">Badge</div>
+      <button disabled style="background:white;color:white">Disabled</button>
+      <button aria-disabled="true" style="background:white;color:white"><span>Disabled too</span></button></main>`);
+    expect(await findContrast(page, 'main')).toEqual(['text div.cover "Badge"\tunread']);
+    expect(
+      await findContrast(page, 'main', {
+        pictures: [{ host: '.cover', layer: ':scope', grey: 255 }],
+      }),
+    ).toEqual(['text div.cover "Badge"\t1.00:1 (needs 4.5) text div.cover "Badge" 16 px']);
+  });
+
+  test('hover, focus and toggling catch even a sibling scroller and ignore transient paint', async ({
+    page,
+  }) => {
+    await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>.box{width:80px;height:30px;overflow:auto}
+      button:is(:hover,:focus){color:red}
+      .bad button:hover + .box div{width:100px;height:1px}
+      .bad button:focus + .box div{height:50px}
+      main:not(.bad) [aria-expanded=true] span::after{background:black}
+      span::after{content:"!"}</style>
+      <main class="bad"><button aria-expanded="false" onclick="this.ariaExpanded=String(this.ariaExpanded!=='true')"><span>Insights</span></button><div class="box"><div></div></div></main>`);
+    expect(await findInteractions(page, 'main')).toEqual({
+      scrollbar: [
+        'button "Insights" hover div.box\t80x30 (-) -> 100x30 (x)',
+        'button "Insights" focus div.box\t80x30 (-) -> 80x50 (y)',
+      ],
+      samestate: ['button "Insights"\taria-expanded false -> true, identical paint'],
+      cut: [],
+    });
+    await expect(page.locator('button')).toHaveAttribute('aria-expanded', 'false');
+    await page.locator('main').evaluate((el) => el.classList.remove('bad'));
+    expect(await findInteractions(page, 'main')).toEqual({ scrollbar: [], samestate: [], cut: [] });
+  });
+
+  test('Insights open must differ from closed hover even when it differs from idle', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>button:hover, [aria-expanded=true]{background:red}</style>
+      <main><button class="insights-btn" aria-expanded="false"
+        onclick="this.ariaExpanded=String(this.ariaExpanded!=='true')">Insights</button>
+      <div class="collection-insights">Panel</div></main>`);
+    expect((await findInteractions(page, 'main')).samestate).toEqual([
+      'button.insights-btn "Insights"\taria-expanded false -> true, open looks identical to closed hover',
+    ]);
+  });
+
+  test('only inline disclosures may add vertical scroll on open and neither may add horizontal scroll', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>
+      .detail-shell, app-card-search-panel{display:block;width:200px;height:80px;overflow:auto}
+      [aria-expanded=true]{background:red}
+      button + div{height:1px}
+      [aria-expanded=true] + div{height:120px}
+      .wide [aria-expanded=true] + div{width:240px}
+      button{display:block;height:30px}
+    </style><main>
+      <div class="detail-shell"><button class="insights-btn">Insights</button><div class="collection-insights"></div></div>
+      <app-card-search-panel class="is-open"><button class="fx-toggle is-collapsed">Filters</button><div></div></app-card-search-panel>
+      <div class="detail-shell"><button class="collection-select">Select</button><div></div></div>
+      <div class="detail-shell"><button class="fx-toggle">Other</button><div></div></div>
+    </main>`);
+    await page.locator('button').evaluateAll((buttons) => {
+      for (const button of buttons) {
+        button.ariaExpanded = 'false';
+        button.addEventListener(
+          'click',
+          () => (button.ariaExpanded = String(button.ariaExpanded !== 'true')),
+        );
+      }
+    });
+    const scrollbars = async () => (await findInteractions(page, 'main')).scrollbar;
+    expect(await scrollbars()).toEqual([
+      'button.collection-select "Select" open div.detail-shell\t200x80 (-) -> 200x150 (y)',
+      'button.fx-toggle "Other" open div.detail-shell\t200x80 (-) -> 200x150 (y)',
+    ]);
+    await page.locator('main').evaluate((el) => el.classList.add('wide'));
+    expect(await scrollbars()).toEqual([
+      'button.insights-btn "Insights" open div.detail-shell\t200x80 (-) -> 240x150 (xy)',
+      'button.fx-toggle.is-collapsed "Filters" open app-card-search-panel.is-open\t200x80 (-) -> 240x150 (xy)',
+      'button.collection-select "Select" open div.detail-shell\t200x80 (-) -> 240x150 (xy)',
+      'button.fx-toggle "Other" open div.detail-shell\t200x80 (-) -> 240x150 (xy)',
+    ]);
+  });
+
+  test('skipping shared triggers still measures their scrollers for local controls', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>nav{overflow:auto;width:120px;height:40px}
+      main:has(button:hover) + nav div{width:160px;height:1px}</style>
+      <main><button>Local</button></main><nav><button aria-expanded="false">Shared</button><div></div></nav>`);
+    expect(await findInteractions(page, 'body', undefined, [], { skipControls: 'nav' })).toEqual({
+      scrollbar: ['button "Local" hover nav\t120x40 (-) -> 160x40 (x)'],
+      samestate: [],
+      cut: [],
+    });
+  });
+
+  test('painted labels exclude icon fonts and transparent text over a visible label', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>i::before{content:"\\f123";font-size:10px}
+      div{display:grid}span{grid-area:1/1}</style>
+      <main><i class="bi"></i><div><span>Here</span><span style="opacity:0">Gone</span></div></main>`);
+    expect(await findSmallText(page, 'main')).toEqual([]);
+    expect(await findOverlappingText(page, 'main')).toEqual([]);
+  });
+
+  test('dialog launchers without a toggle state still check the surface but do not need pressed paint', async ({
+    page,
+  }) => {
+    await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1">
+      <main><button aria-haspopup="dialog" onclick="document.querySelector('dialog').showModal()">Import</button>
+      <dialog style="position:fixed;inset:60px auto auto -8px;margin:0;border:none;padding:0;width:90px;height:40px"></dialog></main>`);
+    expect(await findInteractions(page, 'main')).toEqual({
+      scrollbar: [],
+      samestate: [],
+      cut: ['button "Import" open dialog "" cut by viewport\t-8,60,82,100'],
+    });
+  });
+
+  test('a popup is measured even outside its trigger scope, without submitting, deleting or navigating', async ({
+    page,
+  }) => {
+    await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>[aria-pressed=true] {background:red} aside {position:fixed;left:-10px;top:80px;width:30px;height:20px}</style>
+      <main>
+        <a href="#away" aria-expanded="false">Link</a>
+        <form><button aria-expanded="false">Submit</button></form>
+        <button aria-expanded="false" onclick="this.remove()">Delete</button>
+        <button type="button" aria-pressed="false" onclick="this.ariaPressed=String(this.ariaPressed!=='true');document.querySelector('aside').hidden=this.ariaPressed!=='true'">Open</button>
+      </main><aside hidden></aside>`);
+    expect(await findInteractions(page, 'main')).toEqual({
+      scrollbar: [],
+      samestate: [],
+      cut: ['button "Open" open aside "" cut by viewport\t-10,80,20,100'],
+    });
+    await expect(page.locator('aside')).toBeHidden();
+    await expect(page.locator('button')).toHaveCount(3);
   });
 
   test('fonts draws both tokens in DejaVu Sans, and still does after the page loads again', async ({
