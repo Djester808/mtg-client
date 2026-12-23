@@ -776,3 +776,29 @@ test('focused tag field shows a solid ring', async ({ page, context }) => {
   await capture(page, 'tag-focused', page.locator('.detail-header'));
   expect(await ring()).toEqual(['solid', '2px']);
 });
+
+test('landscape sheet opens with the whole first card', async ({ page, context }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await openViolations(page, context);
+  await page.locator('.vbar-checks button[data-check=singleton]').click();
+  const panel = page.locator('.violation-panel');
+  const remove = panel.locator('.vp-remove-btn');
+  await expect(remove).toBeVisible();
+  await settle(page);
+  await capture(page, 'sheet-667x375');
+  expect.soft(await panel.evaluate((n) => n.scrollTop)).toBe(0);
+  await expect.soft(remove).toBeInViewport({ ratio: 1, timeout: 300 });
+  expect.soft((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const thumb = (await panel.locator('.vp-thumb').boundingBox())!;
+  expect.soft([thumb.width, thumb.height]).toEqual([50, 70]);
+  const [title, hint, close] = await Promise.all(
+    ['.vp-title', '.vp-hint', '.vp-close'].map(
+      async (s) => (await panel.locator(s).boundingBox())!,
+    ),
+  );
+  expect.soft(hint.x).toBeGreaterThan(title.x + title.width);
+  expect.soft(hint.x + hint.width).toBeLessThanOrEqual(close.x);
+  expect.soft(Math.abs(hint.y + hint.height / 2 - close.y - close.height / 2)).toBeLessThan(2);
+  await intact(panel.locator('.vp-card-name,.vp-card-type'));
+  await fits(panel);
+});

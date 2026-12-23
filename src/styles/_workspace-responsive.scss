@@ -581,6 +581,26 @@
           order: 1;
           flex-basis: 100%;
         }
+        // A short sheet has height for one header line and a small picture, so that the
+        // first card shows whole, its delete button included. Large text keeps the layout above.
+        @include short-landscape {
+          html:not([data-large-text]) & {
+            .vp-title {
+              flex: none;
+            }
+            .vp-hint {
+              order: 0;
+              flex: 1;
+            }
+            .vp-card-item {
+              width: 116px;
+            }
+            .vp-thumb {
+              width: 50px;
+              height: 70px;
+            }
+          }
+        }
         // The commander problem is a sentence the builder must read, not scroll to.
         &:has(.cp-problem) {
           max-height: none;
