@@ -65,6 +65,33 @@ describe('HomeComponent — search flags', () => {
 
   // ---- Initial state ------------------------------------------
 
+  it('All Sets closes on a tap on the blank part of its own wrapper', () => {
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+    fixture.detectChanges();
+
+    // At large text on a phone the wrapper is the picker's backdrop.
+    host.querySelector<HTMLElement>('.set-dropdown-wrap')!.click();
+    fixture.detectChanges();
+
+    expect(host.querySelector('.set-dropdown')).toBeNull();
+  });
+
+  it('distinguishes no sets from no matches', fakeAsync(() => {
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+    fixture.detectChanges();
+    const message = () => host.querySelector('.set-no-results')!.textContent!.trim();
+    expect(message()).toBe('No sets to show');
+    tick();
+    const input = host.querySelector<HTMLInputElement>('.set-search-input')!;
+    input.value = 'Ixalan';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(message()).toBe('No sets match "Ixalan"');
+    tick(1000);
+  }));
+
   it('All Sets toggles its list on a second click and closes outside', fakeAsync(() => {
     const host: HTMLElement = fixture.nativeElement;
     const button = host.querySelector<HTMLButtonElement>('.set-trigger')!;

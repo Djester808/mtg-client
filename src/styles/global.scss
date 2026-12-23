@@ -399,6 +399,9 @@ body {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 ::-webkit-scrollbar-thumb {
   background: var(--border-subtle);
   border-radius: 2px;
@@ -3223,6 +3226,8 @@ app-deck-detail {
     min-height: 0;
     display: flex;
     overflow: hidden;
+    // The translated, closed side panel must not let focus scroll the whole deck.
+    overflow: clip;
     position: relative;
     z-index: layers.local(3);
   }
@@ -3253,7 +3258,8 @@ app-deck-detail {
     // the scrollbar runs from there to the panel. Against the page edge it reads as a
     // scrollbar; against the panel it reads as a gap, so it goes overlay while the panel
     // is open. The board still scrolls; it just stops reserving a column to say so.
-    &.is-panel-open {
+    &.is-panel-open,
+    &.is-panel-open .groups-list.is-free {
       scrollbar-width: none;
 
       &::-webkit-scrollbar {
@@ -3863,9 +3869,11 @@ app-deck-detail {
   // ---- Free mode -------------------------------------------
 
   .groups-area.is-free {
-    overflow-x: auto;
+    overflow-x: hidden;
     overflow-y: auto;
+  }
 
+  .groups-list.is-free {
     &::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -3933,6 +3941,9 @@ app-deck-detail {
   }
 
   .groups-list.is-free {
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-shrink: 0;
     flex-direction: row;
     align-items: flex-start;
     flex-wrap: nowrap;
@@ -4778,7 +4789,8 @@ app-deck-detail {
 
   .suggestions-panel-wrap {
     width: 0;
-    flex-shrink: 0;
+    // Yield to the deck gutter when the landscape rail leaves less than 380px.
+    flex-shrink: 1;
     overflow: hidden;
     background: var(--bg-surface);
     display: flex;
@@ -4814,6 +4826,7 @@ app-deck-detail {
 
     app-deck-suggestions-panel {
       width: 380px;
+      max-width: 100%;
       height: 100%;
 
       // The child restated the drawer's fixed width, so widening the parent alone left
@@ -7062,7 +7075,7 @@ app-collection-detail .card-tile {
   // at the right edge, which reads as a broken layout rather than as more board. Only the
   // edge that HAS more past it fades, so at either end nothing is dimmed for no reason.
   // Classes come from appScrollEdges.
-  app-deck-detail .groups-area {
+  app-deck-detail .groups-list.is-free {
     @include scroll-edge-fade;
   }
 

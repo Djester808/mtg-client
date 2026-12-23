@@ -309,6 +309,21 @@ describe('Grid controls viewport placement', () => {
       height: 482,
     });
   });
+  it('remeasures an open menu and leaves closed geometry alone', () => {
+    const { c, el } = make();
+    const box = spyOn(el, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 0, 100, 40));
+    c.placeMenu();
+    expect(box).not.toHaveBeenCalled();
+    expect(el.style.getPropertyValue('--cgf-menu-room')).toBe('');
+    c.menuOpen = true;
+    c.placeMenu();
+    expect(c.menuOpensUp).toBeFalse();
+    expect(el.style.getPropertyValue('--cgf-menu-room')).toBe(window.innerHeight - 56 + 'px');
+    box.and.returnValue(new DOMRect(0, window.innerHeight - 60, 100, 40));
+    c.placeMenu();
+    expect(c.menuOpensUp).toBeTrue();
+    expect(el.style.getPropertyValue('--cgf-menu-room')).toBe(window.innerHeight - 128 + 'px');
+  });
   it('opens, marks the OnPush view, and closes through the same control', () => {
     const { c, marks, el } = make();
     const event = new MouseEvent('click');

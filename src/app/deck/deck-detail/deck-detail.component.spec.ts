@@ -962,6 +962,81 @@ describe('DeckDetailComponent — view mode', () => {
     expect(component.viewMode).toBe('visual');
   });
 
+  it('scrolls in bounded edge zones and stops when neither axis moves', async () => {
+    const { component } = await setup();
+    const board = document.createElement('div');
+    document.body.append(board);
+    try {
+      const frame = spyOn(window, 'requestAnimationFrame').and.returnValue(19);
+      const cancel = spyOn(window, 'cancelAnimationFrame');
+      const bounds = spyOn(board, 'getBoundingClientRect');
+      const refresh = jasmine.createSpy();
+      for (const [size, x, y, free, overflow, dx, dy] of [
+        [300, 80, 220, true, 'auto', 0, 0],
+        [300, 220, 80, true, 'auto', 0, 0],
+        [300, 79, 221, true, 'auto', -0.1875, 0.1875],
+        [300, 260, 40, true, 'auto', 7.5, -7.5],
+        [300, -10, 310, true, 'auto', -15, 15],
+        [300, 310, -10, true, 'auto', 15, -15],
+        [100, 25, 75, true, 'auto', -7.5, 7.5],
+        [100, 50, 50, true, 'auto', 0, 0],
+        [300, 0, 0, false, 'auto', -15, 0],
+        [300, 150, 0, true, 'hidden', 0, 0],
+        [300, 150, 300, true, 'auto', 0, 15],
+      ] as const) {
+        bounds.and.returnValue(new DOMRect(10, 20, size, size));
+        board.classList.toggle('is-free', free);
+        board.style.overflowY = overflow;
+        Object.defineProperties(board, {
+          scrollLeft: { value: 0, writable: true, configurable: true },
+          scrollTop: { value: 0, writable: true, configurable: true },
+        });
+        frame.calls.reset();
+        refresh.calls.reset();
+        component['updateEdgeScroll'](
+          new MouseEvent('mousemove', { clientX: x + 10, clientY: y + 20 }),
+          board,
+          refresh,
+        );
+        expect(frame.calls.count()).toBe(dx || dy ? 1 : 0);
+        if (frame.calls.any()) frame.calls.mostRecent().args[0](0);
+        expect([board.scrollLeft, board.scrollTop]).toEqual([dx, dy]);
+        expect(refresh.calls.count()).toBe(dx || dy ? 1 : 0);
+        expect(frame.calls.count()).toBe(dx || dy ? 1 : 0);
+      }
+      const edge = new MouseEvent('mousemove');
+      frame.calls.reset();
+      component['updateEdgeScroll'](edge, board);
+      frame.calls.mostRecent().args[0](0);
+      expect(frame.calls.count()).toBe(2);
+      Reflect.deleteProperty(board, 'scrollLeft');
+      Reflect.deleteProperty(board, 'scrollTop');
+      cancel.calls.reset();
+      frame.calls.mostRecent().args[0](0);
+      expect(cancel).toHaveBeenCalledOnceWith(19);
+      expect(frame.calls.count()).toBe(2);
+      expect(component['edgeScrollAnimId']).toBeNull();
+    } finally {
+      board.remove();
+    }
+  });
+
+  it('places only an open menu after Free arrange renders', async () => {
+    const { component } = await setup();
+    const placeMenu = jasmine.createSpy();
+    const filters = { menuOpen: false, placeMenu };
+    Object.assign(component, { gridFilters: filters });
+    component.setViewMode('free', makeDeck());
+    TestBed.inject(ApplicationRef).tick();
+    expect(placeMenu).not.toHaveBeenCalled();
+    filters.menuOpen = true;
+    component.setViewMode('visual');
+    component.setViewMode('free', makeDeck());
+    expect(placeMenu).not.toHaveBeenCalled();
+    TestBed.inject(ApplicationRef).tick();
+    expect(placeMenu).toHaveBeenCalledTimes(1);
+  });
+
   it('setViewMode switches to visual', async () => {
     const { component } = await setup();
     component.setViewMode('visual');

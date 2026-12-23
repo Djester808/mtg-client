@@ -393,9 +393,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   private dragSelectListEl: HTMLElement | null = null;
   private dragSelectJustEnded = false;
   private edgeScrollAnimId: number | null = null;
-  private edgeScrollEl: HTMLElement | null = null;
-  private edgeScrollDir = 0;
-  private edgeScrollSpeed = 0;
 
   private pendingNavigation: (() => void) | null = null;
   private pendingSortMode: CardGroupMode | null = null;
@@ -426,6 +423,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     return this.selectedCard ? (this.printings.cached(this.selectedCard.oracleId) ?? []) : [];
   }
 
+  @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
   @ViewChild(CardSearchPanelComponent) searchPanel?: CardSearchPanelComponent;
   @ViewChild(CardSideListComponent) sideList?: CardSideListComponent;
   /** The toolbar's Build toggle, which opens Build; focus returns to it when Build closes. */
@@ -682,7 +680,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       }
       this.viewMode = mode;
       this.textStyle = false;
-      if (mode === 'free' && deck) this.enterFreeMode(deck);
+      if (mode === 'free' && deck) {
+        this.enterFreeMode(deck);
+        if (this.gridFilters?.menuOpen) {
+          afterNextRender(() => this.gridFilters?.placeMenu(), { injector: this.injector });
+        }
+      }
       if (mode !== 'free') this.prefs.save({ deckLayout: mode });
       this.cdr.markForCheck();
     };
@@ -1021,8 +1024,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     if (!this.isDragSelecting) return;
     this.dragSelectBox = newBox;
     this.updateDragSelection();
-    const scrollEl = el.closest<HTMLElement>('.groups-area') ?? el.parentElement;
-    if (scrollEl) this.updateEdgeScroll(event.clientX, scrollEl);
+    this.updateEdgeScroll(event, el, () => this.handleDragSelectMove(event));
     this.cdr.markForCheck();
   }
 
@@ -1330,7 +1332,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     let grabOffsetY = 0;
 
     const cardEl = event.currentTarget as HTMLElement;
-    const scrollEl = document.querySelector<HTMLElement>('.groups-area.is-free');
+    const scrollEl = cardEl.closest<HTMLElement>('.groups-list.is-free');
 
     const cleanup = (drop: boolean) => {
       this.activeDragCleanup = null;
@@ -1436,7 +1438,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       }
 
       // Edge scroll the free area
-      if (scrollEl) this.updateEdgeScroll(e.clientX, scrollEl);
+      if (scrollEl) this.updateEdgeScroll(e, scrollEl, () => onMove(e));
 
       let newColId: string | null = null;
       for (const colEl of Array.from(document.querySelectorAll<HTMLElement>('.free-col'))) {
@@ -1478,6 +1480,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     };
 
     const onUp = () => {
+      this.stopEdgeScroll();
       if (dragging) this.armClickSuppression();
       if (dragging && ghost) {
         this.animateGhostDrop(ghost, lastX, lastY, grabOffsetX, grabOffsetY, () => cleanup(true));
@@ -1574,34 +1577,32 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.onDragEnd();
   }
 
-  private updateEdgeScroll(clientX: number, listEl: HTMLElement): void {
+  private updateEdgeScroll(event: MouseEvent, listEl: HTMLElement, refresh?: () => void): void {
     const rect = listEl.getBoundingClientRect();
-    const ZONE = 80;
-    const MAX_SPEED = 15;
-    let dir = 0;
-    let speed = 0;
-    if (clientX < rect.left + ZONE) {
-      speed = MAX_SPEED * Math.max(0, (ZONE - (clientX - rect.left)) / ZONE);
-      dir = -1;
-    } else if (clientX > rect.right - ZONE) {
-      speed = MAX_SPEED * Math.max(0, (ZONE - (rect.right - clientX)) / ZONE);
-      dir = 1;
-    }
-    this.edgeScrollEl = dir !== 0 ? listEl : null;
-    this.edgeScrollDir = dir;
-    this.edgeScrollSpeed = speed;
-    if (dir !== 0 && this.edgeScrollAnimId === null) {
-      this.runEdgeScrollLoop();
-    }
-  }
-
-  private runEdgeScrollLoop(): void {
-    if (this.edgeScrollDir === 0 || !this.edgeScrollEl) {
-      this.edgeScrollAnimId = null;
-      return;
-    }
-    this.edgeScrollEl.scrollLeft += this.edgeScrollDir * this.edgeScrollSpeed;
-    this.edgeScrollAnimId = requestAnimationFrame(() => this.runEdgeScrollLoop());
+    const speed = (position: number, start: number, end: number) => {
+      const zone = Math.min(80, (end - start) / 2);
+      if (position < start + zone) return -15 * Math.min(1, (start + zone - position) / zone);
+      if (position > end - zone) return 15 * Math.min(1, (position - end + zone) / zone);
+      return 0;
+    };
+    const dx = speed(event.clientX, rect.left, rect.right);
+    const dy =
+      listEl.classList.contains('is-free') && getComputedStyle(listEl).overflowY === 'auto'
+        ? speed(event.clientY, rect.top, rect.bottom)
+        : 0;
+    if (!dx && !dy) return this.stopEdgeScroll();
+    this.stopEdgeScroll();
+    const step = () => {
+      const { scrollLeft, scrollTop } = listEl;
+      listEl.scrollLeft += dx;
+      listEl.scrollTop += dy;
+      if (listEl.scrollLeft === scrollLeft && listEl.scrollTop === scrollTop)
+        return this.stopEdgeScroll();
+      // Re-hit-test the content moving beneath a stationary pointer.
+      if (refresh) refresh();
+      else this.edgeScrollAnimId = requestAnimationFrame(step);
+    };
+    this.edgeScrollAnimId = requestAnimationFrame(step);
   }
 
   onGroupsAreaDragOver(event: DragEvent): void {
@@ -1616,7 +1617,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     }
     if (this.viewMode !== 'free' && this.viewMode !== 'visual') return;
     if (!this.dragCardId && !this.dragColId && !isSearch) return;
-    this.updateEdgeScroll(event.clientX, event.currentTarget as HTMLElement);
+    const area = event.currentTarget as HTMLElement;
+    this.updateEdgeScroll(event, area.querySelector<HTMLElement>('.groups-list.is-free') ?? area);
   }
 
   onGroupsAreaDragLeave(event: DragEvent): void {
@@ -1637,8 +1639,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   stopEdgeScroll(): void {
-    this.edgeScrollDir = 0;
-    this.edgeScrollEl = null;
     if (this.edgeScrollAnimId !== null) {
       cancelAnimationFrame(this.edgeScrollAnimId);
       this.edgeScrollAnimId = null;

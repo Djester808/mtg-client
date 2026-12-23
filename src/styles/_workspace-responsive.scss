@@ -3,6 +3,18 @@
 @use 'detail-page' as *;
 @use 'layers';
 
+@mixin compact-arrange-actions {
+  .free-toolbar :is(.free-save-btn, .free-reset-btn) {
+    width: $tap-min;
+    min-width: $tap-min;
+    padding: 0;
+    font-size: 0;
+    i {
+      font-size: calc(12px * var(--text-scale, 1));
+    }
+  }
+}
+
 /// A detail page's header as a rail beside its cards, on a short landscape screen
 /// (MtgEngine#534, styles/_detail-page `detail-rail`). `$host` is the page's element.
 @mixin detail-rail-page($host) {
@@ -818,13 +830,47 @@
   }
 
   app-deck-detail .groups-area.is-free {
+    // A landscape header rail can leave less space than a portrait phone.
+    @container (max-width: #{$bp-phone}) {
+      .filter-bar.without-query .cgf-row {
+        flex-wrap: wrap;
+      }
+      .filter-bar.without-query .cgf-clusters .cgf-left {
+        flex-basis: 100%;
+      }
+      .cgf-clusters .cgf-group,
+      .layout-line {
+        max-width: 100%;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .free-toolbar {
+        max-width: 100%;
+        justify-content: center;
+      }
+
+      @include upto($bp-phone) {
+        @include compact-arrange-actions;
+      }
+      @include short-landscape {
+        @include compact-arrange-actions;
+      }
+      html[data-large-text] & {
+        @include compact-arrange-actions;
+      }
+    }
+    .zoom-group .zoom-label,
+    .zoom-group .zoom-btn {
+      height: 100%;
+    }
     .cgf-group > .sort-group,
-    .zoom-group,
-    .free-toolbar {
+    .zoom-group {
       height: $tap-min;
       min-height: $tap-min;
     }
     .free-toolbar {
+      // Arrange can wrap in the menu. Reserve every row before Group By.
+      min-height: $tap-min;
       display: flex;
       align-items: stretch;
     }
@@ -845,7 +891,8 @@
     @include from($bp-wide) {
       display: grid;
       grid-template-columns: minmax(0, 1fr) max-content;
-      grid-template-rows: auto auto;
+      // Touch and short screens scroll the toolbar away with the page.
+      grid-template-rows: auto max-content;
       align-content: start;
       column-gap: 16px;
       > .board-row {
@@ -869,6 +916,28 @@
         grid-column: 1 / -1;
         grid-row: 2;
         min-height: 0;
+      }
+    }
+    @include desktop-mouse {
+      @media (min-height: $bp-short + 1px) {
+        // Leave room for Commander validation and a toolbar wrapped by the Stats drawer.
+        --free-board-min: min(50%, 15rem);
+        html[data-large-text] & {
+          --free-board-min: 60%;
+        }
+        padding-bottom: 0;
+        display: flex;
+        flex-direction: column;
+        > .groups-list.is-free {
+          flex: 1 0 0;
+          // Let a tall toolbar scroll away while keeping the board usable.
+          min-height: var(--free-board-min);
+          overflow: auto;
+        }
+        @include from($bp-wide) {
+          display: grid;
+          grid-template-rows: auto minmax(var(--free-board-min), 1fr);
+        }
       }
     }
   }
