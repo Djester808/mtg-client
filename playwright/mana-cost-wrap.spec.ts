@@ -292,7 +292,7 @@ for (const [id, name, manaCost] of headers) {
     if (id === 'back') await page.locator('.modal-flip-btn').press('Enter');
     const header = page.locator('.modal-name-row');
     await sweep(page, {
-      widths: [320, 375, { width: 667, height: 375 }, 1280],
+      widths: [320, 375, { width: 667, height: 375 }, 800, 1280],
       scales: [1, 1.6, 2],
       each: async ({ width, height, scale, where }) => {
         await header.evaluate((row) => row.scrollIntoView({ block: 'center', inline: 'nearest' }));
@@ -304,10 +304,12 @@ for (const [id, name, manaCost] of headers) {
             clip: { x: b.x - 4, y: b.y - 4, width: b.width + 8, height: b.height + 8 },
           });
         }
-        // MtgEngine#813: the title bar overflows .card-modal at 667×375 with 200% text.
-        const skipModal = width === 667 && height === 375 && scale === 2;
-        const result = await header.evaluate((row, skipModal) => {
+        const result = await header.evaluate((row) => {
           const box = (el: Element) => el.getBoundingClientRect();
+          const modal = row.closest('.card-modal')!;
+          const bar = modal.querySelector('.modal-drag')!;
+          const close = box(bar.querySelector('.modal-close-btn')!);
+          const titleWidth = box(bar.querySelector('.modal-drag-name')!).width;
           const info = row.closest('.modal-info-col')!;
           const bounds = box(info);
           const title = row.querySelector('.modal-card-name')!;
@@ -340,18 +342,22 @@ for (const [id, name, manaCost] of headers) {
             overlap: cost.some((r) =>
               text.some((t) => intersects(r, t) && r.left < t.right && r.right > t.left),
             ),
-            scroll: [
-              document.documentElement,
-              ...(skipModal ? [] : [row.closest('.card-modal')!]),
-              info,
-            ]
+            closeInside: close.width > 0 && close.right <= Math.min(box(modal).right, innerWidth),
+            // Nothing sits past the close button: it keeps the bar's right-hand corner.
+            closeInCorner: box(bar).right - close.right <= 20,
+            titleWidth,
+            scroll: [document.documentElement, modal, bar, info]
               .filter((e) => e.scrollWidth > e.clientWidth)
               .map((e) => e.className),
             below: symbols.every((r) => text.every((t) => r.top >= t.bottom)),
             right: Math.abs(box(row).right - box(row.querySelector('.modal-cost-col')!).right) < 1,
             beside: symbols.every((r) => intersects(r, text[0]) && r.left >= text[0].right),
           };
-        }, skipModal);
+        });
+        if (width === 667 && height === 375 && scale !== 1)
+          expect.soft(result.titleWidth, where).toBeGreaterThanOrEqual(120);
+        expect.soft(result.closeInside, where).toBe(true);
+        expect.soft(result.closeInCorner, where).toBe(true);
         expect.soft(result, where).toMatchObject({
           label: double ? name.split(' // ')[Number(id === 'back')] : name,
           count: manaCost.split('{').length - 1,

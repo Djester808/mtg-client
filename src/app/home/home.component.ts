@@ -83,10 +83,9 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
 
   @HostListener('document:click', ['$event'])
   onDocClick(e: MouseEvent): void {
-    if (
-      this.setDropOpen &&
-      !this.elRef.nativeElement.querySelector('.set-dropdown-wrap')?.contains(e.target)
-    )
+    // The wrapper itself counts as outside: at large text on a phone it is the backdrop.
+    const wrap = this.elRef.nativeElement.querySelector('.set-dropdown-wrap');
+    if (this.setDropOpen && (e.target === wrap || !wrap?.contains(e.target)))
       this.setDropOpen = false;
   }
 

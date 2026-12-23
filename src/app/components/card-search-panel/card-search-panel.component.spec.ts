@@ -1183,6 +1183,22 @@ describe('CardSearchPanelComponent — set menu open', () => {
     expect(first).not.toBe(second);
   }));
 
+  it('distinguishes no sets from no matches', fakeAsync(() => {
+    initComponent(fixture);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+    fixture.detectChanges();
+    const message = () => host.querySelector('.set-no-results')!.textContent!.trim();
+    expect(message()).toBe('No sets to show');
+    tick();
+    const input = host.querySelector<HTMLInputElement>('.set-search-input')!;
+    input.value = 'Ixalan';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(message()).toBe('No sets match "Ixalan"');
+    tick(1000);
+  }));
+
   it('All Sets toggles its list on a second click and closes outside', fakeAsync(() => {
     initComponent(fixture);
     const host: HTMLElement = fixture.nativeElement;
