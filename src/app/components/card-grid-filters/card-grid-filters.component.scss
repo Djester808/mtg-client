@@ -779,3 +779,9 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     flex-wrap: wrap;
   }
 }
+
+// Closing drops the covering form at once, so a fade would be drawn back at the bar, partly
+// off the screen. It goes at once instead.
+.cgf-clusters.cover-form:not(.is-open) {
+  transition: none;
+}

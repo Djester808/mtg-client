@@ -224,10 +224,6 @@
     }
     .chip-row-label {
       grid-column: 1 / -1;
-      @include upto($bp-phone) {
-        text-align: center;
-        margin-right: 0;
-      }
     }
     .text-chip {
       // Keep the hit square intact. Draw the border around the smaller fill.

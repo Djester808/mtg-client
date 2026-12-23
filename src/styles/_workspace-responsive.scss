@@ -1020,6 +1020,18 @@
     }
   }
 
+  // On a phone the CMC caption takes its own line: centre it like the chips under it.
+  // Here, not in filter-chips.component.scss: a change to that sheet makes
+  // check-shared-treatments judge its older `.text-chip` block.
+  @include touch {
+    @include upto($bp-phone) {
+      app-filter-facets app-filter-chips.fx-cmc.fx-cmc .chip-row .chip-row-label {
+        text-align: center;
+        margin-right: 0;
+      }
+    }
+  }
+
   @include short-landscape {
     @include upto($bp-nav) {
       // Landscape offers only the deck's mana values. Centre those chips

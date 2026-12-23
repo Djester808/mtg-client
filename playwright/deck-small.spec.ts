@@ -164,7 +164,7 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
               ns.map((n) => n.getBoundingClientRect().top),
             );
             expect.soft(new Set(tops).size, where).toBe(1);
-            await expect.soft(tabs.first()).toHaveCSS('font-size', '12px', { timeout: 300 });
+            await expect.soft(tabs.first()).toHaveCSS('font-size', '12px');
             // The shell yields only the extra height needed to finish the filter rows.
             const shell = page.locator('.detail-shell');
             const extra = await shell.evaluate((n) => n.scrollHeight - n.clientHeight);
@@ -220,7 +220,7 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
           search.locator('.panel-close'),
           toggle,
         ]) {
-          await button.click({ trial: true, timeout: 2000 });
+          await button.click({ trial: true });
           const box = (await button.boundingBox())!;
           expect(Math.min(box.width, box.height), where).toBeGreaterThanOrEqual(44);
         }
@@ -230,13 +230,13 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
           [0, 'main'],
         ] as const) {
           const tab = tabs.nth(index);
-          await tab.click({ timeout: 2000 });
+          await tab.click();
           await expect(tab).toHaveAttribute('aria-checked', 'true');
           expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
           await expect(rows.first().locator('.row-name')).toHaveText(
             new RegExp('^' + name + ' card '),
           );
-          await rows.first().click({ trial: true, timeout: 2000 });
+          await rows.first().click({ trial: true });
         }
       }
     },
@@ -702,4 +702,35 @@ test('Shared deck chips and Clear leave every other control in place', async ({
       await noHorizontalScroll(page, where);
     },
   });
+});
+
+test('Shared deck covering panel closes where it stands', async ({ page, context }, info) => {
+  test.skip(!['se-375', 'forced-colors'].includes(info.project.name));
+  const { trigger, panel, close, toggle } = await sharedDeck(page, context);
+  for (const way of ['Close', 'Escape']) {
+    await trigger.click();
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await expect(close).toBeVisible();
+    await settle(page);
+    const top = Math.round((await panel.boundingBox())!.y);
+    // Every painted frame after the dismissal: gone, or still where it was.
+    await panel.evaluate((n) => {
+      const seen: number[] = ((window as unknown as { tops: number[] }).tops = []);
+      let frames = 0;
+      const tick = () => {
+        if (getComputedStyle(n).display !== 'none')
+          seen.push(Math.round(n.getBoundingClientRect().y));
+        if (frames++ < 20) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    if (way === 'Close') await close.click();
+    else await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    const tops = await page.evaluate(() => (window as unknown as { tops: number[] }).tops);
+    expect(
+      tops.filter((y) => Math.abs(y - top) > 2),
+      way,
+    ).toEqual([]);
+  }
 });

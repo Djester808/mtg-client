@@ -204,9 +204,13 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   menuOpensUp = false;
 
   @HostBinding('class.cgf-covering') get covering(): boolean {
+    return this.menuOpen && this.coverForm;
+  }
+
+  /** Whether the open panel covers the page. Still true while it closes. */
+  get coverForm(): boolean {
     return (
       this.sharedDeck &&
-      this.menuOpen &&
       this.facetPanel?.collapsed === false &&
       (this.isPhone || (this.breakpoints.isShortLandscape() && this.breakpoints.isNavCollapsed()))
     );
