@@ -126,6 +126,63 @@ drag interactions, empty and error states. A feature that works at 1440px is not
   app. Pointer events over mouse events — the deck's drag was mousedown-based and dead on
   touch.
 
+### Text fields, dropdowns and lists
+
+The owner approved these on 2026-12-23. The mockups are `docs/prototypes/fields-desktop.png` and
+`fields-phone.png`. MtgEngine#885 moves the old controls over: new and changed controls follow
+the rules now, and a control still on the old look is not a pattern to copy.
+
+**Every field and dropdown**
+
+- Height `--ctl-h` (36 px with a mouse, 44 px on touch), radius `--ctl-radius`, fill
+  `--bg-raised`. Text 13 px, 16 px on touch, because iPhones zoom the page in on less.
+- At rest the border is 1 px `--border-subtle` (3.2:1 on the fill). Hover is one step lighter.
+- The label sits above the control and stays. A placeholder is an example, never the label. A
+  search field may use its icon and an accessible name. A dropdown whose text already names it
+  ("Any set") needs no visible label in a bar.
+- An error is a red border, an icon and one sentence below that says what to fix. What was typed
+  stays.
+- Off is 45% opacity with the reason beside it. A value nobody can edit there is plain text, no box.
+- Text is never cut off. The control grows with the text size.
+
+**Text fields**
+
+- In use: one 2 px `--accent` border on the same fill. No second ring, no tint. Forced colours
+  use Highlight.
+- The open state (`ctl-open-states`) is for buttons only. A field with a list under it never
+  wears it.
+- On a desktop the width follows the content: a number 88 px, money 120 px, a name or tag 260 px,
+  search 480 px at most. This is the exception to "Fill the width". On a phone, search, name and
+  tag fields fill the width.
+- A clear button shows in a search field once something is typed. Match case, whole word and
+  regex sit inside the field on a desktop and in Filters on a phone.
+
+**Dropdowns**
+
+- One component, `app-select-menu`. No native `<select>` and no `<datalist>`.
+- The button fits the chosen text up to 240 px, then wraps. Open, it wears the open state and its
+  arrow turns.
+- On a phone the list is a bottom sheet with a title and a close button.
+
+**Lists: a dropdown's options and a search field's suggestions**
+
+- As wide as the longest row, and at least as wide as a dropdown's button. Suggestions are 280 to
+  420 px, and as wide as the field on a phone. A longer name wraps.
+- A list wider than its minimum has at most 24 px between the longest name and its details.
+  Details line up on the right.
+- Rows are `--ctl-h` high. After 8 rows it scrolls. More than 10 options get a find field on top.
+- Border `--ctl-border`, radius `--ctl-popover-radius`, 6 px from its control, above it when there
+  is no room below.
+- The current choice has a check mark. The row under the pointer or the arrow keys has a grey
+  fill, and from the keyboard the focus ring too.
+- Suggestions open after the first letter, never on a click or on focus. Arrow Down may open them.
+  Escape closes the list and keeps the text.
+- Loading, empty and failed are one short line each. Empty offers the next step.
+
+Check a list with one short row and with many long ones, in the open state, on the whole screen.
+A test that proves a style was applied does not prove that it looks right: the binder search
+passed its test while solid purple (MtgEngine#807), because the test expected purple.
+
 ### Verify with captures, not with reasoning
 
 `mtg-client/e2e` drives Chrome mobile emulation and is the evidence for any claim about a
@@ -390,6 +447,7 @@ on any warning past the 14 already on master. The `visual` job runs `npm run tes
 | Overflow, tap targets and cut-off names do not get worse | `tools/check-ui-audit.js` (in `verify:ui`) |
 | A **new** file is tested; a **changed** file is tested by *something* | `tools/check-new-coverage.js` |
 | Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
+| Text fields, dropdowns and lists follow their rules | *nothing* until MtgEngine#888 — you |
 | Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
 | Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
 | The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`, advisory until required) |
