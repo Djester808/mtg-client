@@ -35,6 +35,10 @@
     color: var(--text-primary);
     font: inherit;
   }
+  input[type='search']::placeholder {
+    color: var(--text-secondary);
+    opacity: 1;
+  }
   input[type='range'] {
     width: 100%;
     min-height: $tap-min;
@@ -131,7 +135,7 @@
   color: var(--text-dim);
 }
 .settings-page header label {
-  font: 700 calc(10px * var(--text-scale, 1)) var(--font-display);
+  font: 700 calc(var(--type-min) * var(--text-scale, 1)) var(--font-display);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-dim);

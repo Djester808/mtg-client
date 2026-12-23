@@ -109,7 +109,7 @@
 .pe-hint {
   flex-basis: 100%;
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   margin: 0;
 }
@@ -207,7 +207,7 @@
 .pe-note {
   display: block;
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   margin-top: 5px;
 }
@@ -298,7 +298,7 @@
 
 .pe-private-note {
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 }
 

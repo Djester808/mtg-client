@@ -33,7 +33,7 @@
 }
 
 .back-link {
-  @include back-btn;
+  @include back-btn($size: var(--type-min));
   align-self: flex-start;
   // The shared mixin lands at 38px tall, which the phone audit counts as an undersized
   // target. It is the only way off this screen on a phone, so it clears the floor here
@@ -67,8 +67,8 @@
 .setup-legend {
   padding: 0;
   font-family: var(--font-display);
-  font-size: calc(10px * var(--text-scale, 1));
-  letter-spacing: 0.14em;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-dim);
 }
@@ -105,7 +105,7 @@
 
 .setup-note {
   margin: 0;
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   line-height: 1.5;
   color: var(--text-dim);
 }
@@ -225,6 +225,7 @@
 
 .primary-btn {
   @include page-add-btn(var(--gold), #ca33e9, #ffffff, rgb(201 168 76 / 0.3));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   min-height: $tap-min;
 }
 

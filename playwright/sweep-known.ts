@@ -9,21 +9,6 @@ export interface Known {
   note?: string;
 }
 
-const guests = [
-  'home',
-  'login',
-  'register',
-  'settings',
-  'kb',
-  'forum',
-  'commanders',
-  'players',
-  'tools',
-  'life-counter',
-  'commander-detail',
-  'explore',
-  'not-found',
-];
 const members = [
   'collection',
   'deck',
@@ -80,85 +65,6 @@ function small(issue: number, screen: Known['screen'], kinds: (string | RegExp)[
 
 // Match the stable key only. Remove an entry as soon as its issue is fixed.
 export const KNOWN: Known[] = [
-  // #797 Desktop navigation links and account controls.
-  ...small(
-    797,
-    [...guests, ...members],
-    [
-      /^small a\.nav-link\.py-1\.5\.\S+\.ng-star-inserted "(Home|Collection|Decks|Community|Tools|Rules|Sign In)"$/,
-    ],
-    '1280',
-  ),
-  ...small(
-    797,
-    [
-      'home',
-      'kb',
-      'forum',
-      'commanders',
-      'players',
-      'explore',
-      'tools',
-      'life-counter',
-      'collection',
-      'binder',
-      'deck',
-      'deck-detail',
-      'builder',
-    ],
-    [
-      /^small a\.nav-link\.py-1\.5\.\S+\.ng-star-inserted\.active "(Home|Collection|Decks|Community|Tools|Rules)"$/,
-    ],
-    '1280',
-  ),
-  ...small(797, guests, [/^small a\.nav-btn\.px-4\.\S+ "Create Account"$/], '1280'),
-  ...small(
-    797,
-    members,
-    [
-      'span.ua-initial.ng-star-inserted',
-      /^small span\.account-name\.font-display\.\S+ "Fixture Planeswalker"$/,
-      /^small span\.account-caret\.text-parchment-faint\.\S+ "▼"$/,
-    ],
-    '1280',
-  ),
-
-  // #798 Inactive community tabs.
-  ...known(798, ['forum', 'commanders', 'players', 'explore'], 'faint', ['text a.community-tab "']),
-  ...known(
-    798,
-    ['commanders', 'players', 'explore'],
-    'faint',
-    ['text span.tab-word-optional "Community"'],
-    '1280',
-  ),
-
-  // #799 Account navigation, profile hints, security form and settings.
-  ...small(
-    799,
-    ['account', 'security', 'settings'],
-    [
-      /^small a "(Profile|Security|Settings)"$/,
-      /^small a\.is-active "(Profile|Security|Settings)"$/,
-    ],
-  ),
-  ...small(799, 'account', ['p.pe-hint', 'span.pe-note', 'span.pe-private-note']),
-  ...small(799, 'security', [
-    /^small a "Collection sharing →"$/,
-    /^small label "(New username|Current password|New password|New email address|Type fixture-planeswalker to c)"$/,
-    /^small button "(Check availability|Change username and sign out|Change password|Change email|Sign out everywhere|Delete my account)"$/,
-    /^small span "Decks shown on profile — hide "$/,
-  ]),
-  ...small(799, 'settings', [
-    /^small label "Search settings"$/,
-    /^small span "→"$/,
-    /^small button\.ng-star-inserted "(Account|Accessibility|Navigation|About)"$/,
-  ]),
-  ...small(799, 'settings', [/^small button "Reset accessibility"$/], '1280'),
-  ...known(799, 'settings', 'faint', [
-    'text input.ng-untouched.ng-pristine.ng-valid::placeholder "Text, motion, account…"',
-  ]),
-
   // #800 Card modal community link, arrow, legality crosses and set separator.
   ...known(800, 'Card modal', 'faint', [
     'text a.community-open "Explore this card"',
@@ -166,11 +72,6 @@ export const KNOWN: Known[] = [
     'icon i.bi.bi-x-lg ""',
     'text span.modal-set-sep.ng-star-inserted "·"',
   ]),
-
-  // #801 Collection actions, tile counts and deck badges.
-  ...small(801, 'collection', ['button.back-btn', 'button.create-btn']),
-  ...small(801, ['collection', 'deck'], ['span.card-count.ng-star-inserted']),
-  ...small(801, 'deck', ['span.format-badge.ng-star-inserted']),
 
   // #802 Deck group labels and header actions.
   ...small(802, 'deck-detail', [
@@ -321,28 +222,6 @@ export const KNOWN: Known[] = [
 
   // #810 Deck builder steps and brief hints.
   ...small(810, 'builder', ['li.ab-step.is-active', 'li.ab-step', 'span.ab-note']),
-
-  // #811 Life setup, missing page, rules and tools.
-  ...small(811, 'life-counter', [
-    'a.back-link',
-    'legend.setup-legend',
-    'p.setup-note',
-    'p.setup-note.setup-privacy',
-    'button.primary-btn',
-  ]),
-  ...small(811, 'not-found', ['a.nf-home']),
-  ...small(811, 'kb', [
-    /^small button\.back-btn\.bg-transparent\.\S+ "← Back"$/,
-    /^small button\.active "Rules"$/,
-    /^small button "(Keywords|Glossary)"$/,
-    'div.group-label',
-    'span.item-count',
-  ]),
-  ...small(811, 'kb', [/^small span\.kb-effective\.font-display\.\S+ "/], '1280'),
-  ...small(811, 'tools', ['span.tool-tag.ng-star-inserted']),
-
-  // #812 Public profile statistics and tab counts.
-  ...small(812, 'profile', ['span.up-stat-label', 'span.up-tab-count']),
 
   // #727 Avatar initials on generated fills.
   ...known(727, 'players', 'faint', ['text span.ua-initial.ng-star-inserted "']),

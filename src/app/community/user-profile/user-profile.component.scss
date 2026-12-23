@@ -180,7 +180,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 12px 6px;
+  padding: 12px 2px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -195,7 +195,7 @@
 
 .up-stat-label {
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   text-align: center;
   line-height: 1.25;
@@ -402,7 +402,7 @@
 
 .up-tab-count {
   font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   padding: 1px 6px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.06);
