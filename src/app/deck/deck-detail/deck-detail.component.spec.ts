@@ -5135,6 +5135,32 @@ describe('Free arrange — board and filter changes', () => {
     expect(ids()).toEqual([['stale', 'a', 's', 'x'], [...right, 'a'], []]);
   });
 
+  it('dropping a card into the gap at its own position leaves the column as it was', async () => {
+    const { c, ids } = await open();
+    c.dragCardId = 'a';
+    c.dragSourceColId = 'L';
+    c.dragSourceIndex = 3;
+    c.dragOverIndex = 3;
+    c.onColDrop('L', new DragEvent('drop'));
+    expect(ids()).toEqual([left, right, []]);
+  });
+
+  it('keeps the selection on a press that never drags, and ends the drag state after one that does', async () => {
+    const { c, tiles } = await open();
+    const picked = new Map([['R/1', 'b']]);
+    c.selectedCardSlots = new Map(picked);
+    const tile = tiles()[0]!;
+    tile.dispatchEvent(new PointerEvent('pointerdown'));
+    window.dispatchEvent(new PointerEvent('pointerup'));
+    expect(c.selectedCardSlots).toEqual(picked);
+    tile.dispatchEvent(new PointerEvent('pointerdown'));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: 40 }));
+    expect(c.dragCardId).toBe('a');
+    window.dispatchEvent(new PointerEvent('pointercancel'));
+    expect(c.dragCardId).toBeNull();
+    expect(c.selectedCardSlots.size).toBe(0);
+  });
+
   it('multi-drag removes exact duplicates and adjusts the original gap once per preceding source', async () => {
     const { c, ids, tiles } = await open();
     c.selectedCardSlots = new Map([

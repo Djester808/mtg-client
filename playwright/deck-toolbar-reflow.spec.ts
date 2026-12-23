@@ -542,13 +542,17 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
   await fonts(page, 'dejavu');
   await openDeck(page, context);
   await setLook(page, DEJAVU_200);
-  // The grid view folds its view switch into the menu; Free arrange draws its toolbar inline.
-  await page.locator('.cgf-menu-btn').click();
+  // Both views fold their view switch and controls into the menu, which stays open over the
+  // board: close it to add a column, then measure with it open.
+  const menu = page.locator('.cgf-menu-btn');
+  await menu.click();
   await page.getByTitle('Free arrange').click();
+  await menu.click();
   const columns = page.locator('.free-col');
   const count = await columns.count();
   await page.getByRole('button', { name: '+ Column' }).click();
   await expect(columns).toHaveCount(count + 1);
+  await menu.click();
   await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save Layout');
   // Adding a column scrolls the pane, which slides the toolbar under the header, out of sight.
   await page.evaluate(() =>
