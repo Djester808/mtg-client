@@ -369,6 +369,23 @@ describe('Insights chart marks', () => {
     expect(second.querySelector('[role=tooltip]')).toBeNull();
   });
 
+  it('keeps full counts, prices and zeros beside insight bars', () => {
+    const fixture = TestBed.createComponent(StatsChartComponent);
+    fixture.componentRef.setInput('insights', true);
+    fixture.componentRef.setInput('data', [
+      { label: 'Creature', value: 12345 },
+      { label: 'Card', value: 1234.56, amount: '$1,234.56' },
+      { label: 'Artifact', value: 0 },
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(Array.from(el.querySelectorAll('.sc-val'), (e) => e.textContent)).toEqual([
+      '12,345',
+      '$1,234.56',
+      '0',
+    ]);
+  });
+
   it('shows the full count on focus while shortening the column and keeping month labels upright', () => {
     const fixture = TestBed.createComponent(StatsChartComponent);
     fixture.componentRef.setInput('type', 'vbar');

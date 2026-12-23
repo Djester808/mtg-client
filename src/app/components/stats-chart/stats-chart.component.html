@@ -44,8 +44,16 @@
           [style.width.%]="barPct(d.value)"
           [style.background]="color(i, d.color)"
         ></div>
+        @if (insights) {
+          <span class="sc-val">{{ d.amount ?? (d.value | number) }}</span>
+        }
       </div>
-      <span class="sc-val">{{ insights ? marks[i].count : d.value }}</span>
+      @if (insights) {
+        <!-- Size the shared grid column without pinning the visible number to it. -->
+        <span class="sc-reserve" aria-hidden="true">{{ d.amount ?? (d.value | number) }}</span>
+      } @else {
+        <span class="sc-val">{{ d.value }}</span>
+      }
       @if (insights && active() === (d.key ?? d.label)) {
         <div role="tooltip">{{ marks[i].name }}</div>
       }

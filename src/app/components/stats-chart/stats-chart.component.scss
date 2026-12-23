@@ -40,12 +40,12 @@ $sc-stagger: 45ms;
 
 // One grid for the whole chart, each row a subgrid of it: the label column is as wide as the
 // longest label (capped at 70% of the chart, past which a label wraps between words), the bars
-// start at one left edge and the counts end at one right edge. A label is read whole, never cut
-// to an ellipsis (MtgEngine#666).
+// start at one left edge and the last column reserves the widest count. A label is read
+// whole, never cut to an ellipsis (MtgEngine#666).
 .sc-bars {
   display: grid;
   grid-template-columns:
-    var(--rank-label-width, fit-content(70%)) minmax(24px, var(--track-limit, 1fr))
+    var(--rank-label-width, fit-content(70%)) minmax(24px, 1fr)
     auto;
   column-gap: var(--space-2);
   align-content: space-evenly;
@@ -91,7 +91,7 @@ $sc-stagger: 45ms;
 // The gap goes between entries, so a label sits nearer its own bar than the one above it.
 @mixin stacked-labels {
   & {
-    grid-template-columns: minmax(24px, var(--track-limit, 1fr)) auto;
+    grid-template-columns: minmax(24px, 1fr) auto;
     row-gap: var(--space-2);
   }
 
@@ -139,7 +139,8 @@ $sc-stagger: 45ms;
 
 // The chart's last column is as wide as its widest count, so a three-digit count at 200% text
 // ends at the chart's edge with the rest instead of running past it.
-.sc-val {
+.sc-val,
+.sc-reserve {
   min-width: 22px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -315,11 +316,10 @@ $sc-stagger: 45ms;
   }
 }
 :host(.priced) .ranked {
+  --rank-label-width: fit-content(45%);
   row-gap: var(--space-2);
 }
 .ranked {
-  --track-limit: 24rem;
-  justify-content: start;
   padding: 0;
   min-height: 0;
   align-content: start;
@@ -330,7 +330,7 @@ $sc-stagger: 45ms;
     }
   }
   .sc-fill {
-    min-width: 0;
+    flex: none;
   }
   .sc-label {
     display: flex;
@@ -348,11 +348,23 @@ $sc-stagger: 45ms;
     }
   }
   .sc-track {
+    // Percentages use the shared track. The count can extend into the reserved column.
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     height: 14px;
+    overflow: visible;
+    outline: none;
     background: transparent;
   }
-  .sc-val {
+  .sc-val,
+  .sc-reserve {
+    min-width: 0;
     white-space: nowrap;
+    flex: none;
+  }
+  .sc-reserve {
+    visibility: hidden;
   }
 }
 .insight-mark {

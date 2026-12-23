@@ -1,5 +1,5 @@
 import { test, expect, ctlHeight, resize, textScale, settleLayout, capture } from './support/kit';
-import { open, scope } from './support/insights';
+import { open, scope, sections, point } from './support/insights';
 test('Bars share table marks and fade only on choice', async ({ page }, info) => {
   // The reduced-motion project starts with the preference on; this test switches it itself.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -435,10 +435,16 @@ test('compact section controls and aligned interactive tables', async ({ page },
   ).toBe('solid');
   await capture(page, 'selected-table', colors);
 });
-test('Insight tracks stay near counts and paired charts share the available width', async ({
-  page,
-}) => {
-  await open(page);
+test('Insight numbers follow their own fills and split legend swatches align', async ({ page }) => {
+  const summary = sections(12, 12346);
+  const types: ReturnType<typeof point>[] = summary.find((s) => s.title === 'Types')!.points;
+  types.push(point('Artifact', 0));
+  summary.find((s) => s.title === 'Most valuable')!.points[0].value = 1234.56;
+  summary.find((s) => s.title === 'Sets')!.points = [
+    ...Array.from({ length: 199 }, (_, i) => point('S' + i, 1)),
+    point('Other', 12147),
+  ];
+  await open(page, 12, 12346, 9, undefined, { summary });
   await page.addStyleTag({
     content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
   });
@@ -456,32 +462,68 @@ test('Insight tracks stay near counts and paired charts share the available widt
         await page.getByRole('menuitemradio', { name: 'Bars', exact: true }).click();
       }
     }
-    for (const width of [375, 1280, 1920]) {
+    for (const width of [375, 1280, 1920, 320]) {
+      await textScale(page, width === 320 ? 2 : 1);
       await resize(page, { width, height: width === 375 ? 667 : 800 });
       await settleLayout(page);
       if (await more.isVisible()) await more.click();
+      await page.mouse.move(0, 0);
       await capture(page, view + '-pair-' + width, pair);
       const [rarity, finish] = await pair
         .locator('h4')
         .evaluateAll((es) => es.map((e) => e.getBoundingClientRect()));
-      expect.soft(finish.y === rarity.y, view + width).toBe(width !== 375);
-      if (width !== 375) expect.soft(finish.x).toBeGreaterThan(rarity.x);
-      if (view === 'split') continue;
+      expect.soft(finish.y === rarity.y, view + width).toBe(width >= 1280);
+      if (width >= 1280) expect.soft(finish.x).toBeGreaterThan(rarity.x);
+      if (view === 'split') {
+        const legend = pair.locator('.key').filter({ hasText: 'Unknown' });
+        const insets = await legend
+          .locator('span')
+          .evaluateAll((es) =>
+            es.map(
+              (e) =>
+                e.querySelector('i')!.getBoundingClientRect().left - e.getBoundingClientRect().left,
+            ),
+          );
+        expect(insets.length).toBeGreaterThan(1);
+        expect.soft(new Set(insets).size, 'legend ' + width).toBe(1);
+        continue;
+      }
+      await expect(panel.locator('app-set-tiles .sc-bar-row')).toHaveCount(200);
+      await expect(panel.locator('.priced .sc-val').first()).toHaveText('$1,234.56');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
       const lists = await panel.locator('.ranked').evaluateAll((lists) =>
         lists.map((list) => {
-          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const priced = list.closest('.priced');
           return Array.from(list.querySelectorAll('.sc-bar-row'), (row) => {
             const label = row.querySelector('.sc-label')!.getBoundingClientRect();
-            const track = row.querySelector('.sc-track')!.getBoundingClientRect();
+            const start = row.querySelector('.sc-track')!.getBoundingClientRect().left;
+            const fill = row.querySelector('.sc-fill')?.getBoundingClientRect();
             const range = document.createRange();
             range.selectNodeContents(row.querySelector('.sc-val')!);
             const count = range.getBoundingClientRect();
+            const box = row.getBoundingClientRect();
+            const end = box.right - parseFloat(getComputedStyle(row).paddingRight);
             return {
               left: label.left,
-              right: count.right,
-              width: track.width / rem,
-              gap: count.left - track.right,
-              active: row.classList.contains('chart-action'),
+              start,
+              width: fill?.width ?? 0,
+              value: Number(range.toString().replace(/[$,]/g, '')),
+              gap: count.left - (fill?.right ?? start),
+              remaining: end - count.right,
+              fits:
+                range.getClientRects().length === 1 &&
+                count.right <= end + 1 &&
+                count.top >= box.top - 1 &&
+                count.bottom <= box.bottom + 1 &&
+                (!priced ||
+                  label.bottom <= count.top ||
+                  label.width <=
+                    list.closest('article')!.getBoundingClientRect().width * 0.45 + 1) &&
+                [list, row].every((e) => e.scrollWidth <= e.clientWidth + 1) &&
+                Array.from(row.querySelectorAll('.sc-label,.sc-label span,.sc-val')).every(
+                  (e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1,
+                ),
             };
           });
         }),
@@ -492,15 +534,31 @@ test('Insight tracks stay near counts and paired charts share the available widt
       await expect(
         panel.locator('article').filter({ hasText: 'Types' }).locator('.ranked'),
       ).toHaveCount(1);
-      expect(lists.length).toBeGreaterThanOrEqual(5);
-      expect(lists.some((rows) => rows.some((r) => r.active) && rows.some((r) => !r.active))).toBe(
-        true,
-      );
+      expect(lists.length).toBeGreaterThanOrEqual(6);
+      expect(lists.flat().some((r) => r.value === 0)).toBe(true);
+      expect.soft(lists.flat().some((r) => r.value === 12345)).toBe(true);
       for (const rows of lists) {
+        expect(rows.length).toBeGreaterThan(0);
         expect.soft(new Set(rows.map((r) => r.left)).size).toBe(1);
-        expect.soft(new Set(rows.map((r) => r.right)).size).toBe(1);
+        expect.soft(new Set(rows.map((r) => r.start)).size).toBe(1);
+        const longest = rows.reduce((a, b) => (a.value > b.value ? a : b));
+        expect.soft(Math.abs(longest.remaining), 'end ' + width).toBeLessThanOrEqual(3);
         expect
-          .soft(rows.filter((r) => r.width > 24 || r.width <= 0 || r.gap > 40 || r.gap < 0))
+          .soft(
+            rows
+              .filter(
+                (r) =>
+                  !r.fits ||
+                  r.gap < 0 ||
+                  r.gap > 12 ||
+                  Math.abs(r.gap - (r.value ? 8 : 0)) > 1 ||
+                  (r.value > 0 &&
+                    (r.width < 1 ||
+                      Math.abs(r.width - (longest.width * r.value) / longest.value) > 2)),
+              )
+              .slice(0, 2),
+            'rows ' + width,
+          )
           .toEqual([]);
       }
       const gap = await panel.locator('.priced .sc-label > span').evaluateAll((names) => {
