@@ -11,76 +11,134 @@
   position: relative;
   width: 100%;
   max-width: none;
+  // The three 28 px match toggles, projected from collection-filters.
+  --modes-width: 84px;
+  --clear-width: 0px;
+  &:has(app-search-clear) {
+    --clear-width: var(--ctl-h);
+  }
+  @include from($bp-phone) {
+    max-width: 480px;
+  }
+}
+.filter-wrap .filter-input,
+.measure {
+  @include ctl-field;
 }
 .filter-wrap .filter-input {
-  @include ctl-field;
   width: 100%;
-  padding-inline: var(--search-glyph-room) 100px;
-  text-overflow: ellipsis;
+  padding-inline: var(--search-glyph-room) calc(var(--modes-width) + var(--clear-width) + 6px);
+}
+// The sample inherits the field face at placeholder weight. Keep it measurable
+// without letting a long sample widen the toolbar.
+.measure {
+  position: absolute;
+  visibility: hidden;
+  overflow: hidden;
+  width: 0;
+  border: 0;
+  padding: 0;
+  font-weight: 400;
+  span {
+    display: block;
+    width: max-content;
+  }
+}
+.query-options,
+.modes {
+  display: flex;
+  align-items: center;
 }
 .query-options {
   position: absolute;
-  inset: 0 6px 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  inset: 0 2px 0 auto;
 }
 @include upto($bp-phone) {
-  .filter-wrap .filter-input {
-    padding-inline-end: 12px;
+  .filter-wrap {
+    --modes-width: 0px;
   }
-  .query-options {
+  .modes {
     display: none;
   }
 }
-.filter-sugg-menu {
+.suggestions {
+  @include ctl-list;
   position: fixed;
   inset: var(--anchor) auto auto var(--left);
   margin: 0;
-  width: min(var(--width), 520px);
-  max-height: min(354px, 42dvh, var(--space, 42dvh));
+  width: var(--width);
+  max-width: var(--available);
+  @include from($bp-phone) {
+    width: max-content;
+    // The limits are for 100% text and grow with it, as every width that holds text does.
+    min-width: min(280px * var(--text-scale, 1), var(--available));
+    max-width: min(420px * var(--text-scale, 1), var(--available));
+  }
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+  // Eight single-line rows plus the list's padding and border. The dvh cap keeps it
+  // clear of a soft keyboard that leaves innerHeight as it was.
+  max-height: min(calc(8 * var(--ctl-h) + 10px), 42dvh, var(--space));
   &.above {
     top: auto;
     bottom: var(--anchor);
   }
-  overflow: auto;
-  padding-block: 5px;
-  scroll-padding-block: 4px;
-  overscroll-behavior: contain;
 }
-.filter-sugg-menu .app-menu-item {
-  display: flex;
+.suggestions button {
+  @include ctl-option;
   width: 100%;
-  gap: 8px;
-  min-height: 44px;
-  height: auto;
-  align-items: center;
-  white-space: normal;
-  text-align: left;
+  flex-wrap: wrap;
 }
-.app-menu-item[aria-selected='true'] {
-  background: var(--bg-hover);
-  box-shadow: inset 3px 0 var(--accent);
+.art {
+  display: flex;
+  flex: 0 0 22px;
 }
 img {
   border-radius: 2px;
 }
+// A name keeps about seven letters' width; narrower than that, the details go under it.
 .name {
-  flex: 1;
+  flex: 1 1 7em;
   min-width: 0;
   overflow-wrap: anywhere;
+  strong {
+    color: var(--on-accent);
+    font-weight: 700;
+  }
+}
+.details {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 app-mana-cost {
-  max-width: 42%;
-  overflow: auto;
-  // A cost wider than its 42% wraps with its lines ending at the right, beside the set icon.
+  flex-shrink: 1;
+  min-width: 0;
+  // The shared cost wraps with each line ending beside the set icon.
   justify-content: flex-end;
+}
+.set {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 1.45em;
+}
+// Reserve the wider column for every row only when a code replaces a missing symbol.
+.suggestions:has(.set-code:not(.sr-only)) .set {
+  flex-basis: 3.5em;
+}
+.set-code:not(.sr-only) {
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 p {
   display: flex;
   gap: 6px;
   align-items: baseline;
   margin: 6px 0 0;
-  color: #f87171;
+  color: var(--danger-text);
   overflow-wrap: anywhere;
 }
