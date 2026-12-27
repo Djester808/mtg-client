@@ -1,4 +1,5 @@
 import {
+  insightRows,
   presentInsights,
   tileCaption,
   tileLayout,
@@ -8,6 +9,22 @@ import {
 } from './collection-insights.service';
 
 const p = (label: string, value: number) => ({ label, value });
+
+describe('insightRows shares', () => {
+  const points = [p('A', 1), p('B', 3)];
+  it('uses collection copies for unsliced points', () => {
+    expect(insightRows({ title: 'Types', points }, 10).map((row) => row.result)).toEqual([
+      '10%',
+      '30%',
+    ]);
+  });
+  it('uses the slice total even when copies are supplied', () => {
+    const slices = points.map((point) => ({ ...point, color: 'red' }));
+    expect(
+      insightRows({ title: 'Colors', points: [], slices }, 10).map((row) => row.result),
+    ).toEqual(['25%', '75%']);
+  });
+});
 
 describe('Insights finish sentence', () => {
   for (const [label, sentence] of [
