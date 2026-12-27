@@ -342,4 +342,14 @@ describe('Binder name suggestions', () => {
     expect(box.getAttribute('aria-expanded')).toBe('false');
     expect(key('Enter')).toBeFalse();
   });
+
+  it('drops its scroll listener when the list closes', () => {
+    const add = spyOn(document, 'addEventListener').and.callThrough();
+    const remove = spyOn(document, 'removeEventListener').and.callThrough();
+    type('c');
+    const listener = add.calls.all().find((call) => call.args[0] === 'scroll')!.args[1];
+    expect(remove).not.toHaveBeenCalledWith('scroll', listener, true);
+    key('Escape');
+    expect(remove).toHaveBeenCalledWith('scroll', listener, true);
+  });
 });
