@@ -62,11 +62,11 @@ import { views, View, sections, sectionKey } from '../../services/chart-views';
           <button
             type="button"
             class="item"
-            [disabled]="option === 'tiles' && !!reason()"
+            [attr.aria-disabled]="option === 'tiles' && reason() ? 'true' : null"
             role="menuitemradio"
             tabindex="-1"
             [attr.aria-checked]="current() === option"
-            (click)="close(); choose.emit(option)"
+            (click)="select(option)"
           >
             <i aria-hidden="true" class="bi {{ views[option].icon }}"></i
             ><span
@@ -98,12 +98,7 @@ export class ViewMenuComponent implements OnChanges, OnDestroy {
   private readonly cd = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
   ngOnChanges() {
-    const menu = this.menu()?.nativeElement;
-    if (!menu) return;
-    // A resize can disable Tiles while it has keyboard focus.
-    if (this.reason() && document.activeElement === menu.firstElementChild)
-      menu.querySelectorAll('button')[1].focus({ preventScroll: true });
-    afterNextRender(() => this.place(), { injector: this.injector });
+    if (this.menu()) afterNextRender(() => this.place(), { injector: this.injector });
   }
   private readonly onScroll = () => this.place();
   ngOnDestroy() {
@@ -119,6 +114,11 @@ export class ViewMenuComponent implements OnChanges, OnDestroy {
     this.cd.detectChanges();
     this.place();
     document.addEventListener('scroll', this.onScroll, true);
+  }
+  select(option: View) {
+    if (option === 'tiles' && this.reason()) return;
+    this.close();
+    this.choose.emit(option);
   }
   close() {
     this.dismiss();

@@ -492,6 +492,19 @@ test('Insight numbers follow their own fills and split legend swatches align', a
           );
         expect(insets.length).toBeGreaterThan(1);
         expect.soft(new Set(insets).size, 'legend ' + width).toBe(1);
+        if (width === 375) {
+          const centers = await legend.locator('span').evaluateAll((entries) =>
+            entries.map((entry) => {
+              const { top, height } = entry.querySelector('i')!.getBoundingClientRect();
+              return top + height / 2;
+            }),
+          );
+          await expect(legend.locator('span').last()).toContainText('Unknown');
+          expect(centers.at(-1)).toBeGreaterThan(centers.at(-2)!);
+          const rows = [...new Set(centers)];
+          expect(rows.length).toBeGreaterThanOrEqual(3);
+          expect(rows.at(-1)! - rows.at(-2)!).toBeCloseTo(rows.at(-2)! - rows.at(-3)!, 0);
+        }
         continue;
       }
       await expect(panel.locator('app-set-tiles .sc-bar-row')).toHaveCount(200);
@@ -604,8 +617,7 @@ test('eleven Sets bars stretch both cards and explain unavailable Tiles', async 
     [1280, 800],
   ]) {
     await resize(page, { width, height });
-    const expand = panel.getByRole('button', { name: /Show all charts/ });
-    if (await expand.isVisible()) await expand.click();
+    await showAll(page);
     await button.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await button.click();
     await settleLayout(page);
@@ -618,12 +630,24 @@ test('eleven Sets bars stretch both cards and explain unavailable Tiles', async 
   await showAll(page);
   await button.click();
   const item = page.getByRole('menuitemradio', { name: /Tiles/ });
-  await expect(item).toBeDisabled({ timeout: 1500 });
-  await expect(item).toContainText('Too many sets');
-  await expect(page.getByRole('menuitemradio', { name: 'Bars' })).toBeFocused();
+  await expect(item).toHaveAttribute('aria-disabled', 'true', { timeout: 1500 });
+  await expect(item).toHaveAccessibleName('Tiles Too many sets');
+  const bars = page.getByRole('menuitemradio', { name: 'Bars' });
+  await page.keyboard.press('ArrowDown');
+  await expect(bars).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(item).toBeFocused();
+  await expect(item).toHaveCSS('outline-style', 'solid');
   await settleLayout(page);
   await capture(page, 'sets-unavailable');
-  const { inks } = await readInk(page, '[role=menuitemradio]:disabled small');
+  for (const key of ['Enter', 'Space', 'click']) {
+    if (key === 'click') await item.click({ force: true });
+    else await page.keyboard.press(key);
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await expect(item).toBeFocused();
+    await expect(bars).toHaveAttribute('aria-checked', 'true');
+  }
+  const { inks } = await readInk(page, '[role=menuitemradio][aria-disabled=true] small');
   expect(inks.map((ink) => ink.text)).toEqual(['Too many sets']);
   expect(inks[0].ratio).toBeGreaterThanOrEqual(4.5);
   expect(
