@@ -229,7 +229,7 @@ test('deck page: drawer buttons fit the control or the enlarged phone icon and l
           const buttons = Array.from(document.querySelectorAll<HTMLElement>(`${home} .tool-btn`));
           for (const el of buttons) {
             const h = el.getBoundingClientRect().height;
-            const target = innerWidth < 640 && scale === 2 ? 56 : expected;
+            const target = innerWidth < 640 && scale === 2 ? 58 : expected;
             if (Math.abs(h - target) > 0.5)
               out.push(
                 `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: ${el.title} is ${h}px, not ${target}`,

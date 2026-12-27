@@ -1359,6 +1359,7 @@
         .tool-btn {
           flex-direction: column;
           gap: 4px;
+          padding-block: 1px;
           padding-inline: var(--ctl-pad-x-tight);
           text-transform: none;
           letter-spacing: normal;
