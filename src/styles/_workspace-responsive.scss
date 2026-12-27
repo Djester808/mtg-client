@@ -55,12 +55,12 @@
 }
 
 /// The deck's drawer buttons as full rows: whole buttons wrap, each row's buttons share its
-/// width, and a label never breaks. On a portrait phone and in the short-landscape rail.
+/// width, and a label never breaks. On tablets and in the short-landscape rail.
 @mixin drawer-buttons-rows {
   flex: 1 1 100%;
   justify-content: stretch;
   margin-left: 0;
-  > .tool-btn {
+  .tool-btn {
     flex: 1 1 auto;
     justify-content: center;
     min-height: $tap-min;
@@ -718,10 +718,7 @@
         gap: 6px;
         padding-top: 8px;
       }
-      // The switch has the whole first line and the drawer buttons the lines under it.
-      // Whole buttons wrap, each line's buttons share its width, and a label never breaks.
-      // At the 12px type floor five labels do not fit one phone line (Commander alone is
-      // 135px), so they take two; at 200% text, more.
+      // The switch has the whole first line and the drawer buttons the space under it.
       app-board-switch {
         flex-basis: 100%;
       }
@@ -989,7 +986,7 @@
     // The board switch and the drawer buttons join the rail under them (deck-detail
     // `toolsInRail`, MtgEngine#555). Over the cards at 200% text the switch stacked three rows
     // high and the five buttons took one row each, and the deck opened on no card. In the rail
-    // they take full rows, the buttons sharing theirs as on a portrait phone; a rail taller
+    // they take full rows, the buttons sharing theirs as on a tablet; a rail taller
     // than the screen scrolls the page while the cards stay pinned beside it.
     app-deck-detail > .detail-shell > .detail-header {
       > app-board-switch,
@@ -1167,6 +1164,15 @@
 
   app-deck-detail .groups-area.is-free {
     container-type: inline-size;
+    > .empty-state {
+      grid-column: 1 / -1;
+      padding-block: 12px;
+
+      .add-btn-primary {
+        min-height: var(--ctl-h);
+        font-size: calc(var(--type-min) * var(--text-scale, 1));
+      }
+    }
     .board-row {
       padding-top: 8px;
       margin-bottom: 0;
@@ -1294,6 +1300,12 @@
         grid-row: 2;
         min-height: 0;
       }
+      &:has(> .empty-state) {
+        grid-template-rows: auto auto max-content;
+        > .groups-list.is-free {
+          grid-row: 3;
+        }
+      }
     }
     @include desktop-mouse {
       @media (min-height: $bp-short + 1px) {
@@ -1315,6 +1327,59 @@
           display: grid;
           grid-template-rows: auto minmax(var(--free-board-min), 1fr);
         }
+      }
+    }
+  }
+
+  app-deck-detail .tool-row {
+    display: contents;
+  }
+
+  @include upto($bp-phone) {
+    app-deck-detail .detail-body .groups-area {
+      > .board-row {
+        gap: 0;
+        padding-block: 2px 0;
+      }
+
+      // Equal tracks grow together to fit Commander. Only the strip pans.
+      .vbar-panel-btns {
+        overflow-x: auto;
+        scrollbar-width: none;
+        @include scroll-edge-fade;
+
+        .tool-row {
+          display: grid;
+          grid-auto-flow: column;
+          grid-auto-columns: 1fr;
+          width: max-content;
+          min-width: 100%;
+          flex-shrink: 0;
+        }
+
+        .tool-btn {
+          flex-direction: column;
+          gap: 4px;
+          padding-inline: var(--ctl-pad-x-tight);
+          text-transform: none;
+          letter-spacing: normal;
+
+          i {
+            display: flex;
+          }
+
+          &:focus-visible {
+            outline-offset: -2px;
+          }
+        }
+      }
+
+      > app-card-grid-filters.filter-bar {
+        padding-block: 0 2px;
+      }
+
+      > .filter-bar .filter-input {
+        min-height: $tap-min;
       }
     }
   }

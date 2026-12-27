@@ -94,6 +94,15 @@ function sweepWidth(page: Page, looks: Look[], selector: string): Promise<string
       const root = document.documentElement.style;
       const name = (el: HTMLElement) => el.title || el.textContent!.trim().replace(/\s+/g, ' ');
       const found: string[] = [];
+      const revealTool = (el: HTMLElement, at: string) => {
+        const strip = el.closest('.board-row .vbar-panel-btns');
+        if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+        el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+        const bounds = strip.getBoundingClientRect();
+        const button = el.getBoundingClientRect();
+        if (button.left < bounds.left - 1 || button.right > bounds.right + 1)
+          found.push(`${at}: ${name(el)} cannot scroll fully into view`);
+      };
       for (const { font, scale } of looks) {
         for (const prop of ['--font-body', '--font-display']) {
           if (font) root.setProperty(prop, font);
@@ -112,7 +121,9 @@ function sweepWidth(page: Page, looks: Look[], selector: string): Promise<string
             if (w > 0.5 && h > 0.5)
               found.push(`${at}: ${name(boxes[i].el)} overlaps ${name(boxes[j].el)}`);
           }
-        for (const { el, r } of boxes) {
+        for (const { el } of boxes) {
+          revealTool(el, at);
+          const r = el.getBoundingClientRect();
           if (r.left < -0.5 || r.right > innerWidth + 0.5)
             found.push(`${at}: ${name(el)} off screen`);
           // The label fits its control: nothing clipped or spilling past the edge.
@@ -189,8 +200,8 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
 // The drawer buttons are one control height (MtgEngine#545): 36 px with a mouse, 44 px on a
 // touch screen or below the nav breakpoint (BP_NAV, where the workspace is tap-sized). They
 // were 27-29 px with a mouse.
-// Larger text must not grow them past it, or the pinned bands would take more of the screen.
-test('deck page: every drawer button is one control height, 320-1920 px, both faces and sizes', async ({
+// Only the unpinned phone strip needs extra height at 200% for the icon above its label.
+test('deck page: drawer buttons fit the control or the enlarged phone icon and label', async ({
   page,
   context,
 }, info) => {
@@ -218,9 +229,10 @@ test('deck page: every drawer button is one control height, 320-1920 px, both fa
           const buttons = Array.from(document.querySelectorAll<HTMLElement>(`${home} .tool-btn`));
           for (const el of buttons) {
             const h = el.getBoundingClientRect().height;
-            if (Math.abs(h - expected) > 0.5)
+            const target = innerWidth < 640 && scale === 2 ? 56 : expected;
+            if (Math.abs(h - target) > 0.5)
               out.push(
-                `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: ${el.title} is ${h}px, not ${expected}`,
+                `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: ${el.title} is ${h}px, not ${target}`,
               );
           }
         }
@@ -244,10 +256,8 @@ test('forum post: the three boards stay readable and apart, 320-1920 px, 100% an
 
 /**
  * Sweeps 320-1920 px in 20 px steps, every look at each, and expects every board option to
- * hold its name and its count on one line (MtgEngine#562: "Maybeboard" stayed whole and "(100)"
- * fell alone onto the next line at 320 px, 200% text, DejaVu Sans), to be clipped by nothing,
- * and to be as tall as its siblings. A step down may show the short name or stack the options;
- * what it may not do is cut an option's text in two.
+ * keep its name and count together (#562) except when a compact phone option needs a second
+ * line (#842). The options must always be equally tall and hold their complete text.
  */
 async function sweepFit(
   page: Page,
@@ -274,6 +284,24 @@ async function sweepFit(
           await new Promise((r) => requestAnimationFrame(r));
           const root = document.documentElement.style;
           const found: string[] = [];
+          // Only the compact deck switch may put the count below the name, and only
+          // when keeping both on one line would overrun the option.
+          const fitsLines = (tab: HTMLElement, lines: number) => {
+            if (lines === 1) return true;
+            if (lines !== 2 || !tab.closest('.board-row') || innerWidth >= 640) return false;
+            const style = getComputedStyle(tab);
+            const space =
+              tab.clientWidth -
+              parseFloat(style.paddingInlineStart) -
+              parseFloat(style.paddingInlineEnd);
+            const before = tab.style.whiteSpace;
+            tab.style.whiteSpace = 'nowrap';
+            const range = document.createRange();
+            range.selectNodeContents(tab);
+            const needed = range.getBoundingClientRect().width;
+            tab.style.whiteSpace = before;
+            return needed >= space - 1;
+          };
           for (const { font, scale } of looks) {
             for (const prop of ['--font-body', '--font-display']) {
               if (font) root.setProperty(prop, font);
@@ -297,7 +325,8 @@ async function sweepFit(
                   if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < r.height / 2))
                     tops.push(r.top);
               }
-              if (tops.length > 1) found.push(`${at}: ${name} is split over ${tops.length} lines`);
+              if (!fitsLines(tab, tops.length))
+                found.push(`${at}: ${name} is split over ${tops.length} lines`);
               if (tab.scrollWidth > tab.clientWidth + 1 || tab.scrollHeight > tab.clientHeight + 1)
                 found.push(`${at}: ${name} is clipped`);
               const box = tab.getBoundingClientRect();
@@ -323,7 +352,7 @@ async function sweepFit(
   expect(failures).toEqual([]);
 }
 
-test('deck page: no board option splits its name from its count, 320-1920 px, 100% and 200% text', async ({
+test('deck page: board counts wrap only when needed on phones, 320-1920 px, 100% and 200% text', async ({
   page,
   context,
 }, info) => {
@@ -332,7 +361,7 @@ test('deck page: no board option splits its name from its count, 320-1920 px, 10
   await sweepFit(page, info, `${DECK_HOME} .board-tab`);
 });
 
-test('deck page: four-digit counts still keep each option whole, 320-1920 px, 100% and 200% text', async ({
+test('deck page: four-digit counts fit each option, 320-1920 px, 100% and 200% text', async ({
   page,
   context,
 }, info) => {
@@ -372,12 +401,12 @@ test('forum post: no board option splits its name from its count, 320-1920 px, 1
 });
 
 // The switch's three steps, each at a width that lands in it in DejaVu Sans at 100% text: full
-// names in a row, short names in a row, full names stacked. In each the thumb sits exactly under
+// names in a row, short names in a row, short names at large text. In each the thumb sits under
 // the board pressed, and every button keeps its full name for a screen reader.
 const STEPS = [
   { step: 'full names in a row', width: 1280, scale: 1, shown: 'Sideboard' },
   { step: 'short names in a row', width: 414, scale: 1, shown: 'Side' },
-  { step: 'full names stacked', width: 375, scale: 2, shown: 'Sideboard' },
+  { step: 'short names at large text', width: 375, scale: 2, shown: 'Side' },
 ];
 
 for (const { step, width, scale, shown } of STEPS)

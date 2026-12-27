@@ -128,6 +128,14 @@ export interface FreeColumn {
   width?: number;
 }
 
+function readDeckSetting(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 /** Shape guard for layouts read back from localStorage. */
 function isFreeColumns(v: unknown): v is FreeColumn[] {
   return (
@@ -403,7 +411,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   private edgeScrollAnimId: number | null = null;
 
   private pendingNavigation: (() => void) | null = null;
-  private pendingSortMode: CardGroupMode | null = null;
+  protected pendingSortMode: CardGroupMode | null = null;
   private pendingSortDeck: DeckDetailDto | null = null;
 
   resizingColId: string | null = null;
@@ -444,6 +452,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   protected deckId = '';
   /** Server writes are off while the status line is up (MtgEngine#445). */
   private readonly offline = inject(OfflineNoticeService).offline;
+  private readonly deckLoading = inject(Store).selectSignal(selectDeckLoading);
   private readonly failedDeckId = inject(Store).selectSignal(selectFailedDeckId);
   // mutation-gate equivalent `signal("Stryker was here!")`: ngOnInit sets the id before the template reads it
   private readonly deckIdSignal = signal('');
@@ -499,7 +508,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         this.publishLoading = loading;
         this.cdr.markForCheck();
       });
-    const savedZoom = localStorage.getItem('deck-zoom');
+    const savedZoom = readDeckSetting('deck-zoom');
     if (savedZoom) this.zoomLevel = Math.max(0.5, Math.min(3.0, parseFloat(savedZoom) || 1.0));
 
     // Which of these cards you actually have. One call for the whole page: the answer is
@@ -519,13 +528,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
     // Swap mode keeps the search browser as the board; the search panel must be open
     // from the start or the restored layout would show an empty board area.
-    this.swapMode = localStorage.getItem('deck-swap-mode') === '1';
+    this.swapMode = readDeckSetting('deck-swap-mode') === '1';
     if (this.swapMode) this.showSearchPanel = true;
 
     // The last choice for this deck, on this device. No choice recorded (an arrangement saved
     // before one was) still opens in Free arrange.
-    const free = localStorage.getItem(`deck-layout-free-${this.deckId}`);
-    if (free === '1' || (free === null && localStorage.getItem(`deck-free-${this.deckId}`))) {
+    const free = readDeckSetting(`deck-layout-free-${this.deckId}`);
+    if (free === '1' || (free === null && readDeckSetting(`deck-free-${this.deckId}`))) {
       this.viewMode = 'free';
     } else {
       this.stackDensity = 'half';
@@ -565,15 +574,23 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         this.qtySheet = updated ? { ...this.qtySheet, card: updated } : null;
         this.cdr.markForCheck();
       }
-      if (deck && this.viewMode === 'free') {
+      if (deck) this.loadTokenImages(deck);
+      if (deck && this.violationPanelType) this.closeEmptyViolationPanel(deck);
+    });
+
+    // A loading placeholder or the previous deck must never shrink a saved layout.
+    this.store
+      .select((state) => (selectDeckLoading(state) ? null : selectActiveDeck(state)))
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((deck) => {
+        if (deck?.id !== this.deckId) return;
+        for (const card of deck.cards) this.knownCardIds.add(card.id);
+        if (this.viewMode !== 'free') return;
         if (this.freeColumns.length) this.syncFreeColumns(deck);
         else this.enterFreeMode(deck);
         this.pruneSelection(deck);
         this.cdr.markForCheck();
-      }
-      if (deck) this.loadTokenImages(deck);
-      if (deck && this.violationPanelType) this.closeEmptyViolationPanel(deck);
-    });
+      });
   }
 
   ngOnDestroy(): void {
@@ -654,8 +671,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   confirmSortReset(): void {
-    if (this.pendingSortMode && this.pendingSortDeck) {
-      this.sortMode = this.pendingSortMode;
+    if (this.pendingSortDeck) {
+      this.sortMode = this.pendingSortMode ?? 'cmc';
       this.rebuildFreeColumns(this.pendingSortDeck);
       this.freeLayoutDirty = true;
     }
@@ -675,12 +692,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   setViewMode(mode: ViewMode, deck?: DeckDetailDto): void {
+    if (mode === 'free' && this.viewMode === 'free') return;
     const doSwitch = () => {
       if (this.viewMode !== mode) {
         this.stackOrders.clear();
         this.displayedStackOrders.clear();
       }
-      localStorage.setItem(`deck-layout-free-${this.deckId}`, mode === 'free' ? '1' : '0');
+      try {
+        localStorage.setItem(`deck-layout-free-${this.deckId}`, mode === 'free' ? '1' : '0');
+      } catch {
+        // Remembering the choice is optional when storage is blocked or full.
+      }
       this.viewMode = mode;
       this.textStyle = false;
       if (mode === 'free' && deck) {
@@ -744,7 +766,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   /**
-   * Where focus goes once a layout dialog (Reset Layout?, Unsaved Layout) has closed. The dialog
+   * Where focus goes once a layout dialog has closed with its opener still in the page. The dialog
    * hands it back to the control that opened it, but on a phone that control sits in the bar's
    * folded menu, which has closed by then, so focus fell to the page body (MtgEngine#734). The
    * menu button takes it instead, as when Build closes.
@@ -755,7 +777,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         const active = this.host.nativeElement.ownerDocument.activeElement as HTMLElement | null;
         if (active && active !== active.ownerDocument.body && active.getClientRects().length)
           return;
-        this.host.nativeElement.querySelector<HTMLElement>('.cgf-menu-btn')?.focus();
+        this.host.nativeElement
+          .querySelector<HTMLElement>('.cgf-menu-btn')
+          ?.focus({ preventScroll: true });
       },
       { injector: this.injector },
     );
@@ -783,19 +807,20 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   private rebuildFreeColumns(deck: DeckDetailDto): void {
     this.selectedCardSlots.clear();
-    const groups = this.gridFilter.sections(this.boardCards(deck), this.sortMode);
+    const cards = deck.cards.filter((card) => !DeckCommanders.isSelected(deck, card));
+    const groups = this.gridFilter.sections(cards, this.sortMode);
     this.freeColumns = groups.map((g) => ({
       id: randomUuid(),
       label: g.label,
       cardIds: g.cards.flatMap((c) => Array(this.cardCount(c)).fill(c.id)),
     }));
-    // The open board sets the headings. Give the other boards real slots too.
+    // A multi-type card can appear in multiple sections. Keep only its actual copies.
     this.syncFreeColumns(deck);
   }
 
   private enterFreeMode(deck: DeckDetailDto): void {
     if (this.sortMode === 'name') this.sortMode = 'cmc';
-    const saved = localStorage.getItem(`deck-free-${this.deckId}`);
+    const saved = readDeckSetting(`deck-free-${this.deckId}`);
     if (saved) {
       try {
         // localStorage survives app versions and manual edits — well-formed JSON of
@@ -815,16 +840,34 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.freeLayoutDirty = false;
   }
 
+  // Preserve unknown ids from older saves, but retire cards seen and then removed in any view.
+  private readonly knownCardIds = new Set<string>();
+
   private syncFreeColumns(deck: DeckDetailDto): void {
-    const assignedCounts = new Map<string, number>();
-    for (const col of this.freeColumns)
-      for (const id of col.cardIds) assignedCounts.set(id, (assignedCounts.get(id) ?? 0) + 1);
+    if (deck.id !== this.deckId || this.deckLoading()) return;
+    const remaining = new Map<string, number>();
+    for (const id of this.knownCardIds) remaining.set(id, 0);
+    for (const card of deck.cards) {
+      if (DeckCommanders.isSelected(deck, card)) remaining.delete(card.id);
+      else remaining.set(card.id, this.cardCount(card));
+    }
+    for (const col of this.freeColumns) {
+      const surplus: number[] = [];
+      col.cardIds.forEach((id, index) => {
+        const count = remaining.get(id);
+        if (count === undefined) return;
+        if (count === 0) surplus.push(index);
+        else remaining.set(id, count - 1);
+      });
+      for (const index of surplus.reverse()) {
+        this.removeFreeSlot(col, index);
+        this.freeLayoutDirty = true;
+      }
+    }
 
     const extra: string[] = [];
-    for (const card of deck.cards) {
-      if (DeckCommanders.isSelected(deck, card)) continue;
-      const gap = this.cardCount(card) - (assignedCounts.get(card.id) ?? 0);
-      for (let i = 0; i < gap; i++) extra.push(card.id);
+    for (const [id, count] of remaining) {
+      for (let i = 0; i < count; i++) extra.push(id);
     }
 
     if (extra.length) {
@@ -856,36 +899,61 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   resetFreeLayout(deck: DeckDetailDto): void {
-    localStorage.removeItem(`deck-free-${this.deckId}`);
-    this.sortMode = 'cmc';
-    this.freeColumns = [];
-    this.rebuildFreeColumns(deck);
-    this.freeLayoutDirty = true;
-    this.cdr.detectChanges();
+    this.pendingSortDeck = deck;
+    this.showSortResetModal = true;
+    this.cdr.markForCheck();
   }
 
   private readonly columnMemo = new WeakMap<
     string[],
     {
       cards: CollectionCardDto[];
-      slots: { card: CollectionCardDto; index: number; key: string }[];
+      hidden: string;
+      slots: { card: CollectionCardDto; index: number; key: string; trackId: string }[];
     }
   >();
 
   /** Filter the tiles, never the saved column. A copy keeps its key even across gaps. */
   getCardsForColumn(col: FreeColumn, deck: DeckDetailDto) {
+    return this.columnContents(col, deck).slots;
+  }
+
+  protected columnContents(col: FreeColumn, deck: DeckDetailDto) {
     const cards = this.filteredCards(deck);
     const cached = this.columnMemo.get(col.cardIds);
-    if (cached?.cards === cards) return cached.slots;
-    const byId = new Map(cards.map((card) => [card.id, card]));
+    if (cached?.cards === cards) return cached;
+    const byId = new Map(deck.cards.map((card) => [card.id, card]));
+    const visible = new Set(cards.map((card) => card.id));
+    const copies = new Map<string, number>();
+    let hidden = 0;
     const slots = col.cardIds.flatMap((id, index) => {
       const card = byId.get(id);
-      return card && !DeckCommanders.isSelected(deck, card)
-        ? [{ card, index, key: `${col.id}/${index}` }]
-        : [];
+      if (!card || DeckCommanders.isSelected(deck, card)) return [];
+      if (!visible.has(id)) {
+        hidden++;
+        return [];
+      }
+      const ordinal = copies.get(id) ?? 0;
+      copies.set(id, ordinal + 1);
+      return [{ card, index, key: col.id + '/' + index, trackId: id + '/' + ordinal }];
     });
-    this.columnMemo.set(col.cardIds, { cards, slots });
-    return slots;
+    const result = {
+      cards,
+      slots,
+      hidden: hidden
+        ? hidden + (hidden === 1 ? ' card' : ' cards') + ' hidden by the filter or on another board'
+        : '',
+    };
+    this.columnMemo.set(col.cardIds, result);
+    return result;
+  }
+
+  protected trackColumn(_index: number, col: FreeColumn): string {
+    return col.id;
+  }
+
+  protected trackCopy(_index: number, slot: { trackId: string }): string {
+    return slot.trackId;
   }
 
   private pruneSelection(deck: DeckDetailDto): void {
@@ -940,7 +1008,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   onDocumentKeyDown(event: KeyboardEvent): void {
     const tag = (event.target as HTMLElement | null)?.tagName?.toLowerCase() ?? '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (this.viewMode !== 'free') return;
+    if (this.viewMode !== 'free' || this.pendingRemoval) return;
     if (event.key === 'Escape') {
       // A drawer that closed on this Escape used it (onDrawerKeydown).
       if (!event.defaultPrevented) this.clearFreeColSelection();
@@ -1135,14 +1203,42 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.cdr.markForCheck();
   }
 
-  removeColumn(colId: string): void {
+  protected pendingRemoval: { id: string; message: string } | null = null;
+
+  protected cancelColumnRemoval(): void {
+    this.pendingRemoval = null;
+    this.cdr.markForCheck();
+    this.keepFocusAfterLayoutDialog();
+  }
+
+  removeColumn(colId: string, confirmed = false): void {
     if (this.freeColumns.length <= 1) return;
     const col = this.freeColumns.find((c) => c.id === colId);
     if (!col) return;
+    const hidden = this.currentDeck && this.columnContents(col, this.currentDeck).hidden;
+    if (hidden && !confirmed) {
+      this.pendingRemoval = {
+        id: colId,
+        message: 'Move all cards to the first column, including ' + hidden + '?',
+      };
+      this.cdr.markForCheck();
+      return;
+    }
+    this.pendingRemoval = null;
+    this.selectedCardSlots.clear();
+    this.dragSelectedColIds.clear();
+    this.selectedFreeColId = null;
     const remaining = this.freeColumns.filter((c) => c.id !== colId);
     remaining[0] = { ...remaining[0], cardIds: [...remaining[0].cardIds, ...col.cardIds] };
     this.freeColumns = remaining;
     this.freeLayoutDirty = true;
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLElement>('.col-edit-hint')
+          ?.focus({ preventScroll: true }),
+      { injector: this.injector },
+    );
     this.cdr.markForCheck();
   }
 
@@ -1626,6 +1722,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     col.cardIds = col.cardIds.filter((_, i) => i !== index);
     this.flippedCardIds.delete(`${col.id}/${index}`);
     this.shiftFlipKeys(col.id, index, -1);
+    if (this.selectedCardSlots.size) {
+      this.selectedCardSlots.delete(col.id + '/' + index);
+      for (let i = index; i < col.cardIds.length; i++) {
+        const key = col.id + '/' + (i + 1);
+        if (this.selectedCardSlots.delete(key))
+          this.selectedCardSlots.set(col.id + '/' + i, col.cardIds[i]);
+      }
+    }
   }
 
   /** Pointer and column drops use the same gap in the original, complete column. */
@@ -1633,22 +1737,39 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     const target = this.freeColumns.find((c) => c.id === targetId);
     if (!target) return;
     const source = this.freeColumns.find((c) => c.id === this.dragSourceColId);
-    const cards = this.isDraggingMultiCards
+    const dragged = this.isDraggingMultiCards
       ? this.multiDragCards
       : [
           {
             colId: this.dragSourceColId!,
             cardId: this.dragCardId!,
-            index: this.dragSourceIndex ?? source!.cardIds.indexOf(this.dragCardId!),
+            index: this.dragSourceIndex ?? source?.cardIds.indexOf(this.dragCardId!) ?? -1,
           },
         ];
+    const cards = dragged.filter(
+      ({ colId, index, cardId }) =>
+        this.freeColumns.find((col) => col.id === colId)?.cardIds[index] === cardId,
+    );
+    if (!cards.length) return;
     const flipped = cards.map(({ colId, index }) => this.flippedCardIds.has(`${colId}/${index}`));
     const boundary = gap ?? target.cardIds.length;
+    if (this.currentDeck && cards.every((card) => card.colId === targetId)) {
+      // Only crossing a shown, unselected tile changes the visible order. Preserve hidden
+      // gaps (including leading and trailing ones) when returning to the same neighbours.
+      const moving = new Set(cards.map((card) => card.index));
+      const shown = this.getCardsForColumn(target, this.currentDeck);
+      const start = Math.min(boundary, ...moving);
+      const end = Math.max(boundary, ...moving);
+      if (
+        shown.length &&
+        !shown.some(({ index }) => index >= start && index < end && !moving.has(index))
+      )
+        return;
+    }
     let at = boundary;
     // Descending order keeps the remaining source positions valid, even for duplicate ids.
-    for (const { colId, cardId, index } of [...cards].sort((a, b) => b.index - a.index)) {
-      const col = this.freeColumns.find((c) => c.id === colId);
-      if (col?.cardIds[index] !== cardId) continue;
+    for (const { colId, index } of [...cards].sort((a, b) => b.index - a.index)) {
+      const col = this.freeColumns.find((c) => c.id === colId)!;
       if (col === target && index < boundary) at--;
       this.removeFreeSlot(col, index);
     }
@@ -2871,11 +2992,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     const last = this.cardCount(card) <= 1;
     for (const col of this.freeColumns) {
       if (!last && col.id !== colId) continue;
-      const index =
-        key && !last
-          ? Number(key.slice(key.lastIndexOf('/') + 1))
-          : col.cardIds.lastIndexOf(card.id);
-      if (col.cardIds[index] === card.id) this.removeFreeSlot(col, index);
+      const keyed = key && !last ? Number(key.slice(key.lastIndexOf('/') + 1)) : -1;
+      const index = col.cardIds[keyed] === card.id ? keyed : col.cardIds.lastIndexOf(card.id);
+      if (index >= 0) this.removeFreeSlot(col, index);
     }
     this.selectedCardSlots.clear();
     this.freeLayoutDirty = true;

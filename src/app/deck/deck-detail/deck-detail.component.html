@@ -761,9 +761,7 @@
       <!-- Empty -->
       <div
         class="empty-state"
-        *ngIf="
-          viewMode !== 'free' && (loading$ | async) === false && filteredCards(deck).length === 0
-        "
+        *ngIf="(loading$ | async) === false && filteredCards(deck).length === 0"
       >
         <div class="empty-icon"><i class="bi bi-collection"></i></div>
         @if (filters.hasAny && boardCards(deck).length) {
@@ -1084,7 +1082,7 @@
             [style.height.px]="dragSelectBox.h"
           ></div>
 
-          <ng-container *ngFor="let col of freeColumns; let i = index">
+          <ng-container *ngFor="let col of freeColumns; let i = index; trackBy: trackColumn">
             <div
               class="col-insert-line"
               [class.active]="dragColId && dragOverColInsertIdx === i"
@@ -1157,7 +1155,13 @@
               </div>
 
               <!-- Cards + drop indicators -->
-              <ng-container *ngFor="let slot of getCardsForColumn(col, deck); let last = last">
+              <ng-container
+                *ngFor="
+                  let slot of getCardsForColumn(col, deck);
+                  let last = last;
+                  trackBy: trackCopy
+                "
+              >
                 <div
                   class="drop-line"
                   [class.active]="dragOverColId === col.id && dragOverIndex === slot.index"
@@ -1263,7 +1267,7 @@
               </ng-container>
 
               <div class="free-empty" *ngIf="getCardsForColumn(col, deck).length === 0">
-                {{ col.cardIds.length ? 'No matching cards' : 'Drop cards here' }}
+                {{ columnContents(col, deck).hidden || 'Drop cards here' }}
               </div>
 
               <div
@@ -1837,12 +1841,25 @@
     </ng-container>
   </ng-container>
 
+  <app-confirm-dialog
+    *ngIf="pendingRemoval as removal"
+    heading="Remove column?"
+    [message]="removal.message"
+    confirmLabel="Remove column"
+    (confirmed)="removeColumn(removal.id, true)"
+    (cancelled)="cancelColumnRemoval()"
+  ></app-confirm-dialog>
+
   <!-- Sort reset warning -->
   <app-confirm-dialog
     *ngIf="showSortResetModal"
     heading="Reset Layout?"
-    message="Changing the sort will rebuild your columns and reset your custom layout."
-    confirmLabel="Reset & Sort"
+    [message]="
+      pendingSortMode
+        ? 'Changing the sort will rebuild your columns and reset your custom layout.'
+        : 'Rebuild the columns on all boards by mana value? Your saved layout stays unchanged until you save.'
+    "
+    [confirmLabel]="pendingSortMode ? 'Reset & Sort' : 'Reset'"
     confirmTone="primary"
     (confirmed)="confirmSortReset()"
     (cancelled)="cancelSortReset()"
@@ -1896,60 +1913,63 @@
      (toolsInRail, MtgEngine#555). Declared here, at the top level, so both places reach it. -->
 <ng-template #boardTools let-deck>
   <app-board-switch
+    class="deck-board"
     [boards]="allBoards"
     [counts]="boardCounts(deck)"
     [active]="activeBoard"
     [bumped]="bumpedBoard"
     (activeChange)="changeBoard($event)"
   ></app-board-switch>
-  <div class="vbar-panel-btns">
-    <button
-      class="tool-btn"
-      [class.is-active]="showSidePanel && sideTab === 'stats'"
-      [attr.aria-expanded]="showSidePanel && sideTab === 'stats'"
-      (click)="openSidePanel('stats')"
-      title="Stats"
-    >
-      <i class="bi bi-bar-chart-line"></i><span>Stats</span>
-    </button>
-    <button
-      class="tool-btn tool-btn--cmdr"
-      [class.is-active]="showSidePanel && sideTab === 'commander'"
-      [attr.aria-expanded]="showSidePanel && sideTab === 'commander'"
-      [class.is-bumped]="commanderBumped"
-      (click)="openSidePanel('commander')"
-      title="Commander"
-    >
-      <i class="bi bi-person-badge"></i><span>Commander</span>
-    </button>
-    <button
-      class="tool-btn tool-btn--mana"
-      [class.is-active]="showManaSuggestPanel"
-      [attr.aria-expanded]="showManaSuggestPanel"
-      (click)="toggleManaSuggestPanel()"
-      title="Mana analysis"
-    >
-      <i class="bi bi-droplet-half"></i><span>Mana</span>
-    </button>
-    <button
-      class="tool-btn tool-btn--suggest"
-      appNeedsConnection
-      [class.is-active]="showSuggestionsPanel"
-      [attr.aria-expanded]="showSuggestionsPanel"
-      (click)="toggleSuggestionsPanel()"
-      title="Card suggestions"
-    >
-      <i class="bi bi-stars"></i><span>Suggest</span>
-    </button>
-    <button
-      class="tool-btn tool-btn--refine"
-      appNeedsConnection
-      [class.is-active]="showRefinePanel"
-      [attr.aria-expanded]="showRefinePanel"
-      (click)="toggleRefinePanel()"
-      title="Refine deck"
-    >
-      <i class="bi bi-wrench-adjustable"></i><span>Refine</span>
-    </button>
+  <div class="vbar-panel-btns" appScrollEdges scrollEdgesFollowFocus>
+    <div class="tool-row">
+      <button
+        class="tool-btn"
+        [class.is-active]="showSidePanel && sideTab === 'stats'"
+        [attr.aria-expanded]="showSidePanel && sideTab === 'stats'"
+        (click)="openSidePanel('stats')"
+        title="Stats"
+      >
+        <i class="bi bi-bar-chart-line"></i><span>Stats</span>
+      </button>
+      <button
+        class="tool-btn tool-btn--cmdr"
+        [class.is-active]="showSidePanel && sideTab === 'commander'"
+        [attr.aria-expanded]="showSidePanel && sideTab === 'commander'"
+        [class.is-bumped]="commanderBumped"
+        (click)="openSidePanel('commander')"
+        title="Commander"
+      >
+        <i class="bi bi-person-badge"></i><span>Commander</span>
+      </button>
+      <button
+        class="tool-btn tool-btn--mana"
+        [class.is-active]="showManaSuggestPanel"
+        [attr.aria-expanded]="showManaSuggestPanel"
+        (click)="toggleManaSuggestPanel()"
+        title="Mana analysis"
+      >
+        <i class="bi bi-droplet-half"></i><span>Mana</span>
+      </button>
+      <button
+        class="tool-btn tool-btn--suggest"
+        appNeedsConnection
+        [class.is-active]="showSuggestionsPanel"
+        [attr.aria-expanded]="showSuggestionsPanel"
+        (click)="toggleSuggestionsPanel()"
+        title="Card suggestions"
+      >
+        <i class="bi bi-stars"></i><span>Suggest</span>
+      </button>
+      <button
+        class="tool-btn tool-btn--refine"
+        appNeedsConnection
+        [class.is-active]="showRefinePanel"
+        [attr.aria-expanded]="showRefinePanel"
+        (click)="toggleRefinePanel()"
+        title="Refine deck"
+      >
+        <i class="bi bi-wrench-adjustable"></i><span>Refine</span>
+      </button>
+    </div>
   </div>
 </ng-template>

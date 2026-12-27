@@ -18,6 +18,94 @@ const layout = [
   { id: 'b', label: 'Second', cardIds: ['maybe', 'two'] },
 ];
 
+for (const [mode, card, limit] of [
+  ['free', '.free-card', 400],
+  ['list', '.list-drag-row', 574],
+  ['visual', '.visual-card', 573],
+] as const) {
+  test(`Phone ${mode} leaves room for cards below the board and tools`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(!['se-375', 'forced-colors', 'desktop-1280'].includes(info.project.name));
+    await fonts(page, 'dejavu');
+    await routeFixtures(page);
+    const cards = ['main', 'side', 'maybe'].map((board, i) => ({
+      ...deck.cards[i % 2],
+      id: 'card-' + i,
+      board,
+      quantity: [85, 10, 5][i],
+    }));
+    await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: { ...deck, cards } }));
+    if (mode === 'free') {
+      await page.addInitScript(
+        (id) => localStorage.setItem('deck-layout-free-' + id, '1'),
+        deck.id,
+      );
+    } else {
+      await page.route('**/api/preferences', (r) => r.fulfill({ json: { deckLayout: mode } }));
+    }
+    await resize(page, { width: 375, height: 667 });
+    await openRoute(page, context, { id: 'deck', path: DECK, ready: card, signedIn: true });
+    await settle(page);
+    const first = await page.locator(card).first().boundingBox();
+    expect(first!.y).toBeGreaterThan(0);
+    expect(first!.y).toBeLessThanOrEqual(limit);
+    const tabs = page.getByRole('radiogroup', { name: 'Board' }).getByRole('radio');
+    for (const [i, name] of ['Mainboard (85)', 'Sideboard (10)', 'Maybeboard (5)'].entries())
+      await expect(tabs.nth(i)).toHaveAccessibleName(name);
+    const tools = page.locator('.board-row .tool-btn');
+    for (const width of [375, 320]) {
+      await resize(page, { width, height: 667 });
+      for (const scale of [1, 2] as const) {
+        await textScale(page, scale);
+        await capture(page, `deck-rows-${mode}-${width}-x${scale}`);
+        await noHorizontalScroll(page);
+        for (const [buttons, count] of [
+          [tabs, 3],
+          [tools, 5],
+        ] as const) {
+          await expect(buttons).toHaveCount(count);
+          const boxes = await buttons.evaluateAll((els) =>
+            els.map((el) => {
+              const { top, width, height } = el.getBoundingClientRect();
+              return { top, width, height, overflow: el.scrollWidth - el.clientWidth };
+            }),
+          );
+          for (const box of boxes) {
+            if (buttons === tools || scale === 1) expect(box.top).toBe(boxes[0].top);
+            expect(box.width).toBeCloseTo(boxes[0].width, 1);
+            expect(box.height).toBeGreaterThanOrEqual(44);
+            expect(box.overflow).toBeLessThanOrEqual(0);
+          }
+        }
+        await tools.nth(3).press('Tab');
+        await expect(tools.last()).toBeFocused();
+        await expect(tools.last()).toBeInViewport({ ratio: 0.99 });
+        await noHorizontalScroll(page);
+        await tools.first().focus();
+      }
+    }
+    if (mode === 'free') {
+      for (const [width, height] of [
+        [667, 375],
+        [768, 1024],
+        [1280, 800],
+      ]) {
+        await resize(page, { width, height });
+        const home = width === 667 ? '.detail-header' : '.board-row';
+        await expect(page.locator(home + ' .tool-btn')).toHaveCount(5);
+        await expect(page.locator(home + ' .board-tab')).toHaveCount(3);
+        for (const scale of [1, 2] as const) {
+          await textScale(page, scale);
+          await noHorizontalScroll(page);
+          await capture(page, `deck-rows-free-${width}-x${scale}`);
+        }
+      }
+    }
+  });
+}
+
 test('Free arrange filters all three boards and saves full slots across List and reload', async ({
   page,
   context,
@@ -111,7 +199,9 @@ test('Free arrange filters all three boards and saves full slots across List and
   await page.mouse.move(b.x + b.width / 2, b.y + 8, { steps: 8 });
   await page.mouse.up();
   await expect(counts).toHaveText(['0', '2']);
-  await expect(page.locator('.free-empty')).toHaveText('No matching cards');
+  await expect(page.locator('.free-empty')).toHaveText(
+    '2 cards hidden by the filter or on another board',
+  );
   await controls();
   await page.locator('.free-save-btn').click();
   const saved = [
