@@ -4,6 +4,17 @@ import binder from '../fixtures/collection-detail.json';
 export const scope = 'app-collection-insights';
 export const point = (label: string, value: number) => ({ label, value });
 
+/**
+ * Opens every chart at a phone width. A viewport change reaches the app after
+ * `setViewportSize` returns, so an immediate `isVisible()` can miss the button;
+ * reading its attribute waits for it.
+ */
+export async function showAll(page: Page) {
+  if (page.viewportSize()!.width >= 640) return;
+  const toggle = page.locator(scope).getByRole('button', { name: /^Show (all|fewer) charts/ });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+}
+
 export const unbroken = 'UnbrokenLongCardName'.repeat(8);
 export const spaced = 'Very long card name with several words that has to wrap at narrow widths';
 export const artCards = (
