@@ -33,7 +33,7 @@ describe('Set tiles in Insights', () => {
     expect(await render(long)).toBe(`141 other sets, 13, 13% (${long} and 140 more sets)`);
     expect(await render('EEE')).toBe('140 other sets, 5, 5%');
   });
-  it('switches to bars when only the second name overflows and restores the map', async () => {
+  it('restores the map and keeps focus on Tiles when the second name overflows again', async () => {
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
       providers: [{ provide: BreakpointsService, useValue: { isPhone: () => false } }],
@@ -58,9 +58,32 @@ describe('Set tiles in Insights', () => {
     title.style.width = '3000px';
     await settle();
     expect(root.querySelectorAll('.sc-label').length).toBe(2);
+    const trigger = root.querySelector<HTMLButtonElement>('app-view-menu button')!;
+    expect(trigger.ariaLabel).toBe('Sets view, Bars');
+    trigger.click();
+    fixture.detectChanges();
+    const tiles = document.querySelector<HTMLButtonElement>('[role=menuitemradio]')!;
+    expect(tiles.ariaDisabled).toBe('true');
+    expect(tiles.textContent).toContain('Too little room');
     title.style.width = '';
     await settle();
     expect(root.querySelector('.measuring')).toBeNull();
+    expect(trigger.ariaLabel).toBe('Sets view, Tiles');
+    expect(tiles.ariaDisabled).toBeNull();
+    tiles.focus();
+    title.style.width = '3000px';
+    await settle();
+    expect(document.activeElement).toBe(tiles);
+    expect(tiles.ariaDisabled).toBe('true');
+    (tiles.nextElementSibling as HTMLButtonElement).click();
+    fixture.detectChanges();
+    title.style.width = '';
+    await settle();
+    expect(trigger.ariaLabel).toBe('Sets view, Bars');
+    trigger.click();
+    fixture.detectChanges();
+    expect(document.querySelector('[role=menuitemradio]')!.ariaDisabled).toBeNull();
+    localStorage.removeItem('pref.guest.display');
   });
   it('retains focus by code, shows exact counts and switches to named ranked bars', () => {
     TestBed.configureTestingModule({

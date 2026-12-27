@@ -71,3 +71,24 @@
     color: var(--accent-text);
   }
 }
+
+.item[aria-disabled='true'] {
+  // The explanation inside this disabled button must remain readable.
+  opacity: 1;
+  color: var(--text-dim);
+  cursor: default;
+  background: none;
+  small {
+    display: block;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+  }
+  @media (forced-colors: active) {
+    color: GrayText;
+    small {
+      color: CanvasText;
+    }
+    &:focus-visible {
+      outline-color: Highlight;
+    }
+  }
+}

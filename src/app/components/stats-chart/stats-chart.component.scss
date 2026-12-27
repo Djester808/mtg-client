@@ -40,11 +40,13 @@ $sc-stagger: 45ms;
 
 // One grid for the whole chart, each row a subgrid of it: the label column is as wide as the
 // longest label (capped at 70% of the chart, past which a label wraps between words), the bars
-// start at one left edge and the counts end at one right edge. A label is read whole, never cut
-// to an ellipsis (MtgEngine#666).
+// start at one left edge and the last column reserves the widest count. A label is read
+// whole, never cut to an ellipsis (MtgEngine#666).
 .sc-bars {
   display: grid;
-  grid-template-columns: fit-content(70%) minmax(24px, 1fr) auto;
+  grid-template-columns:
+    var(--rank-label-width, fit-content(70%)) minmax(24px, 1fr)
+    auto;
   column-gap: var(--space-2);
   align-content: space-evenly;
   min-height: 80px;
@@ -87,8 +89,8 @@ $sc-stagger: 45ms;
 // 12.6em is 189 px at 100% (no host is that narrow), 302 px at 160% and 378 px at 200%: the
 // 10.5em it was before the labels reached the 12 px floor, grown with them (MtgEngine#731).
 // The gap goes between entries, so a label sits nearer its own bar than the one above it.
-@container sc-chart (max-width: 12.6em) {
-  .sc-bars {
+@mixin stacked-labels {
+  & {
     grid-template-columns: minmax(24px, 1fr) auto;
     row-gap: var(--space-2);
   }
@@ -101,8 +103,23 @@ $sc-stagger: 45ms;
     grid-column: 1 / -1;
     line-height: 1.2;
   }
+  &.ranked .sc-label {
+    // A spanning name must not widen the count column below it.
+    contain: inline-size;
+  }
 }
 
+@container sc-chart (max-width: 12.6em) {
+  .sc-bars {
+    @include stacked-labels;
+  }
+}
+// A long card name and a dollar amount would leave only the minimum track.
+@container sc-chart (max-width: 30em) {
+  :host(.priced) .sc-bars {
+    @include stacked-labels;
+  }
+}
 .sc-track {
   height: 10px;
   background: var(--bg-raised);
@@ -122,7 +139,8 @@ $sc-stagger: 45ms;
 
 // The chart's last column is as wide as its widest count, so a three-digit count at 200% text
 // ends at the chart's edge with the rest instead of running past it.
-.sc-val {
+.sc-val,
+.sc-reserve {
   min-width: 22px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -297,15 +315,22 @@ $sc-stagger: 45ms;
     color: var(--text-secondary);
   }
 }
+:host(.priced) .ranked {
+  --rank-label-width: fit-content(45%);
+  row-gap: var(--space-2);
+}
 .ranked {
   padding: 0;
   min-height: 0;
   align-content: start;
   .sc-bar-row {
     position: relative;
+    &:not(.chart-action) {
+      padding-inline: var(--space-2);
+    }
   }
   .sc-fill {
-    min-width: 0;
+    flex: none;
   }
   .sc-label {
     display: flex;
@@ -323,11 +348,23 @@ $sc-stagger: 45ms;
     }
   }
   .sc-track {
+    // Percentages use the shared track. The count can extend into the reserved column.
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     height: 14px;
+    overflow: visible;
+    outline: none;
     background: transparent;
   }
-  .sc-val {
+  .sc-val,
+  .sc-reserve {
+    min-width: 0;
     white-space: nowrap;
+    flex: none;
+  }
+  .sc-reserve {
+    visibility: hidden;
   }
 }
 .insight-mark {

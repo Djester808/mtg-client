@@ -433,3 +433,29 @@ export function presentInsights(
   const sentence = parts.length ? parts.map((p) => p.prefix + p.answer).join('') + '.' : '';
   return { sentence, parts, charts };
 }
+
+export function insightRows(
+  section: InsightChart,
+  copies?: number,
+  setName?: (code: string) => string,
+) {
+  const title = section.title;
+  const points: InsightChart['points'] =
+    title === 'Sets'
+      ? setBreakdown(section, copies, setName).points
+      : title === 'Rarity' || title === 'Finish'
+        ? splitSegments(section, copies)
+        : (section.slices ?? section.points);
+  const total = (!section.slices && copies) || points.reduce((sum, p) => sum + p.value, 0);
+  return points.map((p, i) => {
+    const text = markText(p.label, p.value, total, title === 'Mana curve');
+    return {
+      ...p,
+      key: p.oracleId ?? p.scryfallId ?? p.setCode ?? p.label,
+      slice: section.slices?.[i],
+      name: p.name ?? text.name,
+      count: (section.money ? p.copies : p.value)?.toLocaleString('en-US') ?? '\u2014',
+      result: p.amount ?? text.shareText,
+    };
+  });
+}

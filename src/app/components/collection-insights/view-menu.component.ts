@@ -9,6 +9,9 @@ import {
   viewChild,
   HostListener,
   OnDestroy,
+  OnChanges,
+  afterNextRender,
+  Injector,
   signal,
   ChangeDetectorRef,
 } from '@angular/core';
@@ -16,7 +19,7 @@ import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
-import { views, View } from '../../services/chart-views';
+import { views, View, sections, sectionKey } from '../../services/chart-views';
 
 @Component({
   selector: 'app-view-menu',
@@ -59,12 +62,19 @@ import { views, View } from '../../services/chart-views';
           <button
             type="button"
             class="item"
+            [attr.aria-disabled]="option === 'tiles' && reason() ? 'true' : null"
             role="menuitemradio"
             tabindex="-1"
             [attr.aria-checked]="current() === option"
-            (click)="close(); choose.emit(option)"
+            (click)="select(option)"
           >
-            <i aria-hidden="true" class="bi {{ views[option].icon }}"></i>{{ views[option].name }}
+            <i aria-hidden="true" class="bi {{ views[option].icon }}"></i
+            ><span
+              >{{ views[option].name }}
+              @if (option === 'tiles' && reason()) {
+                <small>{{ reason() }}</small>
+              }
+            </span>
             @if (current() === option) {
               <i aria-hidden="true" class="bi bi-check-lg"></i>
             }
@@ -75,17 +85,21 @@ import { views, View } from '../../services/chart-views';
   `,
   styleUrls: ['./view-menu.component.scss'],
 })
-export class ViewMenuComponent implements OnDestroy {
+export class ViewMenuComponent implements OnChanges, OnDestroy {
   readonly title = input.required<string>();
+  readonly reason = input('');
   readonly current = input.required<View>();
-  readonly initial = input.required<View>();
   readonly choose = output<View>();
   readonly views = views;
-  readonly options = computed<View[]>(() => [this.initial(), 'table']);
+  readonly options = computed<View[]>(() => sections[sectionKey(this.title())].slice(1) as View[]);
   readonly open = signal(false);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');
   private readonly cd = inject(ChangeDetectorRef);
+  private readonly injector = inject(Injector);
+  ngOnChanges() {
+    if (this.menu()) afterNextRender(() => this.place(), { injector: this.injector });
+  }
   private readonly onScroll = () => this.place();
   ngOnDestroy() {
     this.dismiss();
@@ -100,6 +114,11 @@ export class ViewMenuComponent implements OnDestroy {
     this.cd.detectChanges();
     this.place();
     document.addEventListener('scroll', this.onScroll, true);
+  }
+  select(option: View) {
+    if (option === 'tiles' && this.reason()) return;
+    this.close();
+    this.choose.emit(option);
   }
   close() {
     this.dismiss();
