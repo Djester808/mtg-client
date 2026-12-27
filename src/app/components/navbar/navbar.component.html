@@ -59,7 +59,12 @@
         >
         <span class="sr-only" *ngIf="needsVerification()">, email not verified</span>
       </button>
-      <div id="account-menu" class="account-dropdown animate-dropdown-in" *ngIf="accountOpen()">
+      <div
+        #accountPanel
+        id="account-menu"
+        class="account-dropdown animate-dropdown-in"
+        *ngIf="accountOpen()"
+      >
         <p class="account-dropdown-user">{{ accountName() }}</p>
         <a
           *ngIf="needsVerification()"

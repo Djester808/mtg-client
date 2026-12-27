@@ -545,7 +545,7 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     item('Unblock').click();
     fixture.detectChanges();
     open();
-    expect(document.querySelector('.content-menu')).toBeNull();
+    expect(document.querySelector('.content-menu:not([data-leaving])')).toBeNull();
     http.expectOne('/api/safety/blocks/alice').flush(null);
   });
 

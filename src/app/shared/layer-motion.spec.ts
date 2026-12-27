@@ -21,6 +21,119 @@ describe('layer motion', () => {
     host.remove();
   });
 
+  const updates = {
+    animationend: () => panel.dispatchEvent(new Event('animationend')),
+    resize: () => window.dispatchEvent(new Event('resize')),
+    scroll: () => root.dispatchEvent(new Event('scroll')),
+  };
+
+  for (const phase of ['entry', ...Object.keys(updates), 'close']) {
+    it(`pins the exit to the absolute menu rect measured at ${phase}`, fakeAsync(() => {
+      panel.style.cssText =
+        'position:absolute;inset:12px 17px 21px 24px;width:80px;height:40px;animation:none;transform:none';
+      const writes = new MutationObserver(() => {});
+      writes.observe(panel, { attributes: true, attributeFilter: ['style'] });
+      const close = enterLayer(panel, 'menu');
+      expect(writes.takeRecords().length).toBe(0);
+      writes.disconnect();
+      if (phase !== 'entry') panel.style.left = '56px';
+      const rect = panel.getBoundingClientRect();
+      updates[phase as keyof typeof updates]?.();
+      if (phase !== 'close') panel.remove();
+      close();
+      const style = leaving('menu').style;
+      expect(style.position).toBe('fixed');
+      expect(style.left).toBe(rect.left + 'px');
+      expect(style.top).toBe(rect.top + 'px');
+      expect(style.width).toBe(rect.width + 'px');
+      expect(style.height).toBe(rect.height + 'px');
+      expect(style.right).toBe('auto');
+      expect(style.bottom).toBe('auto');
+      tick(1000);
+    }));
+  }
+
+  it('ignores entrance scale and restores the live important transform', fakeAsync(() => {
+    panel.style.cssText =
+      'position:absolute;width:80px;height:40px;transform:scale(0.5) !important';
+    const read = panel.getBoundingClientRect.bind(panel);
+    spyOn(panel, 'getBoundingClientRect').and.callFake(() => {
+      expect(panel.style.getPropertyPriority('transform')).toBe('important');
+      return read();
+    });
+    const close = enterLayer(panel, 'menu');
+    expect(panel.style.transform).toBe('scale(0.5)');
+    expect(panel.style.getPropertyPriority('transform')).toBe('important');
+    panel.remove();
+    close();
+    expect(leaving('menu').style.width).toBe('80px');
+    expect(leaving('menu').style.height).toBe('40px');
+    tick(1000);
+  }));
+
+  it('stops measuring a still connected menu after close', fakeAsync(() => {
+    panel.style.cssText = 'position:absolute;width:80px;height:40px';
+    const read = spyOn(panel, 'getBoundingClientRect').and.callThrough();
+    enterLayer(panel, 'menu')();
+    read.calls.reset();
+    Object.values(updates).forEach((update) => update());
+    expect(read).not.toHaveBeenCalled();
+    tick(1000);
+  }));
+
+  for (const kind of ['menu', 'dialog'] as const) {
+    it(`leaves the ${kind} geometry alone and mounts only menus in the popover`, fakeAsync(() => {
+      host.setAttribute('popover', 'manual');
+      host.showPopover();
+      const layer = kind === 'menu' ? panel : root;
+      layer.style.position = kind === 'menu' ? 'fixed' : 'absolute';
+      const read = spyOn(layer, 'getBoundingClientRect').and.callThrough();
+      const close = enterLayer(panel, kind);
+      Object.values(updates).forEach((update) => update());
+      layer.remove();
+      close();
+      expect(read).not.toHaveBeenCalled();
+      expect(leaving(kind).parentElement).toBe(kind === 'menu' ? host : document.body);
+      expect(leaving(kind).style.position).toBe(layer.style.position);
+      tick(1000);
+    }));
+  }
+
+  it('keeps a lifted menu visible and inert in its modal during exit', fakeAsync(() => {
+    host.setAttribute('popover', 'manual');
+    host.showPopover();
+    root.setAttribute('aria-modal', 'true');
+    panel.setAttribute('popover', 'manual');
+    panel.textContent = 'Table';
+    panel.showPopover();
+    const close = enterLayer(panel, 'menu');
+    panel.remove();
+    close();
+    const copy = leaving('menu');
+    expect(copy.parentElement).toBe(root);
+    expect(copy.matches(':popover-open')).toBeTrue();
+    expect(copy.checkVisibility()).toBeTrue();
+    expect(copy.inert).toBeTrue();
+    tick(1000);
+  }));
+
+  it('can enter and close a menu with no parent', () => {
+    panel.remove();
+    expect(() => enterLayer(panel, 'menu')()).not.toThrow();
+  });
+
+  for (const size of ['width', 'height'] as const) {
+    it(`skips an absolute menu with zero ${size} after resize`, fakeAsync(() => {
+      panel.style.cssText = 'position:absolute;width:80px;height:40px';
+      const close = enterLayer(panel, 'menu');
+      panel.style[size] = '0';
+      window.dispatchEvent(new Event('resize'));
+      panel.remove();
+      close();
+      expect(leaving('menu')).toBeNull();
+      tick(1000);
+    }));
+  }
   for (const kind of ['dialog', 'sheet', 'responsive', 'drawer', 'menu'] as const) {
     it(`copies the ${kind} layer and only finishes on its own panel animation`, fakeAsync(() => {
       panel.innerHTML = '<span>child</span>';

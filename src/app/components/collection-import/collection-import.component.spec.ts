@@ -959,11 +959,15 @@ describe('Collection import sheet', () => {
       .querySelector<HTMLButtonElement>('[aria-labelledby="import-choose"] .asm-btn')!
       .click();
     fixture.detectChanges();
-    expect(document.querySelector('.app-menu-item')).withContext('menu open').toBeTruthy();
+    expect(document.querySelector('.app-menu-item:not([data-leaving] *)'))
+      .withContext('menu open')
+      .toBeTruthy();
 
     pressEscape();
 
-    expect(document.querySelector('.app-menu-item')).withContext('menu closed').toBeNull();
+    expect(document.querySelector('.app-menu-item:not([data-leaving] *)'))
+      .withContext('menu closed')
+      .toBeNull();
     expect(closed).toBe(0);
     expect(sheet.step()).toBe('preview');
     expect(text()).toContain('Lightnig Bolt');

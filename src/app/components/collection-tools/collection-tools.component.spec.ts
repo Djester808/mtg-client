@@ -233,7 +233,7 @@ describe('Collection value and exports', () => {
       (b) => text(b) === label,
     ) as HTMLButtonElement;
   }
-  const menu = () => document.querySelector<HTMLElement>('.export-menu');
+  const menu = () => document.querySelector<HTMLElement>('.export-menu:not([data-leaving])');
   const menuItem = (label: string) =>
     Array.from(menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
       (b) => text(b.querySelector('.menu-label')) === label,

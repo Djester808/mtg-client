@@ -1,3 +1,4 @@
+import { enterLayer } from './layer-motion';
 import { DOCUMENT } from '@angular/common';
 import {
   AfterViewInit,
@@ -6,6 +7,7 @@ import {
   EventEmitter,
   HostListener,
   Output,
+  OnDestroy,
   inject,
 } from '@angular/core';
 
@@ -20,13 +22,18 @@ import {
  * Moving to a single item (Printing) lands on its only column.
  */
 @Directive({ selector: '[appMenuKeys]', standalone: true })
-export class MenuKeysDirective implements AfterViewInit {
+export class MenuKeysDirective implements AfterViewInit, OnDestroy {
+  private leave?: () => void;
+  ngOnDestroy(): void {
+    this.leave?.();
+  }
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** The menu should close and focus go back to its trigger. */
   @Output() readonly menuClose = new EventEmitter<void>();
 
   ngAfterViewInit(): void {
+    this.leave = enterLayer(this.host.nativeElement, 'menu');
     this.items()[0]?.focus({ preventScroll: true });
   }
 
