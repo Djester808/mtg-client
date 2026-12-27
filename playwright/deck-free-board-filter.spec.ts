@@ -9,6 +9,7 @@ import {
   resize,
   routeFixtures,
   settle,
+  sweepFixtures,
   test,
   textScale,
 } from './support/kit';
@@ -30,6 +31,7 @@ for (const [mode, card, limit] of [
     test.skip(!['se-375', 'forced-colors', 'desktop-1280'].includes(info.project.name));
     await fonts(page, 'dejavu');
     await routeFixtures(page);
+    await sweepFixtures(page, 'deck-detail');
     const cards = ['main', 'side', 'maybe'].map((board, i) => ({
       ...deck.cards[i % 2],
       id: 'card-' + i,
@@ -69,21 +71,50 @@ for (const [mode, card, limit] of [
           const boxes = await buttons.evaluateAll((els) =>
             els.map((el) => {
               const { top, width, height } = el.getBoundingClientRect();
-              return { top, width, height, overflow: el.scrollWidth - el.clientWidth };
+              const label = el.querySelector('span')?.getBoundingClientRect().width ?? 0;
+              return { top, width, height, label, overflow: el.scrollWidth - el.clientWidth };
             }),
           );
           for (const box of boxes) {
             if (buttons === tools || scale === 1) expect(box.top).toBe(boxes[0].top);
-            expect(box.width).toBeCloseTo(boxes[0].width, 1);
+            // Stats is shortest. Only the label plus tight padding and borders
+            // can require a wider track.
+            const minimum = buttons === tools ? box.label + 2 * (6 + 1) : 0;
+            expect(box.width).toBeCloseTo(Math.max(boxes[0].width, minimum), 1);
+            if (buttons === tools) expect(box.height).toBe(boxes[0].height);
             expect(box.height).toBeGreaterThanOrEqual(44);
             expect(box.overflow).toBeLessThanOrEqual(0);
           }
+        }
+        if (width === 375 && scale === 1) {
+          for (const tool of await tools.all()) await expect(tool).toBeInViewport({ ratio: 1 });
         }
         await tools.nth(3).press('Tab');
         await expect(tools.last()).toBeFocused();
         await expect(tools.last()).toBeInViewport({ ratio: 0.99 });
         await noHorizontalScroll(page);
         await tools.first().focus();
+        if (width === 320 && scale === 2) {
+          // Click the visible part directly. Locator.click() would first scroll
+          // the whole button into view, hiding the lost click on mousedown.
+          const mana = page.locator('.board-row .tool-btn--mana');
+          const edge = await mana.evaluate((button) => {
+            const strip = button.closest('.vbar-panel-btns')!;
+            const right = strip.getBoundingClientRect().right;
+            const box = button.getBoundingClientRect();
+            strip.scrollLeft += box.left + box.width / 2 - right;
+            return right;
+          });
+          const box = (await mana.boundingBox())!;
+          expect(box.x).toBeLessThan(edge);
+          expect(box.x + box.width).toBeGreaterThan(edge);
+          await page.mouse.click((box.x + edge) / 2, box.y + box.height / 2);
+          const drawer = page.locator('.mana-panel-wrap.is-open app-mana-suggest-panel');
+          await expect(drawer).toBeVisible();
+          await drawer.locator('.mana-close').click();
+          await expect(drawer).toHaveCount(0);
+          await settle(page);
+        }
       }
     }
     if (mode === 'free') {
@@ -225,7 +256,7 @@ test('Free arrange filters all three boards and saves full slots across List and
 
   const viewport = page.viewportSize()!;
   for (const width of info.project.use.hasTouch ? [viewport.width, 320] : [viewport.width]) {
-    await resize(page, { width, height: viewport.height });
+    await resize(page, { width, height: width === 320 ? 667 : viewport.height });
     await textScale(page, 2);
     await controls();
     if (info.project.name === 'desktop-1280') {

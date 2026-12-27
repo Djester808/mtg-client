@@ -309,9 +309,32 @@ describe('ScrollEdgesDirective', () => {
       return c.left + c.width / 2 - (s.left + s.width / 2);
     };
 
-    it('centres a half-shown chip that focus lands on', async () => {
+    for (const type of ['pointerdown', 'mousedown']) {
+      it(`keeps a half-shown chip under a ${type} and still centres keyboard focus`, async () => {
+        const { el, buttons, done } = await chips({ follow: true });
+        const label = buttons[1].appendChild(document.createElement('span'));
+        scrollTo(el, 10);
+        // A tap can send a compatibility mousedown after pointerup. Focus lands on
+        // the button even when the press was on its label.
+        label.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+        focusIn(buttons[1]);
+        expect(el.scrollLeft).withContext('before release').toBe(10);
+
+        buttons[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+        focusIn(buttons[2]);
+        expect(offCentre(el, buttons[2])).withContext('Tab').toBeCloseTo(0, 0);
+
+        await new Promise((resolve) => setTimeout(resolve));
+        focusIn(buttons[1]);
+        expect(offCentre(el, buttons[1])).withContext('later focus').toBeCloseTo(0, 0);
+        done();
+      });
+    }
+
+    it('centres a half-shown chip even when focus follows a wheel event', async () => {
       const { el, buttons, done } = await chips({ follow: true });
 
+      buttons[1].dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
       focusIn(buttons[1]);
 
       expect(el.scrollLeft).withContext('panned').toBeGreaterThan(0);

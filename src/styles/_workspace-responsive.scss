@@ -1342,7 +1342,7 @@
         padding-block: 2px 0;
       }
 
-      // Equal tracks grow together to fit Commander. Only the strip pans.
+      // Share the row equally until a label needs more room. Only the strip pans.
       .vbar-panel-btns {
         overflow-x: auto;
         scrollbar-width: none;
@@ -1350,10 +1350,9 @@
 
         .tool-row {
           display: grid;
-          grid-auto-flow: column;
-          grid-auto-columns: 1fr;
-          width: max-content;
-          min-width: 100%;
+          grid-template-columns: repeat(5, minmax(max-content, 1fr));
+          width: 100%;
+          min-width: min-content;
           flex-shrink: 0;
         }
 

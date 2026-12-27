@@ -5052,7 +5052,7 @@ describe('Free arrange — board and filter changes', () => {
     expect(root.querySelector('.empty-state')).toBeNull();
   });
 
-  it('keeps the phone switch and tools in two equal-width rows above the cards', async () => {
+  it('fits all five tools at 375px and lets only longer labels widen their tracks', async () => {
     const { root, store, fixture } = await open('', [breakpoints(signal(false))]);
     store.setState(
       state(makeDeck([row('a', 'main', 85), row('s', 'side', 10), row('m', 'maybe', 5)])),
@@ -5075,7 +5075,12 @@ describe('Free arrange — board and filter changes', () => {
           for (const button of Array.from(buttons)) {
             const box = button.getBoundingClientRect();
             expect(box.top).withContext(String(width)).toBe(first.top);
-            expect(box.width).toBeCloseTo(first.width, 1);
+            const label = buttons === tools && button.querySelector('span');
+            // Stats is the shortest label. Wider tracks need only their own
+            // label, the tight padding and the two borders.
+            const minimum = label ? label.getBoundingClientRect().width + 2 * (6 + 1) : 0;
+            expect(box.width).toBeCloseTo(Math.max(first.width, minimum), 1);
+            expect(box.height).toBe(first.height);
             expect(box.height).toBeGreaterThanOrEqual(44);
             expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
           }
@@ -5091,6 +5096,10 @@ describe('Free arrange — board and filter changes', () => {
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
           row(tools);
+          if (width === 375 && scale === 1) {
+            const strip = host.querySelector('.board-row .vbar-panel-btns')!;
+            expect(strip.scrollWidth).withContext('all five tools').toBe(strip.clientWidth);
+          }
           expect(
             host.querySelector('.filter-input')!.getBoundingClientRect().height,
           ).toBeGreaterThanOrEqual(44);
