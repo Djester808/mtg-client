@@ -43,6 +43,10 @@
     overflow-wrap: var(--asm-label-wrap, anywhere);
     text-align: start;
   }
+  .asm-prefix {
+    flex: none;
+    color: var(--text-secondary);
+  }
   .is-placeholder {
     color: var(--text-dim);
   }

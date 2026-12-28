@@ -42,7 +42,7 @@ async function measure(button: Locator) {
       ? b.querySelector('i')!
       : (b.querySelector('.fx-toggle-pill, .chip-dfc-glyph') ?? b);
     const disc = b.closest('app-collection-filters :is([data-chips="colors"], [data-chips="cmc"])');
-    const s = getComputedStyle(face, disc ? '::after' : null);
+    const s = getComputedStyle(face);
     const caret = b.querySelector('.cp-check-caret, .set-trigger-arrow');
     const bar = b.closest('.fc-bar');
     const label = b.querySelector('.ctl-toggle-label > span');
@@ -106,7 +106,7 @@ async function measure(button: Locator) {
       radius: s.borderRadius,
       flip: b.matches('.ct-flip, .modal-flip-btn, .card-flip-btn, .result-flip-btn'),
       chosenSet: !!b.querySelector('.set-trigger-code'),
-      rarity: b.matches('.rarity-badge'),
+      rarity: b.matches('.rarity-badge') && !b.closest('.binder-panel'),
       outer: !disc && b.matches('.color-chip'),
       disc: disc && {
         kind: disc.getAttribute('data-chips'),
@@ -175,17 +175,8 @@ async function contrast(page: Page, look: Look) {
   );
   const pictures = look.bar ? [{ host: '.card-tile', layer: '.ct-art', grey: 255 }] : [];
   const border = await readInk(page, '#edge-sample', { pictures });
-  // readInk follows element backgrounds. Sample the digit over its actual disc instead.
   const mana = look.disc?.kind === 'cmc';
-  if (mana) {
-    await page.locator('#edge-sample').evaluate((sample) => {
-      const b = document.querySelector('[data-open-probe]')!;
-      sample.style.backgroundColor = getComputedStyle(b, '::after').backgroundColor;
-      sample.style.color = getComputedStyle(b).color;
-      sample.textContent = b.textContent;
-    });
-  }
-  const label = await readInk(page, mana ? '#edge-sample' : '[data-open-probe]', { pictures });
+  const label = await readInk(page, '[data-open-probe]', { pictures });
   await page.locator('#edge-sample').evaluate((e) => e.remove());
   expect.soft([...border.unread, ...label.unread]).toEqual([]);
   expect.soft(border.inks[0]?.ratio).toBeGreaterThanOrEqual(3);
@@ -245,23 +236,27 @@ function checkLayout(
       expect.soft(after.scrollers, name + ' on hover').toEqual(before.scrollers);
     }
     expect.soft(openHover.edge).toBe(open.edge);
-    if (open.disc) {
+    if (open.disc || (name === 'Rarity' && !open.rarity) || name === 'Type') {
       expect.soft(openHover.hovered).toBe(true);
       expect.soft(openHover.fill).toBe(open.fill);
       expect.soft(openHover.ink).toBe(open.ink);
     } else expect.soft(openHover.fill).not.toBe(open.fill);
   }
+  checkPlacement(name, docks, open, closed);
+}
+
+function checkPlacement(name: string, docks: boolean, open: Look, closed: Look) {
   // Build replaces the workspace. Docking a deck tool narrows the workspace
   // and repositions its buttons, but must never resize the trigger. The long
   // name and the value eye follow text that expands or collapses before them.
   if (name !== 'Build') {
-    if (!docks) expect.soft(open.scrollers, name).toEqual(closed.scrollers);
+    if (!docks && !open.disc) expect.soft(open.scrollers, name).toEqual(closed.scrollers);
     if (name === 'charts') {
       // Extra charts are inserted above their full-width disclosure.
       expect
         .soft([open.box[0], ...open.box.slice(2)])
         .toEqual([closed.box[0], ...closed.box.slice(2)]);
-    } else if (docks || name === 'Value' || name === 'name' || name.endsWith('-empty'))
+    } else if (open.disc || docks || name === 'Value' || name === 'name' || name.endsWith('-empty'))
       expect.soft(open.box.slice(2), name).toEqual(closed.box.slice(2));
     else expect.soft(open.box, name).toEqual(closed.box);
   }
@@ -324,6 +319,20 @@ async function check(button: Locator, name: string, docks = false) {
     .info()
     .attach(file, { contentType: 'application/json', body: JSON.stringify(states, null, 2) });
   checkLayout(name, docks, states);
+  checkPaint(name, { closed, hover, open, openHover }, tokens, mouse, forced);
+  await session?.detach();
+  await button.evaluate((b) => b.removeAttribute('data-open-probe'));
+  await noHorizontalScroll(page, name);
+  return open;
+}
+
+function checkPaint(
+  name: string,
+  { closed, hover, open, openHover }: { closed: Look; hover: Look; open: Look; openHover: Look },
+  tokens: { accent: string; dark: string; hover: string; wash: string },
+  mouse: boolean,
+  forced: boolean,
+) {
   for (const active of mouse ? [open, openHover] : [open]) {
     if (active.rarity) {
       expect
@@ -347,10 +356,9 @@ async function check(button: Locator, name: string, docks = false) {
     expect.soft(active.fill, name + ' vs closed').not.toBe(closed.fill);
     if (mouse) expect.soft(active.fill, name + ' vs hovered').not.toBe(hover.fill);
     if (active.disc) {
-      expect.soft(active.disc.width).toBe(name === 'Color' ? '2px' : '1px');
-      expect.soft(active.disc.target).toBe('rgba(0, 0, 0, 0)');
+      expect.soft(active.disc.width).toBe('1px');
       expect.soft(active.disc.image).toBe('none');
-      expect.soft(active.disc.shadow).toBe('none');
+      if (!forced) expect.soft(active.disc.shadow).toContain('inset');
     } else if (active.outer) {
       expect.soft(active.edge).toBe(tokens.accent);
       expect.soft(active.shadow).toBe(tokens.accent + ' 0px 0px 0px 1px');
@@ -370,10 +378,6 @@ async function check(button: Locator, name: string, docks = false) {
       expect.soft(closed.caret).toBe('down');
     }
   }
-  await session?.detach();
-  await button.evaluate((b) => b.removeAttribute('data-open-probe'));
-  await noHorizontalScroll(page, name);
-  return open;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -443,7 +447,7 @@ test.describe('mouse including folded layouts', () => {
     }
   }
   for (const [name, selector] of Object.entries({
-    Set: '.set-field .asm-btn',
+    Set: '.set-filter-menu .asm-btn',
     Type: '.text-chip',
     Color: '.color-chip',
     Mana: '[data-chips="cmc"] button',
@@ -455,14 +459,14 @@ test.describe('mouse including folded layouts', () => {
       await check(button, name);
       if (name !== 'Color' && name !== 'Mana') return;
 
-      // The selected disc keeps the #407 colours even under the pointer.
+      // The selected button keeps the #898 fill even under the pointer.
       for (const forced of [false, true]) {
         if (forced) await page.emulateMedia({ forcedColors: 'active' });
         const expected = await page.evaluate((forced) => {
           const probe = document.body.appendChild(document.createElement('span'));
           probe.style.cssText = forced
             ? 'forced-color-adjust:none; color:HighlightText; background:Highlight; border-color:Highlight'
-            : 'color:var(--on-accent); background:var(--bg-hover); border-color:var(--accent)';
+            : 'color:var(--on-accent); background:var(--accent-25); border-color:var(--accent)';
           const s = getComputedStyle(probe);
           const colors = { ink: s.color, raised: s.backgroundColor, accent: s.borderTopColor };
           probe.remove();
@@ -470,9 +474,7 @@ test.describe('mouse including folded layouts', () => {
         }, forced);
         const selected = await measure(button);
         expect.soft(selected.edge).toBe(expected.accent);
-        expect
-          .soft(selected.fill)
-          .toBe((name === 'Color' ? expected.raised : expected.accent) + ' none');
+        expect.soft(selected.fill).toBe(expected.raised + ' none');
         if (name === 'Mana') expect.soft(selected.ink).toBe(expected.ink);
         if (forced) {
           const off = await measure(dialog.locator(selector).nth(1));

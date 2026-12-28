@@ -33,143 +33,276 @@
     <span class="badge-count" *ngIf="tokens.length">{{ tokens.length }}</span>
   </span>
 </button>
+@if (expanded && screen.isPhone()) {
+  <div
+    #scrim
+    popover="manual"
+    class="filter-scrim"
+    aria-hidden="true"
+    (pointerdown)="$event.stopPropagation(); $event.preventDefault()"
+    (click)="close(true)"
+  ></div>
+}
 <section
   #panel
   popover="manual"
   class="binder-panel"
+  [class.waiting]="choices.waiting()"
+  [class.first-open]="firstOpen && copies > pageSize && (!choices.data() || choices.data()?.colors)"
   [hidden]="!expanded"
   role="dialog"
   aria-label="Filters"
-  [style.--anchor]="right + 'px'"
+  tabindex="-1"
+  [style.--anchor]="left + 'px'"
+  appDialogFocus="inline"
+  [dialogActive]="expanded && screen.isPhone()"
+  [attr.aria-modal]="screen.isPhone() || null"
+  (pointerdown)="choices.hold()"
+  (keydown)="choices.hold()"
 >
-  <header>
-    Filters
-    <button
-      #done
-      type="button"
-      (click)="close(true)"
-      (keydown.shift.tab)="$event.preventDefault(); close(true)"
-    >
-      Done
-    </button>
+  <header (keydown.shift.tab)="backFromHeader($event)">
+    <div class="heading">
+      <strong>Filters</strong>
+      <span role="status">
+        @if (matchingCopies === null) {
+          … of
+        } @else if (matchingCopies !== undefined && filters.hasAny) {
+          <b>{{ matchingCopies | number }}</b> of
+        }
+        {{ copies | number }} {{ copies === 1 ? 'card' : 'cards' }}
+      </span>
+    </div>
+    @if (tokens.length) {
+      <button type="button" class="clear" aria-label="Clear all filters" (click)="clear()">
+        Clear all
+      </button>
+    }
+    <button #done type="button" class="done" (click)="close(true)">Done</button>
   </header>
-  <div class="facets">
-    <div>
-      Type
-      <app-filter-chips
-        [toggleable]="true"
-        data-chips="types"
-        [chips]="typeChips()"
-        [active]="activeTypes"
-        (toggled)="filters.toggleType($event); apply()"
-      ></app-filter-chips>
-      <small *ngIf="offline || choices.unavailable()"
-        >Other types and tag suggestions need a connection.</small
-      >
+  @if (choices.waiting()) {
+    <small class="choices-status" role="status">Loading choices…</small>
+  } @else if (choices.unavailable() && !choices.data()) {
+    <small class="choices-status" role="alert">
+      Could not load the choices. <button type="button" (click)="retry()">Try again</button>
+    </small>
+  } @else if (offline) {
+    <small class="choices-status">Other types and tag suggestions need a connection.</small>
+  }
+  @if (rows(); as r) {
+    <div class="facets">
+      @if (r.types.length) {
+        <div class="facet">
+          <span>Type</span>
+          <app-filter-chips
+            [toggleable]="true"
+            data-chips="types"
+            role="group"
+            aria-label="Type"
+            [chips]="r.types"
+            [active]="activeTypes"
+            (toggled)="filters.toggleType($event); apply()"
+          />
+        </div>
+      }
+      @if (r.colors.length) {
+        <div class="facet">
+          <div class="colors" [class.all-colors]="r.colors.length === 7">
+            <div class="color-line">
+              <span>Color</span>
+              <app-filter-chips
+                [toggleable]="true"
+                data-chips="colors"
+                role="group"
+                aria-label="Color"
+                [chips]="r.colors"
+                [active]="activeColors"
+                (toggled)="filters.toggleColor($event); apply()"
+              />
+            </div>
+            @if (activeColors.size) {
+              <app-color-mode
+                [mode]="filters.colorMode"
+                (modeChange)="filters.colorMode = $event; apply()"
+              />
+            }
+          </div>
+        </div>
+      }
+      @if (r.cmc.length) {
+        <div class="facet">
+          <span>Mana value</span>
+          <app-filter-chips
+            [toggleable]="true"
+            data-chips="cmc"
+            role="group"
+            aria-label="Mana value"
+            [chips]="r.cmc"
+            [active]="activeCost"
+            (toggled)="filters.toggleCmc($event); apply()"
+          />
+        </div>
+      }
+      @if (r.rarities.length || r.finish.length) {
+        <div class="pair">
+          @if (r.rarities.length) {
+            <div class="facet">
+              <span>Rarity</span>
+              <app-filter-chips
+                [toggleable]="true"
+                data-chips="rarities"
+                role="group"
+                aria-label="Rarity"
+                [chips]="r.rarities"
+                [active]="activeRarities"
+                (toggled)="filters.toggleRarity($event); apply()"
+              />
+            </div>
+          }
+          @if (r.finish.length) {
+            <div class="facet">
+              <span>Finish</span>
+              <app-filter-chips
+                [toggleable]="true"
+                data-chips="finish"
+                role="group"
+                aria-label="Finish"
+                [chips]="r.finish"
+                [active]="activeFinish"
+                (toggled)="select('finish', $event)"
+              />
+            </div>
+          }
+        </div>
+      }
+      @if (r.condition.length) {
+        <div class="facet">
+          <span>Condition</span>
+          <app-filter-chips
+            [toggleable]="true"
+            data-chips="condition"
+            role="group"
+            aria-label="Condition"
+            [chips]="r.condition"
+            [active]="activeCondition"
+            (toggled)="select('condition', $event)"
+          />
+        </div>
+      }
+      @if (
+        r.set.length ||
+        r.location.length ||
+        r.language.length ||
+        r.tag.length ||
+        r.duplicates ||
+        r.sort.length
+      ) {
+        <div class="facet">
+          <span>More</span>
+          <div class="owned-filters">
+            @if (r.set.length) {
+              <app-select-menu
+                class="set-filter-menu"
+                ariaLabel="Set"
+                [options]="r.set"
+                [value]="filters.set ?? ''"
+                (valueChange)="filters.selectSet($event || null); apply()"
+              />
+            }
+            @if (r.location.length && locations; as boxes) {
+              <div class="owned-field location-field">
+                <app-select-menu
+                  ariaLabel="Location"
+                  [options]="r.location"
+                  [value]="filters.location"
+                  (valueChange)="filters.location = $event; apply()"
+                />
+                <small role="status" *ngIf="!choices.data()?.location && boxes.catalog()?.loading()"
+                  >Loading locations…</small
+                >
+                <small
+                  role="alert"
+                  *ngIf="
+                    !choices.data()?.location && !offline && boxes.catalog()?.error() as problem
+                  "
+                >
+                  {{ problem }} <button type="button" (click)="boxes.load()">Try again</button>
+                </small>
+              </div>
+            }
+            @if (r.language.length) {
+              <div class="owned-field">
+                <app-select-menu
+                  ariaLabel="Language"
+                  [options]="r.language"
+                  [value]="filters.language"
+                  (valueChange)="filters.language = $event; apply()"
+                />
+              </div>
+            }
+            @if (r.tag.length) {
+              <div class="owned-field tag-field">
+                <app-select-menu
+                  #tagMenu
+                  ariaLabel="Tag"
+                  customFind="Exact tag"
+                  listName="Tags"
+                  [chosen]="chosenTag()"
+                  [options]="tagOptions(r.tag)"
+                  [value]="filters.tag"
+                  (opened)="tagSearch = ''"
+                  (searched)="findTag($event)"
+                  (valueChange)="tag($event); tagMenu.dismiss()"
+                >
+                  <div class="tag-state" [class.alone]="!tagOptions(r.tag).length">
+                    <p
+                      class="tag-status"
+                      role="status"
+                      [textContent]="offline ? 'Tag suggestions need a connection.' : tagStatus()"
+                    ></p>
+                    @if (choices.unavailable() && !offline) {
+                      <button type="button" (click)="retryTags($event)">Try again</button>
+                    }
+                  </div>
+                </app-select-menu>
+              </div>
+            }
+            @if (r.duplicates) {
+              <button
+                class="duplicates"
+                type="button"
+                [attr.aria-pressed]="filters.duplicatesOnly"
+                aria-describedby="double-printing"
+                (click)="filters.duplicatesOnly = !filters.duplicatesOnly; apply()"
+              >
+                Duplicates
+              </button>
+              <span class="sr-only" id="double-printing"
+                >Printings you own more than one copy of.</span
+              >
+            }
+            @if (r.sort.length) {
+              <app-select-menu
+                class="sort-field"
+                ariaLabel="Sort"
+                [options]="r.sort"
+                [value]="filters.sort"
+                (valueChange)="sort($event)"
+              />
+              <button
+                type="button"
+                class="direction"
+                [attr.aria-pressed]="filters.sortDir === 'desc'"
+                (click)="filters.toggleSortDir(); apply()"
+              >
+                Descending
+              </button>
+            }
+          </div>
+        </div>
+      }
     </div>
-    <div>
-      Color identity
-      <app-filter-chips
-        [toggleable]="true"
-        data-chips="colors"
-        [chips]="colors"
-        [active]="activeColors"
-        (toggled)="filters.toggleColor($event); apply()"
-      ></app-filter-chips>
-      <app-color-mode
-        [mode]="filters.colorMode"
-        (modeChange)="filters.colorMode = $event; apply()"
-      />
-    </div>
-    <div>
-      Rarity
-      <app-filter-chips
-        [toggleable]="true"
-        data-chips="rarities"
-        [chips]="rarities"
-        [active]="activeRarities"
-        (toggled)="filters.toggleRarity($event); apply()"
-      ></app-filter-chips>
-    </div>
-    <div>
-      Mana value
-      <app-filter-chips
-        [toggleable]="true"
-        data-chips="cmc"
-        [chips]="costs"
-        [active]="activeCost"
-        (toggled)="filters.toggleCmc($event); apply()"
-      ></app-filter-chips>
-    </div>
-  </div>
-  <div class="owned-filters">
-    <div class="owned-field location-field" *ngIf="locations?.enabled() && locations as boxes">
-      <span>Location</span>
-      <app-select-menu
-        ariaLabel="Location"
-        [options]="boxes.options()"
-        [value]="filters.location"
-        placeholder="Location unavailable"
-        (valueChange)="filters.location = $event; apply()"
-      />
-      <small role="status" *ngIf="boxes.catalog()?.loading()">Loading locations…</small>
-      <small role="alert" *ngIf="!offline && boxes.catalog()?.error() as problem">
-        {{ problem }} <button type="button" (click)="boxes.load()">Try again</button>
-      </small>
-    </div>
-    <div class="set-field">
-      <span>Set</span>
-      <app-select-menu
-        class="set-filter-menu"
-        ariaLabel="Set"
-        [options]="sets ?? []"
-        [value]="filters.set ?? '__all'"
-        (valueChange)="filters.selectSet($event === '__all' ? null : $event); apply()"
-      ></app-select-menu>
-    </div>
-    <div class="owned-field">
-      <span>Finish</span>
-      <app-select-menu
-        ariaLabel="Finish"
-        [options]="finishes"
-        [value]="filters.finish"
-        (valueChange)="filters.finish = $event; apply()"
-      ></app-select-menu>
-    </div>
-    <div class="owned-field">
-      <span>Condition</span>
-      <app-select-menu
-        ariaLabel="Condition"
-        [options]="conditions"
-        [value]="filters.condition"
-        (valueChange)="filters.condition = $event; apply()"
-      ></app-select-menu>
-    </div>
-    <div class="owned-field">
-      <span>Language</span>
-      <app-select-menu
-        ariaLabel="Language"
-        [options]="languages | languageOptions: filters.language : 'Any language'"
-        [value]="filters.language"
-        (valueChange)="filters.language = $event; apply()"
-      ></app-select-menu>
-    </div>
-    <label class="owned-field"
-      >Tag
-      <input
-        placeholder="Exact tag"
-        maxlength="64"
-        list="binder-tag-choices"
-        autocomplete="off"
-        [ngModel]="filters.tag"
-        (ngModelChange)="tag($event)"
-      />
-    </label>
-    <datalist id="binder-tag-choices">
-      <option *ngFor="let t of choices.tags()" [value]="t"></option>
-    </datalist>
-  </div>
-  <div class="phone-options">
+  }
+  <div class="phone-options" [class.build]="variant === 'build'">
     <button
       *ngFor="let option of options"
       type="button"
@@ -181,30 +314,9 @@
       <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>{{ option.label }}
     </button>
   </div>
-  <footer>
-    <div class="duplicates">
-      <button
-        type="button"
-        class="ctl-switch"
-        role="switch"
-        [attr.aria-checked]="filters.duplicatesOnly"
-        aria-describedby="double-printing"
-        (click)="filters.duplicatesOnly = !filters.duplicatesOnly; apply()"
-      >
-        <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Duplicates only
-      </button>
-      <small id="double-printing">Printings you own more than one copy of.</small>
-    </div>
-    <div class="footer-actions">
-      <button type="button" [disabled]="!tokens.length" (click)="clear()">Clear all filters</button>
-      <span role="status">
-        @if (matchingCopies != null) {
-          Showing {{ matchingCopies | number }} of
-        }
-        {{ copies | number }} {{ copies === 1 ? 'card' : 'cards' }}
-      </span>
-    </div>
-  </footer>
+  @if (rows()?.same; as same) {
+    <div class="same">Same on every card: {{ same }}</div>
+  }
 </section>
 <!-- The page's own bar controls (View, Select) go between Filters and the tokens, so the Tab
      order is the order the bar is drawn in: the tokens row sits under the whole bar. -->

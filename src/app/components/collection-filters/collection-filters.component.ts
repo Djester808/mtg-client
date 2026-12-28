@@ -1,6 +1,7 @@
 import { ColorModeComponent } from '../filter-facets/color-mode.component';
 import { CommonModule } from '@angular/common';
 import {
+  AfterViewChecked,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -14,13 +15,15 @@ import {
   SimpleChanges,
   ViewChild,
   inject,
+  computed,
+  signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { CardFilters } from '../../models/card-filters';
-import { CARD_FINISHES } from '../../models/card-finishes';
-import { CardLanguage, LanguageOptionsPipe } from '../../services/card-languages.service';
-import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
-import { COLOR_CHIPS, CMC_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { BreakpointsService } from '../../shared/breakpoints.service';
+import { filterRows, FilterVariant } from './filter-rows';
+import { CardFilters, SortBy } from '../../models/card-filters';
+import { CardLanguage } from '../../services/card-languages.service';
+import { FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
@@ -30,6 +33,7 @@ import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
 import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
 import { fitTop } from '../../shared/menu-placement';
+import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
 
 @Component({
   selector: 'app-collection-filters',
@@ -37,10 +41,9 @@ import { fitTop } from '../../shared/menu-placement';
   imports: [
     CommonModule,
     BinderSearchComponent,
-    FormsModule,
+    DialogFocusDirective,
     FilterChipsComponent,
     ColorModeComponent,
-    LanguageOptionsPipe,
     ScrollEdgesDirective,
     SelectMenuComponent,
     SetIconComponent,
@@ -50,8 +53,9 @@ import { fitTop } from '../../shared/menu-placement';
   styleUrls: ['./collection-filters.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionFiltersComponent implements OnChanges, OnDestroy {
+export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, OnDestroy {
   @Input({ required: true }) filters!: CardFilters;
+  @Input() variant: FilterVariant = 'binder';
   @Input() binderId = '';
   @Input() offline = false;
   @Input() matchingCopies?: number | null;
@@ -70,28 +74,36 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   readonly choices = inject(BinderChoices);
   readonly locations = inject(BinderLocations, { optional: true });
-  readonly colors = COLOR_CHIPS;
-  readonly costs = CMC_CHIPS;
-  readonly rarities = RARITY_CHIPS;
   readonly options = SEARCH_OPTIONS;
-  readonly finishes: SelectMenuOption[] = [
-    { value: '', label: 'All finishes' },
-    ...CARD_FINISHES.map(({ value, label }) => ({ value, label })),
-  ];
-  readonly conditions: SelectMenuOption[] = [
-    { value: '', label: 'All conditions' },
-    ...['NM', 'LP', 'MP', 'HP', 'DMG'].map((value) => ({ value, label: value })),
-  ];
+  readonly screen = inject(BreakpointsService);
+  private readonly current = signal<CardFilters | null>(null, { equal: () => false });
+  readonly rows = computed(() => {
+    if (this.choices.waiting()) return null;
+    const filters = this.current()!;
+    return filterRows(this.choices.data(), filters, this.variant, {
+      sets: this.sets,
+      tags: this.choices.initialTags(),
+      languages: this.languages,
+      locations: this.locations?.enabled() ? this.locations.options() : undefined,
+      copies: this.copies,
+    });
+  });
+  activeFinish: ReadonlySet<string> = new Set();
+  activeCondition: ReadonlySet<string> = new Set();
   tokens: FilterToken[] = [];
   activeCost: ReadonlySet<string> = new Set();
   activeColors: ReadonlySet<string> = new Set();
   activeTypes: ReadonlySet<string> = new Set();
   activeRarities: ReadonlySet<string> = new Set();
-  private offeredTypes: FilterChip[] = [];
-  private chipsFor: ReadonlySet<string> = new Set();
-  private typeList: FilterChip[] = [];
   expanded = false;
-  right = 0;
+  firstOpen = false;
+  tagSearch = '';
+  left = 0;
+  /** A binder over one page has enough rows to hold room for before the choices arrive. */
+  readonly pageSize = COLLECTION_PAGE_SIZE;
+  private aligned: unknown;
+  private watchedPair: Element | null = null;
+  @ViewChild('scrim') private scrim?: ElementRef<HTMLElement>;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
   private start = 0;
   // The panel grows after it opens (type and tag choices arrive), so it is re-placed then.
@@ -103,6 +115,9 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   }
 
   private refresh(): void {
+    this.current.set(this.filters);
+    this.activeFinish = this.filters.activeAsSet(this.filters.finish || null);
+    this.activeCondition = this.filters.activeAsSet(this.filters.condition || null);
     this.tokens = filterTokens(this.filters, this.languages);
     const { filters, locations } = this;
     if (filters.location && locations)
@@ -119,35 +134,61 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     this.activeRarities = new Set(this.filters.rarities);
   }
 
-  /**
-   * The binder's types, then any active type they leave out (offline there are no choices at
-   * all), so every active type stays a chip that can be turned off. Memoised: the chip row
-   * is OnPush and a fresh array on every pass would re-render it each time.
-   */
-  typeChips(): FilterChip[] {
-    const offered = this.choices.types();
-    if (offered !== this.offeredTypes || this.activeTypes !== this.chipsFor) {
-      this.offeredTypes = offered;
-      this.chipsFor = this.activeTypes;
-      const known = new Set(offered.map((chip) => chip.code));
-      const rest = Array.from(this.activeTypes, (code) => ({ code, label: code })).filter(
-        (chip) => !known.has(chip.code),
-      );
-      this.typeList = [...offered, ...rest];
-    }
-    return this.typeList;
+  select(key: 'finish' | 'condition', code: string): void {
+    this.filters[key] = this.filters[key] === code ? '' : code;
+    this.apply();
+  }
+
+  sort(value: string): void {
+    this.filters.setSort(value as SortBy);
+    this.apply();
   }
 
   includeColors(): void {
     this.filters.colorMode = 'includes';
     this.apply();
-    this.trigger.nativeElement.focus();
+    this.trigger.nativeElement.focus({ preventScroll: true });
     this.cdr.markForCheck();
   }
 
   apply(): void {
+    if (!this.choices.waiting()) this.firstOpen = false;
     this.refresh();
     this.changed.emit();
+    const focused = document.activeElement;
+    if (this.expanded && this.panel.nativeElement.contains(focused)) {
+      this.cdr.detectChanges();
+      if (!focused?.isConnected) this.done.nativeElement.focus({ preventScroll: true });
+    }
+    this.cdr.markForCheck();
+  }
+
+  /** Once something is typed, the server's suggestions stand in for the binder's first tags. */
+  tagOptions(all: SelectMenuOption[]): SelectMenuOption[] {
+    if (!this.tagSearch) return all;
+    return this.choices.tags().map((label) => ({ value: label, label, buttonPrefix: 'Tag' }));
+  }
+
+  /** The Tag button's own text: a typed tag may be in no suggestion. */
+  chosenTag(): SelectMenuOption {
+    return { value: this.filters.tag, label: this.filters.tag || 'Any', buttonPrefix: 'Tag' };
+  }
+
+  tagStatus(): string {
+    const status = this.choices.tagStatus();
+    if (status || !this.tagSearch || this.choices.tags().length) return status;
+    return 'No matches. Try another name.';
+  }
+
+  findTag(text: string): void {
+    this.tagSearch = text.trim();
+    this.tag(text);
+  }
+
+  /** The button goes while the lookup runs, so focus moves to the find field first. */
+  retryTags(event: Event): void {
+    (event.target as Element).closest('section')!.querySelector('input')!.focus();
+    this.choices.prefix(this.filters.tag);
   }
 
   tag(value: string): void {
@@ -164,14 +205,18 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     this.opening.emit();
     const rect = this.trigger.nativeElement.getBoundingClientRect();
     this.start = rect.bottom + 8;
-    this.right = window.innerWidth - rect.right;
+    const field = this.host.nativeElement.querySelector('app-binder-search input');
+    this.left = field?.getBoundingClientRect().left ?? rect.left;
     this.expanded = true;
-    if (!this.offline && this.binderId) {
-      this.choices.open(this.binderId, this.filters.tag);
+    if (this.variant === 'binder' && !this.offline && this.binderId) {
+      this.choices.open(this.binderId);
       this.locations?.load();
     }
+    this.firstOpen = this.choices.waiting();
     this.cdr.detectChanges();
+    this.scrim?.nativeElement.showPopover();
     this.panel.nativeElement.showPopover();
+    this.panel.nativeElement.scrollTop = 0;
     // Observing reports the size once before the first paint, which places the panel.
     this.resize.observe(this.panel.nativeElement);
     this.done.nativeElement.focus({ preventScroll: true });
@@ -186,11 +231,45 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   private place(): void {
     const panel = this.panel.nativeElement;
     const top = fitTop(this.start, panel.offsetHeight, window.innerHeight);
+    panel.style.setProperty('--panel-width', panel.offsetWidth + 'px');
     panel.style.setProperty('--top', top + 'px');
+    this.alignPair();
+  }
+
+  /** CSS cannot tell that a row wrapped, and Finish sits differently once it has. */
+  private alignPair(): void {
+    const pair = this.panel.nativeElement.querySelector('.pair');
+    if (!pair) return;
+    // A panel already at its largest keeps its size when the text grows; this row does not.
+    if (pair !== this.watchedPair) this.resize.observe((this.watchedPair = pair));
+    pair.classList.remove('stacked');
+    const [rarity, finish] = Array.from(pair.children) as HTMLElement[];
+    pair.classList.toggle('stacked', !!finish && finish.offsetTop > rarity.offsetTop);
+  }
+
+  /** New rows may not change the panel's size, so the pair is looked at again for them. */
+  ngAfterViewChecked(): void {
+    if (!this.expanded || this.aligned === this.rows()) return;
+    this.aligned = this.rows();
+    this.alignPair();
+  }
+
+  backFromHeader(event: Event): void {
+    if (this.screen.isPhone() || (event.target === this.done.nativeElement && this.tokens.length))
+      return;
+    event.preventDefault();
+    this.close(true);
+  }
+
+  retry(): void {
+    this.done.nativeElement.focus({ preventScroll: true });
+    this.choices.open(this.binderId);
+    this.cdr.markForCheck();
   }
 
   close(focus: boolean): void {
     this.resize.disconnect();
+    this.watchedPair = null;
     this.panel.nativeElement.hidePopover();
     this.expanded = false;
     this.choices.close();
@@ -242,6 +321,6 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     this.choices.prefix('');
     this.apply();
     if (toSearch && this.search) this.search.focus();
-    else (this.expanded ? this.done : this.trigger).nativeElement.focus();
+    else (this.expanded ? this.done : this.trigger).nativeElement.focus({ preventScroll: true });
   }
 }
