@@ -184,6 +184,8 @@ function dateTicks(
   // Four em covers a short month and two digits, with a gap between dates.
   const dateWidth = 4 * LABEL_PX * textScale;
   const middleX = xAt(usable[middle].date);
+  // mutation-gate equivalent `true`: With two days the middle is the first date, so its zero edge gap fails the date-width check.
+  // mutation-gate equivalent `middle >= 0`: Only index zero differs, and the first date has no clearance from the plot edge.
   const roomForMiddle =
     middle > 0 &&
     !collection &&
@@ -196,6 +198,7 @@ function dateTicks(
       tick.anchor = i === 0 ? 'start' : 'end';
       // At large text the dates can use the gutter under the price labels too.
       if (i === 0 && plot.w < 2 * gap) tick.pos = 2;
+      // mutation-gate equivalent `plot.w <= dateWidth`: At equality the shifted position is plot.x, already the first date's position.
     } else if (i === 0 && plot.w < dateWidth) {
       // Keep both endpoints, borrowing space under the price column.
       tick.pos = plot.x + plot.w - dateWidth;

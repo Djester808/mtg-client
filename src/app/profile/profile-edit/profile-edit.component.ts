@@ -115,11 +115,11 @@ export class ProfileEditComponent implements OnInit {
    */
   load(): void {
     this.loading = true;
-    this.error = null;
     this.cdr.markForCheck();
 
     this.api.getMyProfile().subscribe({
       next: (me) => {
+        this.error = null;
         this.apply(me);
         this.loading = false;
         this.cdr.markForCheck();

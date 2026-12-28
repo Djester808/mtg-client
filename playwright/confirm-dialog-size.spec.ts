@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { ctlHeight } from './support/look';
 import { noUnansweredApi, openRoute } from './support/open-route';
@@ -100,8 +101,8 @@ test('Confirm buttons keep each label on one line at 200% text in DejaVu Sans', 
   await openPost(page, context, forumPost('fixture-planeswalker'));
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--font-body', '"DejaVu Sans", sans-serif');
-    document.documentElement.style.setProperty('--text-scale', '2');
   });
+  await textScale(page, 2);
   await page.getByRole('button', { name: /More actions for your deck/ }).click();
   await page.getByRole('menuitem', { name: 'Delete post' }).click();
   const dialog = page.getByRole('alertdialog');

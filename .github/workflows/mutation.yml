@@ -1,7 +1,8 @@
 name: mutation
 
 # The mutation gate (MtgEngine#172): StrykerJS on the lines a pull request adds or edits, the
-# score of that code against a threshold, and the surviving mutants posted on the PR.
+# score of that code against a threshold, and a PR summary. The mutation-report artifact
+# includes full.md with every row when the summary exceeds 60,000 characters.
 # tools/mutation/gate.js does the work. Locally, run its plan instead (the full gate runs every
 # spec and takes hours on a laptop): it prints the spans and the command for this job's config.
 #   node tools/mutation/gate.js --plan --base origin/master
@@ -23,44 +24,89 @@ env:
   # this gate; an equivalent mutant gets a `mutation-gate equivalent` comment with its reason
   # rather than a lower number here. No floor for small diffs (see CLAUDE.md). Ratchet up, never down.
   MUTATION_THRESHOLD: '80'
-  # A change bigger than this is split, or raises the cap here with a reason in the PR.
+  # Above this size suggest splitting the PR, but measure it all the same.
   MUTATION_MAX_LINES: '400'
-  # Both StrykerJS passes together. The job's own timeout is the backstop. Pass 2 runs every spec
-  # (about 35 s on the runner) against each mutant pass 1 left alive, so a change to code that many
-  # specs touch can need minutes per ten survivors; mtg-client#212 and #218 ran out at 15
-  # (MtgEngine#655). Pass 2 now skips the mutants pass 1 killed beside a survivor, but a survivor's
-  # span still takes in every mutant nested inside it (27 instead of 33 on #212's sample), so 30 is
-  # what fits #212's 20 survivors, not only a backstop.
+  # gate.js caps the matrix at three so required visual checks can share the account's
+  # roughly 20 concurrent jobs. Each start costs about two minutes. Each shard shares
+  # this budget across up to three balanced pass 1 batches (40 lines minimum unless
+  # the shard is smaller) and at most two reruns of its survivors and skipped static mutants.
+  # A timeout keeps completed batches. Leave time for uploads.
   MUTATION_TIMEOUT_MIN: '30'
 
 jobs:
-  mutation:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    outputs:
+      shards: ${{ steps.matrix.outputs.shards }}
     steps:
       # The test merge and its first parent, the target tip the change is measured against.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: matrix
+        run: node tools/mutation/gate.js --matrix --base HEAD^1
 
-      # StrykerJS 10 refuses to start below Node 22; the rest of CI stays on 20.
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
+      - run: npm ci
 
-      - name: Install
-        run: npm ci
-
-      # Pass 2's spans against real StrykerJS, which needs this job's Node 22 (build-test is on 20).
+      # Check the span format once on Node 22, which StrykerJS 10 needs.
       - name: Pass 2 span format
+        if: matrix.shard == 1
         run: node --test tools/mutation/gate.stryker.test.js
 
-      # The sandbox must be off to run Chrome as root on the runner (karma.conf.js).
-      - name: Mutation gate
+      - name: Measure the shard
         env:
+          SHARD: ${{ matrix.shard }}
           MUTATION_BROWSER: ChromeHeadlessNoSandbox
-        run: node tools/mutation/gate.js --base "$(git rev-parse HEAD^1)" --out "$RUNNER_TEMP/mutation-gate"
+        run: node tools/mutation/gate.js --base HEAD^1 --shard "$SHARD" --out "$RUNNER_TEMP/part"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/part/
+          retention-days: 14
+
+  mutation:
+    needs: [plan, shard]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: mutation-shard-*
+          path: ${{ runner.temp }}/parts
+
+      # Recompute the plan from the same merge. Never infer the scope from what arrived.
+      - name: Score the changed code
+        env:
+          SHARD_RESULT: ${{ needs.shard.result }}
+        run: node tools/mutation/gate.js --base HEAD^1 --merge "$RUNNER_TEMP/parts" --out "$RUNNER_TEMP/mutation-gate"
 
       - name: Keep the report
         if: ${{ !cancelled() }}

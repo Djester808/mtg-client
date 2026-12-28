@@ -18,12 +18,12 @@
   (blur)="!open && touched()"
 >
   <app-set-icon *ngIf="selected?.iconCode as code" [setCode]="code" [setName]="selected?.title" />
-  @if (prefixed) {
-    <span class="asm-prefix">{{ ariaLabel }} </span>
-  }
-  <span class="asm-label" [class.is-placeholder]="!selected && !customFind">{{
-    selected?.buttonLabel ?? selected?.label ?? placeholder
-  }}</span>
+  <span class="asm-label" [class.is-placeholder]="!selected && !customFind"
+    ><ng-container *ngIf="selected?.buttonPrefix as prefix"
+      ><span class="asm-prefix">{{ prefix }}</span
+      >&ngsp;</ng-container
+    >{{ selected?.buttonLabel ?? selected?.label ?? placeholder }}</span
+  >
   <i class="bi bi-chevron-down asm-chev" [class.is-open]="open" aria-hidden="true"></i>
 </button>
 <small *ngIf="message" [id]="id + '-note'" [class.invalid]="error">
@@ -34,7 +34,8 @@
   class="asm-menu"
   [class.place-overlay]="customFind"
   [class.sheet]="sheet"
-  (click)="dismiss()"
+  [style.--keyboard-inset]="keyboardInset + 'px'"
+  (click)="$event.stopPropagation(); dismiss()"
   (keydown)="onKeydown($event)"
 >
   <section
@@ -43,7 +44,9 @@
     [dialogActive]="sheet || !!customFind"
     [attr.role]="sheet || customFind ? 'dialog' : null"
     [attr.aria-modal]="sheet || null"
-    [attr.aria-label]="title"
+    [attr.aria-label]="sheet || customFind ? title : null"
+    [attr.tabindex]="customFind && !sheet && touch() ? -1 : null"
+    [attr.autofocus]="customFind && !sheet && touch() ? '' : null"
     (click)="$event.stopPropagation()"
   >
     <header *ngIf="sheet">
@@ -68,7 +71,7 @@
         [attr.aria-controls]="id"
         aria-autocomplete="list"
         [attr.aria-activedescendant]="activeIdx >= 0 ? id + '-' + activeIdx : null"
-        [attr.autofocus]="customFind && !sheet ? '' : null"
+        [attr.autofocus]="customFind && !sheet && !touch() ? '' : null"
         [placeholder]="customFind || 'Find'"
         [attr.aria-label]="customFind || 'Find an option'"
         [attr.maxlength]="customFind ? 64 : null"
@@ -125,7 +128,7 @@
       <button
         *ngIf="emptyAction && !query && !loading && !failed"
         type="button"
-        (click)="dismiss(); action.emit()"
+        (click)="runEmptyAction()"
       >
         {{ emptyAction }}
       </button>

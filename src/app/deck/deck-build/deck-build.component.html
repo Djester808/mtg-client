@@ -1,0 +1,335 @@
+<app-card-search-panel
+  #search
+  [workspace]="workspace"
+  [startQuery]="state.startQuery()"
+  [isOpen]="true"
+  [isDeckContext]="true"
+  [deckFormat]="state.deck().format"
+  [commanderCard]="commander"
+  [deckCards]="state.rows()"
+  [ownedCards]="state.rows()"
+  (fitRequested)="fit.emit($event)"
+  (cardAdd)="searchEdit(search.previewCard!, 1, $event.scryfallId)"
+  (cardRemove)="searchEdit(search.previewCard!, -1, search.previewScryfallId ?? undefined)"
+>
+  <div buildWarning>
+    @if (search.previewCard; as card) {
+      @if (state.warnings(card, card.oracleId); as warnings) {
+        @if (warnings.length) {
+          <strong
+            ><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            {{ warnings.join(' · ') }}</strong
+          >
+        }
+      }
+    }
+  </div>
+</app-card-search-panel>
+<ng-template #workspace let-facets>
+  <section
+    class="workspace"
+    [class.typing]="phone() && keyboard() > 100"
+    [style.--keyboard-height]="keyboard() + 'px'"
+    [class.sideways]="bp.isShortViewport()"
+    appDialogFocus="inline"
+    [dialogActive]="phone()"
+    [trapFocus]="!sheet() && !search.previewCard"
+    [attr.role]="phone() ? 'dialog' : 'region'"
+    aria-label="Build deck"
+    [attr.aria-modal]="phone() ? true : null"
+    (keydown.escape)="escape($event)"
+  >
+    <header class="build-head">
+      @if (phone()) {
+        <div class="summary">
+          <div class="name" aria-live="polite">
+            <strong>{{ state.deck().name }}</strong
+            ><span
+              >{{ counts().main
+              }}{{ state.deck().format === 'commander' ? ' of 100' : '' }} cards</span
+            >
+          </div>
+          <ng-container *ngTemplateOutlet="rules" />
+          <button (click)="done()" autofocus data-undo-focus>Done</button>
+        </div>
+      }
+      <div class="tools">
+        <app-search-input
+          [ariaLabel]="deckTab() ? 'Search deck' : 'Search cards'"
+          [placeholder]="
+            narrow() || (!phone() && bp.isShortLandscape())
+              ? 'Search'
+              : deckTab()
+                ? 'Search deck'
+                : phone()
+                  ? 'Search cards'
+                  : 'Search every card'
+          "
+          [value]="deckTab() ? state.query() : (search.searchText.value ?? '')"
+          (valueChange)="deckTab() ? state.query.set($event) : search.searchText.setValue($event)"
+        >
+          @if (!phone()) {
+            <span trailing><ng-container *ngTemplateOutlet="flags" /></span>
+          }
+        </app-search-input>
+        @if (phone()) {
+          <app-select-menu
+            ariaLabel="Board"
+            [options]="options()"
+            [value]="state.board()"
+            (valueChange)="state.board.set($any($event))"
+          />
+        }
+        <button
+          class="filters"
+          [attr.aria-label]="search.hasFilters ? 'Filters, active' : 'Filters'"
+          [attr.aria-expanded]="sheet() === 'Filters'"
+          (click)="sheet.set('Filters')"
+        >
+          <i class="bi bi-funnel" aria-hidden="true"></i>
+          @if (search.hasFilters) {
+            <span class="active-dot" aria-hidden="true"></span>
+          }
+          @if (!phone()) {
+            Filters
+          }
+        </button>
+      </div>
+      @if (!phone()) {
+        <div class="context">
+          <div>
+            New cards go to <b>{{ boards[state.board()] }}</b
+            >.
+            @if (state.identity()) {
+              Off-color cards are marked, not hidden.
+            }
+          </div>
+          @if (state.missing().count) {
+            <span
+              >{{ state.missing().count }} not owned ·
+              {{ state.missing().cost | currency: 'USD' }}
+              @if (state.missing().unpriced; as n) {
+                + {{ n }} unpriced
+              }
+            </span>
+          }
+        </div>
+      }
+    </header>
+
+    <div
+      #resultsPane
+      id="build-results"
+      class="results"
+      [hidden]="deckTab()"
+      [attr.role]="phone() ? 'tabpanel' : 'region'"
+      aria-label="Search"
+    >
+      <span class="sr-only" aria-live="polite" aria-atomic="true">
+        @if (search.searched && !search.loading && !search.searchError) {
+          {{
+            search.results.length
+              ? search.results.length + (search.results.length === 1 ? ' result' : ' results')
+              : 'No card matches'
+          }}
+        }
+      </span>
+      @if (!search.searched || (search.loading && !search.searchError)) {
+        <p role="status">Searching…</p>
+      } @else if (search.searchError) {
+        <app-load-error
+          [heading]="search.searchError.heading"
+          [message]="search.searchError.message"
+          [busy]="search.loading"
+          [focusTarget]="resultsPane"
+          focusNew="app-deck-build-row"
+          (action)="search.retrySearch$.next()"
+        />
+      } @else {
+        @for (card of search.results; track card.oracleId) {
+          <app-deck-build-row
+            [card]="card"
+            [search]="true"
+            [copies]="search.deckCount(card.oracleId)"
+            [tile]="!phone()"
+            [row]="state.byOracle().get(card.oracleId)?.[0]"
+            [printing]="
+              search.selectedPrinting(
+                card.oracleId,
+                state.byOracle().get(card.oracleId)?.[0]?.scryfallId
+              )
+            "
+            [warnings]="state.warnings(card, card.oracleId)"
+            (preview)="
+              search.openPreview(card, state.byOracle().get(card.oracleId)?.[0]?.scryfallId)
+            "
+            (step)="searchEdit(card, $event)"
+          />
+        } @empty {
+          <ng-container *ngTemplateOutlet="noMatch" />
+        }
+        @if (search.pageFailed) {
+          <app-load-error
+            inline
+            heading="More cards didn't load"
+            [busy]="search.loadingMore"
+            [focusTarget]="resultsPane"
+            focusNew="app-deck-build-row"
+            (action)="search.loadMore()"
+          />
+        } @else if (search.hasMore || search.loadingMore) {
+          <button (click)="search.loadMore()" [disabled]="search.loadingMore">
+            {{ search.loadingMore ? 'Loading…' : 'Load more' }}
+          </button>
+        }
+      }
+    </div>
+
+    <aside
+      id="build-deck"
+      [hidden]="phone() && !deckTab()"
+      [attr.role]="phone() ? 'tabpanel' : 'region'"
+      [attr.aria-label]="'Deck (' + counts().main + ')'"
+    >
+      @if (!phone()) {
+        <div class="side-list-header">
+          <div>
+            <b>Deck</b>
+            @if (state.deck().format !== 'commander') {
+              <ng-container *ngTemplateOutlet="rules" />
+            }
+            <button (click)="done()" data-undo-focus>
+              <i class="bi bi-x-lg" aria-hidden="true"></i> Close Build
+            </button>
+          </div>
+          <app-board-switch
+            class="swap-board-switch deck-board"
+            [counts]="counts()"
+            [shortNames]="true"
+            [active]="state.board()"
+            (activeChange)="state.board.set($event)"
+          />
+        </div>
+      }
+      <div class="deck-list">
+        @for (group of state.groups(search, deckTab()); track group.key) {
+          <h3>
+            {{ group.label }} <span>{{ group.totalCount }}</span>
+          </h3>
+          @for (row of group.cards; track row.id) {
+            <app-deck-build-row
+              class="side-list-row"
+              [compact]="!phone()"
+              #item
+              [card]="row.cardDetails"
+              [row]="row"
+              [warnings]="state.warnings(row.cardDetails, row.oracleId)"
+              [unowned]="state.isUnowned(row.oracleId)"
+              (step)="edit(row, $event, item.element)"
+              (preview)="search.openPreview(row.cardDetails!, row.scryfallId)"
+            />
+          }
+        } @empty {
+          @if (!state.rows().length) {
+            <div class="empty">
+              <p>{{ boards[state.board()] }} is empty.</p>
+              <button (click)="find()">Find cards</button>
+            </div>
+          } @else {
+            <ng-container *ngTemplateOutlet="noMatch" />
+          }
+        }
+      </div>
+    </aside>
+    @if (phone()) {
+      <div role="tablist" appTabKeys aria-label="Build">
+        <button
+          role="tab"
+          aria-controls="build-results"
+          [attr.tabindex]="deckTab() ? -1 : 0"
+          [attr.aria-selected]="!deckTab()"
+          (click)="state.inDeck.set(false)"
+        >
+          <i class="bi bi-search" aria-hidden="true"></i>Search
+        </button>
+        <button
+          role="tab"
+          aria-controls="build-deck"
+          [attr.tabindex]="deckTab() ? 0 : -1"
+          [attr.aria-selected]="deckTab()"
+          (click)="state.inDeck.set(true)"
+        >
+          <i class="bi bi-stack" aria-hidden="true"></i>Deck ({{ counts().main }})
+        </button>
+      </div>
+    }
+    @if (phone() && !sheet() && !search.previewCard) {
+      <app-collection-undo [localBanner]="true" />
+    }
+    @if (sheet(); as title) {
+      <dialog #shade class="shade" [attr.aria-label]="title" (click)="closeSheet()">
+        <section
+          class="sheet"
+          aria-modal="true"
+          [attr.aria-label]="title"
+          appDialogFocus="responsive"
+          [returnFocusTo]="title === 'Filters' ? '.workspace .filters' : '.workspace .rules'"
+          (click)="$event.stopPropagation()"
+        >
+          <header>
+            <b>{{ title }}</b
+            ><button aria-label="Close" (click)="closeSheet()">
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+          </header>
+          @if (phone()) {
+            <app-collection-undo [localBanner]="true" />
+          }
+          @if (title === 'Rules') {
+            @for (rule of state.rules(); track rule) {
+              <p>{{ rule }}</p>
+            }
+          } @else {
+            @if (phone()) {
+              <ng-container *ngTemplateOutlet="flags" />
+            }
+            <ng-container *ngTemplateOutlet="facets" />
+          }
+        </section>
+      </dialog>
+    }
+  </section>
+
+  <ng-template #rules>
+    @if (state.rules().length; as n) {
+      <button
+        class="rules"
+        [attr.aria-label]="n + (n === 1 ? ' broken rule' : ' broken rules')"
+        [attr.aria-expanded]="sheet() === 'Rules'"
+        (click)="sheet.set('Rules')"
+      >
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ n }}
+      </button>
+    }
+  </ng-template>
+  <ng-template #flags
+    ><app-search-toggles
+      [matchCase]="search.matchCase"
+      [matchWord]="search.matchWord"
+      [useRegex]="search.useRegex"
+      (matchCaseToggled)="search.toggleMatchCase()"
+      (matchWordToggled)="search.toggleMatchWord()"
+      (useRegexToggled)="search.toggleUseRegex()"
+      [collection]="true"
+  /></ng-template>
+  <ng-template #noMatch
+    ><div class="empty">
+      @if (deckTab() ? state.query() : search.searchText.value) {
+        <p>No card matches "{{ deckTab() ? state.query() : search.searchText.value }}".</p>
+      } @else {
+        <p>No card matches these filters.</p>
+      }
+      <button (click)="clear()">Clear search</button>
+    </div></ng-template
+  >
+</ng-template>

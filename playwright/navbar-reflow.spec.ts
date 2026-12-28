@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { textScale, type TextScale } from './support/kit';
 import { openRoute } from './support/open-route';
 import { resize } from './support/sweep';
 
@@ -18,20 +19,17 @@ const WIDTHS = [
     ...Array.from({ length: 21 }, (_, i) => 1180 + i * 2),
   ]),
 ].sort((a, b) => a - b);
-const SCALES = ['1', '1.5', '2'];
+const SCALES = [1, 1.5, 2] as const;
 
-async function setType(page: Page, font: string | null, scale: string) {
-  await page.evaluate(
-    ([f, s]) => {
-      const root = document.documentElement.style;
-      if (f) {
-        root.setProperty('--font-body', f);
-        root.setProperty('--font-display', f);
-      }
-      root.setProperty('--text-scale', s);
-    },
-    [font, scale] as const,
-  );
+async function setType(page: Page, font: string | null, scale: TextScale) {
+  await page.evaluate((f) => {
+    const root = document.documentElement.style;
+    if (f) {
+      root.setProperty('--font-body', f);
+      root.setProperty('--font-display', f);
+    }
+  }, font);
+  await textScale(page, scale);
 }
 
 /**
@@ -136,7 +134,7 @@ for (const signedIn of [false, true]) {
         let unfoldedAt: number | null = null;
         for (const width of WIDTHS) {
           await resize(page, { width, height });
-          const at = `${width} px, ${Number(scale) * 100}% text`;
+          const at = `${width} px, ${scale * 100}% text`;
           defects.push(...(await audit(page, at)));
           const { folded, room } = await shape(page);
           // Widening the window can only unfold the bar (MtgEngine#536: it folded again from
@@ -147,7 +145,7 @@ for (const signedIn of [false, true]) {
           // Larger text grows the bar with its controls, so none ends up closer to the bar's
           // edge than in the same shape at 100%.
           const least = roomAt100.get(folded) ?? Infinity;
-          if (scale === '1') roomAt100.set(folded, Math.min(room, least));
+          if (scale === 1) roomAt100.set(folded, Math.min(room, least));
           else if (room < least - 0.5) {
             defects.push(
               `${at}: a control is ${room.toFixed(1)} px from the bar's edge, ${least.toFixed(1)} px at 100%`,
@@ -171,7 +169,7 @@ test('navbar: folded at 1280 px by 200% text, the menu button opens every destin
     signedIn: true,
   });
   await resize(page, { width: 1280, height: 800 });
-  await setType(page, DEJAVU, '2');
+  await setType(page, DEJAVU, 2);
   const toggle = page.getByRole('button', { name: 'Menu', exact: true });
   await expect(toggle).toBeVisible();
   await expect(page.locator('.top-bar .nav-links')).toBeHidden();

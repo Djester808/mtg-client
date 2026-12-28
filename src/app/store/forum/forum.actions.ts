@@ -7,11 +7,11 @@ export const ForumActions = createActionGroup({
     'Load Posts': emptyProps(),
     'Load More Posts': props<{ offset: number }>(),
     'Load Posts Success': props<{ posts: ForumPostSummary[]; offset?: number }>(),
-    'Load Posts Failure': props<{ error: string }>(),
+    'Load Posts Failure': props<{ error: string; offset?: number }>(),
 
     'Load Post': props<{ id: string }>(),
     'Load Post Success': props<{ post: ForumPostDetail }>(),
-    'Load Post Failure': props<{ error: string }>(),
+    'Load Post Failure': props<{ error: string; status?: number; id?: string }>(),
     'Load More Comments': props<{ id: string; offset: number }>(),
     'Load More Comments Success': props<{ id: string; comments: ForumComment[]; offset: number }>(),
     'Load More Comments Failure': props<{ id: string; error: string }>(),

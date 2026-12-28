@@ -254,6 +254,7 @@ details[open] > summary.disclosure-row {
   --red-glow: rgba(192, 57, 43, 0.2);
   // Warning: the status line and warning toasts. Edge and tint sit over --bg-raised.
   --warn: #e67e22;
+  --warning-yellow: #fbbf24;
   --warn-edge: rgba(230, 126, 34, 0.4);
   --warn-tint: rgba(230, 126, 34, 0.06);
   // Error text, icons and the invalid-field edge: 6.8:1 on --bg-surface, 6.1:1 on --bg-raised.
@@ -1860,7 +1861,9 @@ app-card-search-panel {
       padding: 12px 16px;
     }
 
-    &.is-board .load-more-row {
+    // Its failed form takes the same full row, not the room beside the last tile.
+    &.is-board .load-more-row,
+    &.is-board .results-list > app-load-error {
       width: 100%;
     }
   }
@@ -2620,7 +2623,7 @@ app-card-search-panel {
   }
 
   .result-info {
-    flex: 1;
+    flex: 1 1 min-content;
     // The name keeps at least this much room; anything that cannot fit beside it wraps to
     // the next line (see .result-row-main) rather than ellipsizing the name into nothing.
     min-width: 110px;
@@ -2632,9 +2635,8 @@ app-card-search-panel {
     font-weight: 600;
     letter-spacing: 0.03em;
     color: var(--text-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: break-word;
     display: block;
 
     mark.hl {
@@ -2668,14 +2670,11 @@ app-card-search-panel,
   .result-set-menu {
     width: 100%;
 
-    // Keep a code and number on one line in the narrow set column (MtgEngine#589).
+    // Wrap between the set code and collector number, never inside either (MtgEngine#589).
     --asm-gap: 4px;
     --asm-pad-x: 6px;
-
-    .asm-label {
-      min-width: min-content;
-      white-space: normal;
-    }
+    --asm-label-min-width: min-content;
+    --asm-label-wrap: break-word;
   }
 
   // History suggestions under the main search box.
@@ -2851,7 +2850,7 @@ app-card-search-panel {
     &.color-violation {
       background: rgba(251, 191, 36, 0.15);
       border: 1px solid rgba(251, 191, 36, 0.4);
-      color: #fbbf24;
+      color: var(--warning-yellow);
     }
 
     &.singleton-violation {
@@ -7283,4 +7282,198 @@ html.reduce-motion *::after {
 .bar-sideways {
   display: inline-block;
   transform: rotate(90deg);
+}
+
+// The workspace keeps the original layout in place under its two independent scrollers.
+app-deck-detail .deck-building .detail-body {
+  position: relative;
+}
+@include short-landscape {
+  app-deck-detail > .detail-shell.deck-building {
+    > :is(.detail-header, .validation-bar) {
+      display: none;
+    }
+    > .detail-body {
+      grid-column: 1 / -1;
+    }
+  }
+}
+@include upto($bp-nav) {
+  app-deck-detail .deck-building > .detail-body {
+    z-index: layers.$z-sheet-host;
+  }
+  .app-shell:has(app-deck-build) {
+    --selection-dock: 56px;
+    > app-collection-undo {
+      display: none;
+    }
+    app-toast-container.at-top {
+      top: auto;
+      bottom: calc(var(--safe-bottom) + 74px);
+    }
+    &:has(app-deck-build .collection-undo-banner) app-toast-container {
+      bottom: calc(var(--safe-bottom) + 156px);
+    }
+    app-toast-container .status-line {
+      top: var(--safe-top);
+    }
+    app-navbar {
+      visibility: hidden;
+    }
+  }
+  app-deck-detail .deck-building > :is(.detail-header, .validation-bar) {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+// Keep all checks visible beside their legend where the full desktop row fits.
+@include from($bp-wide) {
+  app-deck-detail .deck-building > .validation-bar {
+    min-height: 54px;
+    .vbar-right {
+      flex-flow: row wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 6px var(--page-x) 6px 0;
+    }
+    .vbar-cover-group {
+      margin-left: var(--page-x);
+      .vbar-cover {
+        min-height: var(--ctl-h);
+      }
+    }
+  }
+}
+:where(app-deck-build) :where(button, select) {
+  font: inherit;
+}
+app-deck-build app-card-search-panel.workspace-panel {
+  .tools .search-flag-btn {
+    font-family: inherit;
+  }
+  // Apart, or `Aa` and `ab` read as one word at 200% text.
+  .tools app-search-toggles {
+    gap: 4px;
+  }
+  > .search-wrap[hidden] {
+    display: none;
+  }
+  .tools {
+    .si-input {
+      @include ctl-field;
+      // Fill the row, so the frame stays level with Filters at large text.
+      height: auto;
+      // Room for the glyph and, once typed, the clear button (search-input.component.scss).
+      padding-inline: var(--search-glyph-room) var(--ctl-pad-x);
+      &:not(:placeholder-shown) {
+        padding-inline-end: var(--si-clear-room);
+      }
+    }
+    // The controls inside those hosts fill the height the row gives them.
+    .asm-btn,
+    .si-wrap {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    // A trigger is not a text field: it does not need the 16 px that stops iOS zooming.
+    // The attribute outranks app-select-menu's own size, which leaves the search too little room.
+    app-select-menu {
+      --asm-gap: 6px;
+      button.asm-btn[aria-expanded] {
+        font-size: calc(14px * var(--text-scale, 1));
+      }
+    }
+    .asm-prefix {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+    .si-trailing {
+      display: flex;
+      align-items: center;
+      margin: 0;
+    }
+    // One frame, the field's own, with the switches and then Clear inside it, as the collection
+    // search draws it (MtgEngine#853). The room is three squares and the two gaps between them.
+    .si-wrap:has(app-search-toggles) {
+      --modes-width: calc(3 * var(--ctl-h) + 8px);
+      .si-input {
+        padding-inline-end: calc(var(--modes-width) + 4px);
+        &:not(:placeholder-shown) {
+          padding-inline-end: calc(var(--modes-width) + var(--ctl-h) + 4px);
+        }
+      }
+      .si-trailing {
+        position: absolute;
+        inset: 0 2px 0 auto;
+      }
+      .si-clear {
+        right: 2px;
+      }
+      &:has(app-search-clear) .si-trailing {
+        right: calc(var(--ctl-h) + 2px);
+      }
+    }
+  }
+  .sheet .set-dropdown {
+    position: fixed;
+    inset: auto 0;
+    margin: 0 auto;
+    padding: 0;
+    color: inherit;
+    width: min(46ch, 100% - 16px);
+    min-width: 0;
+    max-width: none;
+    height: fit-content;
+    font-size: calc(12px * var(--text-scale, 1));
+    .set-search-input {
+      @include ctl-field;
+    }
+    .set-list {
+      max-height: calc(8 * var(--ctl-h));
+      // Leave the last row clear of the rounded edge even with fractional line heights.
+      padding-bottom: 4px;
+      overscroll-behavior: contain;
+    }
+    .set-option {
+      min-height: var(--ctl-h);
+      padding: 6px 8px;
+    }
+    .set-opt-name {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }
+    .set-opt-code,
+    .set-opt-count {
+      font-size: inherit;
+      color: var(--text-secondary);
+    }
+    .set-opt-code {
+      width: 4ch;
+    }
+    @include upto($bp-phone) {
+      html[data-large-text] & .set-option {
+        flex-wrap: wrap;
+        .set-opt-count {
+          margin-left: auto;
+        }
+        .set-opt-name {
+          order: 1;
+          flex-basis: 100%;
+        }
+      }
+    }
+  }
+  .sheet .fx-toggle {
+    display: none;
+  }
+  .sheet .panel-filters {
+    padding-inline: 0;
+    flex-wrap: nowrap;
+    display: flex;
+    flex-direction: column;
+    max-height: none;
+    overflow: visible;
+  }
 }

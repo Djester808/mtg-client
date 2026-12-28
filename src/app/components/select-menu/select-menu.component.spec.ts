@@ -1,9 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { By } from '@angular/platform-browser';
-import { BreakpointsService } from '../../shared/breakpoints.service';
+import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { ErrorHandler } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { ComponentFixture, fakeAsync, tick, TestBed } from '@angular/core/testing';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { SelectMenuComponent, SelectMenuOption } from './select-menu.component';
 
@@ -52,6 +53,21 @@ describe('SelectMenuComponent', () => {
     // its position: fixed, so it is no longer inside the fixture's host element.
     return Array.from(document.querySelectorAll('[role=listbox] .app-menu-item'));
   }
+
+  it('prefixes only the closed label and keeps the full board choice for speech and the list', () => {
+    fixture.componentRef.setInput('options', [
+      { value: 'main', label: 'Main (10)', buttonPrefix: 'To', buttonLabel: 'Main' },
+      { value: 'side', label: 'Side (2)' },
+    ]);
+    fixture.componentRef.setInput('value', 'main');
+    fixture.componentRef.setInput('ariaLabel', 'Board');
+    fixture.detectChanges();
+    expect(button().textContent?.trim().replace(/\s+/g, ' ')).toBe('To Main');
+    expect(button().getAttribute('aria-label')).toBe('Board: Main (10)');
+    button().click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.textContent?.trim())).toEqual(['Main (10)', 'Side (2)']);
+  });
 
   it('opens its menu above a modal it sits in, and never below the page menu layer', () => {
     const host = fixture.nativeElement as HTMLElement,
@@ -117,17 +133,16 @@ describe('SelectMenuComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     host.style.cssText = `position: fixed; top: 10px; left: ${window.innerWidth - 50}px; width: 200px`;
     button().click();
-    const menu = fixture.componentInstance;
-    const width = document.querySelector<HTMLElement>('.asm-menu')!.offsetWidth;
-    expect(width).toBeGreaterThanOrEqual(menu.menuW);
-    expect(menu.menuX).toBe(window.innerWidth - width - 8);
-    expect(menu.menuMaxW).toBe(width);
+    const menu = () => document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+    const width = menu().offsetWidth;
+    expect(width).toBeGreaterThanOrEqual(button().offsetWidth);
+    expect(menu().offsetLeft).toBe(document.documentElement.clientWidth - width - 8);
     button().click();
 
     host.style.left = '-300px';
     button().click();
-    expect(menu.menuX).toBe(8);
-    expect(menu.menuMaxW).toBe(window.innerWidth - 16);
+    expect(menu().offsetLeft).toBe(8);
+    expect(menu().style.maxWidth).toBe(document.documentElement.clientWidth - 16 + 'px');
     button().click();
   });
 
@@ -815,11 +830,16 @@ class FormHostComponent {
 
 describe('Shared dropdown', () => {
   const phone = signal(false);
+  const touch = signal(false);
   beforeEach(() => {
     phone.set(false);
+    touch.set(false);
     TestBed.configureTestingModule({
       imports: [FormHostComponent],
-      providers: [{ provide: BreakpointsService, useValue: { isPhone: phone, isTouch: phone } }],
+      providers: [
+        provideRouter([{ path: 'chosen', component: FormHostComponent }]),
+        { provide: BreakpointsService, useValue: { isPhone: phone, isTouch: touch } },
+      ],
     });
   });
   const find = () =>
@@ -827,6 +847,458 @@ describe('Shared dropdown', () => {
   const options = () => Array.from(document.querySelectorAll('.asm-menu [role=option]'));
   const press = (key: string) =>
     find().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  function dropdown(customFind = '') {
+    const f = TestBed.createComponent(SelectMenuComponent);
+    const c = f.componentInstance;
+    c.options = new FormHostComponent().options;
+    c.customFind = customFind;
+    f.detectChanges();
+    const btn: HTMLButtonElement = f.nativeElement.querySelector('button');
+    btn.focus();
+    return { f, c, btn };
+  }
+
+  function sheetHistory() {
+    phone.set(true);
+    touch.set(true);
+    let state = {};
+    spyOn(history, 'pushState').and.callFake((data) => {
+      state = data;
+    });
+    spyOnProperty(history, 'state').and.callFake(() => state);
+    return spyOn(history, 'back');
+  }
+
+  for (const isTouch of [false, true]) {
+    it(`uses the space below the navbar only for page lists (touch=${isTouch})`, () => {
+      touch.set(isTouch);
+      const { f, btn } = dropdown();
+      const layer = document.createElement('div');
+      const bar = document.createElement('nav');
+      bar.className = 'top-bar';
+      bar.style.cssText = 'position:fixed;z-index:1000';
+      document.body.appendChild(bar);
+      const style = document.body.style;
+      const previous = style.cssText;
+      style.setProperty('--nav-top', '60px');
+      style.setProperty('--safe-top', '12px');
+      style.setProperty('--safe-bottom', 'calc(100vh - 400px)');
+      const openAt = (y: number) => {
+        btn.style.cssText = 'position:fixed;left:50px;top:' + y + 'px';
+        btn.click();
+        const menu = find().closest<HTMLElement>('.asm-menu')!;
+        menu.style.animation = 'none';
+        const box = menu.getBoundingClientRect();
+        btn.click();
+        f.detectChanges();
+        return box;
+      };
+      try {
+        expect(openAt(260).top).toBe(68);
+        // More room below only after excluding the bar.
+        expect(openAt(200).top).toBe(btn.getBoundingClientRect().bottom + 6);
+        style.setProperty('--safe-top', '80px');
+        expect(openAt(260).top).toBe(88);
+        style.setProperty('--safe-top', '12px');
+        document.body.appendChild(layer);
+        layer.appendChild(f.nativeElement);
+        layer.setAttribute('aria-modal', 'true');
+        expect(openAt(260).top).toBe(20);
+        layer.removeAttribute('aria-modal');
+        layer.style.cssText = 'position:relative;z-index:999';
+        expect(openAt(260).top).toBe(20);
+      } finally {
+        style.cssText = previous;
+        layer.remove();
+        bar.remove();
+      }
+    });
+  }
+
+  for (const initial of ['loading', 'empty', 'custom']) {
+    it('reserves room for eight rows and Find above an initially ' + initial + ' list', () => {
+      const { f, c, btn } = dropdown(initial === 'custom' ? 'Location' : '');
+      c.loading = initial === 'loading';
+      if (!c.loading) c.options = initial === 'custom' ? c.options.slice(0, 1) : [];
+      const below = initial === 'custom' ? 125 : 80;
+      btn.style.cssText = 'position:fixed;bottom:' + below + 'px;left:50px';
+      // Give the safe box an 800px height even in Karma's short CI window.
+      const style = document.body.style;
+      const previous = style.getPropertyValue('--safe-top');
+      style.setProperty('--safe-top', 'calc(100vh - 800px)');
+      try {
+        btn.click();
+      } finally {
+        style.setProperty('--safe-top', previous);
+      }
+      const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+      const foot = btn.getBoundingClientRect().top - 6;
+      expect(menu.offsetTop + menu.offsetHeight).toBeCloseTo(foot, 0);
+      f.componentRef.setInput('loading', false);
+      f.componentRef.setInput('options', new FormHostComponent().options);
+      f.detectChanges();
+      const list = menu.querySelector<HTMLElement>('.choices')!;
+      expect(list.children.length).toBe(11);
+      expect(list.clientHeight).toBe(parseFloat(getComputedStyle(list).maxHeight));
+      expect(menu.offsetTop + menu.offsetHeight).toBeCloseTo(foot, 0);
+    });
+  }
+
+  it('spends a sheet backdrop click before it reaches an outer panel', () => {
+    sheetHistory();
+    const { c, btn } = dropdown();
+    btn.click();
+    const outside = jasmine.createSpy();
+    document.addEventListener('click', outside);
+    try {
+      document.querySelector<HTMLElement>('.asm-menu.sheet:not([data-leaving])')!.click();
+      expect(c.open).toBeFalse();
+      expect(document.activeElement).toBe(btn);
+      expect(outside).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('click', outside);
+    }
+  });
+
+  it('waits for Back before the empty action navigates', fakeAsync(() => {
+    const back = sheetHistory();
+    const { c, btn } = dropdown();
+    c.options = [];
+    c.emptyAction = 'Add';
+    const action = jasmine.createSpy();
+    c.action.subscribe(action);
+    btn.click();
+    document
+      .querySelector<HTMLButtonElement>('.asm-menu:not([data-leaving]) .app-menu-empty button')!
+      .click();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(c.open).toBeFalse();
+    expect(document.activeElement).toBe(btn);
+    tick(0);
+    expect(action).not.toHaveBeenCalled();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(action).not.toHaveBeenCalled();
+    tick(0);
+    expect(action).toHaveBeenCalledTimes(1);
+    tick(500);
+    expect(action).toHaveBeenCalledTimes(1);
+  }));
+
+  it('keeps the keyboard inset through pinch zoom and clears it when the keyboard closes', () => {
+    sheetHistory();
+    const viewport = window.visualViewport!;
+    spyOnProperty(window, 'innerHeight').and.returnValue(800);
+    const height = spyOnProperty(viewport, 'height').and.returnValue(560);
+    spyOnProperty(viewport, 'offsetTop').and.returnValue(10);
+    const scale = spyOnProperty(viewport, 'scale').and.returnValue(1);
+    const { c, btn } = dropdown();
+    btn.click();
+    expect(c.keyboardInset).toBe(230);
+    scale.and.returnValue(2);
+    height.and.returnValue(280);
+    viewport.dispatchEvent(new Event('resize'));
+    expect(c.keyboardInset).toBe(230);
+    height.and.returnValue(400);
+    viewport.dispatchEvent(new Event('resize'));
+    expect(c.keyboardInset).toBe(0);
+  });
+
+  it('keeps Find through height-only touch resizes at 640px and closes on rotation or mouse resize', () => {
+    const width = spyOnProperty(window, 'innerWidth').and.returnValue(640);
+    const height = spyOnProperty(window, 'innerHeight').and.returnValue(800);
+    for (const [isTouch, focused] of [
+      [true, true],
+      [false, true],
+      [true, false],
+    ]) {
+      touch.set(isTouch);
+      const { c, btn, f } = dropdown();
+      width.and.returnValue(640);
+      height.and.returnValue(800);
+      btn.click();
+      if (focused) find().focus();
+      height.and.returnValue(500);
+      c.onResize();
+      expect(c.open).toBe(isTouch && focused);
+      if (isTouch && focused) {
+        expect(document.activeElement).toBe(find());
+        width.and.returnValue(800);
+        c.onResize();
+        expect(c.open).toBeFalse();
+        expect(document.activeElement).toBe(btn);
+      }
+      f.destroy();
+    }
+  });
+
+  for (const [side, top] of [
+    ['below', 60],
+    ['above', 300],
+  ] as const) {
+    it(
+      'moves a touch list opened ' + side + ' back above a keyboard that resizes the window',
+      async () => {
+        touch.set(true);
+        const { f, c, btn } = dropdown();
+        btn.style.cssText = 'position:fixed;left:50px;top:' + top + 'px';
+        const style = document.body.style;
+        const previous = [
+          style.getPropertyValue('--safe-top'),
+          style.getPropertyValue('--safe-bottom'),
+        ];
+        // Pin both edges so the opening side is independent of Karma's window height.
+        style.setProperty('--safe-top', '0px');
+        style.setProperty(
+          '--safe-bottom',
+          side === 'above' ? 'calc(100vh - 420px)' : 'calc(100vh - 800px)',
+        );
+        try {
+          btn.click();
+          const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+          const box = () => menu.getBoundingClientRect();
+          expect(menu.style.top === 'auto').toBe(side === 'above');
+          find().focus();
+          style.setProperty('--safe-bottom', 'calc(100vh - 260px)');
+          c.onResize();
+          // The host moves its button after the resize event, as the View panel does.
+          btn.style.top = top - 20 + 'px';
+          await new Promise((resolve) => setTimeout(resolve));
+          expect(c.open).toBeTrue();
+          expect(document.activeElement).toBe(find());
+          expect(box().top).toBeGreaterThanOrEqual(7.5);
+          expect(box().bottom).toBeLessThanOrEqual(252.5);
+          // Above the button when it opened above, or wherever the room now is: still attached.
+          const at = btn.getBoundingClientRect();
+          const gap = Math.max(at.top - box().bottom, box().top - at.bottom);
+          if (at.top < 252.5) expect(gap).toBeCloseTo(6, 0);
+        } finally {
+          style.setProperty('--safe-top', previous[0]);
+          style.setProperty('--safe-bottom', previous[1]);
+          f.destroy();
+        }
+      },
+    );
+  }
+
+  for (const sibling of [true, false]) {
+    it(
+      'returns focus after an outside press on a ' + (sibling ? 'sibling' : 'parent') + ' overlay',
+      () => {
+        const { f, c, btn } = dropdown();
+        const dialog = document.createElement('div');
+        dialog.setAttribute('aria-modal', 'true');
+        const overlay = document.createElement('div');
+        const close = jasmine.createSpy();
+        overlay.onclick = close;
+        document.body.append(overlay);
+        (sibling ? document.body : overlay).append(dialog);
+        dialog.append(f.nativeElement);
+        try {
+          btn.focus();
+          btn.click();
+          find().blur();
+          const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+          overlay.dispatchEvent(press);
+          expect(press.defaultPrevented).toBeTrue();
+          expect(c.open).toBeFalse();
+          expect(close).not.toHaveBeenCalled();
+          expect(document.activeElement).toBe(btn);
+        } finally {
+          document.body.append(f.nativeElement);
+          dialog.remove();
+          overlay.remove();
+        }
+      },
+    );
+  }
+
+  it('keeps the width of the loaded list when Find narrows the results', async () => {
+    const { f, c, btn } = dropdown();
+    c.options[0].label = 'The Lost Caverns of Ixalan - Collector Edition';
+    c.loading = true;
+    btn.style.cssText = 'position:fixed;bottom:0;left:50px';
+    btn.click();
+    const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+    const height = menu.offsetHeight;
+    expect(menu.textContent).toContain('Loading');
+    f.componentRef.setInput('loading', false);
+    f.detectChanges();
+    expect(menu.offsetHeight).toBeGreaterThan(height + 72);
+    expect(menu.offsetTop + menu.offsetHeight).toBeCloseTo(btn.getBoundingClientRect().top - 6, 0);
+    await new Promise<void>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(menu);
+    });
+    const width = menu.offsetWidth;
+    find().value = 'Set 10';
+    find().dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(menu.querySelectorAll('[role=option]').length).toBe(1);
+    expect(menu.offsetWidth).toBe(width);
+  });
+
+  it('matches a title or a label and picks only a single match on Enter', () => {
+    const { f, c, btn } = dropdown();
+    c.options[0] = { value: 's', label: 'SLD #589', title: 'Secret Lair' };
+    const change = jasmine.createSpy();
+    c.valueChange.subscribe(change);
+    btn.click();
+    expect(find().closest('section')!.hasAttribute('aria-label')).toBeFalse();
+    c.filter('Set 1');
+    press('Enter');
+    expect(change).not.toHaveBeenCalled();
+    c.filter('589');
+    expect(c.rows.map((o) => o.value)).toEqual(['s']);
+    c.filter(' SEcret laIR ');
+    f.detectChanges();
+    expect(options().map((o) => o.textContent?.trim())).toEqual(['SLD #589']);
+    press('Enter');
+    expect(change).toHaveBeenCalledOnceWith('s');
+    expect(document.activeElement).toBe(btn);
+  });
+
+  for (const custom of ['', 'Location']) {
+    it(
+      'closes ' +
+        (custom || 'ordinary') +
+        ' inside a dialog that stops clicks without taking the next field',
+      () => {
+        const { f, c, btn } = dropdown(custom);
+        const dialog = document.createElement('div');
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.onclick = (e) => e.stopPropagation();
+        const field = document.createElement('input');
+        document.body.append(dialog);
+        dialog.append(f.nativeElement, field);
+        try {
+          btn.focus();
+          btn.click();
+          find().click();
+          expect(c.open).toBeTrue();
+          field.focus();
+          field.click();
+          f.detectChanges();
+          expect(c.open).toBeFalse();
+          expect(document.activeElement).toBe(field);
+        } finally {
+          dialog.replaceWith(f.nativeElement);
+        }
+      },
+    );
+    it(
+      'keeps the keyboard down on wide touch screens for ' + (custom || 'ordinary') + ' lists',
+      () => {
+        touch.set(true);
+        const { btn } = dropdown(custom);
+        const focused = jasmine.createSpy();
+        document.addEventListener('focusin', focused);
+        try {
+          btn.click();
+          expect(find()).toBeTruthy();
+          expect(focused.calls.allArgs().some(([e]) => e.target === find())).toBeFalse();
+          expect(document.activeElement).not.toBe(find());
+        } finally {
+          document.removeEventListener('focusin', focused);
+        }
+      },
+    );
+  }
+
+  it('takes Tab to the empty action and returns focus after activating it', () => {
+    const { c, btn } = dropdown();
+    c.options = [];
+    c.emptyAction = 'Add';
+    const act = jasmine.createSpy();
+    c.action.subscribe(act);
+    btn.click();
+    const add = document.querySelector<HTMLButtonElement>(
+      '.asm-menu:not([data-leaving]) .app-menu-empty button',
+    )!;
+    btn.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(add);
+    expect(c.open).toBeTrue();
+    add.click();
+    expect(act).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('respects a paused location picker and the live media query on resize', () => {
+    const { f, c, btn } = dropdown('Location');
+    btn.click();
+    c.suspended = true;
+    c.onResize();
+    expect(c.open).toBeTrue();
+    c.suspended = false;
+    c.dismiss();
+    f.detectChanges();
+    sheetHistory();
+    btn.click();
+    const media = spyOn(window, 'matchMedia').and.returnValue({ matches: true } as MediaQueryList);
+    phone.set(false);
+    c.onResize();
+    expect(c.open).toBeTrue();
+    expect(media).toHaveBeenCalledWith(PHONE_QUERY);
+    phone.set(true);
+    media.and.returnValue({ matches: false } as MediaQueryList);
+    c.onResize();
+    expect(c.open).toBeFalse();
+  });
+
+  it('moves from Close to Find on the first arrow and removes the viewport hooks on destroy', () => {
+    const back = sheetHistory();
+    const remove = spyOn(window.visualViewport!, 'removeEventListener').and.callThrough();
+    const { f, btn } = dropdown();
+    btn.click();
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(find());
+    f.destroy();
+    expect(back).toHaveBeenCalledTimes(1);
+    for (const event of ['resize', 'scroll'])
+      expect(remove).toHaveBeenCalledWith(event, jasmine.any(Function));
+  });
+
+  it('lets a Router host navigate only after Back has left the sheet', fakeAsync(() => {
+    const back = sheetHistory();
+    const router = TestBed.inject(Router);
+    const { c, btn } = dropdown();
+    const values: string[] = [];
+    c.valueChange.subscribe((v) => {
+      values.push(v);
+      void router.navigateByUrl('/chosen');
+    });
+    btn.click();
+    (options()[2] as HTMLElement).click();
+    tick(0);
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(router.url).toBe('/');
+    expect(values).toEqual([]);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    tick(1000);
+    expect(router.url).toBe('/chosen');
+    expect(values).toEqual(['2']);
+  }));
+
+  it('delivers once after 500ms when Back has no popstate', fakeAsync(() => {
+    sheetHistory();
+    const { c, btn } = dropdown();
+    const change = jasmine.createSpy();
+    c.valueChange.subscribe(change);
+    btn.click();
+    (options()[1] as HTMLElement).click();
+    tick(499);
+    expect(change).not.toHaveBeenCalled();
+    tick(1);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(change).toHaveBeenCalledOnceWith('1');
+  }));
+
   it('finds substrings above ten choices, resets on reopen and returns the chosen value and focus', () => {
     const f = TestBed.createComponent(SelectMenuComponent);
     const c = f.componentInstance;
@@ -878,7 +1350,7 @@ describe('Shared dropdown', () => {
     expect(c.open).toBeFalse();
   });
   it('opens a named phone dialog without focusing the keyboard and returns from Close', () => {
-    phone.set(true);
+    sheetHistory();
     const f = TestBed.createComponent(SelectMenuComponent);
     f.componentInstance.options = new FormHostComponent().options;
     f.componentInstance.ariaLabel = 'Set';

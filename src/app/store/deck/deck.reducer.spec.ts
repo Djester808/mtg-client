@@ -1,4 +1,5 @@
-import { deckReducer, DeckState } from './deck.reducer';
+import { selectActiveDeck } from './deck.selectors';
+import { buildTarget, changeCopy, deckReducer, DeckState, withBuildSteps } from './deck.reducer';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
@@ -437,5 +438,90 @@ describe('deck delayed mutation isolation', () => {
       DeckActions.addCardSuccess({ deckId: 'another', card: makeDeckCard() }),
     );
     expect(next).toBe(state);
+  });
+});
+
+describe('Build pending copies', () => {
+  const card = makeDeckCard({ board: 'side', quantity: 1, quantityEtched: 0 });
+  const deckId = 'deck-1';
+  const start = { ...initialState(), activeDeck: makeDeckDetail() };
+  const press = (s: DeckState, delta: 1 | -1 = 1, row = card) =>
+    deckReducer(s, DeckActions.buildStep({ deckId, delta, row }));
+  const settle = (s: DeckState, saved: CollectionCardDto | null, error?: string) =>
+    deckReducer(s, DeckActions.buildSettled({ deckId, card: saved, error }));
+  const cards = (s: DeckState) => selectActiveDeck.projector(s)!.cards;
+  it('projects three immediate presses, replacing only the failed delta after earlier replies', () => {
+    let s = press(press(press(start)));
+    expect(cards(s)).toEqual([{ ...card, quantity: 3 }]);
+    s = settle(s, { ...card, id: 'server' });
+    expect(cards(s)).toEqual([{ ...card, id: 'server', quantity: 3 }]);
+    s = settle(s, null, 'offline');
+    expect(cards(s)).toEqual([{ ...card, id: 'server', quantity: 2 }]);
+    s = settle(s, { ...card, id: 'server', quantity: 2 });
+    expect(cards(s)).toEqual(s.activeDeck!.cards);
+  });
+  it('removes the last etched copy only from Side and restores it on failure', () => {
+    const etched = { ...card, quantity: 0, quantityEtched: 1 };
+    const main = { ...card, board: 'main', id: 'm' };
+    const s = press(
+      { ...start, activeDeck: makeDeckDetail({ cards: [main, etched] }) },
+      -1,
+      etched,
+    );
+    expect(cards(s)).toEqual([main]);
+    expect(cards(settle(s, null, 'offline'))).toEqual([main, etched]);
+  });
+  it('rebases a queued minus on the returned id and foil count', () => {
+    const foil = { ...card, quantity: 0, quantityFoil: 2 };
+    const s = press({ ...start, activeDeck: makeDeckDetail({ cards: [foil] }) }, -1, foil);
+    expect(cards(s)).toEqual([{ ...foil, quantityFoil: 1 }]);
+    expect(cards(settle(s, { ...foil, quantityFoil: 1 }))).toEqual([{ ...foil, quantityFoil: 1 }]);
+  });
+  it('follows a row by id first, then by oracle, printing, board and language together', () => {
+    const wanted = { ...card, id: 'saved', board: undefined, language: undefined };
+    const others = [
+      { ...wanted, id: 'oracle', oracleId: 'other' },
+      { ...wanted, id: 'board', board: 'maybe' },
+      { ...wanted, id: 'printing', scryfallId: 'other' },
+      { ...wanted, id: 'language', language: 'fr' },
+    ];
+    const pending = { ...wanted, id: 'pending', board: 'main', language: 'en' };
+    expect(buildTarget([...others, wanted], pending)).toBe(wanted);
+    const spelled = { ...wanted, board: 'main', language: 'en' };
+    expect(buildTarget([...others, spelled], { ...wanted, id: 'pending' })).toBe(spelled);
+    expect(buildTarget(others, pending)).toBeUndefined();
+    const byId = { ...wanted, scryfallId: 'reprinted' };
+    expect(buildTarget([wanted, { ...byId, id: 'pending' }], pending)!.id).toBe('pending');
+  });
+
+  it('adds to the plain count and takes it first', () => {
+    const mixed = { ...card, quantity: 0, quantityFoil: 1 };
+    expect(changeCopy(mixed, 1)).toEqual({ ...mixed, quantity: 1 });
+    const plain = { ...mixed, quantity: 2 };
+    expect(changeCopy(plain, -1)).toEqual({ ...plain, quantity: 1 });
+  });
+
+  it('shows a new card at once, ignores a minus on an absent one and other decks', () => {
+    const empty = { ...initialState(), activeDeck: makeDeckDetail({ cards: [] }) };
+    expect(cards(press(empty)).map((c) => c.quantity)).toEqual([1]);
+    expect(cards(press(empty, -1))).toEqual([]);
+    const other = deckReducer(
+      empty,
+      DeckActions.buildStep({ deckId: 'other', delta: 1, row: card }),
+    );
+    expect(withBuildSteps(other)!.cards).toEqual([]);
+  });
+
+  it('ignores a reply that is not the head of the queue, and settles with no deck open', () => {
+    expect(settle(start, card)).toBe(start);
+    const queued = press(start);
+    const foreign = deckReducer(
+      queued,
+      DeckActions.buildSettled({ deckId: 'other', card, error: undefined }),
+    );
+    expect(foreign).toBe(queued);
+    const closed = settle({ ...queued, activeDeck: null }, card);
+    expect(closed.buildSteps).toEqual([]);
+    expect(closed.activeDeck).toBeNull();
   });
 });

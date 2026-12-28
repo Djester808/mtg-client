@@ -108,7 +108,10 @@ for (const host of ['deck', 'collection']) {
         .getByRole('button', { name: 'Build' })
         .click();
     }
-    const name = page.locator('app-card-side-list .row-name').first();
+    if (swap) await page.getByRole('tab', { name: /Deck \(/ }).click();
+    const name = page
+      .locator(swap ? '.deck-list .row-name' : 'app-card-side-list .row-name')
+      .first();
     await name.waitFor({ timeout: 4000 });
     const printed = page.locator('app-card-side-list .row-name').filter({ hasText: 'Fashionable' });
     if (!swap) {

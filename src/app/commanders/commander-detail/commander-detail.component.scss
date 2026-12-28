@@ -15,8 +15,7 @@
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
-.cd-loading,
-.cd-error {
+.cd-loading {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -24,9 +23,6 @@
   padding: 120px 0;
   color: var(--text-dim);
   font-size: 0.875rem;
-}
-.cd-error {
-  color: var(--danger-text);
 }
 
 // ── Hero ────────────────────────────────────────────────────────────────────
@@ -378,18 +374,6 @@
   padding: 32px 0;
   color: var(--text-dim);
   font-size: 0.875rem;
-}
-
-.suggest-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 24px 0;
-  color: var(--text-dim);
-  font-size: 0.83rem;
-  i {
-    color: var(--danger-text);
-  }
 }
 
 .suggest-sections {

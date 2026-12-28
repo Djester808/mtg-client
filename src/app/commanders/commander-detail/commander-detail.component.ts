@@ -6,8 +6,9 @@ import {
   OnInit,
   OnDestroy,
 } from '@angular/core';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CommonModule } from '@angular/common';
-import { RouterModule, ActivatedRoute } from '@angular/router';
+import { Router, RouterModule, ActivatedRoute } from '@angular/router';
 import { Subscription, Subject, takeUntil } from 'rxjs';
 import { CommandersApiService } from '../../services/commanders-api.service';
 import { CommanderProfile, CommanderCardEntry, CommanderDeck } from '../../models/commander.models';
@@ -44,6 +45,7 @@ interface SuggestionSection {
   selector: 'app-commander-detail',
   standalone: true,
   imports: [
+    LoadErrorComponent,
     CommonModule,
     TabKeysDirective,
     RouterModule,
@@ -67,7 +69,10 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
   cardsLoading = true;
   decksLoading = true;
   suggestionsLoading = false;
-  error: string | null = null;
+  profileFailure: 'missing' | 'failed' | null = null;
+  cardsFailed = false;
+  decksFailed = false;
+  suggestionsFailed = false;
 
   activeTab: TypeTab = 'all';
   sortMode: SortMode = 'inclusion';
@@ -114,6 +119,7 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
     private api: CommandersApiService,
     private printings: PrintingsService,
     private cdr: ChangeDetectorRef,
+    private router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -122,7 +128,9 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
       if (id && id !== this.oracleId) {
         this.oracleId = id;
         this.reset();
-        this.load();
+        this.loadProfile();
+        this.loadCards();
+        this.loadDecks();
       }
     });
   }
@@ -147,7 +155,8 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
     this.decksLoading = true;
     this.suggestionsLoading = false;
     this.showSuggestions = false;
-    this.error = null;
+    this.profileFailure = null;
+    this.cardsFailed = this.decksFailed = this.suggestionsFailed = false;
     this.activeTab = 'all';
     this.sortMode = 'inclusion';
     this.deckSort = 'newest';
@@ -155,23 +164,35 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
     this.deckSearch = '';
   }
 
-  private load(): void {
+  recoverProfile(): void {
+    if (this.profileFailure === 'missing') void this.router.navigate(['/community/commanders']);
+    else this.loadProfile();
+  }
+
+  private loadProfile(): void {
+    this.loading = true;
+    this.cdr.markForCheck();
     this.api
       .getCommanderProfile(this.oracleId)
       .pipe(takeUntil(this.cancelRequests$))
       .subscribe({
         next: (p) => {
+          this.profileFailure = null;
           this.profile = p;
           this.loading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
-          this.error = 'Commander not found.';
+        error: (err) => {
+          this.profileFailure = err.status === 404 ? 'missing' : 'failed';
           this.loading = false;
           this.cdr.markForCheck();
         },
       });
+  }
 
+  loadCards(): void {
+    this.cardsLoading = true;
+    this.cdr.markForCheck();
     this.api
       .getCommanderCards(this.oracleId)
       .pipe(takeUntil(this.cancelRequests$))
@@ -179,25 +200,33 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
         next: (c) => {
           this.cards = c.cards;
           this.totalDecks = c.totalDecks;
+          this.cardsFailed = false;
           this.cardsLoading = false;
           this.cdr.markForCheck();
         },
         error: () => {
+          this.cardsFailed = true;
           this.cardsLoading = false;
           this.cdr.markForCheck();
         },
       });
+  }
 
+  loadDecks(): void {
+    this.decksLoading = true;
+    this.cdr.markForCheck();
     this.api
       .getCommanderDecks(this.oracleId)
       .pipe(takeUntil(this.cancelRequests$))
       .subscribe({
         next: (d) => {
           this.decks = d;
+          this.decksFailed = false;
           this.decksLoading = false;
           this.cdr.markForCheck();
         },
         error: () => {
+          this.decksFailed = true;
           this.decksLoading = false;
           this.cdr.markForCheck();
         },
@@ -215,11 +244,13 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.cancelRequests$))
       .subscribe({
         next: (s) => {
+          this.suggestionsFailed = false;
           this.suggestions = s;
           this.suggestionsLoading = false;
           this.cdr.markForCheck();
         },
         error: () => {
+          this.suggestionsFailed = true;
           this.suggestionsLoading = false;
           this.cdr.markForCheck();
         },

@@ -1,5 +1,5 @@
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
-import { BreakpointsService } from '../../shared/breakpoints.service';
+import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { enterLayer } from '../../shared/layer-motion';
 import {
@@ -14,22 +14,15 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   OnDestroy,
+  NgZone,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
-import { safeAreaBox } from '../../shared/shell-metrics';
+import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
+import type { SelectMenuOption } from '../../models/select-menu-option';
 
-export interface SelectMenuOption {
-  value: string;
-  label: string;
-  title?: string;
-  detail?: number | string;
-  /** Set code to draw a set symbol beside the label (printing/set pickers). */
-  iconCode?: string | null;
-  /** A shorter label for the closed button, when the menu's label carries more than fits. */
-  buttonLabel?: string;
-}
+export type { SelectMenuOption };
 
 /**
  * Drop-in replacement for a native <select>: same contract (options, value, change),
@@ -77,9 +70,13 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     if (!hidden) this.movedMenu.querySelector('input')?.focus({ preventScroll: true });
   }
   @Output() searched = new EventEmitter<string>();
+  @Output() suspendedBack = new EventEmitter<void>();
   @Output() dismissed = new EventEmitter<void>();
   @Output() action = new EventEmitter<void>();
   readonly phone = inject(BreakpointsService).isPhone;
+  readonly touch = inject(BreakpointsService).isTouch;
+  private readonly zone = inject(NgZone);
+  keyboardInset = 0;
   sheet = false;
   keys = false;
   query = '';
@@ -92,7 +89,9 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
       this.filtered = {
         options: this.options,
         query: this.query,
-        rows: this.options.filter((o) => o.label.toLowerCase().includes(q)),
+        rows: this.options.filter(
+          (o) => o.label.toLowerCase().includes(q) || o.title?.toLowerCase().includes(q),
+        ),
       };
     }
     return this.filtered.rows;
@@ -140,12 +139,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   @Output() opened = new EventEmitter<void>();
 
   open = false;
+  private openingWidth = 0;
   private openedAt!: DOMRect;
-  menuX = 0;
-  menuY = 0;
-  menuW = 0;
-  /** From the menu's left edge to the safe area's right edge, as `placeMenu` gives it. */
-  menuMaxW = 0;
   private observer?: ResizeObserver;
   /** Keyboard-highlighted option index while the menu is open. */
   activeIdx = -1;
@@ -156,11 +151,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   private typed = '';
   private typedAt = 0;
 
-  /**
-   * The single open menu app-wide. Button clicks stop propagation (they must not
-   * trigger row-level click handlers underneath), which also means other instances'
-   * document-click closers never fire — so opening one closes the previous explicitly.
-   */
+  /** Keyboard opens and programmatic opens also replace the previous menu. */
   private static openInstance: SelectMenuComponent | null = null;
 
   constructor(
@@ -183,9 +174,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     SelectMenuComponent.openInstance?.closeAndRefresh();
     const btn = this.host.nativeElement.querySelector('.asm-btn');
     if (!btn) return;
-    const r = btn.getBoundingClientRect();
-    this.openedAt = r;
-    this.menuW = r.width;
+    this.openingWidth = window.innerWidth;
+    this.openedAt = btn.getBoundingClientRect();
     this.sheet = this.phone();
     this.keys = false;
     this.query = '';
@@ -202,15 +192,19 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     if (menu) {
       if (this.sheet) {
         // Keep Android Back on this sheet without changing the Angular route.
-        history.pushState({ ...history.state, dropdown: this.id }, '');
-        this.leave = enterLayer(menu.querySelector('section')!, 'sheet');
+        this.pushSheetEntry();
+        const panel = menu.querySelector('section')!;
+        if (panel.querySelector('input'))
+          panel.style.setProperty('--opening-height', panel.offsetHeight + 'px');
+        window.visualViewport?.addEventListener('resize', this.viewportChanged);
+        window.visualViewport?.addEventListener('scroll', this.viewportChanged);
+        this.viewportChanged();
+        this.leave = enterLayer(panel, 'sheet');
         menu.querySelector('button')?.focus({ preventScroll: true });
       } else {
-        this.place();
-        this.observer = new ResizeObserver(() => this.place());
-        this.observer.observe(menu.querySelector('section')!);
+        this.place(menu);
         this.leave = enterLayer(menu, 'menu');
-        menu.querySelector('input')?.focus({ preventScroll: true });
+        if (!this.touch()) menu.querySelector('input')?.focus({ preventScroll: true });
       }
       this.highlight(this.activeIdx);
     }
@@ -218,6 +212,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     // Capture-phase: inner containers (scrolling lists) don't bubble scroll to window,
     // and a fixed-position menu strands wherever it was measured — close instead.
     document.addEventListener('scroll', this.closeOnScroll, true);
+    document.addEventListener('click', this.onDocClick, true);
     this.opened.emit();
   }
 
@@ -228,36 +223,78 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
    * the viewport, whose edge on a notched phone is under the glass, a rounded corner or the
    * home indicator.
    */
-  private place(): void {
-    const menu = this.movedMenu;
-    if (!menu) return;
+  private place(menu: HTMLElement): void {
+    // It runs again after a window resize, so drop the last placement before measuring.
+    this.observer?.disconnect();
+    Object.assign(menu.style, { top: '', bottom: 'auto', maxHeight: '', transformOrigin: '' });
     const safe = safeAreaBox(document);
-    menu.style.maxWidth = safe.right - safe.left - 16 + 'px';
-    menu.style.minWidth = Math.min(this.menuW, safe.right - safe.left - 16) + 'px';
-    const at = placeMenu(
-      this.openedAt,
-      { width: menu.offsetWidth, height: menu.offsetHeight },
-      safe,
-      { gap: 6 },
-    );
-    menu.style.transformOrigin = at.bottom === null ? 'top center' : 'bottom center';
-    this.menuX = at.left;
-    this.menuY = at.top;
-    this.menuMaxW = at.maxWidth;
+    // A dialog owns its lifted list. Only body-level lists below the fixed bar lose that space.
+    const bar = menu.parentElement === document.body && document.querySelector('.top-bar');
+    if (bar && Number(getComputedStyle(menu).zIndex) < Number(getComputedStyle(bar).zIndex))
+      safe.top = Math.max(safe.top, navBarBottom(document));
+    const limit = safe.right - safe.left - 16;
+    menu.style.maxWidth = limit + 'px';
+    menu.style.minWidth = Math.min(this.openedAt.width, limit) + 'px';
+    let height = menu.offsetHeight;
+    if (this.customFind || !this.rows.length) {
+      // Allow for the full scroll area, Find, its two 4px margins and the 10px list frame.
+      const list = getComputedStyle(menu.querySelector('.choices')!);
+      const full = parseFloat(list.maxHeight) + parseFloat(list.getPropertyValue('--ctl-h')) + 18;
+      height = Math.max(height, full);
+    }
+    const position = () => {
+      // Keep the width reached when async rows arrive, even after filtering.
+      menu.style.minWidth = getComputedStyle(menu).width;
+      const size = { width: menu.offsetWidth, height };
+      return placeMenu(this.openedAt, size, safe, { gap: 6 });
+    };
+    const at = position();
     menu.style.left = at.left + 'px';
-    menu.style.top = at.top + 'px';
-    menu.style.maxHeight = at.maxHeight + 'px';
+    // A bottom-pinned list can grow as asynchronous options arrive.
+    menu.style.maxHeight = (at.bottom === null ? at.maxHeight : at.bottom - safe.top - 8) + 'px';
+    if (at.bottom === null) menu.style.top = at.top + 'px';
+    else {
+      menu.style.top = 'auto';
+      menu.style.bottom = document.documentElement.clientHeight - at.bottom + 'px';
+      menu.style.transformOrigin = 'bottom center';
+    }
+    // Async choices may widen the list. Adjust only its horizontal position.
+    this.observer = new ResizeObserver(() => {
+      menu.style.left = position().left + 'px';
+    });
+    this.observer.observe(menu);
   }
+
+  private viewportChanged = () => {
+    const viewport = window.visualViewport;
+    const inset = viewport
+      ? Math.max(0, innerHeight - viewport.height * viewport.scale - viewport.offsetTop)
+      : 0;
+    if (inset !== this.keyboardInset)
+      this.zone.run(() => {
+        this.keyboardInset = inset;
+        this.cdr.markForCheck();
+      });
+  };
 
   dismiss() {
     if (!this.open) return;
     this.closeAndRefresh();
-    this.focusTrigger();
+    this.host.nativeElement.querySelector<HTMLElement>('.asm-btn')?.focus({ preventScroll: true });
+  }
+
+  private pushSheetEntry() {
+    history.pushState({ ...history.state, dropdown: this.id }, '');
   }
 
   @HostListener('window:popstate')
   back() {
-    if (this.open && this.sheet && !this.paused) this.dismiss();
+    if (!this.open || !this.sheet) return;
+    if (this.paused) {
+      // Back consumed the sheet's entry while its child was on top. Keep the sheet for the next Back.
+      this.pushSheetEntry();
+      this.suspendedBack.emit();
+    } else this.dismiss();
   }
 
   pick(o: SelectMenuOption, e: Event): void {
@@ -267,22 +304,41 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
 
   /** Closes on a choice and hands focus back to the trigger, as a native <select> does. */
   private choose(o: SelectMenuOption): void {
-    if (this.customFind) {
+    if (this.customFind) return this.valueChange.emit(o.value);
+    if (o.value === this.value) return this.dismiss();
+    this.dismissThen(() => {
+      // ngModel does not call writeValue for a change that originated here.
+      if (this.changed) {
+        this.value = o.value;
+        this.changed(o.value);
+        this.cdr.markForCheck();
+      }
       this.valueChange.emit(o.value);
-      return;
-    }
-    const different = o.value !== this.value;
-    // ngModel does not call writeValue for a change that originated here.
-    if (different && this.changed) {
-      this.value = o.value;
-      this.changed(o.value);
-    }
-    this.dismiss();
-    if (different) this.valueChange.emit(o.value);
+    });
   }
 
-  private focusTrigger(): void {
-    this.host.nativeElement.querySelector<HTMLElement>('.asm-btn')?.focus({ preventScroll: true });
+  runEmptyAction() {
+    this.dismissThen(() => this.action.emit());
+  }
+
+  private dismissThen(commit: () => void) {
+    if (this.ownsEntry()) {
+      // A host may navigate on change. Let Back and Angular's queued popstate
+      // navigation finish first. Some webviews never dispatch the event.
+      const popped = () => {
+        clearTimeout(fallback);
+        setTimeout(commit);
+      };
+      const fallback = setTimeout(() => {
+        window.removeEventListener('popstate', popped);
+        commit();
+      }, 500);
+      window.addEventListener('popstate', popped, { once: true });
+      this.dismiss();
+    } else {
+      this.dismiss();
+      commit();
+    }
   }
 
   /** The lifted menu node and the slot to put it back into. */
@@ -297,7 +353,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     // On <body> the menu leaves its opener's stacking context, so a picker inside a modal
     // (the CSV import sheet, at 1450) opened its menu *under* the modal. It takes the layer
     // of the highest layered ancestor instead, one above it. It only ever rises: on the page
-    // the global .app-menu layer ($z-drawer in styles/_layers.scss) still applies, read from
+    // the shared .asm-menu layer ($z-drawer in styles/_layers.scss) still applies, read from
     // the stylesheet so the two cannot drift apart.
     const layer = SelectMenuComponent.layerOf(this.host.nativeElement);
     // The *ngIf'd menu is new on every open, so it carries no inline layer from a last one.
@@ -339,18 +395,29 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.menuHome = null;
   }
 
-  private close(): void {
+  private ownsEntry() {
+    return this.sheet && history.state?.dropdown === this.id;
+  }
+
+  private releaseMenu() {
     this.leave?.();
     this.leave = undefined;
     this.observer?.disconnect();
-    if (this.sheet && history.state?.dropdown === this.id) history.back();
+    window.visualViewport?.removeEventListener('resize', this.viewportChanged);
+    window.visualViewport?.removeEventListener('scroll', this.viewportChanged);
+    document.removeEventListener('scroll', this.closeOnScroll, true);
+    document.removeEventListener('click', this.onDocClick, true);
+    if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
+    if (this.ownsEntry()) history.back();
+  }
+
+  private close(): void {
+    this.releaseMenu();
     this.restoreMenu();
     this.typed = '';
     this.open = false;
     this.touched();
     this.dismissed.emit();
-    if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
-    document.removeEventListener('scroll', this.closeOnScroll, true);
   }
 
   private closeAndRefresh(): void {
@@ -377,13 +444,9 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   };
 
   ngOnDestroy(): void {
-    // Otherwise a menu open at teardown is stranded on <body> forever.
-    this.leave?.();
-    this.observer?.disconnect();
+    if (this.open) this.releaseMenu();
     this.movedMenu?.remove();
     this.movedMenu = null;
-    if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
-    document.removeEventListener('scroll', this.closeOnScroll, true);
   }
 
   /** True for the button and for the menu, wherever the menu is currently parented. */
@@ -392,12 +455,15 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     return this.host.nativeElement.contains(n) || !!this.movedMenu?.contains(n);
   }
 
-  @HostListener('document:click', ['$event'])
-  onDocClick(e: MouseEvent): void {
-    if (this.open && !this.sheet && !this.paused && !this.ownsNode(e.target as Node)) {
-      this.closeAndRefresh();
-    }
-  }
+  private onDocClick = (e: MouseEvent) => {
+    if (this.sheet || this.paused || this.ownsNode(e.target as Node)) return;
+    // Spend a click on the containing dialog's backdrop on this layer alone.
+    const dialog = this.host.nativeElement.closest('[aria-modal="true"]');
+    if (!dialog || dialog.contains(e.target as Node)) return this.closeAndRefresh();
+    e.preventDefault();
+    e.stopPropagation();
+    this.dismiss();
+  };
 
   /**
    * True while any select menu is open. A dialog that closes on Escape asks this first: the
@@ -412,13 +478,25 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   onEscape(e: Event): void {
     if (!this.open || this.paused) return;
     e.preventDefault();
-    this.closeAndRefresh();
-    this.focusTrigger();
+    this.dismiss();
   }
 
   @HostListener('window:resize')
   onResize(): void {
-    if (this.open && (!this.sheet || !this.phone())) this.dismiss();
+    if (!this.open || this.paused) return;
+    if (this.sheet && window.matchMedia(PHONE_QUERY).matches) return;
+    const sameWidth = window.innerWidth === this.openingWidth;
+    const finding = this.movedMenu?.querySelector('input') === document.activeElement;
+    if (!this.sheet && this.touch() && sameWidth && finding) {
+      // A popover host moves itself for the new height, so measure after this frame.
+      setTimeout(() => {
+        if (!this.movedMenu) return;
+        this.openedAt = this.host.nativeElement.querySelector('.asm-btn')!.getBoundingClientRect();
+        this.place(this.movedMenu);
+      });
+      return;
+    }
+    this.dismiss();
   }
 
   /**
@@ -450,7 +528,13 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   private onOpenKey(e: KeyboardEvent) {
     if (e.key === 'Tab') {
       this.keys = false;
-      if (!this.sheet && !this.customFind) this.dismiss();
+      if (!this.sheet && !this.customFind) {
+        const action = this.movedMenu?.querySelector<HTMLButtonElement>('.app-menu-empty button');
+        if (action && !e.shiftKey && e.target !== action) {
+          e.preventDefault();
+          action.focus({ preventScroll: true });
+        } else this.dismiss();
+      }
       return;
     }
     if (
@@ -475,6 +559,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     const last = this.rows.length - 1;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
+      if (this.sheet) this.movedMenu?.querySelector('input')?.focus({ preventScroll: true });
       const step = e.key === 'ArrowDown' ? 1 : -1;
       const next = this.activeIdx + step;
       this.highlight(
@@ -489,12 +574,19 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
       this.highlight(e.key === 'Home' ? 0 : last);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const o = this.rows[this.activeIdx];
-      if (o) this.choose(o);
+      this.chooseHighlighted();
     } else if (/^\S$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       this.keys = true;
       this.typeAhead(e);
     }
+  }
+
+  private chooseHighlighted(): void {
+    // A custom picker can offer Create as its only row. That needs an explicit choice.
+    const row =
+      this.rows[this.activeIdx] ??
+      (!this.customFind && this.rows.length === 1 ? this.rows[0] : undefined);
+    if (row) this.choose(row);
   }
 
   private highlight(i: number): void {

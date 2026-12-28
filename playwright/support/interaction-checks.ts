@@ -129,6 +129,8 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
     if (!el.matches(topLayer)) {
       for (let a = el.parentElement; a; a = a.parentElement) {
         const s = getComputedStyle(a);
+        // `display: contents` draws no box: its rect is empty and it clips nothing.
+        if (s.display === 'contents') continue;
         if (fixed && s.transform === 'none' && s.filter === 'none') continue;
         const b = a.getBoundingClientRect();
         if (/auto|scroll/.test(s.overflowY)) scrollableY = true;
@@ -288,6 +290,11 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
       // of the same toggle. Compare against the one the reader sees there.
       if (button.matches('.build-toggle') && (!button.isConnected || !visible(button)))
         button = all(document.body, '.build-toggle').find(visible) ?? button;
+      // Deck Build takes over the screen and is closed from inside itself, so its
+      // toggle has no open look to compare (MtgEngine#853).
+      const deckBuild =
+        button.matches('.build-toggle') && !!document.querySelector('app-deck-build');
+      if (deckBuild && !visible(button)) return { scrollbar, cut, samestate, opened };
       if (!button.isConnected || !visible(button)) {
         samestate.push(`${key}\ttrigger disappeared before comparing paint`);
       } else {

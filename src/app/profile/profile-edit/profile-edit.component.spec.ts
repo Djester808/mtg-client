@@ -251,9 +251,19 @@ describe('ProfileEditComponent', () => {
     // The shared load-error state, not a hand-drawn copy of it.
     const panel = (fixture.nativeElement as HTMLElement).querySelector('app-load-error');
     expect(panel).not.toBeNull();
-    expect(panel!.querySelector('.empty-title')!.textContent!.trim()).toBe('Profile unavailable');
+    expect(panel!.querySelector('.empty-title')!.textContent!.trim()).toBe(
+      "Your profile didn't load",
+    );
     expect(panel!.querySelector('.empty-sub')!.textContent!.trim()).toBe('Please sign in again');
-    panel!.querySelector<HTMLButtonElement>('button')!.click();
+    const retry = panel!.querySelector<HTMLButtonElement>('button')!;
+    retry.focus();
+    retry.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(retry);
+    http.expectOne('/api/profile/me').flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(retry);
+    retry.click();
     http.expectOne('/api/profile/me').flush(makeMe());
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('app-load-error')).toBeNull();

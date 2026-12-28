@@ -129,8 +129,8 @@
   min-width: 0;
 
   input {
-    min-height: $tap-min;
-    padding: 10px 12px;
+    min-height: var(--ctl-h);
+    padding: 0 12px;
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
     background: var(--bg-raised);
@@ -141,11 +141,10 @@
   }
 }
 
-// Both pickers (the source, a row's printing) are the app's select menu. Its button stretches
-// to its host, so the host carries the tap floor.
+// The source and printing pickers share the same tap floor.
 app-select-menu {
   min-width: 0;
-  min-height: $tap-min;
+  min-height: var(--ctl-h);
 }
 
 // A step's status line takes focus when the step changes (see focusStep). It is not a
@@ -236,7 +235,8 @@ app-select-menu {
   min-width: 0;
 
   app-select-menu {
-    flex: 1;
+    flex: 0 1 auto;
+    max-width: var(--asm-button-max);
   }
 }
 

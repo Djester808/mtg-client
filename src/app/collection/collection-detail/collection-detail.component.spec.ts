@@ -3565,29 +3565,7 @@ describe('CollectionDetailComponent — one control system', () => {
     expect(bg('.select-link')).toBe('rgb(27, 27, 31)');
   });
 
-  it('sets View, Select and the header tools in the Group By select type, in sentence case', () => {
-    const type = (el: HTMLElement): string[] => {
-      const s = getComputedStyle(el);
-      return [s.fontFamily, s.fontSize, s.fontWeight, s.textTransform, s.letterSpacing];
-    };
-    const select = type(
-      fixture.nativeElement.querySelector('app-select-menu.ctl-select-menu .asm-btn'),
-    );
-    expect(select[3]).toBe('none');
-    const matched = [
-      ...fixture.nativeElement.querySelectorAll('.view-trigger, .collection-select'),
-      ...fixture.nativeElement.querySelectorAll('app-collection-tools button'),
-      fixture.nativeElement.querySelector('.scan-btn-header'),
-    ] as HTMLElement[];
-    expect(matched.length).toBeGreaterThan(5);
-    for (const el of matched) {
-      expect(type(el))
-        .withContext(el.textContent?.trim() || el.className)
-        .toEqual(select);
-    }
-  });
-
-  it('keeps the standard filter controls on --ctl-h as the token changes', () => {
+  it('puts every control in the filter panel on --ctl-h, and follows the token', () => {
     const all = (sel: string): HTMLElement[] =>
       Array.from(fixture.nativeElement.querySelectorAll(sel) as NodeListOf<HTMLElement>);
     // [selector, the property that carries the height, the minimum count rendered]
@@ -3618,7 +3596,7 @@ describe('CollectionDetailComponent — one control system', () => {
   // Karma's pointer differs from machine to machine (CI's headless Chrome reports no hover), so
   // each kind is set on a copy of the page (setPointer). A text field takes 16 px on touch.
   for (const pointer of ['mouse', 'touch'] as const) {
-    it(`sets the panel chips, the Set select and the owned-copy fields in the control type, ${pointer}`, async () => {
+    it(`sets View, Select, header tools, chips and fields in the control type, ${pointer}`, async () => {
       const f = await styledFrame(1280, 900);
       try {
         setPointer(f, pointer);
@@ -3640,6 +3618,32 @@ describe('CollectionDetailComponent — one control system', () => {
             '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
           ),
         );
+        const tools = f.doc.querySelectorAll(
+          '.view-trigger, .collection-select, app-collection-tools button, .scan-btn-header',
+        );
+        expect(tools.length).toBeGreaterThan(5);
+        const group = f.win.getComputedStyle(
+          f.doc.querySelector('app-select-menu.ctl-select-menu .asm-btn')!,
+        );
+        expect(group.textTransform).toBe('none');
+        for (const tool of Array.from(tools)) {
+          const style = f.win.getComputedStyle(tool);
+          expect([
+            style.fontFamily,
+            style.fontSize,
+            style.fontWeight,
+            style.textTransform,
+            style.letterSpacing,
+          ])
+            .withContext(tool.textContent?.trim() || tool.className)
+            .toEqual([
+              group.fontFamily,
+              '13px',
+              group.fontWeight,
+              group.textTransform,
+              group.letterSpacing,
+            ]);
+        }
         // Ten types, eight costs, three finishes, five conditions, trigger and four menus.
         expect(els.length).toBe(31);
         for (const el of els) {

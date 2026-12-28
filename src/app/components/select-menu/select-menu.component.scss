@@ -5,6 +5,7 @@
 @use '../../../styles/layers';
 
 :host {
+  --asm-button-max: 240px;
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
@@ -17,11 +18,12 @@
   align-items: center;
   gap: var(--asm-gap, 8px);
   width: fit-content;
-  max-width: min(240px, 100%);
+  max-width: min(var(--asm-button-max), 100%);
   min-width: 0;
   height: auto;
   min-height: var(--ctl-h);
-  padding-block: 4px;
+  // Two 20px lines plus the border fit the 44px touch control alongside other actions.
+  padding-block: 1px;
   padding-inline: var(--asm-pad-x, var(--ctl-pad-x));
   text-transform: none;
   letter-spacing: normal;
@@ -31,10 +33,14 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
+  // A failed symbol leaves an empty host. Keep it out of the button's flex gap.
+  app-set-icon:empty {
+    display: none;
+  }
   .asm-label {
-    min-width: 0;
+    min-width: var(--asm-label-min-width, 0);
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: var(--asm-label-wrap, anywhere);
     text-align: start;
   }
   .asm-prefix {
@@ -45,19 +51,8 @@
     color: var(--text-dim);
   }
 }
-// A button that names its choice keeps the name whole: a long value takes its own line.
-:host button.asm-btn[aria-expanded]:has(.asm-prefix) {
-  position: relative;
-  flex-wrap: wrap;
-  row-gap: 0;
-  padding-right: calc(1em + 18px);
-  .asm-label {
-    flex: 1 1 auto;
-  }
-  .asm-chev {
-    position: absolute;
-    right: 10px;
-  }
+:host-context([data-large-text]) button.asm-btn[aria-expanded] {
+  padding-block: 4px;
 }
 .asm-chev {
   flex: none;
@@ -149,6 +144,10 @@ small {
     overflow: auto;
     overscroll-behavior: contain;
     max-height: calc(8 * var(--ctl-h));
+    // The active choice wears the ring; a second one around the list says nothing more.
+    &:focus-visible:has(.is-key-active) {
+      outline: none;
+    }
   }
   .app-menu-item {
     @include ctl-option;
@@ -166,9 +165,16 @@ small {
       color: var(--accent-text);
     }
   }
-  .name app-set-icon {
-    margin-inline-end: 6px;
-    vertical-align: middle;
+  // Keep the set symbol's column even for a failed image or the "Any set" row.
+  .choices:has(app-set-icon) .name {
+    display: grid;
+    grid-template-columns: 1.45em minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+
+    &:not(:has(app-set-icon))::before {
+      content: '';
+    }
   }
   .asm-detail {
     text-align: right;
@@ -197,12 +203,15 @@ small {
   height: 100%;
   box-sizing: border-box;
   align-items: flex-end;
-  padding-bottom: 0;
+  padding-bottom: var(--keyboard-inset);
   font-size: calc(16px * var(--text-scale, 1));
   section {
     position: relative;
     border-radius: var(--ctl-popover-radius) var(--ctl-popover-radius) 0 0;
     padding-bottom: calc(12px + var(--safe-bottom, 0px));
     max-height: min(90dvh, 100%);
+    &:has(.find) {
+      min-height: min(100%, 90dvh, max(var(--opening-height, 0px), min(460px, 88dvh)));
+    }
   }
 }

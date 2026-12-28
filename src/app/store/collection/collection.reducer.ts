@@ -131,6 +131,7 @@ function applyFold(
   state: CollectionState,
   active: CollectionDetailDto,
   updated: CollectionCardDto[],
+  // mutation-gate equivalent `["Stryker was here"]`: the caller only applies a fold for a nonempty removedIds array.
   { card, removedIds = [], reload }: ReturnType<typeof CollectionActions.updateCardSuccess>,
 ): Pick<CollectionState, 'activeCollection' | 'collections'> {
   const removed = new Set(removedIds);
@@ -146,6 +147,7 @@ function applyFold(
     data.page * data.pageSize >= data.total;
   const fold = { survivorId: card.id, removedIds, local, stale: local };
   const activeCollection = { ...active, cards, fold };
+  // mutation-gate equivalent `!local`: local already requires page data, so the second check only narrows its type.
   if (!local || !active.pageData) return { activeCollection, collections: state.collections };
 
   const previous = collectionValuation(
