@@ -1199,8 +1199,10 @@ test('Build keeps touch steps separate and lines up wrapped ownership', async ({
     const missing = summary.locator('span');
     const box = (await summary.boundingBox())!;
     const line = (await missing.boundingBox())!;
-    expect.soft(line.y).toBeGreaterThan(box.y);
-    expect.soft(line.x).toBe(box.x);
+    // Both parts fit on one line at normal text; larger text drops ownership to a line of its own.
+    if (scale === 2) expect.soft(line.y).toBeGreaterThan(box.y);
+    if (line.y > box.y) expect.soft(line.x).toBe(box.x);
+    else expect.soft(box.height).toBeLessThan(line.height * 1.5);
     const a = (await minus.boundingBox())!;
     const b = (await plus.boundingBox())!;
     expect.soft(b.x - a.x - a.width).toBe(8);

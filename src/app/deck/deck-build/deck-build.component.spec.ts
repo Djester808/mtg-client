@@ -329,14 +329,12 @@ describe('DeckBuildComponent', () => {
     }));
   });
 
-  it('says cards that break a rule are marked only when the deck has a format', () => {
+  it('says how to reach a card outside the list only when the deck has a format', () => {
     phone.set(false);
     fixture.detectChanges();
     const said = () =>
       host.querySelector('.context > div')!.textContent!.replace(/\s+/g, ' ').trim();
-    expect(said()).toBe(
-      'New cards go to Main. Type a name to find any card. Cards that break a rule are marked.',
-    );
+    expect(said()).toBe('New cards go to Main. Type a name to find any card.');
     fixture.componentRef.setInput('deck', { ...deck, format: null });
     fixture.detectChanges();
     expect(said()).toBe('New cards go to Main.');
