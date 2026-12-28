@@ -214,8 +214,8 @@
         data-chips="sort"
         label="Sort"
         radioGroup="Sort"
-        [chips]="sortChips"
-        [active]="activeSort"
+        [chips]="offeredSorts"
+        [active]="shownSort"
         (toggled)="setSortBy($any($event))"
       ></app-filter-chips>
       <app-filter-chips
