@@ -184,6 +184,35 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
     this.cdr.markForCheck();
   }
+  /**
+   * The selection bar's windows. Opening and closing each takes the selected tiles whole: a row
+   * that arrived behind a window is left out of that window, and in once it has closed.
+   */
+  openBulkEdit(col: CollectionDetailDto): void {
+    this.moves.completeTiles(this.filteredCards(col));
+    this.bulkDetailsOpen = true;
+  }
+  closeBulkEdit(col: CollectionDetailDto): void {
+    this.bulkDetailsOpen = false;
+    this.moves.completeTiles(this.filteredCards(col));
+  }
+  openBulkMove(col: CollectionDetailDto): void {
+    this.moves.completeTiles(this.filteredCards(col));
+    this.moves.openBulkMove();
+  }
+  closeBulkMove(): void {
+    this.moves.closeBulkMove();
+    const col = this.collection();
+    if (col && !this.moves.bulkMoveOpen) this.moves.completeTiles(this.filteredCards(col));
+  }
+  /** The selection bar counts tiles, as they are seen: a merged tile is one. */
+  selectedTiles(col: CollectionDetailDto): number {
+    return this.filteredCards(col).filter((card) => this.moves.isSelected(card)).length;
+  }
+  /** A merged tile whose rows a filter may split: the ones it hides are not acted on. */
+  get mayHideCopies(): boolean {
+    return this.groupSameCard && this.filters.hasFacets;
+  }
   /** Reload in the move dialog: nothing was moved, so the selection stands. */
   reloadAfterRefusedMove(): void {
     this.moves.closeBulkMove();
@@ -304,7 +333,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
     );
     if (!this.moves.selectedIds.size) return;
-    this.moves.retainVisible(this.filteredCards(col));
+    const view = this.gridView(col);
+    this.moves.retainVisible(view.matching);
+    // An open window keeps the rows it counted.
+    if (!this.bulkDetailsOpen && !this.moves.bulkMoveOpen)
+      this.moves.completeTiles(view.rows, (tile) => view.members.get(tile.oracleId) ?? [tile]);
     // Move to… and Edit… are about to go off: focus returned to one moves on to Done (#997).
     if (!this.moves.selectedIds.size && document.activeElement?.matches('.select-bar button'))
       this.host.nativeElement.querySelector<HTMLElement>('.select-done')?.focus();
@@ -520,6 +553,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     );
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
     this.moves.bind(this.collectionId, () => this.closeCard());
+    this.moves.merged = () => this.groupSameCard;
+    this.moves.rowsOf = (tile) => this.groupedRows(tile.oracleId) ?? [tile];
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
 
@@ -909,6 +944,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * the filter and the grouping on their inputs.
    */
   private gridView(collection: CollectionDetailDto): {
+    matching: CollectionCardDto[];
     rows: CollectionCardDto[];
     members: ReadonlyMap<string, CollectionCardDto[]>;
   } {
@@ -916,8 +952,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       ? collection.cards
       : this.filterRules.apply(collection.cards, this.filters.toState());
     return this.groupSameCard
-      ? this.filterRules.group(matching, this.groupChoice)
-      : { rows: matching, members: NO_MEMBERS };
+      ? { matching, ...this.filterRules.group(matching, this.groupChoice) }
+      : { matching, rows: matching, members: NO_MEMBERS };
   }
 
   // ---- Grouping the same card across sets --------------------------

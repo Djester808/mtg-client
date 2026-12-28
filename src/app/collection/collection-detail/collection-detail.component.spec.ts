@@ -822,16 +822,14 @@ describe('Collection selection on the visible page', () => {
     expect(page.moves.selectMode).toBeTrue();
   });
 
-  it('drops any printing hidden when a group folds', async () => {
+  it('keeps every selected printing when a group folds: its tile stands for them', async () => {
     const { page } = await selecting(
       makeCollection([bolt, { ...bolt, id: 'alt', scryfallId: 'alt' }]),
     );
     page.moves.selectAll(page.collection()!.cards);
     page.groupSameCard = true;
     page.onFiltersChanged();
-    expect([...page.moves.selectedIds]).toEqual(
-      page.filteredCards(page.collection()!).map((row) => row.id),
-    );
+    expect([...page.moves.selectedIds]).toEqual([bolt.id, 'alt']);
   });
 
   // MtgEngine#997: the tile's total spans printings the remove does not touch.
@@ -846,7 +844,6 @@ describe('Collection selection on the visible page', () => {
     fixture.detectChanges();
     expect(host.querySelectorAll('.tile-select').length).toBe(1);
     click('.tile-select');
-    const [chosen] = [...page.moves.selectedIds];
     const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
     click('.select-edit-btn');
     await fixture.whenStable();
@@ -854,14 +851,15 @@ describe('Collection selection on the visible page', () => {
     (document.querySelector('.bulk-panel .bulk-remove') as HTMLButtonElement).click();
     fixture.detectChanges();
     (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
-    expect(bulk.calls.mostRecent().args[6]).toEqual([
-      {
-        board: 'main',
-        quantity: rows.find((row) => row.id === chosen)!.quantity,
+    // Both rows go (MtgEngine#1033), each with its own 2 and 5, never the tile's 7.
+    expect(bulk.calls.mostRecent().args[6]).toEqual(
+      rows.map(({ quantity }) => ({
+        board: 'main' as const,
+        quantity,
         quantityFoil: 0,
         quantityEtched: 0,
-      },
-    ]);
+      })),
+    );
   });
 
   it('reserves the dock height and releases it on Done', async () => {
@@ -1053,6 +1051,7 @@ describe('CollectionDetailComponent — move into a new collection', () => {
             quantityEtched: 0,
           },
         ],
+        what: '1 card',
       }),
     );
     expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('1 selected');
@@ -3989,5 +3988,211 @@ describe('CollectionDetailComponent — filter bar on a short landscape screen',
     back.focus();
     TestBed.inject(ApplicationRef).tick();
     expect(document.activeElement).toBe(back);
+  });
+});
+
+// ── Merge printings: a tile stands for every row behind it (MtgEngine#1033) ──────────────
+
+describe('CollectionDetailComponent — selecting a merged tile', () => {
+  const details = { name: 'Lightning Bolt' } as CollectionCardDto['cardDetails'];
+  /** Two printings of one card: 1 regular, and 1 regular + 1 etched, so the tile shows 3. */
+  const first = makeCollectionCard({ id: 'first', cardDetails: details });
+  const second = makeCollectionCard({
+    id: 'second',
+    scryfallId: 'scry-2',
+    quantityEtched: 1,
+    cardDetails: details,
+  });
+  const lone = makeCollectionCard({
+    id: 'lone',
+    oracleId: 'oracle-2',
+    cardDetails: { name: 'Counterspell' } as CollectionCardDto['cardDetails'],
+  });
+  const seenFirst = { board: 'main' as const, quantity: 1, quantityFoil: 0, quantityEtched: 0 };
+  const seenSecond = { ...seenFirst, quantityEtched: 1 };
+
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+  let page: CollectionDetailComponent;
+  let store: MockStore;
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function open(cards: CollectionCardDto[] = [first, second], merged = true) {
+    await setupTestBed();
+    store = TestBed.inject(MockStore);
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: [{ id: 'col-2', name: 'Trade', cardCount: 0 }] as never,
+        activeCollection: pagedCollection(cards),
+      },
+    });
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+    page = fixture.componentInstance;
+    fixture.detectChanges();
+    if (merged) page.toggleGroupSameCard();
+    fixture.detectChanges();
+    click('.collection-select');
+  }
+  function show2(cards: CollectionCardDto[]) {
+    store.setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: pagedCollection(cards) },
+    });
+    fixture.detectChanges();
+  }
+  function click(selector: string) {
+    document.querySelector<HTMLButtonElement>(selector)!.click();
+    fixture.detectChanges();
+  }
+  const text = (selector: string) => document.querySelector(selector)?.textContent?.trim();
+  const ids = () => [...page.moves.selectedIds].sort();
+  async function openEdit() {
+    click('.select-edit-btn');
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('selects both printings from one tile and counts it as one card', async () => {
+    await open();
+    click('.tile-select');
+    expect(ids()).toEqual(['first', 'second']);
+    expect(text('.select-count')).toBe('1 selected');
+    expect(text('.select-all')).toBe('Deselect all');
+    click('.tile-select');
+    expect(ids()).toEqual([]);
+  });
+
+  it('selects every row behind every tile with Select all', async () => {
+    await open([first, second, lone]);
+    expect(text('.select-all')).toBe('Select all 2 on this page');
+    click('.select-all');
+    expect(ids()).toEqual(['first', 'lone', 'second']);
+    expect(text('.select-count')).toBe('2 selected');
+    expect(text('.select-all')).toBe('Deselect all');
+  });
+
+  it('removes every row of the tile, naming the copies, with each row as it was seen', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    expect(text('#bulk-title')).toBe('Edit 1 selected card');
+    expect(text('.bulk-remove')).toBe('Remove 3 copies');
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog h2')).toBe('Remove 3 copies of 1 card?');
+    expect(text('app-confirm-dialog')).toContain('All copies of the selected cards');
+    click('app-confirm-dialog .confirm-ok');
+    expect(bulk).toHaveBeenCalledOnceWith(
+      'col-1',
+      ['first', 'second'],
+      'remove',
+      null,
+      null,
+      null,
+      [seenFirst, seenSecond],
+    );
+  });
+
+  it('tags every row of the tile', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    const input = document.querySelector<HTMLInputElement>('input[name="tag"]')!;
+    input.value = 'Trade';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    click('.bulk-apply');
+    expect(bulk).toHaveBeenCalledOnceWith(
+      'col-1',
+      ['first', 'second'],
+      'tag',
+      'Trade',
+      null,
+      null,
+      undefined,
+    );
+  });
+
+  it('moves every row of the tile and says how many copies', async () => {
+    await open();
+    click('.tile-select');
+    click('.select-move-btn');
+    expect(text('.picker-modal h2')).toBe('Move 3 copies of 1 card');
+    const dispatch = spyOn(store, 'dispatch').and.callThrough();
+    page.moves.confirmBulkMove('col-2');
+    expect(dispatch.calls.mostRecent().args[0] as unknown).toEqual({
+      type: CollectionActions.moveCards.type,
+      collectionId: 'col-1',
+      cardIds: ['first', 'second'],
+      targetCollectionId: 'col-2',
+      targetName: 'Trade',
+      seen: [seenFirst, seenSecond],
+      what: '3 copies of 1 card',
+    });
+  });
+
+  it('takes in a printing that arrives while the tile is selected', async () => {
+    await open();
+    click('.tile-select');
+    show2([first, second, makeCollectionCard({ id: 'third', cardDetails: details })]);
+    expect(ids()).toEqual(['first', 'second', 'third']);
+  });
+
+  it('leaves a printing that arrives behind an open window out of that window', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    show2([first, second, makeCollectionCard({ id: 'third', cardDetails: details })]);
+    expect(ids()).toEqual(['first', 'second']);
+    expect(text('.bulk-remove')).toBe('Remove 3 copies');
+    click('.bulk-cancel');
+    expect(ids()).toEqual(['first', 'second', 'third']);
+  });
+
+  it('takes in the other printing when Merge printings is switched on', async () => {
+    await open([first, second], false);
+    click('.tile-select');
+    expect(ids()).toEqual(['first']);
+    page.toggleGroupSameCard();
+    fixture.detectChanges();
+    expect(ids()).toEqual(['first', 'second']);
+  });
+
+  it('drops the printing a filter hides, and says the hidden copies stay', async () => {
+    await open();
+    click('.tile-select');
+    // The server answers a finish filter with the matching row alone.
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    show2([second]);
+    expect(ids()).toEqual(['second']);
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog h2')).toBe('Remove 2 copies of 1 card?');
+    expect(text('app-confirm-dialog')).toContain('Copies hidden by filters stay.');
+    expect(text('app-confirm-dialog')).not.toContain('All copies');
+  });
+
+  it('says in the move window that hidden copies stay', async () => {
+    await open();
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    show2([second]);
+    click('.tile-select');
+    click('.select-move-btn');
+    expect(text('.picker-lead')).toContain('Copies hidden by filters stay here.');
+  });
+
+  it('will not move more rows than one request takes', async () => {
+    const many = Array.from({ length: 501 }, (_, i) =>
+      makeCollectionCard({ id: `row-${i}`, scryfallId: `scry-${i}`, cardDetails: details }),
+    );
+    await open(many);
+    click('.tile-select');
+    click('.select-move-btn');
+    expect(text('.picker-error')).toBe('Too many to change at once. Select fewer cards.');
+    click('.picker-target input');
+    expect(document.querySelector<HTMLButtonElement>('.picker-confirm')!.disabled).toBeTrue();
   });
 });
