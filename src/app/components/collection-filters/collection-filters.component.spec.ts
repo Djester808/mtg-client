@@ -1,8 +1,10 @@
 import { CardSearchBase } from '../card-search-base';
-import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
+import { TestBed, ComponentFixture, fakeAsync, tick, flush } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CardFilters } from '../../models/card-filters';
+import { signal } from '@angular/core';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { CollectionFiltersComponent } from './collection-filters.component';
 
@@ -10,6 +12,7 @@ describe('Collection filters in the binder', () => {
   let fixture: ComponentFixture<CollectionFiltersComponent>;
   let http: HttpTestingController;
   let filters: CardFilters;
+  const isPhone = signal(false);
   const endpoint = '/api/collections/binder/filter-choices';
   const query = (selector: string): HTMLElement => fixture.nativeElement.querySelector(selector);
   const all = (selector: string): HTMLElement[] =>
@@ -34,6 +37,8 @@ describe('Collection filters in the binder', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
+    isPhone.set(false);
+    Object.assign(TestBed.inject(BreakpointsService), { isPhone, isTouch: isPhone });
     filters = new CardFilters();
     fixture = TestBed.createComponent(CollectionFiltersComponent);
     fixture.componentRef.setInput('filters', filters);
@@ -80,9 +85,22 @@ describe('Collection filters in the binder', () => {
     expand();
     const count = () => query('[role=status]').textContent?.trim().replace(/\s+/g, ' ');
     expect(count()).toBe('5 cards');
+    input('matchingCopies', 5);
+    expect(count()).toBe('5 cards');
+    click('[title=Creature]');
+    expect(count()).toBe('5 of 5 cards');
     input('copies', 1);
     input('matchingCopies', 1);
-    expect(count()).toBe('Showing 1 of 1 card');
+    expect(count()).toBe('1 of 1 card');
+  });
+
+  it('names each row of choices as a group, so a bare mana value says what it is', () => {
+    click('.filters-trigger');
+    http.expectOne(endpoint).flush({ types: [], tags: [] });
+    fixture.detectChanges();
+    expect(
+      all('app-filter-chips[role=group]').map((group) => group.getAttribute('aria-label')),
+    ).toEqual(['Color', 'Mana value', 'Rarity', 'Finish', 'Condition']);
   });
 
   it('shows the selected mode, updates the token and describes each rule', () => {
@@ -158,27 +176,23 @@ describe('Collection filters in the binder', () => {
     let changed = 0;
     fixture.componentInstance.changed.subscribe(() => changed++);
     expand();
-    expect(document.activeElement).toBe(query('header button'));
-    expect(query('[role=status]').textContent?.replace(/\s+/g, ' ')).toContain(
-      'Showing 125 of 200 cards',
-    );
+    expect(document.activeElement).toBe(query('header .done'));
+    expect(query('[role=status]').textContent?.trim()).toBe('200 cards');
     expect(all('[data-chips=types] button').map((el) => el.textContent?.trim())).toEqual([
       'Creature',
       'Enchantment',
     ]);
-    input('matchingCopies', 0);
-    expect(query('[role=status]').textContent?.replace(/\s+/g, ' ')).toContain(
-      'Showing 0 of 200 cards',
-    );
     http.expectNone(endpoint);
     click('[title=Creature]');
+    input('matchingCopies', 0);
+    expect(query('[role=status]').textContent?.replace(/\s+/g, ' ')).toContain('0 of 200 cards');
     click('[title=Green]');
     click('[title=Mythic]');
     click('[title="7+"]');
     expect(changed).toBe(4);
     expect(query('.badge-count').textContent).toBe('4');
     expect(all('[aria-pressed=true]').length).toBe(4);
-    click('header button');
+    click('header .done');
     expect(document.activeElement).toBe(query('.filters-trigger'));
     click('[aria-label="Remove Includes green"]');
     expect(filters.colors.size).toBe(0);
@@ -186,12 +200,12 @@ describe('Collection filters in the binder', () => {
     expand();
     expect(query('[title=Green]').getAttribute('aria-pressed')).toBe('false');
     expect(query('[title=Creature]').getAttribute('aria-pressed')).toBe('true');
-    click('.footer-actions button');
+    click('header .clear');
     expect(query('.filter-tokens')).toBeNull();
     expect(query('.badge-count')).toBeNull();
     expect(all('[aria-pressed=true]').length).toBe(0);
-    expect((query('.footer-actions button') as HTMLButtonElement).disabled).toBeTrue();
-    expect(document.activeElement).toBe(query('header button'));
+    expect(query('header .clear')).toBeNull();
+    expect(document.activeElement).toBe(query('header .done'));
     expect(changed).toBe(6);
   });
 
@@ -290,15 +304,16 @@ describe('Collection filters in the binder', () => {
     click('.filters-trigger');
     http.expectNone(endpoint);
     const chips = all('[data-chips=types] button');
-    expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Instant']);
-    expect(chips[0].getAttribute('aria-pressed')).toBe('true');
+    expect(chips.map((chip) => chip.title)).toContain('Creature');
+    const instant = query('[title=Instant]');
+    expect(instant.getAttribute('aria-pressed')).toBe('true');
     expect(query('.binder-panel small').textContent).toBe(
       'Other types and tag suggestions need a connection.',
     );
-    chips[0].click();
+    instant.click();
     fixture.detectChanges();
     expect(filters.types.size).toBe(0);
-    expect(all('[data-chips=types] button').length).toBe(0);
+    expect(instant.getAttribute('aria-pressed')).toBe('false');
     expect(query('.filter-tokens')).toBeNull();
     expect(query('.badge-count')).toBeNull();
   });
@@ -313,8 +328,8 @@ describe('Collection filters in the binder', () => {
     expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Creature', 'Plane']);
     expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
     // The OnPush chip row is handed the same list until the choices or active types change.
-    const list = fixture.componentInstance.typeChips();
-    expect(fixture.componentInstance.typeChips()).toBe(list);
+    const list = fixture.componentInstance.rows()!.types;
+    expect(fixture.componentInstance.rows()!.types).toBe(list);
   });
 
   it('cancels requests on close, destruction, binder change and disconnection', () => {
@@ -334,16 +349,102 @@ describe('Collection filters in the binder', () => {
     expand();
     input('binderId', 'another');
     expect(query('.filters-trigger').getAttribute('aria-expanded')).toBe('false');
-    expect(all('datalist option').length).toBe(0);
+    expect(query('.same')).toBeNull();
     click('.filters-trigger');
     const last = http.expectOne('/api/collections/another/filter-choices');
     fixture.destroy();
     expect(last.cancelled).toBeTrue();
   });
 
+  const failure = { status: 503, statusText: 'Unavailable' };
+  it('retries a failed initial lookup with focus on Done and preserves the set format', () => {
+    input('sets', [
+      { value: 'mh3', label: 'MH3 · Modern Horizons 3', buttonLabel: 'MH3', iconCode: 'mh3' },
+    ]);
+    click('.filters-trigger');
+    const check = () => {
+      click('.set-filter-menu button');
+      expect(all('[role=option]').map((el) => el.textContent?.trim())).toEqual([
+        'Any',
+        'MH3 · Modern Horizons 3',
+      ]);
+      expect(query('[role=option] img')?.getAttribute('src')).toContain('/mh3.svg');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+    };
+    expect(query('.set-filter-menu')).toBeNull();
+    http.expectOne(endpoint).flush(null, failure);
+    fixture.detectChanges();
+    check();
+    expect(query('.binder-panel').textContent).toContain('Could not load the choices.');
+    expect(query('.binder-panel').textContent).not.toContain('need a connection');
+    click('.binder-panel small button');
+    expect(document.activeElement).toBe(query('.done'));
+    const req = http.expectOne(endpoint);
+    expect(req.request.body).toEqual({ tagPrefix: '' });
+    req.flush({ ...single, set: [{ code: 'mh3', name: 'Modern Horizons 3' }] });
+    fixture.detectChanges();
+    expect(query('.binder-panel small button')).toBeNull();
+    check();
+  });
+
+  it('shows the first eight suggestions after a press during refresh and distinguishes later lookup states', fakeAsync(() => {
+    answer({ ...single, tags: ['Trade'] });
+    click('.done');
+    click('.filters-trigger');
+    query('.tag-field button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    click('.tag-field button');
+    const menu = () => query('.asm-menu').textContent!;
+    expect(menu()).toContain('Loading tags…');
+    const tags = Array.from({ length: 8 }, (_, i) => 'Trade ' + i);
+    http.expectOne(endpoint).flush({ ...single, tags });
+    fixture.detectChanges();
+    expect(all('[role=option]').map((el) => el.textContent?.trim())).toEqual(['Any', ...tags]);
+    expect(menu()).toContain('Type to find more tags');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    const search = (value: string) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(menu()).toContain('Loading tags…');
+      expect(menu()).not.toContain('No matches');
+      tick(200);
+      const req = http.expectOne(endpoint);
+      expect(req.request.body).toEqual({ tagPrefix: value });
+      return req;
+    };
+    search('Tr').flush({ ...single, tags: tags.slice(0, 7) });
+    fixture.detectChanges();
+    expect(menu()).not.toContain('Type to find more tags');
+    search('Trad').flush(null, failure);
+    fixture.detectChanges();
+    expect(menu()).toContain('Could not load tags.');
+    expect(menu()).not.toContain('No matches');
+    search('Trades').flush({ ...single, tags: [] });
+    fixture.detectChanges();
+    expect(menu()).toContain('No matches. Try another name.');
+    search('').flush({ ...single, tags });
+    fixture.detectChanges();
+    expect(all('[role=option]').length).toBe(9);
+  }));
+
+  it('explains offline tag search without claiming there are no matches', () => {
+    input('offline', true);
+    click('.filters-trigger');
+    click('.tag-field button');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    field.value = 'x';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(query('.asm-menu').textContent).toContain('Tag suggestions need a connection.');
+    expect(query('.asm-menu').textContent).not.toContain('No matches');
+  });
+
   it('applies exact tags immediately and keeps suggestions separate from the query', fakeAsync(() => {
     expand();
-    const tag = query('input') as HTMLInputElement;
+    click('.tag-field button');
+    const tag = query('.asm-menu input') as HTMLInputElement;
+    expect(tag.maxLength).toBe(64);
     tag.value = 'Trad';
     tag.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -354,12 +455,12 @@ describe('Collection filters in the binder', () => {
     expect(req.request.body).toEqual({ tagPrefix: 'Trad' });
     req.flush({ types: ['Land'], tags: ['Trade', 'Trading'] });
     fixture.detectChanges();
-    expect(all('datalist option').map((el) => el.getAttribute('value'))).toEqual([
+    expect(all('.asm-menu [role=option]').map((el) => el.textContent?.trim())).toEqual([
       'Trade',
       'Trading',
     ]);
     expect(filters.tag).toBe('Trad');
-    click('.footer-actions button');
+    click('header .clear');
     tick(200);
     expect(http.expectOne(endpoint).request.body).toEqual({ tagPrefix: '' });
   }));
@@ -371,8 +472,8 @@ describe('Collection filters in the binder', () => {
     expect(filters.query).toBe('');
     expect(document.activeElement).toBe(query('.filters-trigger'));
     expand();
-    click('.duplicates [role=switch]');
-    click('header button');
+    click('.duplicates');
+    click('header .done');
     expect(filters.duplicatesOnly).toBeTrue();
     click('.clear');
     expect(filters.duplicatesOnly).toBeFalse();
@@ -406,66 +507,371 @@ describe('Collection filters in the binder', () => {
     expect(query('.binder-panel').matches(':popover-open')).toBeTrue();
     expect(query('.filters-trigger').getAttribute('aria-expanded')).toBe('true');
   });
-  it('filters by every finish and condition from the same select menu as Set and Language', () => {
-    expand();
-    let changes = 0;
-    fixture.componentInstance.changed.subscribe(() => changes++);
-    const trigger = (name: string) => query(`app-select-menu button[aria-label^="${name}: "]`);
-    const choose = (name: string, label: string) => {
-      trigger(name).click();
-      fixture.detectChanges();
-      const option = all('.binder-panel [role="option"]').find(
-        (o) => o.textContent?.trim() === label,
-      );
-      option!.click();
-      fixture.detectChanges();
-    };
-    for (const [name, key, rows] of [
-      [
-        'Finish',
-        'finish',
-        [
-          ['All finishes', ''],
-          ['Regular', 'nonfoil'],
-          ['Foil', 'foil'],
-          ['Etched', 'etched'],
-        ],
-      ],
-      [
-        'Condition',
-        'condition',
-        [
-          ['All conditions', ''],
-          ['NM', 'NM'],
-          ['LP', 'LP'],
-          ['MP', 'MP'],
-          ['HP', 'HP'],
-          ['DMG', 'DMG'],
-        ],
-      ],
-    ] as const) {
-      trigger(name).click();
-      fixture.detectChanges();
-      expect(all('.binder-panel [role="option"]').map((o) => o.textContent?.trim())).toEqual(
-        rows.map(([label]) => label),
-      );
-      trigger(name).click();
-      fixture.detectChanges();
-      for (const [label, value] of rows.slice(1)) {
-        const before = changes;
-        choose(name, label);
-        expect(filters[key]).toBe(value);
-        expect(changes).toBe(before + 1);
-        expect(trigger(name).textContent).toContain(label);
-        expect(all('.filter-token').map((t) => t.getAttribute('aria-label'))).toContain(
-          `Remove ${name}: ${label[0].toUpperCase()}${label.slice(1)}`,
-        );
-      }
-      choose(name, rows[0][0]);
-      expect(filters[key]).toBe('');
-    }
-    expect(query('.owned-filters select')).toBeNull();
+
+  const single = {
+    types: ['Instant'],
+    tags: [],
+    colors: ['R'],
+    cmc: ['1'],
+    rarities: ['uncommon'],
+    finish: ['nonfoil'],
+    condition: ['NM'],
+    language: ['en'],
+    set: [{ code: 'm11', name: 'Magic 2011' }],
+    location: [],
+    hasNoLocation: true,
+    duplicatesOnly: false,
+  };
+  function answer(data: object) {
+    click('.filters-trigger');
+    http.expectOne(endpoint).flush(data);
+    fixture.detectChanges();
+  }
+
+  it('offers even a single condition and tag without claiming every card has them', () => {
+    input('languages', [{ code: 'en', name: 'English' }]);
+    answer({ ...single, tags: ['Trade'] });
+    expect(query('.same')?.textContent?.trim()).toBe('Same on every card: Red, Regular, English');
+    expect(all('.facets button,header .clear').map((b) => b.textContent?.trim())).toEqual([
+      'Instant',
+      '1',
+      'U',
+      'NM',
+      'Set Any',
+      'Tag Any',
+    ]);
+    click('[title="Near mint"]');
+    expect(filters.condition).toBe('NM');
+    click('.tag-field button');
+    click('[role=option]:last-of-type');
+    expect(filters.tag).toBe('Trade');
   });
+
+  for (const [name, copies, uniform] of [
+    ['one card', 1, undefined],
+    [
+      'the server calls them uniform',
+      200,
+      ['types', 'colors', 'cmc', 'rarities', 'finish', 'condition', 'language', 'set', 'tags'],
+    ],
+  ] as const) {
+    it('leaves no button for single values when ' + name, () => {
+      input('copies', copies);
+      input('languages', [{ code: 'en', name: 'English' }]);
+      answer({ ...single, tags: ['Trade'], uniform });
+      expect(all('.facets button').length).toBe(0);
+      expect(query('.same')?.textContent).toContain('Mana value 1, Uncommon, Regular, Near mint');
+      expect(query('.same')?.textContent).toContain('English, Tag Trade');
+    });
+  }
+
+  it('holds room on a first opening only for a binder of more than one page', () => {
+    // Four copies in three rows: a duplicate does not make a tiny binder large.
+    input(
+      'cards',
+      [{}, {}, {}].map((_, i) => ({ id: 'c' + i, cardDetails: null })),
+    );
+    input('copies', 4);
+    click('.filters-trigger');
+    const panel = query('.binder-panel');
+    expect(panel.classList).not.toContain('first-open');
+    input('copies', 101);
+    expect(panel.classList).toContain('first-open');
+    http.expectOne(endpoint).flush(single);
+  });
+
+  it('names the Tag list for tags and retries a failed lookup in place', fakeAsync(() => {
+    expand();
+    click('.tag-field button');
+    expect(query('.asm-menu [role=listbox]').getAttribute('aria-label')).toBe('Tags');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    field.focus();
+    field.value = 'Zz';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    tick(200);
+    http.expectOne(endpoint).flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    click('.tag-state button');
+    expect(document.activeElement).toBe(field);
+    tick(200);
+    expect(http.expectOne(endpoint).request.body).toEqual({ tagPrefix: 'Zz' });
+    flush();
+  }));
+
+  it('marks the Finish row as stacked only while it sits under Rarity', () => {
+    answer({ ...single, rarities: ['common', 'rare'], finish: ['nonfoil', 'foil'] });
+    const pair = query('.pair') as HTMLElement;
+    pair.style.cssText = 'display:flex;flex-direction:row;align-items:flex-start';
+    const finish = pair.children[1] as HTMLElement;
+    finish.style.cssText = 'position:relative;top:40px';
+    input('copies', 2);
+    expect(pair.classList).toContain('stacked');
+    finish.style.top = '0';
+    input('copies', 3);
+    expect(pair.classList).not.toContain('stacked');
+  });
+
+  it('keeps the name Tag on its button for a typed tag that no suggestion holds', fakeAsync(() => {
+    expand();
+    click('.tag-field button');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    field.value = 'Zz';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    tick(200);
+    http.expectOne(endpoint).flush({ types: ['Land'], tags: [] });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+    const button = query('.tag-field button');
+    expect(button.textContent?.trim()).toBe('Tag Zz');
+    expect(button.getAttribute('aria-label')).toBe('Tag: Zz');
+    flush();
+  }));
+
+  it('keeps active missing values selectable, then restores focus when a row disappears', () => {
+    filters.toggleColor('G');
+    filters.cmc = '6+';
+    filters.duplicatesOnly = true;
+    filters.set = 'und';
+    answer(single);
+    expect(all('[data-chips=colors] button').map((b) => b.title)).toEqual(['Red', 'Green']);
+    expect(all('[data-chips=cmc] button').map((b) => b.title)).toEqual(['1', '6', '7+']);
+    expect(query('.set-filter-menu button').textContent).toContain('UND');
+    expect(query('.duplicates').getAttribute('aria-pressed')).toBe('true');
+    query('[title=Green]').focus();
+    click('[title=Green]');
+    expect(query('[data-chips=colors]')).toBeNull();
+    expect(document.activeElement).toBe(query('.done'));
+    click('header .clear');
+    expect(filters.hasAny).toBeFalse();
+    expect(query('.duplicates')).toBeNull();
+    expect(document.activeElement).toBe(query('.done'));
+  });
+
+  it('keeps keyboard focus on the same chip across a late answer until reopening', () => {
+    answer({ ...single, colors: ['R', 'G'] });
+    click('.done');
+    click('.filters-trigger');
+    const green = query('[title=Green]');
+    green.focus();
+    green.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    http.expectOne(endpoint).flush(single);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(green);
+    click('.done');
+    click('.filters-trigger');
+    expect(query('[title=Green]')).toBeNull();
+    http.expectOne(endpoint).flush(single);
+  });
+
+  it('does not move a pressed control when a delayed answer arrives', () => {
+    answer({ ...single, colors: ['R', 'G'] });
+    click('.done');
+    click('.filters-trigger');
+    const green = query('[title=Green]');
+    green.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    http.expectOne(endpoint).flush(single);
+    fixture.detectChanges();
+    expect(query('[title=Green]')).toBe(green);
+    green.click();
+    fixture.detectChanges();
+    expect(filters.colors.has('G')).toBeTrue();
+    click('.done');
+    click('.filters-trigger');
+    expect(all('[data-chips=colors] button').map((b) => b.title)).toEqual(['Red', 'Green']);
+    http.expectOne(endpoint).flush(single);
+  });
+
+  it('reveals color matching only after selection and keeps the active chip focused', () => {
+    expand();
+    expect(query('app-color-mode')).toBeNull();
+    const chip = query('[title=Green]');
+    chip.focus();
+    click('[title=Green]');
+    expect(document.activeElement).toBe(chip);
+    expect(query('[role=radio][aria-checked=true]').textContent?.trim()).toBe('Includes');
+    click('[title=Green]');
+    expect(query('app-color-mode')).toBeNull();
+  });
+
+  it('uses only the build facets, search settings and ordering without requesting binder data', () => {
+    input('variant', 'build');
+    click('.filters-trigger');
+    http.expectNone(endpoint);
+    expect(all('[data-chips]').map((e) => e.dataset['chips'])).toEqual([
+      'types',
+      'colors',
+      'cmc',
+      'rarities',
+    ]);
+    expect(all('.facets .asm-btn').map((b) => b.getAttribute('aria-label')?.split(':')[0])).toEqual(
+      ['Set', 'Sort'],
+    );
+    expect(query('.duplicates')).toBeNull();
+    click('.sort-field button');
+    click('[role=option]:last-of-type');
+    expect(filters.sort).toBe('cmc');
+    expect(query('.direction').getAttribute('aria-pressed')).toBe('false');
+    click('.direction');
+    expect(filters.sortDir).toBe('desc');
+    expect(query('.direction').getAttribute('aria-pressed')).toBe('true');
+    click('.phone-options button');
+    expect(filters.matchCase).toBeTrue();
+  });
+
+  it('waits for the first response, offers the full fallback on failure, and scopes cached choices to one binder', () => {
+    click('.filters-trigger');
+    const buttons = () => all('[data-chips=types] button').map((b) => b.title);
+    expect(all('.facet')).toEqual([]);
+    expect(query('.choices-status').textContent?.trim()).toBe('Loading choices…');
+    http.expectOne(endpoint).flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(buttons()).toContain('Creature');
+    expect(query('.choices-status button').textContent?.trim()).toBe('Try again');
+    click('.done');
+    answer({ ...single, types: ['Plane', 'Battle'] });
+    click('.done');
+    click('.filters-trigger');
+    expect(buttons()).toEqual(['Plane', 'Battle']);
+    http.expectOne(endpoint).flush(single);
+    fixture.detectChanges();
+    expect(buttons()).toEqual(['Instant']);
+    input('binderId', 'b');
+    click('.filters-trigger');
+    expect(buttons()).toEqual([]);
+    query('.done').dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    http.expectOne('/api/collections/b/filter-choices').flush(single);
+    fixture.detectChanges();
+    expect(buttons()).toEqual(['Instant']);
+  });
+
+  it('finds the last set by name, sends its code and returns focus to the trigger', () => {
+    answer({
+      ...single,
+      set: Array.from({ length: 12 }, (_, i) => ({ code: 's' + i, name: 'Edition ' + i })),
+    });
+    click('.set-filter-menu button');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    field.value = 's11';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(all('[role=option]').map((e) => e.textContent?.trim())).toEqual(['S11 · Edition 11']);
+    expect(query('[role=option] img')?.getAttribute('src')).toContain('/s11.svg');
+    field.value = 'ION 11';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(all('[role=option]').map((e) => e.textContent?.trim())).toEqual(['S11 · Edition 11']);
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+    expect(filters.set).toBe('s11');
+    expect(document.activeElement).toBe(query('.set-filter-menu button'));
+    expect(query('.filter-token').textContent).toContain('Set: S11');
+  });
+
+  it('filters by each finish and condition and clears it with a second press', () => {
+    expand();
+    for (const [key, values] of [
+      ['finish', ['nonfoil', 'foil', 'etched']],
+      ['condition', ['NM', 'LP', 'MP', 'HP', 'DMG']],
+    ] as const) {
+      const chips = all('[data-chips=' + key + '] button');
+      expect(chips.map((b) => b.textContent?.trim())).toEqual(
+        key === 'finish' ? ['Regular', 'Foil', 'Etched'] : ['NM', 'LP', 'MP', 'HP', 'DMG'],
+      );
+      for (const [i, value] of values.entries()) {
+        chips[i].click();
+        fixture.detectChanges();
+        expect(filters[key]).toBe(value);
+        expect(chips[i].getAttribute('aria-pressed')).toBe('true');
+        expect(query('.filter-token').textContent).toContain(chips[i].textContent!.trim());
+        chips[i].click();
+        fixture.detectChanges();
+        expect(filters[key]).toBe('');
+        expect(query('.filter-token')).toBeNull();
+      }
+    }
+  });
+
+  for (const pointer of ['mouse', 'touch'] as const) {
+    it(
+      'fits compact rows and pins Done across text scales and choice counts, ' + pointer,
+      async () => {
+        const f = await styledFrame(375, 667);
+        try {
+          answer({ ...single, condition: [] });
+          setPointer(f, pointer);
+          const { doc, frame } = f;
+          doc.documentElement.style.cssText =
+            '--font-body:"DejaVu Sans",sans-serif;--font-display:"DejaVu Sans",sans-serif';
+          for (const length of [1, 4, 8, 12]) {
+            if (length !== 1) {
+              click('.filters-trigger');
+              answer({
+                types: Array.from({ length }, (_, i) => 'Planeswalker ' + i),
+                tags: ['Trade', 'Keep'],
+              });
+            }
+            doc.body.innerHTML =
+              '<app-card-grid-filters class="ctl-panel"><app-collection-filters>' +
+              fixture.nativeElement.outerHTML +
+              '</app-collection-filters></app-card-grid-filters>';
+            const panel = doc.querySelector<HTMLElement>('.binder-panel')!;
+            panel.style.animation = 'none';
+            panel.showPopover();
+            for (const [width, height] of [
+              [320, 568],
+              [375, 667],
+              [667, 375],
+              [768, 1024],
+              [1280, 800],
+              [1920, 1080],
+            ]) {
+              frame.style.width = width + 'px';
+              frame.style.height = height + 'px';
+              for (const scale of [1, 2]) {
+                doc.documentElement.style.setProperty('--text-scale', String(scale));
+                doc.documentElement.toggleAttribute('data-large-text', scale === 2);
+                const where = [length, width, scale].join('/');
+                expect(panel.scrollWidth).withContext(where).toBe(panel.clientWidth);
+                expect(panel.offsetWidth)
+                  .withContext(where)
+                  .toBeLessThanOrEqual(Math.min(width, 616));
+                if (width < 640) {
+                  expect(panel.offsetHeight)
+                    .withContext(where)
+                    .toBeLessThanOrEqual(Math.round(height * 0.88));
+                  expect(panel.getBoundingClientRect().bottom)
+                    .withContext(where)
+                    .toBeCloseTo(height, 0);
+                }
+                if (width === 1280 && scale === 1)
+                  expect(panel.scrollHeight).withContext(where).toBe(panel.clientHeight);
+                const buttons = panel.querySelectorAll<HTMLButtonElement>(
+                  '[data-chips=types] button',
+                );
+                expect(buttons.length).toBe(length);
+                for (const b of Array.from(buttons)) {
+                  const min = pointer === 'mouse' && width >= 640 ? 36 : 44;
+                  expect(Math.min(b.offsetHeight, b.offsetWidth))
+                    .withContext(where)
+                    .toBeGreaterThanOrEqual(min);
+                }
+                panel.scrollTop = panel.scrollHeight;
+                expect(panel.querySelector('header')!.getBoundingClientRect().top)
+                  .withContext(where)
+                  .toBeGreaterThanOrEqual(panel.getBoundingClientRect().top);
+                panel.scrollTop = 0;
+              }
+            }
+          }
+        } finally {
+          f.frame.remove();
+        }
+      },
+    );
+  }
 
   it('toggles from the trigger, restores focus and notifies View only on opening', () => {
     const trigger = query('.filters-trigger');
@@ -484,6 +890,33 @@ describe('Collection filters in the binder', () => {
     expect(document.activeElement).toBe(first);
   });
 
+  for (const first of ['.done', '.clear']) {
+    it('returns to Filters on desktop Shift+Tab from the first stop ' + first, () => {
+      expand();
+      const back = (selector: string) => {
+        const button = query('header ' + selector);
+        button.focus();
+        return button.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Tab',
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      };
+      if (first === '.clear') {
+        click('[title=Creature]');
+        expect(back('.done')).toBeTrue();
+        expect(query('.binder-panel').matches(':popover-open')).toBeTrue();
+      }
+      expect(back(first)).toBeFalse();
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(query('.filters-trigger'));
+      expect(query('.binder-panel').matches(':popover-open')).toBeFalse();
+    });
+  }
+
   it('closes when Tab reaches a chip outside the panel without stealing focus', () => {
     expand();
     click('[title=Green]');
@@ -499,7 +932,7 @@ describe('Collection filters in the binder', () => {
     expand();
     const panel = query('.binder-panel');
     expect(panel.matches(':popover-open')).toBeTrue();
-    expect(panel.style.getPropertyValue('--anchor')).toBe(window.innerWidth - rect.right + 'px');
+    expect(panel.style.getPropertyValue('--anchor')).toBe(rect.left + 'px');
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     escape.preventDefault();
     document.dispatchEvent(escape);
@@ -566,7 +999,7 @@ describe('Collection filters in the binder', () => {
 
     // Closed, it is left where it was: nothing keeps measuring a hidden panel.
     const placed = panel().style.getPropertyValue('--top');
-    click('header button');
+    click('header .done');
     await frames();
     expect(panel().style.getPropertyValue('--top')).toBe(placed);
 

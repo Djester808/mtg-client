@@ -135,7 +135,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     this.tag = '';
     this.error.set('');
     this.action = action;
-    if (action === 'tag') this.choices.open(this.collectionId, '');
+    if (action === 'tag') this.choices.open(this.collectionId);
     else this.choices.close();
   }
 

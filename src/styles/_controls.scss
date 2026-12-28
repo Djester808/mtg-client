@@ -242,7 +242,7 @@
     }
 
     // Separate the accent from the rarity fill with a dark hairline.
-    &.rarity-badge {
+    &.rarity-badge:not(:where(.binder-panel *)) {
       --open-surface: var(--rarity-fill);
       --open-ink: var(--rarity-ink);
       --open-shadow: inset 0 0 0 2px var(--open-edge), inset 0 0 0 3px var(--bg-void);
@@ -279,18 +279,7 @@
       --open-surface: linear-gradient(var(--open-tint), var(--open-tint)) var(--bg-void);
     }
 
-    // The binder's round chips paint their selected ::after discs (#407). Keep the targets clear.
-    &:not(
-      .tile-select,
-      .chip-dfc-badge,
-      .fx-toggle,
-      :where(
-        app-card-grid-filters.ctl-panel
-          app-collection-filters
-          :is([data-chips='colors'], [data-chips='cmc'])
-          button
-      )
-    ),
+    &:not(.tile-select, .chip-dfc-badge, .fx-toggle),
     &.tile-select > i,
     &.chip-dfc-badge > .chip-dfc-glyph,
     &.fx-toggle > .fx-toggle-pill {
