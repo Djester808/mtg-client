@@ -500,6 +500,7 @@ export class CollectionEffects {
       filter(([action, active]) => {
         // Only the reducer saw the page before the fold and knows whether it had every row.
         if (action.type === CollectionActions.updateCardSuccess.type && action.removedIds?.length)
+          // mutation-gate equivalent `active.fold.local`: the reducer sets fold for this active id before effects see the success.
           return active?.id === action.collectionId && !active.fold?.local;
         // The mutation summary has no count for the active query.
         return (
