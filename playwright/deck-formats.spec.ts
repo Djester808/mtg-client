@@ -276,7 +276,7 @@ test('the board row is no taller than a Commander deck, with each drawer', async
 });
 
 for (const fails of [false, true]) {
-  test(`a new format is not judged by the old limits while the save ${fails ? 'fails' : 'is out'}`, async ({
+  test(`a new format is not judged by the old limits ${fails ? 'and a refused save restores them' : 'while the save is out'}`, async ({
     page,
     context,
   }) => {
@@ -289,6 +289,12 @@ for (const fails of [false, true]) {
     await chooseFormat(page, 'Modern');
     await page.getByRole('button', { name: 'Stats' }).click();
     const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
+    if (fails) {
+      // The deck is Commander again, so Commander's limit is the right one.
+      await expect(page.locator('.format-btn')).toHaveText(/CMD/);
+      await expect(total).toHaveText('61 of 100');
+      return;
+    }
     await expect(total).toHaveText('61');
     await expect(total).toHaveClass('stat-val');
   });

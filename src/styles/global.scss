@@ -7375,6 +7375,24 @@ app-deck-detail .deck-building .detail-body {
     }
   }
 }
+// A trigger is not a text field: it does not need the 16 px that stops iOS zooming.
+// The attribute outranks app-select-menu's own size, which leaves the search too little room.
+@mixin trigger-beside-search {
+  --asm-gap: 6px;
+  --asm-pad-x: 10px;
+  button.asm-btn[aria-expanded] {
+    font-size: calc(14px * var(--text-scale, 1));
+  }
+  // Smaller and closer to the edge: at full size a typed "lightning bo" is cut at 667 px.
+  .asm-chev {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+}
+@include upto($bp-phone) {
+  app-deck-list .deck-tools app-select-menu.sort-select-menu {
+    @include trigger-beside-search;
+  }
+}
 :where(app-deck-build) :where(button, select) {
   font: inherit;
 }
@@ -7406,18 +7424,8 @@ app-deck-build app-card-search-panel.workspace-panel {
       flex: 1 1 auto;
       min-width: 0;
     }
-    // A trigger is not a text field: it does not need the 16 px that stops iOS zooming.
-    // The attribute outranks app-select-menu's own size, which leaves the search too little room.
     app-select-menu {
-      --asm-gap: 6px;
-      --asm-pad-x: 10px;
-      button.asm-btn[aria-expanded] {
-        font-size: calc(14px * var(--text-scale, 1));
-      }
-      // Smaller and closer to the edge: at full size a typed "lightning bo" is cut at 667 px.
-      .asm-chev {
-        font-size: calc(12px * var(--text-scale, 1));
-      }
+      @include trigger-beside-search;
     }
     .asm-prefix {
       color: var(--text-secondary);

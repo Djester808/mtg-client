@@ -220,7 +220,7 @@ $text-body: 15px;
   hyphens: auto;
 }
 
-/// My Collections and My Decks at large text (MtgEngine#911). Below 15 body ems
+/// My Collections at large text (MtgEngine#911). Below 15 body ems
 /// the mark, gap and tracked "COLLECTIONS" no longer fit side by side. Keep the
 /// mark with "My" so the second word can use the full header width.
 @mixin large-list-heading {

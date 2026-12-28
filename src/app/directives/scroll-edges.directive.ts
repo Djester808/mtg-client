@@ -13,7 +13,7 @@ import {
 const READER_EVENTS = ['touchstart', 'wheel', 'pointerdown', 'mousedown'] as const;
 
 /**
- * Marks a horizontal scroller with `can-scroll-left` / `can-scroll-right` while there is
+ * Marks a scroller with `can-scroll-left` / `-right` / `-up` / `-down` while there is
  * content past that edge, so a stylesheet can fade it.
  *
  * A strip sliced flat at the screen edge reads as a broken layout, not as a scroller —
@@ -80,8 +80,7 @@ export class ScrollEdgesDirective implements OnDestroy {
   };
   private moved = false;
   private readonly observers: Array<ResizeObserver | MutationObserver> = [];
-  private left = false;
-  private right = false;
+  private readonly marked = new Set<string>();
 
   constructor() {
     this.zone.runOutsideAngular(() => {
@@ -168,16 +167,18 @@ export class ScrollEdgesDirective implements OnDestroy {
     const el = this.host;
     // 2px: a fractional scrollLeft at either end must not leave a fade hanging over an
     // edge that has nothing past it.
-    const left = el.scrollLeft > 2;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-    if (left !== this.left) {
-      this.left = left;
-      this.toggle('can-scroll-left', left);
-    }
-    if (right !== this.right) {
-      this.right = right;
-      this.toggle('can-scroll-right', right);
-    }
+    this.mark('can-scroll-left', el.scrollLeft > 2);
+    this.mark('can-scroll-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    this.mark('can-scroll-up', el.scrollTop > 2);
+    this.mark('can-scroll-down', el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+  }
+
+  /** Writes a class only when its edge flips. */
+  private mark(cls: string, on: boolean): void {
+    if (on === this.marked.has(cls)) return;
+    if (on) this.marked.add(cls);
+    else this.marked.delete(cls);
+    this.toggle(cls, on);
   }
 
   /**

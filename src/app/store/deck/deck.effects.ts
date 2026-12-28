@@ -7,7 +7,6 @@ import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
   EMPTY,
-  take,
   Observable,
   distinctUntilChanged,
   catchError,
@@ -21,7 +20,9 @@ import {
   merge,
   mergeMap,
   of,
+  race,
   switchMap,
+  take,
   tap,
   withLatestFrom,
 } from 'rxjs';
@@ -42,12 +43,28 @@ export class DeckEffects {
     this.actions$.pipe(
       ofType(DeckActions.loadDecks),
       switchMap(() =>
-        this.api.getDecks().pipe(
-          map((decks) => DeckActions.loadDecksSuccess({ decks })),
-          catchError((err) =>
-            of(
-              DeckActions.loadDecksFailure({ error: describeHttpError(err), status: err?.status }),
+        // Only a write that finishes during this GET can make its answer stale.
+        // Restart through loadDecks so a later write can supersede the replacement too.
+        race(
+          this.api.getDecks().pipe(
+            map((decks) => DeckActions.loadDecksSuccess({ decks })),
+            catchError((err) =>
+              of(
+                DeckActions.loadDecksFailure({
+                  error: describeHttpError(err),
+                  status: err?.status,
+                }),
+              ),
             ),
+          ),
+          this.actions$.pipe(
+            ofType(
+              DeckActions.createDeckSuccess,
+              DeckActions.updateDeckMetaSuccess,
+              DeckActions.deleteDeckSuccess,
+            ),
+            take(1),
+            map(() => DeckActions.loadDecks()),
           ),
         ),
       ),
@@ -265,8 +282,8 @@ export class DeckEffects {
   createDeck$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.createDeck),
-      concatMap(({ name, coverUri, format }) =>
-        this.api.createDeck({ name, coverUri, format }).pipe(
+      concatMap(({ type: _type, ...request }) =>
+        this.api.createDeck(request).pipe(
           map((deck) => DeckActions.createDeckSuccess({ deck })),
           catchError((err) => of(DeckActions.createDeckFailure({ error: describeHttpError(err) }))),
         ),
