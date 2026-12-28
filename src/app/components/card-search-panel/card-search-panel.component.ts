@@ -1129,6 +1129,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.trackAdd(this.previewCard.oracleId, scryfallId, finish);
   }
 
+  hasPreviewPrinting(): boolean {
+    return this.deckCards.some(
+      (row) =>
+        row.oracleId === this.previewCard?.oracleId &&
+        (!row.scryfallId || row.scryfallId === this.previewScryfallId),
+    );
+  }
+
   removePreviewCard(): void {
     if (!this.previewCard) return;
     this.cardRemove.emit(this.previewCard.oracleId);

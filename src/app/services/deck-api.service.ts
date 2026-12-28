@@ -215,6 +215,7 @@ export interface ManaFineTuneDto {
 export class DeckApiService {
   private readonly base = '/api/decks';
   private readonly undo = inject(CollectionUndoService);
+  readonly cardUndos = this.undo.deckUndos;
 
   constructor(
     private http: HttpClient,
@@ -264,7 +265,9 @@ export class DeckApiService {
     return this.http
       .post<CollectionCardDto>(`${this.base}/${deckId}/cards`, req, { observe: 'response' })
       .pipe(
-        tap((response) => this.undo.accept(response.headers, owner, 'Card added to deck.')),
+        tap((response) =>
+          this.undo.accept(response.headers, owner, 'Card added to deck.', response.body?.id),
+        ),
         map((response) => response.body!),
       );
   }
@@ -280,7 +283,7 @@ export class DeckApiService {
         observe: 'response',
       })
       .pipe(
-        tap((r) => this.undo.accept(r.headers, owner, 'Deck count changed.')),
+        tap((r) => this.undo.accept(r.headers, owner, 'Deck count changed.', cardId)),
         map((r) => r.body!),
       );
   }
@@ -290,7 +293,7 @@ export class DeckApiService {
     return this.http
       .delete<void>(`${this.base}/${deckId}/cards/${cardId}`, { observe: 'response' })
       .pipe(
-        tap((r) => this.undo.accept(r.headers, owner, 'Card removed from deck.')),
+        tap((r) => this.undo.accept(r.headers, owner, 'Card removed from deck.', cardId)),
         map(() => undefined),
       );
   }

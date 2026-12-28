@@ -192,12 +192,19 @@ button:focus-visible {
     flex: none;
   }
   .steps,
-  app-mana-cost {
+  .cost {
     grid-area: 1/3;
     justify-content: flex-end;
   }
-  app-mana-cost {
-    display: none;
+  // Size the row for both states so a long name never reflows on hover.
+  .cost {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    .unowned {
+      font-size: calc(12px * var(--text-scale, 1));
+    }
   }
   @include can-hover {
     --ctl-h: 28px;
@@ -205,15 +212,12 @@ button:focus-visible {
       visibility: hidden;
       gap: 6px;
     }
-    app-mana-cost {
-      display: inline-flex;
-    }
     &:hover,
     &:focus-within {
       .steps {
         visibility: visible;
       }
-      app-mana-cost {
+      .cost {
         visibility: hidden;
       }
     }
@@ -227,7 +231,7 @@ button:focus-visible {
     flex-wrap: wrap;
   }
   .steps,
-  app-mana-cost {
+  .cost {
     grid-area: 2/2;
   }
 }

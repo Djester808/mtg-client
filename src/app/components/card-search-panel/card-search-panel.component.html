@@ -498,6 +498,9 @@
   [countWhere]="isDeckContext ? 'in deck' : ''"
   (closed)="closePreview()"
 >
+  @if (workspace && breakpoints.isNavCollapsed()) {
+    <app-collection-undo title-action [localBanner]="true" />
+  }
   <div extra class="modal-extra-wrap" *ngIf="workspace && commanderCard">
     <button
       class="modal-action-btn"
@@ -533,6 +536,7 @@
     <button
       type="button"
       class="modal-action-btn modal-action-btn--remove"
+      [disabled]="!!workspace && !hasPreviewPrinting()"
       (click)="removePreviewCard()"
     >
       <i class="bi bi-dash-lg" aria-hidden="true"></i> Remove

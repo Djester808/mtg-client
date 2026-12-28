@@ -80,6 +80,7 @@ export class DeckBuildComponent implements OnInit {
   @Output() closed = new EventEmitter<void>();
   @Output() fit = new EventEmitter<{ card: CardDto; commanderCard: CardDto }>();
   @ViewChild(CardSearchPanelComponent) panel!: CardSearchPanelComponent;
+  @ViewChild(SelectMenuComponent) private boardMenu?: SelectMenuComponent;
   readonly boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
   readonly options = computed(() =>
     Object.entries(this.boards).map(([value, name]) => {
@@ -126,13 +127,16 @@ export class DeckBuildComponent implements OnInit {
     if (this.phone() && !this.pushed) this.pushEntry();
   }
   private dismissLayer() {
-    if (this.panel.setDropOpen) this.panel.closeSetDrop();
+    if (this.boardMenu?.open) this.boardMenu.dismiss();
+    else if (this.panel.setDropOpen) this.panel.closeSetDrop();
     else if (this.sheet()) this.closeSheet();
     else if (this.panel.previewCard) this.panel.closePreview();
     else return false;
     return true;
   }
-  @HostListener('window:popstate') back() {
+  @HostListener('window:popstate', ['$event']) back(event: PopStateEvent) {
+    // A child with its own history entry just returned to Build.
+    if (event.state?.deckBuild) return;
     if (this.pushed) {
       if (this.dismissLayer()) return this.pushEntry();
       this.pushed = false;
@@ -149,6 +153,8 @@ export class DeckBuildComponent implements OnInit {
   escape(event: Event) {
     if (event.defaultPrevented || SelectMenuComponent.isAnyOpen() || this.panel.previewCard) return;
     event.preventDefault();
+    if (event.target instanceof HTMLInputElement && event.target.value && !this.sheet())
+      return this.deckTab() ? this.state.query.set('') : this.panel.searchText.setValue('');
     if (!this.dismissLayer()) this.done();
   }
   focusField() {
@@ -162,7 +168,9 @@ export class DeckBuildComponent implements OnInit {
   }
   clear() {
     this.state.query.set('');
+    const keep = this.deckTab() && this.panel.searchText.value;
     this.panel.clearFilters();
+    if (keep) this.panel.searchText.setValue(keep);
     this.focusField();
   }
   edit(row: CollectionCardDto, delta: 1 | -1, element: HTMLElement) {
@@ -175,6 +183,10 @@ export class DeckBuildComponent implements OnInit {
         'button:not(:disabled)',
       );
       if (next) next.focus({ preventScroll: true });
+      else if (this.phone())
+        this.host.nativeElement
+          .querySelector<HTMLElement>('[aria-controls="build-deck"]')
+          ?.focus({ preventScroll: true });
       else this.focusField();
     }
     this.state.change(row, delta);

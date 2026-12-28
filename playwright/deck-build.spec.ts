@@ -227,6 +227,62 @@ async function checkToolHeights(page: Page, phone: boolean, scale: number, where
   for (const gap of pairs) expect.soft(gap, where).toBeLessThanOrEqual(0.5);
 }
 
+test('Build gives landscape search the whole available width beside the deck', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'phone-landscape');
+  await open(page, context);
+  await expect(page.locator('.results app-deck-build-row')).toHaveCount(12);
+  for (const [width, height] of [
+    [932, 430],
+    [844, 390],
+  ]) {
+    await resize(page, { width, height });
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      const where = 'landscape-' + width + '-' + scale;
+      await capture(page, where);
+      const results = page.locator('#build-results');
+      expect.soft((await results.boundingBox())!.width, where).toBeGreaterThanOrEqual(300);
+      const spare = await page.locator('.tools .si-input').evaluate((field) => {
+        const input = field as HTMLInputElement;
+        const style = getComputedStyle(input);
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        canvas.font = style.fontSize + ' ' + style.fontFamily;
+        const box = input.getBoundingClientRect();
+        const switches = input.closest('.si-wrap')!.querySelector('app-search-toggles');
+        const end = switches
+          ? switches.getBoundingClientRect().left - 4
+          : box.right - parseFloat(style.paddingRight);
+        const available =
+          end - box.left - parseFloat(style.paddingLeft) - parseFloat(style.borderLeftWidth);
+        return {
+          available,
+          needed: canvas.measureText(input.placeholder).width,
+          placeholder: input.placeholder,
+        };
+      });
+      expect
+        .soft(spare.available, where + JSON.stringify(spare))
+        .toBeGreaterThanOrEqual(spare.needed);
+      await noHorizontalScroll(page, where, true);
+      expect
+        .soft(
+          await page
+            .locator('.workspace, .build-head, #build-results, #build-deck')
+            .evaluateAll((els) =>
+              els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.className),
+            ),
+          where,
+        )
+        .toEqual([]);
+      await noCutText(page, '.workspace', { where });
+      await noOverlappingText(page, '.workspace', { where });
+    }
+  }
+});
+
 test('Build measures both panes with long names and all warnings', async ({
   page,
   context,
@@ -530,6 +586,12 @@ test('Build mobile tabs, Side destination, rotation and Back preserve the deck',
   const { first, data } = await open(page, context);
   const url = page.url();
   const search = page.getByRole('tab', { name: 'Search' });
+  const board = page.getByRole('combobox', { name: /Board/ });
+  await board.click();
+  await expect(board).toHaveAttribute('aria-expanded', 'true');
+  await page.goBack();
+  await expect(board).toHaveAttribute('aria-expanded', 'false');
+  await expect(board).toBeFocused();
   await search.press('ArrowRight');
   await expect(tab(page)).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Deck (3)' })).toBeVisible();
@@ -630,18 +692,39 @@ test('Build rapid adds roll back just one failed press, remove to zero and Undo'
   await tab(page).click();
   const rows = page.locator('.deck-list app-deck-build-row');
   const victim = rows.filter({ hasText: 'Very Long' });
-  await page.route('**/api/decks/*/cards/*', (r) =>
-    r.fulfill({
+  const token = '00000000-0000-4000-8000-000000000042';
+  const removed = data.cards[1];
+  await page.route('**/api/decks/*/cards/*', (r) => {
+    if (
+      r.request().method() !== 'DELETE' ||
+      !r
+        .request()
+        .url()
+        .endsWith('/' + removed.id) ||
+      data.cards[1] !== removed
+    )
+      return r.fulfill({ status: 404 });
+    data.cards.splice(1, 1);
+    data.legality.cardCount--;
+    data.legality.cards = verdict(data.cards, data.cards[1]);
+    return r.fulfill({
       status: 204,
       headers: {
-        'X-Compleat-Undo': 'restore',
+        'X-Compleat-Undo': token,
         'X-Compleat-Undo-Kind': 'remove',
         'X-Compleat-Undo-Collections': data.id,
         'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
       },
-    }),
-  );
-  await page.route('**/api/collections/undo/restore', (r) => r.fulfill({ status: 204 }));
+    });
+  });
+  await page.route('**/api/collections/undo/' + token, (r) => {
+    if (r.request().method() !== 'POST' || data.cards.includes(removed))
+      return r.fulfill({ status: 409 });
+    data.cards.splice(1, 0, removed);
+    data.legality.cardCount++;
+    data.legality.cards = verdict(data.cards, data.cards[2]);
+    return r.fulfill({ status: 204 });
+  });
   expect(data.cards[0].quantity).toBe(3);
   await victim.getByRole('button', { name: /Remove/ }).click();
   await expect(victim).toHaveCount(0);
@@ -651,8 +734,27 @@ test('Build rapid adds roll back just one failed press, remove to zero and Undo'
       .getByRole('dialog', { name: 'Build deck' })
       .getByRole('button', { name: 'Undo', exact: true }),
   ).toBeVisible();
+  expect(data.cards).not.toContain(removed);
   await capture(page, 'undo');
+  await rows.first().locator('.details').click();
+  const preview = page.locator('.card-modal');
+  const previewUndo = preview.getByRole('button', { name: 'Undo', exact: true });
+  await expect(previewUndo).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await expect(page.locator('app-deck-build .workspace .collection-undo-banner')).toHaveCount(0, {
+    timeout: 500,
+  });
+  await settle(preview);
+  await previewUndo.click({ trial: true });
+  await capture(page, 'preview-undo');
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  await page.locator('.tools .filters').click();
+  await expect(
+    page.locator('.sheet').getByRole('button', { name: 'Undo', exact: true }),
+  ).toBeVisible({ timeout: 1000 });
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(() => data.cards[1].id).toBe(removed.id);
+  await page.locator('.sheet header button').click();
   await expect(victim).toHaveCount(1);
   await expect(tab(page)).toHaveText('Deck (5)');
 });
@@ -845,6 +947,22 @@ test('Build compact deck keeps its density and swaps mana for controls without m
     expect.soft((await first.boundingBox())!.height).toBeLessThanOrEqual(31);
     await expect(mana).toBeVisible();
     await expect.soft(steps.first()).toBeHidden({ timeout: 500 });
+    const gaps = await rows.evaluateAll((els) =>
+      els.flatMap((el) => {
+        const mana = el.querySelector('app-mana-cost .ms');
+        const badge = el.querySelector('.unowned');
+        return mana && badge
+          ? [mana.getBoundingClientRect().left - badge.getBoundingClientRect().right]
+          : [];
+      }),
+    );
+    expect(gaps.length).toBeGreaterThan(1);
+    expect.soft(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+    expect.soft(Math.max(...gaps)).toBeLessThanOrEqual(8);
+    const long = rows.filter({ hasText: 'An Offer You' });
+    const height = (await long.boundingBox())!.height;
+    await long.hover();
+    expect.soft((await long.boundingBox())!.height).toBe(height);
     await name.hover();
     await expect.soft(steps.first()).toBeVisible();
     await expect.soft(mana).toBeHidden({ timeout: 500 });

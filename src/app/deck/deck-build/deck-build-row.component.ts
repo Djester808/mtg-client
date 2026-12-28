@@ -12,6 +12,7 @@ import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { CardDto, CollectionCardDto, PrintingDto } from '../../models/card.models';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { unitPrice } from '../../services/card-grid-filter.service';
 import { finishTotal } from '../../models/card-finishes';
 
@@ -38,6 +39,8 @@ export class DeckBuildRowComponent {
   }
   readonly warnings = input.required<string[]>();
   readonly unowned = input(false);
+  private readonly touch = inject(BreakpointsService).isTouch;
+  readonly showCost = computed(() => this.compact() && !this.touch());
   readonly step = output<1 | -1>();
   readonly preview = output<void>();
   readonly copies = input<number>();
@@ -45,8 +48,11 @@ export class DeckBuildRowComponent {
   readonly name = computed(() => this.card()?.name ?? 'Unknown card');
   readonly printing = input<PrintingDto | null>();
   readonly price = computed(() => {
-    if (this.printing()) return this.printing()?.prices?.usd;
-    return this.row() ? unitPrice(this.row()!) : this.card()?.prices?.usd;
+    const row = this.row();
+    const printing = this.printing();
+    if (!row) return (printing ?? this.card())?.prices?.usd;
+    if (!printing || !row.cardDetails) return unitPrice(row);
+    return unitPrice({ ...row, cardDetails: { ...row.cardDetails, prices: printing.prices } });
   });
   readonly art = computed(() => {
     const picture = this.printing() ?? this.row()?.cardDetails ?? this.card();

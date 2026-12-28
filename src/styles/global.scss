@@ -7425,6 +7425,16 @@ html.reduce-motion *::after {
 app-deck-detail .deck-building .detail-body {
   position: relative;
 }
+@include short-landscape {
+  app-deck-detail > .detail-shell.deck-building {
+    > :is(.detail-header, .validation-bar) {
+      display: none;
+    }
+    > .detail-body {
+      grid-column: 1 / -1;
+    }
+  }
+}
 @include upto($bp-nav) {
   app-deck-detail .deck-building > .detail-body {
     z-index: layers.$z-sheet-host;

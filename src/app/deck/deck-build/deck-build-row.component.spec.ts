@@ -48,6 +48,15 @@ describe('DeckBuildRowComponent', () => {
     expect(events).toEqual([-1, 1, 'preview']);
   });
 
+  it('prices a foil-only row at the selected printing foil price in Search', () => {
+    const { host } = render({
+      search: true,
+      row: { quantity: 0, quantityFoil: 1, cardDetails: card, scryfallId: 'a' },
+      printing: { scryfallId: 'a', prices: { usd: 1.25, usdFoil: 3 } },
+    });
+    expect(host.querySelector('.price')?.textContent).toBe('$3.00');
+  });
+
   it('keeps the price and both steps below a tile warning in words', () => {
     const { host } = render({
       tile: true,

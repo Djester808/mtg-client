@@ -263,6 +263,9 @@ h3 span {
     grid-template-columns: minmax(0, 1fr) clamp(398px, 29%, 460px);
     grid-template-rows: auto minmax(0, 1fr);
     padding: 0;
+    @include short-landscape {
+      padding-inline: var(--safe-left) var(--safe-right);
+    }
   }
   .build-head {
     border: 0;

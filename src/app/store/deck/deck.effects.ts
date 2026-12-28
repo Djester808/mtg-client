@@ -18,6 +18,7 @@ import {
   filter,
   finalize,
   map,
+  merge,
   mergeMap,
   of,
   switchMap,
@@ -32,6 +33,7 @@ import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
+type BuildUndo = { deckId: string; restore: Observable<void> };
 type BuildStep = ReturnType<typeof DeckActions.buildStep>;
 
 @Injectable()
@@ -65,21 +67,21 @@ export class DeckEffects {
   }
 
   build$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(DeckActions.buildStep),
+    merge(this.actions$.pipe(ofType(DeckActions.buildStep)), this.api.cardUndos).pipe(
       groupBy((step) => step.deckId),
       mergeMap((steps) => this.buildQueue(steps.key, steps)),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  private buildQueue(deckId: string, steps: Observable<BuildStep>) {
+  private buildQueue(deckId: string, steps: Observable<BuildStep | BuildUndo>) {
     let retry = false;
     let recovered: DeckDetailDto | undefined;
 
     // Recovery belongs to the ordered queue. A later press cannot cancel this GET.
-    const recover = () => {
-      const read = this.api.getDeck(deckId).pipe(
+    const recover = (restore?: Observable<void>) => {
+      const read = (restore ?? of(undefined)).pipe(
+        switchMap(() => this.api.getDeck(deckId)),
         finalize(() => this.recoveries.delete(deckId)),
         shareReplay({ bufferSize: 1, refCount: true }),
       );
@@ -94,18 +96,28 @@ export class DeckEffects {
         map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
         catchError(() => {
           retry = true;
-          return of(
-            DeckActions.buildRecoveryFailed({
-              deckId,
-              error: 'Change not saved. Could not reload the deck.',
-            }),
-          );
+          // After an Undo nothing was lost unless a press is still waiting behind it.
+          return this.store
+            .select((s) => s.deck)
+            .pipe(
+              take(1),
+              map((state) =>
+                DeckActions.buildRecoveryFailed({
+                  deckId,
+                  error:
+                    restore && !state.buildSteps?.some((step) => step.deckId === deckId)
+                      ? 'Could not reload the deck.'
+                      : 'Change not saved. Could not reload the deck.',
+                }),
+              ),
+            );
         }),
       );
     };
 
     return steps.pipe(
       concatMap((step) => {
+        if ('restore' in step) return recover(step.restore);
         const pending = this.store
           .select((s) => s.deck)
           .pipe(
@@ -167,6 +179,12 @@ export class DeckEffects {
               quantity,
               quantityFoil,
               quantityEtched,
+              seen: {
+                board: current.board ?? 'main',
+                quantity: current.quantity,
+                quantityFoil: current.quantityFoil,
+                quantityEtched: current.quantityEtched ?? 0,
+              },
             });
     } else
       return of(

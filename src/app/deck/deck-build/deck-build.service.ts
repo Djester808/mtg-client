@@ -4,12 +4,8 @@ import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { CardDto, CollectionCardDto } from '../../models/card.models';
 import { EMPTY_FILTER } from '../../models/card-filters';
-import { finishTotal } from '../../models/card-finishes';
-import {
-  CardGridFilterService,
-  CardSection,
-  unitPrice,
-} from '../../services/card-grid-filter.service';
+import { collectionValuation } from '../../models/collection-valuation';
+import { CardGridFilterService, CardSection } from '../../services/card-grid-filter.service';
 import { DeckDetailDto, CardLegalityIssue } from '../../services/deck-api.service';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { colorIdentityViolations, isUnowned } from '../../utils/card.utils';
@@ -49,10 +45,8 @@ export class DeckBuildService {
     const cards = this.deck().cards.filter(
       (c) => (c.board ?? 'main') === 'main' && this.isUnowned(c.oracleId),
     );
-    return {
-      count: cards.reduce((n, c) => n + finishTotal(c), 0),
-      cost: cards.reduce((n, c) => n + finishTotal(c) * (unitPrice(c) ?? 0), 0),
-    };
+    const { copies, value, priced } = collectionValuation(cards);
+    return { count: copies, cost: value, unpriced: copies - priced };
   });
   readonly identity = computed(() => {
     const deck = this.deck();
@@ -128,8 +122,11 @@ export class DeckBuildService {
   }
   fromSearch(card: CardDto, delta: 1 | -1, printing: string | null) {
     const rows = this.byOracle().get(card.oracleId);
+    // A row that names no printing stands for whichever one is shown, but only to remove it.
     const current =
-      rows?.find((r) => r.scryfallId === printing) ?? (delta === -1 ? rows?.[0] : undefined);
+      rows?.find((r) => r.scryfallId === printing) ??
+      (delta === -1 ? rows?.find((r) => !r.scryfallId) : undefined);
+    if (delta === -1 && !current) return;
     this.change(
       current ?? {
         id: 'pending-' + this.board() + '-' + (printing ?? card.oracleId),

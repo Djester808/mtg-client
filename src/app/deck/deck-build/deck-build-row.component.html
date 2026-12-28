@@ -24,20 +24,27 @@
         <ng-container *ngTemplateOutlet="costLabel" />
       </span>
     }
-    @if (!tile() && (warnings().length || unowned())) {
+    @if (!tile() && (warnings().length || (unowned() && !showCost()))) {
       <span class="badges">
         @if (warnings().length) {
           <ng-container *ngTemplateOutlet="warning" />
         }
-        @if (unowned()) {
+        @if (unowned() && !showCost()) {
           <span class="unowned">Not owned</span>
         }
       </span>
     }
   </span>
 </button>
-@if (compact() && card()?.manaCost; as cost) {
-  <app-mana-cost [cost]="cost" />
+@if (showCost()) {
+  <span class="cost">
+    @if (unowned()) {
+      <span class="unowned">Not owned</span>
+    }
+    @if (card()?.manaCost; as cost) {
+      <app-mana-cost [cost]="cost" />
+    }
+  </span>
 }
 @if (tile() && warnings().length) {
   <ng-container *ngTemplateOutlet="warning" />

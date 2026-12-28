@@ -124,6 +124,19 @@ describe('DeckBuildService', () => {
     expect(build.warnings(red, 'red')).toEqual([]);
   });
 
+  it('marks cards outside the colors of a Brawl commander before adding them', () => {
+    build.deck.set({
+      ...deck,
+      format: 'brawl',
+      commanderOracleId: row.oracleId,
+      cards: [{ ...row, cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }) }],
+    });
+    expect(build.warnings(makeCard({ colorIdentity: [ManaColor.Red] }), 'red')).toEqual([
+      'Off color',
+    ]);
+    expect(build.warnings(makeCard({ colorIdentity: [ManaColor.Blue] }), 'blue')).toEqual([]);
+  });
+
   it('lists a sideboard violation and the missing Brawl commander', () => {
     build.deck.set({
       ...deck,
@@ -157,21 +170,21 @@ describe('DeckBuildService', () => {
     build.deck.set({
       ...deck,
       cards: [
-        { ...row, quantity: 0, quantityFoil: 2, cardDetails: foil },
+        { ...row, quantity: 1, quantityFoil: 2, cardDetails: foil },
         { ...row, oracleId: 'unpriced', quantity: 0, quantityEtched: 3 },
         { ...row, oracleId: 'owned', quantity: 4 },
         { ...row, board: 'side' },
         { ...row, board: 'maybe' },
       ],
     });
-    expect(build.missing()).toEqual({ count: 0, cost: 0 });
+    expect(build.missing()).toEqual({ count: 0, cost: 0, unpriced: 0 });
     build.owned.set(new Set());
-    expect(build.missing()).toEqual({ count: 0, cost: 0 });
+    expect(build.missing()).toEqual({ count: 0, cost: 0, unpriced: 0 });
     build.owned.set(new Set(['owned']));
-    expect(build.missing()).toEqual({ count: 5, cost: 5.5 });
+    expect(build.missing()).toEqual({ count: 6, cost: 6.5, unpriced: 3 });
   });
 
-  it('steps the selected printing on this board, falling back to its first row only for minus', () => {
+  it('only removes the selected printing from the current board', () => {
     const first = { ...row, board: 'side', id: 'one' };
     const second = { ...first, id: 'two', scryfallId: 'b' };
     build.deck.set({ ...deck, cards: [row, first, second] });
@@ -182,16 +195,28 @@ describe('DeckBuildService', () => {
     });
     build.fromSearch(card, 1, 'b');
     build.fromSearch(card, -1, 'c');
+    build.fromSearch(card, -1, 'b');
     build.fromSearch(card, 1, 'c');
     expect(steps).toEqual([
       DeckActions.buildStep({ deckId: 'd', row: second, delta: 1 }),
-      DeckActions.buildStep({ deckId: 'd', row: first, delta: -1 }),
+      DeckActions.buildStep({ deckId: 'd', row: second, delta: -1 }),
       DeckActions.buildStep({
         deckId: 'd',
         row: { ...first, id: 'pending-side-c', scryfallId: 'c', quantityEtched: 0 },
         delta: 1,
       }),
     ]);
+  });
+
+  it('removes a row that names no printing when the shown printing has no row', () => {
+    const unpinned = { ...row, id: 'unpinned', scryfallId: null };
+    build.deck.set({ ...deck, cards: [unpinned] });
+    const steps: unknown[] = [];
+    TestBed.inject(MockStore).scannedActions$.subscribe((a) => {
+      if (DeckActions.buildStep.type === a.type) steps.push(a);
+    });
+    build.fromSearch(card, -1, 'b');
+    expect(steps).toEqual([DeckActions.buildStep({ deckId: 'd', row: unpinned, delta: -1 })]);
   });
 
   it('joins both commanders colours, taking an unknown colour list as none', () => {
@@ -244,7 +269,7 @@ describe('DeckBuildService', () => {
     expect(labels.join()).toMatch(/Land/);
   });
 
-  it('starts a pending row for a card the board does not hold, adding or removing', () => {
+  it('starts a pending row only for an add when the board lacks the printing', () => {
     build.deck.set({ ...deck, cards: [] });
     const steps: { row: CollectionCardDto; delta: number }[] = [];
     TestBed.inject(MockStore).scannedActions$.subscribe((a) => {
@@ -252,9 +277,6 @@ describe('DeckBuildService', () => {
     });
     build.fromSearch(card, 1, 'z');
     build.fromSearch(card, -1, 'z');
-    expect(steps.map((s) => [s.row.id, s.delta])).toEqual([
-      ['pending-main-z', 1],
-      ['pending-main-z', -1],
-    ]);
+    expect(steps.map((s) => [s.row.id, s.delta])).toEqual([['pending-main-z', 1]]);
   });
 });

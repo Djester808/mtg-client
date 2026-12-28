@@ -1,3 +1,6 @@
+import { saveAuth, clearAuth } from '../../services/auth-storage';
+import { CollectionUndoService } from '../../services/collection-undo.service';
+import { AuthActions } from '../auth/auth.actions';
 import { TestBed } from '@angular/core/testing';
 import { getEffectsMetadata } from '@ngrx/effects';
 import { provideMockActions } from '@ngrx/effects/testing';
@@ -69,6 +72,153 @@ describe('DeckEffects Build queue', () => {
     store.dispatch(DeckActions.buildStep({ deckId: 'd', row: target, delta }));
   }
 
+  // Like the API, each token restores the previous snapshot only if the
+  // server still has that edit's after-image.
+  function server(initial: number) {
+    saveAuth('token', 'Owner');
+    let quantity = initial;
+    const snapshot = () => ({ ...deck, cards: [{ ...row, quantity }] });
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: snapshot() }));
+    const undo = TestBed.inject(CollectionUndoService);
+    const edits = new Map<string, { before: number; after: number }>();
+    return {
+      minus() {
+        const request = http.expectOne({ method: 'PUT', url: cards + '/r' });
+        const before = quantity;
+        const body = request.request.body;
+        if (body.seen && body.seen.quantity !== quantity) {
+          request.flush(
+            { detail: 'This card changed. Reload the deck.' },
+            { status: 409, statusText: 'Conflict' },
+          );
+          return;
+        }
+        quantity = body.quantity;
+        const token = '00000000-0000-0000-0000-00000000000' + edits.size;
+        edits.set(token, { before, after: quantity });
+        request.flush(snapshot().cards[0], {
+          headers: {
+            'X-Compleat-Undo': token,
+            'X-Compleat-Undo-Expires': new Date(Date.now() + 60000).toISOString(),
+            'X-Compleat-Undo-Collections': 'd',
+            'X-Compleat-Undo-Kind': 'edit',
+          },
+        });
+      },
+      undo: () => undo.undo(undo.offer()!),
+      restore() {
+        const request = http.expectOne(
+          (r) => r.method === 'POST' && r.url.startsWith('/api/collections/undo/'),
+        );
+        const token = request.request.url.split('/').at(-1)!;
+        const edit = edits.get(token)!;
+        if (edit.after !== quantity)
+          return request.flush(null, { status: 409, statusText: 'Conflict' });
+        quantity = edit.before;
+        edits.delete(token);
+        request.flush(null, { status: 204, statusText: 'No Content' });
+        http.expectOne('/api/collections/owned').flush([]);
+      },
+      read: () => http.expectOne(url).flush(snapshot()),
+      quantity: () => quantity,
+    };
+  }
+
+  describe('Undo during Build', () => {
+    afterEach(() => clearAuth());
+
+    it('holds minus behind the restore read and leaves one of two copies', () => {
+      const api = server(2);
+      step(-1);
+      api.minus();
+      api.undo();
+      api.restore();
+      step(-1);
+      http.expectNone(cards + '/r');
+      api.read();
+      api.minus();
+      expect(api.quantity()).toBe(1);
+      expect(state.activeDeck?.cards).toEqual([row]);
+      expect(messages).toEqual([]);
+    });
+
+    it('finishes the second minus before Undo and leaves two of three copies', () => {
+      const api = server(3);
+      step(-1);
+      api.minus();
+      step(-1);
+      api.undo();
+      http.expectNone((r) => r.url.startsWith('/api/collections/undo/'));
+      api.minus();
+      api.restore();
+      api.read();
+      expect(api.quantity()).toBe(2);
+      expect(state.activeDeck?.cards).toEqual([{ ...row, quantity: 2 }]);
+      expect(messages).toEqual([]);
+    });
+
+    it('frees Undo when signing out drops a restore that was still waiting', () => {
+      const api = server(3);
+      step(-1);
+      api.minus();
+      step(-1);
+      api.undo();
+      store.dispatch(AuthActions.logout());
+      expect(http.expectOne(cards + '/r').cancelled).toBeTrue();
+      expect(TestBed.inject(CollectionUndoService).busy()).toBeFalse();
+    });
+
+    function undoThenFailTheReload(pressAgain: boolean) {
+      const api = server(2);
+      step(-1);
+      api.minus();
+      api.undo();
+      api.restore();
+      if (pressAgain) step(-1);
+      http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+    }
+
+    it('does not say a change was lost when only the reload after Undo fails', () => {
+      undoThenFailTheReload(false);
+      expect(messages).toEqual(['Could not reload the deck.']);
+    });
+
+    it('says a press waiting behind Undo was not saved when the reload fails', () => {
+      undoThenFailTheReload(true);
+      expect(messages).toEqual(['Change not saved. Could not reload the deck.']);
+    });
+  });
+
+  function counts(quantity: number, quantityFoil = 0, quantityEtched = 0) {
+    return { quantity, quantityFoil, quantityEtched };
+  }
+
+  it('reports a stale sideboard PUT and uses the fresh count for the next press', () => {
+    const side = { ...row, board: 'side', ...counts(2, 3, 4) };
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [side] } }));
+    step(-1, side);
+    const put = http.expectOne({ method: 'PUT', url: cards + '/r' });
+    expect(put.request.body).toEqual({
+      ...counts(1, 3, 4),
+      seen: { board: 'side', ...counts(2, 3, 4) },
+    });
+    put.flush(
+      { detail: 'This card changed. Reload the deck.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    expect(messages).toEqual(['Could not change Island. This card changed. Reload the deck.']);
+    step(-1, side);
+    http.expectNone(cards + '/r');
+    http.expectOne(url).flush({ ...deck, cards: [{ ...side, quantity: 5 }] });
+    const next = http.expectOne({ method: 'PUT', url: cards + '/r' });
+    expect(next.request.body).toEqual({
+      ...counts(4, 3, 4),
+      seen: { board: 'side', ...counts(5, 3, 4) },
+    });
+    next.flush({ ...side, quantity: 4 });
+    expect(state.activeDeck?.cards).toEqual([{ ...side, quantity: 4 }]);
+  });
+
   it('never dispatches the toast effect back into the write queue', () => {
     expect(getEffectsMetadata(TestBed.inject(DeckEffects)).buildFailure$?.dispatch).toBeFalse();
   });
@@ -79,7 +229,7 @@ describe('DeckEffects Build queue', () => {
     http.expectOne(url).flush({ ...deck, cards: [{ ...row, quantity: 2 }] });
     step(-1);
     const put = http.expectOne({ method: 'PUT', url: cards + '/r' });
-    expect(put.request.body).toEqual({ quantity: 1, quantityFoil: 0, quantityEtched: 0 });
+    expect(put.request.body).toEqual({ ...counts(1), seen: { board: 'main', ...counts(2) } });
     put.flush(row);
     expect(state.activeDeck?.cards).toEqual([row]);
   });
@@ -92,7 +242,10 @@ describe('DeckEffects Build queue', () => {
 
   function expectMinus(quantity: number) {
     const put = http.expectOne({ method: 'PUT', url: cards + '/r' });
-    expect(put.request.body).toEqual({ quantity, quantityFoil: 0, quantityEtched: 0 });
+    expect(put.request.body).toEqual({
+      ...counts(quantity),
+      seen: { board: 'main', ...counts(quantity + 1) },
+    });
     put.flush({ ...row, quantity });
   }
 
@@ -216,7 +369,7 @@ describe('DeckEffects Build queue', () => {
     http.expectNone(cards + '/r');
     http.expectOne(url).flush({ ...deck, cards: [{ ...row, quantity: 2 }] });
     const minus = http.expectOne({ method: 'PUT', url: cards + '/r' });
-    expect(minus.request.body).toEqual({ quantity: 1, quantityFoil: 0, quantityEtched: 0 });
+    expect(minus.request.body).toEqual({ ...counts(1), seen: { board: 'main', ...counts(2) } });
     minus.flush(row);
     http.expectNone(url);
     expect(state.buildSteps).toEqual([]);
@@ -234,7 +387,10 @@ describe('DeckEffects Build queue', () => {
     step(-1);
     for (const quantityEtched of [2, 1]) {
       const put = http.expectOne({ method: 'PUT', url: cards + '/r' });
-      expect(put.request.body).toEqual({ quantity: 0, quantityFoil: 0, quantityEtched });
+      expect(put.request.body).toEqual({
+        ...counts(0, 0, quantityEtched),
+        seen: { board: 'main', ...counts(0, quantityEtched === 2 ? 1 : 0, 2) },
+      });
       put.flush({ ...row, quantity: 0, quantityEtched });
     }
     http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null);

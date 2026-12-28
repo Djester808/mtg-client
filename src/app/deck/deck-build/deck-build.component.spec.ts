@@ -1,3 +1,4 @@
+import { CollectionUndoService } from '../../services/collection-undo.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -46,9 +47,11 @@ describe('DeckBuildComponent', () => {
   let closes: number;
   let saved: unknown;
   const phone = signal(true);
+  const touch = signal(true);
 
   beforeEach(() => {
     phone.set(true);
+    touch.set(true);
     saved = history.state;
     TestBed.configureTestingModule({
       providers: [
@@ -62,7 +65,14 @@ describe('DeckBuildComponent', () => {
         }),
         {
           provide: BreakpointsService,
-          useValue: { ...new BreakpointsService(), isNavCollapsed: phone },
+          useValue: {
+            ...new BreakpointsService(),
+            isNavCollapsed: phone,
+            isPhone: phone,
+            isTouch: touch,
+            isShortViewport: signal(false),
+            isShortLandscape: signal(false),
+          },
         },
       ],
     });
@@ -230,12 +240,89 @@ describe('DeckBuildComponent', () => {
     expect(build.state.query()).toBe('');
   });
 
+  it('keeps one local Undo inside the active phone dialog', () => {
+    TestBed.inject(CollectionUndoService).show({
+      token: 't',
+      kind: 'edit',
+      owner: 'test',
+      collections: ['d'],
+      expires: Date.now() + 5000,
+    });
+    fixture.detectChanges();
+    for (const sheet of ['Filters', 'Rules'] as const) {
+      click('.' + sheet.toLowerCase());
+      expect(host.querySelector('.sheet .collection-undo-banner button')?.textContent?.trim()).toBe(
+        'Undo',
+      );
+      click('.sheet header button');
+    }
+    click('[aria-controls="build-deck"]');
+    click('.deck-list .details');
+    expect(
+      document.querySelector('.card-modal .collection-undo-banner button')?.textContent?.trim(),
+    ).toBe('Undo');
+    expect(host.querySelector('.workspace .collection-undo-banner')).toBeNull();
+  });
+
+  for (const pointer of ['touch', 'mouse'])
+    it('disables preview removal for a printing held only on another board with ' + pointer, () => {
+      touch.set(pointer === 'touch');
+      phone.set(touch());
+      fixture.componentRef.setInput('deck', {
+        ...deck,
+        cards: [row, { ...row, id: 'other', scryfallId: 'b', board: 'side' }],
+      });
+      fixture.detectChanges();
+      for (const printing of ['b', 'a']) {
+        build.panel.openPreview(card, printing);
+        fixture.detectChanges();
+        expect(
+          document.querySelector<HTMLButtonElement>('.modal-action-btn--remove')!.disabled,
+        ).toBe(printing === 'b');
+      }
+    });
+
+  it('announces the result count once, including singular and empty searches', fakeAsync(() => {
+    fixture.detectChanges();
+    const status = () =>
+      Array.from(host.querySelectorAll('#build-results [aria-live=polite]'), (el) =>
+        el.textContent?.trim(),
+      );
+    searchPage().flush([card, { ...card, cardId: 'two', oracleId: 'two' }]);
+    fixture.detectChanges();
+    expect(status()).toEqual(['2 results']);
+    build.panel.searchText.setValue('Island');
+    searchPage().flush([card]);
+    fixture.detectChanges();
+    expect(status()).toEqual(['1 result']);
+    build.panel.searchText.setValue('Swamp');
+    searchPage().flush([]);
+    fixture.detectChanges();
+    expect(status()).toEqual(['No card matches']);
+  }));
+
+  it('shows how many missing copies have no price', () => {
+    phone.set(false);
+    fixture.componentRef.setInput('owned', new Set(['other']));
+    fixture.componentRef.setInput('deck', {
+      ...deck,
+      cards: [
+        { ...row, quantity: 2, quantityFoil: 3, cardDetails: { ...card, prices: { usd: 1.25 } } },
+      ],
+    });
+    fixture.detectChanges();
+    expect(host.querySelector('.context span')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '5 not owned · $2.50 + 3 unpriced',
+    );
+  });
+
   it('marks active filters and explains empty results without filtering the desktop deck', fakeAsync(() => {
     phone.set(false);
     fixture.detectChanges();
     build.panel.toggleType('Land');
     searchPage().flush([]);
     fixture.detectChanges();
+    expect(host.querySelector('.filters')?.getAttribute('aria-label')).toBe('Filters, active');
     expect(host.querySelector('.filters .active-dot')).not.toBeNull();
     expect(host.querySelector('.results p')?.textContent?.trim()).toBe(
       'No card matches these filters.',
@@ -294,13 +381,20 @@ describe('DeckBuildComponent', () => {
     expect(document.activeElement).toBe(host.querySelector('.filters'));
   });
 
-  it('uses Back for the Set list, Filters, Rules, preview and finally Build', () => {
+  it('uses Back for Board, the Set list, Filters, Rules, preview and finally Build', () => {
     fixture.detectChanges();
     function back() {
       history.replaceState({}, '');
       window.dispatchEvent(new PopStateEvent('popstate'));
       fixture.detectChanges();
     }
+    host.querySelector<HTMLButtonElement>('.asm-btn')!.focus();
+    click('.asm-btn');
+    expect(host.querySelector('.asm-btn')?.getAttribute('aria-expanded')).toBe('true');
+    back();
+    expect(host.querySelector('.asm-btn')?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(host.querySelector('.asm-btn'));
+    expect(closes).toBe(0);
     click('.filters');
     click('.set-trigger');
     back();
@@ -317,6 +411,36 @@ describe('DeckBuildComponent', () => {
     expect(closes).toBe(0);
     back();
     expect(closes).toBe(1);
+  });
+
+  it('leaves its own layers alone when Back only closes a child entry above Build', () => {
+    fixture.detectChanges();
+    click('.rules');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { deckBuild: true } }));
+    fixture.detectChanges();
+    expect(build.sheet()).toBe('Rules');
+    expect(closes).toBe(0);
+  });
+
+  it('opens a search result on the printing the deck holds, so it can be removed', fakeAsync(() => {
+    fixture.detectChanges();
+    searchPage().flush([card]);
+    fixture.detectChanges();
+    click('.results .details');
+    expect(build.panel.previewScryfallId).toBe(row.scryfallId);
+    expect(document.querySelector<HTMLButtonElement>('.modal-action-btn--remove')!.disabled).toBe(
+      false,
+    );
+  }));
+
+  it('lets the preview remove a row that names no printing', () => {
+    fixture.componentRef.setInput('deck', { ...deck, cards: [{ ...row, scryfallId: null }] });
+    fixture.detectChanges();
+    build.panel.openPreview(card, 'a');
+    fixture.detectChanges();
+    expect(document.querySelector<HTMLButtonElement>('.modal-action-btn--remove')!.disabled).toBe(
+      false,
+    );
   });
 
   it('reuses the phone history entry on reload and closes once on Back', () => {
@@ -343,6 +467,21 @@ describe('DeckBuildComponent', () => {
     expect(history.back).toHaveBeenCalledTimes(1);
     window.dispatchEvent(new PopStateEvent('popstate'));
     expect(closes).toBe(1);
+  });
+
+  it('clears a filled search field on Escape before closing Build', () => {
+    fixture.detectChanges();
+    const field = host.querySelector<HTMLInputElement>('.tools input')!;
+    field.focus();
+    field.value = 'Island';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(build.panel.searchText.value).toBe('');
+    expect(document.activeElement).toBe(field);
+    expect(closes).toBe(0);
   });
 
   it('lets an inner control consume Escape, then dismisses Rules before Build', () => {
@@ -422,12 +561,13 @@ describe('DeckBuildComponent', () => {
     }
   }));
 
-  it('filters the deck, clears back to the field and focuses it when removing its last row', () => {
+  it('keeps Search text on Deck clear and focuses the Deck tab after the final minus', () => {
     const actions: unknown[] = [];
     TestBed.inject(MockStore).scannedActions$.subscribe((a) => actions.push(a));
     fixture.detectChanges();
     click('[aria-controls="build-deck"]');
     const field = host.querySelector<HTMLInputElement>('.tools input')!;
+    build.panel.searchText.setValue('Island');
     field.value = 'Swamp';
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -439,7 +579,8 @@ describe('DeckBuildComponent', () => {
     expect(document.activeElement).toBe(field);
     host.querySelector<HTMLButtonElement>('.deck-list .steps button')!.focus();
     click('.deck-list .steps button');
-    expect(document.activeElement).toBe(field);
+    expect(document.activeElement).toBe(host.querySelector('[aria-controls="build-deck"]'));
+    expect(build.panel.searchText.value).toBe('Island');
     expect(actions.at(-1)).toEqual(
       DeckActions.buildStep({ deckId: 'd', row: deck.cards[0], delta: -1 }),
     );
