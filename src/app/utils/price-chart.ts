@@ -153,17 +153,15 @@ function buildPriceTicks(
   axisMin: number,
   axisMax: number,
   step: number,
-  collection: boolean,
 ): { ticks: number[]; labels: string[] } {
   const ticks: number[] = [];
   for (let v = axisMin; v <= axisMax + step / 2; v += step) ticks.push(v);
-  const digits = collection && ticks.some((v) => Math.round(v * 100) % 100 !== 0) ? 2 : 0;
-  const labels = ticks.map((v) =>
-    collection
-      ? '$' +
-        v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
-      : formatUsd(v),
-  );
+  const digits = ticks.some((v) => Math.round(v * 100) % 100 !== 0) ? 2 : 0;
+  const dollars = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  const labels = ticks.map((v) => '$' + dollars.format(v));
   return { ticks, labels };
 }
 
@@ -180,7 +178,9 @@ export function buildPriceChart(
 ): ChartModel {
   // Floor, not round: a viewBox wider than the box scales text below its css size.
   const collection = collectionHeight != null;
-  const height = collectionHeight ?? HEIGHT;
+  // Keep the plot and end dot in place. Scale the 16px date offset below it
+  // so enlarged dates clear the lowest price.
+  const height = collectionHeight ?? HEIGHT + 16 * (textScale - 1);
   const WIDTH = Math.max(MIN_CHART_WIDTH, Math.floor(width));
   const plot = {
     x: PAD.left,
@@ -223,19 +223,20 @@ export function buildPriceChart(
   }
   min = Math.max(0, min);
 
-  const step = collection ? Math.max(0.01, niceStep(max - min, 4)) : niceStep(max - min, 4);
+  const step = Math.max(0.01, niceStep(max - min, 4));
   const axisMin = Math.max(0, Math.floor(min / step) * step);
   const axisMax = Math.ceil(max / step) * step;
   const span = axisMax - axisMin || 1;
   const fontPx = LABEL_PX * textScale;
-  const { ticks, labels } = buildPriceTicks(axisMin, axisMax, step, collection);
+  const { ticks, labels } = buildPriceTicks(axisMin, axisMax, step);
+  const longest = Math.max(...labels.map((label) => label.length));
+  const gutter = Math.ceil(longest * LABEL_EM_PER_CHAR * fontPx) + 8;
+  plot.x = collection ? gutter : Math.max(PAD.left, gutter);
+  plot.w = WIDTH - plot.x - (collection ? 8 : PAD.right);
   // The collection's latest value is above the plot. Give that right gutter back
   // to the line, and leave a separate line below the last tick for the dates.
   if (collection) {
-    const longest = Math.max(...labels.map((label) => label.length));
-    plot.x = Math.ceil(longest * LABEL_EM_PER_CHAR * fontPx) + 8;
     plot.y = fontPx;
-    plot.w = WIDTH - plot.x - 8;
     plot.h = height - plot.y - 2 * fontPx;
   }
 
