@@ -18,7 +18,7 @@ const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; opener: string
 };
 
 /** Any drawer button: where focus goes when the one that opened the drawer cannot take it. */
-const ANY_OPENER = '.tool-btn';
+const ANY_OPENER = '.tool-btn:not(.tool-btn--add)';
 
 /** The page's own heading, the last place focus can go: it names where the user is. */
 const HEADING = 'h1';

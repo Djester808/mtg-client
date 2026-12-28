@@ -1,11 +1,12 @@
 import { NgFor } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { DECK_FORMATS } from '../deck-formats';
 
 /** The formats a deck can be given here; `null` is no format. */
 const FORMATS: readonly { value: string | null; label: string }[] = [
   { value: null, label: 'None' },
-  { value: 'commander', label: 'Commander' },
+  ...DECK_FORMATS,
 ];
 
 /**

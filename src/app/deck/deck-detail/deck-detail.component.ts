@@ -65,6 +65,7 @@ import {
   CardSection,
 } from '../../services/card-grid-filter.service';
 import { DeckLegalityService } from '../deck-legality.service';
+import { COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS } from '../deck-formats';
 import { DeckStatsService, DeckStats } from '../deck-stats.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
@@ -213,6 +214,28 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   /** Shared with the collection grid — see CARD_GROUP_OPTIONS. */
   readonly sortModeOptions = CARD_GROUP_OPTIONS;
+
+  /** The Format menu's two groups, from the list the deck dialogs use. */
+  readonly formatGroups = [COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS];
+
+  /** The commander drawer of a deck without a commander holds its notes alone (MtgEngine#844). */
+  get hasCommander(): boolean {
+    return this.currentDeck?.format === 'commander';
+  }
+
+  get drawerName(): string {
+    if (this.sideTab === 'stats') return 'Stats';
+    return this.hasCommander ? 'Commander' : 'Notes';
+  }
+
+  get drawerIcon(): string {
+    if (this.sideTab === 'stats') return 'bi-bar-chart-line';
+    return this.hasCommander ? 'bi-person-badge' : 'bi-journal-text';
+  }
+
+  deckSize(deck: DeckDetailDto, total: number): { text: string; wrong: boolean } {
+    return this.legality.deckSize(deck, total);
+  }
 
   private suggMemo: { pool: string[]; query: string; value: string[] } | null = null;
 

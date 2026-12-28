@@ -213,6 +213,27 @@ test('the players sort is a radio group named Sort', async ({ page, context }) =
 // (deck-suggestions-panel and card-scanner specs): reaching them takes generated suggestions
 // and a camera.
 
+/** The dialogs' Format choices, in the order drawn (`deck/deck-formats.ts`, MtgEngine#844). */
+const FORMATS = [
+  'None',
+  'Commander',
+  'Brawl',
+  'Oathbreaker',
+  'Standard',
+  'Pioneer',
+  'Modern',
+  'Legacy',
+  'Vintage',
+  'Pauper',
+];
+
+/** The accessibility tree of the group `label` with `checked` chosen. */
+const formatTree = (label: string, checked: string) =>
+  [
+    `- radiogroup "${label}":`,
+    ...FORMATS.map((name) => `  - radio "${name}"${name === checked ? ' [checked]' : ''}`),
+  ].join('\n');
+
 test('New Deck and Import Deck name their Format choice and enter it on None', async ({
   page,
   context,
@@ -220,23 +241,17 @@ test('New Deck and Import Deck name their Format choice and enter it on None', a
   await openScreen(page, context, 'decks');
   const create = await openDialog(page, 'New Deck');
   const format = create.getByRole('radiogroup', { name: 'Format' });
-  await expect(format).toMatchAriaSnapshot(`
-    - radiogroup "Format":
-      - radio "None" [checked]
-      - radio "Commander"
-  `);
-  await expectKeyboard(page, format, ['None', 'Commander'], 0);
+  await expect(format).toMatchAriaSnapshot(formatTree('Format', 'None'));
+  await expectKeyboard(page, format, FORMATS, 0);
   await page.keyboard.press('Escape');
   await expect(create).toBeHidden();
 
   const importer = await openDialog(page, 'Import Deck');
   const importFormat = importer.getByRole('radiogroup', { name: /^Format/ });
-  await expect(importFormat).toMatchAriaSnapshot(`
-    - radiogroup "Format (optional — auto-detected)":
-      - radio "None" [checked]
-      - radio "Commander"
-  `);
-  await expectKeyboard(page, importFormat, ['None', 'Commander'], 0);
+  await expect(importFormat).toMatchAriaSnapshot(
+    formatTree('Format (optional — auto-detected)', 'None'),
+  );
+  await expectKeyboard(page, importFormat, FORMATS, 0);
 });
 
 test('Set Format opens on the deck format, Commander', async ({ page, context }) => {
@@ -245,12 +260,8 @@ test('Set Format opens on the deck format, Commander', async ({ page, context })
   await page.getByRole('menuitem', { name: 'Set Format' }).click();
   const dialog = page.getByRole('dialog', { name: 'Set Format' });
   const format = dialog.getByRole('radiogroup', { name: 'Format' });
-  await expect(format).toMatchAriaSnapshot(`
-    - radiogroup "Format":
-      - radio "None"
-      - radio "Commander" [checked]
-  `);
-  await expectKeyboard(page, format, ['None', 'Commander'], 1);
+  await expect(format).toMatchAriaSnapshot(formatTree('Format', 'Commander'));
+  await expectKeyboard(page, format, FORMATS, 1);
 });
 
 /** Three search results; the first is the fixture deck's cover (decks.json, Goblin Avalanche). */

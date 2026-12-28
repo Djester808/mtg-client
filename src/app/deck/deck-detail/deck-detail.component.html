@@ -137,30 +137,20 @@
             >
               No Format
             </button>
-            <div class="format-menu-sep" role="separator"></div>
-            <button
-              *ngFor="let f of ['Commander', 'Brawl', 'Oathbreaker']"
-              type="button"
-              role="menuitemradio"
-              class="format-menu-item"
-              [class.is-active]="deck.format === f.toLowerCase()"
-              [attr.aria-checked]="deck.format === f.toLowerCase()"
-              (click)="setFormat(f.toLowerCase())"
-            >
-              {{ f }}
-            </button>
-            <div class="format-menu-sep" role="separator"></div>
-            <button
-              *ngFor="let f of ['Standard', 'Pioneer', 'Modern', 'Legacy', 'Vintage', 'Pauper']"
-              type="button"
-              role="menuitemradio"
-              class="format-menu-item"
-              [class.is-active]="deck.format === f.toLowerCase()"
-              [attr.aria-checked]="deck.format === f.toLowerCase()"
-              (click)="setFormat(f.toLowerCase())"
-            >
-              {{ f }}
-            </button>
+            <ng-container *ngFor="let group of formatGroups">
+              <div class="format-menu-sep" role="separator"></div>
+              <button
+                *ngFor="let f of group"
+                type="button"
+                role="menuitemradio"
+                class="format-menu-item"
+                [class.is-active]="deck.format === f.value"
+                [attr.aria-checked]="deck.format === f.value"
+                (click)="setFormat(f.value)"
+              >
+                {{ f.label }}
+              </button>
+            </ng-container>
           </div>
         </div>
       </div>
@@ -1318,18 +1308,13 @@
         <!-- Same glyph as the toolbar button that opened it, so the sheet says which of
              the four drawers you are looking at the way the other three do. -->
         <h2 class="side-panel-title" id="side-panel-title">
-          <i
-            class="bi"
-            [class.bi-person-badge]="sideTab === 'commander'"
-            [class.bi-bar-chart-line]="sideTab !== 'commander'"
-            aria-hidden="true"
-          ></i>
-          {{ sideTab === 'commander' ? 'Commander' : 'Stats' }}
+          <i class="bi" [ngClass]="drawerIcon" aria-hidden="true"></i>
+          {{ drawerName }}
         </h2>
         <button
           type="button"
           class="side-panel-close"
-          [attr.aria-label]="'Close ' + (sideTab === 'commander' ? 'commander' : 'stats')"
+          [attr.aria-label]="'Close ' + drawerName.toLowerCase()"
           (click)="closeDrawer(sideTab)"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -1436,17 +1421,9 @@
                 (details)="openCard($event)"
               />
 
-              <!-- Deck Notes -->
-              <div class="cp-notes">
-                <label class="cp-notes-label">Notes</label>
-                <textarea
-                  class="cp-notes-textarea"
-                  [(ngModel)]="notesDraft"
-                  placeholder="Add deck notes, strategy, combos…"
-                  rows="5"
-                  (blur)="saveNotes()"
-                ></textarea>
-              </div>
+              <ng-container
+                *ngTemplateOutlet="deckNotes; context: { captioned: true }"
+              ></ng-container>
             </div>
 
             <!-- Bracket badge -->
@@ -1559,16 +1536,30 @@
             </div>
           </ng-container>
 
+          <!-- Without a commander the drawer holds the notes alone (MtgEngine#844); its title
+               already says "Notes", so the field's caption is for screen readers. -->
+          <div class="cp-panel cp-panel--notes" *ngIf="sideTab === 'commander' && !hasCommander">
+            <ng-container
+              *ngTemplateOutlet="deckNotes; context: { captioned: false }"
+            ></ng-container>
+          </div>
+
           <!-- Stats tab -->
           <div class="stats-section" *ngIf="sideTab === 'stats' && (loading$ | async) === false">
             <ng-container *ngIf="getDeckStats(deck) as stats">
               <div class="stats-header">Deck Stats</div>
 
-              <div class="stat-row">
+              <div class="stat-row" *ngIf="deckSize(deck, stats.total) as size">
                 <span class="stat-label">Total Cards</span>
-                <span class="stat-val" [class.over-limit]="stats.total > 60">{{
-                  stats.total
-                }}</span>
+                <span class="stat-val" [class.over-limit]="size.wrong">
+                  <i
+                    *ngIf="size.wrong"
+                    class="bi bi-exclamation-triangle"
+                    role="img"
+                    aria-label="Not a legal size:"
+                  ></i>
+                  {{ size.text }}
+                </span>
               </div>
               <div class="stat-row" *ngIf="stats.avgCmc > 0">
                 <span class="stat-label">Avg. CMC</span>
@@ -1906,6 +1897,21 @@
   </div>
 </ng-template>
 
+<!-- The deck's notes, in the Commander drawer or alone. -->
+<ng-template #deckNotes let-captioned="captioned">
+  <div class="cp-notes">
+    <label class="cp-notes-label" for="deck-notes" [class.sr-only]="!captioned">Notes</label>
+    <textarea
+      id="deck-notes"
+      class="cp-notes-textarea"
+      [(ngModel)]="notesDraft"
+      placeholder="Add deck notes, strategy, combos…"
+      [rows]="captioned ? 5 : 12"
+      (blur)="saveNotes()"
+    ></textarea>
+  </div>
+</ng-template>
+
 <!-- The board switch and the drawer buttons. In the board row above the cards on every screen
      but a short landscape one, where they join the header rail under Export and Publish
      (toolsInRail, MtgEngine#555). Declared here, at the top level, so both places reach it. -->
@@ -1920,6 +1926,29 @@
   ></app-board-switch>
   <div class="vbar-panel-btns" appScrollEdges scrollEdgesFollowFocus>
     <div class="tool-row">
+      <!-- Commander decks have theirs in the validation bar; every other deck had none once
+           it held a card (MtgEngine#844). First, so it shows when the strip pans. -->
+      <button
+        type="button"
+        class="tool-btn tool-btn--add"
+        appNeedsConnection
+        *ngIf="deck.format !== 'commander' && !swapMode"
+        [class.is-active]="showSearchPanel"
+        [attr.aria-expanded]="showSearchPanel"
+        (click)="toggleSearchPanel()"
+        title="Add Cards"
+      >
+        <i
+          class="bi"
+          [class.bi-x-lg]="showSearchPanel"
+          [class.bi-plus-lg]="!showSearchPanel"
+          aria-hidden="true"
+        ></i
+        ><span
+          >{{ showSearchPanel ? 'Close' : 'Add'
+          }}<span class="tool-add-rest" *ngIf="!showSearchPanel"> Cards</span></span
+        >
+      </button>
       <button
         class="tool-btn"
         [class.is-active]="showSidePanel && sideTab === 'stats'"
@@ -1935,9 +1964,14 @@
         [attr.aria-expanded]="showSidePanel && sideTab === 'commander'"
         [class.is-bumped]="commanderBumped"
         (click)="openSidePanel('commander')"
-        title="Commander"
+        [title]="deck.format === 'commander' ? 'Commander' : 'Notes'"
       >
-        <i class="bi bi-person-badge"></i><span>Commander</span>
+        <i
+          class="bi"
+          [ngClass]="deck.format === 'commander' ? 'bi-person-badge' : 'bi-journal-text'"
+          aria-hidden="true"
+        ></i
+        ><span>{{ deck.format === 'commander' ? 'Commander' : 'Notes' }}</span>
       </button>
       <button
         class="tool-btn tool-btn--mana"

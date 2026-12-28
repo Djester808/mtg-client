@@ -180,7 +180,8 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
 }, info) => {
   test.setTimeout(180_000);
   await openDeck(page, context);
-  await sweep(page, info, DECK_CONTROLS, 8);
+  // Three boards, Add Cards (the deck has no commander) and five drawers.
+  await sweep(page, info, DECK_CONTROLS, 9);
 
   const dir = process.env['CAPTURE_DIR'];
   if (dir)

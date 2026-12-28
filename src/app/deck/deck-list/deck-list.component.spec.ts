@@ -920,8 +920,8 @@ describe('DeckListComponent — Format radio group', () => {
 
   /**
    * Opens a dialog, finds its Format group the way a screen reader does, checks None is the
-   * one Tab stop, then chooses with the arrows: Right checks Commander, Right again wraps back
-   * to None, Left wraps to Commander. Returns the fixture with Commander checked.
+   * one Tab stop, then chooses with the arrows: Left wraps to the last format, Right wraps back
+   * to None, Right again checks Commander. Returns the fixture with Commander checked.
    */
   async function chooseCommanderByKeyboard(open: (c: DeckListComponent) => void, name: string) {
     const ctx = await setup();
@@ -932,18 +932,30 @@ describe('DeckListComponent — Format radio group', () => {
     ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     ctx.fixture.detectChanges();
     const group = (): HTMLElement => radioGroup(el, name);
-    expect(radios(group()).map((r) => r.textContent!.trim())).toEqual(['None', 'Commander']);
-    expect(radioStates(group())).toEqual(checkedAt(0, 2));
+    // The same nine the deck page's Format menu offers (MtgEngine#844).
+    expect(radios(group()).map((r) => r.textContent!.trim())).toEqual([
+      'None',
+      'Commander',
+      'Brawl',
+      'Oathbreaker',
+      'Standard',
+      'Pioneer',
+      'Modern',
+      'Legacy',
+      'Vintage',
+      'Pauper',
+    ]);
+    expect(radioStates(group())).toEqual(checkedAt(0, 10));
     radios(group())[0].focus();
     for (const [key, at] of [
-      ['ArrowRight', 1],
+      ['ArrowLeft', 9],
       ['ArrowRight', 0],
-      ['ArrowLeft', 1],
+      ['ArrowRight', 1],
     ] as const) {
       pressKey(key);
       ctx.fixture.detectChanges();
       expect(document.activeElement).withContext(key).toBe(radios(group())[at]);
-      expect(radioStates(group())).withContext(key).toEqual(checkedAt(at, 2));
+      expect(radioStates(group())).withContext(key).toEqual(checkedAt(at, 10));
     }
     return { ...ctx, el };
   }
@@ -1003,17 +1015,16 @@ describe('DeckListComponent — Format radio group', () => {
     const { component, fixture } = await setup();
     component.openFormatModal(makeDeck({ format: 'commander' }));
     fixture.detectChanges();
-    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual(checkedAt(1, 2));
+    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual(checkedAt(1, 10));
   });
 
   it('Set Format on a format it does not offer checks none and keeps None a Tab stop', async () => {
     const { component, fixture } = await setup();
-    component.openFormatModal(makeDeck({ format: 'modern' }));
+    component.openFormatModal(makeDeck({ format: 'historic' }));
     fixture.detectChanges();
-    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual([
-      { checked: 'false', tabStop: true },
-      { checked: 'false', tabStop: false },
-    ]);
+    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual(
+      Array.from({ length: 10 }, (_, i) => ({ checked: 'false', tabStop: i === 0 })),
+    );
   });
 
   // #234 review: the three copies checked None on any falsy format; one stored as '' still does.
@@ -1021,7 +1032,7 @@ describe('DeckListComponent — Format radio group', () => {
     const { component, fixture } = await setup();
     component.openFormatModal(makeDeck({ format: '' }));
     fixture.detectChanges();
-    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual(checkedAt(0, 2));
+    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual(checkedAt(0, 10));
   });
 
   it('Import Deck: the format is out of reach while the import runs', async () => {
@@ -1030,6 +1041,8 @@ describe('DeckListComponent — Format radio group', () => {
     component.importState = 'loading';
     fixture.detectChanges();
     const group = radioGroup(fixture.nativeElement, 'Format (optional — auto-detected)');
-    expect(radios(group).map((r) => (r as HTMLButtonElement).disabled)).toEqual([true, true]);
+    expect(radios(group).map((r) => (r as HTMLButtonElement).disabled)).toEqual(
+      Array(10).fill(true),
+    );
   });
 });
