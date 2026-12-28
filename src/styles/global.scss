@@ -4000,57 +4000,80 @@ app-deck-detail {
     }
   }
 
-  .free-toolbar {
+  // Free arrange's tools, in one line above the columns they act on (MtgEngine#847).
+  .free-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  .free-save-btn {
-    background: rgba(184, 0, 224, 0.1);
-    border: 1px solid rgba(184, 0, 224, 0.3);
-    border-radius: 6px;
-    color: var(--accent-text);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 5px 14px;
-    transition: all 0.2s;
-
-    &:hover {
-      background: rgba(184, 0, 224, 0.18);
-      border-color: var(--gold);
-    }
-
-    &.is-saved {
-      background: rgba(74, 222, 128, 0.12);
-      border-color: rgba(74, 222, 128, 0.4);
-      color: #4ade80;
-      cursor: default;
-    }
-  }
-
-  .free-reset-btn {
-    background: none;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+    padding: 8px 12px;
     border: 1px solid var(--border-subtle);
-    border-radius: 6px;
+    border-radius: 8px;
+    background: var(--bg-surface);
+  }
+
+  .free-bar-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    margin: 0;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 5px 12px;
-    transition: all 0.15s;
-    &:hover {
-      border-color: var(--gold-dim);
-      color: var(--accent-text);
+    strong {
+      color: var(--text-primary);
     }
+  }
+
+  .free-bar-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    > button {
+      @include ctl-button;
+      @include ctl-wrap;
+    }
+    > .free-save-btn {
+      @include ctl-button(primary);
+    }
+  }
+
+  // A phone keeps the board high: the tools alone, three to the row.
+  @include upto($bp-phone) {
+    .free-bar {
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .free-bar-text {
+      display: none;
+    }
+    .free-bar-tools {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+      > button {
+        padding-inline: 4px;
+        i {
+          display: none;
+        }
+      }
+    }
+  }
+
+  // A group's price sits with its number of cards.
+  .group-price {
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
+  }
+
+  .group-header {
+    flex-wrap: wrap;
+    column-gap: 4px;
   }
 
   .groups-list.is-free {
@@ -4466,33 +4489,6 @@ app-deck-detail {
     border: 1px dashed var(--border-subtle);
     border-radius: 6px;
     margin-top: 4px;
-  }
-
-  .add-col-wrap {
-    display: flex;
-    align-items: flex-start;
-    padding-top: 30px;
-    flex-shrink: 0;
-  }
-
-  .add-col-btn {
-    background: none;
-    border: 1px dashed var(--border-subtle);
-    border-radius: 8px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 8px 14px;
-    white-space: nowrap;
-    transition: all 0.15s;
-    &:hover {
-      border-color: var(--gold-dim);
-      color: var(--accent-text);
-    }
   }
 
   // ---- Zoom controls ---------------------------------------

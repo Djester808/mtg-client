@@ -21,7 +21,14 @@ import { loadDisplay, saveDisplay, validPreferences } from './display-storage';
 
 /** Optional on older servers and on accounts that have not yet made a choice. */
 export interface UserPreferences {
-  deckLayout?: 'list' | 'visual';
+  /** `visual` is the older word for Grid on a phone and Stacks on a desktop. */
+  deckLayout?: 'list' | 'grid' | 'stacks' | 'visual';
+  deckGroup?: string;
+  deckSort?: 'cmc' | 'name' | 'price' | 'rarity' | 'added';
+  deckSortDir?: 'asc' | 'desc';
+  deckDisplay?: 'full' | 'half' | 'name' | 'text' | 'thumbnail';
+  deckZoom?: number;
+  deckSwapMode?: boolean;
   forumLayout?: 'list' | 'visual' | 'text';
   forumSort?: string;
   collectionLayout?: 'list' | 'visual';
