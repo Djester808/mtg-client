@@ -93,6 +93,19 @@ test('dropdown choices, search and form states in View', async ({ page, context 
       await settle(page);
       await shot('long');
       await expect(rows).toHaveCount(60);
+      // A wrapped choice reads from one left edge, and two-line rows do not run together.
+      const lines = await btn.locator('.asm-label').evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return Array.from(text.getClientRects(), (r) => Math.round(r.left));
+      });
+      expect(lines.length, where).toBeGreaterThan(1);
+      expect([...new Set(lines)], where).toHaveLength(1);
+      const room = await rows.first().evaluate((el) => {
+        const name = el.querySelector('.name')!;
+        return el.getBoundingClientRect().height - name.getBoundingClientRect().height;
+      });
+      expect(room, where).toBeGreaterThanOrEqual(12);
       if (width < 640) {
         await expect(menu.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
         await expect(menu.getByRole('dialog')).toHaveAccessibleName('Set');

@@ -43,7 +43,7 @@
     [attr.aria-label]="title"
     (click)="$event.stopPropagation()"
   >
-    <header *ngIf="sheet || customFind">
+    <header *ngIf="sheet">
       <strong>{{ title }}</strong>
       <button
         type="button"

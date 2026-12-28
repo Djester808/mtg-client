@@ -34,7 +34,7 @@
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
-    text-align: center;
+    text-align: start;
   }
   .is-placeholder {
     color: var(--text-dim);
@@ -125,6 +125,8 @@ small {
     position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
+    // Without this a capped list squeezes wrapped rows to --ctl-h and their lines overlap.
+    grid-auto-rows: max-content;
     overflow: auto;
     overscroll-behavior: contain;
     max-height: calc(8 * var(--ctl-h));
@@ -132,6 +134,7 @@ small {
   .app-menu-item {
     @include ctl-option;
     overflow: visible;
+    padding-block: 6px;
     display: grid;
     grid-column: 1/-1;
     grid-template-columns: subgrid;

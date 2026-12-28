@@ -2746,6 +2746,9 @@ app-card-search-panel,
       min-height: var(--ctl-h);
       font-family: var(--font-display);
       text-transform: uppercase;
+      // The set column is narrow: less air keeps a code and number on one line (MtgEngine#589).
+      gap: 6px;
+      padding-inline: 8px;
     }
 
     .asm-label {

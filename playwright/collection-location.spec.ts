@@ -59,10 +59,13 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
     await trigger.press('Enter');
     const initial = width < 640 ? page.getByRole('button', { name: 'Close locations' }) : search;
     await expect(initial).toBeFocused();
+    // A phone sheet has a title and Close. A desktop list has neither, like every other dropdown.
     const close = page.getByRole('button', { name: 'Close locations' });
-    await search.press('Tab');
-    await expect(close).toBeFocused();
-    await close.press('Shift+Tab');
+    if (width < 640) {
+      await search.press('Tab');
+      await expect(close).toBeFocused();
+      await close.press('Shift+Tab');
+    } else await expect(close).toHaveCount(0);
     await expect(search).toBeFocused();
     await expect(last).toBeAttached();
     await search.press('ArrowUp');
