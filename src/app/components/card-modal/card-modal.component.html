@@ -62,11 +62,11 @@
   <!-- Drag handle / title bar -->
   <div class="modal-drag" (mousedown)="onDragStart($event)">
     <!-- Below $bp-nav a name too long for the bar pans sideways; a key has to be able to
-         pan it too, so there it is a focus stop. On a sideways phone it wraps instead. -->
+         pan it too, so there it is a focus stop. -->
     <span
       class="modal-drag-name"
       [id]="titleId"
-      [attr.tabindex]="breakpoints.isNavCollapsed() && !sideways() ? 0 : null"
+      [attr.tabindex]="breakpoints.isNavCollapsed() ? 0 : null"
       >{{ displayName }}</span
     >
     <ng-container *ngIf="sideways() && currentPrices as prices">

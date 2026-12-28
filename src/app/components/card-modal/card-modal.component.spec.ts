@@ -752,19 +752,6 @@ describe('CardModalComponent', () => {
     expect(titlePrice()).toBeUndefined();
   });
 
-  it('does not make the wrapping title of a sideways phone a focus stop', () => {
-    Object.assign(TestBed.inject(BreakpointsService), { isNavCollapsed: signal(true) });
-    fixture = TestBed.createComponent(CardModalComponent);
-    fixture.componentInstance.card = makeCard();
-    const tabindex = () => {
-      fixture.detectChanges();
-      return fixture.nativeElement.querySelector('.modal-drag-name').getAttribute('tabindex');
-    };
-    expect(tabindex()).toBe('0');
-    short.set(true);
-    expect(tabindex()).toBeNull();
-  });
-
   it('priceDelta reports a gain when the price has risen since the card was added', () => {
     component.ownedEntry = owned({ priceUsdAtAdd: 2 });
     withCurrentUsd(3);
