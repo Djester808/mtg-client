@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
-import { CardDto, CollectionCardDto } from '../../models/card.models';
+import { BRAWL_LEGALITY_KEY, CardDto, CollectionCardDto } from '../../models/card.models';
 import { EMPTY_FILTER } from '../../models/card-filters';
 import { collectionValuation } from '../../models/collection-valuation';
 import { CardGridFilterService, CardSection } from '../../services/card-grid-filter.service';
@@ -56,11 +56,20 @@ export class DeckBuildService {
     const partner = main.find((c) => c.oracleId === deck.secondaryCommanderOracleId);
     return [...(commander.colorIdentity ?? []), ...(partner?.cardDetails?.colorIdentity ?? [])];
   });
-  /** What an empty, unfiltered search asks for: colorless and the commander's colors. The query
-   *  language has no legality word, so the format cannot narrow it. */
+  /** Keeps a search with no typed name to the cards the deck's format allows. A format that is
+   *  not one plain word would be read as a card name. The API ignores a format it does not know. */
+  readonly pool = computed(() => {
+    const format = this.deck().format;
+    return format && /^[a-z]+$/i.test(format) ? 'f:' + format : null;
+  });
+  /** What an empty, unfiltered search asks for: the format's cards, inside colorless and the
+   *  commander's colors. `cmc>=0` stands in for the colors: an API without `f:` would search a
+   *  lone format word as a card name and list nothing. */
   readonly startQuery = computed(() => {
     const identity = this.identity();
-    return identity && colorSelectionToken(new Set([...identity, 'C']));
+    const colors = identity && colorSelectionToken(new Set([...identity, 'C']));
+    const pool = this.pool();
+    return pool ? `${colors ?? 'cmc>=0'} ${pool}` : colors;
   });
   readonly errors = computed(
     () =>
@@ -87,15 +96,23 @@ export class DeckBuildService {
         lines.push(card.cardDetails?.name + ' · Not legal');
     return lines;
   });
-  private readonly clean: string[] = [];
-  private readonly offColor = ['Off color'];
+  /** One list per combination: a row compares its warnings by reference. */
+  private readonly marks = new Map<string, string[]>();
   warnings(card: CardDto | null, oracleId: string) {
     const issues = this.errors().get(oracleId);
     if (issues?.length && this.board() === 'main') return issues;
+    const found: string[] = [];
+    const format = this.deck().format;
+    const status =
+      card?.legalities?.[format === 'brawl' ? BRAWL_LEGALITY_KEY : (format ?? '')] ?? '';
+    if (status === 'banned') found.push(reason.Banned);
+    if (status === 'not_legal') found.push(reason.NotLegal);
     const identity = this.identity();
-    return identity && card && colorIdentityViolations(card.colorIdentity, identity).length
-      ? this.offColor
-      : this.clean;
+    if (identity && card && colorIdentityViolations(card.colorIdentity, identity).length)
+      found.push(reason.ColorIdentity);
+    const key = found.join();
+    if (!this.marks.has(key)) this.marks.set(key, found);
+    return this.marks.get(key)!;
   }
 
   private grouped?: { rows: CollectionCardDto[]; key: string; result: CardSection[] };
