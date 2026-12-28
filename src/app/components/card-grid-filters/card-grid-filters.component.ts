@@ -272,7 +272,6 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
         bar.style.setProperty('--cgf-overlay-bottom', place.overlay ? bottom : null);
         bar.style.setProperty('--cgf-menu-top', box.bottom + 8 + 'px');
         bar.style.setProperty('--cgf-menu-bottom', bottom);
-        bar.style.setProperty('--cgf-menu-right', box.right + 'px');
         bar.style.setProperty('--cgf-menu-room', place.height + 'px');
       }
     }
