@@ -7,6 +7,8 @@ export interface ForumState {
   activePost: ForumPostDetail | null;
   loading: boolean;
   postLoading: boolean;
+  postFailure?: { id?: string; missing: boolean };
+  postsFailure?: { offset: number };
   publishLoading: boolean;
   error: string | null;
   postsOffset: number;
@@ -33,8 +35,12 @@ const initialState: ForumState = {
 export const forumReducer = createReducer(
   initialState,
 
-  on(ForumActions.loadPosts, ForumActions.loadMorePosts, (state) => ({
+  on(ForumActions.loadPosts, ForumActions.loadMorePosts, (state, action) => ({
     ...state,
+    postsFailure:
+      state.postsFailure?.offset === ('offset' in action ? action.offset : 0)
+        ? state.postsFailure
+        : undefined,
     loading: true,
     error: null,
   })),
@@ -42,6 +48,7 @@ export const forumReducer = createReducer(
     ...state,
     loading: false,
     error: null,
+    postsFailure: undefined,
     postsOffset: offset + posts.length,
     morePosts: posts.length === 50,
     posts:
@@ -49,10 +56,16 @@ export const forumReducer = createReducer(
         ? posts
         : [...state.posts, ...posts.filter((p) => !state.posts.some((old) => old.id === p.id))],
   })),
-  on(ForumActions.loadPostsFailure, (state, { error }) => ({ ...state, loading: false, error })),
-
-  on(ForumActions.loadPost, (state) => ({
+  on(ForumActions.loadPostsFailure, (state, { error, offset = 0 }) => ({
     ...state,
+    loading: false,
+    postsFailure: { offset },
+    error,
+  })),
+
+  on(ForumActions.loadPost, (state, { id }) => ({
+    ...state,
+    postFailure: state.postFailure?.id === id ? state.postFailure : undefined,
     postLoading: true,
     error: null,
     activePost: null,
@@ -63,11 +76,17 @@ export const forumReducer = createReducer(
   on(ForumActions.loadPostSuccess, (state, { post }) => ({
     ...state,
     postLoading: false,
+    postFailure: undefined,
     activePost: post,
     commentsOffset: post.comments.length,
     moreComments: post.comments.length === 50,
   })),
-  on(ForumActions.loadPostFailure, (state, { error }) => ({ ...state, postLoading: false, error })),
+  on(ForumActions.loadPostFailure, (state, { error, id, status }) => ({
+    ...state,
+    postLoading: false,
+    postFailure: { id, missing: status === 404 },
+    error,
+  })),
 
   on(ForumActions.loadMoreComments, (state) => ({ ...state, commentsLoading: true })),
   on(ForumActions.loadMoreCommentsSuccess, (state, { id, comments, offset }) =>

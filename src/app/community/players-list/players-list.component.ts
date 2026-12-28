@@ -1,4 +1,5 @@
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -21,6 +22,7 @@ const SORT_OPTIONS: readonly { key: SortKey; label: string; title: string }[] = 
   selector: 'app-players-list',
   standalone: true,
   imports: [
+    LoadErrorComponent,
     CommonModule,
     RouterModule,
     FormsModule,
@@ -35,6 +37,7 @@ const SORT_OPTIONS: readonly { key: SortKey; label: string; title: string }[] = 
 export class PlayersListComponent implements OnInit {
   players: PlayerSummary[] = [];
   loading = true;
+  failed = false;
   searchQuery = '';
   sortBy: SortKey = 'decks';
   readonly sortOptions = SORT_OPTIONS;
@@ -58,13 +61,21 @@ export class PlayersListComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
+    this.loading = true;
+    this.cdr.markForCheck();
     this.api.getPlayers().subscribe({
       next: (players) => {
         this.players = players;
+        this.failed = false;
         this.loading = false;
         this.cdr.markForCheck();
       },
       error: () => {
+        this.failed = true;
         this.loading = false;
         this.cdr.markForCheck();
       },

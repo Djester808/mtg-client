@@ -1,4 +1,4 @@
-<div class="search-shell">
+<div #searchBody class="search-shell">
   <!-- The logo stands in for a title on screen; this names the page for screen readers and
        is where focus lands after a navigation (RouteFocusService). -->
   <h1 class="sr-only">Card search</h1>
@@ -130,7 +130,7 @@
               (click)="$event.stopPropagation()"
             />
           </div>
-          <div class="set-list">
+          <div #setList class="set-list">
             <div
               class="set-option"
               *ngFor="let s of filteredSets"
@@ -141,7 +141,18 @@
               <span class="set-opt-name">{{ s.name }}</span>
               <span class="set-opt-count">{{ s.cardCount }}</span>
             </div>
-            <div class="set-no-results" *ngIf="filteredSets.length === 0">
+            <app-load-error
+              inline
+              *ngIf="setsFailed"
+              heading="Sets didn't load"
+              [busy]="setsLoading"
+              [focusTarget]="setList"
+              (action)="retrySets$.next()"
+            />
+            <div
+              class="set-no-results"
+              *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
+            >
               {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
             </div>
           </div>
@@ -155,18 +166,27 @@
   </div>
 
   <!-- Loading -->
-  <div class="search-status" *ngIf="loading">
+  <app-load-error
+    inline
+    *ngIf="searchFailed"
+    heading="Search didn't work"
+    [busy]="loading"
+    [focusTarget]="searchBody"
+    focusNew=".results-count, .search-status"
+    (action)="retrySearch$.next()"
+  />
+  <div class="search-status" *ngIf="loading && !searchFailed">
     <span class="spinner"></span>
     <span>Searching…</span>
   </div>
 
   <!-- No results -->
-  <div class="search-status" *ngIf="!loading && searched && results.length === 0">
+  <div class="search-status" *ngIf="!loading && searched && !searchFailed && results.length === 0">
     No cards found
   </div>
 
   <!-- Scrollable results area -->
-  <div class="results-scroll" *ngIf="results.length > 0">
+  <div #resultList class="results-scroll" *ngIf="results.length > 0">
     <!-- Results count -->
     <div class="results-count">
       {{ results.length }} result{{ results.length !== 1 ? 's' : ''
@@ -212,7 +232,16 @@
     </div>
 
     <!-- Load More -->
-    <div class="load-more-row" *ngIf="hasMore || loadingMore">
+    <app-load-error
+      inline
+      *ngIf="pageFailed"
+      heading="More cards didn't load"
+      [busy]="loadingMore"
+      [focusTarget]="resultList"
+      focusNew=".card-tile, .load-more-btn"
+      (action)="loadMore()"
+    />
+    <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
       <button class="load-more-btn" (click)="loadMore()" [disabled]="loadingMore">
         <span *ngIf="!loadingMore">Load More</span>
         <span *ngIf="loadingMore">Loading…</span>

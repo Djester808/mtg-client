@@ -39,15 +39,11 @@ import {
   map,
   takeUntil,
   of,
-  concatMap,
+  combineLatestWith,
+  tap,
+  filter,
 } from 'rxjs';
-import {
-  CardDto,
-  CollectionCardDto,
-  PrintingDto,
-  SetSummaryDto,
-  SynergyScore,
-} from '../../models/card.models';
+import { CardDto, CollectionCardDto, PrintingDto, SynergyScore } from '../../models/card.models';
 import { CardType } from '../../models/enums';
 import { buildTypeLine, colorIdentityViolations } from '../../utils/card.utils';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -70,7 +66,7 @@ import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { HttpErrorResponse } from '@angular/common/http';
-import { describeHttpError, neverReachedApi } from '../../utils/http-error.utils';
+import { neverReachedApi } from '../../utils/http-error.utils';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** An add this panel sent, waiting for the server's answer. */
@@ -93,12 +89,18 @@ export interface SearchFailure {
 
 /**
  * A search that never reached the server says it needs a connection (MtgEngine#443): "No
- * cards found" there told the user a card does not exist. Any other failure says it failed.
+ * cards found" there told the user a card does not exist. Any other failure says it failed,
+ * with the API's own `detail` when it sent one: a problem's title ("An error occurred while
+ * processing your request.") is not written for the reader.
  */
 export function searchFailure(err: unknown): SearchFailure {
-  return err instanceof HttpErrorResponse && neverReachedApi(err)
+  const response = err instanceof HttpErrorResponse ? err : null;
+  return response && neverReachedApi(response)
     ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
-    : { heading: 'Search didn’t work', message: describeHttpError(err, 'Try again in a moment.') };
+    : {
+        heading: "Search didn't work",
+        message: response?.error?.detail || 'Try again in a moment.',
+      };
 }
 
 const SET_MENU_MARGIN = 8;
@@ -279,6 +281,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @Input()
   set isOpen(value: boolean) {
+    // Closed by the reader, not merely not open yet: commander search sets its filter first.
+    this.closedByReader = !value && (this.closedByReader || this._isOpen);
     this._isOpen = value;
     if (!value) this.resetPanel();
   }
@@ -286,6 +290,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return this._isOpen;
   }
   private _isOpen = false;
+  /** Closing empties the field, which must not then search the filters left on. */
+  private closedByReader = false;
 
   @HostBinding('class.is-open') get openClass() {
     return this._isOpen;
@@ -318,15 +324,6 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** Why the last search failed, or null: the panel says so instead of "No cards found". */
   searchError: SearchFailure | null = null;
-  /** Bumped by Try again, so the same query is sent again past distinctUntilChanged. */
-  private searchAttempt = 0;
-
-  /** The failure panel's Try again: the same search, now. */
-  retrySearch(): void {
-    // mutation-gate equivalent `this.searchAttempt--`: any change of the count lets the search through
-    this.searchAttempt++;
-    this.filterChange$.next();
-  }
 
   // ---- Filter option lists (colorOptions/rarityOptions differ per view) -------------
 
@@ -433,8 +430,6 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       this.closePreview();
   }
 
-  private lastColorMode?: ColorMode;
-
   private get searchColorMode(): ColorMode | undefined {
     return this.commanderFilter || !this.selectedColors.size ? undefined : this.filters.colorMode;
   }
@@ -451,15 +446,15 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
       .pipe(
         debounceTime(350),
+        filter(() => !this.closedByReader),
         map(([text]) => ({
           q: this.buildNonSetQuery(text ?? ''),
           colorMode: this.searchColorMode,
         })),
         distinctUntilChanged((a, b) => a.q === b.q && a.colorMode === b.colorMode),
-        switchMap(({ q, colorMode }) =>
-          this.api
-            .getSets(q || undefined, colorMode)
-            .pipe(catchError(() => of<SetSummaryDto[]>([]))),
+        combineLatestWith(this.retrySets$),
+        switchMap(([{ q, colorMode }]) =>
+          this.readSets(this.api.getSets(q || undefined, colorMode), () => this.cdr.markForCheck()),
         ),
         takeUntil(this.destroy$),
       )
@@ -472,6 +467,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
       .pipe(
         debounceTime(350),
+        filter(() => !this.closedByReader),
         map(([text]) => ({
           query: this.buildQuery(text ?? ''),
           colorMode: this.searchColorMode,
@@ -480,56 +476,54 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           matchCase: this.matchCase,
           matchWord: this.matchWord,
           useRegex: this.useRegex,
-          attempt: this.searchAttempt,
         })),
         distinctUntilChanged(
           (a, b) =>
+            // Closing clears the results even if the debounce never sees the intervening blank.
+            this.searched &&
             a.query === b.query &&
             a.colorMode === b.colorMode &&
             a.sortBy === b.sortBy &&
             a.sortDir === b.sortDir &&
             a.matchCase === b.matchCase &&
             a.matchWord === b.matchWord &&
-            a.useRegex === b.useRegex &&
-            a.attempt === b.attempt,
+            a.useRegex === b.useRegex,
         ),
-        switchMap(({ query, colorMode, sortBy, sortDir, matchCase, matchWord, useRegex }) => {
+        combineLatestWith(this.retrySearch$),
+        switchMap(([{ query, sortBy, sortDir, matchCase, matchWord, useRegex, colorMode }]) => {
           this.resetPageRequests();
-          this.searchError = null;
           if (!query.trim()) {
+            this.searchError = null;
             this.loading = false;
             this.searched = false;
             this.results = [];
             this.hasMore = false;
-            this.currentOffset = 0;
-            this.lastQuery = '';
             this.cdr.markForCheck();
             return of(null);
           }
           this.loading = true;
           this.searched = true;
-          this.currentOffset = 0;
-          this.lastQuery = query;
-          this.lastColorMode = colorMode;
           this.cdr.markForCheck();
-          return this.api
-            .searchCards(
+          this.fetchPage = (offset) =>
+            this.api.searchCards(
               query,
               this.PAGE_SIZE,
-              0,
+              offset,
               sortBy,
               sortDir,
               matchCase,
               matchWord,
               useRegex,
               colorMode,
-            )
-            .pipe(
-              catchError((err: unknown) => {
-                this.searchError = searchFailure(err);
-                return of<CardDto[]>([]);
-              }),
             );
+          return this.fetchPage(0).pipe(
+            takeUntil(this.pageReset$),
+            tap(() => (this.searchError = null)),
+            catchError((err: unknown) => {
+              this.searchError = searchFailure(err);
+              return of<CardDto[]>([]);
+            }),
+          );
         }),
         takeUntil(this.destroy$),
       )
@@ -548,37 +542,10 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       });
 
     // Load more
-    this.loadMore$
-      .pipe(
-        concatMap(() => {
-          if (!this.lastQuery || this.loading || this.loadingMore) return of<CardDto[]>([]);
-          this.loadingMore = true;
-          this.currentOffset += this.PAGE_SIZE;
-          this.cdr.markForCheck();
-          return this.api
-            .searchCards(
-              this.lastQuery,
-              this.PAGE_SIZE,
-              this.currentOffset,
-              this.sortBy,
-              this.sortDir,
-              this.matchCase,
-              this.matchWord,
-              this.useRegex,
-              this.lastColorMode,
-            )
-            .pipe(
-              takeUntil(this.pageReset$),
-              catchError(() => of<CardDto[]>([])),
-            );
-        }),
-        takeUntil(this.destroy$),
-      )
+    this.nextPages(this.PAGE_SIZE, () => this.cdr.markForCheck())
+      .pipe(takeUntil(this.destroy$))
       .subscribe((res) => {
-        this.results = [...this.results, ...res];
         this.loadResultOwnership(this.results.map((c) => c.oracleId));
-        this.hasMore = res.length === this.PAGE_SIZE;
-        this.loadingMore = false;
         res.forEach((c) => this.loadPrintings(c.oracleId));
         this.cdr.markForCheck();
       });
@@ -1087,7 +1054,9 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   // ---- Internals ----------------------------------------------------
 
   private resetPanel(): void {
-    this.searchText.setValue('', { emitEvent: false });
+    this.resetPageRequests();
+    if (this.searchText.value) this.searchText.setValue('');
+    this.hasMore = false;
     this.results = [];
     this.searched = false;
     this.searchError = null;

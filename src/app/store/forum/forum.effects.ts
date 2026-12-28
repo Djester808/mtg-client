@@ -32,7 +32,14 @@ export class ForumEffects {
               offset: 'offset' in action ? action.offset : 0,
             }),
           ),
-          catchError((err) => of(ForumActions.loadPostsFailure({ error: err.message }))),
+          catchError((err) =>
+            of(
+              ForumActions.loadPostsFailure({
+                error: err.message,
+                offset: 'offset' in action ? action.offset : 0,
+              }),
+            ),
+          ),
         ),
       ),
       takeUntil(this.sessionBoundary$),
@@ -51,7 +58,9 @@ export class ForumEffects {
             ),
           ),
           map((post) => ForumActions.loadPostSuccess({ post })),
-          catchError((err) => of(ForumActions.loadPostFailure({ error: err.message }))),
+          catchError((err) =>
+            of(ForumActions.loadPostFailure({ error: err.message, status: err.status, id })),
+          ),
         ),
       ),
       takeUntil(this.sessionBoundary$),
