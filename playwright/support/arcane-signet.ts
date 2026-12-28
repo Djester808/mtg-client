@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page, Route } from '@playwright/test';
+import { expect, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { fonts } from './look';
+import { openFirstCard } from './open-card-modal';
 
 // Arcane Signet as Scryfall prints it, with its own ids, text and art, and a binder that holds
 // it and answers its reads and writes the way the API does. Its printings cover every finish
@@ -239,4 +241,38 @@ export async function servePrintings(page: Page, printings: Json[] = PRINTINGS) 
   await page.route('**/api/cards/*/rulings', (r) => r.fulfill({ json: [] }));
   if (process.env['CAPTURE_DIR'])
     await page.route('https://cards.scryfall.io/**', (r) => r.continue());
+}
+
+/** The binder window with all three finishes. A sheet test can hold back the large scan. */
+export async function openSignetModal(
+  page: Page,
+  context: BrowserContext,
+  holdScan?: Promise<void>,
+) {
+  // CI's face, the wider one: it gives the tallest controls.
+  await fonts(page, 'dejavu');
+  // A solid scan all the way to its square corners. The real art when CAPTURE_DIR is set.
+  await page.route('https://cards.scryfall.io/**', (r) =>
+    r.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="672" height="936"><rect width="672" height="936" fill="#555"/></svg>',
+    }),
+  );
+  await servePrintings(page);
+  if (holdScan)
+    await page.route(OLD_FRAME.imageUriLarge, async (route) => {
+      await holdScan;
+      await route.fallback();
+    });
+  await openFirstCard(
+    page,
+    context,
+    'collection',
+    () => PRINTINGS,
+    (row) => ({
+      ...row,
+      ...signetRow({ quantity: 1, quantityFoil: 1, quantityEtched: 1 }),
+    }),
+  );
+  await expect(page.locator('app-card-modal .fc-row')).toHaveCount(3);
 }
