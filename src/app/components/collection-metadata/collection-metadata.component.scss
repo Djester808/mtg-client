@@ -5,7 +5,7 @@
 .collection-metadata {
   // Every control here takes the shared control tokens and the shared form edge (see
   // form-edge: the shared --ctl-border is under 3:1 until MtgEngine#454). Set on the root, so
-  // the fields, the tag chips and the Location picker take the same edge as the selects.
+  // the tag chips and Location picker match the selects. Text fields own their invalid edge.
   @include form-edge;
 
   margin-top: 16px;
@@ -39,12 +39,6 @@
         appearance: none;
         margin: 0;
       }
-    }
-    // The danger edge holds under the mouse too: ctl-field's hover rule outranks this one and
-    // draws --ctl-border-hover, so an invalid field sets both edge tokens to the danger colour.
-    &[aria-invalid='true'] {
-      --ctl-border: var(--danger-text);
-      --ctl-border-hover: var(--danger-text);
     }
     &:disabled {
       opacity: 0.4;

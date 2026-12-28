@@ -9,15 +9,8 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject } from 'rxjs';
-import {
-  debounceTime,
-  distinctUntilChanged,
-  switchMap,
-  catchError,
-  takeUntil,
-} from 'rxjs/operators';
-import { of } from 'rxjs';
+import { EMPTY, of, Subject } from 'rxjs';
+import { debounceTime, switchMap, catchError, takeUntil } from 'rxjs/operators';
 import { CardDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -40,6 +33,7 @@ export class CoverPickerModalComponent implements OnDestroy {
   results: CardDto[] = [];
   loading = false;
   searched = false;
+  searchFailed = false;
   /**
    * The result checked in the radio group (MtgEngine#648): the current cover when a search
    * finds it, then whatever the reader picks; -1 while none is. A radio checks as focus moves,
@@ -59,31 +53,28 @@ export class CoverPickerModalComponent implements OnDestroy {
     this.search$
       .pipe(
         debounceTime(350),
-        distinctUntilChanged(),
         switchMap((q) => {
+          this.searchFailed = false;
           if (!q.trim()) {
             this.loading = false;
             this.searched = false;
             this.results = [];
             this.cdr.markForCheck();
-            return of(null);
+            return EMPTY;
           }
           this.loading = true;
           this.searched = true;
           this.cdr.markForCheck();
-          return this.api
-            .searchCards(`name:"${q.trim()}"`, 40)
-            .pipe(catchError(() => of<CardDto[]>([])));
+          return this.api.searchCards(`name:"${q.trim()}"`, 40).pipe(catchError(() => of(null)));
         }),
         takeUntil(this.destroy$),
       )
       .subscribe((res) => {
-        if (res !== null) {
-          this.results = res;
-          // A new search starts the choice again, from the current cover if it is here.
-          this.checked = res.findIndex((card) => this.isSelected(card));
-          this.loading = false;
-        }
+        this.searchFailed = res === null;
+        this.results = res ?? [];
+        // A new search starts the choice again, from the current cover if it is here.
+        this.checked = this.results.findIndex((card) => this.isSelected(card));
+        this.loading = false;
         this.cdr.markForCheck();
       });
   }
@@ -95,6 +86,11 @@ export class CoverPickerModalComponent implements OnDestroy {
 
   onInput(): void {
     this.search$.next(this.searchText);
+  }
+
+  retry(input: HTMLInputElement): void {
+    input.focus({ preventScroll: true });
+    this.onInput();
   }
 
   cardImageUri(card: CardDto): string | null {

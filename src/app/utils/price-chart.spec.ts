@@ -19,6 +19,7 @@ function point(
 
 describe('price-chart', () => {
   for (const [low, high, labels] of [
+    [99, 101, ['$99.00', '$99.50', '$100.00', '$100.50', '$101.00']],
     [0.7, 0.73, ['$0.70', '$0.71', '$0.72', '$0.73']],
     [1700, 2100, ['$1,700', '$1,800', '$1,900', '$2,000', '$2,100']],
     [0.7, 0.7, ['$0.00', '$0.50', '$1.00', '$1.50']],
@@ -26,13 +27,17 @@ describe('price-chart', () => {
     [4.5, 6.5, ['$4.50', '$5.00', '$5.50', '$6.00', '$6.50']],
     [9.5, 11, ['$9.50', '$10.00', '$10.50', '$11.00']],
   ] as const) {
-    it(`aligns collection decimals and reserves the longest label for ${low} to ${high}`, () => {
+    it(`aligns card and collection decimals and reserves the longest label for ${low} to ${high}`, () => {
       const days = [point('2026-09-23', low), point('2026-11-06', high)];
       const longest = Math.max(...labels.map((label) => label.length));
       for (const scale of [1, 2]) {
-        const chart = buildPriceChart(days, 'Value', 375, scale, 310);
-        expect(chart.yTicks.map((tick) => tick.label)).toEqual([...labels]);
-        expect(chart.plot.x).toBe(Math.ceil(longest * 0.64 * 12 * scale) + 8);
+        for (const height of [310, undefined]) {
+          const chart = buildPriceChart(days, 'Value', 375, scale, height);
+          expect(chart.yTicks.map((tick) => tick.label)).toEqual([...labels]);
+          const gutter = Math.ceil(longest * 0.64 * 12 * scale) + 8;
+          expect(chart.plot.x).toBe(height ? gutter : Math.max(52, gutter));
+          expect(chart.plot.x + chart.plot.w).toBe(375 - (height ? 8 : 58));
+        }
       }
     });
   }
@@ -102,7 +107,7 @@ describe('price-chart', () => {
     expect(series.color).toBe('#e24d8b');
     expect(series.areaPath).toBeNull();
     // One y-axis: the etched $40 sets the top of the domain.
-    expect(etched.yTicks[etched.yTicks.length - 1].label).toBe('$40.00');
+    expect(etched.yTicks[etched.yTicks.length - 1].label).toBe('$40');
     expect(etched.hoverSlots[1].values.map((v) => [v.key, v.value])).toEqual([
       ['usd', 2],
       ['usdEtched', 40],
@@ -198,7 +203,7 @@ describe('price-chart', () => {
     expect(model.empty).toBeFalse();
     expect(model.series.map((s) => [s.key, s.label])).toEqual([['usdFoil', 'Foil']]);
     // A missing non-foil price must not drag the axis to $0.
-    expect(model.yTicks[0].label).toBe('$50.00');
+    expect(model.yTicks[0].label).toBe('$50');
   });
 
   it('formats euros the same way, with the euro sign', () => {

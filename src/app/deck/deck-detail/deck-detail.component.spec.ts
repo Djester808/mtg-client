@@ -15,6 +15,7 @@ import { HttpResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
+import { deckReducer } from '../../store/deck/deck.reducer';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
@@ -835,11 +836,39 @@ describe('DeckDetailComponent — offline', () => {
     expect(control(el, '.rename-btn').title).toBe('Rename deck');
   });
 
+  it('offers a way back for a missing deck and retries other failures regardless of their text', async () => {
+    const { store, fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const fail = (status: number) => {
+      const failure = { id: 'deck-1', status, error: 'Not found' };
+      const deck = deckReducer(undefined, DeckActions.loadDeckFailure(failure));
+      store.setState({ ...INITIAL_STATE, deck });
+      fixture.detectChanges();
+      return el.querySelector<HTMLButtonElement>('app-load-error button')!;
+    };
+    const back = fail(404);
+    expect(el.textContent).toContain('Deck not found');
+    expect(el.textContent).toContain('It may have been deleted or belong to someone else.');
+    expect(el.textContent).not.toContain('Your deck is safe');
+    expect(back.textContent!.trim()).toBe('Back to decks');
+    back.click();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledOnceWith(['/deck']);
+    for (const status of [0, 403, 405, 500]) {
+      const retry = fail(status);
+      expect(el.textContent).toContain("This deck didn't load");
+      expect(el.textContent).toContain('Check your connection and try again. Your deck is safe.');
+      expect(retry.textContent!.trim()).toBe('Try again');
+      (store.dispatch as jasmine.Spy).calls.reset();
+      retry.click();
+      expect(store.dispatch).toHaveBeenCalledOnceWith(DeckActions.loadDeck({ id: 'deck-1' }));
+    }
+  });
+
   it('says the deck did not load, with Try again, instead of "Loading…" for ever', async () => {
     const { store, fixture } = await setup();
     store.setState({
       ...INITIAL_STATE,
-      deck: { ...INITIAL_STATE.deck, activeDeck: null, failedDeckId: 'deck-1' },
+      deck: { ...INITIAL_STATE.deck, activeDeck: null, failedDeck: { id: 'deck-1', status: 0 } },
     });
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -855,7 +884,12 @@ describe('DeckDetailComponent — offline', () => {
     const { store, fixture } = await setup();
     store.setState({
       ...INITIAL_STATE,
-      deck: { ...INITIAL_STATE.deck, activeDeck: null, loading: true, failedDeckId: 'deck-9' },
+      deck: {
+        ...INITIAL_STATE.deck,
+        activeDeck: null,
+        loading: true,
+        failedDeck: { id: 'deck-9', status: 404 },
+      },
     });
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;

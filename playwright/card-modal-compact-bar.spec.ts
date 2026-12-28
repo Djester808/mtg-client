@@ -321,12 +321,54 @@ test.describe('card modal at 320 × 568 with large text (MtgEngine#490)', () => 
     expect(overflow, 'sideways page scroll').toBe(0);
   });
 
+  for (const width of [320, 375]) {
+    test(`long compact name keeps words intact and signals more at ${width}`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({ width, height: 667 });
+      const title = 'Okaun, Eye of Chaos, Keeper of the Long Vaults';
+      await openFirstCard(page, context, 'collection', undefined, (row) => ({
+        ...row,
+        cardDetails: { ...row.cardDetails, name: title },
+      }));
+      await look(page, 2);
+      await scrollArtTo(page, -1);
+      await barIn(page);
+      const name = page.locator('.modal-compact-name');
+      await capture(page, `long-compact-${width}`);
+      const split = await name.locator('span').evaluate((el) => {
+        const range = document.createRange();
+        return [...el.textContent!.matchAll(/\S+/g)]
+          .filter(([word], i, words) => {
+            const start = words[i].index!;
+            range.setStart(el.firstChild!, start);
+            range.setEnd(el.firstChild!, start + word.length);
+            return range.getClientRects().length > 1;
+          })
+          .map(([word]) => word);
+      });
+      expect.soft(split, 'split words').toEqual([]);
+      const cue = () => bar(page).evaluate((el) => getComputedStyle(el, '::after').content);
+      expect(await cue(), 'visible continuation cue').toBe('"›"');
+      await expect(bar(page).locator('.modal-added-chip--compact')).toHaveCSS('order', '1');
+      await name.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      await expect(name).not.toHaveClass(/can-scroll-right/);
+      expect(await cue()).toBe('none');
+      await expect(name).toHaveText(title);
+    });
+  }
+
   test('at 200 % a name too long for the bar pans, and fades only on the side with more name', async ({
     page,
     context,
   }) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    await open(page, context, 2);
+    await openFirstCard(page, context, 'collection', undefined, (row) => ({
+      ...row,
+      cardDetails: { ...row.cardDetails, name: 'Asmoranomardicadaistinaculdacar' },
+    }));
+    await look(page, 2);
     await scrollArtTo(page, -1);
     await barIn(page);
     const name = page.locator('.modal-compact-name');
