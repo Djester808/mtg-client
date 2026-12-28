@@ -1,3 +1,4 @@
+import { CollectionUndoService } from '../../services/collection-undo.service';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import {
   ApplicationRef,
@@ -136,6 +137,10 @@ async function configure(providers: (Provider | EnvironmentProviders)[]) {
     imports: [DeckDetailComponent],
     schemas: [NO_ERRORS_SCHEMA],
     providers: [
+      {
+        provide: CollectionUndoService,
+        useValue: { offer: signal(null), notice: signal(''), error: signal('') },
+      },
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: PrintingsService, useValue: printings },
@@ -450,10 +455,15 @@ describe('DeckDetailComponent — quantity controls', () => {
 
   it('decrement dispatches removeCard when total count is 1', async () => {
     const { component, store } = await setup();
-    const card = makeDeckCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
+    const card = makeDeckCard({
+      id: 'c1',
+      quantity: 1,
+      quantityFoil: 0,
+      cardDetails: makeCard({ name: 'Sol Ring' }),
+    });
     component.decrement(card);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1' }),
+      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1', name: 'Sol Ring' }),
     );
   });
 
@@ -2288,14 +2298,19 @@ describe('DeckDetailComponent — freeIncrement / freeDecrement', () => {
       { id: 'col-1', label: 'A', cardIds: ['c1'] },
       { id: 'col-2', label: 'B', cardIds: ['c2'] },
     ];
-    const card = makeDeckCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
+    const card = makeDeckCard({
+      id: 'c1',
+      quantity: 1,
+      quantityFoil: 0,
+      cardDetails: makeCard({ name: 'Sol Ring' }),
+    });
     component.flippedCardIds.add('col-2/0');
     component.freeDecrement(card, 'col-1');
     expect([...component.flippedCardIds]).toEqual(['col-2/0']);
     expect(component.freeColumns[0].cardIds).toEqual([]);
     expect(component.freeColumns[1].cardIds).toEqual(['c2']);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1' }),
+      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1', name: 'Sol Ring' }),
     );
   });
 
@@ -2378,7 +2393,12 @@ describe('DeckDetailComponent — Delete key', () => {
 
   it('dispatches removeCard and clears selection when deleting last copy', async () => {
     const { component, store } = await setup();
-    const card = makeDeckCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
+    const card = makeDeckCard({
+      id: 'c1',
+      quantity: 1,
+      quantityFoil: 0,
+      cardDetails: makeCard({ name: 'Sol Ring' }),
+    });
     store.setState({
       deck: { decks: [], activeDeck: makeDeck([card]), loading: false, error: null },
       forum: {
@@ -2396,7 +2416,7 @@ describe('DeckDetailComponent — Delete key', () => {
     component.onDocumentKeyDown(press('Delete'));
     await Promise.resolve();
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1' }),
+      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1', name: 'Sol Ring' }),
     );
     expect(component.selectedCardSlots.size).toBe(0);
     expect(component.freeColumns[0].cardIds).toEqual([]);
@@ -2434,7 +2454,12 @@ describe('DeckDetailComponent — Delete key', () => {
   it('removes all rubber-band selected slots across multiple cards', async () => {
     const { component, store } = await setup();
     const c1 = makeDeckCard({ id: 'c1', quantity: 2, quantityFoil: 0 });
-    const c2 = makeDeckCard({ id: 'c2', quantity: 1, quantityFoil: 0 });
+    const c2 = makeDeckCard({
+      id: 'c2',
+      quantity: 1,
+      quantityFoil: 0,
+      cardDetails: makeCard({ name: 'Sol Ring' }),
+    });
     store.setState({
       deck: { decks: [], activeDeck: makeDeck([c1, c2]), loading: false, error: null },
       forum: {
@@ -2462,14 +2487,19 @@ describe('DeckDetailComponent — Delete key', () => {
       }),
     );
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c2' }),
+      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c2', name: 'Sol Ring' }),
     );
     expect(component.freeColumns[0].cardIds).toEqual(['c1']);
   });
 
   it('Backspace key works the same as Delete', async () => {
     const { component, store } = await setup();
-    const card = makeDeckCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
+    const card = makeDeckCard({
+      id: 'c1',
+      quantity: 1,
+      quantityFoil: 0,
+      cardDetails: makeCard({ name: 'Sol Ring' }),
+    });
     store.setState({
       deck: { decks: [], activeDeck: makeDeck([card]), loading: false, error: null },
       forum: {
@@ -2487,7 +2517,7 @@ describe('DeckDetailComponent — Delete key', () => {
     component.onDocumentKeyDown(press('Backspace'));
     await Promise.resolve();
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1' }),
+      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1', name: 'Sol Ring' }),
     );
   });
 });
@@ -2956,18 +2986,6 @@ describe('DeckDetailComponent — where an added card lands', () => {
     component.onPanelCardAdd(drop);
 
     expect(bumped(fixture, '.board-tab')).toEqual(['Sideboard']);
-    fixture.destroy();
-  });
-
-  it('bumps the swap view tab when the card has no row in the list yet', async () => {
-    const { component, fixture } = await setup();
-    component.swapMode = true;
-    component.activeBoard = 'maybe';
-    fixture.detectChanges();
-
-    component.onPanelCardAdd(drop);
-
-    expect(bumped(fixture, '.swap-board-switch .board-tab')).toEqual(['Maybeboard']);
     fixture.destroy();
   });
 
@@ -3545,12 +3563,28 @@ describe('DeckDetailComponent — violation panel', () => {
     expect(component.violationPanelType).toBeNull();
   });
 
+  it('removeSuggestedCard names the card it removes', async () => {
+    const { component, store } = await setup();
+    const card = makeDeckCard({
+      id: 'c1',
+      cardDetails: makeCard({ name: 'Sol Ring', oracleId: 'sol' }),
+    });
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([card]) },
+    });
+    component.removeSuggestedCard('sol');
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1', name: 'Sol Ring' }),
+    );
+  });
+
   it('removeViolatingCard dispatches DeckActions.removeCard', async () => {
     const { component, store } = await setup();
-    const card = makeDeckCard({ id: 'bad-card' });
+    const card = makeDeckCard({ id: 'bad-card', cardDetails: makeCard({ name: 'Sol Ring' }) });
     component.removeViolatingCard(card);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'bad-card' }),
+      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'bad-card', name: 'Sol Ring' }),
     );
   });
 
@@ -4435,7 +4469,7 @@ describe('DeckDetailComponent — Build toggle', () => {
   beforeEach(async () => {
     // Build is remembered per device; every case starts on the board.
     localStorage.removeItem('deck-swap-mode');
-    ({ fixture, component, store } = await setup());
+    ({ fixture, component, store } = await setup([breakpoints(signal(false))]));
     // On the page, so focus and layout are real.
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
@@ -4455,9 +4489,7 @@ describe('DeckDetailComponent — Build toggle', () => {
    * tick the application before the fixture, which is not attached to it, had redrawn.)
    */
   const leave = () => {
-    fixture.debugElement
-      .query(By.css('.side-list-header app-build-toggle'))
-      .triggerEventHandler('toggled');
+    fixture.debugElement.query(By.css('app-deck-build')).triggerEventHandler('closed');
     fixture.detectChanges();
     TestBed.inject(ApplicationRef).tick();
   };
@@ -4466,11 +4498,24 @@ describe('DeckDetailComponent — Build toggle', () => {
     Array.from(fixture.nativeElement.querySelectorAll('app-build-toggle button'));
   const entry = () => toggles()[0];
   const exit = () =>
-    fixture.nativeElement.querySelector('.side-list-header button') as HTMLButtonElement;
+    fixture.nativeElement.querySelector('.side-list-header button:last-child') as HTMLButtonElement;
   const enter = () => {
     entry().click();
     fixture.detectChanges();
   };
+
+  it('shows both boards with a labelled Close Build exit and a working Find cards action', () => {
+    enter();
+    const host: HTMLElement = fixture.nativeElement;
+    const build = host.querySelector('app-deck-build');
+    expect(build?.textContent).toContain('Main is empty.');
+    expect(build?.textContent).toContain('Close Build');
+    const find = Array.from(build?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Find cards',
+    );
+    find?.click();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Search cards');
+  });
 
   it('enters from a labelled toggle that is not pressed', () => {
     expect(entry().textContent!.trim()).toBe('Build');
@@ -4479,10 +4524,9 @@ describe('DeckDetailComponent — Build toggle', () => {
     expect(component.swapMode).toBeTrue();
   });
 
-  it('leaves through the same toggle, pressed and at the control height', () => {
+  it('leaves through Close Build at the control height', () => {
     enter();
-    expect(exit().textContent!.trim()).toBe('Build');
-    expect(exit().getAttribute('aria-pressed')).toBe('true');
+    expect(exit().textContent!.trim()).toBe('Close Build');
     const ctlH = parseFloat(getComputedStyle(exit()).getPropertyValue('--ctl-h'));
     expect(exit().getBoundingClientRect().height).toBe(ctlH);
   });
@@ -4505,7 +4549,12 @@ describe('DeckDetailComponent — Build toggle', () => {
 
   it('returns focus to the toolbar toggle that opened Build', () => {
     withBar(WIDE, () => {
+      entry().focus();
       enter();
+      TestBed.inject(ApplicationRef).tick();
+      expect(document.activeElement).toBe(
+        fixture.nativeElement.querySelector('app-deck-build .tools input'),
+      );
       exit().focus();
       leave();
 
@@ -5370,6 +5419,7 @@ describe('Free arrange — board and filter changes', () => {
   });
 
   for (const [name, openDialog] of [
+    ['Build', (c: DeckDetailComponent) => c.toggleSwapMode()],
     ['Reset Layout', (c: DeckDetailComponent) => c.resetFreeLayout(deck)],
     ['Group by', (c: DeckDetailComponent) => c.setSortMode('type', deck)],
     ['Unsaved Layout', (c: DeckDetailComponent) => c.setViewMode('list')],
@@ -5378,12 +5428,14 @@ describe('Free arrange — board and filter changes', () => {
     ['Add Cards preview', (c: DeckDetailComponent) => c.searchPanel!.openPreview(makeCard())],
   ] as const) {
     it(name + ' keeps Delete and Backspace away from selected cards', async () => {
-      const { c, fixture, store, ids } = await open();
+      const { c, fixture, store, ids } = await open('forest', [breakpoints(signal(false))]);
       c.freeLayoutDirty = true;
       c.selectedCardSlots.set('L/1', 'a');
       openDialog(c);
       fixture.detectChanges();
-      const dialog = document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]')!;
+      const dialog = document.querySelector<HTMLElement>(
+        'app-deck-build .workspace, [role="dialog"], [role="alertdialog"]',
+      )!;
       expect(dialog).not.toBeNull();
       for (const key of ['Delete', 'Backspace']) {
         const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });

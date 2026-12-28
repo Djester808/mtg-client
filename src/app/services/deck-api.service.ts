@@ -1,3 +1,4 @@
+import { finishTotal } from '../models/card-finishes';
 import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
@@ -38,13 +39,19 @@ export interface DeckDto {
 /** Why a whole deck is not a legal Commander deck (server rules, CR 903 / 702.124). */
 export type DeckLegalityIssue =
   | 'DeckSize'
+  | 'SideboardSize'
   | 'NoCommander'
   | 'CommanderNotInDeck'
   | 'IneligibleCommander'
   | 'IncompatiblePair';
 
-/** Why one card cannot be in this Commander deck. */
-export type CardLegalityIssue = 'NotLegal' | 'Banned' | 'TooManyCopies' | 'ColorIdentity';
+/** Why a card or its copy count is illegal in this format. */
+export type CardLegalityIssue =
+  | 'NotLegal'
+  | 'Banned'
+  | 'TooManyCopies'
+  | 'Restricted'
+  | 'ColorIdentity';
 
 export interface DeckLegalityCardDto {
   oracleId: string;
@@ -55,7 +62,7 @@ export interface DeckLegalityCardDto {
   outsideColors: ManaColor[];
 }
 
-/** The server's Commander verdict; the client renders it and never re-derives the rules. */
+/** The server's format verdict; the client renders it and never re-derives the rules. */
 export interface DeckLegalityDto {
   isLegal: boolean;
   cardCount: number;
@@ -76,7 +83,7 @@ export interface DeckDetailDto {
   createdAt: string;
   updatedAt: string;
   cards: CollectionCardDto[];
-  /** Present only on a Commander deck. */
+  /** Absent when the server has no verdict for this format. */
   legality?: DeckLegalityDto | null;
 }
 
@@ -209,6 +216,7 @@ export interface ManaFineTuneDto {
 export class DeckApiService {
   private readonly base = '/api/decks';
   private readonly undo = inject(CollectionUndoService);
+  readonly cardUndos = this.undo.deckUndos;
 
   constructor(
     private http: HttpClient,
@@ -258,7 +266,14 @@ export class DeckApiService {
     return this.http
       .post<CollectionCardDto>(`${this.base}/${deckId}/cards`, req, { observe: 'response' })
       .pipe(
-        tap((response) => this.undo.accept(response.headers, owner)),
+        tap((response) =>
+          this.undo.accept(
+            response.headers,
+            owner,
+            (response.body?.cardDetails?.name ?? 'Card') + ' added',
+            response.body?.id,
+          ),
+        ),
         map((response) => response.body!),
       );
   }
@@ -268,11 +283,34 @@ export class DeckApiService {
     cardId: string,
     req: UpdateCollectionCardRequest,
   ): Observable<CollectionCardDto> {
-    return this.http.put<CollectionCardDto>(`${this.base}/${deckId}/cards/${cardId}`, req);
+    const owner = storedAuth('auth_username');
+    return this.http
+      .put<CollectionCardDto>(`${this.base}/${deckId}/cards/${cardId}`, req, {
+        observe: 'response',
+      })
+      .pipe(
+        tap((r) => {
+          const count = finishTotal(r.body!);
+          const name = r.body!.cardDetails?.name ?? 'Card';
+          this.undo.accept(
+            r.headers,
+            owner,
+            name + ': ' + count + (count === 1 ? ' copy' : ' copies'),
+            cardId,
+          );
+        }),
+        map((r) => r.body!),
+      );
   }
 
-  removeCard(deckId: string, cardId: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/${deckId}/cards/${cardId}`);
+  removeCard(deckId: string, cardId: string, name = 'Card'): Observable<void> {
+    const owner = storedAuth('auth_username');
+    return this.http
+      .delete<void>(`${this.base}/${deckId}/cards/${cardId}`, { observe: 'response' })
+      .pipe(
+        tap((r) => this.undo.accept(r.headers, owner, name + ' removed', cardId)),
+        map(() => undefined),
+      );
   }
 
   /** The deck as a file in one list format; the response's Content-Disposition names it. */

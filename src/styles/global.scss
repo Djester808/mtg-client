@@ -254,6 +254,7 @@ details[open] > summary.disclosure-row {
   --red-glow: rgba(192, 57, 43, 0.2);
   // Warning: the status line and warning toasts. Edge and tint sit over --bg-raised.
   --warn: #e67e22;
+  --warning-yellow: #fbbf24;
   --warn-edge: rgba(230, 126, 34, 0.4);
   --warn-tint: rgba(230, 126, 34, 0.06);
   // Error text, icons and the invalid-field edge: 6.8:1 on --bg-surface, 6.1:1 on --bg-raised.
@@ -2988,7 +2989,7 @@ app-card-search-panel {
     &.color-violation {
       background: rgba(251, 191, 36, 0.15);
       border: 1px solid rgba(251, 191, 36, 0.4);
-      color: #fbbf24;
+      color: var(--warning-yellow);
     }
 
     &.singleton-violation {
@@ -7420,4 +7421,244 @@ html.reduce-motion *::after {
 .bar-sideways {
   display: inline-block;
   transform: rotate(90deg);
+}
+
+// The workspace keeps the original layout in place under its two independent scrollers.
+app-deck-detail .deck-building .detail-body {
+  position: relative;
+}
+@include short-landscape {
+  app-deck-detail > .detail-shell.deck-building {
+    > :is(.detail-header, .validation-bar) {
+      display: none;
+    }
+    > .detail-body {
+      grid-column: 1 / -1;
+    }
+  }
+}
+@include upto($bp-nav) {
+  app-deck-detail .deck-building > .detail-body {
+    z-index: layers.$z-sheet-host;
+  }
+  .app-shell:has(app-deck-build) {
+    --selection-dock: 56px;
+    > app-collection-undo {
+      display: none;
+    }
+    app-toast-container.at-top {
+      top: auto;
+      bottom: calc(var(--safe-bottom) + 74px);
+    }
+    &:has(app-deck-build .collection-undo-banner) app-toast-container {
+      bottom: calc(var(--safe-bottom) + 156px);
+    }
+    app-toast-container .status-line {
+      top: var(--safe-top);
+    }
+    app-navbar {
+      visibility: hidden;
+    }
+  }
+  app-deck-detail .deck-building > :is(.detail-header, .validation-bar) {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+// Keep all checks visible beside their legend where the full desktop row fits.
+@include from($bp-wide) {
+  app-deck-detail .deck-building > .validation-bar {
+    min-height: 54px;
+    .vbar-right {
+      flex-flow: row wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 6px var(--page-x) 6px 0;
+    }
+    .vbar-cover-group {
+      margin-left: var(--page-x);
+      .vbar-cover {
+        min-height: var(--ctl-h);
+      }
+    }
+  }
+}
+:where(app-deck-build) :where(button, select) {
+  font: inherit;
+}
+app-deck-build app-card-search-panel.workspace-panel {
+  .tools .search-flag-btn {
+    font-family: inherit;
+  }
+  // Apart, or `Aa` and `ab` read as one word at 200% text.
+  .tools app-search-toggles {
+    gap: 4px;
+  }
+  > .search-wrap[hidden] {
+    display: none;
+  }
+  .tools {
+    .si-input {
+      @include ctl-field;
+      // Fill the row, so the frame stays level with Filters at large text.
+      height: auto;
+      // Room for the glyph and, once typed, the clear button (search-input.component.scss).
+      padding-inline: var(--search-glyph-room) var(--ctl-pad-x);
+      &:not(:placeholder-shown) {
+        padding-inline-end: var(--si-clear-room);
+      }
+    }
+    .asm-btn {
+      @include ctl-select;
+    }
+    // The controls inside those hosts fill the height the row gives them.
+    .asm-btn,
+    .si-wrap {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    // A trigger is not a text field: it does not need the 16 px that stops iOS zooming.
+    .asm-btn {
+      font-size: calc(14px * var(--text-scale, 1));
+    }
+    .asm-prefix {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+    .asm-label {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .si-trailing {
+      display: flex;
+      align-items: center;
+      margin: 0;
+    }
+    // One frame, the field's own, with the switches and then Clear inside it, as the collection
+    // search draws it (MtgEngine#853). The room is three squares and the two gaps between them.
+    .si-wrap:has(app-search-toggles) {
+      --modes-width: calc(3 * var(--ctl-h) + 8px);
+      .si-input {
+        padding-inline-end: calc(var(--modes-width) + 4px);
+        &:not(:placeholder-shown) {
+          padding-inline-end: calc(var(--modes-width) + var(--ctl-h) + 4px);
+        }
+      }
+      .si-trailing {
+        position: absolute;
+        inset: 0 2px 0 auto;
+      }
+      .si-clear {
+        right: 2px;
+      }
+      &:has(app-search-clear) .si-trailing {
+        right: calc(var(--ctl-h) + 2px);
+      }
+    }
+  }
+  .sheet .set-dropdown {
+    position: fixed;
+    inset: auto 0;
+    margin: 0 auto;
+    padding: 0;
+    color: inherit;
+    width: min(46ch, 100% - 16px);
+    min-width: 0;
+    max-width: none;
+    height: fit-content;
+    font-size: calc(12px * var(--text-scale, 1));
+    .set-search-input {
+      @include ctl-field;
+    }
+    .set-list {
+      max-height: calc(8 * var(--ctl-h));
+      // Leave the last row clear of the rounded edge even with fractional line heights.
+      padding-bottom: 4px;
+      overscroll-behavior: contain;
+    }
+    .set-option {
+      min-height: var(--ctl-h);
+      padding: 6px 8px;
+    }
+    .set-opt-name {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }
+    .set-opt-code,
+    .set-opt-count {
+      font-size: inherit;
+      color: var(--text-secondary);
+    }
+    .set-opt-code {
+      width: 4ch;
+    }
+    @include upto($bp-phone) {
+      html[data-large-text] & .set-option {
+        flex-wrap: wrap;
+        .set-opt-count {
+          margin-left: auto;
+        }
+        .set-opt-name {
+          order: 1;
+          flex-basis: 100%;
+        }
+      }
+    }
+  }
+  .sheet .fx-toggle {
+    display: none;
+  }
+  .sheet .panel-filters {
+    padding-inline: 0;
+    flex-wrap: nowrap;
+    display: flex;
+    flex-direction: column;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+app-deck-build .asm-shade {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim-90);
+  z-index: layers.$z-dialog;
+  display: grid;
+  align-items: end;
+  section {
+    max-height: 100dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--bg-deep);
+    padding: 8px max(16px, var(--safe-right)) calc(16px + var(--safe-bottom))
+      max(16px, var(--safe-left));
+  }
+  header {
+    position: sticky;
+    top: 0;
+    background: var(--bg-deep);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 700;
+  }
+  .asm-close {
+    @include ctl-button;
+    @include ctl-square;
+  }
+  .app-menu-item {
+    @include ctl-option;
+    width: 100%;
+    white-space: normal;
+  }
+  .app-menu-item.is-active::after {
+    content: '✓';
+    margin-inline-start: auto;
+  }
+  [role='listbox']:focus-visible .is-key-active {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
 }

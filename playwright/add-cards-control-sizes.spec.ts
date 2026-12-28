@@ -196,10 +196,10 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
   });
 }
 
-for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana', 'suggestions']) {
+for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'suggestions']) {
   test(host + ' uses control height and shows whole printing', async ({ page, context }, info) => {
-    test.skip(host === 'sheet' && !info.project.use.hasTouch);
-    const build = host === 'tile' || host === 'sheet';
+    // Deck Build draws its own result tiles (MtgEngine#853). The printing picker is checked on rows.
+    const build = host === 'tile';
     if (build) await resize(page, { width: 1280, height: 800 });
     const suggestion = {
       name: 'Arcane Signet',
@@ -240,8 +240,8 @@ for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana'
       );
     await openDeck(page, context, host === 'commander' || host === 'rows');
     await fonts(page, 'dejavu');
-    let scope = build ? '.result-tile' : '.result-row';
-    let button = '.add-result-btn';
+    let scope = build ? 'app-deck-build-row.tile' : '.result-row';
+    let button = build ? '.steps button' : '.add-result-btn';
     if (host === 'mana' || host === 'suggestions') {
       const mana = host === 'mana';
       await page
@@ -263,13 +263,11 @@ for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana'
         await page.locator('.cp-portrait.no-art').first().click();
       } else if (!(await page.locator(panel).isVisible()))
         await page.locator('.vbar-add-btn').click();
-      await page.locator(panel + ' .search-input').fill('Arcane Signet');
+      // Build has its own search field; the panel's is hidden there (MtgEngine#853).
+      const field = build ? 'app-deck-build .tools input' : panel + ' .search-input';
+      await page.locator(field).fill('Arcane Signet');
       await advance(page);
       await expect(page.locator(scope).first()).toBeVisible();
-      if (host === 'sheet') {
-        await page.locator('.result-tile .tile-art').first().tap();
-        scope = '.result-sheet-controls';
-      }
       if (host === 'modal') {
         await page.locator('.result-art').first().click();
         scope = 'app-card-modal';
@@ -290,11 +288,15 @@ for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana'
         if (host === 'tile') {
           const tile = page.locator(scope).first();
           await tile.scrollIntoViewIfNeeded();
-          // Touch layouts reveal the strip only for keyboard focus.
-          await page.locator(selector).first().press('Shift+Tab');
-          await page.keyboard.press('Tab');
-          await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
           await settleLayout(page);
+          // The whole printing: the picture keeps a card's shape, so nothing is cropped.
+          const art = tile.locator('.details img');
+          if (await art.isVisible()) {
+            const box = (await art.boundingBox())!;
+            expect.soft(box.width / box.height, where + ' picture').toBeCloseTo(5 / 7, 1);
+          }
+          await noOverlappingText(page, scope, { where });
+          await noCutText(page, scope, { where });
         }
 
         if (width === info.project.use.viewport!.width && scale === 1)
@@ -304,7 +306,8 @@ for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana'
             build || host === 'rows' || host === 'commander' ? scope : selector,
           );
         if (
-          (host === 'tile' || (host === 'rows' && width === 375)) &&
+          host === 'rows' &&
+          width === 375 &&
           width === info.project.use.viewport!.width &&
           scale === 2
         )
@@ -378,9 +381,7 @@ for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana'
         }
         const actions = page.locator(
           selector +
-            (['fit', 'rows', 'tile', 'sheet'].includes(host)
-              ? ', ' + scope + ' .remove-deck-btn'
-              : ''),
+            (['fit', 'rows', 'tile'].includes(host) ? ', ' + scope + ' .remove-deck-btn' : ''),
         );
         const sizes = await actions.evaluateAll((els) =>
           els.map((e) => {
@@ -388,15 +389,13 @@ for (const host of ['fit', 'rows', 'tile', 'sheet', 'modal', 'commander', 'mana'
             return [b.width, b.height];
           }),
         );
-        expect(sizes.length).toBeGreaterThanOrEqual(
-          ['fit', 'rows', 'tile', 'sheet'].includes(host) ? 2 : 1,
-        );
+        expect(sizes.length).toBeGreaterThanOrEqual(['fit', 'rows', 'tile'].includes(host) ? 2 : 1);
         const h = host === 'modal' ? 44 : target(width);
         for (const [w, height] of sizes) {
           expect.soft(height, where).toBe(h);
           if (!['modal', 'commander'].includes(host)) expect.soft(w, where).toBe(h);
         }
-        if (['fit', 'tile', 'rows', 'sheet'].includes(host)) {
+        if (['fit', 'rows'].includes(host)) {
           const picker = scope + ' .result-set-menu';
 
           const label = page.locator(picker + ' .asm-label').first();
