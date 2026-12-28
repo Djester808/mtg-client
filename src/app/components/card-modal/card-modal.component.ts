@@ -33,7 +33,7 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { buildTypeLine } from '../../utils/card.utils';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { CARD_FINISHES, FinishCounts } from '../../models/card-finishes';
+import { FinishCounts } from '../../models/card-finishes';
 import { CountTabComponent } from '../count-tab/count-tab.component';
 import { CardFinish } from '../../models/collection.models';
 import { CardApiService } from '../../services/card-api.service';
@@ -47,6 +47,8 @@ import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
 import {
   FINISH_PRICE,
+  FinishChoices,
+  heldRow,
   ModalPricePipe,
   movedSince,
   PriceDelta,
@@ -54,7 +56,7 @@ import {
   startingFinish,
 } from './card-modal-price.pipe';
 import { CardLens, lensOver } from './card-lens';
-import { placeKeeper } from './card-modal-place';
+import { keepPlace } from './card-modal-place';
 import {
   clampSize,
   currentViewport,
@@ -139,6 +141,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    * added and what it cost then, which the Details tab compares against today's price.
    */
   @Input() ownedEntry: CollectionCardDto | null = null;
+  /** A deck row that pins no printing means the default one, not whichever is viewed. */
+  @Input() unpinnedIsDefault = false;
 
   /**
    * Optional: label for a host-provided extra info tab (projected via [info-tab]),
@@ -233,6 +237,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     private cdr: ChangeDetectorRef,
   ) {}
 
+  private readonly place = keepPlace();
+
   /**
    * Screen rect of the card's art window (not the whole frame), for callers that fly a
    * ghost of the artwork (e.g. add-to-deck).
@@ -302,12 +308,12 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     this.hideLens();
     this.box = refitBox(currentViewport(), this.userGeometry);
 
-    const restore = placeKeeper(this.host.nativeElement);
+    const restore = this.place.turn();
     requestAnimationFrame(() => {
       const sideways = this.sideways();
-      if (sideways === this.wasSideways) return;
+      const turned = sideways !== this.wasSideways;
       this.wasSideways = sideways;
-      restore(this.infoTab !== 'details');
+      restore(turned ? this.infoTab !== 'details' : null);
     });
   }
 
@@ -364,14 +370,10 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     return (this.currentPrinting ?? this.card)?.prices ?? null;
   }
 
-  /**
-   * The open entry's copies, when they are of the printing on view: a deck or a binder hands
-   * in the row it was opened from whichever printing is browsed. A row that names no printing
-   * counts for any, as the binder gives it only when none of its rows names one.
-   */
+  /** The open entry's copies, when they are of the printing on view (`heldRow`). */
   get heldCopies(): CollectionCardDto | null {
-    const entry = this.ownedEntry;
-    return entry?.scryfallId && entry.scryfallId !== this.viewedScryfallId ? null : entry;
+    const unpinned = this.unpinnedIsDefault ? this.card : null;
+    return heldRow(this.ownedEntry, this.viewedScryfallId, this.currentPrinting, unpinned);
   }
 
   // ---- Price movement since the card was added -------------------------
@@ -379,13 +381,18 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   private chosenFinish: CardFinish | null = null;
 
   get priceFinish(): CardFinish {
-    const offered = this.currentPrinting?.finishes;
+    const offered = this.priceFinishes.map((f) => f.value);
     return startingFinish(this.chosenFinish, offered, this.heldCopies, this.currentPrices);
   }
   set priceFinish(finish: CardFinish) {
     this.chosenFinish = finish;
   }
-  readonly priceFinishes = CARD_FINISHES.map(({ value, label }) => ({ value, label }));
+
+  private readonly finishChoices = new FinishChoices();
+
+  get priceFinishes() {
+    return this.finishChoices.of(this.currentPrinting?.finishes, this.heldCopies);
+  }
   get priceAtAdd(): number | null {
     return priceWhenAdded(this.heldCopies, this.priceFinish);
   }

@@ -889,6 +889,88 @@ describe('CardModalComponent', () => {
     expect(component.priceFinish).toBe('etched');
   });
 
+  const finishMenu = (): string[] => {
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const trigger = fixture.nativeElement.querySelector('[aria-label^="Price finish:"]');
+    trigger.click();
+    fixture.detectChanges();
+    const options = Array.from(document.querySelectorAll('[role="option"]')).map((o) =>
+      o.textContent!.trim(),
+    );
+    trigger.click();
+    fixture.detectChanges();
+    return options;
+  };
+
+  it('offers in the finish menu the finishes of the viewed printing and any held of it', () => {
+    component.infoTab = 'prices';
+    component.viewedScryfallId = 's1';
+    for (const [finishes, quantityFoil, quantityEtched, expected] of [
+      [['nonfoil'], 0, 0, ['Regular']],
+      [['foil'], 0, 0, ['Foil']],
+      [['nonfoil'], 1, 0, ['Regular', 'Foil']],
+      [['nonfoil'], 0, 1, ['Regular', 'Etched']],
+      [undefined, 0, 0, ['Regular', 'Foil', 'Etched']],
+    ] as const) {
+      component.printings = [
+        makePrinting({ scryfallId: 's1', finishes: finishes && [...finishes] }),
+      ];
+      component.ownedEntry = owned({ quantity: 0, quantityFoil, quantityEtched });
+      expect(finishMenu())
+        .withContext(`${finishes} ${quantityFoil}`)
+        .toEqual([...expected]);
+    }
+  });
+
+  it('counts a deck row with no printing for the default printing only', () => {
+    component.infoTab = 'prices';
+    component.unpinnedIsDefault = true;
+    component.card = makeCard({ setCode: 'm3c', collectorNumber: '283', prices: prices(3) });
+    component.ownedEntry = owned({ scryfallId: null, priceUsdAtAdd: 1 });
+    component.printings = [
+      makePrinting({
+        scryfallId: 'default',
+        setCode: 'm3c',
+        collectorNumber: '283',
+        prices: prices(3),
+      }),
+      makePrinting({
+        scryfallId: 'number',
+        setCode: 'm3c',
+        collectorNumber: '1',
+        prices: prices(9),
+      }),
+      makePrinting({
+        scryfallId: 'set',
+        setCode: 'sld',
+        collectorNumber: '283',
+        finishes: ['foil'],
+        prices: prices(null, 7),
+      }),
+    ];
+    // Before the printings land the card's own prices are the default's.
+    component.viewedScryfallId = null;
+    expect(component.priceDelta?.diff).toBe(2);
+    component.viewedScryfallId = 'default';
+    expect(component.priceDelta?.diff).toBe(2);
+    for (const other of ['number', 'set', 'not-listed']) {
+      component.viewedScryfallId = other;
+      expect(component.priceDelta).withContext(other).toBeNull();
+      expect(component.priceAtAdd).withContext(other).toBeNull();
+    }
+    // Priced by its own first finish, not by the finish held of the default printing.
+    component.viewedScryfallId = 'set';
+    expect(component.priceFinish).toBe('foil');
+  });
+
+  it('counts a binder row with no printing for whichever is viewed', () => {
+    component.ownedEntry = owned({ scryfallId: null, priceUsdAtAdd: 1 });
+    withCurrentUsd(3);
+    component.card = makeCard({ setCode: 'm3c', collectorNumber: '283' });
+    expect(component.priceDelta?.diff).toBe(2);
+  });
+
   it('centres the reading tab only in its scroller and only on a layout change', fakeAsync(() => {
     component.infoTab = 'rulings';
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();

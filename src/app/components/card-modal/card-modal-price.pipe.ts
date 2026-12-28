@@ -1,9 +1,56 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { CARD_FINISHES, FinishCounts, finishQuantity } from '../../models/card-finishes';
-import { CardFinish, CardPricesDto, CollectionCardDto } from '../../models/card.models';
+import {
+  CardDto,
+  CardFinish,
+  CardPricesDto,
+  CollectionCardDto,
+  PrintingDto,
+} from '../../models/card.models';
 
 /** Today's price field for each finish the Prices tab's Finish choice offers. */
 export const FINISH_PRICE = { nonfoil: 'usd', foil: 'usdFoil', etched: 'usdEtched' } as const;
+
+/**
+ * The open entry, when its copies are of the printing on view: a deck or a binder hands in
+ * the row it was opened from whichever printing is browsed. A row that names no printing
+ * counts for any, as the binder gives it only when none of its rows names one. In a deck it
+ * means the default printing: `unpinned` is then the card, which describes that printing.
+ */
+export function heldRow(
+  entry: CollectionCardDto | null,
+  viewedId: string | null,
+  viewed: PrintingDto | undefined,
+  unpinned: CardDto | null,
+): CollectionCardDto | null {
+  if (entry?.scryfallId) return entry.scryfallId === viewedId ? entry : null;
+  if (!unpinned || !viewedId) return entry;
+  // The card names the default by set and number. Without a match, compare nothing.
+  return viewed?.setCode === unpinned.setCode &&
+    viewed?.collectorNumber === unpinned.collectorNumber
+    ? entry
+    : null;
+}
+
+/** The Finish menu, the same list while the printing and the copies are the same. */
+export class FinishChoices {
+  private memo: {
+    offered: readonly CardFinish[] | undefined;
+    held: FinishCounts | null;
+    value: { value: CardFinish; label: string }[];
+  } | null = null;
+
+  /** The viewed printing's finishes and any held of it; all three while it lists none. */
+  of(offered: readonly CardFinish[] | undefined, held: FinishCounts | null) {
+    const m = this.memo;
+    if (m && m.offered === offered && m.held === held) return m.value;
+    const value = CARD_FINISHES.filter(
+      (f) => !offered || offered.includes(f.value) || (held && finishQuantity(held, f.value) > 0),
+    ).map(({ value, label }) => ({ value, label }));
+    this.memo = { offered, held, value };
+    return value;
+  }
+}
 
 /** What this finish cost when the copy was added; null when nothing was recorded. */
 export function priceWhenAdded(entry: CollectionCardDto | null, finish: CardFinish): number | null {

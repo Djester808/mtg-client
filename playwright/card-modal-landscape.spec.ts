@@ -26,6 +26,7 @@ import {
   OLD_FRAME,
   FOIL_ONLY,
   STANDARD,
+  REGULAR_ONLY,
   PRINTINGS,
   servePrintings,
   type Server,
@@ -583,4 +584,107 @@ test('a missing price in the Prices tab never scrolls the window itself', async 
   await settleLayout(page);
 
   expect((await page.locator('.modal-drag').boundingBox())!.y).toBe(0);
+});
+
+const usd = (regular: number | null, foil: number | null) => ({ usd: regular, usdFoil: foil });
+
+test('the finish menu offers only what a regular-only printing comes in', async ({
+  page,
+  context,
+}) => {
+  await resize(page, sizes[0]);
+  const set = [{ ...REGULAR_ONLY, prices: usd(1.5, null) }, priced[1]];
+  await openFirstCard(
+    page,
+    context,
+    'collection',
+    () => set,
+    (row) => ({ ...row, ...signetRow({ ...NONE, quantity: 1 }, REGULAR_ONLY) }),
+  );
+  await page.getByRole('tab', { name: 'Prices' }).tap();
+  await page.getByRole('combobox', { name: 'Price finish: Regular' }).tap();
+  await capture(page, 'finish-menu-667');
+  await expect(page.getByRole('option')).toHaveText(['Regular']);
+});
+
+test('an unpinned deck row is compared on the default printing only', async ({ page, context }) => {
+  await resize(page, sizes[0]);
+  const set = [priced[0], priced[1]];
+  const first = {
+    ...deck.cards[0],
+    oracleId: ORACLE,
+    scryfallId: null,
+    quantity: 1,
+    priceUsdAtAdd: 1,
+    cardDetails: {
+      ...signetCard(),
+      cardId: ORACLE,
+      setCode: STANDARD.setCode,
+      collectorNumber: STANDARD.collectorNumber,
+      prices: priced[1].prices,
+    },
+  };
+  await page.route('**/api/decks/' + deck.id, (r) =>
+    r.request().method() === 'GET'
+      ? r.fulfill({ json: { ...deck, cards: [first] } })
+      : r.fallback(),
+  );
+  await openFirstCard(page, context, 'deck', () => set);
+  const modal = page.locator('.card-modal');
+  await modal.getByRole('tab', { name: 'Prices' }).tap();
+  // The window opens on the newest printing, which is not the row's.
+  await expect(modal.locator('.price-row.is-viewed')).toHaveAttribute('title', /#589/);
+  await capture(page, 'unpinned-other-667');
+  await expect.soft(modal.locator('.modal-owned-box')).toHaveCount(0, { timeout: 1000 });
+  await modal.locator('.price-row[title="Modern Horizons 3 Commander #283"]').tap();
+  await expect(modal.locator('.owned-now')).toContainText('$3.00');
+  await capture(page, 'unpinned-default-667');
+});
+
+test('a turn keeps the row being read, and the turn back returns to it', async ({
+  page,
+  context,
+}) => {
+  const many = Array.from({ length: 18 }, (_, i) => ({
+    ...STANDARD,
+    scryfallId: STANDARD.scryfallId.slice(0, -2) + (10 + i),
+    collectorNumber: String(300 + i),
+    prices: usd(2 + i, 4),
+  }));
+  await resize(page, sizes[0]);
+  await openFirstCard(
+    page,
+    context,
+    'collection',
+    () => many,
+    (row) => ({ ...row, ...signetRow({ ...NONE, quantity: 1 }), scryfallId: many[0].scryfallId }),
+  );
+  const tab = page.getByRole('tab', { name: 'Prices' });
+  await tab.tap();
+  await page
+    .locator('.price-row')
+    .nth(12)
+    .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await settleLayout(page);
+  await expect(tab).not.toBeInViewport();
+  const first = () =>
+    page.evaluate(() => {
+      const column = document.querySelector('.modal-info-col')!.getBoundingClientRect();
+      const row = Array.from(document.querySelectorAll('.price-row')).find(
+        (r) => r.getBoundingClientRect().top >= column.top - 1,
+      )!;
+      return { title: row.getAttribute('title')!, y: row.getBoundingClientRect().top };
+    });
+  const before = await first();
+  await capture(page, 'turn-before-667');
+  await resize(page, portrait);
+  await settleLayout(page);
+  const row = page.locator(`.price-row[title="${before.title}"]`);
+  await expect.soft(row).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await capture(page, 'turn-portrait-375');
+  await resize(page, sizes[0]);
+  await settleLayout(page);
+  await expect.soft.poll(async () => (await first()).title, { timeout: 1000 }).toBe(before.title);
+  expect(Math.abs((await first()).y - before.y)).toBeLessThanOrEqual(2);
+  await capture(page, 'turn-back-667');
 });

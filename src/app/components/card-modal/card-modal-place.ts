@@ -1,39 +1,145 @@
-/**
- * Holds the reader's place across a rotation. Call it on the window's resize, which precedes
- * the media query change: it takes the focused copy control before projection moves it. Call
- * the result once the new layout is drawn: the control gets its focus back, else the tab being
- * read (`reading`) comes into view.
- */
-export function placeKeeper(host: HTMLElement): (reading: boolean) => void {
-  const active = host.ownerDocument.activeElement as HTMLElement | null;
-  const copy = active?.closest('[extra], [extra-top]') && host.contains(active) ? active : null;
-  return (reading) => {
-    // mutation-gate equivalent `false`: nothing in a detached host is connected or can scroll.
-    if (!host.isConnected) return;
-    if (copy?.isConnected) {
-      copy.focus({ preventScroll: true });
-      scrollWithin(host, copy, 'nearest');
-    } else if (reading) {
-      const tab = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      if (tab) scrollWithin(host, tab, 'center');
-    }
-  };
+import { ElementRef, inject, NgZone } from '@angular/core';
+
+/** A keeper watching the component being built. */
+export function keepPlace(): PlaceKeeper {
+  const keeper = new PlaceKeeper(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
+  // It only notes where the reader is, so a scroll need not check the app for changes.
+  inject(NgZone).runOutsideAngular(() => keeper.watch());
+  return keeper;
+}
+
+/** Where the reader was, as last seen before a turn. */
+interface Place {
+  tabInView: boolean;
+  /** What showed in the scroller, topmost first, and how far below its top. */
+  rows: { el: HTMLElement; offset: number }[];
 }
 
 /**
- * Brings `el` into view in its own scroller only. `scrollIntoView` scrolls every ancestor,
- * the clipped window included, which a finger cannot scroll back.
+ * Holds the reader's place across a rotation. By the window's resize the new styles already
+ * apply, so the place is noted as the reader moves, not at the turn.
  */
-function scrollWithin(host: HTMLElement, el: HTMLElement, block: 'center' | 'nearest'): void {
+export class PlaceKeeper {
+  private place: Place = { tabInView: true, rows: [] };
+  /** Where the last turn left a scroller. Until it moves from there the place stands. */
+  private set: { box: HTMLElement; top: number } | null = null;
+  private turning = false;
+
+  constructor(private readonly host: HTMLElement) {}
+
+  /** Notes the place as the reader scrolls, clicks and types. */
+  watch(): void {
+    this.host.addEventListener('scroll', () => this.scrolled(), true);
+    // A click or a key can change what is shown, which is drawn by the next frame.
+    const later = () => requestAnimationFrame(() => this.look());
+    this.host.addEventListener('click', later, true);
+    this.host.addEventListener('keyup', later, true);
+  }
+
+  scrolled(): void {
+    if (this.set && this.set.box.scrollTop === this.set.top) return;
+    this.look();
+  }
+
+  look(): void {
+    const tab = this.tab();
+    const box = tab && scrollerOf(this.host, tab);
+    if (this.turning || !box) return;
+    this.set = null;
+    const { top, bottom } = viewOf(box);
+    const at = tab.getBoundingClientRect();
+    const rows: Place['rows'] = [];
+    // Unscrolled, the reader is at the start, and stays there.
+    for (const el of box.scrollTop ? Array.from(box.querySelectorAll<HTMLElement>('*')) : []) {
+      const rect = el.getBoundingClientRect();
+      if (rect.height && rect.top >= top - 1 && rect.top < bottom)
+        rows.push({ el, offset: rect.top - top });
+    }
+    this.place = { tabInView: at.top >= top - 1 && at.bottom <= bottom + 1, rows };
+  }
+
+  /**
+   * Call on the window's resize, which precedes the media query change: it takes the focused
+   * copy control before projection moves it. Call the result once the new layout is drawn,
+   * with null when the layout did not turn. The control gets its focus back. Else the tab
+   * being read (`reading`) comes into view if it was in view, and the first row if not.
+   */
+  turn(): (reading: boolean | null) => void {
+    this.turning = true;
+    const active = this.host.ownerDocument.activeElement as HTMLElement | null;
+    const copy =
+      active?.closest('[extra], [extra-top]') && this.host.contains(active) ? active : null;
+    return (reading) => {
+      this.turning = false;
+      if (reading === null) return;
+      if (copy?.isConnected) {
+        copy.focus({ preventScroll: true });
+        scrollWithin(this.host, copy, 'nearest');
+      } else if (reading && this.place.tabInView) {
+        const tab = this.tab();
+        if (tab) this.keep(scrollWithin(this.host, tab, 'center'));
+      } else {
+        this.keep(this.showRow());
+      }
+    };
+  }
+
+  private tab(): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  }
+
+  private keep(box: HTMLElement | null): void {
+    if (box) this.set = { box, top: box.scrollTop };
+  }
+
+  /** Puts the first noted row that is still drawn in a scroller back where it was. */
+  private showRow(): HTMLElement | null {
+    for (const { el, offset } of this.place.rows) {
+      const box = el.getClientRects().length ? scrollerOf(this.host, el) : null;
+      if (!box) continue;
+      const { top, bottom } = viewOf(box);
+      const rect = el.getBoundingClientRect();
+      // A shorter view still shows the whole row.
+      const at = Math.min(offset, Math.max(0, bottom - top - rect.height));
+      box.scrollTop += rect.top - top - at;
+      return box;
+    }
+    return null;
+  }
+}
+
+/** The part of a scroller that shows, below what it keeps clear at its top. */
+function viewOf(box: HTMLElement): { top: number; bottom: number } {
+  const view = box.getBoundingClientRect();
+  const top = view.top + (parseFloat(getComputedStyle(box).scrollPaddingTop) || 0);
+  return { top, bottom: view.bottom };
+}
+
+function scrollerOf(host: HTMLElement, el: HTMLElement): HTMLElement | null {
   let box = el.parentElement;
   while (box && box !== host && !isScroller(box)) box = box.parentElement;
-  if (!box || box === host) return;
-  const view = box.getBoundingClientRect();
+  return box === host ? null : box;
+}
+
+/**
+ * Brings `el` into view in its own scroller only, and answers it. `scrollIntoView` scrolls
+ * every ancestor, the clipped window included, which a finger cannot scroll back.
+ */
+function scrollWithin(
+  host: HTMLElement,
+  el: HTMLElement,
+  block: 'center' | 'nearest',
+): HTMLElement | null {
+  const box = scrollerOf(host, el);
+  if (!box) return null;
+  const { top, bottom } = viewOf(box);
   const item = el.getBoundingClientRect();
-  const top = view.top + (parseFloat(getComputedStyle(box).scrollPaddingTop) || 0);
-  if (block === 'center') box.scrollTop += (item.top + item.bottom - top - view.bottom) / 2;
+  if (block === 'center') box.scrollTop += (item.top + item.bottom - top - bottom) / 2;
+  // mutation-gate equivalent `item.top <= top`: at the edge it scrolls by zero.
   else if (item.top < top) box.scrollTop += item.top - top;
-  else if (item.bottom > view.bottom) box.scrollTop += item.bottom - view.bottom;
+  // mutation-gate equivalent `item.bottom >= bottom`: at the edge it scrolls by zero.
+  else if (item.bottom > bottom) box.scrollTop += item.bottom - bottom;
+  return box;
 }
 
 /** The columns and the window scroll; the tab strip pans sideways and is not one of them. */
