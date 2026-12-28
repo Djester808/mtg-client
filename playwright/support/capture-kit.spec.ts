@@ -629,6 +629,74 @@ test.describe('helpers', () => {
     ]);
   });
 
+  test('noCutText names a long word a marked clamp cuts at its side', async ({ page }) => {
+    await page.setContent(`<main style="font: 16px/24px sans-serif">
+      <p data-may-truncate style="display: -webkit-box; -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2; overflow: hidden; width: 80px">Unbrokenunbrokenunbroken</p></main>`);
+    expect(await findCutText(page, 'main')).toEqual([expect.stringMatching(/cut by p\t/)]);
+    await page.locator('p').evaluate((el) => (el.textContent = 'one two three four five six '));
+    expect(await findCutText(page, 'main')).toEqual([]);
+  });
+
+  for (const [name, scale, style, text, cut] of [
+    ['passes two whole lines drawn larger', 1.5, 'height: 48px', 'First<br>Second', []],
+    ['passes a tight line box drawn smaller', 0.6, 'line-height: 1', 'Tight gypsy', []],
+    ['names a hidden line drawn smaller', 0.5, 'height: 24px', 'First<br>Gone', ['Gone']],
+  ] as const)
+    test(`noCutText ${name} by a CSS scale`, async ({ page }) => {
+      await page.setContent(`<main style="font: 16px/24px sans-serif">
+        <div style="transform: scale(${scale}); transform-origin: top left; overflow: hidden;
+          ${style}">${text}</div></main>`);
+      expect(await findCutText(page, 'main')).toEqual(
+        cut.map((word) => expect.stringMatching(new RegExp(`${word}\\W+ cut by div`))),
+      );
+    });
+
+  test('noCutText sees a clamp that is itself the scope', async ({ page }) => {
+    await page.setContent(`<p class="s" style="display: -webkit-box; -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2; overflow: hidden; font: 16px/24px sans-serif">
+      <span>First<br>Second<br>Gone</span></p>`);
+    await expect(noCutText(page, '.s')).rejects.toThrow(/Gone\W+ cut by p\.s/);
+  });
+
+  test('noCutText excuses only the lines a marked clamp takes away', async ({ page }) => {
+    await page.setContent(`<main style="font: 16px/24px sans-serif">
+      <p data-may-truncate style="display: -webkit-box; -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2; overflow: hidden; max-height: 30px">First<br>Halved<br>Gone</p></main>`);
+    expect(await findCutText(page, 'main')).toEqual([expect.stringMatching(/Halved\W+ cut by p/)]);
+  });
+
+  test('noCutText measures a bordered box from inside its border', async ({ page }) => {
+    await page.setContent(`<main style="font: 16px/24px sans-serif">
+      <div style="border-top: 20px solid; height: 24px; overflow: hidden">Whole</div></main>`);
+    expect(await findCutText(page, 'main')).toEqual([]);
+    await page.locator('div').evaluate((el) => {
+      el.style.borderTop = '0';
+      el.style.borderBottom = '30px solid';
+      el.innerHTML = 'Whole<br>Behind';
+    });
+    expect(await findCutText(page, 'main')).toEqual([
+      expect.stringMatching(/Behind\W+ cut by div/),
+    ]);
+  });
+
+  test('noCutText does not blame an outer box for a line its scroller holds', async ({ page }) => {
+    await page.setContent(`<main style="font: 16px/24px sans-serif">
+      <div class="outer" style="height: 30px; overflow: hidden">
+        <div style="height: 60px; overflow: auto">Shown<br>Halved<br>Lower<br>Scrolled</div>
+      </div></main>`);
+    const cut = (await findCutText(page, 'main')).join();
+    expect(cut).toContain('"Halved" cut by div.outer');
+    expect(cut).not.toContain('Scrolled');
+  });
+
+  test('noCutText lets a box that clips only downwards run wide', async ({ page }) => {
+    await page.setContent(`<main style="font: 16px/24px sans-serif">
+      <div style="width: 40px; height: 24px; overflow-y: clip; white-space: nowrap">
+        Longunbrokenword</div></main>`);
+    expect(await findCutText(page, 'main')).toEqual([]);
+  });
+
   test('noCutText names text past the edge, under an ellipsis and too wide for its field, and passes an ellipsis marked allowed, hidden text, wrapping and textless fields and what it is told to skip', async ({
     page,
   }) => {

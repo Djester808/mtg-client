@@ -126,14 +126,13 @@ export async function textScale(
 }
 
 /** Puts the font and text size on the root, as a user's settings would. */
-export function setLook(page: Page, look: Look): Promise<void> {
-  return page.evaluate(async ({ font, scale }) => {
+export async function setLook(page: Page, { font, scale }: Look): Promise<void> {
+  await page.evaluate((face) => {
     const root = document.documentElement.style;
     for (const prop of ['--font-body', '--font-display']) {
-      if (font) root.setProperty(prop, font);
+      if (face) root.setProperty(prop, face);
       else root.removeProperty(prop);
     }
-    root.setProperty('--text-scale', String(scale));
-    await document.fonts.ready;
-  }, look);
+  }, font);
+  await textScale(page, scale as TextScale);
 }
