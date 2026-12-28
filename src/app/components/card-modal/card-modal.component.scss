@@ -237,6 +237,15 @@
   text-overflow: ellipsis;
 }
 
+// The chip reads in full; only the narrow title bar trades that for the date alone (below).
+.modal-added-full {
+  display: contents;
+}
+
+.modal-added-short {
+  display: none;
+}
+
 /* Centred in the title bar: the name and the actions each claim an equal share of the
    remaining width (see .modal-drag-name / .modal-title-actions), so the chip sits in
    the middle rather than drifting with the length of the card's name. */
@@ -371,14 +380,42 @@
         content: none;
       }
 
-      // The name gives up its room and pans or clips, rather than sending the actions down.
+      // The name gives up its room and pans, rather than sending the actions down: a fade and
+      // the compact bar's "›" say there is more.
       .modal-drag-name {
+        order: -2;
         min-width: 0;
+        @include scroll-edge-fade(16px);
       }
 
+      .modal-drag:has(.modal-drag-name.can-scroll-right)::before {
+        content: '›';
+        order: -1;
+        width: 8px;
+        text-align: center;
+        color: var(--text-secondary);
+      }
+
+      // The date alone, so the name keeps its room. The full text stays for a screen reader
+      // (and the tooltip).
       .modal-drag .modal-added-chip {
+        position: relative;
         order: 0;
         margin: 0 8px;
+      }
+
+      .modal-drag .modal-added-full {
+        display: block;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      .modal-drag .modal-added-short {
+        display: inline;
       }
     }
   }

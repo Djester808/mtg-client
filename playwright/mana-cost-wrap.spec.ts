@@ -426,3 +426,47 @@ for (const name of ['Opt', 'Kozilek, the Broken Realities']) {
     });
   });
 }
+
+// The name matters more than the time of day: on a narrow title bar the chip keeps to the date,
+// and a name that still does not fit fades and is marked rather than cut through a letter.
+for (const face of ['system', 'dejavu'] as const) {
+  test(`the title name is whole or marked beside the chip: ${face}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(!['phone-landscape', 'se-375'].includes(info.project.name));
+    await routeFixtures(page);
+    if (face === 'dejavu') await fonts(page, 'dejavu');
+    await openFirstCard(page, context, 'collection', undefined, (row) => ({
+      ...row,
+      cardDetails: { ...row.cardDetails, name: 'Kozilek, the Broken Reality' },
+    }));
+    const chip = page.locator('.modal-drag .modal-added-chip');
+    await sweep(page, {
+      widths: [520, 568, 639].map((width) => ({ width, height: 320 })),
+      scales: [1],
+      each: async ({ where }) => {
+        // What a screen reader is given still has the time.
+        await expect.soft(chip, where).toContainText(/\d:\d\d [AP]M/);
+        expect.soft(await chip.ariaSnapshot(), where).toMatch(/\d:\d\d [AP]M/);
+        await expect
+          .soft(async () => {
+            const name = await page.locator('.modal-drag').evaluate((bar) => {
+              const el = bar.querySelector<HTMLElement>('.modal-drag-name')!;
+              return {
+                width: el.getBoundingClientRect().width,
+                over: el.scrollWidth - el.clientWidth,
+                fade: getComputedStyle(el).maskImage !== 'none',
+                mark: getComputedStyle(bar, '::before').content === '"›"',
+              };
+            });
+            if (name.over > 0) {
+              expect(name).toMatchObject({ fade: true, mark: true });
+              expect(name.width).toBeGreaterThanOrEqual(150);
+            } else expect(name.mark).toBe(false);
+          }, where)
+          .toPass({ timeout: 1500 });
+      },
+    });
+  });
+}

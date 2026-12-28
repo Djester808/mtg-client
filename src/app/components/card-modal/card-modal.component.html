@@ -81,9 +81,10 @@
       [id]="titleId"
       [attr.tabindex]="breakpoints.isNavCollapsed() && !sideways() ? 0 : null"
       appInView
+      appScrollEdges
       [inViewRatio]="0.5"
       (inViewChange)="onTitleInView($event)"
-      >{{ displayName }}</span
+      ><span>{{ displayName }}</span></span
     >
     <span
       class="modal-price"
@@ -96,10 +97,18 @@
     </span>
     <!-- When this copy entered the collection. Lives in the title bar because it is a fact
          about the copy, not about the card — the Details tab is card data only. -->
-    <span class="modal-added-chip" *ngIf="ownedEntry?.addedAt as added">
-      <i class="bi bi-calendar3"></i>
-      <span class="modal-added-label">Added</span>
-      {{ added | date: 'MMM d, y · h:mm a' }}
+    <span
+      class="modal-added-chip"
+      *ngIf="ownedEntry?.addedAt as added"
+      [title]="'Added ' + (added | date: 'MMM d, y · h:mm a')"
+    >
+      <i class="bi bi-calendar3" aria-hidden="true"></i>
+      <span class="modal-added-full">
+        <span class="modal-added-label">Added</span>
+        {{ added | date: 'MMM d, y · h:mm a' }}
+      </span>
+      <!-- Shown where the name needs the room; a screen reader still gets the full text. -->
+      <span class="modal-added-short" aria-hidden="true">{{ added | date: 'MMM d, y' }}</span>
     </span>
     <!-- Host-provided title-bar actions (e.g. Move to…). stopPropagation on mousedown so
          pressing one does not start dragging the window. -->
