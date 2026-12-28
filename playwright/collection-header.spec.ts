@@ -971,7 +971,9 @@ test.describe('binder header block (MtgEngine#1022)', () => {
   }, info) => {
     const touch = info.project.use.hasTouch === true;
     const pageData = JSON.parse(detail).pageData;
-    // The whole line, unpriced count included, is one line even at 375 px.
+    // The whole line, unpriced count included, is one line at 375 px in a phone's own face. CI
+    // draws DejaVu Sans, 18% wider, which needs 412 px; the wrapped line has its own test below.
+    if (touch) await resize(page, { width: 412, height: 667 });
     await binderWith(page, {
       coverUri: COVER_ART,
       description: null,
