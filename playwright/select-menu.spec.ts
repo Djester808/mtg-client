@@ -1,14 +1,29 @@
 import deck from './fixtures/deck-detail.json';
-import { type Locator } from '@playwright/test';
+import {
+  NONE,
+  ORACLE,
+  PRINTINGS,
+  servePrintings,
+  signetCard,
+  signetRow,
+} from './support/arcane-signet';
+import { openFirstCard } from './support/open-card-modal';
+import { type BrowserContext, type Page, type Locator } from '@playwright/test';
 import {
   test,
+  fonts,
+  resize,
+  noCutText,
+  noClippedControls,
   expect,
   openScreen,
   routeFixtures,
+  sweepFixtures,
   openRoute,
   openDialog,
   capture,
   settle,
+  settleLayout,
   sweep,
   noHorizontalScroll,
   ctlHeight,
@@ -420,4 +435,306 @@ test('Group by backdrop leaves the deck controls open', async ({ page, context }
   await expect(sheet).toHaveCount(0);
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(group).toBeFocused();
+});
+
+// Seed just the search result and its printing cache. The real panel chooses row or board.
+async function addCards(page: Page, context: BrowserContext, board: boolean) {
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await sweepFixtures(page, 'deck-violations');
+  await servePrintings(page);
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: '.vbar-add-btn',
+    signedIn: true,
+  });
+  if (board) {
+    if (!(await page.locator('.build-toggle').first().isVisible()))
+      await page.locator('.cgf-menu-btn').click();
+    await page.locator('.build-toggle:visible').first().click();
+  }
+  const panel = page.locator('app-card-search-panel.is-open');
+  if (!(await panel.isVisible())) await page.locator('.vbar-add-btn').click();
+  await panel.evaluate(
+    (el, { card, id, printings }) => {
+      const ng = (
+        window as unknown as {
+          ng: {
+            getComponent(el: Element): {
+              searched: boolean;
+              results: unknown[];
+              printings: { cache: Map<string, unknown[]> };
+              searchSelectedScryfallId: Map<string, string>;
+            };
+            applyChanges(c: object): void;
+          };
+        }
+      ).ng;
+      const panel = ng.getComponent(el);
+      panel.searched = true;
+      panel.results = [card];
+      panel.printings.cache.set(id, printings);
+      panel.searchSelectedScryfallId.set(id, printings[0].scryfallId);
+      ng.applyChanges(panel);
+    },
+    { card: { ...signetCard(), cardId: ORACLE }, id: ORACLE, printings: PRINTINGS },
+  );
+  await settle(page);
+  return panel;
+}
+
+for (const via of ['keyboard', 'mouse']) {
+  test(
+    'board keeps the printing strip visible with list focus by ' + via,
+    async ({ page, context }, info) => {
+      test.skip(!!info.project.use.hasTouch && via === 'mouse');
+      await resize(page, { width: 1280, height: 800 });
+      const panel = await addCards(page, context, true);
+      const strip = panel.locator('.result-tile .card-bottom');
+      const btn = strip.locator('.asm-btn');
+      await panel.locator('.result-tile').scrollIntoViewIfNeeded();
+      if (via === 'mouse') await panel.locator('.result-tile').hover();
+      else {
+        await panel.locator('.result-tile .card-open').press('Tab');
+        await expect(btn).toBeFocused();
+      }
+      await settleLayout(page);
+      await btn.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await settleLayout(page);
+      await expect(btn).toBeInViewport({ ratio: 1 });
+      if (via === 'mouse') {
+        await btn.click();
+        await page.mouse.move(1, 1);
+      } else await page.keyboard.press('Enter');
+      const menu = page.locator('.asm-menu:not([data-leaving])');
+      await expect(menu).toBeVisible();
+      const option = menu.getByRole('option').first();
+      await option.evaluate((el) => el.focus({ preventScroll: true }));
+      await expect(option).toBeFocused();
+      await settle(page);
+      await capture(page, 'strip-' + via);
+      await expect(btn).toHaveAttribute('aria-expanded', 'true');
+      expect(await strip.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+      await expect(strip).toHaveCSS('pointer-events', 'auto');
+      await expect(btn).toBeInViewport({ ratio: 1 });
+      expect(
+        await btn.evaluate((el) => {
+          const box = el.getBoundingClientRect(),
+            tile = el.closest('.result-tile')!.getBoundingClientRect();
+          return (
+            box.top >= tile.top &&
+            box.bottom <= tile.bottom &&
+            el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+          );
+        }),
+      ).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(btn).toBeFocused();
+    },
+  );
+}
+
+test('printing codes and numbers each stay intact in Add Cards rows', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['desktop-1280', 'se-375', 'forced-colors'].includes(info.project.name));
+  const panel = await addCards(page, context, false);
+  const button = panel.locator('.result-row .asm-btn');
+  await expect(button).toHaveText('SLD #589');
+  await sweep(page, {
+    widths: [{ width: 375, height: 667 }, 1280],
+    height: 800,
+    scales: [1, 2],
+    each: async ({ width, scale, where }) => {
+      for (const number of ['#589', '#1234']) {
+        const label = 'SLD ' + number;
+        await seed(button, {
+          options: [{ value: PRINTINGS[0].scryfallId, label, iconCode: 'sld' }],
+        });
+        await expect(button).toHaveText(label);
+        await settle(page);
+        await button.scrollIntoViewIfNeeded();
+        await capture(page, 'row-' + width + '-' + scale + '-' + number.slice(1));
+        const lines = await panel
+          .locator('.result-row')
+          .locator('.result-name, .asm-label')
+          .evaluateAll((parts) =>
+            parts.flatMap((el) => {
+              const node = Array.from(el.childNodes).find(
+                (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+              )!;
+              return Array.from(node.textContent!.matchAll(/\S+/g), (m) => {
+                const range = document.createRange();
+                range.setStart(node, m.index!);
+                range.setEnd(node, m.index! + m[0].length);
+                return [m[0], range.getClientRects().length];
+              });
+            }),
+          );
+        expect.soft(lines, where).toEqual([
+          ['Arcane', 1],
+          ['Signet', 1],
+          ['SLD', 1],
+          [number, 1],
+        ]);
+        await noCutText(page, '.result-row', { where });
+        await noClippedControls(page, '.result-set-menu', { where });
+        await noHorizontalScroll(page, where);
+      }
+    },
+  });
+});
+
+const controlWidths = [320, { width: 375, height: 667 }, { width: 667, height: 375 }, 1280];
+
+test('card window pairs Language with its choice and the finish with Add', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['desktop-1280', 'se-375', 'forced-colors'].includes(info.project.name));
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await servePrintings(page);
+  await openFirstCard(
+    page,
+    context,
+    'collection',
+    () => PRINTINGS,
+    (row) => ({ ...row, ...signetRow({ ...NONE, quantity: 1 }) }),
+  );
+  const modal = page.locator('.card-modal');
+  await expect(modal.locator('.fc-select .asm-btn')).toHaveText('Foil');
+  await sweep(page, {
+    widths: controlWidths,
+    height: 800,
+    scales: [1, 2],
+    each: async ({ width, scale, where }) => {
+      await modal.locator('.fc-add').scrollIntoViewIfNeeded();
+      await settle(page);
+      await capture(page, 'counter-' + width + '-' + scale);
+      const boxes = await modal.evaluate((el) =>
+        ['.copy-language-label', '.copy-language .asm-btn', '.fc-select .asm-btn', '.fc-add'].map(
+          (s) => el.querySelector(s)!.getBoundingClientRect().toJSON(),
+        ),
+      );
+      const [language, picker, finish, add] = boxes;
+      expect.soft(language.left, where).toBeCloseTo(finish.left, 0);
+      for (const [first, second] of [
+        [language, picker],
+        [finish, add],
+      ]) {
+        if (second.top >= first.bottom) {
+          expect.soft(second.left, where).toBeCloseTo(first.left, 0);
+          expect.soft(second.top - first.bottom, where).toBeCloseTo(8, 0);
+        } else expect.soft(second.left - first.right, where).toBeCloseTo(8, 0);
+      }
+    },
+  });
+});
+
+test('Import keeps Skip beside each chosen printing, including a corrected name', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['desktop-1280', 'se-375', 'forced-colors'].includes(info.project.name));
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const dialog = await openDialog(page, 'Import cards');
+  await dialog.evaluate(
+    (el, printing) => {
+      const ng = (
+        window as unknown as {
+          ng: {
+            getOwningComponent(
+              el: Element,
+            ): Record<'preview' | 'choices' | 'fixes', { set(v: unknown): void }>;
+            applyChanges(c: object): void;
+          };
+        }
+      ).ng;
+      const c = ng.getOwningComponent(el);
+      const row = {
+        name: printing.name,
+        board: 'main',
+        quantity: 1,
+        language: 'en',
+        finish: 'nonfoil',
+        oracleId: printing.oracleId,
+      };
+      c.preview.set({
+        source: 'moxfield',
+        rows: [
+          { ...row, line: 2, status: 'ambiguous', candidates: [printing] },
+          { ...row, line: 3, status: 'unmatched', candidates: [] },
+        ],
+      });
+      c.choices.set(
+        new Map([
+          [2, printing],
+          [3, printing],
+        ]),
+      );
+      c.fixes.set(new Map([[3, { name: printing.name, candidates: [printing] }]]));
+      ng.applyChanges(c);
+    },
+    { ...PRINTINGS[0], name: 'Arcane Signet', oracleId: ORACLE },
+  );
+  const rows = dialog.locator('.import-row-actions');
+  await expect(rows.locator('.asm-btn')).toHaveText(['SLD #589', 'SLD #589']);
+  await sweep(page, {
+    widths: controlWidths,
+    height: 800,
+    scales: [1, 2],
+    each: async ({ where, width, scale }) => {
+      await rows.first().scrollIntoViewIfNeeded();
+      await capture(page, 'import-' + width + '-' + scale);
+      const gaps = await rows.evaluateAll((items) =>
+        items.map(
+          (item) =>
+            item.querySelector('.import-secondary')!.getBoundingClientRect().left -
+            item.querySelector('.asm-btn')!.getBoundingClientRect().right,
+        ),
+      );
+      expect.soft(gaps, where).toEqual([8, 8]);
+    },
+  });
+});
+
+test('Price finish and the owned location sit beside or just under their labels', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['desktop-1280', 'se-375', 'forced-colors'].includes(info.project.name));
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const modal = await openDialog(page, 'Card modal');
+  for (const [tab, field, label] of [
+    ['Prices', '.owned-row', '.owned-label'],
+    ['Owned details', '.cm-field:has(app-location-select)', 'span'],
+  ]) {
+    await modal.getByRole('tab', { name: tab, exact: true }).click();
+    const row = modal.locator(field).first();
+    await expect(row.locator('.asm-btn')).toBeVisible();
+    await sweep(page, {
+      widths: controlWidths,
+      height: 800,
+      scales: [1, 2],
+      each: async ({ where, width, scale }) => {
+        await row.scrollIntoViewIfNeeded();
+        await capture(page, tab + '-' + width + '-' + scale);
+        const gap = await row.evaluate((el, selector) => {
+          const text = document.createRange();
+          text.selectNodeContents(el.querySelector(selector)!);
+          const label = text.getBoundingClientRect();
+          const button = el.querySelector('.asm-btn')!.getBoundingClientRect();
+          return button.top >= label.bottom ? button.top - label.bottom : button.left - label.right;
+        }, label);
+        expect.soft(gap, where + ' ' + tab).toBeGreaterThanOrEqual(0);
+        expect.soft(gap, where + ' ' + tab).toBeLessThanOrEqual(16);
+      },
+    });
+  }
 });

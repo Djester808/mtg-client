@@ -2019,9 +2019,10 @@ app-card-search-panel {
     }
   }
 
-  // The bar's menu sits on <body>: the bar stays up under it (MtgEngine#637).
+  // The finish and printing menus leave the tile: keep the strip up while either has focus.
   .result-tile:hover .card-bottom,
   .result-tile:focus-within .card-bottom,
+  .result-tile:has(.asm-btn.is-open) .card-bottom,
   .result-tile:has(.fc-menu-open) .card-bottom {
     @include tile-hover-strip-visible;
   }
@@ -2036,7 +2037,7 @@ app-card-search-panel {
   // tap leaves behind, and the focus the sheet hands back to the card, must not slide the
   // strip up too. It rises only for a key on one of its own controls.
   @include touch {
-    .result-tile .card-bottom:not(:has(:focus-visible, :active, .fc-menu-open)) {
+    .result-tile .card-bottom:not(:has(:focus-visible, :active, .fc-menu-open, .asm-btn.is-open)) {
       @include tile-hover-strip-hidden;
     }
   }
@@ -2702,7 +2703,7 @@ app-card-search-panel {
   }
 
   .result-info {
-    flex: 1;
+    flex: 1 1 min-content;
     // The name keeps at least this much room; anything that cannot fit beside it wraps to
     // the next line (see .result-row-main) rather than ellipsizing the name into nothing.
     min-width: 110px;
@@ -2714,9 +2715,8 @@ app-card-search-panel {
     font-weight: 600;
     letter-spacing: 0.03em;
     color: var(--text-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: break-word;
     display: block;
 
     mark.hl {
@@ -2750,14 +2750,11 @@ app-card-search-panel,
   .result-set-menu {
     width: 100%;
 
-    // Keep a code and number on one line in the narrow set column (MtgEngine#589).
+    // Wrap between the set code and collector number, never inside either (MtgEngine#589).
     --asm-gap: 4px;
     --asm-pad-x: 6px;
-
-    .asm-label {
-      min-width: min-content;
-      white-space: normal;
-    }
+    --asm-label-min-width: min-content;
+    --asm-label-wrap: break-word;
   }
 
   // History suggestions under the main search box.

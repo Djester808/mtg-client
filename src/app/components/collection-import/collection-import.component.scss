@@ -141,8 +141,7 @@
   }
 }
 
-// Both pickers (the source, a row's printing) are the app's select menu. Its button stretches
-// to its host, so the host carries the tap floor.
+// The source and printing pickers share the same tap floor.
 app-select-menu {
   min-width: 0;
   min-height: $tap-min;
@@ -236,7 +235,8 @@ app-select-menu {
   min-width: 0;
 
   app-select-menu {
-    flex: 1;
+    flex: 0 1 auto;
+    max-width: var(--asm-button-max);
   }
 }
 

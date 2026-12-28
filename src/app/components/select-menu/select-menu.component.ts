@@ -244,7 +244,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     };
     const at = position();
     menu.style.left = at.left + 'px';
-    menu.style.maxHeight = at.maxHeight + 'px';
+    // A bottom-pinned list can grow as asynchronous options arrive.
+    menu.style.maxHeight = (at.bottom === null ? at.maxHeight : at.bottom - safe.top - 8) + 'px';
     if (at.bottom === null) menu.style.top = at.top + 'px';
     else {
       menu.style.top = 'auto';
@@ -260,10 +261,9 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
 
   private viewportChanged = () => {
     const viewport = window.visualViewport;
-    const inset =
-      viewport && viewport.scale <= 1
-        ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop)
-        : 0;
+    const inset = viewport
+      ? Math.max(0, innerHeight - viewport.height * viewport.scale - viewport.offsetTop)
+      : 0;
     if (inset !== this.keyboardInset)
       this.zone.run(() => {
         this.keyboardInset = inset;

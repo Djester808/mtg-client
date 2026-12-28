@@ -923,16 +923,21 @@ describe('Shared dropdown', () => {
     expect(action).toHaveBeenCalledTimes(1);
   }));
 
-  it('ignores pinch zoom but counts the keyboard at normal scale', () => {
+  it('keeps the keyboard inset through pinch zoom and clears it when the keyboard closes', () => {
     sheetHistory();
     const viewport = window.visualViewport!;
-    spyOnProperty(viewport, 'height').and.returnValue(innerHeight - 240);
+    spyOnProperty(window, 'innerHeight').and.returnValue(800);
+    const height = spyOnProperty(viewport, 'height').and.returnValue(560);
     spyOnProperty(viewport, 'offsetTop').and.returnValue(10);
     const scale = spyOnProperty(viewport, 'scale').and.returnValue(1);
     const { c, btn } = dropdown();
     btn.click();
     expect(c.keyboardInset).toBe(230);
-    scale.and.returnValue(1.01);
+    scale.and.returnValue(2);
+    height.and.returnValue(280);
+    viewport.dispatchEvent(new Event('resize'));
+    expect(c.keyboardInset).toBe(230);
+    height.and.returnValue(400);
     viewport.dispatchEvent(new Event('resize'));
     expect(c.keyboardInset).toBe(0);
   });
@@ -980,16 +985,18 @@ describe('Shared dropdown', () => {
           style.getPropertyValue('--safe-top'),
           style.getPropertyValue('--safe-bottom'),
         ];
-        // An 800px safe box whatever Karma's window is; the keyboard then takes its foot.
-        style.setProperty('--safe-top', 'calc(100vh - 800px)');
-        if (side === 'above') style.setProperty('--safe-bottom', 'calc(100vh - 420px)');
+        // Pin both edges so the opening side is independent of Karma's window height.
+        style.setProperty('--safe-top', '0px');
+        style.setProperty(
+          '--safe-bottom',
+          side === 'above' ? 'calc(100vh - 420px)' : 'calc(100vh - 800px)',
+        );
         try {
           btn.click();
           const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
           const box = () => menu.getBoundingClientRect();
           expect(menu.style.top === 'auto').toBe(side === 'above');
           find().focus();
-          style.setProperty('--safe-top', '0px');
           style.setProperty('--safe-bottom', 'calc(100vh - 260px)');
           c.onResize();
           // The host moves its button after the resize event, as the View panel does.
