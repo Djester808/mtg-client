@@ -502,6 +502,11 @@ body {
   user-select: none;
 }
 
+// Native controls have their own browser face. Leave explicit control styles in charge.
+:where(button, input, select, textarea) {
+  font-family: var(--font-body);
+}
+
 // ---- Scrollbars -------------------------------------------
 ::-webkit-scrollbar {
   width: 4px;

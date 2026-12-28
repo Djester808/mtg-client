@@ -124,7 +124,9 @@ export interface SelectMenuOption {
         cursor: pointer;
         /* The app's 12 px type floor (MtgEngine#410). */
         font-size: calc(12px * var(--text-scale, 1));
-        font-weight: 600;
+        font-family: var(--font-body);
+        font-weight: 400;
+        text-align: left;
         padding: 5px 8px;
         transition:
           border-color 0.15s,
@@ -148,10 +150,6 @@ export interface SelectMenuOption {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        /* Centred to match the plain-text label that replaces this control when there is
-           only one option — otherwise the set appears to jump sideways from tile to tile
-           depending on whether a choice exists. */
-        text-align: center;
       }
       .asm-label.is-placeholder {
         color: var(--text-dim);

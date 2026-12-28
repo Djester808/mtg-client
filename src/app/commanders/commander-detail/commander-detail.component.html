@@ -133,7 +133,7 @@
               <img
                 *ngIf="s.card?.imageUriNormal"
                 [src]="s.card!.imageUriNormal"
-                [alt]="s.name"
+                alt=""
                 class="suggest-card-img"
               />
               <div class="suggest-card-placeholder" *ngIf="!s.card?.imageUriNormal">
@@ -280,7 +280,7 @@
             <img
               *ngIf="entry.card.imageUriArtCrop"
               [src]="entry.card.imageUriArtCrop"
-              [alt]="entry.card.name"
+              alt=""
               class="cd-card-art"
               loading="lazy"
             />
@@ -483,7 +483,7 @@
             <img
               *ngIf="profile?.imageUriArtCrop"
               [src]="profile!.imageUriArtCrop"
-              [alt]="deck.name"
+              alt=""
               class="cd-deck-img"
               loading="lazy"
             />

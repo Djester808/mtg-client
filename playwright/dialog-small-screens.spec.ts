@@ -602,3 +602,40 @@ test('secondary actions match on deck exports with both Copy and Download', asyn
     },
   });
 });
+
+for (const name of ['Import cards', 'View'] as const) {
+  test(
+    name + ' select uses the body face and a left-aligned value',
+    async ({ page, context }, info) => {
+      await openScreen(page, context, 'binder');
+      const panel = await openDialog(page, name);
+      const trigger =
+        name === 'Import cards'
+          ? panel.locator('.import-source .asm-btn')
+          : panel.getByRole('combobox', { name: /Group by/ });
+      const body = await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily);
+      if (name === 'Import cards') {
+        await sweep(page, {
+          widths: info.project.use.hasTouch ? [320, 375] : [{ width: 1280, height: 800 }],
+          height: 667,
+          scales: [1, 2],
+          each: async ({ width, scale }) => {
+            await trigger.scrollIntoViewIfNeeded();
+            await settleLayout(page);
+            await capture(page, 'import-' + width + '-' + scale);
+            await noHorizontalScroll(page, 'Import cards');
+            await noCutText(page, '.import-source', { where: 'File format' });
+          },
+        });
+        await expect.soft(trigger).toHaveCSS('font-weight', '400');
+      }
+      await expect.soft(trigger).toHaveCSS('font-family', body);
+      await expect(trigger.locator('.asm-label')).toHaveCSS('text-align', 'left');
+      await trigger.press('ArrowDown');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await trigger.press('Escape');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      await expect(trigger).toBeFocused();
+    },
+  );
+}
