@@ -1,6 +1,13 @@
 import { parseSseFrame, readSseStream, sseErrorMessage } from './sse';
 
 describe('sseErrorMessage', () => {
+  it('explains a failed AI assessment even when the event carries just a status', () => {
+    expect(sseErrorMessage({ status: 502, title: 'Bad Gateway' }, 'x')).toBe(
+      'The AI service is unavailable — please retry',
+    );
+    expect(sseErrorMessage({ status: 504 }, 'x')).toBe('The AI service timed out — please retry');
+  });
+
   it('shows the detail the server wrote for the reader', () => {
     expect(
       sseErrorMessage({ status: 404, title: 'Not found', detail: 'Deck not found' }, 'x'),

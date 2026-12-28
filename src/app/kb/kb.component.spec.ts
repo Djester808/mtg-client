@@ -119,11 +119,17 @@ describe('KbComponent', () => {
     flushIndex();
     component.onSearch('flying');
     const first = http.expectOne((r) => r.url === '/api/rules/search');
-    first.flush('', { status: 503, statusText: 'Unavailable' });
+    first.flush(
+      { detail: 'Too many requests. Try again in 37 seconds.' },
+      { status: 429, statusText: 'Too Many Requests' },
+    );
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     expect(host.textContent).not.toContain('No matches');
     expect(host.textContent).toContain("Search didn't work");
+    expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     http.expectOne(first.request.urlWithParams).flush({ hits: [], total: 0 });
     fixture.detectChanges();
@@ -217,7 +223,7 @@ describe('KbComponent', () => {
       fixture.detectChanges();
 
       expect(component.failed).toBe(true);
-      expect(fixture.nativeElement.textContent).toContain('could not be loaded');
+      expect(fixture.nativeElement.textContent).toContain("The rules didn't load");
     });
   });
 
@@ -543,6 +549,57 @@ describe('KbComponent', () => {
 });
 
 describe('KbComponent recovery and back', () => {
+  function failedIndex() {
+    TestBed.configureTestingModule({
+      imports: [KbComponent, HttpClientTestingModule],
+      providers: [
+        { provide: Router, useValue: { navigate: jasmine.createSpy('navigate') } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(KbComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http
+      .expectOne('/api/rules')
+      .flush(
+        { detail: 'Too many requests. Try again in 37 seconds.' },
+        { status: 429, statusText: 'Too Many Requests' },
+      );
+    fixture.detectChanges();
+    return { fixture, http, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('draws the failed index as the shared error panel with the wait', () => {
+    const { el } = failedIndex();
+    const panel = el.querySelector('app-load-error')!;
+    expect(panel.querySelector('.empty-title')!.textContent).toBe("The rules didn't load");
+    expect(panel.querySelector('.empty-sub')!.textContent).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
+    expect(el.querySelector('.kb-state')).toBeNull();
+    expect(getComputedStyle(panel.querySelector('.empty-sub')!).textTransform).toBe('none');
+    expect(getComputedStyle(panel.querySelector('.empty-sub')!).animationName).toBe('none');
+  });
+
+  it('keeps the panel and its button, busy, while the index is retried', () => {
+    const { el, fixture, http } = failedIndex();
+    const button = () => el.querySelector<HTMLButtonElement>('app-load-error button')!;
+    const first = button();
+    first.click();
+    fixture.detectChanges();
+    const retried = http.expectOne('/api/rules');
+    expect(button()).toBe(first);
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    expect(el.textContent).not.toContain('Loading the rules');
+    retried.flush(makeIndex());
+    fixture.detectChanges();
+    expect(el.querySelector('app-load-error')).toBeNull();
+  });
+
   it('retries a failed load instead of dead-ending', () => {
     // The failure this recovers from is usually "the API is not up yet".
     TestBed.configureTestingModule({
@@ -565,7 +622,7 @@ describe('KbComponent recovery and back', () => {
     fixture.detectChanges();
     expect(component.failed).toBeTrue();
 
-    const retry: HTMLButtonElement = fixture.nativeElement.querySelector('.kb-retry');
+    const retry: HTMLButtonElement = fixture.nativeElement.querySelector('app-load-error button');
     expect(retry).withContext('a way out that is not a page reload').not.toBeNull();
 
     retry.click();

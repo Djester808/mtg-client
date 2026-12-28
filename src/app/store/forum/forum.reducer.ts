@@ -7,8 +7,8 @@ export interface ForumState {
   activePost: ForumPostDetail | null;
   loading: boolean;
   postLoading: boolean;
-  postFailure?: { id?: string; missing: boolean };
-  postsFailure?: { offset: number };
+  postFailure?: { id?: string; missing: boolean; message: string };
+  postsFailure?: { message: string; offset: number };
   publishLoading: boolean;
   error: string | null;
   postsOffset: number;
@@ -59,7 +59,7 @@ export const forumReducer = createReducer(
   on(ForumActions.loadPostsFailure, (state, { error, offset = 0 }) => ({
     ...state,
     loading: false,
-    postsFailure: { offset },
+    postsFailure: { offset, message: error },
     error,
   })),
 
@@ -84,7 +84,7 @@ export const forumReducer = createReducer(
   on(ForumActions.loadPostFailure, (state, { error, id, status }) => ({
     ...state,
     postLoading: false,
-    postFailure: { id, missing: status === 404 },
+    postFailure: { id, message: error, missing: status === 404 },
     error,
   })),
 

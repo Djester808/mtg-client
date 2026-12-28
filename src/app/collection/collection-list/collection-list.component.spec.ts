@@ -507,6 +507,16 @@ describe('CollectionListComponent — load failure', () => {
     expect(el.querySelector('.loading-state')).toBeNull();
   });
 
+  it('says how long to wait after a 429', async () => {
+    const ctx = await setup();
+    const el = show(ctx, {
+      listError: { status: 429, message: 'Too many requests. Try again in 37 seconds.' },
+    });
+    expect(el.querySelector('app-load-error .empty-sub')!.textContent!.trim()).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
+  });
+
   it('Try again reloads the collections', async () => {
     const ctx = await setup();
     const el = show(ctx, { listError: { status: 0 } });

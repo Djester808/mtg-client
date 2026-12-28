@@ -1,3 +1,4 @@
+import { loadFailure } from '../utils/http-error.utils';
 import {
   Component,
   OnInit,
@@ -102,10 +103,11 @@ export class KbComponent implements OnInit, OnDestroy {
   searchHits: RulesSearchHit[] = [];
   searchTotal = 0;
   searching = false;
-  searchFailed = false;
+  searchFailed: { message: string } | null = null;
 
   loading = true;
   failed = false;
+  loadMessage = '';
 
   constructor(
     private api: RulesApiService,
@@ -122,12 +124,17 @@ export class KbComponent implements OnInit, OnDestroy {
         switchMap((q) =>
           q.length < 2
             ? of({ hits: [], total: 0 })
-            : this.api.search(q).pipe(catchError(() => of(null))),
+            : this.api.search(q).pipe(
+                catchError((err) => {
+                  this.searchFailed = loadFailure(err);
+                  return of(null);
+                }),
+              ),
         ),
         takeUntil(this.destroyed),
       )
       .subscribe((result) => {
-        this.searchFailed = result === null;
+        if (result) this.searchFailed = null;
         this.searchHits = result?.hits ?? [];
         this.searchTotal = result?.total ?? 0;
         this.searching = false;
@@ -153,7 +160,7 @@ export class KbComponent implements OnInit, OnDestroy {
    * app, because the service used to cache the failure as well as the success.
    */
   retry(): void {
-    this.failed = false;
+    // `failed` stays until the answer: the error panel stays up, busy.
     this.loading = true;
     this.cdr.markForCheck();
     this.load();
@@ -169,11 +176,13 @@ export class KbComponent implements OnInit, OnDestroy {
           this.sections = index.sections;
           this.keywordGroups = groupKeywords(index.keywords);
           this.loading = false;
+          this.failed = false;
           this.openFromRoute();
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
           this.loading = false;
+          this.loadMessage = loadFailure(err).message;
           this.failed = true;
           this.cdr.markForCheck();
         },
@@ -308,7 +317,7 @@ export class KbComponent implements OnInit, OnDestroy {
   // ---- Search ----------------------------------------------------
 
   onSearch(query: string): void {
-    if (this.searchQuery !== query) this.searchFailed = false;
+    if (this.searchQuery !== query) this.searchFailed = null;
     this.searchQuery = query;
     const trimmed = query.trim();
 

@@ -233,7 +233,7 @@
     <ng-template #retryable>
       <app-load-error
         heading="This deck didn't load"
-        message="Check your connection and try again. Your deck is safe."
+        [message]="failure.message || 'Check your connection and try again. Your deck is safe.'"
         [busy]="(loading$ | async) === true"
         (action)="retryLoad()"
       />

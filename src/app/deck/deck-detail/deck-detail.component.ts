@@ -1,3 +1,4 @@
+import { describeAiError } from '../../utils/http-error.utils';
 import { DeckCommanders } from '../deck-commanders';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
@@ -2860,7 +2861,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
           });
         }),
         takeUntil(this.destroy$),
-        catchError(() => of({ score: 0, reason: 'Failed to get synergy score.' })),
+        catchError((err) =>
+          of({ score: 0, reason: describeAiError(err, 'Failed to get synergy score.') }),
+        ),
       )
       .subscribe((result) => {
         (this.build?.panel ?? this.searchPanel)?.setSynergyScore(card.oracleId, result);
@@ -3275,9 +3278,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
           this.store.dispatch(DeckActions.loadDeck({ id: deck.id }));
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
           this.aiBuilding = false;
-          this.aiBuildError = 'Build failed. Please try again.';
+          this.aiBuildError = describeAiError(err, 'Build failed. Please try again.');
           this.cdr.markForCheck();
         },
       });

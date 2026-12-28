@@ -1,4 +1,5 @@
 import { expectRadioCycle } from '../testing/radio-cycle.spec';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed, fakeAsync, tick, ComponentFixture } from '@angular/core/testing';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -105,7 +106,13 @@ describe('HomeComponent — search flags', () => {
         const request: jasmine.Spy = sets ? gameApi.getSets : gameApi.searchCards;
         request.calls.reset();
         request.and.returnValues(
-          throwError(() => new Error('offline')),
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 429,
+                error: { detail: 'Too many requests. Try again in 37 seconds.' },
+              }),
+          ),
           of([]),
         );
         component.toggleColor('G');
@@ -115,6 +122,9 @@ describe('HomeComponent — search flags', () => {
         fixture.detectChanges();
         const empty = sets ? 'No sets to show' : 'No cards found';
         expect(host.textContent).not.toContain(empty);
+        expect(host.querySelector('.empty-sub')?.textContent).toBe(
+          'Too many requests. Try again in 37 seconds.',
+        );
         expect(host.textContent).toContain(sets ? "Sets didn't load" : "Search didn't work");
         host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
         tick(400);
@@ -133,7 +143,13 @@ describe('HomeComponent — search flags', () => {
     const rows = makeCards(60).map((card) => ({ ...card, manaCost: '' }));
     searchSpy.and.returnValues(
       of(rows),
-      throwError(() => new Error()),
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 429,
+            error: { detail: 'Too many requests. Try again in 37 seconds.' },
+          }),
+      ),
       of([]),
     );
     component.searchText.setValue('elf');
@@ -141,6 +157,9 @@ describe('HomeComponent — search flags', () => {
     component.loadMore();
     fixture.detectChanges();
     expect(component.results).toEqual(rows);
+    expect(fixture.nativeElement.textContent).toContain(
+      'Too many requests. Try again in 37 seconds.',
+    );
     expect(fixture.nativeElement.textContent).toContain("More cards didn't load");
     fixture.nativeElement.querySelector('app-load-error button').click();
     fixture.detectChanges();

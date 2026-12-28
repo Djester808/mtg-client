@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, ActivatedRoute } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CommandersApiService } from '../../services/commanders-api.service';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
@@ -105,7 +105,14 @@ describe('Commander request recovery', () => {
         const method = (api['getCommander' + key] = jasmine.createSpy());
         if (key === (missing ? 'Profile' : part))
           method.and.returnValues(
-            throwError(() => ({ status: missing ? 404 : 503 })),
+            throwError(() =>
+              missing
+                ? { status: 404 }
+                : new HttpErrorResponse({
+                    status: 429,
+                    error: { detail: 'Too many requests. Try again in 37 seconds.' },
+                  }),
+            ),
             of(value),
           );
         else method.and.returnValue(of(value));
@@ -138,6 +145,10 @@ describe('Commander request recovery', () => {
         fixture.detectChanges();
       }
       expect(host.querySelector('app-load-error')?.textContent).toContain(message);
+      if (!missing)
+        expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
+          'Too many requests. Try again in 37 seconds.',
+        );
       const button = host.querySelector<HTMLButtonElement>('app-load-error button');
       if (missing) {
         expect(button?.textContent?.trim()).toBe('Back to Commander Hub');

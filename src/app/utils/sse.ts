@@ -1,3 +1,6 @@
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { describeAiError } from './http-error.utils';
+
 /**
  * Reading a `text/event-stream` response body.
  *
@@ -24,11 +27,25 @@ export interface SseFrame {
  * The server sends a failure that happens after the stream started as
  * `{ status, title, detail }`, the same fields as an HTTP problem. `detail` is written for the
  * person reading it ("Deck not found", "The AI provider could not be reached…"), so it is
- * shown as it is. A payload without one gets the caller's own wording.
+ * shown as it is. Without one, use the status or the caller's wording.
  */
 export function sseErrorMessage(payload: unknown, fallback: string): string {
-  const detail = (payload as { detail?: unknown } | null)?.detail;
-  return typeof detail === 'string' && detail.trim() ? detail : fallback;
+  const status = (payload as { status?: number } | null)?.status;
+  return describeAiError(
+    new HttpErrorResponse({ status: status ?? 500, error: payload }),
+    fallback,
+  );
+}
+
+/** An AI request can fail before the server switches to event-stream framing. */
+export async function streamFailure(response: Response, fallback: string): Promise<string> {
+  const error = await response.json().catch(() => null);
+  const retry = response.headers.get('Retry-After');
+  const headers = retry ? new HttpHeaders({ 'Retry-After': retry }) : undefined;
+  return describeAiError(
+    new HttpErrorResponse({ status: response.status, error, headers }),
+    fallback,
+  );
 }
 
 /** Parses one `event:`/`data:` frame. Returns null for comments and malformed frames. */
