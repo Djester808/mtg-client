@@ -1567,6 +1567,31 @@ describe('Collection import sheet', () => {
       previewAgain().flush(read(4));
     });
 
+    it('drops the old refusal while the file is read again', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      const request = previewAgain();
+      expect(fixture.nativeElement.querySelector('.import-error')).toBeNull();
+      request.flush(read(4));
+    });
+
+    it('asks for the counts of more than 100 fixed names in groups of 100', () => {
+      readFile('', read(4));
+      const candidates = Array.from({ length: 101 }, (_, i) => ({ ...clb, oracleId: 'o' + i }));
+      sheet.fixes.set(new Map([[4, { name: 'x', busy: false, error: '', candidates }]]));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush(read(4));
+      const asked = http.match('/api/collections/c1/rows');
+      expect(asked.map((r) => r.request.body.length)).toEqual([100, 1]);
+      asked.forEach((r) => r.flush([]));
+      fixture.detectChanges();
+      expect(text()).toContain('Counts updated.');
+    });
+
     it('keeps Import after another refusal', () => {
       readFile('', read(4));
       sheet.choose(sheet.toChoose()[0], 'm11');

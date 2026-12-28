@@ -175,6 +175,46 @@ for (const scale of [1, 2] as const) {
     expect(reads()).toBe(1);
   });
 
+  for (const action of ['remove', 'move'] as const)
+    for (const state of ['with every card gone', 'offline'] as const)
+      test(`Reload after a refused ${action} ${state} puts focus on Done ${at}`, async ({
+        page,
+        context,
+      }) => {
+        await page.route(`**/api/collections/*/cards/${action === 'move' ? 'move' : 'bulk'}`, (r) =>
+          r.fulfill(problem(CHANGED)),
+        );
+        await selectBoth(page);
+        await textScale(page, scale);
+        await page.route('**/api/collections/*/query', (r) =>
+          r.fulfill({
+            json: {
+              ...binder,
+              cards: [],
+              pageData: { ...binder.pageData, total: 0, totalRows: 0 },
+            },
+          }),
+        );
+        if (action === 'move') {
+          await page.locator('.select-move-btn').press('Enter');
+          await page.locator('.picker-target').first().click();
+          await page.locator('.picker-confirm').click();
+        } else {
+          await page.locator('.select-edit-btn').press('Enter');
+          await page.getByRole('button', { name: 'Remove 2 cards' }).click();
+          await page
+            .getByRole('alertdialog')
+            .getByRole('button', { name: 'Remove 2 cards' })
+            .click();
+        }
+        const reload = page.getByRole('button', { name: 'Reload' });
+        await expect(reload).toBeFocused();
+        if (state === 'offline') await context.setOffline(true);
+        await reload.press('Enter');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(page.locator('.select-done')).toBeFocused();
+      });
+
   test(`a refused import offers Preview again ${at}`, async ({ page }, info) => {
     const owned = (nonfoil: number) => ({ nonfoil, foil: 0, etched: 0 });
     const rows = (now: number) =>

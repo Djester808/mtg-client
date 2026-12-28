@@ -291,6 +291,26 @@ describe('CollectionMoveFlow', () => {
       { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
     ]);
   });
+  it('keeps the counts from when the window opened, not ones read behind it (#997)', () => {
+    const show = (quantity: number) =>
+      TestBed.inject(MockStore).setState({
+        collection: {
+          collections: [{ id: 'mine' }, target],
+          activeCollection: { id: 'mine', cards: [{ ...card, quantity }] },
+        },
+      });
+    show(1);
+    flow.toggleSelectMode();
+    flow.selectAll([card]);
+    flow.openBulkMove();
+    show(7);
+    flow.confirmBulkMove('trade');
+    const sent = dispatched.calls.mostRecent().args[0] as unknown as {
+      seen: { quantity: number }[];
+    };
+    expect(sent.seen.map((row) => row.quantity)).toEqual([1]);
+  });
+
   it('marks only a changed-cards refusal as one to reload for (#997)', () => {
     const stale = () => (flow as unknown as { moveStale?: boolean }).moveStale;
     const fail = (more: object) =>

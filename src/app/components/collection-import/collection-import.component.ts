@@ -67,6 +67,7 @@ import {
   withoutFinishNote,
 } from '../../utils/collection-import';
 import { finishInfo } from '../../models/card-finishes';
+import { rereadImport } from '../../utils/import-reread';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 /** How many matched rows the preview draws; the rest are counted, not rendered. */
@@ -489,35 +490,22 @@ export class CollectionImportComponent {
     const file = this.file();
     if (!file || this.busy() || this.reading()) return;
     this.reading.set(true);
-    this.readSub = this.api
-      .previewImport(this.collectionId, file, this.source || null)
-      .pipe(
-        timeout({ first: IMPORT_PREVIEW_TIMEOUT_MS }),
-        switchMap((preview) => {
-          // A fixed name's printings are not in the preview: their counts are looked up again.
-          const fixed = new Set(
-            [...this.fixes().values()].flatMap((fix) => fix.candidates.map((c) => c.oracleId)),
-          );
-          const rows = fixed.size
-            ? this.api
-                .lookupRows(this.collectionId, [...fixed])
-                .pipe(timeout(IMPORT_PREVIEW_TIMEOUT_MS))
-            : of([]);
-          return rows.pipe(map((cards) => ({ preview: withReaderWords(preview), cards })));
-        }),
-      )
-      .subscribe({
-        next: ({ preview, cards }) => {
-          this.readSub = null;
-          this.reading.set(false);
-          this.recount(preview, cards);
-        },
-        error: (e) => {
-          this.readSub = null;
-          this.reading.set(false);
-          this.error.set(previewErrorText(e));
-        },
-      });
+    this.error.set('');
+    this.recounted.set(false);
+    this.readSub = rereadImport(this.api, this.collectionId, file, this.source || null, () =>
+      this.fixes(),
+    ).subscribe({
+      next: ({ preview, cards }) => {
+        this.readSub = null;
+        this.reading.set(false);
+        this.recount(preview, cards);
+      },
+      error: (e) => {
+        this.readSub = null;
+        this.reading.set(false);
+        this.error.set(previewErrorText(e));
+      },
+    });
   }
 
   private recount(preview: CollectionImportPreviewDto, cards: CollectionCardDto[]) {

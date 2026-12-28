@@ -74,6 +74,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) collectionId = '';
   @Input() selectedIds: ReadonlySet<string> = new Set();
   @Input() cards: CollectionCardDto[] = [];
+  private shown: CollectionCardDto[] = [];
   @Output() readonly applied = new EventEmitter<void>();
   @Output() readonly closed = new EventEmitter<void>();
   /** The reader asked for the page to be read again after a refused remove. */
@@ -130,6 +131,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
       this.locationId = undefined;
       this.confirmingRemove.set(false);
       this.choose('tag');
+      // The counts the reader saw: a re-read behind the dialog does not move them (#997).
+      this.shown = this.cards;
     }
     // The parent updates selection in place. Rebuild from the visible rows on every opening.
     const tags = new Map<string, string>();
@@ -236,7 +239,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   }
 
   apply() {
-    if (this.busy() || !this.canApply) return;
+    // Enter in a field still submits while only Reload is offered.
+    if (this.busy() || this.stale() || !this.canApply) return;
     this.submit(this.action);
   }
 
@@ -275,7 +279,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         action === 'tag' || action === 'untag' ? this.tag : null,
         action === 'condition' ? this.condition || null : null,
         action === 'location' ? (this.locationId ?? null) : null,
-        action === 'remove' ? seenCards(ids, this.cards) : undefined,
+        action === 'remove' ? seenCards(ids, this.shown) : undefined,
       )
       .subscribe({
         next: (result) => {

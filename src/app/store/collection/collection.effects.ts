@@ -36,7 +36,7 @@ import { CollectionApiService } from '../../services/collection-api.service';
 import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
-import { isStaleSelection } from '../../utils/seen-cards';
+import { moveFailure } from '../../utils/seen-cards';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
@@ -398,12 +398,9 @@ export class CollectionEffects {
             ),
             catchError((err) =>
               of(
-                CollectionActions.moveCardsFailure({
-                  collectionId,
-                  targetCollectionId,
-                  error: describeHttpError(err),
-                  ...(isStaleSelection(err) ? { stale: true } : {}),
-                }),
+                CollectionActions.moveCardsFailure(
+                  moveFailure(collectionId, targetCollectionId, err),
+                ),
               ),
             ),
           ),

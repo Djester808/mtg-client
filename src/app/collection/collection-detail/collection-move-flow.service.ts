@@ -2,7 +2,7 @@ import { ChangeDetectorRef, DestroyRef, ElementRef, Injectable, inject } from '@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
-import { Observable, filter, map, take, withLatestFrom } from 'rxjs';
+import { Observable, filter, map, take } from 'rxjs';
 import { seenCards } from '../../utils/seen-cards';
 import { CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
@@ -35,6 +35,7 @@ export class CollectionMoveFlow {
   moveBusy = false;
   /** The bulk move was refused because the page is out of date: the dialog offers Reload. */
   moveStale = false;
+  private shownAtOpen: readonly CollectionCardDto[] = [];
 
   /** Multi-select: tiles become checkable and the bulk bar appears. */
   selectMode = false;
@@ -197,6 +198,11 @@ export class CollectionMoveFlow {
     if (this.selectedIds.size === 0) return;
     this.moveError = '';
     this.moveStale = false;
+    // The counts the reader saw: a re-read behind the window does not move them (#997).
+    this.store
+      .select(selectActiveCollection)
+      .pipe(take(1))
+      .subscribe((shown) => (this.shownAtOpen = shown?.cards ?? []));
     this.bulkMoveOpen = true;
     this.cdr.markForCheck();
   }
@@ -216,8 +222,7 @@ export class CollectionMoveFlow {
     const ids = [...this.selectedIds];
     if (ids.length === 0 || this.moveBusy) return;
 
-    const shown$ = this.store.select(selectActiveCollection);
-    this.moveTargets$.pipe(take(1), withLatestFrom(shown$)).subscribe(([targets, shown]) => {
+    this.moveTargets$.pipe(take(1)).subscribe((targets) => {
       const target = targets.find((t) => t.id === targetId);
       if (!target) return;
 
@@ -257,7 +262,7 @@ export class CollectionMoveFlow {
           cardIds: ids,
           targetCollectionId: target.id,
           targetName: target.name,
-          seen: seenCards(ids, shown?.cards ?? []),
+          seen: seenCards(ids, this.shownAtOpen),
         }),
       );
     });

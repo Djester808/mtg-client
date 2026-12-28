@@ -834,6 +834,36 @@ describe('Collection selection on the visible page', () => {
     );
   });
 
+  // MtgEngine#997: the tile's total spans printings the remove does not touch.
+  it('sends the stored row’s counts, never a merged tile’s total', async () => {
+    const rows = [
+      { ...bolt, quantity: 2, quantityFoil: 0 },
+      { ...bolt, id: 'alt', scryfallId: 'alt', quantity: 5, quantityFoil: 0 },
+    ];
+    const { host, click, page, fixture } = await selecting(makeCollection(rows));
+    page.groupSameCard = true;
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(host.querySelectorAll('.tile-select').length).toBe(1);
+    click('.tile-select');
+    const [chosen] = [...page.moves.selectedIds];
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    click('.select-edit-btn');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    (document.querySelector('.bulk-panel .bulk-remove') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
+    expect(bulk.calls.mostRecent().args[6]).toEqual([
+      {
+        board: 'main',
+        quantity: rows.find((row) => row.id === chosen)!.quantity,
+        quantityFoil: 0,
+        quantityEtched: 0,
+      },
+    ]);
+  });
+
   it('reserves the dock height and releases it on Done', async () => {
     const { host, click } = await selecting();
     const shell = host.querySelector<HTMLElement>('.detail-shell')!;

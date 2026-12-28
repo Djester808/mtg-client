@@ -3,6 +3,7 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { CollectionCardDto } from '../models/collection.models';
+import { describeHttpError } from './http-error.utils';
 
 export interface SeenCard {
   board: 'main' | 'side' | 'maybe';
@@ -32,6 +33,16 @@ export function seenCards(ids: readonly string[], rows: readonly CollectionCardD
       quantityEtched: row?.quantityEtched ?? 0,
     };
   });
+}
+
+/** What the store is told about a bulk move that failed. */
+export function moveFailure(collectionId: string, targetCollectionId: string, err: unknown) {
+  return {
+    collectionId,
+    targetCollectionId,
+    error: describeHttpError(err),
+    ...(isStaleSelection(err) && { stale: true }),
+  };
 }
 
 /** Whether a bulk change failed because the page no longer shows what is stored. */

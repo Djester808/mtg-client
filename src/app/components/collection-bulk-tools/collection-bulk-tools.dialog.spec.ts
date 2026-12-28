@@ -238,6 +238,32 @@ describe('CollectionBulkToolsComponent dialog', () => {
     http.match('/api/collections/owned').forEach((r) => r.flush([]));
   });
 
+  it('keeps the counts from when it opened, not ones read behind it (#997)', async () => {
+    await open(['r1'], [row('r1', [])]);
+    fixture.componentRef.setInput('cards', [{ ...row('r1', []), quantity: 7 }]);
+    await settle();
+    const req = await sendRemove();
+    expect(req.request.body.seen.map((seen: { quantity: number }) => seen.quantity)).toEqual([1]);
+    req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
+    http.match('/api/collections/owned').forEach((r) => r.flush([]));
+  });
+
+  it('sends nothing from Enter while only Reload is offered (#997)', async () => {
+    await open(['r1'], [row('r1', [])]);
+    (await sendRemove()).flush(
+      { detail: 'Some cards changed. Reload and try again.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    const tag = el().querySelector<HTMLInputElement>('input[name=tag]')!;
+    tag.value = 'Trade';
+    tag.dispatchEvent(new Event('input'));
+    // Enter in a field submits its form.
+    el().querySelector('form')!.requestSubmit();
+    await settle();
+    http.expectNone('/api/collections/col/cards/bulk');
+  });
+
   for (const [status, detail] of [
     [409, 'Some cards changed. Reload and try again.'],
     [404, 'One or more selected cards are no longer in this collection.'],

@@ -3,7 +3,11 @@
     class="picker-modal"
     appDialogFocus
     [returnFocusTo]="
-      bulk && busy ? '.select-done, app-collection-select-bar button:last-child' : null
+      bulk && busy
+        ? '.select-done, app-collection-select-bar button:last-child'
+        : stale
+          ? '.select-move-btn:not(:disabled), .select-done'
+          : null
     "
     role="dialog"
     aria-modal="true"
