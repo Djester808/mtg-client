@@ -256,7 +256,7 @@ export class DeckApiService {
     return this.http
       .post<CollectionCardDto>(`${this.base}/${deckId}/cards`, req, { observe: 'response' })
       .pipe(
-        tap((response) => this.undo.accept(response.headers, owner)),
+        tap((response) => this.undo.accept(response.headers, owner, 'Card added to deck.')),
         map((response) => response.body!),
       );
   }
@@ -266,11 +266,25 @@ export class DeckApiService {
     cardId: string,
     req: UpdateCollectionCardRequest,
   ): Observable<CollectionCardDto> {
-    return this.http.put<CollectionCardDto>(`${this.base}/${deckId}/cards/${cardId}`, req);
+    const owner = storedAuth('auth_username');
+    return this.http
+      .put<CollectionCardDto>(`${this.base}/${deckId}/cards/${cardId}`, req, {
+        observe: 'response',
+      })
+      .pipe(
+        tap((r) => this.undo.accept(r.headers, owner, 'Deck count changed.')),
+        map((r) => r.body!),
+      );
   }
 
   removeCard(deckId: string, cardId: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/${deckId}/cards/${cardId}`);
+    const owner = storedAuth('auth_username');
+    return this.http
+      .delete<void>(`${this.base}/${deckId}/cards/${cardId}`, { observe: 'response' })
+      .pipe(
+        tap((r) => this.undo.accept(r.headers, owner, 'Card removed from deck.')),
+        map(() => undefined),
+      );
   }
 
   /** The deck as a file in one list format; the response's Content-Disposition names it. */

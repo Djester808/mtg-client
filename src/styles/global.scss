@@ -254,6 +254,7 @@ details[open] > summary.disclosure-row {
   --red-glow: rgba(192, 57, 43, 0.2);
   // Warning: the status line and warning toasts. Edge and tint sit over --bg-raised.
   --warn: #e67e22;
+  --warning-yellow: #fbbf24;
   --warn-edge: rgba(230, 126, 34, 0.4);
   --warn-tint: rgba(230, 126, 34, 0.06);
   // Error text, icons and the invalid-field edge: 6.8:1 on --bg-surface, 6.1:1 on --bg-raised.
@@ -2928,7 +2929,7 @@ app-card-search-panel {
     &.color-violation {
       background: rgba(251, 191, 36, 0.15);
       border: 1px solid rgba(251, 191, 36, 0.4);
-      color: #fbbf24;
+      color: var(--warning-yellow);
     }
 
     &.singleton-violation {
@@ -7349,4 +7350,178 @@ html.reduce-motion *::after {
 .bar-sideways {
   display: inline-block;
   transform: rotate(90deg);
+}
+
+// The workspace keeps the original layout in place under its two independent scrollers.
+app-deck-detail .deck-building .detail-body {
+  position: relative;
+}
+@include upto($bp-nav) {
+  app-deck-detail .deck-building > .detail-body {
+    z-index: layers.$z-sheet-host;
+  }
+  .app-shell:has(app-deck-build) {
+    --selection-dock: 56px;
+    > app-collection-undo {
+      display: none;
+    }
+    app-toast-container.at-top {
+      top: auto;
+      bottom: calc(var(--safe-bottom) + 74px);
+    }
+    &:has(app-deck-build .collection-undo-banner) app-toast-container {
+      bottom: calc(var(--safe-bottom) + 156px);
+    }
+    app-toast-container .status-line {
+      top: var(--safe-top);
+    }
+    app-navbar {
+      visibility: hidden;
+    }
+  }
+  app-deck-detail .deck-building > :is(.detail-header, .validation-bar) {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+// Keep all checks visible beside their legend where the full desktop row fits.
+@include from($bp-wide) {
+  app-deck-detail .deck-building > .validation-bar {
+    min-height: 54px;
+    .vbar-right {
+      flex-flow: row wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 6px var(--page-x) 6px 0;
+    }
+    .vbar-cover-group {
+      margin-left: var(--page-x);
+      .vbar-cover {
+        min-height: var(--ctl-h);
+      }
+    }
+  }
+}
+:where(app-deck-build) :where(button, select) {
+  font: inherit;
+}
+app-deck-build app-card-search-panel.workspace-panel {
+  .tools .search-flag-btn {
+    font-family: inherit;
+  }
+  > .search-wrap[hidden] {
+    display: none;
+  }
+  .tools {
+    .si-input,
+    .asm-btn {
+      background: var(--bg-raised);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--ctl-radius);
+      color: var(--text-primary);
+      min-height: var(--ctl-h);
+      font-size: calc(13px * var(--text-scale, 1));
+      @include touch {
+        font-size: calc(16px * var(--text-scale, 1));
+      }
+      @include can-hover {
+        &:hover {
+          border-color: var(--text-secondary);
+        }
+      }
+    }
+    .si-input:focus {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+      outline: none;
+      @media (forced-colors: active) {
+        outline: 2px solid Highlight;
+      }
+    }
+    .si-input::placeholder {
+      color: var(--text-dim);
+    }
+    .asm-label {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .asm-btn.is-open {
+      background: var(--accent-tint);
+      border-color: var(--accent);
+    }
+    .si-trailing {
+      display: flex;
+      align-items: center;
+      margin: 0;
+    }
+  }
+  .sheet .fx-toggle {
+    display: none;
+  }
+  @include from($bp-nav) {
+    .tools .si-wrap {
+      border-radius: var(--ctl-radius);
+      background: var(--bg-raised);
+      box-shadow: inset 0 0 0 1px var(--border-subtle);
+      .si-input:not(:focus) {
+        background: transparent;
+        border-color: transparent;
+      }
+    }
+  }
+  .sheet .panel-filters {
+    padding-inline: 0;
+    flex-wrap: nowrap;
+    display: flex;
+    flex-direction: column;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+app-deck-build .asm-shade {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim-90);
+  z-index: layers.$z-dialog;
+  display: grid;
+  align-items: end;
+  section {
+    max-height: 100dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--bg-deep);
+    padding: 8px max(16px, var(--safe-right)) calc(16px + var(--safe-bottom))
+      max(16px, var(--safe-left));
+  }
+  header {
+    position: sticky;
+    top: 0;
+    background: var(--bg-deep);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 700;
+  }
+  .asm-close {
+    @include ctl-button;
+    @include ctl-square;
+  }
+  .app-menu-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    min-height: var(--ctl-h);
+    font-size: calc(16px * var(--text-scale, 1));
+    white-space: normal;
+  }
+  .app-menu-item.is-active::after {
+    content: '✓';
+    margin-inline-start: auto;
+  }
+  [role='listbox']:focus-visible .is-key-active {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
 }

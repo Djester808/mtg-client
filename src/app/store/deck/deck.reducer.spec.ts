@@ -1,3 +1,4 @@
+import { selectActiveDeck } from './deck.selectors';
 import { deckReducer, DeckState } from './deck.reducer';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
@@ -436,5 +437,43 @@ describe('deck delayed mutation isolation', () => {
       DeckActions.addCardSuccess({ deckId: 'another', card: makeDeckCard() }),
     );
     expect(next).toBe(state);
+  });
+});
+
+describe('Build pending copies', () => {
+  const card = makeDeckCard({ board: 'side', quantity: 1, quantityEtched: 0 });
+  const deckId = 'deck-1';
+  const start = { ...initialState(), activeDeck: makeDeckDetail() };
+  const press = (s: DeckState, delta: 1 | -1 = 1, row = card) =>
+    deckReducer(s, DeckActions.buildStep({ deckId, delta, row }));
+  const settle = (s: DeckState, saved: CollectionCardDto | null, error?: string) =>
+    deckReducer(s, DeckActions.buildSettled({ deckId, card: saved, error }));
+  const cards = (s: DeckState) => selectActiveDeck.projector(s)!.cards;
+  it('projects three immediate presses, replacing only the failed delta after earlier replies', () => {
+    let s = press(press(press(start)));
+    expect(cards(s)).toEqual([{ ...card, quantity: 3 }]);
+    s = settle(s, { ...card, id: 'server' });
+    expect(cards(s)).toEqual([{ ...card, id: 'server', quantity: 3 }]);
+    s = settle(s, null, 'offline');
+    expect(cards(s)).toEqual([{ ...card, id: 'server', quantity: 2 }]);
+    s = settle(s, { ...card, id: 'server', quantity: 2 });
+    expect(cards(s)).toEqual(s.activeDeck!.cards);
+  });
+  it('removes the last etched copy only from Side and restores it on failure', () => {
+    const etched = { ...card, quantity: 0, quantityEtched: 1 };
+    const main = { ...card, board: 'main', id: 'm' };
+    const s = press(
+      { ...start, activeDeck: makeDeckDetail({ cards: [main, etched] }) },
+      -1,
+      etched,
+    );
+    expect(cards(s)).toEqual([main]);
+    expect(cards(settle(s, null, 'offline'))).toEqual([main, etched]);
+  });
+  it('rebases a queued minus on the returned id and foil count', () => {
+    const foil = { ...card, quantity: 0, quantityFoil: 2 };
+    const s = press({ ...start, activeDeck: makeDeckDetail({ cards: [foil] }) }, -1, foil);
+    expect(cards(s)).toEqual([{ ...foil, quantityFoil: 1 }]);
+    expect(cards(settle(s, { ...foil, quantityFoil: 1 }))).toEqual([{ ...foil, quantityFoil: 1 }]);
   });
 });

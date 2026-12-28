@@ -19,6 +19,7 @@ import {
   ElementRef,
   Injector,
   ViewChild,
+  TemplateRef,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { isTouchTap } from '../../shared/touch-tap';
@@ -297,6 +298,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
    */
   @Input() boardMode = false;
 
+  /** Optional deck workspace around this same search, filter block and preview. */
+  @Input() workspace: TemplateRef<unknown> | null = null;
+  @HostBinding('class.workspace-panel') get customLayout() {
+    return !!this.workspace;
+  }
+
   @HostBinding('class.is-board') get boardClass() {
     return this.boardMode;
   }
@@ -347,7 +354,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     }
   }
 
-  private saveSearchTerm(name: string): void {
+  saveSearchTerm(name: string): void {
     if (!name) return;
     this.searchHistory = [...new Set([name, ...this.searchHistory])].slice(0, 200);
     localStorage.setItem('mtg-search-history', JSON.stringify(this.searchHistory));
@@ -496,7 +503,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         switchMap(({ query, colorMode, sortBy, sortDir, matchCase, matchWord, useRegex }) => {
           this.resetPageRequests();
           this.searchError = null;
-          if (!query.trim()) {
+          if (!query.trim() && !this.workspace) {
             this.loading = false;
             this.searched = false;
             this.results = [];
@@ -551,7 +558,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.loadMore$
       .pipe(
         concatMap(() => {
-          if (!this.lastQuery || this.loading || this.loadingMore) return of<CardDto[]>([]);
+          if ((!this.lastQuery && !this.workspace) || this.loading || this.loadingMore)
+            return of<CardDto[]>([]);
           this.loadingMore = true;
           this.currentOffset += this.PAGE_SIZE;
           this.cdr.markForCheck();
@@ -589,7 +597,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.destroy$.complete();
   }
 
-  // Filter toggles, clearFilters and loadMore are inherited from CardSearchBase.
+  // An unfiltered workspace still has results. Emit the cleared query for its first page.
+  override clearFilters(): void {
+    super.clearFilters();
+    if (this.workspace) {
+      this.searchText.setValue('');
+      this.retrySearch();
+    }
+  }
 
   // ---- Result helpers -----------------------------------------------
 
@@ -1035,12 +1050,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @ViewChild(CardModalComponent) private previewModal?: CardModalComponent;
 
-  openPreview(card: CardDto): void {
+  openPreview(card: CardDto, printing?: string | null): void {
     this.previewCard = card;
     this.previewFlipped = false;
     const cached = this.printings.cached(card.oracleId);
     this.previewPrintings = cached ?? [];
-    this.previewScryfallId = cached?.[0]?.scryfallId ?? null;
+    this.previewScryfallId = printing ?? cached?.[0]?.scryfallId ?? null;
     if (!cached) this.loadPrintings(card.oracleId);
     this.cdr.markForCheck();
   }
@@ -1055,7 +1070,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     const scryfallId =
       this.previewScryfallId ??
       this.searchSelectedScryfallId.get(this.previewCard.oracleId) ??
-      this.printings.cached(this.previewCard.oracleId)?.[0]?.scryfallId;
+      this.printings.cached(this.previewCard.oracleId)?.[0]?.scryfallId ??
+      (this.workspace ? this.previewCard.cardId : null);
     if (!scryfallId) return;
     const isLegendary = this.previewCard.supertypes?.includes('Legendary') ?? false;
     const isCreatureOrPw =

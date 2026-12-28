@@ -1,3 +1,4 @@
+import { CollectionUndoService } from '../../services/collection-undo.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   ApplicationRef,
@@ -129,6 +130,10 @@ async function setup(extraProviders: Provider[] = []) {
     imports: [DeckDetailComponent],
     schemas: [NO_ERRORS_SCHEMA],
     providers: [
+      {
+        provide: CollectionUndoService,
+        useValue: { offer: signal(null), notice: signal(''), error: signal('') },
+      },
       provideMockStore({ initialState: INITIAL_STATE }),
       { provide: PrintingsService, useValue: printings },
       { provide: CardApiService, useValue: gameApi },
@@ -2910,7 +2915,7 @@ describe('DeckDetailComponent — where an added card lands', () => {
   });
 
   it('bumps the swap view tab when the card has no row in the list yet', async () => {
-    const { component, fixture } = await setup();
+    const { component, fixture } = await setup([breakpoints(signal(false))]);
     component.swapMode = true;
     component.activeBoard = 'maybe';
     fixture.detectChanges();
@@ -4385,7 +4390,7 @@ describe('DeckDetailComponent — Build toggle', () => {
   beforeEach(async () => {
     // Build is remembered per device; every case starts on the board.
     localStorage.removeItem('deck-swap-mode');
-    ({ fixture, component, store } = await setup());
+    ({ fixture, component, store } = await setup([breakpoints(signal(false))]));
     // On the page, so focus and layout are real.
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
@@ -4405,9 +4410,7 @@ describe('DeckDetailComponent — Build toggle', () => {
    * tick the application before the fixture, which is not attached to it, had redrawn.)
    */
   const leave = () => {
-    fixture.debugElement
-      .query(By.css('.side-list-header app-build-toggle'))
-      .triggerEventHandler('toggled');
+    fixture.debugElement.query(By.css('app-deck-build')).triggerEventHandler('closed');
     fixture.detectChanges();
     TestBed.inject(ApplicationRef).tick();
   };
@@ -4416,11 +4419,24 @@ describe('DeckDetailComponent — Build toggle', () => {
     Array.from(fixture.nativeElement.querySelectorAll('app-build-toggle button'));
   const entry = () => toggles()[0];
   const exit = () =>
-    fixture.nativeElement.querySelector('.side-list-header button') as HTMLButtonElement;
+    fixture.nativeElement.querySelector('.side-list-header button:last-child') as HTMLButtonElement;
   const enter = () => {
     entry().click();
     fixture.detectChanges();
   };
+
+  it('shows both boards with a labelled Close Build exit and a working Find cards action', () => {
+    enter();
+    const host: HTMLElement = fixture.nativeElement;
+    const build = host.querySelector('app-deck-build');
+    expect(build?.textContent).toContain('Main is empty.');
+    expect(build?.textContent).toContain('Close Build');
+    const find = Array.from(build?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.trim() === 'Find cards',
+    );
+    find?.click();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Search cards');
+  });
 
   it('enters from a labelled toggle that is not pressed', () => {
     expect(entry().textContent!.trim()).toBe('Build');
@@ -4429,10 +4445,9 @@ describe('DeckDetailComponent — Build toggle', () => {
     expect(component.swapMode).toBeTrue();
   });
 
-  it('leaves through the same toggle, pressed and at the control height', () => {
+  it('leaves through Close Build at the control height', () => {
     enter();
-    expect(exit().textContent!.trim()).toBe('Build');
-    expect(exit().getAttribute('aria-pressed')).toBe('true');
+    expect(exit().textContent!.trim()).toBe('Close Build');
     const ctlH = parseFloat(getComputedStyle(exit()).getPropertyValue('--ctl-h'));
     expect(exit().getBoundingClientRect().height).toBe(ctlH);
   });

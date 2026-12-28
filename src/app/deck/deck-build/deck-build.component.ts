@@ -1,0 +1,181 @@
+import { CollectionUndoComponent } from '../../components/collection-undo/collection-undo.component';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  inject,
+  Input,
+  OnInit,
+  DestroyRef,
+  Output,
+  signal,
+  ViewChild,
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import {
+  BoardKey,
+  BoardSwitchComponent,
+} from '../../components/board-switch/board-switch.component';
+import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
+import { SearchInputComponent } from '../../components/search-input/search-input.component';
+import { SearchTogglesComponent } from '../../components/search-toggles/search-toggles.component';
+import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { BreakpointsService } from '../../shared/breakpoints.service';
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { CardDto, CollectionCardDto } from '../../models/card.models';
+import { DeckDetailDto } from '../../services/deck-api.service';
+import { finishTotal } from '../../models/card-finishes';
+import { DeckBuildService } from './deck-build.service';
+import { DeckBuildRowComponent } from './deck-build-row.component';
+
+@Component({
+  selector: 'app-deck-build',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    CommonModule,
+    BoardSwitchComponent,
+    CardSearchPanelComponent,
+    SearchInputComponent,
+    SearchTogglesComponent,
+    SelectMenuComponent,
+    LoadErrorComponent,
+    DialogFocusDirective,
+    TabKeysDirective,
+    DeckBuildRowComponent,
+    CollectionUndoComponent,
+  ],
+  providers: [DeckBuildService],
+  templateUrl: './deck-build.component.html',
+  styleUrl: './deck-build.component.scss',
+})
+export class DeckBuildComponent implements OnInit {
+  readonly state = inject(DeckBuildService);
+  readonly bp = inject(BreakpointsService);
+  readonly phone = this.bp.isNavCollapsed;
+  readonly deckTab = computed(() => this.phone() && this.state.inDeck());
+  readonly sheet = signal<'Filters' | 'Rules' | null>(null);
+  readonly narrow = signal(innerWidth < 360);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  @Input({ required: true }) set deck(value: DeckDetailDto) {
+    this.state.deck.set(value);
+  }
+  @Input() set owned(value: ReadonlySet<string> | null) {
+    this.state.owned.set(value);
+  }
+  @Input() set initialBoard(value: BoardKey) {
+    this.state.board.set(value);
+  }
+  @Input() commander: CardDto | null = null;
+  @Input() bumped: BoardKey | null = null;
+  readonly counts = signal<Readonly<Record<BoardKey, number>>>({ main: 0, side: 0, maybe: 0 });
+  @Input() set boardCounts(value: Readonly<Record<BoardKey, number>>) {
+    this.counts.set(value);
+  }
+  @Output() closed = new EventEmitter<void>();
+  @Output() fit = new EventEmitter<{ card: CardDto; commanderCard: CardDto }>();
+  @ViewChild(CardSearchPanelComponent) panel!: CardSearchPanelComponent;
+  readonly boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
+  readonly options = computed(() =>
+    Object.entries(this.boards).map(([value, name]) => {
+      const label = name + ' (' + this.counts()[value as BoardKey] + ')';
+      return { value, label, buttonLabel: this.deckTab() ? label : 'To ' + name };
+    }),
+  );
+  readonly keyboard = signal(0);
+  private readonly destroy = inject(DestroyRef);
+  private pushed = false;
+  ngOnInit() {
+    if (this.phone()) this.pushEntry();
+    const view = window.visualViewport;
+    if (view) {
+      const measure = () =>
+        this.keyboard.set(view.scale === 1 ? Math.max(0, innerHeight - view.height) : 0);
+      view.addEventListener('resize', measure);
+      this.destroy.onDestroy(() => view.removeEventListener('resize', measure));
+    }
+  }
+  private pushEntry() {
+    history.pushState({ ...history.state, deckBuild: true }, '');
+    this.pushed = true;
+  }
+  @HostListener('window:resize') resize() {
+    this.narrow.set(innerWidth < 360);
+    if (this.phone() && !this.pushed) this.pushEntry();
+  }
+  @HostListener('window:popstate') back() {
+    if (this.pushed) {
+      this.pushed = false;
+      this.closed.emit();
+    }
+  }
+  done() {
+    if (this.pushed && history.state?.deckBuild) {
+      this.pushed = false;
+      history.back();
+    }
+    this.closed.emit();
+  }
+  escape(event: Event) {
+    if (
+      event.defaultPrevented ||
+      SelectMenuComponent.isAnyOpen() ||
+      this.panel.previewCard ||
+      this.panel.setDropOpen
+    )
+      return;
+    if (this.sheet()) this.sheet.set(null);
+    else this.done();
+  }
+  focusField() {
+    this.host.nativeElement
+      .querySelector<HTMLInputElement>('.tools input')
+      ?.focus({ preventScroll: true });
+  }
+  find() {
+    this.state.inDeck.set(false);
+    this.focusField();
+  }
+  clear() {
+    if (this.deckTab()) this.state.query.set('');
+    this.panel.clearFilters();
+    this.focusField();
+  }
+  edit(row: CollectionCardDto, delta: 1 | -1, element: HTMLElement) {
+    if (delta < 0 && finishTotal(row) === 1) {
+      const rows = Array.from(
+        this.host.nativeElement.querySelectorAll<HTMLElement>('.deck-list app-deck-build-row'),
+      );
+      const i = rows.indexOf(element);
+      const next = (rows[i + 1] ?? rows[i - 1])?.querySelector<HTMLElement>(
+        'button:not(:disabled)',
+      );
+      if (next) next.focus({ preventScroll: true });
+      else this.focusField();
+    }
+    this.state.change(row, delta);
+  }
+  searchEdit(card: CardDto, delta: 1 | -1, printing?: string) {
+    const current = this.state.byOracle().get(card.oracleId)?.[0];
+    if (delta < 0 && current && finishTotal(current) === 1) {
+      const button = document.activeElement
+        ?.closest('.steps')
+        ?.querySelector<HTMLElement>('button:last-child');
+      button?.focus({ preventScroll: true });
+    }
+    if (delta > 0) this.panel.saveSearchTerm(card.name);
+    this.state.fromSearch(
+      card,
+      delta,
+      printing ??
+        current?.scryfallId ??
+        this.panel.searchSelectedScryfallId.get(card.oracleId) ??
+        card.cardId,
+    );
+  }
+}

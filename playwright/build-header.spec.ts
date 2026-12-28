@@ -39,7 +39,7 @@ for (const deck of [true, false]) {
           .getByRole('button', { name: 'Build' })
           .click();
       }
-      const header = '.side-list-header';
+      const header = deck && info.project.name === 'se-375' ? '.build-head' : '.side-list-header';
       await expect(page.locator(header)).toBeVisible();
       for (const scale of [1, 1.6, 2] as const) {
         await textScale(page, scale);

@@ -1,0 +1,117 @@
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { Store } from '@ngrx/store';
+import { BoardKey } from '../../components/board-switch/board-switch.component';
+import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
+import { CardDto, CollectionCardDto } from '../../models/card.models';
+import { finishTotal } from '../../models/card-finishes';
+import { CardGridFilterService, unitPrice } from '../../services/card-grid-filter.service';
+import { DeckDetailDto, CardLegalityIssue } from '../../services/deck-api.service';
+import { DeckActions } from '../../store/deck/deck.actions';
+import { colorIdentityViolations } from '../../utils/card.utils';
+import { DeckLegalityService } from '../deck-legality.service';
+
+const reason: Record<CardLegalityIssue, string> = {
+  ColorIdentity: 'Off color',
+  TooManyCopies: 'Too many',
+  Banned: 'Banned',
+  NotLegal: 'Not legal',
+};
+
+@Injectable()
+export class DeckBuildService {
+  private readonly store = inject(Store);
+  private readonly grid = inject(CardGridFilterService);
+  private readonly legality = inject(DeckLegalityService);
+  readonly deck = signal<DeckDetailDto>(null!);
+  readonly board = signal<BoardKey>('main');
+  readonly inDeck = signal(false);
+  readonly query = signal('');
+  readonly owned = signal<ReadonlySet<string> | null>(null);
+  readonly rows = computed(() =>
+    this.deck().cards.filter((c) => (c.board ?? 'main') === this.board()),
+  );
+  readonly byOracle = computed(() => {
+    const groups = new Map<string, CollectionCardDto[]>();
+    for (const c of this.rows()) groups.set(c.oracleId, [...(groups.get(c.oracleId) ?? []), c]);
+    return groups;
+  });
+  readonly missing = computed(() => {
+    const owned = this.owned();
+    const cards = this.deck().cards.filter(
+      (c) => owned && !owned.has(c.oracleId) && (c.board ?? 'main') === 'main',
+    );
+    return {
+      count: cards.reduce((n, c) => n + finishTotal(c), 0),
+      cost: cards.reduce((n, c) => n + finishTotal(c) * (unitPrice(c) ?? 0), 0),
+    };
+  });
+  readonly identity = computed(() => {
+    const deck = this.deck();
+    const commander = this.legality.commanderCard(deck)?.cardDetails;
+    if (!commander || deck.format !== 'commander') return null;
+    const partner = deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId);
+    return [...(commander.colorIdentity ?? []), ...(partner?.cardDetails?.colorIdentity ?? [])];
+  });
+  readonly errors = computed(
+    () =>
+      new Map(this.deck().legality?.cards.map((c) => [c.oracleId, c.issues.map((i) => reason[i])])),
+  );
+  readonly rules = computed(() => {
+    const deck = this.deck();
+    const lines: string[] = [];
+    if (deck.legality?.issues.includes('DeckSize')) lines.push('Main must have 100 cards.');
+    const problem = this.legality.commanderProblem(deck);
+    if (problem) lines.push(problem);
+    for (const card of deck.legality?.cards ?? [])
+      for (const issue of card.issues) lines.push(card.name + ' · ' + reason[issue]);
+    if (deck.format !== 'commander')
+      for (const card of this.legality.formatViolations(deck))
+        lines.push(card.cardDetails?.name + ' · Not legal');
+    return lines;
+  });
+  private readonly clean: string[] = [];
+  private readonly offColor = ['Off color'];
+  warnings(card: CardDto | null, oracleId: string) {
+    const issues = this.errors().get(oracleId);
+    if (issues?.length && this.board() === 'main') return issues;
+    const identity = this.identity();
+    return identity && card && colorIdentityViolations(card.colorIdentity, identity).length
+      ? this.offColor
+      : this.clean;
+  }
+
+  groups(panel: CardSearchPanelComponent) {
+    const state = {
+      ...panel.filters.toState(),
+      query: this.query(),
+      matchCase: panel.matchCase,
+      matchWord: panel.matchWord,
+      regex: panel.useRegex,
+    };
+    return this.grid.sections(this.grid.apply(this.rows(), state), 'type');
+  }
+
+  change(row: CollectionCardDto, delta: 1 | -1) {
+    this.store.dispatch(DeckActions.buildStep({ deckId: this.deck().id, row, delta }));
+  }
+  fromSearch(card: CardDto, delta: 1 | -1, printing: string) {
+    const rows = this.byOracle().get(card.oracleId);
+    const current =
+      rows?.find((r) => r.scryfallId === printing) ?? (delta === -1 ? rows?.[0] : undefined);
+    this.change(
+      current ?? {
+        id: 'pending-' + this.board() + '-' + printing,
+        oracleId: card.oracleId,
+        scryfallId: printing,
+        quantity: 1,
+        quantityFoil: 0,
+        quantityEtched: 0,
+        board: this.board(),
+        cardDetails: card,
+        notes: null,
+        addedAt: '',
+      },
+      delta,
+    );
+  }
+}

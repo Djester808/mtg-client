@@ -1,9 +1,15 @@
+import { buildTarget, changeCopy } from './deck.reducer';
+import { finishTotal } from '../../models/card-finishes';
+import { CollectionCardDto } from '../../models/card.models';
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
   EMPTY,
+  take,
+  Observable,
+  distinctUntilChanged,
   catchError,
   concatMap,
   filter,
@@ -37,11 +43,95 @@ export class DeckEffects {
     ),
   );
 
+  // A press during a refresh cancels the stale read. Reopen and Undo also wait for
+  // the queue to drain, including writes started before leaving the page.
+  private readDeck(id: string) {
+    return this.store
+      .select((s) => !!s?.deck?.buildSteps?.some((step) => step.deckId === id))
+      .pipe(
+        distinctUntilChanged(),
+        switchMap((busy) => (busy ? EMPTY : this.api.getDeck(id))),
+        take(1),
+      );
+  }
+
+  build$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(DeckActions.buildStep),
+      concatMap(({ deckId, row, delta }) =>
+        this.store
+          .select((s) => s.deck.activeDeck)
+          .pipe(
+            take(1),
+            switchMap((deck) => {
+              const current = deck?.id === deckId ? buildTarget(deck.cards, row) : undefined;
+              let write: Observable<CollectionCardDto | null>;
+              if (delta === 1) {
+                const { oracleId, scryfallId, board, language } = row;
+                write = this.api.addCard(deckId, {
+                  oracleId,
+                  scryfallId,
+                  board: board ?? 'main',
+                  language,
+                  quantity: 1,
+                });
+              } else if (current) {
+                const { quantity, quantityFoil, quantityEtched } = changeCopy(current, -1);
+                write =
+                  finishTotal(current) === 1
+                    ? this.api.removeCard(deckId, current.id).pipe(map(() => null))
+                    : this.api.updateCard(deckId, current.id, {
+                        quantity,
+                        quantityFoil,
+                        quantityEtched,
+                      });
+              } else
+                return of(
+                  DeckActions.buildSettled({
+                    deckId,
+                    card: null,
+                    error: 'Card no longer available.',
+                  }),
+                );
+              return write.pipe(
+                map((card) => DeckActions.buildSettled({ deckId, card })),
+                catchError((err) =>
+                  of(
+                    DeckActions.buildSettled({
+                      deckId,
+                      card: null,
+                      error:
+                        'Could not change ' +
+                        (row.cardDetails?.name ?? 'card') +
+                        '. ' +
+                        describeHttpError(err),
+                    }),
+                  ),
+                ),
+              );
+            }),
+          ),
+      ),
+      restartOnSessionChange(this.actions$),
+    ),
+  );
+
+  buildFailure$ = createEffect(
+    () =>
+      this.actions$.pipe(
+        ofType(DeckActions.buildSettled),
+        tap(({ error }) => {
+          if (error) this.toast.error(error);
+        }),
+      ),
+    { dispatch: false },
+  );
+
   loadDeck$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.loadDeck),
       switchMap(({ id }) =>
-        this.api.getDeck(id).pipe(
+        this.readDeck(id).pipe(
           map((deck) => DeckActions.loadDeckSuccess({ deck })),
           catchError((err) =>
             of(DeckActions.loadDeckFailure({ id, error: describeHttpError(err) })),
@@ -59,7 +149,7 @@ export class DeckEffects {
     this.actions$.pipe(
       ofType(DeckActions.refreshDeck),
       switchMap(({ id }) =>
-        this.api.getDeck(id).pipe(
+        this.readDeck(id).pipe(
           withLatestFrom(this.store.select(selectActiveDeck)),
           filter(([deck, active]) => active?.id === deck.id),
           map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
@@ -168,6 +258,7 @@ export class DeckEffects {
   refreshLegality$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
+        DeckActions.buildSettled,
         DeckActions.addCardSuccess,
         DeckActions.updateCardSuccess,
         DeckActions.removeCardSuccess,

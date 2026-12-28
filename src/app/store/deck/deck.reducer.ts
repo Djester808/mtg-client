@@ -1,3 +1,5 @@
+import { CollectionCardDto } from '../../models/card.models';
+import { finishTotal } from '../../models/card-finishes';
 import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
@@ -5,6 +7,7 @@ import { ForumActions } from '../forum/forum.actions';
 
 export interface DeckState {
   decks: DeckDto[];
+  buildSteps?: BuildStep[];
   activeDeck: DeckDetailDto | null;
   loading: boolean;
   error: string | null;
@@ -23,6 +26,54 @@ function definedOnly<T extends object>(patch: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(patch).filter(([, value]) => value !== undefined),
   ) as Partial<T>;
+}
+
+type BuildStep = ReturnType<typeof DeckActions.buildStep>;
+
+/** A first press has no server id. Further presses follow the same printing after it lands. */
+export function buildTarget(cards: CollectionCardDto[], row: CollectionCardDto) {
+  return (
+    cards.find((c) => c.id === row.id) ??
+    cards.find(
+      (c) =>
+        c.oracleId === row.oracleId &&
+        (c.board ?? 'main') === (row.board ?? 'main') &&
+        c.scryfallId === row.scryfallId &&
+        (c.language ?? 'en') === (row.language ?? 'en'),
+    )
+  );
+}
+
+export function changeCopy(row: CollectionCardDto, delta: 1 | -1) {
+  if (delta === 1 || row.quantity) return { ...row, quantity: row.quantity + delta };
+  if (row.quantityFoil) return { ...row, quantityFoil: row.quantityFoil - 1 };
+  return { ...row, quantityEtched: (row.quantityEtched ?? 0) - 1 };
+}
+
+function replaceRow(
+  cards: CollectionCardDto[],
+  current: CollectionCardDto | undefined,
+  next: CollectionCardDto | null,
+) {
+  if (!next) return cards.filter((c) => c !== current);
+  return current ? cards.map((c) => (c === current ? next : c)) : [...cards, next];
+}
+
+/** The confirmed deck stays intact under a queue of presses. A rejection simply drops one. */
+export function withBuildSteps(state: DeckState) {
+  const deck = state.activeDeck;
+  if (!deck || !state.buildSteps?.length) return deck;
+  let cards = deck.cards;
+  for (const { deckId, row, delta } of state.buildSteps) {
+    if (deckId !== deck.id) continue;
+    const current = buildTarget(cards, row);
+    if (!current && delta < 0) continue;
+    const next = current
+      ? changeCopy(current, delta)
+      : { ...row, quantity: 1, quantityFoil: 0, quantityEtched: 0 };
+    cards = replaceRow(cards, current, finishTotal(next) ? next : null);
+  }
+  return { ...deck, cards };
 }
 
 const initialState: DeckState = {
@@ -179,6 +230,23 @@ export const deckReducer = createReducer(
     ...state,
     decks: state.decks.map((d) => (d.id === post.deckId ? { ...d, isPublished: true } : d)),
   })),
+
+  on(DeckActions.buildStep, (state, step) => ({
+    ...state,
+    buildSteps: [...(state.buildSteps ?? []), step],
+  })),
+  on(DeckActions.buildSettled, (state, { deckId, card, error }) => {
+    const [head, ...buildSteps] = state.buildSteps ?? [];
+    const deck = state.activeDeck;
+    if (!head || head.deckId !== deckId) return state;
+    if (error || deck?.id !== deckId) return { ...state, buildSteps };
+    const current = buildTarget(deck.cards, head.row);
+    return {
+      ...state,
+      buildSteps,
+      activeDeck: { ...deck, cards: replaceRow(deck.cards, current, card) },
+    };
+  }),
 
   // Optimistic quantity write: the tile updates on click, and because updates are
   // dispatched in order (and the effect serialises them), the next click reads the

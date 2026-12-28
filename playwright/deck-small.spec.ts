@@ -121,122 +121,34 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
   });
   await page.locator('.cgf-menu-btn').click();
   await page.locator('.cgf-clusters .build-toggle').click();
-  const side = page.locator('app-card-side-list');
-  const search = page.locator('app-card-search-panel.is-open');
-  const tabs = side.locator('.board-tab');
-  const rows = side.locator('.side-list-row');
+  await page.getByRole('tab', { name: 'Deck (60)' }).click();
+  const rows = page.locator('.deck-list app-deck-build-row');
   await expect(rows).toHaveCount(60);
   await sweep(page, {
     widths: [...phones, { width: 844, height: 390 }],
     scales: [1, 2],
-    each: async ({ width, scale, where }) => {
-      for (const open of [false, true]) {
-        const toggle = search.locator('.fx-toggle');
-        if ((await toggle.getAttribute('aria-expanded')) !== String(open)) await toggle.click();
-        await expect(toggle).toHaveAttribute('aria-expanded', String(open));
-        await settle(page);
-        await capture(page, 'build-' + where + '-' + open);
-        await noHorizontalScroll(page, where);
-        if (width >= 640) {
-          const body = (await page.locator('.detail-body').boundingBox())!;
-          const listWidth = (await side.boundingBox())!.width;
-          expect
-            .soft(listWidth, where)
-            .toBeCloseTo(width === 844 ? 280 : Math.min(280, body.width / 2), 0);
-          expect
-            .soft(
-              await search.locator('.panel-title').evaluate((n) => {
-                const node = n.lastChild!;
-                const range = document.createRange();
-                range.setStart(node, node.textContent!.indexOf('Cards'));
-                range.setEnd(node, node.textContent!.indexOf('Cards') + 5);
-                return range.getClientRects().length;
-              }),
-              where,
-            )
-            .toBe(1);
-        } else {
-          const list = side.locator('.side-list-rows');
-          expect.soft(await list.evaluate((n) => n.clientHeight), where).toBe(96);
-          expect.soft(await list.evaluate((n) => getComputedStyle(n).overflowY)).toBe('auto');
-          if (scale === 1 && width >= 360) {
-            const tops = await tabs.evaluateAll((ns) =>
-              ns.map((n) => n.getBoundingClientRect().top),
-            );
-            expect.soft(new Set(tops).size, where).toBe(1);
-            await expect.soft(tabs.first()).toHaveCSS('font-size', '12px');
-            // The shell yields only the extra height needed to finish the filter rows.
-            const shell = page.locator('.detail-shell');
-            const extra = await shell.evaluate((n) => n.scrollHeight - n.clientHeight);
-            const available = width === 375 ? 254 : 227;
-            expect.soft(extra, where).toBe(Math.max(0, (open ? 300 : 250) - available));
-            await shell.evaluate((n) => (n.scrollTop = n.scrollHeight));
-            expect
-              .soft(
-                await rows.evaluateAll(
-                  (ns) =>
-                    ns.filter((n) => {
-                      const r = n.getBoundingClientRect();
-                      const box = n.closest('.side-list-rows')!.getBoundingClientRect();
-                      return r.top >= box.top && r.bottom <= Math.min(box.bottom, innerHeight);
-                    }).length,
-                ),
-                where,
-              )
-              .toBe(2);
-            const third = (await rows.nth(2).boundingBox())!;
-            const block = (await list.boundingBox())!;
-            expect.soft(block.y + block.height - third.y, where).toBeGreaterThan(0);
-            if (width === 375) {
-              const panel = (await search.boundingBox())!;
-              expect.soft(panel.height, where).toBeGreaterThanOrEqual(250);
-              if (open) {
-                const chips = search.locator('.fx-colors button');
-                await expect(chips).toHaveCount(7);
-                for (const chip of await chips.all()) {
-                  await expect.soft(chip).toBeInViewport({ ratio: 1, timeout: 300 });
-                }
-              } else {
-                const hint = search.locator('.search-hint');
-                await expect(hint).toHaveText('Search cards or use filters above');
-                const visible = await hint.evaluate((n, bottom) => {
-                  const range = document.createRange();
-                  range.selectNodeContents(n);
-                  const text = range.getBoundingClientRect();
-                  const body = n.closest('.panel-body')!.getBoundingClientRect();
-                  return (
-                    text.height > 0 &&
-                    text.top >= body.top &&
-                    text.bottom <= Math.min(body.bottom, bottom)
-                  );
-                }, panel.y + panel.height);
-                expect.soft(visible, where).toBe(true);
-              }
-            }
-          }
-        }
+    each: async ({ where }) => {
+      await noHorizontalScroll(page, where);
+      await capture(page, 'build-' + where);
+      for (const board of ['Side', 'Maybe', 'Main']) {
+        const menu = page.getByRole('combobox', { name: /Board/ });
+        await menu.click();
+        await page.getByRole('option', { name: new RegExp('^' + board) }).click();
+        await expect(rows.first().locator('.row-name')).toHaveText(
+          new RegExp('^' + board.toLowerCase() + ' card '),
+        );
+        await expect(page.getByRole('tab', { name: 'Deck (60)' })).toHaveAttribute(
+          'aria-selected',
+          'true',
+        );
         for (const button of [
-          side.locator('.build-toggle'),
-          search.locator('.panel-close'),
-          toggle,
+          menu,
+          page.getByRole('button', { name: 'Done' }),
+          rows.first().locator('.steps button').first(),
         ]) {
           await button.click({ trial: true });
           const box = (await button.boundingBox())!;
-          expect(Math.min(box.width, box.height), where).toBeGreaterThanOrEqual(44);
-        }
-        for (const [index, name] of [
-          [1, 'side'],
-          [2, 'maybe'],
-          [0, 'main'],
-        ] as const) {
-          const tab = tabs.nth(index);
-          await tab.click();
-          await expect(tab).toHaveAttribute('aria-checked', 'true');
-          expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-          await expect(rows.first().locator('.row-name')).toHaveText(
-            new RegExp('^' + name + ' card '),
-          );
-          await rows.first().click({ trial: true });
+          expect(Math.min(box.height, box.width), where).toBeGreaterThanOrEqual(44);
         }
       }
     },
@@ -362,61 +274,48 @@ for (const tall of [false, true]) {
       test.skip(!['se-375', 'forced-colors'].includes(info.project.name));
       await deckPage(page, context, tall);
       await page.locator('.cgf-clusters .build-toggle').click();
-      const search = page.locator('app-card-search-panel.is-open');
-      const toggle = search.locator('.fx-toggle');
-      if (tall && info.project.name === 'se-375') {
-        await textScale(page, 2);
-        for (const suffix of ['', '-filters']) {
-          if (suffix) await toggle.click();
-          await settleLayout(page);
-          await page.screenshot({
-            path: 'node_modules/.cache/after3/build-375x667-200-longname' + suffix + '.png',
-          });
-        }
-        await textScale(page, 1);
-      }
+      const toggle = page.locator('.build-head .filters');
+      const sheet = page.getByRole('dialog', { name: 'Filters' });
       await sweep(page, {
         widths: phones.slice(0, 2),
-        scales: tall ? [1] : [1, 2],
+        scales: [1, 2],
         each: async ({ where }) => {
-          for (const open of [false, true]) {
-            if ((await toggle.getAttribute('aria-expanded')) !== String(open)) await toggle.click();
-            await settleLayout(page);
-            const measured = await search.evaluate((el, open) => {
-              el.scrollTop = 0;
-              const top = el.getBoundingClientRect().top + el.clientTop;
-              const bottom = top + el.clientHeight;
-              const rows = (selector: string) =>
-                Array.from(el.querySelectorAll(selector), (n) => {
-                  const r = n.getBoundingClientRect();
-                  return {
-                    top: r.top - top,
-                    bottom: r.bottom - top,
-                    whole: r.height > 0 && r.top >= top && r.bottom <= bottom,
-                    partial: r.top < bottom && r.bottom > bottom,
-                  };
-                });
-              const required = rows(
-                open ? '.fx-toggle,.fx-colors button' : '.fx-toggle,[data-chips^="sort"] .chip-row',
-              );
-              return {
-                height: el.clientHeight,
-                required,
-                cut: rows('app-filter-chips button,[role=radiogroup]').filter((r) => r.partial),
-              };
-            }, open);
-            const id = where + ' tall=' + tall + ' open=' + open;
-            await capture(page, 'build-rows-' + id);
-            expect.soft(measured.height, id).toBeGreaterThanOrEqual(250);
-            expect(measured.required, id).toHaveLength(open ? 8 : 3);
-            expect
-              .soft(
-                measured.required.filter((r) => !r.whole),
-                id,
-              )
-              .toEqual([]);
-            if (open) expect.soft(measured.cut, id).toEqual([]);
+          const id = where + (tall ? '-long' : '-normal');
+          await settleLayout(page);
+          await noHorizontalScroll(page, id);
+          await capture(page, 'build-closed-' + id);
+          expect(
+            await page.locator('.build-head').evaluate((el) => el.scrollHeight - el.clientHeight),
+            id,
+          ).toBeLessThanOrEqual(1);
+          await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+          const rest = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+          await toggle.click();
+          await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+          await settleLayout(page);
+          if (info.project.use.forcedColors !== 'active')
+            expect(await toggle.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+              rest,
+            );
+          await expect(sheet.locator('.fx-colors button')).toHaveCount(7);
+          await expect(sheet.locator('[data-chips^="sort"] .chip-row')).toHaveCount(2);
+          await capture(page, 'build-filters-' + id);
+          await noHorizontalScroll(page, id);
+          const close = sheet.getByRole('button', { name: 'Close', exact: true });
+          const top = (await close.boundingBox())!.y;
+          for (const button of [
+            sheet.locator('.fx-colors button').first(),
+            sheet.locator('[data-chips="sort-dir"] button').last(),
+          ]) {
+            await button.scrollIntoViewIfNeeded();
+            await button.click({ trial: true });
+            await expect(button).toBeInViewport({ ratio: 1 });
+            await expect(close).toBeInViewport({ ratio: 1 });
           }
+          expect(Math.abs((await close.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+          await capture(page, 'build-sort-' + id);
+          await close.click();
+          await expect(toggle).toBeFocused();
         },
       });
     },
@@ -663,24 +562,41 @@ for (const host of ['shared', 'deck', 'build', 'home', 'binder']) {
         'app-filter-facets:visible',
     );
     const toggle = facets.locator('.fx-toggle');
-    await toggle.press('Enter');
-    await settleLayout(page);
-    if (host === 'shared') {
-      await toggle.press('Tab');
-      await page.keyboard.press('Shift+Tab');
-    }
-    await expect(toggle).toBeFocused();
-    await capture(page, host + '-facet-focus-375');
-    expect.soft(await toggle.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe('none');
-    await expect(toggle.locator('.fx-toggle-pill')).toHaveCSS('outline-width', '2px');
-    await expect(toggle.locator('.fx-toggle-pill')).toHaveCSS('outline-style', 'solid');
-    if (info.project.use.forcedColors === 'active') {
-      const ink = await page.locator('body').evaluate((n) => getComputedStyle(n).color);
-      expect
-        .soft(
-          await toggle.locator('.fx-toggle-pill').evaluate((n) => getComputedStyle(n).outlineColor),
-        )
-        .toBe(ink);
+    if (host === 'build') {
+      const filters = page.locator('.build-head .filters');
+      await filters.press('Enter');
+      await settleLayout(page);
+      const close = page
+        .getByRole('dialog', { name: 'Filters' })
+        .getByRole('button', { name: 'Close', exact: true });
+      await expect(close).toBeFocused();
+      await capture(page, 'build-facet-focus-375');
+      await expect(close).toHaveCSS('outline-style', 'solid');
+      await page.keyboard.press('Escape');
+      await expect(filters).toBeFocused();
+      await filters.press('Enter');
+    } else {
+      await toggle.press('Enter');
+      await settleLayout(page);
+      if (host === 'shared') {
+        await toggle.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+      }
+      await expect(toggle).toBeFocused();
+      await capture(page, host + '-facet-focus-375');
+      expect.soft(await toggle.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe('none');
+      await expect(toggle.locator('.fx-toggle-pill')).toHaveCSS('outline-width', '2px');
+      await expect(toggle.locator('.fx-toggle-pill')).toHaveCSS('outline-style', 'solid');
+      if (info.project.use.forcedColors === 'active') {
+        const ink = await page.locator('body').evaluate((n) => getComputedStyle(n).color);
+        expect
+          .soft(
+            await toggle
+              .locator('.fx-toggle-pill')
+              .evaluate((n) => getComputedStyle(n).outlineColor),
+          )
+          .toBe(ink);
+      }
     }
     const cmc = facets.locator('.fx-cmc');
     await expect(cmc.locator('button')).toHaveCount(8);
