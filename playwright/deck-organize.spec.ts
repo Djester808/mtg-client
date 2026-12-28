@@ -11,6 +11,7 @@ import {
   settle,
   sweep,
   test,
+  textScale,
   tokenDump,
 } from './support/kit';
 import type { Page } from '@playwright/test';
@@ -197,6 +198,110 @@ for (const count of [0, 12, 1234]) {
     });
   });
 }
+
+test('empty decks offer AI as a text link with a full target', async ({ page, context }, info) => {
+  await list(page, 0, 0);
+  await fonts(page, 'dejavu');
+  await openRoute(page, context, { ...route, ready: '.empty-state' });
+  const link = page.getByRole('link', { name: 'Or build one with AI' });
+  await expect(link).toHaveAttribute('href', '/deck/build');
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await link.scrollIntoViewIfNeeded();
+    await page.locator('.empty-state .create-btn').focus();
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS('outline-style', 'solid');
+    await settle(page);
+    await page.keyboard.press('Shift+Tab');
+    await page.locator('.empty-state .create-btn').blur();
+    await settle(page);
+    await capture(page, 'empty-actions-' + scale);
+    const style = await link.evaluate((n) => {
+      const s = getComputedStyle(n);
+      return [s.textDecorationLine, s.borderTopWidth, s.backgroundColor];
+    });
+    if (info.project.use.forcedColors !== 'active') {
+      expect.soft(style).toEqual(['underline', '0px', 'rgba(0, 0, 0, 0)']);
+      const { inks, unread } = await readInk(page, '.empty-state a');
+      expect(inks.length).toBeGreaterThan(0);
+      expect([...unread, ...faintInks(inks)]).toEqual([]);
+    }
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(
+      ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width),
+    );
+    await noHorizontalScroll(page, 'empty actions');
+  }
+});
+
+test('My order menu hints at scrolling and reaches Delete by touch and keyboard', async ({
+  page,
+  context,
+}, info) => {
+  await list(page, 12, 3);
+  await fonts(page, 'dejavu');
+  await page.addInitScript(() => localStorage.setItem('deck-sort', 'manual'));
+  await openRoute(page, context, route);
+  const button = page.locator('[data-deck-id=d1] .menu-btn');
+  const menu = page.locator('.tile-menu');
+  const last = menu.getByRole('menuitem', { name: 'Delete' });
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await button.evaluate((n) => n.scrollIntoView({ block: 'center' }));
+    await settle(page);
+    await button.click();
+    await settle(page);
+    await expect(menu.getByRole('menuitem')).toHaveCount(8);
+    await capture(page, 'menu-' + scale);
+    const { over, cut } = await menu.evaluate((n) => {
+      const edge = n.getBoundingClientRect().top + n.clientTop + n.clientHeight;
+      const boxes = Array.from(n.querySelectorAll('.menu-item'), (row) =>
+        row.getBoundingClientRect(),
+      );
+      const row = boxes.find((r) => r.top < edge && r.bottom > edge);
+      return {
+        over: n.scrollHeight > n.clientHeight,
+        cut: row ? Math.abs(edge - row.top - row.height / 2) : null,
+      };
+    });
+    if (scale === 2 && [375, 667].includes(page.viewportSize()!.width)) expect(over).toBe(true);
+    if (over) expect.soft(cut ?? Infinity, 'distance from row midpoint').toBeLessThanOrEqual(1);
+    await noHorizontalScroll(page, 'menu');
+    await page.keyboard.press('End');
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 0.98 });
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('Delete deck?');
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+    if (!info.project.use.hasTouch) continue;
+    await button.tap();
+    await settle(page);
+    if (over) {
+      const cdp = await context.newCDPSession(page);
+      const box = (await menu.boundingBox())!;
+      const x = box.x + box.width / 2;
+      for (let i = 0; i < 6; i++) {
+        if (await menu.evaluate((n) => n.scrollTop + n.clientHeight >= n.scrollHeight - 1)) break;
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y: box.y + box.height - 8 }],
+        });
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x, y: box.y + 8 }],
+        });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+      await cdp.detach();
+    }
+    await expect(last).toBeInViewport({ ratio: 0.98 });
+    await last.tap();
+    await expect(dialog).toContainText('Delete deck?');
+    await page.keyboard.press('Escape');
+  }
+});
 
 test('the search field and the folder choices wear the shared looks', async ({
   page,
@@ -647,6 +752,14 @@ test('All limits pointer drops and menu moves to the same folder', async ({
   await tile('d2').hover();
   await expect.soft(tile('d2')).not.toHaveCSS('outline-style', 'dashed', { timeout: 500 });
   await page.mouse.up();
+  const status = page.locator('app-deck-list [role=status]');
+  await expect
+    .soft(status)
+    .toHaveText('Reorder decks within the same folder. Use Move to folder to change folders.', {
+      timeout: 500,
+    });
+  expect.soft((await status.boundingBox())!.width).toBeGreaterThan(1);
+  await expect.soft(status).toBeInViewport();
   expect.soft(bodies).toEqual([]);
   await tile('d2').locator('.menu-btn').click();
   await expect
@@ -657,10 +770,8 @@ test('All limits pointer drops and menu moves to the same folder', async ({
   expect(bodies).toEqual([{ folderId: 'f1', seen: ['d2', 'd3'], deckIds: ['d3', 'd2'] }]);
   await expect(tile('d2').locator('.menu-btn')).toBeFocused();
   const result = 'Atraxa Counters moved to position 2 of 2.';
-  await expect(page.locator('.toast-stack')).toContainText(result);
-  const status = page.locator('app-deck-list [role=status].sr-only');
+  await expect(page.getByText(result, { exact: true })).toHaveCount(1);
   await expect(status).toHaveText(result);
-  await expect(status).toHaveCSS('width', '1px');
 });
 
 test('My order keeps phone facts together and folder names aligned', async ({

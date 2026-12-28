@@ -25,8 +25,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ScannedActionsSubject, Store } from '@ngrx/store';
-import { ofType } from '@ngrx/effects';
+import { Store } from '@ngrx/store';
 import { Observable, Subject, filter, take } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { AppState } from '../../store';
@@ -82,7 +81,6 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
 export class DeckListComponent implements OnInit, OnDestroy {
   readonly offline = inject(OfflineNoticeService).offline;
   readonly list = inject(DeckListService);
-  private readonly actions = inject(ScannedActionsSubject, { optional: true });
   loading$: Observable<boolean>;
 
   /** Decks whose delete is in flight: their tiles are pending and cannot be opened. */
@@ -149,15 +147,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.store.dispatch(DeckActions.loadDecks());
 
     this.list.loadFolders();
-    this.actions
-      ?.pipe(
-        ofType(DeckActions.createDeckSuccess, DeckActions.createDeckFailure),
-        takeUntil(this.destroy$),
-      )
-      .subscribe((result) => {
-        if ('deck' in result) this.list.query.set('');
-        else if (result.error === 'Folder not found') this.list.loadFolders();
-      });
   }
 
   ngOnDestroy(): void {
@@ -210,7 +199,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
-  private restoreFocus(id?: string) {
+  private restoreFocus(id?: string, fallbackIndex?: number) {
     this.loading$
       .pipe(
         filter((loading) => !loading),
@@ -223,7 +212,13 @@ export class DeckListComponent implements OnInit, OnDestroy {
         const tile = id ? host.querySelector('[data-deck-id="' + CSS.escape(id) + '"]') : null;
         if (document.activeElement !== document.body && !tile?.contains(document.activeElement))
           return;
-        const menu = tile?.querySelector<HTMLElement>('.menu-btn:not(:disabled)');
+        let menu = tile?.querySelector<HTMLElement>('.menu-btn:not(:disabled)');
+        if (!menu && fallbackIndex !== undefined) {
+          const buttons = host.querySelectorAll<HTMLElement>('.deck-card .menu-btn:not(:disabled)');
+          menu =
+            buttons[Math.min(fallbackIndex, buttons.length - 1)] ??
+            host.querySelector<HTMLElement>('.folder-trigger');
+        }
         (
           menu ?? host.querySelector<HTMLElement>('.deck-tools input, .empty-state .create-btn')
         )?.focus({ preventScroll: true });
@@ -233,8 +228,14 @@ export class DeckListComponent implements OnInit, OnDestroy {
   /** A response belongs to the dialog step that started it, even if the same step reopens. */
   private finishFolder(stayOpen = false) {
     const version = this.folderVersion;
+    const moving = this.moving;
+    const index = this.list.shown().findIndex((d) => d.id === moving?.id);
     return (retry = false) => {
-      if (version !== this.folderVersion) return;
+      if (version !== this.folderVersion) {
+        // Escape returned focus to a tile the pending move may now remove.
+        if (!retry && moving && !this.folderPage) this.restoreFocus(moving.id, index);
+        return;
+      }
       if (retry || stayOpen) {
         this.list.find.set('');
         this.folderStep('list');
@@ -246,7 +247,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   pickFolder(id: string) {
-    if (this.list.busy()) return;
+    if (this.list.busy() || (this.moving && this.offline())) return;
     if (this.moving) this.list.move(this.moving, id, this.finishFolder());
     else {
       this.list.choose(id);
@@ -578,6 +579,10 @@ export class DeckListComponent implements OnInit, OnDestroy {
       this.endDrag();
       if (deck && target)
         this.list.reorder(deck, rows.indexOf(target), () => this.restoreFocus(deck.id));
+      else if (deck && tile && tile.dataset['deckId'] !== deck.id)
+        this.list.message.set(
+          'Reorder decks within the same folder. Use Move to folder to change folders.',
+        );
     } else if (this.dragOverDeckId !== targetId) {
       this.dragOverDeckId = targetId;
       this.cdr.markForCheck();

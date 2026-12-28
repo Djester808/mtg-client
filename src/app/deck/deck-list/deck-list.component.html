@@ -41,6 +41,11 @@
     </div>
   </header>
 
+  <div role="status" class="deck-status">{{ list.message() }}</div>
+  @if (!folderPage && list.error()) {
+    <div role="alert" class="deck-status folder-error">{{ list.error() }}</div>
+  }
+
   <!-- Content -->
   <div class="list-content">
     <div
@@ -105,7 +110,6 @@
     <button *ngIf="list.failed()" class="import-btn" (click)="list.loadFolders()">
       Retry loading folders
     </button>
-    <div role="status" class="sr-only">{{ list.message() }}</div>
     <!-- Did not load: not the same as having none, so it must not say "No decks yet" (#447).
          A retry keeps the panel up, busy, until the load settles. -->
     <app-load-error
@@ -132,7 +136,7 @@
             + New Deck
           </button>
           <a
-            class="import-btn"
+            class="build-link"
             role="link"
             appNeedsConnection
             [routerLink]="offline() ? null : '/deck/build'"
@@ -348,7 +352,9 @@
           <div class="folder-options">
             <button
               (click)="pickFolder('')"
-              [attr.aria-disabled]="list.busy() || null"
+              appNeedsConnection
+              [keepOnOffline]="!moving"
+              [offButFocusable]="list.busy()"
               [attr.aria-current]="!(moving ? moving.folderId : list.folder())"
             >
               {{ moving ? 'No folder' : 'All' }}
@@ -356,7 +362,9 @@
             @for (f of list.results(); track f.id) {
               <button
                 (click)="pickFolder(f.id)"
-                [attr.aria-disabled]="list.busy() || null"
+                appNeedsConnection
+                [keepOnOffline]="!moving"
+                [offButFocusable]="list.busy()"
                 [attr.aria-current]="(moving ? moving.folderId : list.folder()) === f.id"
               >
                 {{ f.name }}

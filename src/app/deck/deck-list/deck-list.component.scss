@@ -212,6 +212,32 @@
 .loading-state {
   @include loading-state;
 }
+.deck-status {
+  @include ctl-label;
+  padding-inline: 16px;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: 25%;
+  &:not(:empty) {
+    padding-top: 8px;
+  }
+}
+.build-link {
+  @include ctl-label;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  @include can-hover {
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
 .empty-state {
   @include empty-state(var(--accent));
   padding: 32px 0;

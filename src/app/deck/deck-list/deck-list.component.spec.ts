@@ -13,6 +13,7 @@ import { provideStore } from '@ngrx/store';
 import { deckReducer } from '../../store/deck/deck.reducer';
 import { DeckEffects } from '../../store/deck/deck.effects';
 import { firstValueFrom, NEVER, of, throwError } from 'rxjs';
+import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { settleLayout } from '../../testing/layout-settle';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
@@ -903,6 +904,26 @@ describe('DeckListComponent — offline', () => {
     expect(el.textContent).not.toContain('Loading decks…');
   });
 
+  for (const kind of ['mouse', 'touch'] as const) {
+    it('keeps the AI route a text link beside New Deck for ' + kind, async () => {
+      const { fixture } = await setup();
+      const frame = await styledFrame(1280, 800);
+      try {
+        frame.doc.body.innerHTML = fixture.nativeElement.outerHTML;
+        setPointer(frame, kind);
+        const link = frame.doc.querySelector<HTMLAnchorElement>('.empty-state a')!;
+        const style = frame.win.getComputedStyle(link);
+        expect(link.getAttribute('href')).toBe('/deck/build');
+        expect(link.textContent?.trim()).toBe('Or build one with AI');
+        expect(style.textDecorationLine).toBe('underline');
+        expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+        expect(style.borderTopWidth).toBe('0px');
+        expect(link.offsetHeight).toBe(kind === 'touch' ? 44 : 36);
+      } finally {
+        frame.frame.remove();
+      }
+    });
+  }
   it('still says "No decks yet" when the list loaded and is empty', async () => {
     const { fixture } = await setup();
 
@@ -1229,6 +1250,193 @@ describe('Deck list organisation', () => {
   }
   const body = { deckIds: ['c', 'b'], seen: ['b', 'c'], folderId: 'f' };
   const detail = { ...decks[0], tags: [], notes: null, cards: [], updatedAt: '2026-12-01' };
+  const readFolders = { method: 'GET', url: '/api/decks/folders' };
+  it('keeps a new folder and its deck when the opening read is late', async () => {
+    const t = await loaded();
+    const old = t.http.expectOne(readFolders);
+    t.click('.menu-btn');
+    t.click('[data-id=folder]');
+    t.click('.new-folder');
+    t.type('New', '#folder-name');
+    t.click('.folder-dialog .submit-btn');
+    const add = t.http.expectOne({ method: 'POST', url: readFolders.url });
+    expect(add.request.body).toEqual({ name: 'New' });
+    const folder = { id: 'new', name: 'New' };
+    add.flush(folder, { status: 201, statusText: 'Created' });
+    expect(old.cancelled).toBeTrue();
+    const move = t.http.expectOne({ method: 'PUT', url: '/api/decks/a' });
+    expect(move.request.body).toEqual({ folderId: folder.id });
+    move.flush({ ...detail, ...mixed[0], folderId: folder.id });
+    if (!old.cancelled) old.flush(folders);
+    expect(t.component.list.folders()).toContain(folder);
+    t.http.expectOne(readFolders).flush([...folders, folder]);
+    t.draw();
+    expect(t.component.list.folders()).toEqual([...folders, folder]);
+    t.http.verify();
+  });
+  it('only accepts the latest folder retry, even if the older one fails last', async () => {
+    const t = await live(mixed, 'f');
+    const retry = () => {
+      t.component.list.loadFolders();
+      return t.http.expectOne(readFolders);
+    };
+    const old = retry();
+    retry().flush([folders[0]]);
+    expect(old.cancelled).toBeTrue();
+    if (!old.cancelled) old.flush(null, { status: 503, statusText: 'Unavailable' });
+    t.draw();
+    expect(t.component.list.failed()).toBeFalse();
+    expect(t.ids()).toBe('bc');
+    t.http.verify();
+  });
+  for (const action of ['rename', 'delete', 'order']) {
+    it('replaces a pending folder read on successful ' + action, async () => {
+      const t = await loaded('manual', 'f');
+      t.load();
+      t.click('.folder-trigger');
+      t.component.list.loadFolders();
+      const old = t.http.expectOne(readFolders);
+      if (action === 'order') {
+        t.click('.folder-down');
+        t.http.expectOne({ method: 'PUT', url: '/api/decks/folders/order' }).flush(null);
+      } else {
+        t.click('.folder-' + action);
+        if (action === 'rename') t.type('Other', '#folder-name');
+        t.click('.folder-dialog .submit-btn');
+        t.http
+          .expectOne({
+            method: action === 'rename' ? 'PUT' : 'DELETE',
+            url: '/api/decks/folders/f',
+          })
+          .flush(action === 'rename' ? { id: 'f', name: 'Other' } : null);
+      }
+      expect(old.cancelled).toBeTrue();
+      const latest = [...t.component.list.folders(), { id: 'g', name: 'Extra' }];
+      t.http.expectOne(readFolders).flush(latest);
+      expect(t.component.list.folders()).toEqual(latest);
+      t.http.verify();
+    });
+  }
+  for (const action of ['rename', 'format', 'cover']) {
+    it('updates My order after ' + action + ' without displacing saved positions', async () => {
+      // The first two are unranked. There is no rank field on the wire.
+      const ranked = { ...decks[0], id: 'r', updatedAt: '2026-01-01' };
+      const t = await live([mixed[0], decks[2], decks[0], ranked], 'f');
+      expect(t.ids()).toBe('cbr');
+      const deck = decks[0];
+      let patch;
+      if (action === 'rename') {
+        t.pick('b', action);
+        t.component.renameDraft = 'Edited';
+        t.component.commitRename(deck);
+        patch = { name: 'Edited' };
+      } else if (action === 'format') {
+        t.pick('b', action);
+        t.component.formatDraft = null;
+        t.component.submitFormat();
+        patch = { format: null };
+      } else {
+        t.component.onCoverSelected(deck, 'art.jpg');
+        patch = { coverUri: 'art.jpg' };
+      }
+      const update = t.http.expectOne({ method: 'PUT', url: '/api/decks/b' });
+      expect(update.request.body).toEqual(patch);
+      update.flush({ ...detail, ...patch });
+      t.draw();
+      const fresh = t.http.match({ method: 'GET', url: '/api/decks' });
+      expect(fresh.length).toBe(1);
+      fresh[0]?.flush([
+        mixed[0],
+        { ...deck, ...patch, updatedAt: detail.updatedAt },
+        decks[2],
+        ranked,
+      ]);
+      t.draw();
+      expect(t.ids()).toBe('bcr');
+      t.component.list.choose('');
+      t.draw();
+      expect(t.ids()).toBe('abcr');
+      t.http.verify();
+    });
+  }
+  for (const remaining of [0, 1]) {
+    it('recovers focus after closing Move early with ' + remaining + ' decks left', async () => {
+      const t = await live(mixed.slice(0, 2 + remaining), 'f');
+      t.pick('b', 'folder');
+      t.click('.folder-options button:last-child');
+      const move = t.http.expectOne({ method: 'PUT', url: '/api/decks/b' });
+      expect(move.request.body).toEqual({ folderId: 'e' });
+      t.click('.folder-dialog .modal-close-btn');
+      expect(document.activeElement).toBe(t.el.querySelector('.menu-btn'));
+      move.flush({ ...detail, folderId: 'e' });
+      t.get().flush([mixed[0], ...mixed.slice(2, 2 + remaining), { ...decks[0], folderId: 'e' }]);
+      t.draw();
+      expect(t.ids()).toBe(remaining ? 'c' : '');
+      expect(document.activeElement).toBe(
+        t.el.querySelector(remaining ? '[data-deck-id=c] .menu-btn' : '.folder-trigger'),
+      );
+    });
+  }
+  it('turns off all move destinations offline but keeps local folder filtering', async () => {
+    const t = await live(mixed);
+    t.pick('b', 'folder');
+    const toasts = TestBed.inject(ToastService);
+    toasts.setStatus('Offline');
+    t.draw();
+    const choices = () =>
+      Array.from(t.el.querySelectorAll<HTMLButtonElement>('.folder-options button'));
+    expect(choices().length).toBe(3);
+    for (const button of choices()) {
+      expect(button.disabled).toBeTrue();
+      expect(button.title).toBe(NEEDS_CONNECTION);
+      button.click();
+    }
+    t.http.expectNone('/api/decks/b');
+    toasts.setStatus(null);
+    t.draw();
+    expect(choices().map((b) => b.disabled)).toEqual([false, false, false]);
+    t.click('.folder-dialog .modal-close-btn');
+    toasts.setStatus('Offline');
+    t.click('.folder-trigger');
+    expect(choices().map((b) => b.disabled)).toEqual([false, false, false]);
+    t.click('.folder-options button:nth-child(2)');
+    expect(t.ids()).toBe('bc');
+  });
+  it('explains a cross-folder drop without saving or reporting a drop on itself', async () => {
+    const t = await live(mixed);
+    const handle = t.el.querySelector<HTMLElement>('.drag-handle')!;
+    spyOn(handle, 'setPointerCapture');
+    spyOn(handle, 'hasPointerCapture').and.returnValue(true);
+    const hit = spyOn(document, 'elementFromPoint');
+    const drop = (id: string) => {
+      hit.and.returnValue(t.el.querySelector('[data-deck-id=' + id + ']'));
+      for (const type of ['pointerdown', 'pointerup'])
+        handle.dispatchEvent(new PointerEvent(type, { isPrimary: true, button: 0 }));
+      t.draw();
+    };
+    const status = t.el.querySelector<HTMLElement>('[role=status]')!;
+    drop('b');
+    expect(status.textContent).toBe('');
+    drop('a');
+    expect(status.textContent).toBe(
+      'Reorder decks within the same folder. Use Move to folder to change folders.',
+    );
+    expect(status.offsetWidth).toBeGreaterThan(1);
+    expect(t.ids()).toBe('abc');
+    // The line speaks about the view it was said in: another folder or sort drops it.
+    const after = (act: () => void) => {
+      act();
+      t.draw();
+      return status.textContent;
+    };
+    expect(after(() => t.component.list.choose(''))).not.toBe('');
+    expect(after(() => t.component.list.choose('f'))).toBe('');
+    t.component.list.message.set('Saved.');
+    t.component.list.error.set('Failed.');
+    expect(after(() => t.component.list.sortBy('name'))).toBe('');
+    expect(t.el.querySelector('.folder-error')).toBeNull();
+    t.http.verify();
+  });
   it('All keeps the unfiled slot and offers only moves in this folder', async () => {
     const t = await live(mixed);
     expect(t.el.querySelector('[data-deck-id=a] .drag-handle')).toBeNull();
@@ -1237,12 +1445,10 @@ describe('Deck list organisation', () => {
     t.click('[data-id=down]');
     expect(t.order()).toEqual(body);
     expect(t.ids()).toBe('acb');
-    expect(t.el.querySelector('[role=status].sr-only')?.textContent).toBe(
+    expect(t.el.querySelector('[role=status]')?.textContent).toBe(
       'Zombies moved to position 2 of 2.',
     );
-    expect(await t.toast()).toContain(
-      jasmine.objectContaining({ kind: 'success', message: 'Zombies moved to position 2 of 2.' }),
-    );
+    expect(await t.toast()).toEqual([]);
   });
   for (const action of ['rename', 'format', 'cover', 'create', 'delete']) {
     it('discards an older duplicate read when ' + action + ' succeeds', async () => {
@@ -1477,6 +1683,7 @@ describe('Deck list organisation', () => {
     move.flush({ detail: 'Move failed' }, { status: 400, statusText: 'Bad Request' });
     t.draw();
     expect(t.el.querySelector('.folder-options')?.textContent).toContain('New');
+    expect(await t.toast()).toEqual([]);
     expect(t.el.querySelector('.folder-error')?.textContent).toContain('Move failed');
     expect(document.activeElement).toBe(t.el.querySelector('.folder-dialog .modal-close-btn'));
     t.click('.folder-options button:last-child');

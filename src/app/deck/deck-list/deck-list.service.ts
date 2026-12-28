@@ -1,7 +1,8 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Store } from '@ngrx/store';
-import { Observable, switchMap, of } from 'rxjs';
+import { ScannedActionsSubject, Store } from '@ngrx/store';
+import { ofType } from '@ngrx/effects';
+import { Observable, Subscription, switchMap, of } from 'rxjs';
 import { DeckApiService, DeckDto, DeckFolder } from '../../services/deck-api.service';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
@@ -113,9 +114,36 @@ export class DeckListService {
     this.folders().filter((f) => f.name.toLowerCase().includes(this.find().trim().toLowerCase())),
   );
 
+  private folderRead?: Subscription;
+
+  constructor() {
+    const actions = inject(ScannedActionsSubject, { optional: true });
+    // Only the server knows where the unranked decks sorted by updatedAt end
+    // and saved positions begin. DeckEffects already restarts an active read.
+    actions?.pipe(ofType(DeckActions.updateDeckMetaSuccess), takeUntilDestroyed()).subscribe(() => {
+      if (!this.loading()) this.store.dispatch(DeckActions.loadDecks());
+    });
+    actions
+      ?.pipe(
+        ofType(DeckActions.createDeckSuccess, DeckActions.createDeckFailure),
+        takeUntilDestroyed(),
+      )
+      .subscribe((result) => {
+        if ('deck' in result) this.query.set('');
+        else if (result.error === 'Folder not found') this.loadFolders();
+      });
+  }
+
+  // A write supersedes any older snapshot, even if a following deck move fails.
+  private foldersChanged(folders: DeckFolder[]) {
+    this.folders.set(folders);
+    if (this.folderRead && !this.folderRead.closed) this.loadFolders();
+  }
+
   loadFolders() {
+    this.folderRead?.unsubscribe();
     this.failed.set(false);
-    this.api
+    this.folderRead = this.api
       .deckFolders()
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
@@ -128,12 +156,20 @@ export class DeckListService {
       });
   }
 
+  /** A line about the last write or drop belongs to the view it was said in. */
+  private clearNotice() {
+    this.message.set('');
+    this.error.set('');
+  }
+
   choose(id: string) {
+    if (id !== this.folder()) this.clearNotice();
     this.folder.set(id);
     localStorage.setItem('deck-folder', id);
   }
 
   sortBy(sort: string) {
+    this.clearNotice();
     this.sort.set(sort);
     localStorage.setItem('deck-sort', sort);
   }
@@ -141,11 +177,14 @@ export class DeckListService {
   private write<T>(
     request: Observable<T>,
     done: (value: T) => void,
-    options: { order?: 'deck' | 'folder'; failed?: (missing: boolean) => void } = {},
+    options: {
+      toastError?: boolean;
+      order?: 'deck' | 'folder';
+      failed?: (missing: boolean) => void;
+    } = {},
   ) {
     if (this.busy()) return;
-    this.message.set('');
-    this.error.set('');
+    this.clearNotice();
     this.busy.set(true);
     request.pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: (value) => {
@@ -167,8 +206,8 @@ export class DeckListService {
           : stale
             ? 'Your folders changed. Try again.'
             : message;
-        this.error.set(text);
-        this.toast.error(text);
+        if (options.toastError) this.toast.error(text);
+        else this.error.set(text);
       },
     });
   }
@@ -179,8 +218,10 @@ export class DeckListService {
   }
 
   duplicate(deck: DeckDto) {
-    this.write(this.api.duplicateDeck(deck.id), (copy) =>
-      this.reload('Created ' + copy.name + '.'),
+    this.write(
+      this.api.duplicateDeck(deck.id),
+      (copy) => this.reload('Created ' + copy.name + '.'),
+      { toastError: true },
     );
   }
 
@@ -201,16 +242,15 @@ export class DeckListService {
         const message = deck.name + ' moved to position ' + (to + 1) + ' of ' + items.length + '.';
         this.message.set(message);
         // Cancel an older GET through the load effect's switchMap. Never replay stale summaries.
-        if (this.loading() || this.decks() !== all) this.reload(message);
+        if (this.loading() || this.decks() !== all) this.store.dispatch(DeckActions.loadDecks());
         else {
           let index = 0;
           const decks = all.map((d) => ((d.folderId ?? null) === folder ? next[index++] : d));
           this.store.dispatch(DeckActions.loadDecksSuccess({ decks }));
-          this.toast.show(message, 'success');
         }
         afterMove?.();
       },
-      { order: 'deck', failed: afterMove },
+      { order: 'deck', failed: afterMove, toastError: true },
     );
   }
 
@@ -223,7 +263,7 @@ export class DeckListService {
     this.write(
       this.api.orderFolders(next.map((f) => f.id)),
       () => {
-        this.folders.set(next);
+        this.foldersChanged(next);
         this.reload('Folder order saved.');
       },
       { order: 'folder' },
@@ -242,14 +282,9 @@ export class DeckListService {
     let created = false;
     const save = this.api.saveFolder(name.trim(), id).pipe(
       switchMap((folder) => {
-        if (id)
-          this.folders.update((rows) =>
-            rows.map((f) => (f.id === id ? { id, name: name.trim() } : f)),
-          );
-        else {
-          created = true;
-          this.folders.update((rows) => [...rows, folder]);
-        }
+        created = !id;
+        const rows = this.folders();
+        this.foldersChanged(id ? rows.map((f) => (f.id === id ? folder : f)) : [...rows, folder]);
         return deck ? this.api.updateDeck(deck.id, { folderId: folder.id }) : of(null);
       }),
     );
@@ -273,8 +308,8 @@ export class DeckListService {
     this.write(
       this.api.deleteFolder(id),
       () => {
-        this.folders.update((rows) => rows.filter((f) => f.id !== id));
         this.choose('');
+        this.foldersChanged(this.folders().filter((f) => f.id !== id));
         this.reload('Folder deleted. Your decks are still in All.');
         done(false);
       },

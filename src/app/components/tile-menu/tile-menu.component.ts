@@ -225,12 +225,26 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     // The finishes share two columns. If they don't fit, every stepper goes below its label.
     if (this.stepper && el.scrollWidth > el.clientWidth) el.classList.add('stack-steps');
 
-    const at = placeMenu(anchor, { width, height: el.offsetHeight }, safe, options);
-    el.style.top = `${at.top}px`;
-    el.style.maxHeight = `${at.maxHeight}px`;
+    const height = el.offsetHeight;
+    const at = placeMenu(anchor, { width, height }, safe, options);
+    const limit = height > at.maxHeight ? this.scrollHintHeight(el, at.maxHeight) : at.maxHeight;
+    el.style.top = `${at.bottom === null ? at.top : at.bottom - limit}px`;
+    el.style.maxHeight = `${limit}px`;
     // It grows from the trigger's corner, whichever side of the trigger it opened on.
     const side = this.bar ? 'left' : 'right';
     el.style.transformOrigin = `${at.bottom === null ? 'top' : 'bottom'} ${side}`;
+  }
+
+  /** Leave half a row in sight as a scroll cue. Layout offsets ignore the entry animation. */
+  private scrollHintHeight(menu: HTMLElement, room: number): number {
+    const rows = menu.querySelectorAll<HTMLElement>(':scope > .menu-item, :scope > .menu-row');
+    const borders = menu.offsetHeight - menu.clientHeight;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      const middle = borders + row.offsetTop + row.offsetHeight / 2;
+      if (middle <= room) return middle;
+    }
+    return room;
   }
 
   choose(item: TileMenuItem): void {
