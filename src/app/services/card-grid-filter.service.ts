@@ -142,7 +142,7 @@ function matchesCmc(value: number, cmc: string | null): boolean {
 }
 
 /** Price of the first finish actually present, shared by sorting and grouping. */
-function unitPrice(card: CollectionCardDto): number | null {
+export function unitPrice(card: CollectionCardDto): number | null {
   const prices = card.cardDetails?.prices;
   return (
     (card.quantity > 0

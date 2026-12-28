@@ -1,6 +1,6 @@
 <div
   class="detail-shell"
-  [class.is-building]="swapMode"
+  [class.deck-building]="swapMode"
   (click)="showFormatMenu = false; showCommanderPicker = false"
 >
   <div class="detail-bg">
@@ -394,10 +394,11 @@
 
           <button
             class="add-btn vbar-add-btn"
+            *ngIf="!swapMode"
             appNeedsConnection
             [class.is-active]="showSearchPanel"
             [attr.aria-expanded]="showSearchPanel"
-            (click)="onAddCardsClick()"
+            (click)="toggleSearchPanel()"
           >
             <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
               <span>
@@ -518,13 +519,15 @@
     <!-- Left: card groups -->
     <div
       class="groups-area"
-      [class.is-panel-open]="showSearchPanel"
+      [class.is-panel-open]="showSearchPanel && !swapMode"
       [class.is-list]="viewMode === 'list'"
       [class.is-text]="textStyle"
       [class.is-visual]="viewMode === 'visual'"
       [class.is-free]="viewMode === 'free'"
       [class.is-search-drop]="isSearchDragOver && viewMode !== 'free'"
-      *ngIf="!swapMode && (deck$ | async) as deck"
+      *ngIf="deck$ | async as deck"
+      [attr.inert]="swapMode ? '' : null"
+      [style.visibility]="swapMode ? 'hidden' : null"
       [style.--card-zoom]="zoomLevel"
       (dragover)="onGroupsAreaDragOver($event)"
       (dragleave)="onGroupsAreaDragLeave($event)"
@@ -1684,10 +1687,10 @@
       </ng-container>
     </aside>
 
-    <!-- Search panel (shared component, slides in from right; fills the board in swap mode) -->
+    <!-- The regular Add Cards and commander drawer. Build hosts the same search pipeline. -->
     <app-card-search-panel
       [isOpen]="showSearchPanel"
-      [boardMode]="swapMode"
+      *ngIf="!swapMode"
       [ownedCards]="(deck$ | async)?.cards ?? []"
       [deckCards]="(deck$ | async)?.cards ?? []"
       [isDeckContext]="true"
@@ -1697,34 +1700,19 @@
       (cardAdd)="onPanelCardAdd($event)"
       (cardRemove)="removeSuggestedCard($event)"
       (fitRequested)="onFitRequested($event)"
-      (panelClose)="onSearchPanelClose()"
+      (panelClose)="toggleSearchPanel()"
     ></app-card-search-panel>
 
-    <!-- Swap mode: the deck itself as a compact side list -->
-    <ng-container *ngIf="swapMode && (deck$ | async) as deck">
-      <app-card-side-list
-        [cards]="sideListCards(deck)"
-        emptyText="No cards on this board yet"
-        (rowOpen)="openCard($event)"
-        (rowInc)="increment($event)"
-        (rowDec)="decrement($event)"
-      >
-        <div side-list-header class="side-list-header">
-          <div class="side-list-title-row">
-            <span class="side-list-title">Deck</span>
-            <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
-          </div>
-          <app-board-switch
-            class="swap-board-switch"
-            [boards]="allBoards"
-            [counts]="boardCounts(deck)"
-            [active]="activeBoard"
-            [bumped]="bumpedBoard"
-            (activeChange)="changeBoard($event)"
-          ></app-board-switch>
-        </div>
-      </app-card-side-list>
-    </ng-container>
+    <app-deck-build
+      *ngIf="swapMode && (deck$ | async) as deck"
+      [deck]="deck"
+      [boardCounts]="boardCounts(deck)"
+      [initialBoard]="activeBoard"
+      [owned]="ownedOracleIds"
+      [commander]="commanderCardDetails$ | async"
+      (fit)="onFitRequested($event)"
+      (closed)="toggleSwapMode()"
+    />
 
     <!-- Suggestions panel -->
     <div

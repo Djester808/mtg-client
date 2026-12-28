@@ -59,7 +59,8 @@ const BOARDS: readonly Board[] = [
         (click)="activeChange.emit(board.key)"
       >
         <span class="board-tab-name"
-          >{{ board.short }}<span class="board-tab-suffix">{{ board.suffix }}</span></span
+          >{{ board.short
+          }}<span class="board-tab-suffix">{{ shortNames ? '' : board.suffix }}</span></span
         >&ngsp;<span class="board-tab-count">({{ counts[board.key] }})</span>
       </button>
     </div>
@@ -71,6 +72,7 @@ export class BoardSwitchComponent {
   @Input() set boards(keys: readonly BoardKey[]) {
     this.shown = BOARDS.filter((b) => b.key === 'main' || keys.includes(b.key));
   }
+  @Input() shortNames = false;
   /** Cards on each board, copies counted. */
   @Input({ required: true }) counts!: Readonly<Record<BoardKey, number>>;
   /** The board on show. */

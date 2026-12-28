@@ -23,7 +23,6 @@ import {
   openDialog,
   capture,
   settle,
-  settleLayout,
   sweep,
   noHorizontalScroll,
   ctlHeight,
@@ -529,8 +528,8 @@ test('Group by backdrop leaves the deck controls open', async ({ page, context }
   await expect(group).toBeFocused();
 });
 
-// Seed just the search result and its printing cache. The real panel chooses row or board.
-async function addCards(page: Page, context: BrowserContext, board: boolean) {
+// Seed just the search result and its printing cache.
+async function addCards(page: Page, context: BrowserContext) {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   await sweepFixtures(page, 'deck-violations');
@@ -541,11 +540,6 @@ async function addCards(page: Page, context: BrowserContext, board: boolean) {
     ready: '.vbar-add-btn',
     signedIn: true,
   });
-  if (board) {
-    if (!(await page.locator('.build-toggle').first().isVisible()))
-      await page.locator('.cgf-menu-btn').click();
-    await page.locator('.build-toggle:visible').first().click();
-  }
   const panel = page.locator('app-card-search-panel.is-open');
   if (!(await panel.isVisible())) await page.locator('.vbar-add-btn').click();
   await panel.evaluate(
@@ -574,58 +568,6 @@ async function addCards(page: Page, context: BrowserContext, board: boolean) {
   );
   await settle(page);
   return panel;
-}
-
-for (const via of ['keyboard', 'mouse']) {
-  test(
-    'board keeps the printing strip visible with list focus by ' + via,
-    async ({ page, context }, info) => {
-      test.skip(!!info.project.use.hasTouch && via === 'mouse');
-      await resize(page, { width: 1280, height: 800 });
-      const panel = await addCards(page, context, true);
-      const strip = panel.locator('.result-tile .card-bottom');
-      const btn = strip.locator('.asm-btn');
-      await panel.locator('.result-tile').scrollIntoViewIfNeeded();
-      if (via === 'mouse') await panel.locator('.result-tile').hover();
-      else {
-        await panel.locator('.result-tile .card-open').press('Tab');
-        await expect(btn).toBeFocused();
-      }
-      await settleLayout(page);
-      await btn.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await settleLayout(page);
-      await expect(btn).toBeInViewport({ ratio: 1 });
-      if (via === 'mouse') {
-        await btn.click();
-        await page.mouse.move(1, 1);
-      } else await page.keyboard.press('Enter');
-      const menu = page.locator('.asm-menu:not([data-leaving])');
-      await expect(menu).toBeVisible();
-      const option = menu.getByRole('option').first();
-      await option.evaluate((el) => el.focus({ preventScroll: true }));
-      await expect(option).toBeFocused();
-      await settle(page);
-      await capture(page, 'strip-' + via);
-      await expect(btn).toHaveAttribute('aria-expanded', 'true');
-      expect(await strip.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
-      await expect(strip).toHaveCSS('pointer-events', 'auto');
-      await expect(btn).toBeInViewport({ ratio: 1 });
-      expect(
-        await btn.evaluate((el) => {
-          const box = el.getBoundingClientRect(),
-            tile = el.closest('.result-tile')!.getBoundingClientRect();
-          return (
-            box.top >= tile.top &&
-            box.bottom <= tile.bottom &&
-            el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
-          );
-        }),
-      ).toBe(true);
-      await page.keyboard.press('Escape');
-      await expect(menu).toHaveCount(0);
-      await expect(btn).toBeFocused();
-    },
-  );
 }
 
 async function expectLevel(controls: Locator, count: number, where: string) {
@@ -665,7 +607,7 @@ test('printing codes and numbers each stay intact in Add Cards rows', async ({
   context,
 }, info) => {
   test.skip(!['desktop-1280', 'se-375', 'forced-colors'].includes(info.project.name));
-  const panel = await addCards(page, context, false);
+  const panel = await addCards(page, context);
   const button = panel.locator('.result-row .asm-btn');
   await expect(button).toHaveText('SLD #589');
   await sweep(page, {

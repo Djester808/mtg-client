@@ -18,9 +18,12 @@
   (blur)="!open && touched()"
 >
   <app-set-icon *ngIf="selected?.iconCode as code" [setCode]="code" [setName]="selected?.title" />
-  <span class="asm-label" [class.is-placeholder]="!selected && !customFind">{{
-    selected?.buttonLabel ?? selected?.label ?? placeholder
-  }}</span>
+  <span class="asm-label" [class.is-placeholder]="!selected && !customFind"
+    ><ng-container *ngIf="selected?.buttonPrefix as prefix"
+      ><span class="asm-prefix">{{ prefix }}</span
+      >&ngsp;</ng-container
+    >{{ selected?.buttonLabel ?? selected?.label ?? placeholder }}</span
+  >
   <i class="bi bi-chevron-down asm-chev" [class.is-open]="open" aria-hidden="true"></i>
 </button>
 <small *ngIf="message" [id]="id + '-note'" [class.invalid]="error">
