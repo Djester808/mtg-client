@@ -512,6 +512,35 @@ test('a cover search failure retries the same query before showing no results', 
   await checkError(page, '.cp-body', 'cover-empty');
 });
 
+for (const size of [1, 2] as const) {
+  test(
+    'a cover search retry leaves Try again where it was, text ' + size + 'x (MtgEngine#915)',
+    async ({ page, context }) => {
+      let calls = 0;
+      let release!: () => void;
+      const held = new Promise<void>((done) => (release = done));
+      await page.route('**/api/cards/search*', async (r) => {
+        if (++calls > 1) await held;
+        await r.fulfill({ status: 503, json: {} });
+      });
+      const dialog = await openCovers(page, context);
+      await textScale(page, size);
+      await dialog.getByRole('textbox').fill('elf');
+      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 1000);
+      const button = dialog.locator('app-load-error button');
+      await expect(button).toHaveText('Try again');
+      await button.focus();
+      const before = (await button.boundingBox())!.y;
+      await button.press('Enter');
+      await expect(button).toHaveAttribute('aria-busy', 'true');
+      await capture(page, 'cover-busy-' + page.viewportSize()!.width + '-' + size + 'x');
+      expect((await button.boundingBox())!.y).toBe(before);
+      await expect(dialog.getByRole('status')).toHaveText('Searching…');
+      release();
+    },
+  );
+}
+
 test('a deleted deck leads back to the deck list', async ({ page, context }) => {
   await routeFixtures(page);
   const id = 'd0000000-0000-4000-8000-000000000101';

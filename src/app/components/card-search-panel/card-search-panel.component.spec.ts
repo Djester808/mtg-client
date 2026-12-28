@@ -428,6 +428,8 @@ describe('CardSearchPanelComponent — pagination', () => {
   beforeEach(async () => {
     const spies = makeSpies();
     gameApi = spies.gameApi;
+    // A collection's panel listens to the store for the answers to its adds.
+    TestBed.configureTestingModule({ providers: [provideMockStore()] });
     await buildModule(gameApi, spies.printings);
     fixture = TestBed.createComponent(CardSearchPanelComponent);
     component = fixture.componentInstance;
@@ -486,6 +488,72 @@ describe('CardSearchPanelComponent — pagination', () => {
       gameApi.searchCards.calls.first().args,
     );
     expect(component.results).toEqual([fresh]);
+  }));
+
+  it('asks for nothing after a close with a filter on and words typed, and searches once when reopened (MtgEngine#915)', fakeAsync(() => {
+    const printings = TestBed.inject(PrintingsService) as unknown as PrintingsStub;
+    component.collectionId = 'col-1';
+    component.isOpen = true;
+    component.toggleColor('R');
+    initComponent(fixture);
+    gameApi.searchCards.and.returnValue(of(makeCards(2)));
+    component.searchText.setValue('bolt');
+    tick(350);
+    TestBed.inject(HttpTestingController)
+      .match(() => true)
+      .forEach((r) => r.flush([]));
+    gameApi.searchCards.calls.reset();
+    gameApi.getSets.calls.reset();
+    printings.fetch.calls.reset();
+
+    component.isOpen = false;
+    tick(350);
+    expect(gameApi.searchCards).not.toHaveBeenCalled();
+    expect(gameApi.getSets).not.toHaveBeenCalled();
+    expect(printings.fetch).not.toHaveBeenCalled();
+    TestBed.inject(HttpTestingController).expectNone(() => true);
+
+    component.isOpen = true;
+    component.searchText.setValue('bolt');
+    tick(350);
+    expect(gameApi.searchCards.calls.count()).toBe(1);
+    expect(component.results.length).toBe(2);
+    flush();
+  }));
+
+  it('still searches for a commander filter set just before a closed panel opens (MtgEngine#915)', fakeAsync(() => {
+    component.isOpen = false;
+    initComponent(fixture);
+    component.commanderFilter = true;
+    tick(350);
+    expect(gameApi.searchCards.calls.count()).withContext('never opened').toBe(1);
+    component.isOpen = true;
+    component.isOpen = false;
+    component.commanderFilter = false;
+    tick(350);
+    gameApi.searchCards.calls.reset();
+
+    component.commanderFilter = true;
+    tick(300);
+    component.isOpen = true;
+    tick(50);
+    expect(gameApi.searchCards.calls.count()).withContext('reopened').toBe(1);
+    expect(gameApi.searchCards.calls.mostRecent().args[0]).toContain('t:legendary');
+  }));
+
+  it('Clear does not search the words it just emptied (MtgEngine#915)', fakeAsync(() => {
+    component.isOpen = true;
+    initComponent(fixture);
+    component.toggleColor('R');
+    component.searchText.setValue('bolt');
+    tick(350);
+    gameApi.searchCards.calls.reset();
+
+    component.clearFilters();
+    tick(350);
+
+    expect(gameApi.searchCards).not.toHaveBeenCalled();
+    expect(component.searched).toBeFalse();
   }));
 
   it('cancels an old page when the query changes', fakeAsync(() => {

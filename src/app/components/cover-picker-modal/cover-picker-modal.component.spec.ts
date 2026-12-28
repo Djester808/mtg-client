@@ -210,6 +210,9 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
     expect(document.activeElement).toBe(button);
     expect(button.getAttribute('aria-busy')).toBe('true');
     expect(status.textContent!.trim()).toBe('Searching…');
+    // Spoken only: drawn above the error row it pushed Try again down.
+    expect(status.querySelector('.cp-loading')).toBeNull();
+    expect(status.querySelector('.sr-only')?.textContent).toBe('Searching…');
     expect(ctx.gameApi.searchCards.calls.allArgs().slice(1)).toEqual([
       ['name:"forest"', 40],
       ['name:"forest"', 40],

@@ -390,5 +390,53 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       await recover(page, 'suggestions', calls, "Cards didn't load", '.sugg-more-list');
       await expect(page.locator('.sugg-more-status')).toHaveText('No cards match those filters.');
     });
+
+    test('next cards in Build ' + variant, async ({ page, context }) => {
+      const rows = Array.from({ length: 20 }, (_, i) => ({
+        ...signetCard(),
+        cardId: 'card-' + i,
+        oracleId: 'card-' + i,
+      }));
+      await page.route('**/api/cards/search*', (r) =>
+        new URL(r.request().url()).searchParams.get('offset') === '0'
+          ? r.fulfill({ json: rows })
+          : r.fulfill({ status: 503, json: {} }),
+      );
+      await openRoute(page, context, {
+        id: 'deck',
+        path: '/deck/' + deck.id,
+        ready: '.tool-btn--suggest',
+        signedIn: true,
+      });
+      await scale(page);
+      const build = page.locator('app-card-grid-filters app-build-toggle button');
+      if (!(await build.isVisible())) await page.locator('.cgf-menu-btn').click();
+      await build.click();
+      const panel = page.locator('app-card-search-panel.is-board');
+      await panel.locator('.search-input').fill('signet');
+      await advance(page);
+      await panel.locator('.load-more-btn').click();
+      const error = panel.locator('app-load-error');
+      await expect(error.locator('.empty-title')).toHaveText("More cards didn't load");
+      await error.scrollIntoViewIfNeeded();
+      await capture(page, 'build-next-' + page.viewportSize()!.width + '-' + variant);
+      // Its own full row under the tiles, not a narrow cell beside the last one.
+      const room = await error.evaluate((el) => {
+        const list = el.parentElement!;
+        const box = el.getBoundingClientRect();
+        const style = getComputedStyle(list);
+        const items = list.querySelectorAll('.result-cell, .result-row');
+        return {
+          short:
+            list.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight) -
+            box.width,
+          gap: box.top - items[items.length - 1].getBoundingClientRect().bottom,
+        };
+      });
+      expect(Math.abs(room.short)).toBeLessThanOrEqual(1);
+      expect(room.gap).toBeGreaterThanOrEqual(0);
+    });
   });
 }

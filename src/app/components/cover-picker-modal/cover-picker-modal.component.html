@@ -41,10 +41,12 @@
         </div>
         <div
           class="cp-loading font-display text-[length:calc(11px*var(--text-scale,1))] font-bold tracking-[0.12em] uppercase text-parchment-faint text-center py-10"
-          *ngIf="loading"
+          *ngIf="loading && !searchFailed"
         >
           Searching…
         </div>
+        <!-- A retry is spoken but not drawn: the block above the error row moved Try again. -->
+        <span class="sr-only" *ngIf="loading && searchFailed">Searching…</span>
         <div
           class="font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-faint text-center py-10 italic"
           *ngIf="searched && !loading && !searchFailed && results.length === 0"

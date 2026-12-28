@@ -156,12 +156,12 @@
         <span>Loading decks...</span>
       </div>
 
+      <!-- Decks already loaded can be filtered to nothing whatever the last request did. -->
       <div
         class="posts-empty"
         *ngIf="
-          (loading$ | async) === false &&
-          (failure$ | async) == null &&
-          filteredPosts(allPosts).length === 0
+          filteredPosts(allPosts).length === 0 &&
+          (allPosts.length || ((loading$ | async) === false && (failure$ | async) == null))
         "
       >
         <i class="bi bi-collection"></i>

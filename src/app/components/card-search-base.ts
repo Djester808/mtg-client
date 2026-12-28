@@ -313,7 +313,8 @@ export abstract class CardSearchBase {
     this.matchCase = false;
     this.matchWord = false;
     this.useRegex = false;
-    this.searchText.setValue('', { emitEvent: false });
+    // Emits: the pipelines keep the last words they heard, and would search them again.
+    this.searchText.setValue('');
     this.results = [];
     this.searched = false;
     this.flippedIds.clear();

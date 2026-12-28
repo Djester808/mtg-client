@@ -43,6 +43,19 @@
   max-width: 100%;
   white-space: normal;
   min-height: $tap-min;
+  // As wide as the busy label at rest, so a press cannot wrap the button to a new line and
+  // move it from under the finger. The hidden copy is not part of the button's name.
+  display: inline-grid;
+  place-content: center;
+  text-align: center;
+
+  &::after {
+    content: 'Trying again…';
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+
   transition:
     transform 100ms ease-out,
     border-color 0.2s,

@@ -86,6 +86,20 @@ for (const offset of [0, 50]) {
   });
 }
 
+it('says no deck matches the filters when a refresh fails over cached decks (MtgEngine#915)', async () => {
+  const { component, fixture } = await setup();
+  const store = TestBed.inject(MockStore);
+  const first = forumReducer(undefined, ForumActions.loadPostsSuccess({ posts: [makePost()] }));
+  const forum = forumReducer(first, ForumActions.loadPostsFailure({ error: 'offline', offset: 0 }));
+  store.setState({ ...INITIAL_STATE, forum });
+  component.searchQuery = 'no such deck';
+  component.cdr.markForCheck();
+  fixture.detectChanges();
+  const host: HTMLElement = fixture.nativeElement;
+  expect(host.querySelector('.empty-title')?.textContent).toBe("Decks didn't load");
+  expect(host.textContent).toContain('No decks match your filters.');
+});
+
 // ── manaClass ────────────────────────────────────────────────────────────────
 
 describe('ForumListComponent — manaClass', () => {

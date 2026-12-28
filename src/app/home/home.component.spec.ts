@@ -223,6 +223,20 @@ describe('HomeComponent — search flags', () => {
     expect(component.useRegex).toBeFalse();
   });
 
+  it('Clear does not search the words it just emptied (MtgEngine#915)', fakeAsync(() => {
+    component.toggleColor('R');
+    component.searchText.setValue('bolt');
+    tick(400);
+    searchSpy.calls.reset();
+
+    component.clearFilters();
+    tick(400);
+
+    expect(searchSpy).not.toHaveBeenCalled();
+    expect(component.searched).toBeFalse();
+    expect(component.results).toEqual([]);
+  }));
+
   // ---- clearFilters resets flags ------------------------------
 
   it('clearFilters resets all flags to false', () => {

@@ -41,6 +41,7 @@ import {
   of,
   combineLatestWith,
   tap,
+  filter,
 } from 'rxjs';
 import { CardDto, CollectionCardDto, PrintingDto, SynergyScore } from '../../models/card.models';
 import { CardType } from '../../models/enums';
@@ -280,6 +281,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @Input()
   set isOpen(value: boolean) {
+    // Closed by the reader, not merely not open yet: commander search sets its filter first.
+    this.closedByReader = !value && (this.closedByReader || this._isOpen);
     this._isOpen = value;
     if (!value) this.resetPanel();
   }
@@ -287,6 +290,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return this._isOpen;
   }
   private _isOpen = false;
+  /** Closing empties the field, which must not then search the filters left on. */
+  private closedByReader = false;
 
   @HostBinding('class.is-open') get openClass() {
     return this._isOpen;
@@ -441,6 +446,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
       .pipe(
         debounceTime(350),
+        filter(() => !this.closedByReader),
         map(([text]) => ({
           q: this.buildNonSetQuery(text ?? ''),
           colorMode: this.searchColorMode,
@@ -461,6 +467,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
       .pipe(
         debounceTime(350),
+        filter(() => !this.closedByReader),
         map(([text]) => ({
           query: this.buildQuery(text ?? ''),
           colorMode: this.searchColorMode,
