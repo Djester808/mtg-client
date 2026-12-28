@@ -172,7 +172,9 @@ test('keeps the color modes close to two colors, and one ring in an open list', 
   });
   // A 6 px gap, then the next row's 10 px gap and, on a phone, its label.
   expect.soft(space.above).toBeLessThanOrEqual(8);
-  expect.soft(space.below).toBeLessThanOrEqual((info.project.use.viewport?.width ?? 0) < 640 ? 34 : 16);
+  expect
+    .soft(space.below)
+    .toBeLessThanOrEqual((info.project.use.viewport?.width ?? 0) < 640 ? 34 : 16);
   const set = panel.getByRole('combobox', { name: /^Set:/ });
   await set.focus();
   await page.keyboard.press('ArrowDown');
