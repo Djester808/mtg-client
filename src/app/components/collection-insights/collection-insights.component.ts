@@ -280,7 +280,16 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
   readonly phone = inject(BreakpointsService).isPhone;
   private readonly shortLandscape = inject(BreakpointsService).isShortLandscape;
   readonly expanded = signal(remembered());
-  private readonly cards = signal<ReturnType<typeof tiles>>([]);
+  private readonly charts = signal<InsightChart[]>([]);
+  // Only the presence of a preference changes which charts are paired.
+  private readonly hasTypes = computed(() => this.saved()['types'] !== undefined);
+  private readonly hasPair = computed(() => this.saved()['rarityAndFinish'] !== undefined);
+  private readonly cards = computed(() => {
+    const charts = this.charts().filter(
+      (c) => !c.answered || (c.title === 'Types' ? this.hasTypes() : this.hasPair()),
+    );
+    return tiles(charts, this.copies, (code) => this.catalog?.name(code) ?? code);
+  });
   readonly hasMoney = computed(() => this.cards().some((c) => c.sections[0].money));
   private readonly all = computed(() =>
     this.hidden() ? this.cards().filter((c) => !c.sections[0].money) : this.cards(),
@@ -291,7 +300,9 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
   );
   parts: ReturnType<typeof presentInsights>['parts'] = [];
   empty = true;
-  compact = false;
+  readonly compact = computed(
+    () => this.cards().length + (this.collectionId ? 1 : 0) <= 4 && !!this.parts.length,
+  );
 
   ngOnChanges() {
     // The pending and final counts can wrap differently. Clear removes the strip entirely.
@@ -306,11 +317,7 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
         summary.some((s) => s.points?.length || s.buckets?.length)
       );
     this.parts = model.parts;
-    const cards = this.empty
-      ? []
-      : tiles(model.charts, this.copies, (code) => this.catalog?.name(code) ?? code);
-    this.cards.set(cards);
-    this.compact = !!model.sentence && cards.length + (this.collectionId ? 1 : 0) <= 4;
+    this.charts.set(this.empty ? [] : model.charts);
   }
 
   showValue() {

@@ -529,6 +529,41 @@ describe('CollectionInsightsComponent', () => {
     expect(el().querySelector('.sc-bar-row.chart-selected')?.ariaLabel).toBe('Battle, 9, 45%');
   });
 
+  it('reveals a single finish on a late saved Donut and keeps its menu on Split bar', () => {
+    try {
+      saveAuth('a', 'Alice', true);
+      TestBed.inject(PreferencesApiService).load().subscribe();
+      render([chart('Finish', ['Foil'])], 2);
+      expect(el().querySelector('app-view-menu')).toBeNull();
+      http.expectOne('/api/preferences').flush({ insightViews: { rarityAndFinish: 'donut' } });
+      fixture.detectChanges();
+      expect(el().querySelector('circle')?.getAttribute('stroke-dasharray')).toBe('100 0');
+      const button = trigger();
+      button.click();
+      fixture.detectChanges();
+      options()
+        .find((o) => o.textContent?.trim() === 'Split bar')!
+        .click();
+      fixture.detectChanges();
+      const save = http.expectOne('/api/preferences');
+      expect(save.request.body.insightViews).toEqual({ rarityAndFinish: 'splitBar' });
+      save.flush(save.request.body);
+      expect(trigger()).toBe(button);
+      expect(button.ariaLabel).toBe('Finish view, Split bar');
+      expect(el().querySelector('app-split-bar')).not.toBeNull();
+    } finally {
+      clearAuth();
+    }
+  });
+
+  it('shows a single type only with an explicit Bars choice', () => {
+    render([chart('Types', ['Artifact'])], 2);
+    expect(el().querySelector('app-view-menu')).toBeNull();
+    TestBed.inject(PreferencesApiService).save({ insightViews: { types: 'bars' } });
+    fixture.detectChanges();
+    expect(trigger().ariaLabel).toBe('Types view, Bars');
+  });
+
   it('keeps one type and both whole rings reachable for one card', () => {
     localStorage.setItem(
       'pref.guest.display',

@@ -68,7 +68,8 @@
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
     column-gap: var(--space-2);
-    font-size: min(1em, 8cqi);
+    // Leave room for Multicolor beside a five-digit count and a share such as >99%.
+    font-size: clamp(var(--type-min), 6cqi, 1em);
     min-height: 28px;
     @include upto($bp-phone) {
       min-height: $tap-min;

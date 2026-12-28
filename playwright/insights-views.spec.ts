@@ -187,7 +187,14 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
     await table.click();
     await settleLayout(page);
     await expect(button).toBeFocused();
-    expect(await button.boundingBox()).toEqual(before);
+    const after = (await button.boundingBox())!;
+    if ((await card.getAttribute('data-section')) === 'movers') {
+      // The compact icon gains a label, anchored to the same right edge.
+      expect(after.x + after.width).toBe(before!.x + before!.width);
+      expect(after.y).toBe(before!.y);
+      expect(after.height).toBe(before!.height);
+      await expect(button.getByText('Table', { exact: true })).toBeVisible();
+    } else expect(after).toEqual(before);
     expect
       .soft(
         await button.evaluate((el) => {
@@ -705,6 +712,32 @@ async function capturePanel(page: import('@playwright/test').Page, name: string)
   await settleLayout(page);
 }
 
+test('Multicolor stays on one line at double text size', async ({ page }) => {
+  const buckets = [point('U', 12344), point('M', 1)];
+  await open(page, 12, 12345, 9, undefined, {
+    summary: [{ title: 'Color identity', points: [point('U', 12344), point('UG', 1)], buckets }],
+  });
+  await textScale(page, 2);
+  const label = page.locator(scope + ' .pc-label').filter({ hasText: 'Multicolor' });
+  for (const font of ['app', 'DejaVu Sans']) {
+    if (font !== 'app')
+      await page.addStyleTag({
+        content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
+      });
+    for (const width of [320, 375]) {
+      await resize(page, { width, height: 667 });
+      await settleLayout(page);
+      const lines = await label.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      });
+      expect.soft(lines, font + ' Multicolor lines at ' + width).toBe(1);
+      await noHorizontalScroll(page, font + width);
+    }
+  }
+});
+
 for (const copies of [1, 3, 12345]) {
   test('Icons, Donut and Art for ' + copies + ' cards', async ({ page }, info) => {
     test.setTimeout(120000);
@@ -756,6 +789,18 @@ for (const copies of [1, 3, 12345]) {
         ...sections(12, copies).filter((s) => !summary.some((a) => a.title === s.title)),
       );
     await open(page, 12, copies, 9, undefined, { summary });
+    if (!large) {
+      // Single answers have a menu only after a view was saved.
+      await page.route('**/api/preferences', (route) =>
+        route.request().method() === 'GET'
+          ? route.fulfill({
+              json: { insightViews: { types: 'bars', rarityAndFinish: 'splitBar' } },
+            })
+          : route.fallback(),
+      );
+      await page.reload();
+      await page.getByRole('button', { name: 'Insights', exact: true }).click();
+    }
     await page.addStyleTag({
       content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
     });
@@ -810,7 +855,28 @@ for (const copies of [1, 3, 12345]) {
         '[data-section=types] .sc-bar-row, [data-section=rarityAndFinish] .stack [aria-label], .mover',
       )
       .evaluateAll((es) => es.map((e) => e.ariaLabel));
-    await choose('movers', 'Art');
+    if (copies === 3 && info.project.name === 'se-375') {
+      for (const name of ['Table', 'Art']) {
+        await choose('movers', name);
+        const button = card('movers').locator('app-view-menu button');
+        for (const scale of [1, 2] as const) {
+          await textScale(page, scale);
+          await settleLayout(page);
+          const word = button.getByText(name, { exact: true });
+          expect.soft(await word.isVisible(), name + ' visible at ' + scale).toBe(true);
+          expect(await button.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+        }
+        await textScale(page, 1);
+        await settleLayout(page);
+      }
+      const list = (await card('movers').locator('ol').boundingBox())!;
+      const last = (await art.last().locator('.art').boundingBox())!;
+      expect((await art.last().boundingBox())!.width).toBe(list.width);
+      expect.soft(last.width, 'last picture spans list').toBe(list.width);
+      expect
+        .soft(last.height, 'equal picture heights')
+        .toBe((await art.first().locator('.art').boundingBox())!.height);
+    } else await choose('movers', 'Art');
     await choose('types', 'Icons');
     await choose('rarityAndFinish', 'Donut');
     await page.mouse.move(0, 0);

@@ -110,6 +110,7 @@ describe('Insights presentation', () => {
       'Most valuable',
       'Cards added',
     ]);
+    expect(model.charts.filter((c) => c.answered).map((c) => c.title)).toEqual(['Types', 'Rarity']);
     expect(model.charts[1].points).toEqual([p('4')]);
     expect(model.charts[6].points).toEqual([p('Dec'), p('Jan', 0)]);
   });

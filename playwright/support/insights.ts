@@ -140,7 +140,9 @@ export async function open(
         pageData: {
           ...binder.pageData,
           valuation,
-          insights: options.summary ?? data,
+          insights:
+            options.summary ??
+            (data.length ? data : [{ title: 'Finish', points: [point('Foil', copies)] }]),
         },
       },
     }),

@@ -34,7 +34,7 @@
     </button>
   </div>
 }
-<section class="collection-insights" [class.compact]="compact" aria-label="Collection insights">
+<section class="collection-insights" [class.compact]="compact()" aria-label="Collection insights">
   @if (empty) {
     <p class="summary" role="status">
       {{
@@ -65,8 +65,8 @@
         >
       </article>
     }
-    @for (card of visible(); track card.title; let i = $index) {
-      @if (!compact && card.heading && (i === 0 || visible()[i - 1].heading !== card.heading)) {
+    @for (card of visible(); track card.key; let i = $index) {
+      @if (!compact() && card.heading && (i === 0 || visible()[i - 1].heading !== card.heading)) {
         <h2>{{ card.heading }}</h2>
       }
       <article

@@ -106,6 +106,19 @@ li:only-child {
   .art {
     max-width: 200px;
   }
+  @container (19em <= width < 29em) {
+    li:last-child:nth-child(odd):not(:only-child) {
+      display: block;
+      strong {
+        margin-top: var(--space-2);
+      }
+      .art {
+        max-width: none;
+        // Match a 16:10 picture in one of the two columns, including its width cap.
+        height: min(125px, (100cqi - 12px) / 2 * 10 / 16);
+      }
+    }
+  }
   // A single column of full-width art would stretch the history chart beside it.
   @container (width < 19em) {
     li {

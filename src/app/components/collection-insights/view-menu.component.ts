@@ -40,9 +40,11 @@ import { views, View, sections, sectionKey } from '../../services/chart-views';
         <i aria-hidden="true" class="bi {{ views[current()].icon }}"></i>
         <span>
           @for (option of options(); track option) {
-            <span [style.visibility]="option === current() ? 'visible' : 'hidden'">{{
-              views[option].name
-            }}</span>
+            <span
+              [class.current]="option === current()"
+              [style.visibility]="option === current() ? 'visible' : 'hidden'"
+              >{{ views[option].name }}</span
+            >
           }
         </span>
         <i aria-hidden="true" class="bi bi-chevron-down"></i>

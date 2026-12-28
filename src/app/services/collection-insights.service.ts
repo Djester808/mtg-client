@@ -34,6 +34,8 @@ interface PresentedPoint extends InsightPoint {
 }
 
 export interface InsightChart extends CollectionInsight {
+  /** Already covered by the sentence unless the reader saved a view. */
+  answered?: boolean;
   title: string;
   points: PresentedPoint[];
   slices?: PieSlice[];
@@ -439,9 +441,9 @@ export function presentInsights(
     const recent = title === 'Cards added' ? months(points, now) : undefined;
     if (!money && positive.length === 1 && positive[0].value === copies && recent?.length !== 0) {
       answers.set(title, positive[0].label);
-      // Keep the sentence, but leave these view menus reachable even for one card.
-      if (['Mana curve', 'Types', 'Rarity', 'Finish'].includes(title))
-        charts.push(displayChart(title, section, positive, copies));
+      if (title === 'Mana curve') charts.push(displayChart(title, section, positive, copies));
+      else if (['Types', 'Rarity', 'Finish'].includes(title))
+        charts.push({ ...displayChart(title, section, positive, copies), answered: true });
       if (!recent) continue;
     }
     charts.push(displayChart(title, { ...section, money }, recent ?? points, copies));

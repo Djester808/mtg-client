@@ -38,8 +38,17 @@
   }
 }
 @container available (width < 15em) {
-  .trigger[aria-label^='Movers since added view,'] {
+  .trigger[aria-label='Movers since added view, Gains and losses'] {
     @include compact-trigger;
+  }
+  .trigger[aria-label^='Movers since added view,']:not([aria-label$='Gains and losses']) {
+    padding-inline: var(--ctl-pad-x-tight);
+    > span {
+      display: grid;
+      span:not(.current) {
+        display: none;
+      }
+    }
   }
 }
 @container available (width < 13em) {
