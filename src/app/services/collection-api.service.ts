@@ -25,6 +25,7 @@ import {
   MergeCollectionsResultDto,
 } from '../models/card.models';
 import { CollectionValuePointDto } from '../models/collection.models';
+import { readerFinishWords } from '../models/card-finishes';
 import {
   CollectionImportLine,
   CollectionImportPreviewDto,
@@ -163,7 +164,14 @@ export class CollectionApiService {
       .get<{
         presets: CollectionExportPresetLimits[];
       }>(this.base + '/' + encodeURIComponent(id) + '/export/limits')
-      .pipe(map((body) => body.presets));
+      .pipe(
+        map((body) =>
+          body.presets.map((preset) => ({
+            ...preset,
+            warnings: preset.warnings.map(readerFinishWords),
+          })),
+        ),
+      );
   }
 
   getCollections(): Observable<CollectionDto[]> {

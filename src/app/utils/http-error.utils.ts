@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { readerFinishWords } from '../models/card-finishes';
 
 /**
  * RFC 7807 problem document. The API returns this for every handled failure.
@@ -75,7 +76,7 @@ export function describeHttpError(
   const problem: ProblemDetails = typeof err.error === 'object' && err.error ? err.error : {};
   const detail = typeof problem.detail === 'string' ? problem.detail.trim() : '';
   if (err.status === 429) return timed(err, rateLimitMessage(detail, err.headers));
-  if (detail) return detail;
+  if (detail) return readerFinishWords(detail);
   return statusMessage(err, problem, fallback, ai);
 }
 
