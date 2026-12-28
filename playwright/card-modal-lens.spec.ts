@@ -1,9 +1,8 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { PRINTINGS, servePrintings, signetRow } from './support/arcane-signet';
+import { openSignetModal, PRINTINGS } from './support/arcane-signet';
 import {
   capture,
   expect,
-  fonts,
   resize,
   routeFixtures,
   settle,
@@ -11,7 +10,6 @@ import {
   test,
   textScale,
 } from './support/kit';
-import { openFirstCard } from './support/open-card-modal';
 
 // The card window's magnifier (MtgEngine#740). The lens hung inside the art column, which
 // scrolls when its controls do not fit, so near the art's edge the column cut the lens and grew
@@ -24,30 +22,9 @@ import { openFirstCard } from './support/open-card-modal';
 const BOXES = ['.modal-art-col', '.modal-body', '.card-modal', 'html'];
 
 async function openSignet(page: Page, context: BrowserContext) {
-  // CI's face, the wider one: it gives the tallest controls.
-  await fonts(page, 'dejavu');
   await routeFixtures(page);
-  // A picture the size of Scryfall's: on the sheet the art's box follows the picture's own
-  // width, and the suite's stand-in is a few pixels wide. The real art when CAPTURE_DIR is set.
-  await page.route('https://cards.scryfall.io/**', (r) =>
-    r.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="672" height="936"><rect width="672" height="936" fill="#555"/></svg>',
-    }),
-  );
-  await servePrintings(page);
-  await openFirstCard(
-    page,
-    context,
-    'collection',
-    () => PRINTINGS,
-    (row) => ({
-      ...row,
-      ...signetRow({ quantity: 1, quantityFoil: 1, quantityEtched: 1 }),
-    }),
-  );
-  await expect(page.locator('app-card-modal .fc-row')).toHaveCount(3);
-  // Its box is measured below; on the sheet it has no height until the picture is in.
+  await openSignetModal(page, context);
+  // Wait for the scan itself before sampling its pixels.
   await page.locator('.modal-card-img').evaluate((img: HTMLImageElement) => img.decode());
   await settle(page);
 }
@@ -117,14 +94,13 @@ const drawnLens = (page: Page, x: number, y: number) =>
           cx + dx * (b.width / 2 - 2),
           cy + dy * (b.height / 2 - 2),
         );
-        if (hit !== el) cut.push(`${deg}deg: ${hit ? hit.className || hit.tagName : 'off screen'}`);
+        if (!el.contains(hit))
+          cut.push(`${deg}deg: ${hit ? hit.className || hit.tagName : 'off screen'}`);
       }
       el.style.pointerEvents = '';
 
       const s = getComputedStyle(el);
-      const [bgX, bgY] = s.backgroundPosition.split(' ').map(parseFloat);
-      const [bgW, bgH] = s.backgroundSize.split(' ').map(parseFloat);
-      const edge = s.backgroundOrigin === 'border-box' ? 0 : parseFloat(s.borderLeftWidth);
+      const scan = el.querySelector('img')!.getBoundingClientRect();
       const img = document.querySelector('.modal-card-img')!.getBoundingClientRect();
       return {
         cut,
@@ -135,12 +111,13 @@ const drawnLens = (page: Page, x: number, y: number) =>
         height: b.height,
         // How far the lens's centre is from the pointer, in px.
         offPointer: Math.hypot(cx - at.x, cy - at.y),
-        zoom: bgW / img.width,
+        zoom: scan.width / img.width,
+        zoomY: scan.height / img.height,
         // How far the art drawn at the lens's centre is from the art under the pointer, in
         // zoomed px.
         offArt: Math.hypot(
-          b.width / 2 - edge - bgX - ((at.x - img.left) / img.width) * bgW,
-          b.height / 2 - edge - bgY - ((at.y - img.top) / img.height) * bgH,
+          cx - scan.left - (at.x - img.left) * 3,
+          cy - scan.top - (at.y - img.top) * 3,
         ),
       };
     },
@@ -154,13 +131,56 @@ async function expectWholeLens(page: Page, where: string, x: number, y: number) 
   expect.soft([d.width, d.height], `${where}: the lens's size`).toEqual([220, 220]);
   expect.soft(d.ground, `${where}: past the card's edge, the column's ground`).toBe(d.column);
   expect.soft(d.offArt, `${where}: shows the art under the pointer`).toBeLessThan(0.5);
-  expect.soft(d.zoom, `${where}: zoom`).toBeCloseTo(3, 1);
+  expect.soft(d.zoom, `${where}: zoom`).toBeCloseTo(3, 3);
+  expect.soft(d.zoomY, `${where}: vertical zoom`).toBeCloseTo(3, 3);
   expect.soft(d.under, `${where}: the pointer still lands on the art`).toContain('modal-card-img');
   return d;
 }
 
 test.describe('card window magnifier (mouse)', () => {
   test.skip(({ hasTouch }) => hasTouch);
+
+  test('the lens clips the scan corners, keeps its centre and stays off missing art', async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await openSignet(page, context);
+    const before = await scrollSizes(page);
+    for (const [where, x, y] of (await places(page)).slice(0, 5)) {
+      await page.mouse.move(x, y);
+      const d = await expectWholeLens(page, where, x, y);
+      expect(d.offPointer).toBeLessThan(1);
+      await expect(lens(page)).toHaveCSS('border-radius', '50%');
+      expect(await scrollSizes(page)).toEqual(before);
+      if (where === 'centre') continue;
+      // The pointer is 8–9 px inside each edge. At 3x, 20 px towards the corner
+      // is inside the square scan but outside the printed arc. 40 px is bare ground.
+      const png = (await lens(page).screenshot({ scale: 'css' })).toString('base64');
+      const [inside, corner, ground] = await page.evaluate(
+        async ({ png, where }) => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + png;
+          await image.decode();
+          const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+          ctx.drawImage(image, 0, 0);
+          const dx = where.includes('left') ? -1 : 1;
+          const dy = where.includes('top') ? -1 : 1;
+          return [0, 20, 40].map((r) =>
+            Array.from(ctx.getImageData(110 + dx * r, 110 + dy * r, 1, 1).data),
+          );
+        },
+        { png, where },
+      );
+      expect.soft(inside, where).not.toEqual(ground);
+      expect.soft(corner, where).toEqual(ground);
+    }
+    // A replacement scan that fails leaves only the placeholder under the mouse.
+    await page.route(PRINTINGS[1].imageUriLarge, (route) => route.abort());
+    await page.locator('.chip-select').nth(1).press('Enter');
+    await page.locator('.modal-art-placeholder').hover();
+    await expect(lens(page)).toHaveCount(0);
+  });
 
   for (const scale of [1, 2] as const) {
     test(`the lens is whole over every part of the art and scrolls nothing, text ${scale * 100}%`, async ({

@@ -136,7 +136,7 @@ describe('CardModalComponent', () => {
     it('is outside the window, which clips, and draws the picture on show', () => {
       pointer('pointermove', 'mouse');
       expect(lens()!.closest('.card-modal')).toBeNull();
-      expect(lens()!.style.backgroundImage).toBe(`url("${PIXEL}")`);
+      expect(lens()!.querySelector('img')?.src).toBe(PIXEL);
     });
 
     it('does not come up for a finger', () => {
@@ -250,8 +250,20 @@ describe('CardModalComponent', () => {
       expect(box()).toEqual(['36px', '60px', '828px', '680px']);
       resizeTo(1000, 500);
       expect(box())
-        .withContext('never above the top edge')
-        .toEqual(['50px', '0px', '900px', '560px']);
+        .withContext('centred within 94% even below the usual opening height')
+        .toEqual(['50px', '15px', '900px', '470px']);
+    });
+
+    it('caps even the smallest corner drag on a short screen and restores its saved height', () => {
+      component.onResizeStart(mouse('mousedown', 1000, 700));
+      document.dispatchEvent(mouse('mousemove', 800, 500));
+      document.dispatchEvent(mouse('mouseup', 800, 500));
+      fixture.detectChanges();
+      expect(box()).toEqual(['190px', '60px', '700px', '520px']);
+      resizeTo(915, 412);
+      expect(box()).toEqual(['107.5px', '12.5px', '700px', '387px']);
+      resizeTo(1280, 800);
+      expect(box()).toEqual(['290px', '140px', '700px', '520px']);
     });
 
     it('keeps a dragged window where the user put it while it still fits', () => {
