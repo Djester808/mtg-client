@@ -13,6 +13,7 @@ import {
   readInk,
   faintInks,
   ctlHeight,
+  type TextScale,
 } from './support/kit';
 import deck from './fixtures/deck-detail.json';
 
@@ -201,7 +202,7 @@ for (const [commander, fromApi] of [
 
 // No focus() here: focusing scrolls a clipped box, which hides a button nobody can reach.
 test('the Rules retry button is on screen or a scroll away', async ({ page, context }, info) => {
-  const cases = {
+  const sizes: Record<string, { width: number; height: number; scale: TextScale }[]> = {
     'se-375': [
       { width: 375, height: 667, scale: 2 },
       { width: 320, height: 568, scale: 1.6 },
@@ -210,7 +211,8 @@ test('the Rules retry button is on screen or a scroll away', async ({ page, cont
       { width: 667, height: 375, scale: 1 },
       { width: 844, height: 390, scale: 1 },
     ],
-  }[info.project.name];
+  };
+  const cases = sizes[info.project.name];
   test.skip(!cases, 'phone sizes only');
   await fonts(page, 'dejavu');
   await routeFixtures(page);
@@ -226,7 +228,7 @@ test('the Rules retry button is on screen or a scroll away', async ({ page, cont
   });
   const panel = page.locator('app-load-error');
   const button = panel.locator('button');
-  for (const { width, height, scale } of cases!) {
+  for (const { width, height, scale } of cases) {
     await sweep(page, {
       widths: [{ width, height }],
       scales: [scale],
