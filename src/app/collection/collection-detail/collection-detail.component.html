@@ -10,25 +10,24 @@
        app-collection-tools draws the meta line and its own three actions around what is
        projected here. -->
   <header class="detail-header">
-    <button type="button" class="back-btn" (click)="goBack()">← Collections</button>
+    <!-- Below $bp-phone the arrow stands alone, 44 px square; the word stays in the name. -->
+    <button type="button" class="back-btn" (click)="goBack()">
+      ← <span class="back-word">Collections</span>
+    </button>
 
     <ng-container *ngIf="collection() as col; else loadingHeader">
+      <!-- A binder without a cover shows its two lines alone (MtgEngine#1022); the first cover
+           is set from the tile's menu on the Collections page. -->
       <button
         type="button"
         class="header-cover"
+        *ngIf="col.coverUri"
         appNeedsConnection
         (click)="openDetailCoverPicker()"
-        [attr.aria-label]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
-        [title]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
+        aria-label="Change cover image"
+        title="Change cover image"
       >
-        <div
-          class="header-cover-art"
-          [style.backgroundImage]="col.coverUri ? 'url(' + col.coverUri + ')' : 'none'"
-          [class.no-cover]="!col.coverUri"
-        >
-          <span class="header-cover-placeholder" *ngIf="!col.coverUri"
-            ><i class="bi bi-pencil" aria-hidden="true"></i
-          ></span>
+        <div class="header-cover-art" [style.backgroundImage]="'url(' + col.coverUri + ')'">
           <div class="header-cover-overlay"><i class="bi bi-pencil" aria-hidden="true"></i></div>
         </div>
       </button>
@@ -44,7 +43,7 @@
           <app-name-clamp-toggle *ngIf="titleClamp.clamped()" [clamp]="titleClamp" />
         </div>
         <!-- On a short landscape screen the filter bar sits in the rail under the name, so
-             search is on screen as the page opens, before the meta line and the actions. -->
+             search is on screen as the page opens, before the actions. -->
         <ng-container
           ngProjectAs="[toolsBar]"
           *ngIf="filtersInRail && !swapMode"

@@ -252,7 +252,7 @@ function checkLayout(
   }
   // Build replaces the workspace. Docking a deck tool narrows the workspace
   // and repositions its buttons, but must never resize the trigger. The long
-  // name and the value eye follow text that expands or collapses before them.
+  // name's toggle follows text that expands or collapses before it.
   if (name !== 'Build') {
     if (!docks) expect.soft(open.scrollers, name).toEqual(closed.scrollers);
     if (name === 'charts') {
@@ -260,7 +260,7 @@ function checkLayout(
       expect
         .soft([open.box[0], ...open.box.slice(2)])
         .toEqual([closed.box[0], ...closed.box.slice(2)]);
-    } else if (docks || name === 'Value' || name === 'name' || name.endsWith('-empty'))
+    } else if (docks || name === 'name' || name.endsWith('-empty'))
       expect.soft(open.box.slice(2), name).toEqual(closed.box.slice(2));
     else expect.soft(open.box, name).toEqual(closed.box);
   }
@@ -387,7 +387,6 @@ const binder = {
   Export: '.export-btn',
   Add: '.header-actions .add-btn',
   Select: '.collection-select',
-  Value: '.value-toggle',
 };
 for (const [name, selector] of Object.entries(binder)) {
   test(

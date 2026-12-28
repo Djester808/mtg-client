@@ -43,14 +43,59 @@
 // One row (MtgEngine#366): back, cover, the title column, then the labelled actions.
 .detail-header {
   @include detail-header;
-  // The gap between the back button, the cover and the title column, and the binder name's
-  // type: its size and its line box. From $bp-nav the header sizes the title column and lines
-  // its controls up on the name's first line from these (styles/_workspace-responsive).
+  // The gap between the back button, the cover and the title column, the binder name's type
+  // (its size and line box), the line under it, and the cover, which is as high as both
+  // (MtgEngine#1022). From $bp-nav the header sizes the title column and centres its controls on
+  // the block from these (styles/_workspace-responsive).
   --header-gap: 12px;
-  --title-size: calc(22px * var(--text-scale, 1));
-  --title-line: calc(1.28 * var(--title-size));
+  --title-size: calc(19px * var(--text-scale, 1));
+  --title-line: calc(26px * var(--text-scale, 1));
+  --meta-line: calc(20px * var(--text-scale, 1));
+  --cover-size: 48px;
   gap: var(--header-gap);
   padding: 16px 32px;
+
+  @include upto($bp-phone) {
+    --cover-size: #{$tap-min};
+  }
+
+  @include touch {
+    --cover-size: #{$tap-min};
+  }
+}
+
+// On a phone, upright or on its side, the way back is its arrow in a --ctl-h square; the word
+// stays in the button's name (MtgEngine#1022).
+@mixin back-arrow-only {
+  // Outranks `ctl-wrap`, further down, which lets a labelled button shrink.
+  .detail-header .back-btn {
+    min-width: var(--ctl-h);
+    padding: 0;
+  }
+
+  .back-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@include upto($bp-phone) {
+  @include back-arrow-only;
+}
+
+@include short-landscape {
+  @include back-arrow-only;
+}
+
+// The "Show full name" toggle sits over the line under the name: keep it clear of the eye's hit
+// area, which reaches --ctl-h / 2 up from the middle of that 20 px line.
+.header-title app-name-clamp-toggle {
+  display: block;
+  margin-bottom: calc(var(--ctl-h) / 2 - 10px);
 }
 
 // The binder name wraps to three lines at most, then ends in an ellipsis and offers the whole

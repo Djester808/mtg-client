@@ -282,13 +282,20 @@ describe('CollectionDetailComponent — header', () => {
   });
 
   it('lays the header out as back, cover, title, then Insights, Import, Export, Scan and Add cards', () => {
+    show(TestBed.inject(MockStore), {
+      ...makeCollection([makeCollectionCard()]),
+      description: 'Trade binder',
+      coverUri: 'https://cards.example/art.jpg',
+    });
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
     const header = el.querySelector('.detail-header')!;
     const buttons = Array.from(header.querySelectorAll('button')).filter(
       (b) => !b.closest('.tools-meta'),
     );
     expect(buttons.map((b) => label(b) || b.getAttribute('aria-label'))).toEqual([
       '← Collections',
-      'Set a cover image',
+      'Change cover image',
       'Insights',
       'Import',
       'Export',
@@ -297,16 +304,17 @@ describe('CollectionDetailComponent — header', () => {
     ]);
     const center = header.querySelector('.header-center')!;
     expect(Array.from(center.children).map((c) => c.className.split(' ')[0])).toEqual([
-      'header-title',
-      'tools-meta',
+      'tools-lead',
       'header-desc',
     ]);
+    expect(Array.from(center.querySelector('.tools-lead')!.children).map((c) => c.classList[0]))
+      .withContext('the name and its line are one block')
+      .toEqual(['header-title', 'tools-meta']);
   });
 
-  it('shows the cover as a pencil in a dashed square until there is one, then its art', () => {
+  it('draws no cover until there is one, then its art', () => {
     const cover = () => el.querySelector<HTMLButtonElement>('.header-cover')!;
-    expect(cover().querySelector('.header-cover-placeholder .bi-pencil')).not.toBeNull();
-    expect(getComputedStyle(cover()).borderTopStyle).toBe('dashed');
+    expect(cover()).toBeNull();
     show(TestBed.inject(MockStore), {
       ...makeCollection([makeCollectionCard()]),
       coverUri: 'https://cards.example/art.jpg',
@@ -314,11 +322,9 @@ describe('CollectionDetailComponent — header', () => {
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     expect(cover().getAttribute('aria-label')).toBe('Change cover image');
-    expect(cover().querySelector('.header-cover-placeholder')).toBeNull();
     expect(cover().querySelector<HTMLElement>('.header-cover-art')!.style.backgroundImage).toBe(
       'url("https://cards.example/art.jpg")',
     );
-    expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');
   });
 
   it('reports both Insights button states for the active collection', () => {
@@ -2850,13 +2856,13 @@ describe('CollectionDetailComponent — refused query', () => {
 // ---- Keyboard and screen reader (#91) ----------------------------------------
 
 describe('CollectionDetailComponent — keyboard and screen reader', () => {
-  async function render(cards: CollectionCardDto[] = []) {
+  async function render(cards: CollectionCardDto[] = [], coverUri: string | null = null) {
     await setupTestBed();
     const store = TestBed.inject(MockStore);
     store.setState({
       collection: {
         collections: [],
-        activeCollection: makeCollection(cards),
+        activeCollection: { ...makeCollection(cards), coverUri },
         loading: false,
         error: null,
       },
@@ -2868,36 +2874,26 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  const ART = 'https://example.test/art.jpg';
+
   it('the header cover is a named button that opens the cover picker', async () => {
-    const { fixture, el } = await render();
+    const { fixture, el } = await render([], ART);
     const cover = el.querySelector<HTMLElement>('.header-cover')!;
     expect(cover.tagName).toBe('BUTTON');
-    expect(cover.getAttribute('aria-label')).toBe('Set a cover image');
+    expect(cover.getAttribute('aria-label')).toBe('Change cover image');
     cover.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.showDetailCoverPicker).toBeTrue();
   });
 
-  it('draws the cover as a --ctl-h square control, set or not (MtgEngine#309, #366)', async () => {
-    const { fixture, el } = await render();
+  it('draws the cover 48 px square with a mouse, 44 px on touch or a phone (MtgEngine#1022)', async () => {
+    const { fixture, el } = await render([], ART);
     document.body.appendChild(el);
-    const ctl = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'));
-    const size = () => {
-      const box = el.querySelector('.header-cover')!.getBoundingClientRect();
-      return [Math.round(box.width), Math.round(box.height)];
-    };
-    // On master: a 44x44 icon button beside a 62x44 thumbnail once a cover was set.
-    expect(size()).toEqual([ctl, ctl]);
-    TestBed.inject(MockStore).setState({
-      collection: {
-        collections: [],
-        activeCollection: { ...makeCollection(), coverUri: 'https://example.test/art.jpg' },
-        loading: false,
-        error: null,
-      },
-    });
-    fixture.detectChanges();
-    expect(size()).toEqual([ctl, ctl]);
+    // Asked with the styles' own queries: CI's headless Chrome has no mouse.
+    const small = matchMedia('(hover: none), (max-width: 639.98px)').matches;
+    const size = small ? 44 : 48;
+    const box = el.querySelector('.header-cover')!.getBoundingClientRect();
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([size, size]);
     fixture.destroy();
     el.remove();
   });
@@ -2936,7 +2932,7 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
   });
 
   it('offline, the header writes and the bar’s − and + say why they are off (MtgEngine#475)', async () => {
-    const { fixture, el } = await render([makeCollectionCard()]);
+    const { fixture, el } = await render([makeCollectionCard()], ART);
     TestBed.inject(ToastService).setStatus('You’re offline.');
     fixture.detectChanges();
     const off = Array.from(
@@ -3484,7 +3480,8 @@ describe('CollectionDetailComponent — one control system', () => {
   const CONTROLS = [
     '.collection-select',
     '.view-trigger',
-    'app-collection-tools button',
+    // Not the eye beside the value: it is a bare icon in the line of text (MtgEngine#1022).
+    'app-collection-tools .header-actions > button',
     '.ctl-switch',
     '.display-toggle',
     'app-select-menu.ctl-select-menu .asm-btn',
@@ -3610,7 +3607,7 @@ describe('CollectionDetailComponent — one control system', () => {
           ),
         );
         const tools = f.doc.querySelectorAll(
-          '.view-trigger, .collection-select, app-collection-tools button, .scan-btn-header',
+          '.view-trigger, .collection-select, app-collection-tools .header-actions > button, .scan-btn-header',
         );
         expect(tools.length).toBeGreaterThan(5);
         const group = f.win.getComputedStyle(
@@ -3856,11 +3853,10 @@ describe('CollectionDetailComponent — filter bar on a short landscape screen',
   it('moves the filter bar into the header rail under the name on a short landscape screen', async () => {
     await render(true);
     expect(bars('.grid-area').length).toBe(0);
-    // Straight after the binder's name, before its meta line and actions, so search is on
-    // screen as the page opens.
+    // Straight after the block (the name and its line, MtgEngine#1022), before the actions, so
+    // search is on screen as the page opens.
     const bar = el.querySelector('.detail-header app-card-grid-filters')!;
-    expect(bar.previousElementSibling!.classList).toContain('header-title');
-    expect(bar.nextElementSibling!.classList).toContain('tools-meta');
+    expect(bar.previousElementSibling!.classList).toContain('tools-lead');
     expect(searchField('.detail-header')!.getAttribute('aria-label')).toBe(
       'Search this collection by name',
     );

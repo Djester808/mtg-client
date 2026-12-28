@@ -9,11 +9,17 @@
   display: contents;
 }
 
-// The meta line under the binder name: count · value [hide] · copies priced, 13 px muted.
-// Each part carries the "·" that leads it, so a part and its dot wrap together and no line
-// ends with a dot. The line reaches one dot's width past the title column on the left and is
-// clipped there, so the dot that would start a wrapped line is cut off instead (MtgEngine#428).
-// The clip reaches out on the other three sides for the eye toggle's focus ring.
+// The name and the line under it: one block, which the header centres on its controls
+// (MtgEngine#1022, styles/_workspace-responsive).
+.tools-lead {
+  min-width: 0;
+}
+
+// The meta line under the binder name: count · value [eye] · copies without a price, 13 px muted
+// in a 20 px line box. Each part carries the "·" that leads it, so a part and its dot wrap
+// together and no line ends with a dot. The line reaches one dot's width past the title column on
+// the left and is clipped there, so the dot that would start a wrapped line is cut off instead
+// (MtgEngine#428). The clip reaches out on the other three sides for the eye's hit area and ring.
 .tools-meta {
   // A part's lead: 8 px, the dot's 1ch box, 8 px.
   --meta-sep: calc(16px + 1ch);
@@ -21,16 +27,21 @@
   flex-wrap: wrap;
   align-items: center;
   row-gap: 4px;
-  margin: 4px 0 0 calc(-1 * var(--meta-sep));
-  clip-path: inset(-8px -8px -8px var(--meta-sep));
+  margin-left: calc(-1 * var(--meta-sep));
+  clip-path: inset(-16px -16px -16px var(--meta-sep));
   color: var(--text-secondary);
   font-family: var(--font-body);
   font-size: calc(13px * var(--text-scale, 1));
-  line-height: 1.4;
+  line-height: calc(20px * var(--text-scale, 1));
 
   strong {
     color: var(--text-primary);
     font-weight: 600;
+  }
+
+  // 12 px on a phone, where the whole line then fits beside the cover at 375 px.
+  @include upto($bp-phone) {
+    font-size: calc(12px * var(--text-scale, 1));
   }
 }
 
@@ -63,20 +74,65 @@
   gap: 8px;
 }
 
-.header-actions > button,
-.value-toggle {
-  @include ctl-button;
-}
-
 // A label wider than its cell wraps in it, never past the screen's edge (MtgEngine#575).
 .header-actions > button {
+  @include ctl-button;
   @include ctl-wrap;
 }
 
-// The one icon-only control: a square, named by its aria-label.
+// The eye: a bare icon right after the value, no box (MtgEngine#1022). Its box is the icon, so
+// the line stays as high as its words; the hit area is a --ctl-h square around it.
 .value-toggle {
-  min-width: var(--ctl-h);
+  @include ctl-press;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(16px * var(--text-scale, 1));
+  height: calc(16px * var(--text-scale, 1));
+  // 4 px from the value; the part's other words keep the 8 px gap.
+  margin-left: -4px;
   padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: calc(16px * var(--text-scale, 1));
+  line-height: 1;
+  transition:
+    color var(--dur-hover) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+
+  .bi {
+    display: flex;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(var(--ctl-h), 100%);
+    height: max(var(--ctl-h), 100%);
+    transform: translate(-50%, -50%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @include can-hover {
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 
 // What says an action opens something here and whether it is open: down, then up.
