@@ -75,6 +75,7 @@ const SERRA = {
       'pauper',
       'historic',
       'alchemy',
+      'standardbrawl',
       'brawl',
     ].map((f) => [f, 'legal']),
   ),

@@ -419,6 +419,18 @@ describe('DeckListComponent — delete and create', () => {
     );
   });
 
+  it('counts all three boards in the delete confirmation', async () => {
+    const counts = { cardCount: 100, sideboardCount: 15, maybeboardCount: 7 };
+    const { dialog } = await clickDelete(counts);
+    expect(dialog()!.textContent).toContain('This deck and its 122 cards will be deleted.');
+  });
+
+  it('counts a sideboard-only deck instead of calling it empty', async () => {
+    const counts = { cardCount: 0, sideboardCount: 15 };
+    const { dialog } = await clickDelete(counts);
+    expect(dialog()!.textContent).toContain('This deck and its 15 cards will be deleted.');
+  });
+
   it('calls an empty deck empty instead of counting 0 cards', async () => {
     const { dialog } = await clickDelete({ cardCount: 0 });
     expect(dialog()!.textContent).toContain('This empty deck will be deleted');

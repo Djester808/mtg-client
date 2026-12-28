@@ -57,6 +57,17 @@ const CHIPS = [
   ['rarities', 2],
 ] as const;
 
+/**
+ * A facet's chips in the open Filters panel. The bar keeps a hidden `types` row of its own, and
+ * the panel shows only the active types until the binder's choices arrive: unscoped, a click
+ * landed on the hidden row and waited for it for ever on CI's slower Chrome.
+ */
+const facetChips = (page: Page, facet: string) =>
+  page.getByRole('dialog', { name: 'Filters' }).locator(`[data-chips="${facet}"]`);
+/** Tap a type by name, which waits for the choices to bring it. */
+const tapType = (page: Page, name: string) =>
+  facetChips(page, 'types').getByRole('button', { name, exact: true }).click();
+
 test.beforeEach(({}, info) => {
   test.skip(
     !['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name),
@@ -85,7 +96,7 @@ async function openWithTokens(
     await page.locator('app-collection-filters .filters-trigger').first().click();
     for (const [facet, count] of CHIPS)
       for (let i = 0; i < count; i++)
-        await page.locator(`[data-chips="${facet}"] button`).nth(i).click();
+        await facetChips(page, facet).locator('button').nth(i).click();
     await page.getByRole('button', { name: 'Done' }).click();
   }
   await expect(page.locator(TOKEN).first()).toBeVisible();
@@ -296,16 +307,16 @@ for (const size of [
     await fonts(page, 'dejavu');
     await openScreen(page, context, 'binder');
     const types = [
-      'Land',
-      'Instant',
-      'Token',
-      'Artifact',
       'Creature',
+      'Instant',
       'Sorcery',
-      'Battle',
-      'Other',
       'Enchantment',
+      'Artifact',
+      'Land',
       'Planeswalker',
+      'Token',
+      'Other',
+      'Battle',
       'Tribal',
       'Kindred',
     ];
@@ -319,9 +330,7 @@ for (const size of [
     let added = 0;
     for (const count of [1, 4, 8, 12]) {
       await page.locator('app-collection-filters .filters-trigger').click();
-      while (added < count) {
-        await page.locator('[data-chips="types"] button').nth(added++).click();
-      }
+      while (added < count) await tapType(page, types[added++]);
       await page.getByRole('button', { name: 'Done' }).click();
       await expect(chips).toHaveCount(count);
       await settle(bar);
@@ -384,7 +393,7 @@ for (const width of [1024, 1280, 1920]) {
     let added = 0;
     for (const count of [1, 4, 8, 12]) {
       await page.locator('app-collection-filters .filters-trigger').click();
-      while (added < count) await page.locator('[data-chips="types"] button').nth(added++).click();
+      while (added < count) await tapType(page, types[added++]);
       await page.getByRole('button', { name: 'Done' }).click();
       await expect(page.locator(TOKEN)).toHaveCount(count);
       const now = await boxes();
