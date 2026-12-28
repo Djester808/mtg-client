@@ -958,38 +958,53 @@ test.describe('mouse including folded layouts', () => {
   });
 });
 
-test('binder suggestions tint the open search field and restore it on Escape', async ({
+test('binder suggestions keep the field fill and single focus edge through Escape', async ({
   page,
   context,
 }) => {
   await openScreen(page, context, 'binder');
-  await page.emulateMedia({ forcedColors: 'none' });
   const input = page.locator('app-binder-search .filter-input:visible').first();
-  const paint = () =>
-    input.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return [style.borderTopColor, style.backgroundColor];
-    });
-  const expected = await input.evaluate((el) => {
-    const probe = document.createElement('span');
-    probe.style.cssText = 'color:var(--accent);background:var(--accent-20)';
-    el.after(probe);
-    const style = getComputedStyle(probe);
-    const colors = [style.color, style.backgroundColor];
-    probe.remove();
-    return colors;
-  });
-  const closed = await paint();
-  await input.fill('a');
-  await expect(input).toHaveAttribute('aria-expanded', 'true');
-  await expect.poll(paint).toEqual(expected);
-  expect(expected[1]).not.toBe(closed[1]);
-  await page.emulateMedia({ forcedColors: 'active' });
-  await expect(input).toHaveCSS('border-top-width', '2px');
-  await input.press('Escape');
-  await expect(input).toHaveAttribute('aria-expanded', 'false');
-  await expect(input).toHaveCSS('border-top-width', '1px');
-  await expect(input).toBeFocused();
-  await page.emulateMedia({ forcedColors: 'none' });
-  await expect.poll(paint).toEqual(closed);
+  for (const forcedColors of ['none', 'active'] as const) {
+    await page.emulateMedia({ forcedColors });
+    await input.blur();
+    await settle(input);
+    const fill = await input.evaluate((el) => getComputedStyle(el).backgroundColor);
+    if (forcedColors === 'none') expect(fill).toBe('rgb(27, 27, 31)');
+    const color =
+      forcedColors === 'none'
+        ? 'rgb(184, 0, 224)'
+        : await input.evaluate((el) => {
+            const probe = document.createElement('span');
+            probe.style.cssText = 'outline: 2px solid Highlight';
+            el.after(probe);
+            const highlight = getComputedStyle(probe).outlineColor;
+            probe.remove();
+            return highlight;
+          });
+    await input.fill('a');
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+    for (const expanded of [true, false]) {
+      if (!expanded) await input.press('Escape');
+      await expect(input).toHaveAttribute('aria-expanded', String(expanded));
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('a');
+      await settle(input);
+      expect
+        .soft(
+          await input.evaluate((el) => {
+            const s = getComputedStyle(el);
+            return [
+              s.backgroundColor,
+              s.borderTopColor,
+              s.borderTopWidth,
+              s.outlineColor,
+              s.outlineWidth,
+              s.outlineOffset,
+              s.boxShadow,
+            ];
+          }),
+        )
+        .toEqual([fill, color, '1px', color, '2px', '-2px', 'none']);
+    }
+  }
 });

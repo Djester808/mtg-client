@@ -54,7 +54,7 @@
       <text
         *ngFor="let t of model.xTicks"
         [attr.x]="t.pos"
-        [attr.y]="insights ? model.height - model.plot.y * 0.35 : model.plot.y + model.plot.h + 16"
+        [attr.y]="insights ? model.height - model.plot.y * 0.35 : model.height - 10"
         [attr.text-anchor]="t.anchor ?? 'middle'"
       >
         {{ t.label }}

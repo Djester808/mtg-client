@@ -106,8 +106,11 @@ async function openDrawer(
   context: BrowserContext,
   drawer: Drawer,
   tags: string[] = [],
+  format = 'commander',
 ) {
-  await page.route(`**/api/decks/${DECK}`, (r) => r.fulfill(json(commanderDeck(tags))));
+  await page.route(`**/api/decks/${DECK}`, (r) =>
+    r.fulfill(json({ ...commanderDeck(tags), format })),
+  );
   await page.route('**/api/collections/owned-oracle-ids', (r) => r.fulfill(json([])));
   await page.route('**/api/preferences', (r) => r.fulfill(json({})));
   await page.route('**/api/cards/by-name*', (r) => r.fulfill({ status: 404, body: '' }));
@@ -135,7 +138,7 @@ async function openDrawer(
     ),
   );
   // A capture shows the real art; a check on CI draws the suite's placeholder instead.
-  if (process.env['CAPTURE_DIR'])
+  if (process.env['CAPTURE_DIR'] && format === 'commander')
     await page.route('https://cards.scryfall.io/**', (r) => r.continue());
   await openRoute(page, context, {
     id: 'deck-drawer-bodies',
@@ -154,6 +157,24 @@ async function openDrawer(
   await page.waitForFunction(() => Array.from(document.images).every((i) => i.complete));
   await settle(page);
 }
+
+test('Brawl mana advice starts with a 60-card base', async ({ page, context }, info) => {
+  test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
+  await openDrawer(page, context, DRAWERS[0], [], 'brawl');
+  await sweep(page, {
+    widths: [page.viewportSize()!.width],
+    scales: [1, 2],
+    each: async ({ scale }) => {
+      await page.locator('.mana-land-reason').scrollIntoViewIfNeeded();
+      await expect(page.locator('.mana-land-num--target')).toHaveText('23');
+      await capture(page, `brawl-mana-${scale}`);
+      await noHorizontalScroll(page, 'mana');
+      expect
+        .soft(await page.locator('.mana-land-reason').innerText())
+        .toContain('60-card base: 24 lands');
+    },
+  });
+});
 
 /** The drawer as the reader sees it, then with its body scrolled to the end. */
 async function captureDrawer(page: Page, drawer: Drawer, name: string) {

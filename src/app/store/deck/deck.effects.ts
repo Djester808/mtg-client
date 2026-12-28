@@ -44,7 +44,13 @@ export class DeckEffects {
         this.api.getDeck(id).pipe(
           map((deck) => DeckActions.loadDeckSuccess({ deck })),
           catchError((err) =>
-            of(DeckActions.loadDeckFailure({ id, error: describeHttpError(err) })),
+            of(
+              DeckActions.loadDeckFailure({
+                id,
+                status: err?.status ?? 0,
+                error: describeHttpError(err),
+              }),
+            ),
           ),
         ),
       ),
@@ -64,7 +70,13 @@ export class DeckEffects {
           filter(([deck, active]) => active?.id === deck.id),
           map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
           catchError((err) =>
-            of(DeckActions.loadDeckFailure({ id, error: describeHttpError(err) })),
+            of(
+              DeckActions.loadDeckFailure({
+                id,
+                status: err?.status ?? 0,
+                error: describeHttpError(err),
+              }),
+            ),
           ),
         ),
       ),

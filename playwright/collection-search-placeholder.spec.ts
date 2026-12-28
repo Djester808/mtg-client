@@ -2,8 +2,8 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
-import { settle } from './support/settle';
-import { openScreen } from './support/dialogs';
+import { settleLayout } from './support/settle';
+import { openDialog, openScreen } from './support/dialogs';
 import { fonts } from './support/look';
 import { resize, sweep } from './support/sweep';
 
@@ -31,14 +31,15 @@ function measure(page: Page) {
       ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
         .map((side) => parseFloat(style[side as 'paddingLeft']))
         .reduce((sum, px) => sum + px, 0);
-    const toggles = Array.from(bar.querySelectorAll<HTMLElement>('.search-mode')).map((t) =>
-      t.getBoundingClientRect(),
-    );
+    const toggles = Array.from(bar.querySelectorAll<HTMLElement>('app-binder-search .search-mode'))
+      .map((t) => t.getBoundingClientRect())
+      .filter((r) => r.width > 0);
     const controls = Array.from(
       bar.querySelectorAll<HTMLElement>('.filters-trigger, .collection-select'),
     ).map((c) => c.getBoundingClientRect());
     return {
       placeholder: input.placeholder,
+      full: canvas.measureText('Search this collection').width,
       text: canvas.measureText(input.placeholder).width,
       room,
       fieldRight: box.right,
@@ -54,6 +55,7 @@ function measure(page: Page) {
 type Reading = Awaited<ReturnType<typeof measure>>;
 
 function expectRead(m: Reading, where: string) {
+  expect.soft(m.placeholder, where).toBe(m.full <= m.room ? 'Search this collection' : 'Search');
   expect.soft(m.toggleCount, `search toggles drawn ${where}`).toBe(3);
   expect
     .soft(m.text, `"${m.placeholder}" needs ${m.text}px, the field has ${m.room}px ${where}`)
@@ -77,7 +79,7 @@ for (const [label, font, scale] of [
   }, info) => {
     test.skip(info.project.name !== 'desktop-1280', 'one project owns the 1280 px claim');
     await openAddCardsPanel(page, context, { font, scale });
-    await settle(page);
+    await settleLayout(page);
     expectRead(await measure(page), 'with the panel open at 1280');
   });
 
@@ -91,7 +93,7 @@ for (const [label, font, scale] of [
     await expect(page.locator('app-card-search-panel.is-open')).toHaveCount(0);
     for (const width of WIDTHS) {
       await resize(page, { width, height: 800 });
-      await settle(page);
+      await settleLayout(page);
       expectRead(await measure(page), `at ${width}`);
     }
   });
@@ -215,7 +217,7 @@ for (const host of HOSTS) {
       expect.soft(first.name, `${host.name} field's accessible name`).toBe(host.accessibleName);
       for (const width of SWEEP) {
         await resize(page, { width, height: 800 });
-        await settle(page);
+        await settleLayout(page);
         const m = await field(page);
         expect
           .soft(
@@ -276,7 +278,7 @@ for (const [label, font, scale] of [
     let beside = 0;
     for (const width of PANEL_SWEEP) {
       await resize(page, { width, height: 800 });
-      await settle(page);
+      await settleLayout(page);
       const m = await gapToPanel(page);
       if (m.beside) {
         beside++;
@@ -296,11 +298,8 @@ for (const [label, font, scale] of [
   });
 }
 
-// MtgEngine#647: in the header rail of a landscape phone at 200% text the field shares its row
-// with the three search toggles, and "Search cards" was cut to "Search c…" at 667 x 375. The
-// rail is never wider at 200% text than at 640 px, where the field's text has 129 px in
-// DejaVu Sans. The placeholder is "Search…", the word every other search field in the app
-// opens with (the deck's own grid says the same); "Cards" alone read as a label, not a field.
+// MtgEngine#647: the short landscape rail must fit the placeholder even at 200% text.
+// On touch the toggles move to Filters to leave room for the query and Clear search.
 // The accessible name keeps the full words.
 const RAIL_SIZES = [
   { width: 640, height: 375 },
@@ -323,15 +322,15 @@ for (const face of ['dejavu', 'system'] as const) {
       each: async ({ where }) => {
         const m = await measure(page);
         expect
+          .soft(m.placeholder, where)
+          .toBe(m.full <= m.room ? 'Search this collection' : 'Search');
+        expect
           .soft(
             m.text,
             `"${m.placeholder}" needs ${m.text}px, the field has ${m.room}px at ${where}`,
           )
           .toBeLessThanOrEqual(m.room);
-        expect.soft(m.toggleCount, `search toggles drawn at ${where}`).toBe(3);
-        expect
-          .soft(m.togglesRight, `toggles inside the field at ${where}`)
-          .toBeLessThanOrEqual(m.fieldRight);
+        expect.soft(m.toggleCount, `search toggles drawn at ${where}`).toBe(0);
         expect
           .soft((await field(page)).name, `the field's accessible name at ${where}`)
           .toBe('Search this collection by name');
@@ -339,3 +338,31 @@ for (const face of ['dejavu', 'system'] as const) {
     });
   });
 }
+
+test('typed binder search has 120px beside Clear search and one set of match controls', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280', 'phone-landscape'].includes(info.project.name));
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await page.locator('app-binder-search:visible input').fill('Bolt');
+  await expect(page.locator('app-binder-search app-search-clear')).toBeVisible();
+  await settleLayout(page);
+  expect.soft((await measure(page)).room).toBeGreaterThanOrEqual(120);
+
+  const checkModes = async (inline: boolean) => {
+    expect.soft((await measure(page)).toggleCount).toBe(inline ? 3 : 0);
+    const panel = await openDialog(page, 'Filters');
+    await expect
+      .soft(panel.locator('.phone-options [role=switch]:visible'))
+      .toHaveCount(inline ? 0 : 3);
+    await panel.getByRole('button', { name: 'Done' }).click();
+  };
+  await checkModes(info.project.name === 'desktop-1280');
+  if (info.project.name === 'desktop-1280') {
+    await resize(page, { width: 667, height: 375 });
+    await settleLayout(page);
+    await checkModes(true);
+  }
+});

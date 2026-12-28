@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { capture, fonts, textScale } from './support/kit';
 import { ROUTES } from './routes';
 import { answerWithLongList } from './support/long-list';
 import { noUnansweredApi, openRoute } from './support/open-route';
@@ -52,6 +53,51 @@ async function reachableRows(page: Page): Promise<{ rows: number; reachable: num
 
 for (const list of LISTS) {
   const route = ROUTES.find((r) => r.id === list.id)!;
+
+  test(`${list.id} tile options keep the list header in place through Delete`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(![...SIZES, 'forced-colors'].includes(info.project.name));
+    await fonts(page, 'dejavu');
+    const api = await openRoute(page, context, route);
+    const trigger = page.locator(list.tile).first().locator('.menu-btn');
+    const menu = page.locator('.tile-menu');
+    const position = () =>
+      page.locator('.list-shell').evaluate((el) => ({
+        top: el.querySelector('h1')!.getBoundingClientRect().top,
+        scroll: el.scrollTop,
+        width: el.scrollWidth,
+        height: el.scrollHeight,
+      }));
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      await expect(trigger).toBeVisible();
+      await settle(page);
+      const before = await position();
+      // A browser or assistive tool can reveal a trigger before activation. Only the
+      // tile pane may scroll to do that, never the header or the shell behind it.
+      await trigger.evaluate((el) => el.scrollIntoView({ block: 'start', inline: 'nearest' }));
+      await settle(page);
+      expect.soft(await position()).toEqual(before);
+      await trigger.click();
+      await expect(menu).toBeVisible();
+      await settle(page);
+      await capture(page, `${list.id}-options-${scale}`);
+      expect.soft(await position()).toEqual(before);
+      await expect(menu.getByRole('menuitem').first()).toBeFocused();
+      await page.keyboard.press('End');
+      const last = menu.getByRole('menuitem').last();
+      await expect(last).toBeFocused();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await menu.getByRole('menuitem', { name: 'Delete' }).click();
+      await settle(page);
+      expect.soft(await position()).toEqual(before);
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+    }
+    noUnansweredApi(api);
+  });
 
   // `first`: the trigger is scrolled up under the header, so there is no room above it.
   // `last`: the list is scrolled to its end, so there is no room below the last tile.
