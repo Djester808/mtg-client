@@ -35,7 +35,49 @@ test.beforeEach(async ({ page }, info) => {
   test.skip(!PROJECTS.includes(info.project.name), 'measured at 375 and 1280 only');
   // Nothing measured here moves, and waiting for each list to slide in doubles the run.
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // The history lists open only when there is something to show.
+  await page.addInitScript(() => {
+    localStorage.setItem('mtg-search-history', JSON.stringify(['Sol Ring', 'Arcane Signet']));
+    localStorage.setItem('mtg-tag-history', JSON.stringify(['ramp', 'card draw']));
+  });
 });
+
+/** A suggestion list: the app's listboxes and the older `.app-menu` lists. */
+const LISTS = '[role=listbox]:visible, .app-menu:visible';
+
+/** Width, row height and name-to-details gap of one open suggestion list under `input`. */
+async function suggestionRules(menu: Locator, input: Locator, info: TestInfo): Promise<string[]> {
+  const width = input.page().viewportSize()!.width;
+  const field = (await input.boundingBox())!.width;
+  const height = ctlHeight(!!info.project.use.hasTouch, width);
+  return menu.evaluate(
+    (el, { width, field, height }) => {
+      const rules: string[] = [];
+      const box = el.getBoundingClientRect().width;
+      const rows = Array.from(el.querySelectorAll('[role=option], .app-menu-item'));
+      if (rows.some((r) => Math.abs(r.getBoundingClientRect().height - height) > 0.5))
+        rules.push('row-height');
+      if (width < 640) {
+        if (Math.abs(box - field) > 1) rules.push('list-not-field-width');
+        return rules;
+      }
+      if (box < 279.5 || box > 420.5) rules.push('list-width');
+      // The row with the longest printed name decides the width.
+      const gaps = rows.map((row) => {
+        const text = document.createRange();
+        text.selectNodeContents(row.querySelector('.name') ?? row);
+        const detail = row.querySelector('app-mana-cost, .asm-detail');
+        const end = detail
+          ? detail.getBoundingClientRect().left
+          : row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+        return end - text.getBoundingClientRect().right;
+      });
+      if (box > 281 && Math.min(...gaps) > 24.5) rules.push('list-too-wide');
+      return rules;
+    },
+    { width, field, height },
+  );
+}
 
 interface Measured {
   name: string;
@@ -111,15 +153,22 @@ function inUse(control: Locator): Promise<string[]> {
   });
 }
 
-/** A click alone must not open a list of suggestions. */
-async function opensOnClick(page: Page, input: Locator): Promise<boolean> {
-  const lists = page.locator('[role=listbox]:visible');
-  const before = await lists.count();
+/** A click alone must not open a list of suggestions; a list that does open is measured. */
+async function clickRules(page: Page, input: Locator, info: TestInfo): Promise<string[]> {
+  const lists = page.locator(LISTS);
+  // Focusing the field for its in-use look may have opened its list; they close on a timer.
+  await input.blur();
+  await expect(lists).toHaveCount(0);
   await input.click({ timeout: 3000 });
   await settle(page);
-  const after = await lists.count();
+  const rules: string[] = [];
+  if (await lists.count()) {
+    const faults = await suggestionRules(lists.first(), input, info);
+    rules.push('opens-on-click', ...faults.map((rule) => rule + ' in its list'));
+  }
   await input.blur();
-  return after > before;
+  await expect(lists).toHaveCount(0);
+  return rules;
 }
 
 type Option = { value: string; label: string; detail?: string };
@@ -193,9 +242,9 @@ async function measure(page: Page, scope: Locator, info: TestInfo) {
     const { name, kind, rules } = await look(control, height);
     // A dropdown shows that it is open, not that it is in use (check-open-state covers that).
     if (kind !== 'dropdown' && (await control.isEnabled())) rules.push(...(await inUse(control)));
-    if (kind === 'input' && (await control.isEditable())) {
-      if (await opensOnClick(page, control)) rules.push('opens-on-click');
-    }
+    // The dropdown's own find field sits in its list; the list is measured with the dropdown.
+    if (kind === 'input' && (await control.isEditable()))
+      rules.push(...(await clickRules(page, control, info)));
     if (kind === 'dropdown' && (await control.isEnabled())) {
       for (const [size, options] of [
         ['one short option', SHORT],
@@ -212,7 +261,9 @@ async function measure(page: Page, scope: Locator, info: TestInfo) {
 
 function check(info: TestInfo, screen: string, found: string[]) {
   const project = info.project.name as 'se-375';
-  const sorted = [...new Set(found)].sort();
+  // Not de-duplicated: a second bad field with the same name is one more fault.
+  const sorted = [...found].sort();
+  expect(baseline.screens, 'list the screen in tools/baselines/fields.json').toContain(screen);
   const out = process.env['FIELD_OUT'];
   if (out) {
     mkdirSync(join(out, project), { recursive: true });
@@ -286,6 +337,32 @@ for (const [screen, names] of Object.entries(DIALOGS)) {
   });
 }
 
+// Fields behind a button on their screen.
+for (const panel of [
+  { screen: 'add-cards', open: 'button:has-text("Add cards")', scope: 'app-card-search-panel' },
+  { screen: 'deck-suggest', open: '.tool-btn--suggest', scope: 'app-deck-suggestions-panel' },
+]) {
+  test('fields and lists follow the rules on ' + panel.screen, async ({ page, context }, info) => {
+    await fonts(page, 'dejavu');
+    if (panel.screen === 'add-cards') await openScreen(page, context, 'binder');
+    else {
+      await routeFixtures(page);
+      // The focus field shows only for a deck with a commander.
+      await page.route('**/api/decks/' + deck.id, (r) =>
+        r.fulfill({
+          json: { ...deck, format: 'commander', commanderOracleId: deck.cards[0].oracleId },
+        }),
+      );
+      await openRoute(page, context, SCREENS.find((s) => s.id === 'deck-detail')!);
+    }
+    await page.locator(panel.open).first().click();
+    await settle(page);
+    const { found, seen } = await measure(page, page.locator(panel.scope), info);
+    expect(seen, 'controls on ' + panel.screen).toBeGreaterThan(0);
+    check(info, panel.screen, found);
+  });
+}
+
 for (const [kind, count, title] of [
   ['one short', 1, 'Atog'],
   // The list shows 8 at most.
@@ -311,35 +388,7 @@ for (const [kind, count, title] of [
       const menu = page.locator('app-binder-search [role=listbox]');
       await expect(menu.getByRole('option')).toHaveCount(count);
       await settle(page);
-      const width = page.viewportSize()!.width;
-      const field = (await input.boundingBox())!.width;
-      const height = ctlHeight(!!info.project.use.hasTouch, width);
-      const found = await menu.evaluate(
-        (el, { width, field, height }) => {
-          const rules: string[] = [];
-          const box = el.getBoundingClientRect().width;
-          const rows = Array.from(el.querySelectorAll('[role=option]'));
-          if (rows.some((r) => Math.abs(r.getBoundingClientRect().height - height) > 0.5))
-            rules.push('row-height');
-          if (width < 640) {
-            if (Math.abs(box - field) > 1) rules.push('list-not-field-width');
-            return rules;
-          }
-          if (box < 279.5 || box > 420.5) rules.push('list-width');
-          if (box > 281) {
-            // The row with the longest printed name decides the width.
-            const gaps = rows.map((row) => {
-              const text = document.createRange();
-              text.selectNodeContents(row.querySelector('.name')!);
-              const end = row.querySelector('app-mana-cost')!.getBoundingClientRect().left;
-              return end - text.getBoundingClientRect().right;
-            });
-            if (Math.min(...gaps) > 24.5) rules.push('list-too-wide');
-          }
-          return rules;
-        },
-        { width, field, height },
-      );
+      const found = await suggestionRules(menu, input, info);
       check(
         info,
         'suggestions-' + count,

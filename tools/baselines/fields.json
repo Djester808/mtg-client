@@ -1,4 +1,24 @@
 {
+  "screens": [
+    "home",
+    "login",
+    "register",
+    "settings",
+    "account",
+    "security",
+    "explore",
+    "commanders",
+    "commander-detail",
+    "builder",
+    "deck-detail",
+    "binder",
+    "binders",
+    "decks",
+    "add-cards",
+    "deck-suggest",
+    "suggestions-1",
+    "suggestions-8"
+  ],
   "source": {
     "src/app/account/account-recovery.component.ts": {
       "input name=email": 1,
@@ -104,6 +124,7 @@
       "input [(ngmodel)]=quantity": 1
     },
     "src/app/home/home.component.html": {
+      "input placeholder=Search for any card…": 1,
       "input placeholder=Search sets…": 1
     },
     "src/app/profile/profile-edit/profile-edit.component.html": {
@@ -197,8 +218,22 @@
       ],
       "deck-detail": [
         "input Add a tag: border-contrast",
+        "input Add a tag: list-not-field-width in its list",
         "input Add a tag: one-border-in-use",
-        "input Search cards in this deck: one-border-in-use"
+        "input Add a tag: opens-on-click",
+        "input Add a tag: row-height in its list",
+        "input Search cards in this deck: one-border-in-use",
+        "input Search cards in this deck: opens-on-click",
+        "input Search cards in this deck: row-height in its list"
+      ],
+      "add-cards": [
+        "input Search cards: opens-on-click",
+        "input Search cards: row-height in its list"
+      ],
+      "deck-suggest": [
+        "input + focus: list-not-field-width in its list",
+        "input + focus: opens-on-click",
+        "input + focus: row-height in its list"
       ],
       "binders": [
         "New Collection / input create-collection-name: height",
@@ -301,9 +336,27 @@
       ],
       "deck-detail": [
         "input Add a tag: border-contrast",
+        "input Add a tag: list-width in its list",
         "input Add a tag: one-border-in-use",
+        "input Add a tag: opens-on-click",
+        "input Add a tag: row-height in its list",
         "input Search cards in this deck: height",
-        "input Search cards in this deck: one-border-in-use"
+        "input Search cards in this deck: list-too-wide in its list",
+        "input Search cards in this deck: list-width in its list",
+        "input Search cards in this deck: one-border-in-use",
+        "input Search cards in this deck: opens-on-click",
+        "input Search cards in this deck: row-height in its list"
+      ],
+      "add-cards": [
+        "input Search cards: list-too-wide in its list",
+        "input Search cards: list-width in its list",
+        "input Search cards: opens-on-click",
+        "input Search cards: row-height in its list"
+      ],
+      "deck-suggest": [
+        "input + focus: list-width in its list",
+        "input + focus: opens-on-click",
+        "input + focus: row-height in its list"
       ],
       "binder": ["Card modal / dropdown Location: list-too-wide with one short option"],
       "binders": [

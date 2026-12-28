@@ -455,7 +455,7 @@ on any warning past the 14 already on master. The `visual` job runs `npm run tes
 | Overflow, tap targets and cut-off names do not get worse | `tools/check-ui-audit.js` (in `verify:ui`) |
 | A **new** file is tested; a **changed** file is tested by *something* | `tools/check-new-coverage.js` |
 | Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
-| No new native `<select>`, `<datalist>` or text input without `ctl-field`; the old ones in `tools/baselines/fields.json` only go down | `tools/check-fields.js` |
+| No new native `<select>`, `<datalist>` or text input without `ctl-field`; the old ones in `tools/baselines/fields.json` only go down (a moved or renamed one is declared in its `moved`, a newly covered screen in its `screens`) | `tools/check-fields.js` |
 | Fields, dropdowns and lists on the main screens keep their height, edge, width and row height, and no list opens on a click (375 and 1280; textareas and screens it does not open are yours) | `playwright/field-rules.spec.ts` (in the `visual` job) |
 | Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
 | Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
