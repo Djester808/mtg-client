@@ -610,7 +610,10 @@
               grid-row: 2;
               justify-self: stretch;
               flex-wrap: wrap;
-              > * {
+              // Named, not `> *`: a universal child under this :has() made Chromium restyle
+              // every drawn binder tile on each insert (MtgEngine#552).
+              > .header-add-btn,
+              > .header-labeled-group {
                 flex: 1 1 auto;
               }
               .header-add-btn,
