@@ -44,7 +44,7 @@ export interface MoveCardRequest {
 }
 
 /**
- * The whole-collection half of `CollectionPageData`, which every card change answers with
+ * The whole-collection half of `CollectionPageData`, which most card changes answer with
  * (MtgEngine#115), so the page updates its header, value line, Insights and set filter
  * without refetching. Null when the id names a deck, or from an API that predates it.
  */
@@ -53,8 +53,9 @@ export type CollectionSummary = Pick<
   'totalRows' | 'valuation' | 'insights' | 'setOptions'
 >;
 
-/** Add and edit answer with the row and the collection's new totals. */
+/** A fold answers with the surviving row and the ids it absorbed instead of totals. */
 export interface CollectionCardChangedDto extends CollectionCardDto {
+  removedIds?: string[];
   summary?: CollectionSummary | null;
 }
 

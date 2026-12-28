@@ -83,7 +83,7 @@ export class CollectionApiService {
   private readonly rowChanged = (response: HttpResponse<CollectionCardChangedDto>) => {
     const row = response.body;
     this.ownership.applyChanges(
-      row && { rows: [row], removedIds: [], summary: row.summary },
+      row && { rows: [row], removedIds: row.removedIds ?? [], summary: row.summary },
       response.status === 201,
     );
   };
@@ -259,7 +259,7 @@ export class CollectionApiService {
     // mutation-gate equivalent `["Stryker was here"]`: a string has no id, so remembering it changes no count
     return this.http
       .post<CollectionDetailDto>(this.base + '/' + id + '/query', request)
-      .pipe(tap((detail) => this.ownership.remember(detail?.cards ?? [])));
+      .pipe(tap((detail) => this.ownership.remember(detail?.cards ?? [], true)));
   }
 
   createCollection(req: CreateCollectionRequest): Observable<CollectionDetailDto> {
@@ -296,18 +296,36 @@ export class CollectionApiService {
     );
   }
 
-  /** The row, with the collection's new totals (MtgEngine#115). */
-  updateCard(
-    collectionId: string,
-    cardId: string,
-    req: UpdateCollectionCardRequest,
-  ): Observable<CollectionCardChangedDto> {
+  /** Filters can hide the survivor and a server sort or grouping can move it off this page. */
+  private canFoldInPlace(id: string): boolean {
+    const q = this.queries.get(id);
+    return (
+      !this.hasActiveFilters(id) &&
+      !q.groupSameCard &&
+      (!q.group || q.group === 'none') &&
+      (!q.sort || q.sort === 'name')
+    );
+  }
+
+  /** The row and totals (MtgEngine#115), or the survivor and removed ids (MtgEngine#902). */
+  updateCard(collectionId: string, cardId: string, req: UpdateCollectionCardRequest) {
     return this.changed(
       this.http.put<CollectionCardChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, req, {
         observe: 'response',
       }),
       undefined,
       this.rowChanged,
+    ).pipe(
+      map(({ summary, removedIds, ...card }) => ({
+        collectionId,
+        card,
+        summary: summary ?? null,
+        ...(removedIds?.length && {
+          cardId,
+          removedIds,
+          reload: !this.canFoldInPlace(collectionId),
+        }),
+      })),
     );
   }
 

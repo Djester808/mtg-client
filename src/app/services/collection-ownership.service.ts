@@ -23,6 +23,8 @@ export class CollectionOwnershipService {
   > | null>(null);
   /** Rows the server has shown, by id, so a later answer for one moves the counts by the difference. */
   private readonly rows = new Map<string, OwnedRow>();
+  /** A lookup or a previous page may remember rows outside the page being edited. */
+  private pageIds = new Set<string>();
   private owner: string | null = null;
   private pending = false;
   private version = 0;
@@ -33,6 +35,7 @@ export class CollectionOwnershipService {
       this.owner = owner;
       this.index.set(null);
       this.rows.clear();
+      this.pageIds.clear();
       this.pending = false;
       this.version++;
     }
@@ -71,12 +74,14 @@ export class CollectionOwnershipService {
     this.version++;
     this.pending = false;
     this.rows.clear();
+    this.pageIds.clear();
     this.index.set(null);
     this.ensure();
   }
   /** Notes what the server says these rows hold now, without changing any count. */
-  remember(rows: readonly OwnedRow[]): void {
+  remember(rows: readonly OwnedRow[], page = false): void {
     this.follow();
+    if (page) this.pageIds = new Set(rows.map((r) => r.id));
     for (const row of rows) this.rows.set(row.id, row);
   }
   /**
@@ -95,25 +100,35 @@ export class CollectionOwnershipService {
     }
     this.remember(rows);
   }
+  private pageHasFold({ rows, removedIds }: CollectionCardsChangedDto): boolean {
+    return (
+      rows.length === 1 &&
+      removedIds.length > 0 &&
+      this.pageIds.has(rows[0].id) &&
+      removedIds.every((id) => this.pageIds.has(id))
+    );
+  }
   /**
    * Moves the counts by what a card change did (MtgEngine#115): the rows as the server
    * answered and the ids that left. `created` says the answered rows did not exist before.
-   * A null summary is a deck, whose cards are not owned. With no summary (an older API), a
-   * row whose previous copies are unknown, or the index still loading, it reloads instead.
+   * A null summary is a deck, whose cards are not owned. A fold identifies both sides
+   * without a summary. With neither (an older API), unknown previous copies or the index
+   * still loading, it reloads instead.
    * With no index asked for yet it only notes the rows: the first badge loads it fresh.
    */
   applyChanges(changes: CollectionCardsChangedDto | null, created = false): void {
     if (changes?.summary === null) return;
     this.follow();
     const index = this.index();
-    if (changes?.summary !== undefined && !index && !this.pending) {
+    const known = changes && (changes.summary !== undefined || this.pageHasFold(changes));
+    if (known && !index && !this.pending) {
       for (const id of changes.removedIds) this.rows.delete(id);
       this.remember(changes.rows);
       return;
     }
     const unknown = (id: string) => !created && !this.rows.has(id);
     if (
-      changes?.summary === undefined ||
+      !known ||
       !index ||
       changes.rows.some((row) => unknown(row.id)) ||
       changes.removedIds.some(unknown)
