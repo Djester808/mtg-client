@@ -44,6 +44,8 @@
     aria-hidden="true"
     (pointerdown)="$event.stopPropagation(); $event.preventDefault()"
     (click)="close(true)"
+    (touchstart)="swipeFrom = $event.touches[0]"
+    (touchmove)="swiped($event.touches[0])"
   ></div>
 }
 <section

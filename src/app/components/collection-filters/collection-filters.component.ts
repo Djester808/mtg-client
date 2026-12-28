@@ -2,6 +2,7 @@ import { ColorModeComponent } from '../filter-facets/color-mode.component';
 import { CommonModule } from '@angular/common';
 import {
   AfterViewChecked,
+  AfterViewInit,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -39,6 +40,9 @@ import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
 import { fitTop } from '../../shared/menu-placement';
 import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
 
+/** How far a finger may move and still tap, in px: the widest of the browsers' own. */
+const TAP_SLACK = 16;
+
 @Component({
   selector: 'app-collection-filters',
   standalone: true,
@@ -57,7 +61,9 @@ import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
   styleUrls: ['./collection-filters.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, OnDestroy {
+export class CollectionFiltersComponent
+  implements AfterViewInit, AfterViewChecked, OnChanges, OnDestroy
+{
   @Input({ required: true }) filters!: CardFilters;
   @Input() variant: FilterVariant = 'binder';
   @Input() binderId = '';
@@ -141,6 +147,30 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
     if (!menu) return this.close(true);
     menu.dismiss();
     this.entry.push();
+  }
+
+  /** A reload, or coming back, can land on the panel's entry: open it, so Back has its work. */
+  ngAfterViewInit(): void {
+    // After this check of the view, which opening would change under it.
+    queueMicrotask(() => {
+      // A view taken down again by now has no popover to show.
+      const shown = this.panel.nativeElement.isConnected;
+      if (shown && this.entry.waiting && !this.expanded) this.toggle();
+    });
+  }
+
+  /** Where the finger on the scrim came down. */
+  swipeFrom?: Touch;
+
+  /**
+   * A swipe closes at its start, and a tap is left to its click. Past a tap's slack the browser
+   * sends no click, so none can land on the page once the scrim is gone.
+   */
+  swiped(finger: Touch): void {
+    const from = this.swipeFrom!;
+    const far = Math.hypot(finger.clientX - from.clientX, finger.clientY - from.clientY);
+    // A second close before Back lands would give back a second entry.
+    if (far > TAP_SLACK && this.expanded) this.close(true);
   }
 
   ngOnChanges(changes: SimpleChanges): void {

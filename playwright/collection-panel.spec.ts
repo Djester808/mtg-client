@@ -539,6 +539,9 @@ test('picks Finish and Condition directly by keyboard, with four named More menu
     // The row is hidden under the open panel on a computer (MtgEngine#1014): the chip is there.
     await expect(page.locator('.filter-token[aria-label="Remove ' + token + '"]')).toHaveCount(1);
   }
+  await panel.locator('.done').click();
+  for (const token of ['Finish: Regular', 'Condition: DMG'])
+    await expect(page.getByRole('button', { name: 'Remove ' + token })).toBeVisible();
   noUnansweredApi(api);
 });
 

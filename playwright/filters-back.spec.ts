@@ -84,20 +84,81 @@ test('a dropdown inside the panel closes first, on its own Back', async ({ page 
   await oneBackLeaves(page);
 });
 
-test('closing with Done, Escape, outside or a drag leaves no dead Back', async ({ page }, info) => {
+/** A sheet leaves the scrim above it; a popover leaves the page's corner. */
+const outside = (page: Page, touch: boolean) => ({
+  x: page.viewportSize()!.width - 8,
+  y: touch ? 8 : 700,
+});
+
+/** A finger dragged across the screen, sent as the browser gets it from a touch screen. */
+async function swipe(page: Page, from: { x: number; y: number }, dx: number, dy: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', step: number) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        type === 'touchEnd' ? [] : [{ x: from.x + (dx * step) / 8, y: from.y + (dy * step) / 8 }],
+    });
+  await send('touchStart', 0);
+  for (let step = 1; step <= 8; step++) await send('touchMove', step);
+  await send('touchEnd', 8);
+  await cdp.detach();
+}
+
+test('a touch swipe on the scrim closes the panel', async ({ page }, info) => {
+  test.skip(!holdsEntry(info), 'phones and touch screens');
   await openBinder(page);
-  // A sheet leaves the scrim above it; a popover leaves the page's corner.
-  const outside = { x: page.viewportSize()!.width - 8, y: info.project.use.hasTouch ? 8 : 700 };
+  for (const [dx, dy] of [
+    [0, 60],
+    [-80, 4],
+  ]) {
+    await open(page);
+    await swipe(page, outside(page, true), dx, dy);
+    await closed(page);
+  }
+  await oneBackLeaves(page);
+});
+
+/** A reload plays the intro again. */
+async function reload(page: Page): Promise<void> {
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.card-wrap').first()).toBeVisible();
+}
+
+test('after a reload with the panel open, no Back is dead', async ({ page }, info) => {
+  test.skip(!holdsEntry(info), 'phones and touch screens');
+  await openBinder(page);
+  await open(page);
+  await reload(page);
+  await expect(panel(page)).toBeVisible();
+  await page.goBack();
+  await closed(page);
+  await oneBackLeaves(page);
+});
+
+test('back to a page left by code with the panel open, no Back is dead', async ({ page }, info) => {
+  test.skip(!holdsEntry(info), 'phones and touch screens');
+  await openBinder(page);
+  await open(page);
+  // Not a tap, which the scrim would take: the app itself leaving, as on a lost session.
+  await page.locator('.back-btn').evaluate((el: HTMLElement) => el.click());
+  await expect(page).toHaveURL(onList);
+  await page.goBack();
+  await expect(page).toHaveURL(onBinder);
+  await expect(panel(page)).toBeVisible();
+  await page.goBack();
+  await closed(page);
+  await oneBackLeaves(page);
+});
+
+test('closing with Done, Escape or a press outside leaves no dead Back', async ({ page }, info) => {
+  await openBinder(page);
+  const at = outside(page, !!info.project.use.hasTouch);
   const ways: (() => Promise<unknown>)[] = [
     () => panel(page).locator('.done').click(),
     () => page.keyboard.press('Escape'),
-    () => page.mouse.click(outside.x, outside.y),
-    async () => {
-      await page.mouse.move(outside.x, outside.y);
-      await page.mouse.down();
-      await page.mouse.move(outside.x - 40, outside.y + 4, { steps: 4 });
-      await page.mouse.up();
-    },
+    () => page.mouse.click(at.x, at.y),
     () => panel(page).locator('.done').click(),
   ];
   for (const close of ways) {
@@ -139,10 +200,14 @@ test('turning the screen leaves no dead Back', async ({ page }, info) => {
   test.skip(!holdsEntry(info), 'phones and touch screens');
   await openBinder(page);
   await open(page);
+  let asked = 0;
+  page.on('request', (r) => void (r.url().endsWith('/filter-choices') && asked++));
   const { width, height } = page.viewportSize()!;
   await resize(page, { width: height, height: width });
   await closed(page);
   await oneBackLeaves(page);
+  // The bar's new panel did not open on the entry the old one was giving back.
+  expect(asked).toBe(0);
 });
 
 test('Back still closes the panel after the window widens', async ({ page }, info) => {

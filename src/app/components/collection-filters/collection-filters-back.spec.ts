@@ -149,6 +149,65 @@ describe('Collection filters and the Back button', () => {
     expect(back).toHaveBeenCalledTimes(1);
   });
 
+  /** A second panel, as a reload or a return to the page builds it. */
+  const rebuild = async () => {
+    fixture.destroy();
+    fixture = TestBed.createComponent(CollectionFiltersComponent);
+    fixture.componentRef.setInput('filters', new CardFilters());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  it('opens when it starts on its own entry, and takes no second one', async () => {
+    // Nothing is on its way out: an earlier test's faked Back lands here.
+    land({ navigationId: 3 });
+    isTouch.set(true);
+    state = { ...held };
+    await rebuild();
+    expect(expanded()).toBe('true');
+    expect(pushed).not.toHaveBeenCalled();
+  });
+
+  it('does not open once it has already left the page', async () => {
+    land({ navigationId: 3 });
+    state = { ...held };
+    const gone = TestBed.createComponent(CollectionFiltersComponent);
+    gone.componentRef.setInput('filters', new CardFilters());
+    gone.detectChanges();
+    const opening = spyOn(gone.componentInstance, 'toggle');
+    (gone.nativeElement as HTMLElement).remove();
+    await Promise.resolve();
+    expect(opening).not.toHaveBeenCalled();
+  });
+
+  it('stays closed when built while its entry is being given back', async () => {
+    isTouch.set(true);
+    click('.filters-trigger');
+    await rebuild();
+    expect(expanded()).toBe('false');
+    land({ navigationId: 3 });
+    expect(expanded()).toBe('false');
+  });
+
+  it('closes once when a finger swipes on the scrim, not when it only rests', () => {
+    isTouch.set(true);
+    click('.filters-trigger');
+    const scrim = query('.filter-scrim');
+    const send = (type: string, clientX: number, clientY: number) => {
+      const touches = [new Touch({ identifier: 1, target: scrim, clientX, clientY })];
+      scrim.dispatchEvent(new TouchEvent(type, { touches }));
+      fixture.detectChanges();
+    };
+    send('touchstart', 100, 40);
+    send('touchmove', 100, 56);
+    expect(expanded()).toBe('true');
+    send('touchmove', 100, 57);
+    expect(expanded()).toBe('false');
+    send('touchmove', 100, 90);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
   it('gives nothing back when taken down closed, even on its entry', () => {
     state = { ...held };
     fixture.destroy();
