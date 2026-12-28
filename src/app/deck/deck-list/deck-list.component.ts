@@ -109,6 +109,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   dragOverDeckId: string | null = null;
 
   private destroy$ = new Subject<void>();
+  private destroyed = false;
 
   // ---- Import modal state --------------------------------
   showImportModal = false;
@@ -151,6 +152,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.fit.disconnect();
+    this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -184,6 +186,9 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.moving = deck;
     this.list.find.set('');
     this.folderStep('list');
+    this.host.nativeElement
+      .querySelector('.folder-options [aria-current="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
   }
 
   folderStep(step: DeckListComponent['folderPage']) {
@@ -215,9 +220,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
         let menu = tile?.querySelector<HTMLElement>('.menu-btn:not(:disabled)');
         if (!menu && fallbackIndex !== undefined) {
           const buttons = host.querySelectorAll<HTMLElement>('.deck-card .menu-btn:not(:disabled)');
-          menu =
-            buttons[Math.min(fallbackIndex, buttons.length - 1)] ??
-            host.querySelector<HTMLElement>('.folder-trigger');
+          menu = buttons[Math.min(fallbackIndex, buttons.length - 1)];
         }
         (
           menu ?? host.querySelector<HTMLElement>('.deck-tools input, .empty-state .create-btn')
@@ -242,7 +245,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
         return;
       }
       this.folderStep(null);
-      this.restoreFocus(this.moving?.id);
+      this.restoreFocus(moving?.id, moving ? index : undefined);
     };
   }
 
@@ -270,7 +273,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   clearFilters(search: boolean) {
-    if (search) this.list.query.set('');
+    if (search) this.list.search('');
     else this.list.choose('');
     this.cdr.detectChanges();
     this.host.nativeElement
@@ -493,17 +496,18 @@ export class DeckListComponent implements OnInit, OnDestroy {
         url: this.importTab === 'url' ? this.importUrl.trim() : undefined,
         format: this.importFormat,
       })
-      // The result renders into this view (detectChanges), which must still exist.
-      .pipe(takeUntil(this.destroy$))
+      // Finish the import even after navigation. Only a live view can render the result.
       .subscribe({
         next: (result) => {
+          if (this.destroyed) return;
           this.importResult = result;
-          this.list.query.set('');
+          this.list.search('');
           this.list.choose('');
           this.store.dispatch(DeckActions.loadDecks());
           this.showImportStep('done', '[data-import-outcome-focus]');
         },
         error: (err) => {
+          if (this.destroyed) return;
           this.importError = describeHttpError(err, 'Import failed.');
           this.showImportStep('error', '[data-import-outcome-focus]');
         },
@@ -558,6 +562,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
     if (event.button !== 0 || !event.isPrimary) return;
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
+    this.list.message.set('');
     this.dragDeckId = deck.id;
     this.cdr.markForCheck();
   }

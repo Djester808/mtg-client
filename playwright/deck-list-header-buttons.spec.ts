@@ -192,7 +192,7 @@ test('header reflows by whole buttons every 20 px from 320 to 1920, 100% and 200
   expect(problems).toEqual([]);
 });
 
-test('empty state: its two buttons are control buttons and fit from 320 to 1920 px', async ({
+test('empty state: New Deck and the AI link fit from 320 to 1920 px', async ({
   page,
   context,
 }, info) => {
@@ -216,9 +216,8 @@ test('empty state: its two buttons are control buttons and fit from 320 to 1920 
         ['New Deck', c],
         ['Or build one with AI', b],
       ] as const) {
-        // At 320 px and double text the AI link cannot fit one line: it wraps and grows.
-        const wraps = width === 320 && scale === 2 && read.height > want;
-        if (!wraps && Math.abs(read.height - want) > 0.5)
+        // The text link grows with the reader's font and can wrap.
+        if (name === 'New Deck' ? Math.abs(read.height - want) > 0.5 : read.height < want)
           problems.push(`${at}: ${name} is ${read.height} tall`);
         if (read.transform !== 'none') problems.push(`${at}: ${name} is uppercase`);
         if (read.clipped) problems.push(`${at}: ${name} label clipped`);

@@ -57,7 +57,7 @@
         placeholder="Search decks"
         title="Search decks by name, commander or format"
         [value]="list.query()"
-        (valueChange)="list.query.set($event)"
+        (valueChange)="list.search($event)"
       />
       <div
         class="folder-bar"

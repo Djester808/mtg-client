@@ -188,19 +188,25 @@
   overflow-wrap: anywhere;
 }
 .folder-options {
-  max-height: calc(8 * var(--ctl-h));
-  overflow-y: auto;
+  // Let the body scroll. Only cap the list beyond All and eight folders.
+  flex: none;
+  &:has(> :nth-child(10)) {
+    max-height: calc(8 * var(--ctl-h));
+    overflow-y: auto;
+  }
   button {
     @include ctl-option;
     width: 100%;
     overflow-wrap: anywhere;
+    // Leave room for New folder and the two 16px gaps when revealing the last choice.
+    scroll-margin-block-end: calc(var(--ctl-h) + 32px);
     &[aria-current='true']::after {
       margin-left: auto;
       content: '\2713';
     }
   }
 }
-.folder-delete,
+.folder-actions .folder-delete,
 .folder-error,
 .verdict {
   color: var(--danger-text);

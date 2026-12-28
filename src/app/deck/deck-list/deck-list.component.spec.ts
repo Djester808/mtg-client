@@ -1188,6 +1188,13 @@ describe('Deck list organisation', () => {
     expect(t.el.querySelector('[role=status]')?.textContent).toContain(
       'Zombies moved to position 2 of 2',
     );
+    t.type('Burn');
+    expect(t.ids()).toBe('');
+    expect(t.el.querySelector('[role=status]')?.textContent).toBe('');
+    t.component.list.message.set('Saved.');
+    t.click('.empty-state .import-btn');
+    expect(t.ids()).toBe('bc');
+    expect(t.el.querySelector('[role=status]')?.textContent).toBe('');
   });
   // Use the actual switchMap read, queued writes and reducer. Only HTTP is simulated.
   async function live(rows: DeckDto[], selected = '', sort = 'manual', choices = folders) {
@@ -1274,6 +1281,79 @@ describe('Deck list organisation', () => {
     expect(t.component.list.folders()).toEqual([...folders, folder]);
     t.http.verify();
   });
+  it('lists a folder once when a refresh sees it before the create response', async () => {
+    const t = await live(mixed);
+    t.click('.folder-trigger');
+    t.click('.new-folder');
+    t.component.folderDraft = 'New';
+    t.component.submitFolder();
+    const add = t.http.expectOne({ method: 'POST', url: readFolders.url });
+    expect(add.request.body).toEqual({ name: 'New' });
+    const folder = { id: 'new', name: 'New' };
+    t.component.list.loadFolders();
+    t.http.expectOne(readFolders).flush([...folders, folder]);
+    add.flush(folder, { status: 201, statusText: 'Created' });
+    t.draw();
+    expect(t.component.list.folders()).toEqual([...folders, folder]);
+    t.http.verify();
+  });
+  for (const success of [true, false]) {
+    it('lets a move finish after leaving the page, success=' + success, async () => {
+      const t = await live(mixed, 'f');
+      t.pick('b', 'folder');
+      t.click('.folder-options button:last-child');
+      const move = t.http.expectOne({ method: 'PUT', url: '/api/decks/b' });
+      expect(move.request.body).toEqual({ folderId: 'e' });
+      t.fixture.destroy();
+      expect(move.cancelled).toBeFalse();
+      if (success) move.flush({ ...detail, folderId: 'e' });
+      else move.flush({ detail: 'Folder not found' }, { status: 404, statusText: 'Not found' });
+      expect(t.component.folderPage).toBe('list');
+      expect(t.component.list.error()).toBe('');
+      t.http.verify();
+    });
+  }
+  it('finishes both writes of Create and move even when leaving before creation answers', async () => {
+    const t = await live(mixed);
+    t.pick('b', 'folder');
+    t.click('.new-folder');
+    t.component.folderDraft = 'New';
+    t.component.submitFolder();
+    const add = t.http.expectOne({ method: 'POST', url: readFolders.url });
+    expect(add.request.body).toEqual({ name: 'New' });
+    t.fixture.destroy();
+    expect(add.cancelled).toBeFalse();
+    add.flush({ id: 'new', name: 'New' }, { status: 201, statusText: 'Created' });
+    const move = t.http.expectOne({ method: 'PUT', url: '/api/decks/b' });
+    expect(move.request.body).toEqual({ folderId: 'new' });
+    move.flush({ ...detail, folderId: 'new' });
+    expect(t.component.list.folders()).toEqual(folders);
+    t.http.verify();
+  });
+  for (const success of [true, false]) {
+    it(
+      'leaves Import running without reopening the result after navigation, success=' + success,
+      async () => {
+        const t = await live(mixed, 'f');
+        t.component.openImportModal();
+        t.component.importText = '1 Forest';
+        t.component.submitImport();
+        const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
+        expect(req.request.serializeBody()).toBe(
+          JSON.stringify({ name: 'Imported Deck', text: '1 Forest', format: null }),
+        );
+        t.fixture.destroy();
+        expect(req.cancelled).toBeFalse();
+        if (success) {
+          const deck = { ...detail, id: 'i', name: 'Imported Deck', folderId: null, format: null };
+          req.flush({ deck, cardsResolved: 1, cardsTotal: 1, unresolvedCards: [] });
+        } else req.flush({ detail: 'Import failed.' }, { status: 400, statusText: 'Bad request' });
+        expect(t.component.importState).toBe('loading');
+        expect(localStorage.getItem('deck-folder')).toBe('f');
+        t.http.verify();
+      },
+    );
+  }
   it('says the folders did not load and stays up, busy, while Try again reads them', async () => {
     const t = await loaded();
     const down = { status: 503, statusText: 'Unavailable' };
@@ -1395,7 +1475,7 @@ describe('Deck list organisation', () => {
       t.draw();
       expect(t.ids()).toBe(remaining ? 'c' : '');
       expect(document.activeElement).toBe(
-        t.el.querySelector(remaining ? '[data-deck-id=c] .menu-btn' : '.folder-trigger'),
+        t.el.querySelector(remaining ? '[data-deck-id=c] .menu-btn' : '.si-input'),
       );
     });
   }
@@ -1445,6 +1525,13 @@ describe('Deck list organisation', () => {
     );
     expect(status.offsetWidth).toBeGreaterThan(1);
     expect(t.ids()).toBe('abc');
+    const refusal = status.textContent;
+    handle.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, button: 0 }));
+    t.draw();
+    expect(status.textContent).toBe('');
+    handle.dispatchEvent(new PointerEvent('pointerup', { isPrimary: true, button: 0 }));
+    t.draw();
+    expect(status.textContent).toBe(refusal);
     // The line speaks about the view it was said in: another folder or sort drops it.
     const after = (act: () => void) => {
       act();
@@ -1670,7 +1757,7 @@ describe('Deck list organisation', () => {
         );
       },
     );
-  it('focuses search after a deck leaves the selected folder', async () => {
+  it('focuses the next menu after a deck leaves the selected folder', async () => {
     const t = await live(mixed, 'f');
     t.pick('b', 'folder');
     t.click('.folder-options button');
@@ -1680,11 +1767,14 @@ describe('Deck list organisation', () => {
     t.get().flush([{ ...decks[0], folderId: null }, ...mixed.filter((d) => d.id !== 'b')]);
     t.draw();
     expect(t.ids()).toBe('c');
-    expect(document.activeElement).toBe(t.el.querySelector('.si-input'));
+    expect(document.activeElement).toBe(t.el.querySelector('[data-deck-id=c] .menu-btn'));
   });
   it('focuses search after deleting the last folder', async () => {
     const t = await live(mixed, 'f', 'edited', folders.slice(0, 1));
     t.click('.folder-trigger');
+    expect(getComputedStyle(t.el.querySelector('.folder-delete')!).color).toBe(
+      'rgb(248, 113, 113)',
+    );
     t.click('.folder-delete');
     t.click('.folder-dialog .submit-btn');
     t.http.expectOne('/api/decks/folders/f').flush(null);
@@ -1711,30 +1801,41 @@ describe('Deck list organisation', () => {
     t.click('.folder-options button:last-child');
     expect(t.http.expectOne('/api/decks/b').request.body).toEqual({ folderId: 'new' });
   });
-  for (const status of [404, 409])
-    it('refreshes stale folder choices after ' + status, async () => {
+  for (const action of ['delete', 'rename', 'order'])
+    it('refreshes stale choices and keeps the failure visible after ' + action, async () => {
       const t = await live(mixed, 'f');
       t.click('.folder-trigger');
-      if (status === 409) {
+      if (action === 'order') {
         t.click('.folder-down');
         t.http
           .expectOne('/api/decks/folders/order')
           .flush(
             { detail: 'The folders changed. Reload the list.' },
-            { status, statusText: 'Conflict' },
+            { status: 409, statusText: 'Conflict' },
           );
       } else {
-        t.click('.folder-delete');
+        t.click('.folder-' + action);
+        if (action === 'rename') t.component.folderDraft = 'Other';
         t.click('.folder-dialog .submit-btn');
-        t.http
-          .expectOne('/api/decks/folders/f')
-          .flush({ detail: 'Folder not found' }, { status, statusText: 'Not found' });
+        const req = t.http.expectOne({
+          method: action === 'rename' ? 'PUT' : 'DELETE',
+          url: '/api/decks/folders/f',
+        });
+        expect(req.request.body).toEqual(action === 'rename' ? { name: 'Other' } : null);
+        req.flush({ detail: 'Folder not found' }, { status: 404, statusText: 'Not found' });
+        t.get().flush(mixed.map((deck) => ({ ...deck, folderId: null })));
       }
       t.http.expectOne({ method: 'GET', url: '/api/decks/folders' }).flush(folders.slice(1));
       t.draw();
       expect(t.el.querySelector('.folder-options')?.textContent).toContain('Empty');
       expect(t.el.querySelector('.folder-options')?.textContent).not.toContain('Friday');
       expect(t.component.list.folder()).toBe('');
+      expect(t.el.querySelector('.folder-error')?.textContent?.trim()).toBe(
+        action === 'order' ? 'Your folders changed. Try again.' : 'Folder not found',
+      );
+      t.click('.folder-options button:last-child');
+      expect(t.el.querySelector('.folder-error')).toBeNull();
+      t.http.verify();
     });
   it('creates in the open folder and reveals the new deck despite the search', async () => {
     const t = await live(mixed, 'f');

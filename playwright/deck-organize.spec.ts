@@ -325,6 +325,69 @@ test('the search field and the folder choices wear the shared looks', async ({
   await expect(option).toHaveCSS('min-height', `${ctlHeight(info.project.use.hasTouch, width)}px`);
 });
 
+for (const count of [3, 8]) {
+  test(`Folders opens with the current choice in view among ${count} folders`, async ({
+    page,
+    context,
+  }, info) => {
+    await list(page, 3, count);
+    await fonts(page, 'dejavu');
+    await page.addInitScript((id) => localStorage.setItem('deck-folder', id), 'f' + (count - 1));
+    await openRoute(page, context, { ...route, ready: '.folder-trigger' });
+    const dialog = page.locator('.folder-dialog');
+    const widths = info.project.use.hasTouch
+      ? [
+          { width: 375, height: 667 },
+          { width: 320, height: 568 },
+          { width: 667, height: 375 },
+          { width: 812, height: 375 },
+        ]
+      : [{ width: 1280, height: 800 }];
+    await sweep(page, {
+      widths,
+      scales: [1, 2],
+      each: async ({ width, height, scale, where }) => {
+        await page.locator('.folder-trigger').click();
+        await settle(page);
+        await expect(dialog.locator('.modal-close-btn')).toBeFocused();
+        await capture(page, `folders-r6-${width}x${height}-${scale! * 100}-${count}`);
+        const choices = dialog.locator('.folder-options button');
+        await expect(choices).toHaveCount(count + 1);
+        await expect(choices.last()).toHaveAttribute('aria-current', 'true');
+        await expect.soft(choices.last(), where).toBeInViewport({ ratio: 0.99, timeout: 500 });
+        const view = await dialog.locator('.folder-options').evaluate((node) => {
+          const list = node as HTMLElement;
+          const body = list.parentElement!;
+          const top = Math.max(body.getBoundingClientRect().top, list.getBoundingClientRect().top);
+          const bottom = Math.min(
+            body.getBoundingClientRect().bottom,
+            list.getBoundingClientRect().bottom,
+          );
+          const rows = Array.from(list.children, (row) => row.getBoundingClientRect());
+          const cut = rows.some((r) =>
+            [top, bottom].some((edge) => r.top < edge - 1 && r.bottom > edge + 1),
+          );
+          const scrollbar = [body, list].some(
+            (el) => el.offsetWidth > el.clientWidth && el.scrollHeight > el.clientHeight,
+          );
+          return {
+            visible: rows.filter((r) => r.top >= top - 1 && r.bottom <= bottom + 1).length,
+            more: cut || scrollbar,
+          };
+        });
+        if (height === 375 && count === 8) {
+          expect.soft(view.visible, where).toBeGreaterThanOrEqual(3);
+          await expect.soft(dialog.locator('.new-folder'), where).toBeInViewport({ ratio: 0.99 });
+        } else expect.soft(view.visible, where).toBe(count + 1);
+        if (view.visible < count + 1) expect.soft(view.more, where).toBe(true);
+        await noHorizontalScroll(page, where);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.folder-trigger')).toBeFocused();
+      },
+    });
+  });
+}
+
 test('loads 200 decks lazily and restores folder and sort with a clear search', async ({
   page,
   context,

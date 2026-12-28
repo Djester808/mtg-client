@@ -117,8 +117,10 @@ export class DeckListService {
   );
 
   private folderRead?: Subscription;
+  private destroyed = false;
 
   constructor() {
+    this.destroy.onDestroy(() => (this.destroyed = true));
     const actions = inject(ScannedActionsSubject, { optional: true });
     // Only the server knows where the unranked decks sorted by updatedAt end
     // and saved positions begin. DeckEffects already restarts an active read.
@@ -131,7 +133,7 @@ export class DeckListService {
         takeUntilDestroyed(),
       )
       .subscribe((result) => {
-        if ('deck' in result) this.query.set('');
+        if ('deck' in result) this.search('');
         else if (result.error === 'Folder not found') this.loadFolders();
       });
   }
@@ -154,7 +156,8 @@ export class DeckListService {
           this.failed.set(false);
           this.folders.set(folders);
           const saved = localStorage.getItem('deck-folder');
-          this.choose(folders.find((f) => f.id === saved)?.id ?? '');
+          // A refresh can invalidate the selection while explaining why the save failed.
+          this.setFolder(folders.find((f) => f.id === saved)?.id ?? '');
         },
         error: () => {
           this.reading.set(false);
@@ -169,8 +172,17 @@ export class DeckListService {
     this.error.set('');
   }
 
+  search(query: string) {
+    if (query !== this.query()) this.clearNotice();
+    this.query.set(query);
+  }
+
   choose(id: string) {
     if (id !== this.folder()) this.clearNotice();
+    this.setFolder(id);
+  }
+
+  private setFolder(id: string) {
     this.folder.set(id);
     localStorage.setItem('deck-folder', id);
   }
@@ -193,12 +205,15 @@ export class DeckListService {
     if (this.busy()) return;
     this.clearNotice();
     this.busy.set(true);
-    request.pipe(takeUntilDestroyed(this.destroy)).subscribe({
+    // Navigation ends the view's lifetime, but the server still needs the write.
+    request.subscribe({
       next: (value) => {
+        if (this.destroyed) return;
         this.busy.set(false);
         done(value);
       },
       error: (err) => {
+        if (this.destroyed) return;
         this.busy.set(false);
         const conflict = err.status === 409;
         const message = describeHttpError(err, 'Could not save. Try again.');
@@ -290,8 +305,14 @@ export class DeckListService {
     const save = this.api.saveFolder(name.trim(), id).pipe(
       switchMap((folder) => {
         created = !id;
-        const rows = this.folders();
-        this.foldersChanged(id ? rows.map((f) => (f.id === id ? folder : f)) : [...rows, folder]);
+        if (!this.destroyed) {
+          const rows = this.folders();
+          this.foldersChanged(
+            id
+              ? rows.map((f) => (f.id === id ? folder : f))
+              : [...rows.filter((f) => f.id !== folder.id), folder],
+          );
+        }
         return deck ? this.api.updateDeck(deck.id, { folderId: folder.id }) : of(null);
       }),
     );
@@ -315,7 +336,7 @@ export class DeckListService {
     this.write(
       this.api.deleteFolder(id),
       () => {
-        this.choose('');
+        this.setFolder('');
         this.foldersChanged(this.folders().filter((f) => f.id !== id));
         this.reload('Folder deleted. Your decks are still in All.');
         done(false);
