@@ -408,6 +408,88 @@ test('rows, grid and last right-hand menu fit at both text sizes', async ({
     },
   });
 });
+/** Where the search, the folder control and the sort sit, in the toolbar's own coordinates. */
+async function toolbar(page: Page) {
+  return page.locator('.deck-tools').evaluate((tools) => {
+    const bar = tools.getBoundingClientRect();
+    const box = (selector: string) => {
+      const node = tools.querySelector(selector);
+      if (!node || getComputedStyle(node.closest('.switch-slot') ?? node).visibility === 'hidden')
+        return null;
+      const r = node.getBoundingClientRect();
+      return {
+        left: r.left - bar.left,
+        right: bar.right - r.right,
+        top: r.top - bar.top,
+        bottom: r.bottom - bar.top,
+        width: r.width,
+        height: r.height,
+      };
+    };
+    return {
+      width: bar.width,
+      search: box('app-search-input')!,
+      segments: box('.switch-row'),
+      button: box('.folder-trigger')!,
+      sort: box('.sort-select-menu')!,
+    };
+  });
+}
+
+const LONG = 'Commander night at the long table';
+for (const [label, names] of [
+  ['no folders', []],
+  ['one folder', ['EDH']],
+  ['one long folder', [LONG]],
+  ['three short folders', ['Friday', 'Draft', 'EDH']],
+  ['eight folders', Array.from({ length: 8 }, (_, i) => 'Folder ' + i)],
+] as const) {
+  test(`phone toolbar order with ${label}`, async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    await list(page, 3, 0);
+    await page.route('**/api/decks/folders', (r) =>
+      r.fulfill({ json: names.map((name, i) => ({ id: 'f' + i, name })) }),
+    );
+    await fonts(page, 'dejavu');
+    await openRoute(page, context, route);
+    // 320 before 375 and 412: a row that collapsed when narrow must open again when wide.
+    await sweep(page, {
+      widths: [375, 320, 344, 375, 412],
+      scales: [1, 2],
+      each: async ({ width, scale, where }) => {
+        await noHorizontalScroll(page, where);
+        // Too many, too long, or three at double text or 320 px: the switch does not fit.
+        const collapsed =
+          names.length > 5 ||
+          names[0] === LONG ||
+          (names.length === 3 && (scale === 2 || width === 320));
+        // The switch is measured a frame after a resize.
+        await expect(page.locator('.folder-bar.compact'), where).toHaveCount(collapsed ? 1 : 0);
+        const at = await toolbar(page);
+        await capture(page, `order-${names.length}-${width}-${scale}`);
+        if (!names.length) {
+          if (scale === 1) expect(at.sort.top, where).toBeCloseTo(at.search.top, 0);
+          return;
+        }
+        if (!collapsed) {
+          // The whole switch keeps a row of its own under the search.
+          expect(at.segments!.top, where).toBeGreaterThanOrEqual(at.search.bottom);
+          return;
+        }
+        expect(at.search.width, where + ' search fills its row').toBeCloseTo(at.width, 0);
+        expect(at.button.left, where + ' folder button at the left').toBeCloseTo(0, 0);
+        expect(at.button.top - at.search.bottom, where + ' folder under search').toBeCloseTo(8, 0);
+        if (scale === 1) {
+          expect(at.sort.right, where + ' sort at the right').toBeCloseTo(0, 0);
+          expect(at.sort.top, where + ' sort beside the folder').toBeCloseTo(at.button.top, 0);
+          expect(at.sort.height, where).toBe(44);
+          if (names[0] !== LONG) expect(at.button.height, where).toBe(44);
+        }
+      },
+    });
+  });
+}
+
 test('one deck and folder switch collapse by available space and count', async ({
   page,
   context,

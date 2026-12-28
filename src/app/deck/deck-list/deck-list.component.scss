@@ -162,9 +162,28 @@
   }
 }
 @include upto($bp-phone) {
+  // The hidden switch is measured against the whole toolbar, collapsed or not, so a row that
+  // collapsed on a narrow screen opens again on a wider one.
+  .deck-tools {
+    position: relative;
+  }
   .folder-bar {
     flex-basis: 100%;
     order: 1;
+    &.compact {
+      position: static;
+      flex: 1 1 12ch;
+    }
+  }
+  // Collapsed, the search takes the first row and the folder button shares the next with sort.
+  .deck-tools:has(.folder-bar.compact) {
+    app-search-input {
+      flex-basis: 100%;
+    }
+    app-select-menu.sort-select-menu.ctl-select-menu {
+      order: 1;
+      margin-inline-start: auto;
+    }
   }
   .list-header .back-btn {
     display: none;
