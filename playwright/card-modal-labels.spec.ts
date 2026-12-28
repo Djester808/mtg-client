@@ -241,20 +241,19 @@ for (const scale of [1, 2] as const) {
   test(`the Finish choice is the shared select at ${scale * 100}% text`, async ({
     page,
     context,
-  }) => {
+  }, info) => {
     await openFilled(page, context);
     await textScale(page, scale);
     const modal = page.locator('.card-modal');
     await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
     const finish = modal.getByRole('combobox', { name: 'Price finish: Regular' });
-    const tabSize = await modal
-      .getByRole('tab', { name: 'Prices', exact: true })
-      .evaluate((t) => getComputedStyle(t).fontSize);
+    const fieldSize =
+      (info.project.use.hasTouch || page.viewportSize()!.width < 640 ? 16 : 13) * scale + 'px';
     const got = await finish.evaluate((e) => ({
       size: getComputedStyle(e).fontSize,
       height: e.getBoundingClientRect().height,
     }));
-    expect(got.size).toBe(tabSize);
+    expect(got.size).toBe(fieldSize);
     expect(got.height).toBeGreaterThanOrEqual((await ctlH(finish)) - 0.5);
     // Choosing Foil reads the foil price at add, which this copy never had.
     await finish.click();

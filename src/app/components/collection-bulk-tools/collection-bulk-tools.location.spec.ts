@@ -85,6 +85,25 @@ describe('CollectionBulkToolsComponent Set location', () => {
     clearAuth();
   });
 
+  it('spends the first backdrop click on the location list and the next on the editor', async () => {
+    await open(['r1']);
+    await chooseTab('location');
+    const closed = jasmine.createSpy();
+    fixture.componentInstance.closed.subscribe(closed);
+    trigger().click();
+    await settle();
+    http.expectOne({ method: 'GET', url: '/api/storage-locations' }).flush(BOXES);
+    await settle();
+    const overlay = panel().closest<HTMLElement>('.bulk-overlay')!;
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    overlay.click();
+    await settle();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(closed).not.toHaveBeenCalled();
+    overlay.click();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
   it('files every selected row in the chosen location in one request, and its Undo is sent', async () => {
     await open(['r1', 'r2']);
     await chooseTab('location');

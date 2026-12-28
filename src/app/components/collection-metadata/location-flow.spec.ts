@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { By } from '@angular/platform-browser';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { StorageLocationsService } from '../../services/storage-locations.service';
@@ -54,6 +56,10 @@ describe('Filing a printing from Owned details', () => {
     TestBed.configureTestingModule({
       imports: [CollectionMetadataComponent],
       providers: [
+        {
+          provide: BreakpointsService,
+          useValue: { isPhone: signal(false), isTouch: signal(false) },
+        },
         provideHttpClient(),
         provideHttpClientTesting(),
         provideMockStore({ initialState: { auth: { token: 'session', username: 'Nissa' } } }),
@@ -387,11 +393,14 @@ describe('Filing a printing from Owned details', () => {
   });
   it('keeps the active choice visible and prevents both arrow scrolling and Enter submission', () => {
     showList();
-    const scroll = spyOn(options()[0], 'scrollIntoView');
+    const list = options()[0].parentElement!;
+    list.style.maxHeight = '44px';
+    list.scrollTop = list.scrollHeight;
+    expect(list.scrollTop).toBeGreaterThan(0);
     const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
     search().dispatchEvent(arrow);
     expect(arrow.defaultPrevented).toBeTrue();
-    expect(scroll).toHaveBeenCalledOnceWith({ block: 'nearest' });
+    expect(list.scrollTop).toBe(0);
     const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
     search().dispatchEvent(enter);
     expect(enter.defaultPrevented).toBeTrue();

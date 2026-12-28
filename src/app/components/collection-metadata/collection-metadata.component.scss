@@ -45,6 +45,11 @@
       cursor: not-allowed;
     }
   }
+  // Avoid an extra inline text baseline above the location button at large text.
+  app-location-select {
+    display: flex;
+    flex-direction: column;
+  }
   app-select-menu {
     @include form-select;
   }
