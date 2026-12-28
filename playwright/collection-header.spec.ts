@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
   capture,
   fonts,
@@ -47,8 +47,8 @@ function headerControls(page: Page) {
     Array.from(
       document.querySelectorAll<HTMLElement>('app-collection-detail .detail-header button'),
     )
-      // Below 900 px the cover is not drawn (MtgEngine#368 moves it into the binder sheet).
-      // The eye is a bare 16 px icon in the line of text (MtgEngine#1022), measured below.
+      // The cover is drawn at every width, as art or as the dashed "set one" box. The eye is a
+      // bare 16 px icon in the line of text (MtgEngine#1022), measured below.
       .filter((b) => b.getClientRects().length > 0 && !b.closest('.tools-meta'))
       .map((b) => {
         const r = b.getBoundingClientRect();
@@ -148,13 +148,14 @@ test.describe('collection header on a desktop', () => {
     expect(actions.map((c) => c.label)).toEqual(ACTIONS);
     expect(new Set(actions.map((c) => c.top)).size, 'one row').toBe(1);
     for (const c of all) {
-      expect.soft(c.height, c.label || c.name!).toBe(36);
+      // The cover's box is as high as the two lines beside it (MtgEngine#1022).
+      expect.soft(c.height, c.label || c.name!).toBe(c.name === 'Set a cover image' ? 48 : 36);
       expect.soft(c.font, c.label || c.name!).toBe('600 13px');
       expect.soft(c.transform, c.label || c.name!).toBe('none');
     }
-    // Every button here names itself on screen (this binder has no cover).
+    // Only the dashed cover box (this binder has no cover) is named off screen.
     const unlabelled = all.filter((c) => !c.label.replace(/[^\p{L}]/gu, ''));
-    expect(unlabelled.map((c) => c.name)).toEqual([]);
+    expect(unlabelled.map((c) => c.name)).toEqual(['Set a cover image']);
     // The dots are drawn by the stylesheet, so the line reads as its three parts.
     await expect(page.locator('app-collection-tools .meta-part')).toHaveText([
       '2 cards',
@@ -1002,7 +1003,8 @@ test.describe('binder header block (MtgEngine#1022)', () => {
     page,
     context,
   }) => {
-    // A value too long for the line at 375 px; desktop keeps one line.
+    // A value too long for the line at 375 px.
+    await resize(page, { width: 375, height: 667 });
     const pageData = JSON.parse(detail).pageData;
     await binderWith(page, {
       coverUri: COVER_ART,
@@ -1012,30 +1014,123 @@ test.describe('binder header block (MtgEngine#1022)', () => {
     await openRoute(page, context, route);
     await expect(page.locator('.tools-meta .meta-part').last()).toHaveText('480 without a price');
     const b = await block(page);
+    expect(b.line.height, 'the line wrapped').toBeGreaterThan(30);
     expect(Math.abs(b.back.mid - b.mid), 'back on the centre line').toBeLessThanOrEqual(0.5);
     expect(Math.abs(b.cover!.mid - b.mid), 'cover on the centre line').toBeLessThanOrEqual(1);
   });
 
-  test('centres the two lines on the back button when there is no cover', async ({
+  for (const [width, height] of [
+    [320, 568],
+    [667, 375],
+  ] as const) {
+    test(`centres back and cover on the block at ${width}x${height}`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.use.hasTouch !== true, 'a phone size');
+      await binderWith(page, { coverUri: COVER_ART, description: null });
+      await resize(page, { width, height });
+      await openRoute(page, context, route);
+      const b = await block(page);
+      expect(Math.abs(b.back.mid - b.mid), 'back on the centre line').toBeLessThanOrEqual(1);
+      expect(Math.abs(b.cover!.mid - b.mid), 'cover on the centre line').toBeLessThanOrEqual(1);
+    });
+  }
+
+  test('keeps back and cover on one centre line at 200% text on a phone', async ({
     page,
     context,
   }, info) => {
-    await binderWith(page, { coverUri: null, description: null });
+    test.skip(info.project.use.hasTouch !== true, 'a phone size');
+    await binderWith(page, { coverUri: COVER_ART, description: null });
     await openRoute(page, context, route);
+    await textScale(page, 2);
     const b = await block(page);
-    expect(b.cover).toBeNull();
-    expect(b.name.left - b.back.right).toBe(info.project.use.hasTouch ? 8 : 12);
-    expect(Math.abs(b.back.mid - b.mid)).toBeLessThanOrEqual(0.5);
+    // The name and its line take the row under the two buttons (MtgEngine#550).
+    expect(Math.abs(b.back.mid - b.cover!.mid)).toBeLessThanOrEqual(0.5);
+    expect(b.name.top).toBeGreaterThanOrEqual(b.cover!.bottom);
+    expect(b.line.top - b.name.bottom, 'one block').toBeCloseTo(0, 0);
   });
 
-  test('draws the eye bare, with a full-size hit area that covers no other control', async ({
+  test('draws a dashed "set one" box where there is no cover, centred like the art', async ({
     page,
     context,
   }, info) => {
-    const hit = info.project.use.hasTouch === true ? 44 : 36;
+    const size = info.project.use.hasTouch ? 44 : 48;
+    await binderWith(page, { coverUri: null, description: null });
+    await openRoute(page, context, route);
+    const set = page.getByRole('button', { name: 'Set a cover image' });
+    await expect(set).toHaveCSS('border-top-style', 'dashed');
+    await expect(set.locator('.header-cover-placeholder .bi-pencil')).toBeVisible();
+    const b = await block(page);
+    expect([b.cover!.width, b.cover!.height]).toEqual([size, size]);
+    expect(Math.abs(b.back.mid - b.mid)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(b.cover!.mid - b.mid)).toBeLessThanOrEqual(0.5);
+    await set.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+
+  test('opens the cover picker from the art', async ({ page, context }) => {
     await binderWith(page, { coverUri: COVER_ART });
     await openRoute(page, context, route);
-    const eye = page.getByRole('button', { name: 'Hide collection value' });
+    await page.getByRole('button', { name: 'Change cover image' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+
+  test('keeps "Show full name" and the eye apart', async ({ page, context }, info) => {
+    const hit = info.project.use.hasTouch ? 44 : 36;
+    await binderWith(page, { coverUri: COVER_ART, name: 'A very long binder name '.repeat(8) });
+    await openRoute(page, context, route);
+    const toggle = page.getByRole('button', { name: 'Show full name' });
+    const full = (await toggle.boundingBox())!;
+    const b = await block(page);
+    expect(full.height).toBeGreaterThanOrEqual(hit);
+    // The eye's hit area is `hit` square around the icon.
+    expect(b.eye.mid - hit / 2 - (full.y + full.height)).toBeGreaterThanOrEqual(0);
+  });
+
+  test('centres "Loading…" on the back button', async ({ page, context }, info) => {
+    test.skip(info.project.use.hasTouch === true, 'a computer');
+    await openRoute(page, context, route);
+    // Held for good: a reload stays on the loading header.
+    await page.route(`**/api/collections/${BINDER}/query`, () => {});
+    await page.reload();
+    await page.locator('.header-name.is-loading').waitFor();
+    const b = await page.evaluate(() => {
+      const mid = (sel: string) => {
+        const r = document.querySelector(`app-collection-detail ${sel}`)!.getBoundingClientRect();
+        return r.top + r.height / 2;
+      };
+      return mid('.header-name.is-loading') - mid('.back-btn');
+    });
+    expect(Math.abs(b)).toBeLessThanOrEqual(0.5);
+  });
+
+  for (const hidden of [false, true]) {
+    test(`draws the eye bare, with a full-size hit area that covers no other control${
+      hidden ? ', with the value hidden' : ''
+    }`, async ({ page, context }, info) => {
+      await eyeIsBare(page, context, info.project.use.hasTouch === true ? 44 : 36, hidden);
+    });
+  }
+
+  async function eyeIsBare(page: Page, context: BrowserContext, hit: number, hidden: boolean) {
+    await binderWith(page, { coverUri: COVER_ART });
+    await openRoute(page, context, route);
+    const eye = page.locator('.value-toggle');
+    if (hidden) {
+      await eye.click();
+      await expect(page.locator('.tools-meta')).toContainText('Value hidden');
+      await eye.blur();
+      await page.mouse.move(1, 1);
+    }
+    await expect(eye).toHaveAccessibleName(`${hidden ? 'Show' : 'Hide'} collection value`);
+    // 2 px of clear space between the words and the ring, which reaches 4 px past the icon.
+    const space = await eye.evaluate((el) => {
+      const words = el.parentElement!.querySelector('strong')!.getBoundingClientRect();
+      return el.getBoundingClientRect().left - words.right;
+    });
+    expect(space - 4).toBeGreaterThanOrEqual(2);
     const look = () =>
       eye.evaluate((el) => {
         const s = getComputedStyle(el);
@@ -1094,5 +1189,5 @@ test.describe('binder header block (MtgEngine#1022)', () => {
     await page.mouse.down();
     await expect.poll(async () => (await look()).transform).not.toBe('none');
     await page.mouse.up();
-  });
+  }
 });

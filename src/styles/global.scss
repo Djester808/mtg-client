@@ -1095,7 +1095,9 @@ body.is-dragging-card * {
 @include cover-block('header', rgba(184, 0, 224, 0.25), rgba(184, 0, 224, 0.15));
 
 // A square control (MtgEngine#366) with the shared frame and states, the cover card's art crop
-// filling it, as high as the name and the line under it (MtgEngine#1022, --cover-size).
+// filling it, as high as the name and the line under it (MtgEngine#1022, --cover-size). With no
+// cover yet it is a dashed outline holding a pencil, so it reads as "set one" rather than as an
+// image that failed to load (#309).
 .header-cover {
   @include ctl-button;
   @include ctl-square;
@@ -1107,6 +1109,26 @@ body.is-dragging-card * {
 
   &:focus-visible .header-cover-overlay {
     opacity: 1;
+  }
+
+  &:has(.no-cover) {
+    border-style: dashed;
+    border-color: var(--ctl-border-hover);
+    background: none;
+
+    .header-cover-art.no-cover {
+      background: none;
+    }
+
+    .header-cover-placeholder {
+      font-size: calc(15px * var(--text-scale, 1));
+      color: var(--text-secondary);
+    }
+
+    // The pencil overlay is for swapping a picture; here the placeholder pencil already says it.
+    .header-cover-overlay {
+      display: none;
+    }
   }
 }
 

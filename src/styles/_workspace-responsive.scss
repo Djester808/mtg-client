@@ -349,6 +349,10 @@
       .header-center {
         margin-top: calc((var(--lead-h) - var(--title-line) - var(--meta-line)) / 2);
       }
+      // While it loads there is one line: it sits on the back button's middle.
+      .header-center:has(> .is-loading) {
+        margin-top: calc(var(--ctl-step) + (var(--ctl-h) - var(--title-line)) / 2);
+      }
     }
     .header-name {
       white-space: normal;

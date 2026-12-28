@@ -91,8 +91,8 @@
   justify-content: center;
   width: calc(16px * var(--text-scale, 1));
   height: calc(16px * var(--text-scale, 1));
-  // 4 px from the value; the part's other words keep the 8 px gap.
-  margin-left: -4px;
+  // 6 px from the value, so the focus ring, 4 px out from the icon, stays 2 px clear of it.
+  margin-left: -2px;
   padding: 0;
   border: 0;
   border-radius: 4px;

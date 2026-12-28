@@ -408,6 +408,34 @@ for (const [name, selector] of Object.entries(binder)) {
   );
 }
 
+// The eye is a toggle too, but a bare icon: its state is the icon, "Value hidden" and
+// aria-pressed, never the pressed buttons' fill and ring (MtgEngine#1022).
+test('binder value eye stays bare when pressed', async ({ page, context }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  await openScreen(page, context, 'binder');
+  const eye = page.locator('.value-toggle');
+  const look = () =>
+    eye.evaluate((b) => {
+      (b as HTMLElement).blur();
+      const s = getComputedStyle(b);
+      return {
+        fill: s.backgroundColor,
+        border: s.borderTopWidth,
+        ring: s.boxShadow,
+        outline: s.outlineStyle,
+        icon: b.querySelector('i')!.className,
+      };
+    });
+  const bare = { fill: 'rgba(0, 0, 0, 0)', border: '0px', ring: 'none', outline: 'none' };
+  await expect(eye).toHaveAttribute('aria-pressed', 'false');
+  expect(await look()).toEqual({ ...bare, icon: 'bi bi-eye-slash' });
+  await eye.click();
+  await page.mouse.move(1, 1);
+  await expect(eye).toHaveAttribute('aria-pressed', 'true');
+  expect(await look()).toEqual({ ...bare, icon: 'bi bi-eye' });
+  await expect(page.locator('.tools-meta')).toContainText('Value hidden');
+});
+
 test.describe('mouse including folded layouts', () => {
   test.beforeEach(async ({}, info) => test.skip(info.project.name !== 'desktop-1280'));
   const phone = (page: Page) => resize(page, { width: 375, height: 667 });

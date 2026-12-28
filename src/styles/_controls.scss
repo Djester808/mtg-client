@@ -284,6 +284,8 @@
       .tile-select,
       .chip-dfc-badge,
       .fx-toggle,
+      // The bare eye says its state with its icon and "Value hidden" (MtgEngine#1022).
+      .value-toggle,
       :where(
         app-card-grid-filters.ctl-panel
           app-collection-filters

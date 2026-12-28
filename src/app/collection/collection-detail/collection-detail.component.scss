@@ -95,7 +95,8 @@
 // area, which reaches --ctl-h / 2 up from the middle of that 20 px line.
 .header-title app-name-clamp-toggle {
   display: block;
-  margin-bottom: calc(var(--ctl-h) / 2 - 10px);
+  // The button inside has a -4 px bottom margin, hence 6 px and not 10.
+  margin-bottom: calc(var(--ctl-h) / 2 - 6px);
 }
 
 // The binder name wraps to three lines at most, then ends in an ellipsis and offers the whole

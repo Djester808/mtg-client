@@ -312,9 +312,11 @@ describe('CollectionDetailComponent — header', () => {
       .toEqual(['header-title', 'tools-meta']);
   });
 
-  it('draws no cover until there is one, then its art', () => {
+  it('shows the cover as a pencil in a dashed square until there is one, then its art', () => {
     const cover = () => el.querySelector<HTMLButtonElement>('.header-cover')!;
-    expect(cover()).toBeNull();
+    expect(cover().querySelector('.header-cover-placeholder .bi-pencil')).not.toBeNull();
+    expect(cover().getAttribute('aria-label')).toBe('Set a cover image');
+    expect(getComputedStyle(cover()).borderTopStyle).toBe('dashed');
     show(TestBed.inject(MockStore), {
       ...makeCollection([makeCollectionCard()]),
       coverUri: 'https://cards.example/art.jpg',
@@ -325,6 +327,8 @@ describe('CollectionDetailComponent — header', () => {
     expect(cover().querySelector<HTMLElement>('.header-cover-art')!.style.backgroundImage).toBe(
       'url("https://cards.example/art.jpg")',
     );
+    expect(cover().querySelector('.header-cover-placeholder')).toBeNull();
+    expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');
   });
 
   it('reports both Insights button states for the active collection', () => {
