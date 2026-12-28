@@ -57,6 +57,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   @Input() disabledReason = '';
   /** A host that also creates choices owns its filtering and commits asynchronously. */
   @Input() customFind = '';
+  /** What a host's own list holds ("Tags"): names it and its close button. */
+  @Input() listName = '';
   /** What the button shows when the options on show do not hold the value (a typed tag). */
   @Input() chosen?: SelectMenuOption;
   @Input() busy = false;
@@ -439,18 +441,25 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     // A fixed menu is still anchored if the trigger hasn't moved since measurement. The page's
     // own scroll event targets the Document, not an Element, and arrives late the same way.
     const target = e.target;
-    // A host's own lookup can shrink its box, and scroll it, under the person typing.
-    const typing = this.movedMenu?.querySelector('input') === document.activeElement;
-    if (this.customFind && typing && !(target instanceof Document)) return;
-    if (
-      target instanceof Document ||
-      (target instanceof Element && target.contains(this.host.nativeElement))
-    ) {
+    const around = target instanceof Element && target.contains(this.host.nativeElement);
+    if (target instanceof Document || around) {
       const now = this.host.nativeElement.querySelector('.asm-btn')?.getBoundingClientRect();
       if (now?.top === this.openedAt.top && now.left === this.openedAt.left) return;
+      // A host's own lookup can shrink its box, and scroll it, under the person typing:
+      // the list goes with its button, for as long as the box still shows it.
+      const typing = this.movedMenu?.querySelector('input') === document.activeElement;
+      if (this.customFind && typing && around && now) return this.follow(now, target as Element);
     }
     if (this.open) this.closeAndRefresh();
   };
+
+  private follow(button: DOMRect, box: Element): void {
+    const middle = button.top + button.height / 2;
+    const view = box.getBoundingClientRect();
+    if (middle < view.top || middle > view.bottom) return this.dismiss();
+    this.openedAt = button;
+    this.place(this.movedMenu!);
+  }
 
   ngOnDestroy(): void {
     if (this.open) this.releaseMenu();

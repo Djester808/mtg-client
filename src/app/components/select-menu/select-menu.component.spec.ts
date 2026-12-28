@@ -1163,30 +1163,41 @@ describe('Shared dropdown', () => {
     });
   }
 
-  it("stays open when a host's lookup scrolls its box under the person typing", () => {
+  it("follows its button when a box scrolls under the person typing, until it's out of view", () => {
     const { f, btn } = dropdown('Exact tag');
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;top:40px;left:50px;height:120px;overflow:auto';
-    box.innerHTML = '<div style="height:400px"></div>';
+    box.innerHTML = '<div style="height:600px;padding-top:60px"></div>';
     box.firstElementChild!.appendChild(f.nativeElement);
     document.body.appendChild(box);
+    const list = () => document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])');
     try {
       btn.click();
       find().focus();
-      const scroll = () => {
+      list()!.style.animation = 'none';
+      const scroll = (by: number) => {
         const top = btn.getBoundingClientRect().top;
-        box.scrollTop += 30;
+        box.scrollTop += by;
         // The button has to move, or the test says nothing.
-        expect(btn.getBoundingClientRect().top).toBe(top - 30);
+        expect(btn.getBoundingClientRect().top).toBe(top - by);
         box.dispatchEvent(new Event('scroll'));
         f.detectChanges();
       };
-      scroll();
-      expect(document.querySelector('.asm-menu:not([data-leaving]) input')).not.toBeNull();
+      scroll(30);
+      expect(list()!.getBoundingClientRect().top).toBeCloseTo(
+        btn.getBoundingClientRect().bottom + 6,
+        0,
+      );
+      // The button is scrolled out of its box: the list has nothing to hang from.
+      scroll(100);
+      expect(list()).toBeNull();
+      expect(document.activeElement).toBe(btn);
       // Nobody is typing: a scroll closes it as before.
+      box.scrollTop = 0;
+      btn.click();
       find().blur();
-      scroll();
-      expect(document.querySelector('.asm-menu:not([data-leaving]) input')).toBeNull();
+      scroll(30);
+      expect(list()).toBeNull();
     } finally {
       box.remove();
     }

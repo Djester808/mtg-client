@@ -387,6 +387,21 @@ describe('filterRows', () => {
     const r = filterRows(single, rare, 'binder', { ...catalogs, copies: 1 });
     expect(shown(r)).toEqual(['rarities']);
   });
+  // The server's answer when no card has a location (MtgEngine CollectionFilterIndex): it sends
+  // hasNoLocation alone and never names location in `uniform`.
+  for (const copies of [2, 300]) {
+    it('offers no Location menu when none of ' + copies + ' cards has a location', () => {
+      const nowhere = { ...single, location: [], hasNoLocation: true, uniform: ['types'] };
+      const r = filterRows(nowhere, none, 'binder', { ...catalogs, copies });
+      expect(r.location).toEqual([]);
+      expect(r.same).not.toContain('No location');
+    });
+  }
+  it('keeps the Location menu when only some cards have no location', () => {
+    const some = { ...single, hasNoLocation: true, uniform: [] };
+    const r = filterRows(some, none, 'binder', { ...catalogs, copies: 3 });
+    expect(r.location.map((o) => o.label)).toEqual(['Any', 'No location', 'Box']);
+  });
   it('names each menu inside its button', () => {
     const rows = filterRows(every, none, 'binder', catalogs);
     const build = filterRows(every, none, 'build', catalogs);

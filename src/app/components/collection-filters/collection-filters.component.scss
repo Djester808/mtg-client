@@ -137,18 +137,14 @@ button:not(.ctl-switch, .search-mode) {
     outline: none;
   }
 
-  // Reserve five labelled rows, the heading, switches and summary until the first
-  // answer, then give back at most one row. No ceiling: the full form after a failure,
+  // A large binder reserves ten rows until the first answer, then gives back at most
+  // one. A small one takes only what it needs. No ceiling: the full form after a failure,
   // or enlarged text, must never scroll while the screen has room.
   &.first-open {
     --row: calc(var(--ctl-h) + 1.35em + 14px);
-    --reserve: calc(5 * var(--row) + 5 * var(--ctl-h));
+    --reserve: calc(10 * var(--row));
     @include from($bp-phone) {
       --row: calc(var(--ctl-h) + 10px);
-      --reserve: calc(8 * var(--row));
-    }
-    &.paged {
-      --reserve: calc(10 * var(--row));
     }
     align-content: start;
     --step: calc(var(--ctl-h) + 10px);
@@ -509,4 +505,17 @@ app-color-mode {
   &:not(:empty) {
     padding-block: 8px;
   }
+}
+// With no suggestions the message takes the room the rows left, so a list that keeps its
+// height over a failed lookup is not a blank box under one line.
+.tag-state.alone {
+  flex: 1 0 auto;
+  display: flex;
+  // Retry sits beside the message: a short list has no room to stack them, and a box
+  // that grew would carry the find field with it.
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  text-align: center;
 }

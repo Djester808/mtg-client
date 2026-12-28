@@ -27,9 +27,13 @@ const one = {
   location: [],
   hasNoLocation: true,
   duplicatesOnly: false,
+  // As the server does (CollectionFilterIndex): every filter all owned copies agree on. It
+  // never names `location` while a card has none.
+  uniform: ['types', 'colors', 'cmc', 'rarities', 'finish', 'language', 'set'],
 };
 const small = {
   ...one,
+  uniform: ['finish', 'condition', 'language'],
   types: ['Land', 'Creature', 'Instant'],
   colors: ['G', 'W'],
   cmc: ['1', '3'],
@@ -53,6 +57,7 @@ const large = {
   })),
   location: [{ id: 'box', name: 'Archive shelf by the far north window 02' }],
   tags: Array.from({ length: 8 }, (_, i) => 'Trade ' + i),
+  uniform: [] as string[],
 };
 
 const binderChoices = {
@@ -65,6 +70,7 @@ const binderChoices = {
     { code: 'und', name: 'Unsanctioned' },
     { code: 'tund', name: 'Unsanctioned Tokens' },
   ],
+  uniform: ['finish', 'language'],
 };
 const endpoint = '**/api/collections/' + binder.id + '/filter-choices';
 
@@ -73,6 +79,21 @@ for (const failed of [false, true]) {
     'first opening with ' + (failed ? 'failed' : 'slow') + ' choices',
     async ({ page, context }) => {
       await fonts(page, 'dejavu');
+      // Room is held only for a binder of more than one page.
+      await page.route('**/api/collections/*/query', (r) =>
+        r.fulfill({
+          json: {
+            ...binder,
+            pageData: {
+              ...binder.pageData,
+              total: 300,
+              matchingCopies: 300,
+              totalRows: 300,
+              valuation: { ...binder.pageData.valuation, copies: 300 },
+            },
+          },
+        }),
+      );
       await openScreen(page, context, 'binder');
       let release!: () => void;
       const gate = new Promise<void>((resolve) => (release = resolve));
@@ -200,6 +221,40 @@ for (const layer of ['Filters', 'Set', 'Tag']) {
     await expect(trigger).toHaveAttribute('aria-expanded', String(nested));
   });
 }
+
+// A short screen scrolls the panel: by touch on a phone on its side, by wheel on a computer.
+test('the Tag list stays with its button when the panel scrolls', async ({ page, context }) => {
+  const phone = page.viewportSize()!.width < 640;
+  await resize(page, phone ? { width: 667, height: 375 } : { width: 1280, height: 330 });
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/collections/*/filter-choices', (r) =>
+    r.fulfill({ json: { ...large, location: [] } }),
+  );
+  const panel = page.locator('.binder-panel');
+  await page.locator('.filters-trigger:visible').first().click();
+  const button = panel.locator('.tag-field button').first();
+  // Mid-panel, so a small scroll keeps it in view.
+  await button.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await button.click();
+  const list = panel.locator('.asm-menu section');
+  await list.getByRole('combobox', { name: 'Exact tag' }).focus();
+  const gap = async () => {
+    const at = (await button.boundingBox())!;
+    const box = (await list.boundingBox())!;
+    return Math.round(
+      Math.min(Math.abs(at.y - box.y - box.height), Math.abs(box.y - at.y - at.height)),
+    );
+  };
+  await settleLayout(page);
+  const top = (await button.boundingBox())!.y;
+  await panel.evaluate((el) => el.scrollBy(0, -20));
+  await expect.poll(async () => (await button.boundingBox())!.y).toBeCloseTo(top + 20, 0);
+  await expect.poll(gap).toBe(6);
+  await capture(page, 'tag-scrolled');
+  // Out of the panel's view there is nothing to hang from.
+  await panel.evaluate((el) => (el.scrollTop = 0));
+  await expect(list).toBeHidden();
+});
 
 // A press on text takes focus to the nearest box that can hold it. Without one in the panel
 // that was the card grid behind it, and the panel closed.
@@ -399,7 +454,16 @@ test('keeps the color modes close to two colors', async ({ page, context }, info
 
 for (const [count, choices] of [
   [1, one],
-  [3, { ...small, types: ['Creature'], condition: [], tags: ['Trade 1'] }],
+  [
+    3,
+    {
+      ...small,
+      types: ['Creature'],
+      condition: [],
+      tags: ['Trade 1'],
+      uniform: ['types', 'finish', 'language'],
+    },
+  ],
   [48, { ...small, tags: ['Trade 1'] }],
   [12480, large],
 ] as const) {
@@ -495,7 +559,7 @@ for (const [count, choices] of [
         );
         // One card: every filter has one value, so the panel names them and offers none.
         await expect(panel.locator('[data-chips=types] button')).toHaveCount(
-          count === 1 ? 0 : choices.types.length,
+          choices.uniform.includes('types') ? 0 : choices.types.length,
         );
         if (count === 1) await expect(panel.locator('.facets')).toBeHidden();
         const name = [count, width, height, scale].join('-');
@@ -640,13 +704,30 @@ for (const [count, choices] of [
             await expect(panel.getByText('Type to find more tags')).toBeVisible();
           }
           await settleLayout(page);
-          const position = await field.boundingBox();
+          // Against the button: the filtered grid may scroll the panel, and the list follows.
+          const place = async () => {
+            const at = (await field.boundingBox())!;
+            const from = (await panel.locator('.tag-field button').first().boundingBox())!;
+            return { x: Math.round(at.x - from.x), y: Math.round(at.y - from.y) };
+          };
+          const position = await place();
+          const screen = (await field.boundingBox())!;
           await field.fill('Trade 1');
           await expect(panel.locator('.tag-status')).toHaveText('Could not load tags.');
           await settleLayout(page);
           // The phone list is a bottom sheet, which the shared dropdown sizes to its rows.
-          if (!(await panel.locator('.asm-menu.sheet').count()))
-            expect.soft(await field.boundingBox(), where).toEqual(position);
+          if (!(await panel.locator('.asm-menu.sheet').count())) {
+            // Still on the screen (the chosen tag may move the button along its row), or gone
+            // with its button when the panel scrolled. Fractions round by one.
+            const after = await place();
+            const now = (await field.boundingBox())!;
+            const stayed = Math.max(Math.abs(now.x - screen.x), Math.abs(now.y - screen.y));
+            const followed = Math.max(
+              Math.abs(after.x - position.x),
+              Math.abs(after.y - position.y),
+            );
+            expect.soft(Math.min(stayed, followed), where).toBeLessThanOrEqual(1);
+          }
           await capture(page, 'tag-failed-' + name);
           await page.keyboard.press('Escape');
           await panel.locator('header .clear').click();

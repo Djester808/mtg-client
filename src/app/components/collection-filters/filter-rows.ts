@@ -89,10 +89,11 @@ export function filterRows(
     if (active && !values.some((o) => o.value === active))
       values.push(fallback.find((o) => o.value === active) ?? { value: active, label: missing });
     const only = values.length === 1 && everyCard(facet, legacy);
-    if (known && !active && (values.length === 0 || only)) {
+    // "No location" alone narrows nothing, and the server never calls it uniform.
+    const nothing = values.every((o) => o.value === 'none');
+    if (known && !active && (nothing || only)) {
       // "Trade" alone does not say that it is a tag.
-      if (values.length && values[0].value !== 'none')
-        same.push((facet === 'tags' ? name + ' ' : '') + values[0].label);
+      if (!nothing) same.push((facet === 'tags' ? name + ' ' : '') + values[0].label);
       return [];
     }
     return named(name, [{ value: '', label: 'Any' }, ...values]);

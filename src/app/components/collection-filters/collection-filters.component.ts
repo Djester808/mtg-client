@@ -33,6 +33,7 @@ import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
 import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
 import { fitTop } from '../../shared/menu-placement';
+import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
 
 @Component({
   selector: 'app-collection-filters',
@@ -98,6 +99,8 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   firstOpen = false;
   tagSearch = '';
   left = 0;
+  /** A binder over one page has enough rows to hold room for before the choices arrive. */
+  readonly pageSize = COLLECTION_PAGE_SIZE;
   private aligned: unknown;
   @ViewChild('scrim') private scrim?: ElementRef<HTMLElement>;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
@@ -179,6 +182,12 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   findTag(text: string): void {
     this.tagSearch = text.trim();
     this.tag(text);
+  }
+
+  /** The button goes while the lookup runs, so focus moves to the find field first. */
+  retryTags(event: Event): void {
+    (event.target as Element).closest('section')!.querySelector('input')!.focus();
+    this.choices.prefix(this.filters.tag);
   }
 
   tag(value: string): void {

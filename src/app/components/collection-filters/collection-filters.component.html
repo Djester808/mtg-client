@@ -48,8 +48,7 @@
   popover="manual"
   class="binder-panel"
   [class.waiting]="choices.waiting()"
-  [class.first-open]="firstOpen && copies !== 1 && (!choices.data() || choices.data()?.colors)"
-  [class.paged]="cards && copies > cards.length"
+  [class.first-open]="firstOpen && copies > pageSize && (!choices.data() || choices.data()?.colors)"
   [hidden]="!expanded"
   role="dialog"
   aria-label="Filters"
@@ -246,6 +245,7 @@
                   #tagMenu
                   ariaLabel="Tag"
                   customFind="Exact tag"
+                  listName="Tags"
                   [chosen]="chosenTag()"
                   [options]="tagOptions(r.tag)"
                   [value]="filters.tag"
@@ -253,11 +253,16 @@
                   (searched)="findTag($event)"
                   (valueChange)="tag($event); tagMenu.dismiss()"
                 >
-                  <p
-                    class="tag-status"
-                    role="status"
-                    [textContent]="offline ? 'Tag suggestions need a connection.' : tagStatus()"
-                  ></p>
+                  <div class="tag-state" [class.alone]="!tagOptions(r.tag).length">
+                    <p
+                      class="tag-status"
+                      role="status"
+                      [textContent]="offline ? 'Tag suggestions need a connection.' : tagStatus()"
+                    ></p>
+                    @if (choices.unavailable() && !offline) {
+                      <button type="button" (click)="retryTags($event)">Try again</button>
+                    }
+                  </div>
                 </app-select-menu>
               </div>
             }

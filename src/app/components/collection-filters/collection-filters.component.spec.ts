@@ -565,6 +565,40 @@ describe('Collection filters in the binder', () => {
     });
   }
 
+  it('holds room on a first opening only for a binder of more than one page', () => {
+    // Four copies in three rows: a duplicate does not make a tiny binder large.
+    input(
+      'cards',
+      [{}, {}, {}].map((_, i) => ({ id: 'c' + i, cardDetails: null })),
+    );
+    input('copies', 4);
+    click('.filters-trigger');
+    const panel = query('.binder-panel');
+    expect(panel.classList).not.toContain('first-open');
+    input('copies', 101);
+    expect(panel.classList).toContain('first-open');
+    http.expectOne(endpoint).flush(single);
+  });
+
+  it('names the Tag list for tags and retries a failed lookup in place', fakeAsync(() => {
+    expand();
+    click('.tag-field button');
+    expect(query('.asm-menu [role=listbox]').getAttribute('aria-label')).toBe('Tags');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    field.focus();
+    field.value = 'Zz';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    tick(200);
+    http.expectOne(endpoint).flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    click('.tag-state button');
+    expect(document.activeElement).toBe(field);
+    tick(200);
+    expect(http.expectOne(endpoint).request.body).toEqual({ tagPrefix: 'Zz' });
+    flush();
+  }));
+
   it('marks the Finish row as stacked only while it sits under Rarity', () => {
     answer({ ...single, rarities: ['common', 'rare'], finish: ['nonfoil', 'foil'] });
     const pair = query('.pair') as HTMLElement;
