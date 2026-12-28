@@ -439,3 +439,74 @@ describe('deck delayed mutation isolation', () => {
     expect(next).toBe(state);
   });
 });
+
+describe('list metadata reconciliation', () => {
+  const base = {
+    ...initialState(),
+    decks: [makeDeckDto({ format: 'modern', brokenRuleCount: 0 })],
+    activeDeck: makeDeckDetail({ format: 'modern' }),
+  };
+  const change = DeckActions.updateDeckMeta({ id: 'deck-1', format: 'commander' });
+  it('clears a verdict only on a format change and rolls back a rejected edit', () => {
+    const next = deckReducer(base, change);
+    expect(next.decks[0].brokenRuleCount).toBeNull();
+    expect(next.decks[0].format).toBe('commander');
+    const restored = deckReducer(next, DeckActions.updateDeckMetaFailure({ error: 'Failed' }));
+    expect(restored.decks).toEqual(base.decks);
+    expect(restored.activeDeck).toEqual(base.activeDeck);
+    expect(
+      deckReducer(base, DeckActions.updateDeckMeta({ id: 'deck-1', format: 'modern' })).decks[0]
+        .brokenRuleCount,
+    ).toBe(0);
+  });
+  it('keeps a queued rename when the format fails, then restores the saved name on failure', () => {
+    const next = deckReducer(
+      deckReducer(base, change),
+      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'Next' }),
+    );
+    const failed = DeckActions.updateDeckMetaFailure({ error: 'Failed' });
+    const first = deckReducer(next, failed);
+    expect(first.decks[0]).toEqual({ ...base.decks[0], name: 'Next' });
+    expect(deckReducer(first, failed).decks).toEqual(base.decks);
+  });
+  it('counts each deck and card issue and uses the saved edit time', () => {
+    const card = { oracleId: 'a', copies: 2, name: 'Example', outsideColors: [] };
+    const deck = makeDeckDetail({
+      updatedAt: '2025-09-01',
+      legality: {
+        isLegal: false,
+        cardCount: 3,
+        issues: ['DeckSize', 'NoCommander'],
+        cards: [
+          { ...card, issues: ['Banned', 'TooManyCopies'] },
+          { ...card, oracleId: 'b', issues: ['NotLegal'] },
+        ],
+      },
+    });
+    const saved = deckReducer(
+      deckReducer(base, change),
+      DeckActions.updateDeckMetaSuccess({ deck }),
+    );
+    expect(saved.decks[0]).toEqual(
+      jasmine.objectContaining({
+        updatedAt: deck.updatedAt,
+        brokenRuleCount: 5,
+        format: 'commander',
+      }),
+    );
+    const none = deckReducer(
+      saved,
+      DeckActions.updateDeckMetaSuccess({ deck: makeDeckDetail({ format: null, legality: null }) }),
+    );
+    expect(none.decks[0].brokenRuleCount).toBeNull();
+    const legal = deckReducer(
+      none,
+      DeckActions.updateDeckMetaSuccess({
+        deck: makeDeckDetail({
+          legality: { isLegal: true, cardCount: 100, issues: [], cards: [] },
+        }),
+      }),
+    );
+    expect(legal.decks[0].brokenRuleCount).toBe(0);
+  });
+});

@@ -5,7 +5,8 @@ import { Observable, switchMap, of } from 'rxjs';
 import { DeckApiService, DeckDto, DeckFolder } from '../../services/deck-api.service';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { selectDecks } from '../../store/deck/deck.selectors';
+import { ToastService } from '../../services/toast.service';
+import { selectDeckLoading, selectDecks } from '../../store/deck/deck.selectors';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 const sorts = [
@@ -56,6 +57,8 @@ export class DeckListService {
   private readonly api = inject(DeckApiService);
   private readonly store = inject(Store<AppState>);
   private readonly destroy = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
+  private readonly loading = this.store.selectSignal(selectDeckLoading);
   readonly decks = this.store.selectSignal(selectDecks);
   readonly sorts = sorts;
   readonly sort = signal(
@@ -68,6 +71,25 @@ export class DeckListService {
   readonly choices = computed(() => [{ id: '', name: 'All' }, ...this.folders()]);
   readonly shown = computed(() => visible(this.decks(), this.folder(), this.query(), this.sort()));
   readonly manual = computed(() => this.sort() === 'manual' && !this.query().trim());
+  // One order per folder, including the unfiled group. Index once per list change.
+  private readonly groups = computed(() => {
+    const byFolder = new Map<string | null, DeckDto[]>();
+    const byId = new Map<string, DeckDto[]>();
+    if (this.manual())
+      for (const deck of this.shown()) {
+        const folder = deck.folderId ?? null;
+        const group = byFolder.get(folder) ?? [];
+        group.push(deck);
+        byFolder.set(folder, group);
+        byId.set(deck.id, group);
+      }
+    return byId;
+  });
+
+  group(id: string): DeckDto[] {
+    return this.groups().get(id) ?? [];
+  }
+
   readonly busy = signal(false);
   readonly failed = signal(false);
   readonly message = signal('');
@@ -102,7 +124,11 @@ export class DeckListService {
     localStorage.setItem('deck-sort', sort);
   }
 
-  private write<T>(request: Observable<T>, done: (value: T) => void, conflict = false) {
+  private write<T>(
+    request: Observable<T>,
+    done: (value: T) => void,
+    options: { order?: 'deck' | 'folder'; failed?: (missing: boolean) => void } = {},
+  ) {
     if (this.busy()) return;
     this.message.set('');
     this.error.set('');
@@ -114,15 +140,27 @@ export class DeckListService {
       },
       error: (err) => {
         this.busy.set(false);
-        if (conflict && err.status === 409) {
-          this.reload('The decks changed.');
-        } else this.error.set(describeHttpError(err, 'Could not save. Try again.'));
+        const conflict = err.status === 409;
+        const message = describeHttpError(err, 'Could not save. Try again.');
+        const missing = err.status === 404 && message === 'Folder not found';
+        const stale = conflict && options.order === 'folder';
+        if (missing || stale) this.loadFolders();
+        const orderConflict = conflict && options.order === 'deck';
+        if (orderConflict || missing) this.store.dispatch(DeckActions.loadDecks());
+        options.failed?.(missing);
+        const text = orderConflict
+          ? 'Your decks changed, so the move was not saved. Try again.'
+          : stale
+            ? 'Your folders changed. Try again.'
+            : message;
+        this.error.set(text);
+        this.toast.error(text);
       },
     });
   }
 
   private reload(message: string) {
-    this.message.set(message);
+    this.toast.show(message, 'success');
     this.store.dispatch(DeckActions.loadDecks());
   }
 
@@ -133,29 +171,32 @@ export class DeckListService {
   }
 
   reorder(deck: DeckDto, to: number, afterMove?: () => void) {
-    const items = this.shown();
+    const items = this.group(deck.id);
     const from = items.indexOf(deck);
-    if (!this.manual() || from < 0 || to < 0 || to >= items.length || to === from) return;
-    const folder = this.folder();
+    if (from < 0 || to < 0 || to >= items.length || to === from) return;
+    const folder = deck.folderId ?? null;
     const next = moved(items, from, to);
     const all = this.decks();
     this.write(
       this.api.orderDecks(
         next.map((d) => d.id),
         items.map((d) => d.id),
-        folder || null,
+        folder,
       ),
       () => {
         const message = deck.name + ' moved to position ' + (to + 1) + ' of ' + items.length + '.';
-        // A concurrent delete or edit invalidates the captured summaries.
-        if (this.decks() !== all) return this.reload(message);
-        let index = 0;
-        const decks = all.map((d) => (!folder || d.folderId === folder ? next[index++] : d));
-        this.store.dispatch(DeckActions.loadDecksSuccess({ decks }));
         this.message.set(message);
+        // Cancel an older GET through the load effect's switchMap. Never replay stale summaries.
+        if (this.loading() || this.decks() !== all) this.reload(message);
+        else {
+          let index = 0;
+          const decks = all.map((d) => ((d.folderId ?? null) === folder ? next[index++] : d));
+          this.store.dispatch(DeckActions.loadDecksSuccess({ decks }));
+          this.toast.show(message, 'success');
+        }
         afterMove?.();
       },
-      true,
+      { order: 'deck', failed: afterMove },
     );
   }
 
@@ -165,41 +206,69 @@ export class DeckListService {
     const to = from + delta;
     if (from < 0 || to < 0 || to >= folders.length) return;
     const next = moved(folders, from, to);
-    this.write(this.api.orderFolders(next.map((f) => f.id)), () => this.folders.set(next));
+    this.write(
+      this.api.orderFolders(next.map((f) => f.id)),
+      () => {
+        this.folders.set(next);
+        this.toast.show('Folder order saved.', 'success');
+      },
+      { order: 'folder' },
+    );
   }
 
   move(deck: DeckDto, id: string, close: () => void) {
     this.write(this.api.updateDeck(deck.id, { folderId: id || null }), () => {
-      close();
       this.reload('Moved ' + deck.name + '.');
+      close();
     });
   }
 
-  saveFolder(name: string, rename: boolean, deck: DeckDto | null, done: () => void) {
+  saveFolder(name: string, rename: boolean, deck: DeckDto | null, done: (retry: boolean) => void) {
     const id = rename ? this.folder() : '';
+    let created = false;
     const save = this.api.saveFolder(name.trim(), id).pipe(
       switchMap((folder) => {
         if (id)
           this.folders.update((rows) =>
             rows.map((f) => (f.id === id ? { id, name: name.trim() } : f)),
           );
-        else this.folders.update((rows) => [...rows, folder]);
+        else {
+          created = true;
+          this.folders.update((rows) => [...rows, folder]);
+        }
         return deck ? this.api.updateDeck(deck.id, { folderId: folder.id }) : of(null);
       }),
     );
-    this.write(save, () => {
-      done();
-      if (deck) this.reload('Moved ' + deck.name + '.');
-    });
+    this.write(
+      save,
+      () => {
+        if (deck) this.reload('Moved ' + deck.name + '.');
+        else this.toast.show(id ? 'Folder renamed.' : 'Folder created.', 'success');
+        done(false);
+      },
+      {
+        failed: (missing) => {
+          if (created || missing) done(true);
+        },
+      },
+    );
   }
 
-  deleteFolder(done: () => void) {
+  deleteFolder(done: (retry: boolean) => void) {
     const id = this.folder();
-    this.write(this.api.deleteFolder(id), () => {
-      this.folders.update((rows) => rows.filter((f) => f.id !== id));
-      this.choose('');
-      done();
-      this.reload('Folder deleted. Your decks are still in All.');
-    });
+    this.write(
+      this.api.deleteFolder(id),
+      () => {
+        this.folders.update((rows) => rows.filter((f) => f.id !== id));
+        this.choose('');
+        this.reload('Folder deleted. Your decks are still in All.');
+        done(false);
+      },
+      {
+        failed: (missing) => {
+          if (missing) done(true);
+        },
+      },
+    );
   }
 }

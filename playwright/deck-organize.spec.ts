@@ -52,7 +52,7 @@ async function list(page: Page, count: number, folderCount: number) {
   const decks = Array.from({ length: count }, (_, i) => ({
     id: 'd' + i,
     format: 'commander',
-    folderId: folderCount > 1 && i % 2 ? 'f1' : null,
+    folderId: folderCount > 1 && i >= Math.ceil(count / 2) ? 'f1' : null,
     unpricedCount: 0,
     coverUri: 'https://cards.scryfall.io/art_crop/front/a/b/card.jpg',
     ...(examples[i] ?? { name: 'Deck ' + i, cardCount: 100, priceUsd: 100, brokenRuleCount: 0 }),
@@ -62,8 +62,26 @@ async function list(page: Page, count: number, folderCount: number) {
     id: 'f' + i,
     name: i === 11 ? 'Z'.repeat(60) : (['Friday', 'Draft', 'EDH'][i] ?? 'Folder ' + i),
   }));
+  const bodies: unknown[] = [];
+  await page.route('**/api/decks/order', (r) => {
+    const body = r.request().postDataJSON();
+    bodies.push(body);
+    const { folderId, seen, deckIds } = body;
+    const group = decks.filter((d) => d.folderId === (folderId ?? null));
+    const complete = (ids: string[]) =>
+      ids.length === group.length && group.every((d) => ids.includes(d.id));
+    if (!complete(seen) || !complete(deckIds) || !group.every((d, i) => seen[i] === d.id))
+      return r.fulfill({ status: 409, json: { detail: 'The decks changed. Reload the list.' } });
+    const next = deckIds.map((id: string) => group.find((d) => d.id === id)!);
+    let index = 0;
+    decks.forEach((deck, i) => {
+      if (group.includes(deck)) decks[i] = next[index++];
+    });
+    return r.fulfill({ status: 204 });
+  });
   await page.route('**/api/decks', (r) => r.fulfill({ json: decks }));
   await page.route('**/api/decks/folders', (r) => r.fulfill({ json: folders }));
+  return bodies;
 }
 
 async function checkPhoneHeader(page: Page, count: number, scale: number, where: string) {
@@ -153,7 +171,7 @@ for (const count of [0, 12, 1234]) {
         await noHorizontalScroll(page, where);
         if (info.project.name === 'se-375' && phone && count === 12)
           await capture(page, `header-${width}-${scale}`);
-        if (!count && fullSweep && scale === 1 && width === info.project.use.viewport?.width)
+        if (!count && fullSweep && scale === 1 && [320, 375, 1280].includes(width))
           await capture(page, `empty-${width}`);
       },
     });
@@ -221,12 +239,7 @@ test('pointer and keyboard reorder from My order and restore focus', async ({
   page,
   context,
 }, info) => {
-  await list(page, 3, 0);
-  const bodies: unknown[] = [];
-  await page.route('**/api/decks/order', (r) => {
-    bodies.push(r.request().postDataJSON());
-    return r.fulfill({ status: 204 });
-  });
+  const bodies = await list(page, 3, 0);
   await openRoute(page, context, route);
   await expect(page.locator('.folder-trigger')).toHaveCount(0);
   await page.getByRole('combobox', { name: /Sort decks/ }).click();
@@ -276,6 +289,11 @@ async function checkToolbar(page: Page, where: string) {
 }
 
 async function checkPhoneRows(page: Page) {
+  await expect(page.locator('[data-deck-id=d2] .deck-facts > span')).toHaveText([
+    'Commander',
+    '100 cards',
+    '$641.10',
+  ]);
   const rows = await page.locator('.deck-info').evaluateAll((nodes) =>
     nodes.map((node) => {
       const box = (selector: string) => node.querySelector(selector)!.getBoundingClientRect();
@@ -295,6 +313,8 @@ async function checkPhoneRows(page: Page) {
       'one facts line per deck',
     )
     .toEqual(Array(12).fill(1));
+  await expect(page.locator('.unpriced')).toHaveText('3 unpriced');
+  await expect(page.locator('.unpriced')).toBeVisible();
   for (const row of rows) {
     if (row.after != null) expect.soft(row.after, 'even gaps').toBe(row.before);
     else expect.soft(row.bottom, 'no reserved status line').toBeCloseTo(10, 0);
@@ -510,4 +530,125 @@ test('one deck and folder switch collapse by available space and count', async (
       },
     });
   }
+});
+
+test('All limits pointer drops and menu moves to the same folder', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  const bodies = await list(page, 4, 2);
+  await openRoute(page, context, route);
+  await page.getByRole('combobox', { name: /Sort decks/ }).click();
+  await page.getByRole('option', { name: 'My order' }).click();
+  const tile = (id: string) => page.locator('[data-deck-id=' + id + ']');
+  await tile('d1').locator('.drag-handle').hover();
+  await page.mouse.down();
+  await tile('d0').hover();
+  await expect(tile('d0')).toHaveCSS('outline-style', 'dashed');
+  await tile('d2').hover();
+  await expect.soft(tile('d2')).not.toHaveCSS('outline-style', 'dashed', { timeout: 500 });
+  await page.mouse.up();
+  expect.soft(bodies).toEqual([]);
+  await tile('d2').locator('.menu-btn').click();
+  await expect
+    .soft(page.getByRole('menuitem', { name: 'Move up' }))
+    .toHaveCount(0, { timeout: 500 });
+  await page.getByRole('menuitem', { name: 'Move down' }).click();
+  await expect(page.locator('.deck-card').nth(2)).toHaveAttribute('data-deck-id', 'd3');
+  expect(bodies).toEqual([{ folderId: 'f1', seen: ['d2', 'd3'], deckIds: ['d3', 'd2'] }]);
+  await expect(tile('d2').locator('.menu-btn')).toBeFocused();
+  const result = 'Atraxa Counters moved to position 2 of 2.';
+  await expect(page.locator('.toast-stack')).toContainText(result);
+  const status = page.locator('app-deck-list [role=status].sr-only');
+  await expect(status).toHaveText(result);
+  await expect(status).toHaveCSS('width', '1px');
+});
+
+test('My order keeps phone facts together and folder names aligned', async ({
+  page,
+  context,
+}, info) => {
+  const desktop = info.project.name === 'desktop-1280';
+  test.skip(!desktop && !['se-375', 'forced-colors'].includes(info.project.name));
+  await list(page, 12, 12);
+  await fonts(page, 'dejavu');
+  await openRoute(page, context, route);
+  await page.getByRole('combobox', { name: /Sort decks/ }).click();
+  await page.getByRole('option', { name: 'My order' }).click();
+  await sweep(page, {
+    widths: desktop ? [1280] : [320, 344, 375],
+    scales: [1, 2],
+    each: async ({ width, scale, where }) => {
+      await capture(page, 'manual-' + width + '-' + scale);
+      if (width === 375 && scale === 1) await checkPhoneRows(page);
+      await noHorizontalScroll(page, where);
+      expect(
+        await page.locator('.list-content').evaluate((n) => n.scrollWidth - n.clientWidth),
+        where,
+      ).toBe(0);
+      const buttons = page.locator('.deck-actions').first().locator('.drag-handle,.menu-btn');
+      const size = ctlHeight(info.project.use.hasTouch, width);
+      const boxes = await buttons.evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const { x, y, width, height } = n.getBoundingClientRect();
+          return { x, y, width, height };
+        }),
+      );
+      expect(boxes).toHaveLength(2);
+      if (width < 640) {
+        expect(boxes[0].y, where).toBe(boxes[1].y);
+        expect(boxes[0].x + boxes[0].width, where).toBeLessThanOrEqual(boxes[1].x);
+      }
+      for (const b of boxes) {
+        expect(b.width).toBeGreaterThanOrEqual(size);
+        expect(b.height).toBeGreaterThanOrEqual(size);
+      }
+      if (scale === 1 && width !== 344) {
+        await page.locator('.folder-trigger').click();
+        await settle(page);
+        await capture(page, 'dialog-' + width);
+        const edges = await page.locator('.folder-options button').evaluateAll((nodes) =>
+          nodes.map((n) => {
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            return range.getBoundingClientRect().left;
+          }),
+        );
+        expect(edges).toHaveLength(13);
+        expect.soft(new Set(edges).size, where + ' name columns').toBe(1);
+        await page.getByRole('button', { name: 'Draft', exact: true }).click();
+        await expect(page.locator('.deck-card')).toHaveCount(6);
+        await settle(page);
+        await capture(page, 'folder-' + width);
+        await page.locator('.folder-trigger').click();
+        await page.locator('.folder-options button').first().click();
+        await expect(page.locator('.deck-card')).toHaveCount(12);
+      }
+    },
+  });
+});
+
+test('failed deck load offers retry at phone and desktop widths', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  await page.route('**/api/decks', (r) =>
+    r.fulfill({ status: 503, json: { detail: 'Unavailable' } }),
+  );
+  await openRoute(page, context, { ...route, ready: 'app-load-error' });
+  await sweep(page, {
+    widths: info.project.name === 'se-375' ? [320, 375] : [1280],
+    each: async ({ width }) => {
+      await capture(page, 'failed-' + width);
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeInViewport();
+    },
+  });
+  await list(page, 1, 0);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.getByRole('combobox', { name: /Sort decks/ }).click();
+  await page.getByRole('option', { name: 'My order' }).click();
+  await expect(page.locator('.deck-card')).toHaveCount(1);
+  await expect(page.locator('.drag-handle')).toHaveCount(0);
 });

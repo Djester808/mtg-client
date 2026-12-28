@@ -31,6 +31,8 @@ export interface DeckDto {
   priceUsd?: number | null;
   unpricedCount?: number;
   brokenRuleCount?: number | null;
+  /** Known on a detail response. List reads currently omit completeness. */
+  legalityComplete?: boolean;
   id: string;
   name: string;
   coverUri: string | null;
@@ -66,8 +68,10 @@ export interface DeckLegalityCardDto {
   outsideColors: ManaColor[];
 }
 
-/** The server's Commander verdict; the client renders it and never re-derives the rules. */
+/** The server's format verdict; the client renders it and never re-derives the rules. */
 export interface DeckLegalityDto {
+  isComplete?: boolean;
+  unreadCopies?: number;
   isLegal: boolean;
   cardCount: number;
   issues: DeckLegalityIssue[];
@@ -75,6 +79,7 @@ export interface DeckLegalityDto {
 }
 
 export interface DeckDetailDto {
+  folderId?: string | null;
   id: string;
   name: string;
   coverUri: string | null;
@@ -87,11 +92,12 @@ export interface DeckDetailDto {
   createdAt: string;
   updatedAt: string;
   cards: CollectionCardDto[];
-  /** Present only on a Commander deck. */
+  /** Absent for an unsupported or unset format. */
   legality?: DeckLegalityDto | null;
 }
 
 export interface CreateDeckRequest {
+  folderId?: string | null;
   name: string;
   coverUri?: string | null;
   format?: string | null;

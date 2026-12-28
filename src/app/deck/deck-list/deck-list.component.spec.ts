@@ -8,7 +8,11 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { DeckListComponent } from './deck-list.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
-import { NEVER, of, throwError } from 'rxjs';
+import { EffectsRunner, provideEffects } from '@ngrx/effects';
+import { provideStore } from '@ngrx/store';
+import { deckReducer } from '../../store/deck/deck.reducer';
+import { DeckEffects } from '../../store/deck/deck.effects';
+import { firstValueFrom, NEVER, of, throwError } from 'rxjs';
 import { settleLayout } from '../../testing/layout-settle';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
@@ -1057,7 +1061,7 @@ describe('Deck list organisation', () => {
       brokenRuleCount: null,
     },
     {
-      ...makeDeck({ id: 'c', name: 'Elves', updatedAt: '2025-01-01' }),
+      ...makeDeck({ id: 'c', name: 'Elves', format: 'modern', updatedAt: '2025-01-01' }),
       folderId: 'f',
       priceUsd: 0,
       brokenRuleCount: 0,
@@ -1131,9 +1135,7 @@ describe('Deck list organisation', () => {
       t.load();
       t.type(q);
       expect(t.ids()).toBe(expected);
-      expect(t.el.querySelectorAll('.drag-handle').length).toBe(
-        sort === 'manual' && !q ? expected.length : 0,
-      );
+      expect(t.el.querySelectorAll('.drag-handle').length).toBe(sort === 'manual' && !q ? 2 : 0);
     });
   it('distinguishes zero prices, partial prices and unchecked decks', async () => {
     const { el } = await loaded();
@@ -1142,6 +1144,7 @@ describe('Deck list organisation', () => {
     expect(card('b').querySelector('.deck-price')?.getAttribute('title')).toContain(
       '2 cards without a price',
     );
+    expect(card('b').querySelector('.unpriced')?.textContent?.trim()).toBe('2 unpriced');
     expect(card('b').querySelector('.verdict')?.textContent?.trim()).toBe('4 to fix');
     expect(card('c').querySelector('.deck-price')?.textContent?.trim()).toBe('$0.00');
     expect(card('c').querySelector('.verdict')?.textContent?.trim()).toBe('Legal');
@@ -1164,21 +1167,250 @@ describe('Deck list organisation', () => {
       'Zombies moved to position 2 of 2',
     );
   });
-  it('reloads once on an order conflict and never publishes the stale order', async () => {
-    const t = await loaded('manual');
-    t.load();
-    t.click('[data-deck-id=a] .menu-btn');
-    t.click('[data-id=up]');
-    const req = t.http.expectOne('/api/decks/order');
-    expect(req.request.body).toEqual({
-      deckIds: ['a', 'b', 'c'],
-      seen: ['b', 'a', 'c'],
-      folderId: null,
+  // Use the actual switchMap read, queued writes and reducer. Only HTTP is simulated.
+  async function live(rows: DeckDto[], selected = '', sort = 'manual', choices = folders) {
+    localStorage.setItem('deck-sort', sort);
+    localStorage.setItem('deck-folder', selected);
+    TestBed.configureTestingModule({
+      imports: [DeckListComponent],
+      providers: [
+        provideStore({ deck: deckReducer }),
+        provideEffects(DeckEffects),
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
-    req.flush(null, { status: 409, statusText: 'Conflict' });
+    // End the session-bound effects before their action stream completes and repeat resubscribes.
+    const runner = TestBed.inject(EffectsRunner);
+    const fixture = TestBed.createComponent(DeckListComponent);
+    fixture.componentRef.onDestroy(() => runner.ngOnDestroy());
+    const component = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    const el = fixture.nativeElement as HTMLElement;
+    const draw = () => fixture.detectChanges();
+    const get = () => http.expectOne({ method: 'GET', url: '/api/decks' });
+    const ids = () =>
+      Array.from(el.querySelectorAll<HTMLElement>('.deck-card'), (n) => n.dataset['deckId']).join(
+        '',
+      );
+    const click = (selector: string) => {
+      document.querySelector<HTMLElement>(selector)!.click();
+      draw();
+    };
+    const pick = (id: string, action: string) => {
+      click('[data-deck-id=' + id + '] .menu-btn');
+      click('[data-id=' + action + ']');
+    };
+    const toast = () => firstValueFrom(TestBed.inject(ToastService).toasts$);
+    const order = (current = rows) => {
+      const req = http.expectOne({ method: 'PUT', url: '/api/decks/order' });
+      const { folderId, seen, deckIds } = req.request.body;
+      const group = current
+        .filter((d) => (d.folderId ?? null) === (folderId ?? null))
+        .map((d) => d.id);
+      const complete = (ids: string[]) =>
+        ids.length === group.length && group.every((id) => ids.includes(id));
+      if (!complete(seen) || !complete(deckIds) || group.some((id, i) => seen[i] !== id))
+        req.flush(
+          { detail: 'The decks changed. Reload the list.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      else req.flush(null, { status: 204, statusText: 'No Content' });
+      draw();
+      return req.request.body;
+    };
+    draw();
+    get().flush(rows);
+    http.expectOne('/api/decks/folders').flush(choices);
+    draw();
+    return { component, el, http, draw, get, ids, click, pick, toast, order };
+  }
+  const mixed = [decks[1], decks[0], decks[2]];
+  const body = { deckIds: ['c', 'b'], seen: ['b', 'c'], folderId: 'f' };
+  const detail = { ...decks[0], tags: [], notes: null, cards: [], updatedAt: '2026-12-01' };
+  it('All keeps the unfiled slot and offers only moves in this folder', async () => {
+    const t = await live(mixed);
+    expect(t.el.querySelector('[data-deck-id=a] .drag-handle')).toBeNull();
+    t.click('[data-deck-id=b] .menu-btn');
+    expect(document.querySelector('[data-id=up]')).toBeNull();
+    t.click('[data-id=down]');
+    expect(t.order()).toEqual(body);
+    expect(t.ids()).toBe('acb');
+    expect(t.el.querySelector('[role=status].sr-only')?.textContent).toBe(
+      'Zombies moved to position 2 of 2.',
+    );
+    expect(await t.toast()).toContain(
+      jasmine.objectContaining({ kind: 'success', message: 'Zombies moved to position 2 of 2.' }),
+    );
+  });
+  it('drops a pending duplicate reload when a different group saves first', async () => {
+    const t = await live(mixed);
+    t.pick('a', 'duplicate');
+    const copy = { id: 'x', name: 'Burn (Copy)', folderId: null };
+    t.http.expectOne({ method: 'POST', url: '/api/decks/a/duplicate' }).flush(copy);
+    const old = t.get();
+    t.pick('c', 'up');
+    const current = [{ ...decks[1], ...copy }, ...mixed];
+    expect(t.order(current)).toEqual(body);
+    expect(old.cancelled).toBeTrue();
+    if (!old.cancelled) old.flush(current);
+    t.get().flush([current[0], decks[1], decks[2], decks[0]]);
     t.draw();
-    expect(t.store.dispatch).toHaveBeenCalledOnceWith(DeckActions.loadDecks());
-    expect(t.el.querySelector('[role=status]')?.textContent?.trim()).toBe('The decks changed.');
+    expect(t.ids()).toBe('xacb');
+    expect(document.activeElement).toBe(t.el.querySelector('[data-deck-id=c] .menu-btn'));
+  });
+  for (const conflict of [false, true])
+    it(
+      'refocuses after ' + (conflict ? 'a rejected order' : 'a changed list during save'),
+      async () => {
+        const t = await live(mixed, 'f');
+        t.pick('c', 'up');
+        (document.activeElement as HTMLElement).blur();
+        if (!conflict) {
+          t.component.retry();
+          t.get().flush(mixed.map((d) => ({ ...d })));
+          t.draw();
+        }
+        expect(t.order(conflict ? mixed.slice(1, 2) : mixed)).toEqual(body);
+        if (conflict)
+          expect(await t.toast()).toContain(
+            jasmine.objectContaining({
+              kind: 'error',
+              message: 'Your decks changed, so the move was not saved. Try again.',
+            }),
+          );
+        t.get().flush(conflict ? mixed.slice(1, 2) : [mixed[0], mixed[2], mixed[1]]);
+        t.draw();
+        expect(t.ids()).toBe(conflict ? 'b' : 'cb');
+        expect(document.activeElement).toBe(
+          t.el.querySelector(conflict ? '.si-input' : '[data-deck-id=c] .menu-btn'),
+        );
+      },
+    );
+  it('focuses search after a deck leaves the selected folder', async () => {
+    const t = await live(mixed, 'f');
+    t.pick('b', 'folder');
+    t.click('.folder-options button');
+    const req = t.http.expectOne('/api/decks/b');
+    expect(req.request.body).toEqual({ folderId: null });
+    req.flush({ ...detail, folderId: null });
+    t.get().flush([{ ...decks[0], folderId: null }, ...mixed.filter((d) => d.id !== 'b')]);
+    t.draw();
+    expect(t.ids()).toBe('c');
+    expect(document.activeElement).toBe(t.el.querySelector('.si-input'));
+  });
+  it('focuses search after deleting the last folder', async () => {
+    const t = await live(mixed, 'f', 'edited', folders.slice(0, 1));
+    t.click('.folder-trigger');
+    t.click('.folder-delete');
+    t.click('.folder-dialog .submit-btn');
+    t.http.expectOne('/api/decks/folders/f').flush(null);
+    t.get().flush(mixed.map((d) => ({ ...d, folderId: null })));
+    t.draw();
+    expect(t.el.querySelector('.folder-trigger')).toBeNull();
+    expect(document.activeElement).toBe(t.el.querySelector('.si-input'));
+  });
+  it('returns to the folder choices if only the move fails and can retry without creating twice', async () => {
+    const t = await live(mixed);
+    t.pick('b', 'folder');
+    t.click('.new-folder');
+    t.component.folderDraft = 'New';
+    t.component.submitFolder();
+    t.http.expectOne('/api/decks/folders').flush({ id: 'new', name: 'New' });
+    const move = t.http.expectOne('/api/decks/b');
+    expect(move.request.body).toEqual({ folderId: 'new' });
+    move.flush({ detail: 'Move failed' }, { status: 400, statusText: 'Bad Request' });
+    t.draw();
+    expect(t.el.querySelector('.folder-options')?.textContent).toContain('New');
+    expect(t.el.querySelector('.folder-error')?.textContent).toContain('Move failed');
+    expect(document.activeElement).toBe(t.el.querySelector('.folder-dialog .modal-close-btn'));
+    t.click('.folder-options button:last-child');
+    expect(t.http.expectOne('/api/decks/b').request.body).toEqual({ folderId: 'new' });
+  });
+  for (const status of [404, 409])
+    it('refreshes stale folder choices after ' + status, async () => {
+      const t = await live(mixed, 'f');
+      t.click('.folder-trigger');
+      if (status === 409) {
+        t.click('.folder-down');
+        t.http
+          .expectOne('/api/decks/folders/order')
+          .flush(
+            { detail: 'The folders changed. Reload the list.' },
+            { status, statusText: 'Conflict' },
+          );
+      } else {
+        t.click('.folder-delete');
+        t.click('.folder-dialog .submit-btn');
+        t.http
+          .expectOne('/api/decks/folders/f')
+          .flush({ detail: 'Folder not found' }, { status, statusText: 'Not found' });
+      }
+      t.http.expectOne({ method: 'GET', url: '/api/decks/folders' }).flush(folders.slice(1));
+      t.draw();
+      expect(t.el.querySelector('.folder-options')?.textContent).toContain('Empty');
+      expect(t.el.querySelector('.folder-options')?.textContent).not.toContain('Friday');
+      expect(t.component.list.folder()).toBe('');
+    });
+  it('creates in the open folder and reveals the new deck despite the search', async () => {
+    const t = await live(mixed, 'f');
+    t.component.list.query.set('missing');
+    t.draw();
+    t.component.openCreateForm();
+    t.component.createForm.setValue({ name: 'Test', format: null });
+    t.component.submitCreate();
+    const req = t.http.expectOne({ method: 'POST', url: '/api/decks' });
+    expect(req.request.body).toEqual({ name: 'Test', coverUri: null, format: null, folderId: 'f' });
+    req.flush({ ...detail, id: 'n', name: 'Test', format: null, legality: null });
+    t.draw();
+    expect(t.component.list.folder()).toBe('f');
+    expect(t.el.querySelector<HTMLInputElement>('.si-input')!.value).toBe('');
+    expect(t.ids()).toContain('n');
+  });
+  it('reveals an imported deck in All despite the search and folder', async () => {
+    const t = await live(mixed, 'f');
+    t.component.list.query.set('missing');
+    t.draw();
+    t.component.openImportModal();
+    t.component.importText = '1 Forest';
+    t.component.submitImport();
+    const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
+    expect(req.request.serializeBody()).toBe(
+      JSON.stringify({ name: 'Imported Deck', text: '1 Forest', format: null }),
+    );
+    const deck = { ...detail, id: 'i', name: 'Imported Deck', folderId: null, format: null };
+    req.flush({ deck, cardsResolved: 1, cardsTotal: 1, unresolvedCards: [] });
+    t.get().flush([deck, ...mixed]);
+    t.component.closeImportModal();
+    t.draw();
+    expect(t.ids()).toBe('iabc');
+    expect(t.el.querySelector<HTMLInputElement>('.si-input')!.value).toBe('');
+  });
+  it('shows only known issues for Oathbreaker and no verdict without a format', async () => {
+    const t = await live([
+      makeDeck({ id: 'a', format: 'oathbreaker', brokenRuleCount: 0 }),
+      makeDeck({ id: 'b', format: 'oathbreaker', brokenRuleCount: 1 }),
+      makeDeck({ id: 'c', brokenRuleCount: 0 }),
+    ]);
+    expect(t.el.querySelectorAll('.legal').length).toBe(0);
+    expect(t.el.querySelector('.verdict')?.textContent?.trim()).toBe('1 to fix');
+  });
+  it('moves a renamed deck to the top of Last edited and clears an incomplete zero', async () => {
+    const t = await live(mixed, '', 'edited');
+    t.component.startRename(decks[0]);
+    t.component.renameDraft = 'Changed';
+    t.component.commitRename(decks[0]);
+    const req = t.http.expectOne('/api/decks/b');
+    expect(req.request.body).toEqual({ name: 'Changed' });
+    req.flush({
+      ...detail,
+      name: 'Changed',
+      legality: { issues: [], cards: [], isLegal: true, isComplete: false, unreadCopies: 1 },
+    });
+    t.draw();
+    expect(t.ids()).toBe('bac');
+    expect(t.el.querySelector('[data-deck-id=b] .verdict')).toBeNull();
   });
   it('duplicates the selected deck and reloads summaries', async () => {
     const t = await loaded();

@@ -87,8 +87,8 @@ export class DeckEffects {
   createDeck$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.createDeck),
-      concatMap(({ name, coverUri, format }) =>
-        this.api.createDeck({ name, coverUri, format }).pipe(
+      concatMap(({ type: _type, ...request }) =>
+        this.api.createDeck(request).pipe(
           map((deck) => DeckActions.createDeckSuccess({ deck })),
           catchError((err) => of(DeckActions.createDeckFailure({ error: describeHttpError(err) }))),
         ),

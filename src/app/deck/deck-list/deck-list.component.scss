@@ -199,7 +199,8 @@
     @include ctl-option;
     width: 100%;
     overflow-wrap: anywhere;
-    &[aria-current='true']::before {
+    &[aria-current='true']::after {
+      margin-left: auto;
       content: '\2713';
     }
   }
@@ -209,13 +210,9 @@
 .verdict {
   color: var(--danger-text);
 }
-.list-status:not(:empty),
 .folder-error {
   margin-block: 8px;
   overflow-wrap: anywhere;
-}
-.list-status {
-  color: var(--text-secondary);
 }
 .loading-state {
   @include loading-state;
@@ -314,8 +311,9 @@
 .deck-price {
   white-space: nowrap;
 }
-.verdict {
-  display: block;
+.verdict,
+.unpriced {
+  display: inline-block;
   margin-top: 2px;
 }
 @include upto($bp-phone) {
@@ -324,6 +322,7 @@
     padding-top: 16px;
   }
   .deck-info .deck-actions {
+    flex-direction: row;
     margin-top: -16px;
   }
   .deck-name {
@@ -332,9 +331,14 @@
   .deck-facts {
     row-gap: 4px;
   }
-  .verdict {
+  .verdict,
+  .unpriced {
     margin-top: 4px;
   }
+}
+// The gap trails the verdict, so a wrapped count starts at the text's edge.
+.verdict {
+  margin-inline-end: 8px;
 }
 .legal {
   color: var(--found-ink);

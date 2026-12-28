@@ -24,8 +24,9 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Store } from '@ngrx/store';
-import { Observable, Subject } from 'rxjs';
+import { ScannedActionsSubject, Store } from '@ngrx/store';
+import { ofType } from '@ngrx/effects';
+import { Observable, Subject, filter, take } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
@@ -80,6 +81,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
 export class DeckListComponent implements OnInit, OnDestroy {
   readonly offline = inject(OfflineNoticeService).offline;
   readonly list = inject(DeckListService);
+  private readonly actions = inject(ScannedActionsSubject, { optional: true });
   loading$: Observable<boolean>;
 
   /** Decks whose delete is in flight: their tiles are pending and cannot be opened. */
@@ -146,6 +148,15 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.store.dispatch(DeckActions.loadDecks());
 
     this.list.loadFolders();
+    this.actions
+      ?.pipe(
+        ofType(DeckActions.createDeckSuccess, DeckActions.createDeckFailure),
+        takeUntil(this.destroy$),
+      )
+      .subscribe((result) => {
+        if ('deck' in result) this.list.query.set('');
+        else if (result.error === 'Folder not found') this.list.loadFolders();
+      });
   }
 
   ngOnDestroy(): void {
@@ -195,8 +206,39 @@ export class DeckListComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
+  private restoreFocus(id?: string) {
+    this.loading$
+      .pipe(
+        filter((loading) => !loading),
+        take(1),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(() => {
+        this.cdr.detectChanges();
+        const host = this.host.nativeElement;
+        const menu = id
+          ? host.querySelector<HTMLElement>(
+              '[data-deck-id="' + CSS.escape(id) + '"] .menu-btn:not(:disabled)',
+            )
+          : null;
+        (
+          menu ?? host.querySelector<HTMLElement>('.deck-tools input, .empty-state .create-btn')
+        )?.focus({ preventScroll: true });
+      });
+  }
+
+  private finishFolder(retry = false) {
+    if (retry) {
+      this.list.find.set('');
+      this.folderStep('list');
+      return;
+    }
+    this.folderStep(null);
+    this.restoreFocus(this.moving?.id);
+  }
+
   pickFolder(id: string) {
-    if (this.moving) this.list.move(this.moving, id, () => this.folderStep(null));
+    if (this.moving) this.list.move(this.moving, id, () => this.finishFolder());
     else {
       this.list.choose(id);
       this.folderStep(null);
@@ -205,10 +247,10 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   submitFolder() {
     if (this.folderPage === 'delete') {
-      this.list.deleteFolder(() => this.folderStep(null));
+      this.list.deleteFolder((retry) => this.finishFolder(retry));
     } else if (this.folderDraft.trim()) {
-      this.list.saveFolder(this.folderDraft, this.folderPage === 'rename', this.moving, () =>
-        this.folderStep(this.moving ? null : 'list'),
+      this.list.saveFolder(this.folderDraft, this.folderPage === 'rename', this.moving, (retry) =>
+        this.finishFolder(retry || !this.moving),
       );
     }
   }
@@ -235,7 +277,12 @@ export class DeckListComponent implements OnInit, OnDestroy {
     if (this.createForm.invalid) return;
     const { name, format } = this.createForm.value;
     this.store.dispatch(
-      DeckActions.createDeck({ name: name.trim(), coverUri: null, format: format ?? null }),
+      DeckActions.createDeck({
+        ...(this.list.folder() ? { folderId: this.list.folder() } : {}),
+        name: name.trim(),
+        coverUri: null,
+        format: format ?? null,
+      }),
     );
     this.showCreateForm = false;
   }
@@ -332,9 +379,10 @@ export class DeckListComponent implements OnInit, OnDestroy {
   private itemsFor(id: string) {
     const items = [...this.baseItems];
     if (this.list.manual()) {
-      const i = this.list.shown().findIndex((d) => d.id === id);
+      const group = this.list.group(id);
+      const i = group.findIndex((d) => d.id === id);
       if (i > 0) items.splice(-1, 0, { id: 'up', label: 'Move up', icon: 'bi-arrow-up' });
-      if (i < this.list.shown().length - 1)
+      if (i < group.length - 1)
         items.splice(-1, 0, { id: 'down', label: 'Move down', icon: 'bi-arrow-down' });
     }
     return items;
@@ -346,10 +394,9 @@ export class DeckListComponent implements OnInit, OnDestroy {
     if (id === 'duplicate') this.list.duplicate(deck);
     else if (id === 'folder') this.openFolders(deck);
     else if (id === 'up' || id === 'down')
-      this.list.reorder(deck, this.list.shown().indexOf(deck) + (id === 'up' ? -1 : 1), () => {
-        this.cdr.detectChanges();
-        focusTileMenuButton(this.host.nativeElement, 'data-deck-id', deck.id);
-      });
+      this.list.reorder(deck, this.list.group(deck.id).indexOf(deck) + (id === 'up' ? -1 : 1), () =>
+        this.restoreFocus(deck.id),
+      );
     else if (id === 'rename') this.startRename(deck);
     else if (id === 'format') this.openFormatModal(deck);
     else if (id === 'cover') this.openCoverPicker(deck);
@@ -437,6 +484,8 @@ export class DeckListComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (result) => {
           this.importResult = result;
+          this.list.query.set('');
+          this.list.choose('');
           this.store.dispatch(DeckActions.loadDecks());
           this.showImportStep('done', '[data-import-outcome-focus]');
         },
@@ -508,18 +557,16 @@ export class DeckListComponent implements OnInit, OnDestroy {
     const tile = document
       .elementFromPoint(event.clientX, event.clientY)
       ?.closest<HTMLElement>('[data-deck-id]');
-    const target = tile?.dataset['deckId'] ?? null;
+    const rows = this.list.group(this.dragDeckId);
+    const target = rows.find((d) => d.id === tile?.dataset['deckId'] && d.id !== this.dragDeckId);
+    const targetId = target?.id ?? null;
     if (drop) {
-      const rows = this.list.shown();
       const deck = rows.find((d) => d.id === this.dragDeckId);
       this.endDrag();
-      if (deck)
-        this.list.reorder(
-          deck,
-          rows.findIndex((d) => d.id === target),
-        );
-    } else if (this.dragOverDeckId !== target) {
-      this.dragOverDeckId = target;
+      if (deck && target)
+        this.list.reorder(deck, rows.indexOf(target), () => this.restoreFocus(deck.id));
+    } else if (this.dragOverDeckId !== targetId) {
+      this.dragOverDeckId = targetId;
       this.cdr.markForCheck();
     }
   }
