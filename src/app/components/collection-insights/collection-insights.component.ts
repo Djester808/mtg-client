@@ -3,6 +3,7 @@ import { sectionKey, sections, Section, View } from '../../services/chart-views'
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { ViewMenuComponent } from './view-menu.component';
 import { InsightTableComponent } from './insight-table.component';
+import { InsightLineComponent } from './insight-line.component';
 import {
   ChartGroupDirective,
   ChartActions,
@@ -91,6 +92,7 @@ function tiles(
     CommonModule,
     ViewMenuComponent,
     InsightTableComponent,
+    InsightLineComponent,
     CollectionValueChartComponent,
     StatsChartComponent,
     PieChartComponent,
