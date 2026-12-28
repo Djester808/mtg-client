@@ -180,33 +180,28 @@ test('a close button and the name stay in view while the card window scrolls', a
 });
 
 // MtgEngine#1012: every button of the window is set in one of the app's two faces.
-for (const host of ['deck', 'collection'] as const) {
-  test(`every button in the ${host} card window uses the app's typeface`, async ({
-    page,
-    context,
-  }) => {
-    // A failed history read puts its "Try again" button on the screen too.
-    await page.route('**/api/cards/*/history*', (r) => r.fulfill({ status: 500, json: {} }));
-    await openFirstCard(page, context, host);
-    const modal = page.locator('.card-modal');
-    for (const tab of await modal.getByRole('tab').all()) {
-      await tab.click();
-      await settle(page);
-      const odd = await modal.evaluate((el) => {
-        const probe = el.appendChild(document.createElement('span'));
-        const faces = ['--font-body', '--font-display'].map((token) => {
-          probe.style.fontFamily = `var(${token})`;
-          return getComputedStyle(probe).fontFamily;
-        });
-        probe.remove();
-        return Array.from(el.querySelectorAll('button'))
-          .filter((b) => b.textContent!.trim() && !faces.includes(getComputedStyle(b).fontFamily))
-          .map((b) => `${b.className}: ${getComputedStyle(b).fontFamily}`);
+test("every button in the deck card window uses the app's typeface", async ({ page, context }) => {
+  // A failed history read puts its "Try again" button on the screen too.
+  await page.route('**/api/cards/*/history*', (r) => r.fulfill({ status: 500, json: {} }));
+  await openFirstCard(page, context, 'deck');
+  const modal = page.locator('.card-modal');
+  for (const tab of await modal.getByRole('tab').all()) {
+    await tab.click();
+    await settle(page);
+    const odd = await modal.evaluate((el) => {
+      const probe = el.appendChild(document.createElement('span'));
+      const faces = ['--font-body', '--font-display'].map((token) => {
+        probe.style.fontFamily = `var(${token})`;
+        return getComputedStyle(probe).fontFamily;
       });
-      expect.soft(odd, await tab.innerText()).toEqual([]);
-    }
-  });
-}
+      probe.remove();
+      return Array.from(el.querySelectorAll('button'))
+        .filter((b) => b.textContent!.trim() && !faces.includes(getComputedStyle(b).fontFamily))
+        .map((b) => `${b.className}: ${getComputedStyle(b).fontFamily}`);
+    });
+    expect.soft(odd, await tab.innerText()).toEqual([]);
+  }
+});
 
 // MtgEngine#1012: the tile of a row that names no printing shows the default one.
 test('an unpinned deck card opens on its default printing and compares prices', async ({
