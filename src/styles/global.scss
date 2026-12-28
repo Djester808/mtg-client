@@ -3231,11 +3231,6 @@ app-deck-detail {
 
   .add-btn {
     @include page-add-btn(#b800e0, #9800ba, #fff, rgba(124, 58, 237, 0.4));
-
-    &:disabled {
-      opacity: 0.5;
-      cursor: default;
-    }
   }
 
   // Add Cards beside Publish on a deck without a commander (MtgEngine#844), where the approved
