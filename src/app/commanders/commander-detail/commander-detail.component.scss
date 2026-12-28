@@ -507,7 +507,8 @@
 }
 
 .cd-type-tab {
-  padding: 6px 14px;
+  // 8px at the sides: with 14px the wider DejaVu face took one row more on a phone (MtgEngine#780).
+  padding: 6px 8px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;

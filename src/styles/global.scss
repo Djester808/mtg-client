@@ -3181,7 +3181,9 @@ app-deck-detail {
     padding: 0 6px;
     min-width: 0;
     outline: none;
-    width: 8ch;
+    // In em, not ch: a ch is wider in some faces (DejaVu), and the pill then left the tags'
+    // line and made the header a row taller (MtgEngine#780).
+    width: 4.45em;
     max-width: 100%;
     transition: width 0.2s;
     &::placeholder {
@@ -3189,7 +3191,7 @@ app-deck-detail {
     }
     &:focus {
       color: var(--text-primary);
-      width: 12ch;
+      width: 6.7em;
     }
   }
 
