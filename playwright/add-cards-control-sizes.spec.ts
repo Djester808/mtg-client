@@ -73,20 +73,18 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
     else await openScreen(page, context, 'binder');
     await fonts(page, 'dejavu');
     if (host === 'binder') await openDialog(page, 'Filters');
+    // The deck's filters are the same panel, over the deck's own cards.
+    if (host === 'deck') await page.locator('.filters-trigger').click();
     if (host === 'add') await page.locator('.header-actions .add-btn').click();
     const scope =
       host === 'home'
         ? 'app-home'
-        : host === 'binder'
+        : host === 'binder' || host === 'deck'
           ? 'app-collection-filters'
-          : host === 'deck'
-            ? 'app-card-grid-filters'
-            : panel;
+          : panel;
     const chips = page.locator(scope + ' .color-chip');
     async function reveal() {
       if (!(await chips.first().isVisible())) {
-        const menu = page.locator('.cgf-menu-btn[aria-expanded=false]');
-        if (host === 'deck' && (await menu.isVisible())) await menu.click();
         const toggle = page.locator(scope + ' .fx-toggle[aria-expanded=false]');
         if (await toggle.isVisible()) await toggle.click();
         await settleLayout(page);

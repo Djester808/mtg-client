@@ -169,7 +169,7 @@ async function openTile(page: Page, tile: Locator, touch: boolean) {
 
 for (const scale of [1, 2] as const) {
   test(
-    'deck filters keep the pips with the switch at 1280px, scale ' + scale,
+    'deck filters by a colour at 1280px, scale ' + scale,
     async ({ page, context }, info) => {
       await resize(page, { width: 1280, height: 800 });
       await routeFixtures(page);
@@ -180,12 +180,16 @@ for (const scale of [1, 2] as const) {
         signedIn: true,
       });
       await textScale(page, scale);
-      const menu = page.getByTitle('Grid controls and filters');
-      await menu.click();
-      await pickBlue(page, 'app-card-grid-filters', 1280);
+      const trigger = page.locator('.filters-trigger');
+      await trigger.click();
+      const panel = page.getByRole('dialog', { name: 'Filters' });
+      const blue = panel.locator('[data-chips="colors"]').getByRole('button', { name: 'Blue' });
+      await blue.click();
+      await expect(blue).toHaveAttribute('aria-pressed', 'true');
       await capture(page, 'deck-colors-' + scale);
       await page.keyboard.press('Escape');
-      await expect(menu).toHaveAttribute('aria-expanded', 'false');
+      await expect(panel).toBeHidden();
+      await expect(trigger).toBeFocused();
       // One tile per copy: the four blue Sprites stay, the twelve colorless Islands go.
       const tiles = page.locator('app-card-tile');
       await expect(tiles).toHaveCount(4);

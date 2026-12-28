@@ -5,7 +5,7 @@
 :host {
   display: contents;
 }
-button:not(.ctl-switch, .search-mode) {
+button:not(.ctl-switch, .search-mode, [role='radio']) {
   @include ctl-button;
   gap: 6px;
 }
@@ -385,6 +385,29 @@ app-color-mode {
   white-space: normal;
   overflow-wrap: anywhere;
   min-width: 0;
+}
+// "In your collection", a deck's filter: the shared segmented control.
+.owned-choice {
+  @include ctl-segmented;
+  width: 100%;
+
+  > button {
+    padding-inline: var(--ctl-pad-x-tight);
+  }
+}
+.rule-switch {
+  justify-self: start;
+  text-align: start;
+}
+// Under the tokens row, or under the bar when there is none.
+.count-note {
+  grid-column: 1/-1;
+  margin: 0;
+  color: var(--text-secondary);
+  font: 400 calc(13px * var(--text-scale, 1)) / 1.4 var(--font-body);
+  &:empty {
+    position: absolute;
+  }
 }
 // Only the chips pan. Keep Clear all beside the last chip when they fit (MtgEngine#716).
 .filter-tokens {

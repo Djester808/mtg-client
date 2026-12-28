@@ -27,7 +27,7 @@ export function setOption(
   };
 }
 
-export type FilterVariant = 'binder' | 'build';
+export type FilterVariant = 'binder' | 'build' | 'deck';
 
 const conditions: Record<string, string> = {
   NM: 'Near mint',
@@ -169,12 +169,13 @@ export function filterRows(
     return { location, language, tag, duplicates };
   }
   const owned = ownedMenus();
-  const sort = binder
-    ? []
-    : named(
-        'Sort',
-        SORT_CHIPS.map((c) => ({ value: c.code, label: c.label! })),
-      );
+  const sort =
+    variant !== 'build'
+      ? []
+      : named(
+          'Sort',
+          SORT_CHIPS.map((c) => ({ value: c.code, label: c.label! })),
+        );
   return {
     types,
     colors,

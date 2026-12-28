@@ -4619,7 +4619,7 @@ describe('DeckDetailComponent — Commander board controls', () => {
     return { component, fixture, root: fixture.nativeElement as HTMLElement, activeDeck };
   }
 
-  it('lets a filter chip take a tap over Add Cards in each layout', async () => {
+  it('lets a View control take a tap over Add Cards in each layout', async () => {
     const { component, fixture, root, activeDeck } = await commanderBoard();
     const frame = await styledFrame(375, 667);
     const { doc } = frame;
@@ -4628,10 +4628,6 @@ describe('DeckDetailComponent — Commander board controls', () => {
       doc.documentElement.style.setProperty('--font-display', 'DejaVu Sans');
       for (const mode of ['visual', 'list', 'free'] as const) {
         component.setViewMode(mode, activeDeck);
-        fixture.detectChanges();
-        root
-          .querySelector<HTMLButtonElement>('.filter-bar .fx-toggle[aria-expanded=false]')
-          ?.click();
         fixture.detectChanges();
         const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
         const panel = host.querySelector<HTMLElement>('.cgf-clusters')!;
@@ -4656,7 +4652,7 @@ describe('DeckDetailComponent — Commander board controls', () => {
         expect(trigger.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
           .withContext(mode + ' above')
           .toBeCloseTo(8, 1);
-        const chip = Array.from(panel.querySelectorAll('.chip-row button')).find((button) => {
+        const chip = Array.from(panel.querySelectorAll('button')).find((button) => {
           const box = button.getBoundingClientRect();
           const x = box.left + box.width / 2;
           return box.width && x > add.left && x < add.right;
@@ -5324,9 +5320,10 @@ describe('Free arrange — board and filter changes', () => {
         expect(host.querySelector('.board-tabs')!.getBoundingClientRect().height).toBe(44);
         const top = host.querySelector('.detail-header')!.getBoundingClientRect().bottom;
         const y = host.querySelector('.free-card')!.getBoundingClientRect().top;
+        // Two rows of bar on a phone: the search field, then Filters and View.
         expect(y - top)
           .withContext('height below header at ' + width)
-          .toBeLessThanOrEqual(188);
+          .toBeLessThanOrEqual(240);
         for (const scale of [1, 2]) {
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
@@ -5362,7 +5359,7 @@ describe('Free arrange — board and filter changes', () => {
       Array.from(root.querySelectorAll('.free-col .group-count'), (e) => e.textContent?.trim()),
     ).toEqual(['2', '1', '0']);
     expect(root.querySelector('.filter-input')).not.toBeNull();
-    expect(root.querySelector('.cgf-facets')).not.toBeNull();
+    expect(root.querySelector('app-collection-filters')).not.toBeNull();
     expect(root.querySelectorAll('.board-tab')).toHaveSize(3);
     changeBoard(1);
     expect(keys()).toEqual(['L/2']);
@@ -5445,9 +5442,12 @@ describe('Free arrange — board and filter changes', () => {
       c.freeLayoutDirty = true;
       c.selectedCardSlots.set('L/1', 'a');
       openDialog(c);
+      // OnPush: these are called from template events in the app, which mark the view.
+      c['cdr'].markForCheck();
       fixture.detectChanges();
       const dialog = document.querySelector<HTMLElement>(
-        'app-deck-build .workspace, [role="dialog"], [role="alertdialog"]',
+        // Not the Filters panel, which waits in the page, hidden.
+        'app-deck-build .workspace, [role="dialog"]:not([hidden]), [role="alertdialog"]',
       )!;
       expect(dialog).not.toBeNull();
       for (const key of ['Delete', 'Backspace']) {
@@ -5469,6 +5469,8 @@ describe('Free arrange — board and filter changes', () => {
         if (leaving) c.addFreeColumn();
         c.layoutSaved = true;
         if (leaving) c.setViewMode('list');
+        // OnPush: a field set by hand needs the mark that the app's own save gives.
+        c.onFiltersChanged();
         fixture.detectChanges();
         const error = spyOn(TestBed.inject(ToastService), 'error');
         const write = spyOn(Storage.prototype, 'setItem').and.throwError('storage unavailable');
@@ -6215,29 +6217,19 @@ describe('Free arrange — board and filter changes', () => {
           ).toBeGreaterThanOrEqual(12 * scale);
           area.scrollTop = 0;
           const trigger = host.querySelector('.cgf-menu-btn')!;
+          const at = trigger.getBoundingClientRect();
+          panel.style.setProperty('--cgf-menu-top', at.bottom + 8 + 'px');
+          // As placeMenu() does: with too little room under View, the menu opens above it.
+          const up = height - at.bottom < 250;
+          panel.classList.toggle('opens-up', up);
+          panel.style.setProperty('--cgf-menu-bottom', height - at.top + 8 + 'px');
           panel.style.setProperty(
-            '--cgf-menu-top',
-            trigger.getBoundingClientRect().bottom + 8 + 'px',
+            '--cgf-menu-room',
+            (up ? at.top : height - at.bottom) - 16 + 'px',
           );
           panel.classList.add('is-open');
           for (const animation of doc.getAnimations()) animation.cancel();
-          if (width === 1280 && scale === 2) {
-            // The exact position of Group By depends on the font. Check the overlap
-            // itself too, even when the button just clears the board row.
-            const row = host.querySelector('.board-row')!.getBoundingClientRect();
-            const menu = panel.getBoundingClientRect();
-            expect(menu.right).toBeGreaterThan(row.left);
-            expect(row.bottom).toBeGreaterThan(menu.top);
-            const hit = doc.elementFromPoint(
-              (row.left + menu.right) / 2,
-              (menu.top + row.bottom) / 2,
-            );
-            expect(panel.contains(hit))
-              .withContext(where + ' hit ' + hit?.className)
-              .toBeTrue();
-          }
           reachable(panel.querySelector('.sort-select-menu .asm-btn')!);
-          reachable(panel.querySelector('.set-filter-menu .asm-btn')!);
           const buttons = host.querySelectorAll('.layout-line .sort-btn');
           expect(buttons.length).toBe(3);
           buttons.forEach(reachable);

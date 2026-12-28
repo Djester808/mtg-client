@@ -20,7 +20,10 @@ import { ownedPattern } from '../../utils/owned-query';
 import { CardFilters, SortBy } from '../../models/card-filters';
 import { CollectionCardDto } from '../../models/card.models';
 import { CardLanguage } from '../../services/card-languages.service';
-import { CollectionFiltersComponent } from '../collection-filters/collection-filters.component';
+import {
+  CollectionFiltersComponent,
+  HostChoices,
+} from '../collection-filters/collection-filters.component';
 import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.component';
 import { FilterFacetsComponent } from '../filter-facets/filter-facets.component';
 import { navBarBottom } from '../../shared/shell-metrics';
@@ -85,7 +88,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   /** Card names offered under the box. Already narrowed by the caller. */
   @Input() suggestions: string[] = [];
   @Input() binderCards: CollectionCardDto[] = [];
-  @Input() placeholder = 'Filter cards…';
+  /** Empty takes each bar's own words. */
+  @Input() placeholder = '';
   /**
    * The field's accessible name, for a host whose placeholder is shorter than what the box
    * does: the placeholder has to fit a phone's room, the name does not.
@@ -133,22 +137,22 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @ViewChild(FilterFacetsComponent) facetPanel?: FilterFacetsComponent;
   @ViewChild('menuTrigger') private menuTrigger!: ElementRef<HTMLButtonElement>;
 
-  /** The collection bar's filters (`ownableTypes`); the only bar `clearToSearch` serves. */
+  /** The search and Filters of `panelBar`; the only bar `clearToSearch` serves. */
   @ViewChild(CollectionFiltersComponent) private collectionFilters!: CollectionFiltersComponent;
 
   private readonly allColorChips = COLOR_CHIPS;
 
   /**
-   * Offer `Token` and `Other` beside the seven playable types — the set Home's search
-   * uses. A grid of what someone OWNS needs them: tokens and art-series cards are real
-   * printings with real prices, and a collection holding one could not filter to it while
-   * the row list stopped at Planeswalker. A deck cannot legally contain either, so the
-   * deck grid leaves this off.
-   *
-   * It also brings the owned-copy filters (finish, condition, language, tag), and with
-   * them the bar's three-band wide layout: see `:host(.has-owned)` in the stylesheet.
+   * The collection's bar: its search field, its Filters panel and its token row, laid out as
+   * `:host(.has-owned)` in the stylesheet says. The deck wears it too.
    */
-  @Input() @HostBinding('class.has-owned') ownableTypes = false;
+  @Input() @HostBinding('class.has-owned') panelBar = false;
+  /** With `panelBar`: the page's own display controls ([cgfLeft], [cgfRight]), behind View. */
+  @Input() @HostBinding('class.has-view-menu') viewMenu = false;
+  /** `panelBar` choices a page makes from its own cards, in place of a binder's. */
+  @Input() local: HostChoices | null = null;
+  /** `panelBar`: what is shown of what, under the tokens. */
+  @Input() countNote: string | null = null;
   @Input() languages: CardLanguage[] | null = null;
   @Input() binderId = '';
   @Input() offline = false;
@@ -157,12 +161,12 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Input() showColorMode = false;
 
   /**
-   * The extra two also appear on a phone regardless: the bar sits one tap from the card
-   * search panel there, which always offers nine, and two blocks disagreeing about what
-   * types exist is the drift the shared filter block exists to prevent.
+   * The chips of the bar without `panelBar`. `Token` and `Other` join on a phone: the bar
+   * sits one tap from the card search panel there, which always offers nine, and two blocks
+   * disagreeing about what types exist is the drift the shared filter block exists to prevent.
    */
   private get allTypeChips(): readonly FilterChip[] {
-    return this.ownableTypes || this.isPhone ? SEARCH_TYPE_CHIPS : TYPE_CHIPS;
+    return this.isPhone ? SEARCH_TYPE_CHIPS : TYPE_CHIPS;
   }
   private readonly allCmcChips = CMC_CHIPS;
   private readonly allRarityChips = RARITY_CHIPS;
@@ -213,6 +217,21 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   toggleMenu(event: MouseEvent): void {
     event.stopPropagation();
     this.menuOpen = !this.menuOpen;
+    this.placeMenu();
+    // View sits before the token row, its menu after it: from the keyboard (`detail` 0) focus
+    // goes into the menu rather than through the tokens first.
+    if (!this.menuOpen || !this.viewMenu || event.detail) return;
+    this.cdr.detectChanges();
+    this.host.nativeElement
+      .querySelector<HTMLElement>('.cgf-clusters :is(button, [tabindex="0"]):not(:disabled)')
+      ?.focus({ preventScroll: true });
+  }
+
+  /** Filters is opening: one panel at a time. */
+  closeForFilters(): void {
+    this.suggOpen = false;
+    if (!this.menuOpen) return;
+    this.menuOpen = false;
     this.placeMenu();
   }
 
@@ -339,8 +358,11 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @HostListener('document:keydown.escape', ['$event'])
   onEscape(event: Event): void {
     if (this.menuOpen && !event.defaultPrevented && !SelectMenuComponent.isAnyOpen()) {
+      // From inside View's menu, focus goes back to View.
+      const inside = this.viewMenu && !!(event.target as Element).closest?.('.cgf-clusters');
       this.menuOpen = false;
       this.placeMenu();
+      if (inside) this.menuTrigger.nativeElement.focus({ preventScroll: true });
     }
   }
 
@@ -479,7 +501,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   }
 
   includeColors(): void {
-    if (this.ownableTypes) this.collectionFilters.includeColors();
+    if (this.panelBar) this.collectionFilters.includeColors();
     else {
       this.setColorMode('includes');
       this.focusSearch();
