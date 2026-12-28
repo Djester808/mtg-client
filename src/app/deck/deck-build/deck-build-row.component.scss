@@ -248,6 +248,14 @@ button:focus-visible {
   .details {
     flex-wrap: wrap;
   }
+  // Each badge wraps by itself: the mark stays with the name, "Not owned" may drop below.
+  .badges {
+    display: contents;
+  }
+  // The name leaves room for the mark on its own line.
+  .details:has(.warning) .row-name {
+    max-width: calc(100% - 2.5em);
+  }
   .badges .unowned {
     margin-left: 0;
   }

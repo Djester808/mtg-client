@@ -79,6 +79,63 @@ describe('DeckBuildService', () => {
     expect(build.rules()).toEqual([]);
   });
 
+  it('starts on the cards the format allows, in the commander colors when there is one', () => {
+    const green = makeCard({ colorIdentity: [ManaColor.Green] });
+    const commander = {
+      commanderOracleId: row.oracleId,
+      cards: [{ ...row, cardDetails: green }],
+    };
+    const cases: [Partial<DeckDetailDto>, string | null, string | null][] = [
+      [{ format: 'modern' }, 'cmc>=0 f:modern', 'f:modern'],
+      [{ format: 'commander', ...commander }, 'c:gc f:commander', 'f:commander'],
+      [{ format: 'brawl', ...commander }, 'c:gc f:brawl', 'f:brawl'],
+      [{ format: 'commander' }, 'cmc>=0 f:commander', 'f:commander'],
+      [{ format: null }, null, null],
+      [{ format: '' }, null, null],
+      // A space or a sign would be read as a card name, and the list would come back empty.
+      [{ format: 'house rules' }, null, null],
+      [{ format: 'house-rules' }, null, null],
+    ];
+    for (const [change, start, pool] of cases) {
+      build.deck.set({ ...deck, ...change });
+      expect(build.startQuery()).withContext(JSON.stringify(change)).toBe(start);
+      expect(build.pool()).withContext(JSON.stringify(change)).toBe(pool);
+    }
+  });
+
+  it('marks a card the format bans or lacks before it is added', () => {
+    const inFormat = (status: string, key = 'modern') =>
+      makeCard({ legalities: { [key]: status } });
+    build.deck.set(deck);
+    expect(build.warnings(inFormat('not_legal'), 'x')).toEqual(['Not legal']);
+    expect(build.warnings(inFormat('banned'), 'x')).toEqual(['Banned']);
+    expect(build.warnings(inFormat('legal'), 'x')).toEqual([]);
+    expect(build.warnings(inFormat('restricted'), 'x')).toEqual([]);
+    expect(build.warnings(makeCard(), 'x')).toEqual([]);
+    // Brawl is the Standard Brawl pool; the catalogue's "brawl" key is another game.
+    build.deck.set({ ...deck, format: 'brawl' });
+    expect(build.warnings(inFormat('not_legal', 'standardbrawl'), 'x')).toEqual(['Not legal']);
+    expect(build.warnings(inFormat('not_legal', 'brawl'), 'x')).toEqual([]);
+    build.deck.set({ ...deck, format: null });
+    expect(build.warnings(inFormat('banned'), 'x')).toEqual([]);
+  });
+
+  it('gives the pool mark beside the off-color mark, and the same list each time it is asked', () => {
+    build.deck.set({
+      ...deck,
+      format: 'commander',
+      commanderOracleId: row.oracleId,
+      cards: [{ ...row, cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }) }],
+    });
+    const red = makeCard({
+      colorIdentity: [ManaColor.Red],
+      legalities: { commander: 'banned' },
+    });
+    expect(build.warnings(red, 'x')).toEqual(['Banned', 'Off color']);
+    // The row input is compared by reference on every pass.
+    expect(build.warnings(red, 'x')).toBe(build.warnings(red, 'y'));
+  });
+
   it('names the Vintage restriction on Main and in Rules, leaving other boards clean', () => {
     build.deck.set({
       ...deck,
@@ -243,10 +300,11 @@ describe('DeckBuildService', () => {
     expect(build.identity()).toEqual([]);
   });
 
-  it('flags nothing on a deck the server has not judged', () => {
+  it('marks only what the card itself says on a deck the server has not judged', () => {
     build.deck.set({ ...deck, legality: undefined });
     expect(build.errors().size).toBe(0);
-    expect(build.warnings(card, card.oracleId)).toEqual([]);
+    // The Rules list says the same of this card without a verdict.
+    expect(build.warnings(card, card.oracleId)).toEqual(['Not legal']);
   });
 
   it('groups the board by card type', () => {
