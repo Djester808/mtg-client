@@ -3,6 +3,7 @@ import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testin
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CardFilters } from '../../models/card-filters';
+import { styledFrame } from '../../testing/styled-frame';
 import { CollectionFiltersComponent } from './collection-filters.component';
 
 describe('Collection filters in the binder', () => {
@@ -192,6 +193,90 @@ describe('Collection filters in the binder', () => {
     expect((query('.footer-actions button') as HTMLButtonElement).disabled).toBeTrue();
     expect(document.activeElement).toBe(query('header button'));
     expect(changed).toBe(6);
+  });
+
+  it('keeps the high contrast hover token white and draws a distinct inset focus edge', () => {
+    input('cards', []);
+    const field = query('.filter-input');
+    field.style.transition = 'none';
+    const root = document.documentElement;
+    root.classList.add('high-contrast');
+    try {
+      const style = getComputedStyle(field);
+      expect(style.borderTopColor).toBe('rgb(255, 255, 255)');
+      expect(style.getPropertyValue('--ctl-field-border-hover').trim()).toBe('#fff');
+      field.focus();
+      expect(style.borderTopColor).toBe('rgb(91, 141, 217)');
+      expect(style.outlineColor).toBe(style.borderTopColor);
+      expect(style.outlineWidth).toBe('2px');
+    } finally {
+      root.classList.remove('high-contrast');
+    }
+  });
+
+  it('reserves room only for visible search controls in the short landscape rail', async () => {
+    filters.query = 'Bolt';
+    input('cards', []);
+    expand();
+    const { frame, doc, win } = await styledFrame(667, 375);
+    try {
+      doc.body.innerHTML = fixture.nativeElement.outerHTML;
+      doc.querySelector<HTMLElement>('.binder-panel')!.showPopover();
+      const touch = win.matchMedia('(hover: none)').matches;
+      const visible = (selector: string) =>
+        Array.from(doc.querySelectorAll(selector)).filter((el) => el.getBoundingClientRect().width);
+      expect(visible('.search-mode').length).toBe(touch ? 0 : 3);
+      expect(visible('.phone-options button').length).toBe(touch ? 3 : 0);
+      const field = doc.querySelector<HTMLElement>('.filter-input')!;
+      const clear = doc.querySelector('app-search-clear')!;
+      expect(parseFloat(win.getComputedStyle(field).paddingRight)).toBe(
+        clear.getBoundingClientRect().width + 6 + (touch ? 0 : 84),
+      );
+    } finally {
+      frame.remove();
+    }
+  });
+
+  it('places Clear all one gap after the last filter and returns focus to Filters', () => {
+    filters.query = 'Bolt';
+    input('copies', 201);
+    const group = query('.filter-tokens');
+    group.style.width = '480px';
+    const chip = query('.filter-token');
+    const clear = query('.filter-tokens .clear');
+    // Layout offsets ignore the chip's entrance animation.
+    expect(clear.offsetTop).toBe(chip.offsetTop);
+    expect(clear.offsetLeft - chip.offsetLeft - chip.offsetWidth).toBe(8);
+    click('.filter-tokens .clear');
+    expect(query('.filter-tokens')).toBeNull();
+    expect(document.activeElement).toBe(query('.filters-trigger'));
+  });
+
+  it('wraps a pasted search, the remaining chips and Clear all without sideways scrolling', () => {
+    filters.query = 'x'.repeat(100);
+    filters.toggleType('Creature');
+    filters.toggleRarity('rare');
+    input('copies', 201);
+    const group = query('.filter-tokens');
+    group.style.cssText =
+      'position: relative; --font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"';
+    const buttons = all('.filter-tokens button');
+    expect(buttons.length).toBe(4);
+    for (const scale of [1, 2]) {
+      group.style.setProperty('--text-scale', String(scale));
+      // Space inside the bar at 320, 375, 667 landscape, 768 and 1280.
+      for (const width of [288, 343, 234, 736, 1216]) {
+        group.style.width = width + 'px';
+        expect(group.scrollWidth).toBe(width);
+        for (const button of buttons) {
+          expect(button.offsetLeft + button.offsetWidth).toBeLessThanOrEqual(width);
+          expect(button.scrollWidth).toBe(button.clientWidth);
+        }
+        if (width === 234) {
+          expect(buttons[1].offsetTop).toBe(buttons[0].offsetHeight + 8);
+        }
+      }
+    }
   });
 
   it('keeps an active type as a selected chip offline so it can be turned off', () => {
@@ -443,11 +528,14 @@ describe('Collection filters in the binder', () => {
     };
     const panel = () => query('.binder-panel');
     const box = () => panel().getBoundingClientRect();
+    // Leave room below the trigger even in a short Karma window with a tall reporter.
+    query('.filters-trigger').style.cssText = 'position: fixed; top: 16px';
     expand();
     const trigger = query('.filters-trigger').getBoundingClientRect();
     // The panel's height is set here, not left to the test window: its sections are hidden
     // and a block of known height stands in for content arriving after it opened.
-    for (const section of all('.facets, .owned-filters')) section.style.display = 'none';
+    for (const section of all('.facets, .owned-filters, .phone-options'))
+      section.style.display = 'none';
     const growth = document.createElement('div');
     query('.binder-panel header').after(growth);
     const grow = async (px: number) => {

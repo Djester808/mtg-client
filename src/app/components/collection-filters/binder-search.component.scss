@@ -53,7 +53,7 @@
   position: absolute;
   inset: 0 2px 0 auto;
 }
-@include upto($bp-phone) {
+@include binder-modes-in-filters {
   .filter-wrap {
     --modes-width: 0px;
   }

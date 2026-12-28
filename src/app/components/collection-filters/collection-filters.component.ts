@@ -23,7 +23,6 @@ import { FilterChip, FilterChipsComponent } from '../filter-chips/filter-chips.c
 import { COLOR_CHIPS, CMC_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
-import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { BinderChoices } from './binder-choices';
 import { BinderLocations } from '../../services/binder-locations';
 import { BinderSearchComponent } from './binder-search.component';
@@ -41,7 +40,6 @@ import { fitTop } from '../../shared/menu-placement';
     FilterChipsComponent,
     ColorModeComponent,
     LanguageOptionsPipe,
-    ScrollEdgesDirective,
     SelectMenuComponent,
     SetIconComponent,
   ],

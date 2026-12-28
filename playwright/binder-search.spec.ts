@@ -7,7 +7,9 @@ import {
   expect,
   fonts,
   noHorizontalScroll,
+  openDialog,
   openScreen,
+  readInk,
   resize,
   settle,
   settleLayout,
@@ -59,10 +61,6 @@ test('#886 focusing the empty field keeps the toolbar still and the fill unchang
       await input.hover();
       await settle(input);
       expect.soft(await color()).toBe('rgb(154, 154, 166)');
-      await page.locator('html').evaluate((el) => el.classList.add('high-contrast'));
-      await settle(input);
-      expect.soft(await color()).toBe('rgb(154, 154, 166)');
-      await page.locator('html').evaluate((el) => el.classList.remove('high-contrast'));
     }
   }
   await input.click({ position: { x: 45, y: 15 } });
@@ -115,6 +113,93 @@ test('#886 focusing the empty field keeps the toolbar still and the fill unchang
   await expect(input).toBeFocused();
   await expect(page.locator(menu)).toHaveCount(0);
   await expect(clear).toHaveCount(0);
+});
+
+test('#886 high contrast keeps the white hover edge and distinguishes focus from both surfaces', async ({
+  page,
+  context,
+}, info) => {
+  await openScreen(page, context, 'binder');
+  const input = page.locator(field);
+  await page.locator('html').evaluate((el) => el.classList.add('high-contrast'));
+  await settle(page);
+  const rest = await input.evaluate((el) => getComputedStyle(el).borderTopColor);
+  const forced = info.project.use.forcedColors === 'active';
+  if (!forced) expect(rest).toBe('rgb(255, 255, 255)');
+  if (!info.project.use.hasTouch) {
+    await input.hover();
+    await settle(input);
+    expect.soft(await input.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(rest);
+  }
+  await input.focus();
+  await settle(input);
+  await capture(page, 'high-contrast-field-focus');
+  const focus = await input.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { border: s.borderTopColor, ring: s.outlineColor, fill: s.backgroundColor };
+  });
+  expect.soft(focus.ring).toBe(focus.border);
+  await expect(input).toHaveCSS('outline-width', '2px');
+  if (forced) {
+    const highlight = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('span'));
+      probe.style.cssText = 'forced-color-adjust:none;color:Highlight';
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    expect(focus.ring).toBe(highlight);
+    return;
+  }
+  // Give the kit the field's computed edge as ink against the fill and the resting edge.
+  await page.evaluate(
+    ({ focus, rest }) => {
+      for (const background of [focus.fill, rest]) {
+        const probe = document.body.appendChild(document.createElement('span'));
+        probe.className = 'field-contrast-probe';
+        probe.style.cssText = `position:fixed;top:0;color:${focus.ring};background:${background}`;
+        probe.textContent = 'edge';
+      }
+    },
+    { focus, rest },
+  );
+  const { inks } = await readInk(page, '.field-contrast-probe');
+  expect(inks).toHaveLength(2);
+  expect.soft(inks[0].ratio, 'focus against field').toBeGreaterThanOrEqual(4.5);
+  expect.soft(inks[1].ratio, 'focus against white').toBeGreaterThanOrEqual(3);
+});
+
+test('#886 invalid purchase price keeps its danger border under the mouse', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await openScreen(page, context, 'binder');
+  const modal = await openDialog(page, 'Card modal');
+  await modal.getByRole('tab', { name: 'Owned details' }).click();
+  const price = modal.locator('input[name=purchasePrice]');
+  await price.fill('-1');
+  await price.blur();
+  await expect(price).toHaveAttribute('aria-invalid', 'true');
+  await price.hover();
+  await settle(price);
+  expect(await price.evaluate((el) => el.matches(':hover:not(:focus)'))).toBe(true);
+  await expect(price).toHaveCSS('border-top-color', 'rgb(248, 113, 113)');
+});
+
+test('#886 tapping a match toggle off leaves no hover tint', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await resize(page, { width: 768, height: 1024 });
+  await openScreen(page, context, 'binder');
+  const mode = page.getByRole('button', { name: 'Match case', exact: true });
+  await mode.tap();
+  await expect(mode).toHaveAttribute('aria-pressed', 'true');
+  await mode.tap();
+  await expect(mode).toHaveAttribute('aria-pressed', 'false');
+  await settle(mode);
+  expect(await mode.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    'rgba(0, 0, 0, 0)',
+  );
 });
 
 test('#886 Filters follows the capped search', async ({ page, context }) => {
@@ -198,7 +283,10 @@ for (const count of [1, 8]) {
         }
         const name = rows.first().locator('.name');
         if (width >= 640) {
-          expect.soft((await list.boundingBox())!.width).toBe((count === 1 ? 280 : 420) * scale);
+          const drawn = (await list.boundingBox())!;
+          expect
+            .soft(drawn.width)
+            .toBeCloseTo(Math.min((count === 1 ? 280 : 420) * scale, width - drawn.x - 8), 0);
         } else if (scale === 2) {
           const label = (await name.boundingBox())!;
           const group = (await rows.first().locator('.details').boundingBox())!;

@@ -7317,6 +7317,9 @@ html.high-contrast {
   --border-dim: #777;
   --border-subtle: #fff;
   --border-lit: #fff;
+  --ctl-field-border-hover: #fff;
+  // The existing blue edge gives 5.1:1 against --bg-raised and 3.36:1 against white.
+  --ctl-field-focus: var(--owned-other);
   --accent-text: #f2bfff;
 }
 html.reduce-motion *,

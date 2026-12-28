@@ -170,12 +170,9 @@ test(`every filter token and Clear all meets the control floor of its pointer at
         expect(box.height, `"${box.name}" height ${step.where}`).toBeGreaterThanOrEqual(floor);
         expect(box.iconOff, `"${box.name}" remove icon off centre ${step.where}`).toBeLessThan(1.5);
       }
-      // The tokens row pans by design (#701), so its own boxes are measured above; the bar
-      // around it must stay whole when the row grows.
       await noClippedControls(page, 'app-collection-filters', {
         where: step.where,
-        // The search field holds the long query and scrolls it, as any input does. "Clear all"
-        // is held to the screen with the tokens: it no longer pans with them (MtgEngine#716).
+        // The search field holds the long query and scrolls it, as any input does.
         skip: ['app-binder-search'],
       });
       await capture(page, `710-tokens-${step.width}-${step.scale}`);

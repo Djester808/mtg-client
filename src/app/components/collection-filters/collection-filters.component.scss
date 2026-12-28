@@ -24,8 +24,10 @@ button:not(.ctl-switch, .search-mode) {
   .word {
     text-decoration: underline;
   }
-  &:hover {
-    background: var(--bg-hover);
+  @include can-hover {
+    &:hover {
+      background: var(--bg-hover);
+    }
   }
 }
 // Icon, word and badge on one line: Filters' own look.
@@ -214,11 +216,7 @@ small {
 .ctl-switch {
   @include ctl-switch;
 }
-// The row is the token rail and Clear all's own slot at its end: Clear all never pans with the
-// tokens, so a long token cannot push it off the screen (MtgEngine#716). The rail keeps room for
-// a readable token beside it, 20ch (it follows the font and the text size). Narrower than
-// that, Clear all takes the line under the tokens, still at the row's end, rather than squeeze
-// a wrapped search down to a few letters a line.
+// Clear all follows the last chip, or starts the next line when there is no room beside it.
 .filter-tokens {
   grid-column: 1/-1;
   display: flex;
@@ -226,20 +224,6 @@ small {
   gap: 8px;
   min-width: 0;
   align-items: flex-start;
-}
-.token-rail {
-  display: flex;
-  flex: 1 1 20ch;
-  gap: 8px;
-  overflow-x: auto;
-  min-width: 0;
-  align-items: center;
-  // Room for the focus ring inside the panning box, given back to the row.
-  padding: 4px;
-  margin: -4px;
-  // The edge with more tokens past it fades (the shared treatment, `appScrollEdges` sets the
-  // classes), so the rail reads as more row and not as a clipped control (MtgEngine#461).
-  @include scroll-edge-fade;
 }
 .filter-tokens button {
   // The shared control height: 36 px with a mouse, 44 px on touch and on a phone-width screen
@@ -261,19 +245,19 @@ small {
   }
 }
 .filter-tokens .clear {
-  // The end of the row, on the tokens' line or the one under it.
-  margin-inline-start: auto;
   background: none;
   border-color: transparent;
 }
 // A long token (a pasted search, a tag, a storage location) wraps inside its chip rather than
 // ending in an ellipsis: the chip is the one place the whole value is drawn, and a `title`
-// cannot be opened on touch (MtgEngine#701). The rail still pans across the tokens.
-.filter-token {
-  max-width: 95%;
-}
+// cannot be opened on touch (MtgEngine#701).
 // Room above and below a wrapped line; past the shared button rule's `padding` shorthand.
+// A long chip asks for 20ch and grows into what is left, so Clear all stays beside it and the
+// bar keeps its height (MtgEngine#705); a short chip stops at its own width.
 .filter-tokens .filter-token {
+  flex: 1 1 20ch;
+  min-width: 0;
+  max-width: max-content;
   padding-block: 4px;
 }
 .filter-token span {
@@ -286,11 +270,13 @@ small {
 .phone-options {
   display: none;
 }
-@include upto($bp-phone) {
+@include binder-modes-in-filters {
   .phone-options {
     display: grid;
     gap: 8px;
   }
+}
+@include upto($bp-phone) {
   .binder-panel:not([hidden]) {
     inset: 0;
     width: 100%;

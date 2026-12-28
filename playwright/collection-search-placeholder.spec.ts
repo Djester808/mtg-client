@@ -3,7 +3,7 @@ import { openAddCardsPanel } from './support/add-cards-panel';
 import { forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
 import { settleLayout } from './support/settle';
-import { openScreen } from './support/dialogs';
+import { openDialog, openScreen } from './support/dialogs';
 import { fonts } from './support/look';
 import { resize, sweep } from './support/sweep';
 
@@ -31,9 +31,9 @@ function measure(page: Page) {
       ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
         .map((side) => parseFloat(style[side as 'paddingLeft']))
         .reduce((sum, px) => sum + px, 0);
-    const toggles = Array.from(
-      bar.querySelectorAll<HTMLElement>('app-binder-search .search-mode'),
-    ).map((t) => t.getBoundingClientRect());
+    const toggles = Array.from(bar.querySelectorAll<HTMLElement>('app-binder-search .search-mode'))
+      .map((t) => t.getBoundingClientRect())
+      .filter((r) => r.width > 0);
     const controls = Array.from(
       bar.querySelectorAll<HTMLElement>('.filters-trigger, .collection-select'),
     ).map((c) => c.getBoundingClientRect());
@@ -298,9 +298,8 @@ for (const [label, font, scale] of [
   });
 }
 
-// MtgEngine#647: in the header rail of a landscape phone at 200% text the field shares its row
-// with the three search toggles, and "Search cards" was cut to "Search c…" at 667 x 375. The
-// shorter placeholder is now just Search when the full phrase cannot fit.
+// MtgEngine#647: the short landscape rail must fit the placeholder even at 200% text.
+// On touch the toggles move to Filters to leave room for the query and Clear search.
 // The accessible name keeps the full words.
 const RAIL_SIZES = [
   { width: 640, height: 375 },
@@ -331,10 +330,7 @@ for (const face of ['dejavu', 'system'] as const) {
             `"${m.placeholder}" needs ${m.text}px, the field has ${m.room}px at ${where}`,
           )
           .toBeLessThanOrEqual(m.room);
-        expect.soft(m.toggleCount, `search toggles drawn at ${where}`).toBe(3);
-        expect
-          .soft(m.togglesRight, `toggles inside the field at ${where}`)
-          .toBeLessThanOrEqual(m.fieldRight);
+        expect.soft(m.toggleCount, `search toggles drawn at ${where}`).toBe(0);
         expect
           .soft((await field(page)).name, `the field's accessible name at ${where}`)
           .toBe('Search this collection by name');
@@ -342,3 +338,31 @@ for (const face of ['dejavu', 'system'] as const) {
     });
   });
 }
+
+test('typed binder search has 120px beside Clear search and one set of match controls', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280', 'phone-landscape'].includes(info.project.name));
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await page.locator('app-binder-search:visible input').fill('Bolt');
+  await expect(page.locator('app-binder-search app-search-clear')).toBeVisible();
+  await settleLayout(page);
+  expect.soft((await measure(page)).room).toBeGreaterThanOrEqual(120);
+
+  const checkModes = async (inline: boolean) => {
+    expect.soft((await measure(page)).toggleCount).toBe(inline ? 3 : 0);
+    const panel = await openDialog(page, 'Filters');
+    await expect
+      .soft(panel.locator('.phone-options [role=switch]:visible'))
+      .toHaveCount(inline ? 0 : 3);
+    await panel.getByRole('button', { name: 'Done' }).click();
+  };
+  await checkModes(info.project.name === 'desktop-1280');
+  if (info.project.name === 'desktop-1280') {
+    await resize(page, { width: 667, height: 375 });
+    await settleLayout(page);
+    await checkModes(true);
+  }
+});
