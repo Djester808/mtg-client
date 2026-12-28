@@ -245,6 +245,13 @@ test('Build gives landscape search the whole available width beside the deck', a
       await capture(page, where);
       const results = page.locator('#build-results');
       expect.soft((await results.boundingBox())!.width, where).toBeGreaterThanOrEqual(300);
+      if (scale === 1) {
+        const pane = (await results.boundingBox())!;
+        const tile = (await results.locator('app-deck-build-row').first().boundingBox())!;
+        expect
+          .soft(tile.y + tile.height, where + ' first card and its button are in view')
+          .toBeLessThanOrEqual(pane.y + pane.height);
+      }
       const spare = await page.locator('.tools .si-input').evaluate((field) => {
         const input = field as HTMLInputElement;
         const style = getComputedStyle(input);
@@ -779,7 +786,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   await searchTick(page);
   await expect(page.getByText('Searching…')).toBeVisible();
   await capture(page, 'loading');
-  await expect(page.getByText('Search needs a connection')).toBeVisible();
+  await expect(page.getByText('Search needs a connection', { exact: true })).toBeVisible();
   await capture(page, 'offline');
   await page.getByRole('button', { name: 'Try again' }).click();
   await searchTick(page);

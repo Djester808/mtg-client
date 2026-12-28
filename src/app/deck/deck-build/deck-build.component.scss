@@ -313,6 +313,11 @@ h3 span {
     gap: 12px;
     align-content: start;
     grid-auto-rows: max-content;
+
+    // A short screen has no room for a wide tile: keep one whole card and its button in view.
+    @include short-landscape {
+      grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+    }
   }
   .results > :not(app-deck-build-row) {
     grid-column: 1/-1;
